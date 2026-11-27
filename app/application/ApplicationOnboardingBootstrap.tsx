@@ -14,6 +14,55 @@ import {
 } from "@/lib/tenant/resolve-tenant-context";
 import { getScopedApplicantId, setScopedApplicantId } from "@/lib/tenant/scoped-storage";
 import { ApplicantSessionProvider } from "@/lib/onboarding/applicant-session-context";
+import { restartPublicApplyAsSomeoneElse } from "@/lib/onboarding/restart-public-apply-session";
+
+function shouldOfferApplyAsSomeoneElse(pathname: string, search: string): boolean {
+  if (isOnboardingDraftPreview(search)) return false;
+  if (
+    pathname.startsWith("/application/applicant-dashboard") ||
+    pathname.startsWith("/application/home") ||
+    pathname.startsWith("/application/candidate") ||
+    pathname.startsWith("/application/application-status")
+  ) {
+    return false;
+  }
+  if (!pathname.startsWith("/application")) return false;
+  const params = new URLSearchParams(search);
+  if (params.get("applicationId")?.trim()) return false;
+  if (!getScopedApplicantId()) return false;
+  return Boolean(params.get("job_token")?.trim() || params.get("jobToken")?.trim());
+}
+
+function ApplicantApplyAsSomeoneElseBanner() {
+  const [visible, setVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [restartError, setRestartError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setVisible(shouldOfferApplyAsSomeoneElse(window.location.pathname, window.location.search));
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-950 sm:text-sm">
+      <span className="font-medium">Applying for this job.</span>{" "}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void restartPublicApplyAsSomeoneElse().catch(() => { setBusy(false); setRestartError("Could not reset the application. Please try again."); });
+        }}
+        className="font-semibold text-[color:var(--brand-primary)] underline-offset-2 hover:underline disabled:opacity-60"
+      >
+        Not you? Apply as someone else
+      </button>
+      {restartError ? <p role="alert" className="mt-1">{restartError}</p> : null}
+    </div>
+  );
+}
 
 function resolveBootstrapSlug(): string | null {
   if (typeof window === "undefined") return null;
@@ -35,6 +84,11 @@ function readApplicantIdOrPreview(): string {
  */
 export default function ApplicationOnboardingBootstrap({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
+  const [sessionErrorMeta, setSessionErrorMeta] = useState<{
+    reason?: string;
+    signInHref?: string;
+    ownerEmail?: string | null;
+  } | null>(null);
   const [brand, setBrand] = useState<TenantBranding>(() => brandingFallbackForSlug(null));
   const [brandingReady, setBrandingReady] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
@@ -97,6 +151,11 @@ export default function ApplicationOnboardingBootstrap({ children }: { children:
 
         if (authResult && "error" in authResult) {
           setError(authResult.error);
+          setSessionErrorMeta({
+            reason: "reason" in authResult ? authResult.reason : undefined,
+            signInHref: "signInHref" in authResult ? authResult.signInHref : undefined,
+            ownerEmail: "ownerEmail" in authResult ? authResult.ownerEmail : undefined,
+          });
         } else {
           setSessionReady(true);
         }
@@ -129,15 +188,32 @@ export default function ApplicationOnboardingBootstrap({ children }: { children:
   ]);
 
   if (error) {
+    const ownership = sessionErrorMeta?.reason === "application_ownership";
     return (
       <TenantBrandingProvider branding={brand}>
         <div className="mx-auto max-w-lg p-8 text-center text-sm text-red-700">
-          <p className="font-medium">Could not start onboarding session</p>
-          <p className="mt-2 text-gray-700">{error}</p>
-          <p className="mt-4 text-xs text-gray-500">
-            In Supabase Dashboard, enable Anonymous Sign-In (Authentication → Providers). Then refresh
-            this page.
+          <p className="font-medium">
+            {ownership ? "Sign in to continue this application" : "Could not start onboarding session"}
           </p>
+          <p className="mt-2 text-gray-700">{error}</p>
+          {ownership && sessionErrorMeta?.signInHref ? (
+            <a
+              href={sessionErrorMeta.signInHref}
+              className="mt-4 inline-flex rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Sign in{sessionErrorMeta.ownerEmail ? ` as ${sessionErrorMeta.ownerEmail}` : ""}
+            </a>
+          ) : (
+            <p className="mt-4 text-xs text-gray-500">
+              In Supabase Dashboard, enable Anonymous Sign-In (Authentication → Providers). Then refresh
+              this page.
+            </p>
+          )}
+          {sessionErrorMeta?.reason === "sign_in_required" ? (
+            <button type="button" className="mt-4 block text-sm font-semibold underline" onClick={() => { void restartPublicApplyAsSomeoneElse().catch((err) => setError(err instanceof Error ? err.message : "Please try again.")); }}>
+              Different person? Start a new application
+            </button>
+          ) : null}
         </div>
       </TenantBrandingProvider>
     );
@@ -150,6 +226,7 @@ export default function ApplicationOnboardingBootstrap({ children }: { children:
   return (
     <TenantBrandingProvider branding={brand}>
       <ApplicantSessionProvider value={{ sessionReady, sessionLoading }}>
+        {sessionReady ? <ApplicantApplyAsSomeoneElseBanner /> : null}
         <Suspense fallback={null}>
           <OnboardingConfigProvider>{children}</OnboardingConfigProvider>
         </Suspense>
