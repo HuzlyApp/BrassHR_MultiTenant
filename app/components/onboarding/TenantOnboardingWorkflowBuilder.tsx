@@ -19,7 +19,6 @@ import type { WorkflowStepLibraryCategory } from "@/lib/onboarding/workflow-step
 import {
   hydrateCanvasFromBuilderDraft,
   hydrateCanvasFromFlowDraft,
-  hydrateDraftCanvas,
   hydratePublishedCanvas,
   selectBuilderCanvas,
 } from "@/lib/onboarding/select-builder-canvas";
@@ -35,6 +34,7 @@ import { isSerializableWorkflowState } from "@/lib/onboarding/workflow-builder-s
 import {
   clearPendingWorkflowPaste,
   isPendingWorkflowPaste,
+  readPendingWorkflowPasteTemplateId,
 } from "@/lib/onboarding/workflow-template-pending-paste";
 import { writeOnboardingPreview } from "@/lib/onboarding/onboarding-preview-storage";
 import { buildWorkflowTestUrl } from "@/lib/onboarding/workflow-test-session";
@@ -182,8 +182,12 @@ export default function TenantOnboardingWorkflowBuilder({
   const prevPathnameRef = useRef<string | null>(null);
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveGenerationRef = useRef(0);
+  const flowLoadGenerationRef = useRef(0);
+  const suppressFlowHydrateRef = useRef(false);
   const prevStepCountRef = useRef(0);
   const skipNextChange = useRef(true);
+  const dataRef = useRef<BuilderQueryData | undefined>(undefined);
+  const stepLibraryRef = useRef<StepCategory[]>([]);
   const latestStateRef = useRef<WorkflowState>({ nodes: [], edges: [] });
   const lastPersistOptionsRef = useRef<{ publish?: boolean; template?: boolean; silent?: boolean }>(
     {}
@@ -331,6 +335,9 @@ export default function TenantOnboardingWorkflowBuilder({
     }
   }, [templateIdFromUrl, refetch]);
 
+  dataRef.current = data;
+  stepLibraryRef.current = stepLibrary;
+
   useEffect(() => {
     if (!flowIdFromUrl) {
       setEditingFlow(null);
@@ -343,6 +350,7 @@ export default function TenantOnboardingWorkflowBuilder({
     setEditingFlow(null);
     setFlowLoadError(null);
     let cancelled = false;
+    const loadGeneration = ++flowLoadGenerationRef.current;
 
     async function loadFlow() {
       try {
@@ -366,10 +374,16 @@ export default function TenantOnboardingWorkflowBuilder({
         if (!res.ok || !payload.flow) {
           throw new Error(payload.error || "Workflow not found");
         }
-        if (cancelled) return;
+        if (
+          cancelled ||
+          loadGeneration !== flowLoadGenerationRef.current ||
+          suppressFlowHydrateRef.current
+        ) {
+          return;
+        }
 
         const flow = payload.flow;
-        const builderPayload = data?.payload;
+        const builderPayload = dataRef.current?.payload;
         const { nodes, edges } = hydrateCanvasFromFlowDraft(
           flow.builderDraft,
           {
@@ -377,7 +391,7 @@ export default function TenantOnboardingWorkflowBuilder({
             publishStatus: builderPayload?.publishStatus,
             builderDraft: builderPayload?.builderDraft,
           },
-          stepLibrary
+          stepLibraryRef.current
         );
 
         setEditingFlow({ id: flow.id, updatedAt: flow.updatedAt });
@@ -387,6 +401,7 @@ export default function TenantOnboardingWorkflowBuilder({
         setFlowEmploymentType(flow.employmentType?.trim() || null);
         setInitialNodes(nodes);
         setInitialEdges(edges);
+        prevStepCountRef.current = nodes.filter((n) => n.type === "step").length;
         setFlowTitle(flow.name);
         flowTitleRef.current = flow.name;
         savedFlowTitleRef.current = flow.name;
@@ -395,7 +410,7 @@ export default function TenantOnboardingWorkflowBuilder({
         setActiveFlowKey(`${tenantId}:flow:${flow.id}`);
         skipNextChange.current = true;
       } catch (e) {
-        if (!cancelled) {
+        if (!cancelled && loadGeneration === flowLoadGenerationRef.current) {
           const msg = e instanceof Error ? e.message : "Workflow not found";
           setFlowLoadError(msg);
           toast.error(msg);
@@ -407,7 +422,7 @@ export default function TenantOnboardingWorkflowBuilder({
     return () => {
       cancelled = true;
     };
-  }, [data, flowIdFromUrl, tenantId, stepLibrary]);
+  }, [flowIdFromUrl, tenantId]);
 
   useEffect(() => {
     const prev = prevPathnameRef.current;
@@ -792,6 +807,11 @@ export default function TenantOnboardingWorkflowBuilder({
           };
           if (!res.ok) throw new Error(payload.error || "Save failed");
 
+          // Ignore stale flow autosaves that finished after Blank sheet / a newer edit.
+          if (saveGeneration != null && saveGeneration !== saveGenerationRef.current) {
+            return;
+          }
+
           const saved = payload.flow;
           const savedAt = saved?.updatedAt ?? new Date().toISOString();
           const savedName = saved?.name?.trim() || effectiveFlowName;
@@ -811,6 +831,7 @@ export default function TenantOnboardingWorkflowBuilder({
           });
           setInitialNodes(savedCanvas.nodes);
           setInitialEdges(savedCanvas.edges);
+          prevStepCountRef.current = savedCanvas.nodes.filter((n) => n.type === "step").length;
           skipNextChange.current = true;
 
           if (!options.silent) {
@@ -979,33 +1000,67 @@ export default function TenantOnboardingWorkflowBuilder({
   const handlePasteWorkflow = useCallback(async () => {
     setPastingWorkflow(true);
     try {
+      // Paste only applies an explicitly copied template (Templates → Copy to workflow).
+      // It does NOT read the OS clipboard; without a pending copy, refuse to paste the
+      // leftover tenant builder_draft (often a prior W2 industry preset).
+      const pendingTemplateId = readPendingWorkflowPasteTemplateId();
+      if (!pendingTemplateId) {
+        toast.error("No copied workflow found. Copy a template from Templates first.");
+        return;
+      }
+
       const result = await refetch();
       const queryData = result.data;
       if (!queryData) throw new Error("Could not load workflow");
 
-      const { nodes, edges } = hydrateDraftCanvas(queryData.payload, queryData.stepLibrary);
+      const draft = queryData.payload.builderDraft;
+      if (!isSerializableWorkflowState(draft) || draft.nodes.length === 0) {
+        toast.error("No copied workflow found. Copy a template from Templates first.");
+        clearPendingWorkflowPaste();
+        return;
+      }
+
+      const { nodes, edges } = hydrateCanvasFromBuilderDraft(draft, queryData.stepLibrary, {
+        allowEmpty: true,
+        enforceResumeFirst: false,
+      });
       if (!nodes.length) {
-        toast.error("No copied workflow found. Copy a template first.");
+        toast.error("No copied workflow found. Copy a template from Templates first.");
+        clearPendingWorkflowPaste();
         return;
       }
 
       const updatedAt = queryData.payload.builderUpdatedAt ?? String(Date.now());
+      const pastedName =
+        queryData.payload.flowName?.trim() ||
+        draft.nodes.find((n) => typeof n.label === "string" && n.label.trim())?.label ||
+        "Copied template";
       setEditingTemplate(null);
       setTemplateUpdatedAt(null);
       setInitialNodes(nodes);
       setInitialEdges(edges);
+      prevStepCountRef.current = nodes.filter((n) => n.type === "step").length;
+      latestStateRef.current = { nodes, edges };
       setPublishStatus("draft");
       setUpdatedAt(updatedAt);
-      setActiveFlowKey(`${tenantId ?? "none"}:tenant-flow:paste:${Date.now()}`);
+      setActiveFlowKey(
+        `${tenantId ?? "none"}:${flowIdFromUrl ? `flow:${flowIdFromUrl}:` : ""}paste:${Date.now()}`
+      );
       skipNextChange.current = true;
       clearPendingWorkflowPaste();
-      toast.success("Workflow pasted on canvas");
+
+      if (flowIdFromUrl) {
+        const generation = ++saveGenerationRef.current;
+        void persist({ nodes, edges }, { silent: true, saveGeneration: generation });
+      }
+
+      toast.success(`Pasted “${pastedName}” onto canvas`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Paste failed");
     } finally {
       setPastingWorkflow(false);
     }
-  }, [refetch, tenantId]);
+  }, [flowIdFromUrl, persist, refetch, tenantId]);
 
   const handleDraftChange = useCallback(
     (state: WorkflowState) => {
@@ -1089,18 +1144,32 @@ export default function TenantOnboardingWorkflowBuilder({
     }
 
     clearPendingWorkflowPaste();
+    // Invalidate in-flight autosaves and flow reloads so they cannot restore cleared steps.
+    const generation = ++saveGenerationRef.current;
+    flowLoadGenerationRef.current += 1;
+    suppressFlowHydrateRef.current = true;
     skipNextChange.current = true;
+    prevStepCountRef.current = 0;
     latestStateRef.current = { nodes: [], edges: [] };
     setInitialNodes([]);
     setInitialEdges([]);
+    setPublishStatus("draft");
     setActiveFlowKey(
       `${tenantId ?? "none"}:${flowIdFromUrl ? `flow:${flowIdFromUrl}:` : ""}blank:${Date.now()}`
     );
     if (flowIdFromUrl) {
-      void persist({ nodes: [], edges: [] }, { silent: true });
-      toast.success("Blank canvas saved. Add steps from the library.");
+      void (async () => {
+        try {
+          await persist({ nodes: [], edges: [] }, { silent: true, saveGeneration: generation });
+          toast.success("Blank canvas saved. Add steps from the library.");
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : "Could not save blank canvas");
+        } finally {
+          suppressFlowHydrateRef.current = false;
+        }
+      })();
     } else {
-      setPublishStatus("draft");
+      suppressFlowHydrateRef.current = false;
       toast.success("Canvas cleared — draft only, not saved");
     }
   }, [editingTemplate?.isViewOnly, flowViewOnly, flowIdFromUrl, persist, tenantId]);
@@ -1283,16 +1352,12 @@ export default function TenantOnboardingWorkflowBuilder({
 
   const isViewOnly = editingTemplate?.isViewOnly === true || flowViewOnly || Boolean(flowLoadError);
 
+  // Only after Templates → Copy to workflow (session flag). Do not treat leftover
+  // tenant builder_draft as a pasteable clipboard — that auto-pasted W2 presets.
   const canPasteWorkflow = useMemo(() => {
     if (editingTemplate || isViewOnly) return false;
-    if (isPendingWorkflowPaste()) return true;
-    const payload = data?.payload;
-    return (
-      payload?.publishStatus === "draft" &&
-      isSerializableWorkflowState(payload.builderDraft) &&
-      payload.builderDraft.nodes.length > 0
-    );
-  }, [data?.payload, editingTemplate, isViewOnly]);
+    return isPendingWorkflowPaste();
+  }, [editingTemplate, isViewOnly, pastingWorkflow]);
 
   const dashboardHeaderSlots =
     isDashboard && workflowHeader ? (

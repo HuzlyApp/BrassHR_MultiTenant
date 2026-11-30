@@ -135,7 +135,7 @@ describe("StepsLibrary search", () => {
     expect(screen.getByText("Tax Forms (W-4 / State)")).toBeTruthy();
   });
 
-  it("shows a stage heading after every step from that stage is already used", () => {
+  it("shows empty-stage copy when a category has no catalog steps", () => {
     render(
       <StepsLibrary
         categories={[
@@ -150,7 +150,7 @@ describe("StepsLibrary search", () => {
     );
 
     expect(screen.getByText("Offer and agreement")).toBeTruthy();
-    expect(screen.getByText("All steps in this stage have already been added.")).toBeTruthy();
+    expect(screen.getByText("No steps in this stage.")).toBeTruthy();
     expect(screen.getByText("Resume & Basic Profile")).toBeTruthy();
   });
 });
