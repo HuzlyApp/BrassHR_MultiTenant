@@ -278,10 +278,18 @@ export default function SchedulePageClient() {
       const res = await fetch("/api/admin/facilities");
       if (!res.ok) return;
       const data = await res.json();
-      const list = (data?.facilities ?? data ?? []).map((f: { id: string; name: string }) => ({
-        id: String(f.id),
-        name: f.name || "Facility",
-      }));
+      const rawFacilities: unknown[] = Array.isArray(data?.facilities)
+        ? data.facilities
+        : Array.isArray(data)
+          ? data
+          : [];
+      const list: { id: string; name: string }[] = rawFacilities.map((item) => {
+        const f = item as { id?: string; name?: string };
+        return {
+          id: String(f.id ?? ""),
+          name: f.name || "Facility",
+        };
+      });
       setFacilities(list);
       if (newShiftFacilityId && !list.some((f) => f.id === newShiftFacilityId)) {
         setNewShiftFacilityId("");
