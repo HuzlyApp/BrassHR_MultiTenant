@@ -15,8 +15,14 @@ import {
 import { getScopedApplicantId, setScopedApplicantId } from "@/lib/tenant/scoped-storage";
 import { ApplicantSessionProvider } from "@/lib/onboarding/applicant-session-context";
 import { restartPublicApplyAsSomeoneElse } from "@/lib/onboarding/restart-public-apply-session";
+import type { ApplicantBootstrapResult } from "@/lib/onboarding/ensure-applicant-auth";
 
-function shouldOfferApplyAsSomeoneElse(pathname: string, search: string): boolean {
+function shouldOfferApplyAsSomeoneElse(
+  pathname: string,
+  search: string,
+  resumedPriorIdentity: boolean
+): boolean {
+  if (!resumedPriorIdentity) return false;
   if (isOnboardingDraftPreview(search)) return false;
   if (
     pathname.startsWith("/application/applicant-dashboard") ||
@@ -29,18 +35,27 @@ function shouldOfferApplyAsSomeoneElse(pathname: string, search: string): boolea
   if (!pathname.startsWith("/application")) return false;
   const params = new URLSearchParams(search);
   if (params.get("applicationId")?.trim()) return false;
-  if (!getScopedApplicantId()) return false;
   return Boolean(params.get("job_token")?.trim() || params.get("jobToken")?.trim());
 }
 
-function ApplicantApplyAsSomeoneElseBanner() {
+function ApplicantApplyAsSomeoneElseBanner({
+  resumedPriorIdentity,
+}: {
+  resumedPriorIdentity: boolean;
+}) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setVisible(shouldOfferApplyAsSomeoneElse(window.location.pathname, window.location.search));
-  }, []);
+    setVisible(
+      shouldOfferApplyAsSomeoneElse(
+        window.location.pathname,
+        window.location.search,
+        resumedPriorIdentity
+      )
+    );
+  }, [resumedPriorIdentity]);
 
   if (!visible) return null;
 
@@ -91,6 +106,7 @@ export default function ApplicationOnboardingBootstrap({ children }: { children:
   const [brandingReady, setBrandingReady] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const [sessionLoading, setSessionLoading] = useState(true);
+  const [resumedPriorIdentity, setResumedPriorIdentity] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -133,14 +149,18 @@ export default function ApplicationOnboardingBootstrap({ children }: { children:
           setScopedApplicantId(DRAFT_PREVIEW_APPLICANT_ID);
         }
 
-        const authPromise = skipApplicantAuth
-          ? Promise.resolve({ applicantId: readApplicantIdOrPreview() } as const)
-          : (async () => {
-              const { ensureApplicantMatchesAuthSession } = await import(
-                "@/lib/onboarding/ensure-applicant-auth"
-              );
-              return ensureApplicantMatchesAuthSession();
-            })();
+        const authPromise: Promise<ApplicantBootstrapResult | { applicantId: string }> =
+          skipApplicantAuth
+            ? Promise.resolve({
+                applicantId: readApplicantIdOrPreview(),
+                resumedPriorIdentity: false,
+              })
+            : (async () => {
+                const { ensureApplicantMatchesAuthSession } = await import(
+                  "@/lib/onboarding/ensure-applicant-auth"
+                );
+                return ensureApplicantMatchesAuthSession();
+              })();
 
         await brandingPromise;
 
@@ -155,6 +175,11 @@ export default function ApplicationOnboardingBootstrap({ children }: { children:
             ownerEmail: "ownerEmail" in authResult ? authResult.ownerEmail : undefined,
           });
         } else {
+          setResumedPriorIdentity(
+            "resumedPriorIdentity" in authResult
+              ? Boolean(authResult.resumedPriorIdentity)
+              : false
+          );
           setSessionReady(true);
         }
       } catch (e) {
@@ -219,7 +244,9 @@ export default function ApplicationOnboardingBootstrap({ children }: { children:
   return (
     <TenantBrandingProvider branding={brand}>
       <ApplicantSessionProvider value={{ sessionReady, sessionLoading }}>
-        {sessionReady ? <ApplicantApplyAsSomeoneElseBanner /> : null}
+        {sessionReady ? (
+          <ApplicantApplyAsSomeoneElseBanner resumedPriorIdentity={resumedPriorIdentity} />
+        ) : null}
         <Suspense fallback={null}>
           <OnboardingConfigProvider>{children}</OnboardingConfigProvider>
         </Suspense>

@@ -14,7 +14,11 @@ import {
 import { candidateSignInHref } from "@/lib/auth/worker-sign-in";
 
 export type ApplicantBootstrapResult =
-  | { applicantId: string }
+  | {
+      applicantId: string;
+      /** True when this browser already had an applicant identity before bootstrap. */
+      resumedPriorIdentity: boolean;
+    }
   | {
       error: string;
       reason?: string;
@@ -48,8 +52,11 @@ export async function ensureApplicantMatchesAuthSession(
   void _legacySupabase;
 
   if (isOnboardingDraftPreview()) {
-    return { applicantId: DRAFT_PREVIEW_APPLICANT_ID };
+    return { applicantId: DRAFT_PREVIEW_APPLICANT_ID, resumedPriorIdentity: false };
   }
+
+  // Capture before bootstrap mutates storage / creates a fresh anonymous session.
+  const hadPriorScopedApplicant = Boolean(getScopedApplicantId());
 
   if (typeof window !== "undefined") {
     try {
@@ -65,7 +72,7 @@ export async function ensureApplicantMatchesAuthSession(
         const applicantId = continuation.applicantId?.trim();
         if (continuation.active === true && applicantId) {
           setScopedApplicantId(applicantId);
-          return { applicantId };
+          return { applicantId, resumedPriorIdentity: true };
         }
       }
     } catch {
@@ -83,6 +90,7 @@ export async function ensureApplicantMatchesAuthSession(
 
   const { data: sessionData } = await supabase.auth.getSession();
   let uid = sessionData.session?.user?.id ?? null;
+  const hadPriorAuthSession = Boolean(uid);
 
   if (!uid) {
     if (typeof auth.signInAnonymously !== "function") {
@@ -101,6 +109,8 @@ export async function ensureApplicantMatchesAuthSession(
       return { error: "Anonymous sign-in succeeded but returned no user id." };
     }
   }
+
+  const resumedPriorIdentity = hadPriorScopedApplicant || hadPriorAuthSession;
 
   if (typeof window !== "undefined") {
     const { data: current } = await supabase.auth.getSession();
@@ -170,5 +180,5 @@ export async function ensureApplicantMatchesAuthSession(
     }
   }
 
-  return { applicantId: uid };
+  return { applicantId: uid, resumedPriorIdentity };
 }
