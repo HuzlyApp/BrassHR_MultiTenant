@@ -4,7 +4,10 @@ import Image from "next/image"
 import { useMemo } from "react"
 import { usePathname } from "next/navigation"
 import { useOnboardingConfigOptional } from "@/app/components/onboarding/OnboardingConfigProvider"
-import { resolveApplicantEnabledSteps } from "@/lib/onboarding/tenant-step-navigation"
+import {
+  resolveApplicantEnabledSteps,
+  stepIndexFromPathname,
+} from "@/lib/onboarding/tenant-step-navigation"
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext"
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding"
 import { applicantPortalCopy } from "@/lib/onboarding/workflow-phase"
@@ -42,8 +45,8 @@ export default function OnboardingStepper({
     if (propCurrentStep != null && Number.isFinite(propCurrentStep) && propCurrentStep > 0) {
       return propCurrentStep
     }
-    const idx = enabledSteps.findIndex((s) => s.path === pathname)
-    return idx >= 0 ? idx + 1 : 1
+    if (!enabledSteps?.length) return 1
+    return stepIndexFromPathname(pathname ?? "", enabledSteps)
   }, [propCurrentStep, enabledSteps, pathname])
 
   const livePhase: EmploymentLifecyclePhase =
