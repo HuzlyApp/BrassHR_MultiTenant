@@ -47,6 +47,10 @@ function validateReferenceDraft(draft: ReferenceFormValue): { ok: true } | { ok:
   return { ok: true };
 }
 
+/** Explicit colors so portaled mobile modal inputs stay readable (do not inherit body --foreground). */
+const REFERENCE_INPUT_CLASS =
+  "min-h-10 w-full rounded-lg border bg-white px-3 py-2 text-[14px] text-[#111827] outline-none placeholder:text-[#94A3B8] focus:border-[var(--brand-primary)]";
+
 export default function CandidateDetailReferenceField({
   label,
   displayValue,
@@ -132,9 +136,7 @@ export default function CandidateDetailReferenceField({
         }}
         placeholder="First name"
         disabled={busy}
-        className={`min-h-10 w-full rounded-lg border px-3 py-2 text-[14px] outline-none focus:border-[var(--brand-primary)] ${
-          saveError ? "border-red-400" : "border-[#D1D5DB]"
-        }`}
+        className={`${REFERENCE_INPUT_CLASS} ${saveError ? "border-red-400" : "border-[#D1D5DB]"}`}
       />
       <input
         type="text"
@@ -148,9 +150,7 @@ export default function CandidateDetailReferenceField({
         }}
         placeholder="Last name"
         disabled={busy}
-        className={`min-h-10 w-full rounded-lg border px-3 py-2 text-[14px] outline-none focus:border-[var(--brand-primary)] ${
-          saveError ? "border-red-400" : "border-[#D1D5DB]"
-        }`}
+        className={`${REFERENCE_INPUT_CLASS} ${saveError ? "border-red-400" : "border-[#D1D5DB]"}`}
       />
       <input
         type="email"
@@ -164,9 +164,7 @@ export default function CandidateDetailReferenceField({
         }}
         placeholder="Email"
         disabled={busy}
-        className={`min-h-10 w-full rounded-lg border px-3 py-2 text-[14px] outline-none focus:border-[var(--brand-primary)] ${
-          saveError ? "border-red-400" : "border-[#D1D5DB]"
-        }`}
+        className={`${REFERENCE_INPUT_CLASS} ${saveError ? "border-red-400" : "border-[#D1D5DB]"}`}
       />
       <input
         type="tel"
@@ -182,9 +180,7 @@ export default function CandidateDetailReferenceField({
         placeholder="(555) 555-5555"
         disabled={busy}
         maxLength={14}
-        className={`min-h-10 w-full rounded-lg border px-3 py-2 text-[14px] outline-none focus:border-[var(--brand-primary)] ${
-          saveError ? "border-red-400" : "border-[#D1D5DB]"
-        }`}
+        className={`${REFERENCE_INPUT_CLASS} ${saveError ? "border-red-400" : "border-[#D1D5DB]"}`}
       />
     </div>
   );
