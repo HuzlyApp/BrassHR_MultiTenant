@@ -69,3 +69,24 @@ it("shows a recoverable options error instead of crashing the wizard on incomple
   expect(await screen.findByText("Job options are incomplete. Please reload this page and try again.")).toBeInTheDocument();
   expect(screen.getByText("Job setup")).toBeInTheDocument();
 });
+
+it("displays 'Job saved successfully.' when saving a closed job from Review", async () => {
+  mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      return Response.json({
+        job: { id: "job-closed-1", status: "closed", updated_at: "2026-11-26T00:00:00Z" },
+      });
+    }
+    if (typeof url === "string" && url.includes("/api/admin/jobs/")) {
+      return Response.json({
+        job: { id: "job-closed-1", status: "closed", updated_at: "2026-11-26T00:00:00Z" },
+      });
+    }
+    return Response.json({ professions: [], specialties: [] });
+  });
+  reviewDraft();
+  render(<JobRequisitionForm jobId="job-closed-1" />);
+  await screen.findByText("Job review");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Job saved successfully."));
+});

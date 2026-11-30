@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
+import toast from "react-hot-toast";
 import {
   CandidateFindJobsView,
   formatCandidatePay,
@@ -473,6 +474,7 @@ export function CandidateJobsClient() {
         throw new Error(message);
       }
       setApplyJob(null);
+      toast.success("Thanks! Your application has been submitted successfully.");
       await load();
     } catch (err) {
       setApplyError(err instanceof Error ? err.message : "Could not apply for this job.");

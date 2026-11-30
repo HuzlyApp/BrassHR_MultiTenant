@@ -88,6 +88,24 @@ it("starts a new shift without the employee selected in a cancelled draft", asyn
   expect(screen.getByRole("combobox", { name: "Select employee" })).toHaveValue("");
 });
 
+it("defaults Post a Shift facility to Select Facility placeholder instead of auto-selecting", async () => {
+  mocks.fetch.mockImplementation(async (url: string) => ({
+    ok: true,
+    json: async () =>
+      url.includes("/facilities")
+        ? { facilities: [{ id: "fac-1", name: "Metro Hospital" }] }
+        : url.includes("who-is-off")
+        ? { records: [] }
+        : url.includes("/departments")
+        ? { departments: [] }
+        : { employees: [], shifts: [], meta: {} },
+  }));
+  render(<SchedulePageClient />);
+  await screen.findByRole("status");
+  fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+  expect(screen.getByRole("combobox", { name: "Select facility" })).toHaveValue("");
+});
+
 it("requires an explicit confirmation for an end time on the following day", async () => {
   render(<SchedulePageClient />);
   await screen.findByRole("status");

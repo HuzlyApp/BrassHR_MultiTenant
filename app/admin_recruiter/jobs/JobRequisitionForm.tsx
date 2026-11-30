@@ -120,6 +120,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [reviewEditField, setReviewEditField] = useState<ReviewEditFieldId | null>(null);
   const [originalStatus, setOriginalStatus] = useState<"draft" | "published">("draft");
+  const [originalJobStatus, setOriginalJobStatus] = useState<string>("draft");
   const [confirmRoutingChange, setConfirmRoutingChange] = useState(false);
   const [workflowChangeModal, setWorkflowChangeModal] = useState<{
     details: WorkflowChangeConfirmDetails;
@@ -252,6 +253,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         setOriginalStatus(
           isLiveJobRequisitionStatus(String(row.status ?? "")) ? "published" : "draft"
         );
+        setOriginalJobStatus(String(row.status ?? "draft").toLowerCase());
         const loadedJob = jobRequisitionInputFromApiRow(row);
         setJob(loadedJob);
         setUi(jobFormUiFromJob(loadedJob));
@@ -731,6 +733,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       if (payload.serviceAreaWarning) {
         // Draft was saved with a hold warning — treat as successful save and leave the form.
         setOriginalStatus("draft");
+        setOriginalJobStatus("draft");
       }
       draftClearedRef.current = true;
       clearJobRequisitionFormDraft();
@@ -738,6 +741,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         setPersistedJobId(undefined);
         setBaseUpdatedAt(null);
         setOriginalStatus("draft");
+        setOriginalJobStatus("draft");
         setJob(initialJob);
         setUi(defaultJobFormUiState());
         setMspSourcedByClient(null);
@@ -768,7 +772,16 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         );
       }
       if (reassigned === 0 && !(Number.isFinite(reanalysisCount) && reanalysisCount > 0)) {
-        toast.success(payload.serviceAreaWarning ? "Draft saved. Review the service area before publishing." : action === "publish" ? "Job saved and published successfully." : "Job draft saved successfully.");
+        const savedStatus = String(payload.job?.status ?? originalJobStatus).toLowerCase();
+        const isDraft = savedStatus === "draft" || (!persistedJobId && !payload.job?.id);
+        const defaultSaveMessage = isDraft ? "Job draft saved successfully." : "Job saved successfully.";
+        toast.success(
+          payload.serviceAreaWarning
+            ? "Draft saved. Review the service area before publishing."
+            : action === "publish"
+              ? "Job saved and published successfully."
+              : defaultSaveMessage
+        );
       }
       router.push("/admin_recruiter/jobs");
       router.refresh();

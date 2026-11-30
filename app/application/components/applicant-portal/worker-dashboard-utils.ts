@@ -407,8 +407,9 @@ export function getAttendanceDaySummary(
   const daysPresent = [...scheduledInRange].filter((dateKey) => presentDates.has(dateKey)).length;
   const daysAbsent = Math.max(0, expectedDays - daysPresent);
   const daysLate = 0;
+  // If no shifts were scheduled, attendance is 100% (not 0% absent).
   const pct =
-    expectedDays === 0 ? 0 : Math.min(100, Math.round((daysPresent / expectedDays) * 100));
+    expectedDays === 0 ? 100 : Math.min(100, Math.round((daysPresent / expectedDays) * 100));
 
   return {
     pct,

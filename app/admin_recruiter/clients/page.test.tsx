@@ -15,7 +15,10 @@ describe("client organization form", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Add Client" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Add Client" }));
     expect(screen.getByRole("dialog", { name: "Add Client Organization" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Company Name")).toHaveAttribute("maxlength", "120");
+    fireEvent.change(screen.getByLabelText("Company Name"), { target: { value: "A".repeat(121) } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Client" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Company name must be 120 characters or fewer.");
+    fireEvent.change(screen.getByLabelText("Company Name"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Create Client" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Company name is required.");
     expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(0);

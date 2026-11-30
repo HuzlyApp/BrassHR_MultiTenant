@@ -669,7 +669,6 @@ export default function ClientsPage() {
                   required
                   autoFocus
                   placeholder="e.g. SummitBridge Staffing"
-                  maxLength={120}
                   aria-label="Company Name"
                   value={newCompanyName}
                   onChange={(e) => { setNewCompanyName(e.target.value); setCreateError(null); }}

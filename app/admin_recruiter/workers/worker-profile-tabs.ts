@@ -24,7 +24,7 @@ export function isWorkerFigmaProfileTabId(value: string): value is WorkerFigmaPr
   return WORKER_FIGMA_PROFILE_TABS.some((tab) => tab.id === value);
 }
 
-/** In-page tabs stay on workers profile; Activity deep-links to existing admin flow. */
+/** In-page tabs stay on the workers profile (including Activity). */
 export function workerFigmaProfileTabHref(workerId: string, tab: WorkerFigmaProfileTabId): string {
   const id = encodeURIComponent(workerId);
   switch (tab) {
@@ -41,7 +41,7 @@ export function workerFigmaProfileTabHref(workerId: string, tab: WorkerFigmaProf
     case "hire":
       return `/admin_recruiter/workers/${id}/profile?tab=hire`;
     case "activity":
-      return `/admin_recruiter/new/activities/${id}`;
+      return `/admin_recruiter/workers/${id}/profile?tab=activity`;
   }
 }
 

@@ -47,6 +47,15 @@ describe("single-resume import", () => {
     expect(screen.getByRole("button", { name: "Upload", exact: true })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Upload", exact: true })).toHaveAttribute("aria-describedby", "candidate-upload-blocked");
   });
+  it("rejects over-50-character names with a visible error instead of silently truncating", async () => {
+    const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [files()[0]] } });
+    const firstName = await screen.findByPlaceholderText("First name");
+    fireEvent.change(firstName, { target: { value: "A".repeat(51) } });
+    expect(screen.getByRole("status")).toHaveTextContent("First name must be 50 characters or fewer.");
+    expect(screen.getAllByText("First name must be 50 characters or fewer.").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("button", { name: "Upload", exact: true })).toBeDisabled();
+  });
   it("rejects multi-file drops without parsing the first resume", async () => {
     const { container } = render(<AddCandidateModal open onClose={vi.fn()} />);
     fireEvent.drop(container.querySelector(".border-dashed")!, { dataTransfer: { files: files() } });

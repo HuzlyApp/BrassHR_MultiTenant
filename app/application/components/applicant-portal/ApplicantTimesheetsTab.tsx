@@ -300,6 +300,9 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
     () => resolvePresetRange(preset, customStart, customEnd),
     [preset, customStart, customEnd]
   );
+  const isReversed = preset === "custom" && customStart > customEnd;
+  const isFutureRange = preset === "custom" && customStart > todayIso;
+  const rangeError = isReversed ? "Start date cannot be after end date." : null;
   const startIso = toIsoDateInput(range.start);
   const endIso = toIsoDateInput(range.end);
   const dateRangeLabel = formatDateRangeLabel(range.start, range.end);
@@ -312,6 +315,11 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
   );
 
   const loadTimesheets = useCallback(async () => {
+    if (isReversed) {
+      setLogs([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -346,7 +354,7 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
     } finally {
       setLoading(false);
     }
-  }, [authHeaders, endIso, startIso]);
+  }, [authHeaders, endIso, isReversed, startIso]);
 
   useEffect(() => {
     void loadTimesheets();
@@ -459,7 +467,7 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
               <button
                 type="button"
                 onClick={handleExport}
-                disabled={logs.length === 0 || loading}
+                disabled={logs.length === 0 || loading || isReversed}
                 className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-4 text-[14px] font-semibold text-[#374151] transition hover:bg-[#F8FAFC] disabled:opacity-50"
                 style={WORKER_SECTION_TITLE_STYLE}
               >
@@ -470,9 +478,9 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
           </div>
         </div>
 
-        {error ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-            {error}
+        {rangeError || error ? (
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert">
+            {rangeError || error}
           </div>
         ) : null}
 
@@ -498,8 +506,16 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
                 <div className="py-10 text-center text-[14px] text-[#64748B]" style={WORKER_TIMESHEET_FONT_STYLE}>
                   Loading timesheets…
                 </div>
+              ) : isReversed ? (
+                <div className="py-10 text-center text-[14px] text-[#DC2626]" style={WORKER_TIMESHEET_FONT_STYLE}>
+                  Please choose an end date on or after the start date.
+                </div>
               ) : logs.length === 0 ? (
-                <TimesheetRow isPlaceholder workBarColor={branding.primaryHex} />
+                <div className="py-10 text-center text-[14px] text-[#64748B]" style={WORKER_TIMESHEET_FONT_STYLE}>
+                  {isFutureRange
+                    ? "No timesheets recorded for future dates."
+                    : "No timesheet records found for this period."}
+                </div>
               ) : (
                 logs.map((log, index) => (
                   <TimesheetRow

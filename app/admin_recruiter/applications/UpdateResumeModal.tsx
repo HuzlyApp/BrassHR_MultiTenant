@@ -508,7 +508,6 @@ export default function UpdateResumeModal({
                       placeholder="First name"
                       value={firstName}
                       onChange={(event) => setFirstName(event.target.value)}
-                      maxLength={PERSON_NAME_MAX_LENGTH}
                       disabled={busy}
                       autoComplete="given-name"
                     />
@@ -523,7 +522,6 @@ export default function UpdateResumeModal({
                       placeholder="Last name"
                       value={lastName}
                       onChange={(event) => setLastName(event.target.value)}
-                      maxLength={PERSON_NAME_MAX_LENGTH}
                       disabled={busy}
                       autoComplete="family-name"
                     />
