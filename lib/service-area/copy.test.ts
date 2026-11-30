@@ -6,6 +6,12 @@ import {
 } from "@/lib/service-area/copy";
 
 describe("service area public copy", () => {
+  it("explains platform restrictions to staff while retaining public copy", () => {
+    const payload = { error: { code: "platform_hold", messageKey: "location_not_enabled" } };
+    expect(readServiceAreaApiMessage(payload, "Failed", { staff: true })).toContain("platform service-area policy");
+    expect(readServiceAreaApiMessage(payload)).toBe(SERVICE_AREA_COPY.location_not_enabled);
+    expect(readServiceAreaApiMessage({ error: { code: "outside_hiring_area" } }, "Failed", { staff: true })).toContain("company's configured hiring area");
+  });
   it("does not advertise an excluded-state list or statute names", () => {
     const blob = Object.values(SERVICE_AREA_COPY).join(" ").toLowerCase();
     expect(blob).not.toMatch(/california|illinois|connecticut|new york city|aedt|ll144|compliance hold|blocked applicant|rejected/);

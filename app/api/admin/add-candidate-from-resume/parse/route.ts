@@ -4,6 +4,9 @@ import { prepareResumeCandidate } from "@/lib/jobs/admin-add-candidate-from-resu
 import { JobValidationError } from "@/lib/jobs/types";
 import { NAME_NEEDS_REVIEW_MESSAGE, reviewParsedCandidateName } from "@/lib/person-name";
 import { enforceRateLimit, envRateLimit } from "@/lib/security/rate-limit";
+import { readAdminCandidateUpload } from "@/lib/resume/admin-candidate-upload";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 
 export const runtime = "nodejs";
 
@@ -59,7 +62,15 @@ export async function POST(req: NextRequest) {
   try {
     const form = await req.formData();
     const resumeFile = form.get("resume");
-    const file = resumeFile instanceof File ? resumeFile : null;
+    let file = resumeFile instanceof File ? resumeFile : null;
+    const objectPath = String(form.get("resumeObjectPath") ?? "").trim();
+    if (objectPath) {
+      const supabase = createServiceRoleClient();
+      if (!supabase) return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
+      const tenantId = await resolveStaffTenantId(supabase, auth);
+      if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
+      file = await readAdminCandidateUpload(supabase, tenantId, auth.userId, objectPath);
+    }
     const resumeText = String(form.get("resumeText") ?? "").trim();
     const resumeTitle = String(form.get("resumeTitle") ?? "").trim();
 

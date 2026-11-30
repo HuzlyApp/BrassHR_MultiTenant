@@ -1,10 +1,11 @@
 import { normalizePhoneToE164 } from "@/lib/communication/phone";
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 
 const EMAIL_RE =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 
 const ACCEPTED_RESUME_EXTENSIONS = [".pdf", ".doc", ".docx"];
-const MAX_RESUME_BYTES = 4 * 1024 * 1024;
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
 export type AddCandidateFieldKey =
   | "consideredFor"
@@ -25,7 +26,7 @@ export function validateResumeFile(file: File): string | null {
     return "Please upload a resume in PDF, DOC, or DOCX format.";
   }
   if (file.size > MAX_RESUME_BYTES) {
-    return "Max file size is 4 MB.";
+    return "Max file size is 5 MB.";
   }
   return null;
 }

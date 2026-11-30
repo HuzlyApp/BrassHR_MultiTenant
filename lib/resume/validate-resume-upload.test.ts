@@ -5,6 +5,11 @@ import {
 } from "@/lib/resume/validate-resume-upload";
 
 describe("validateResumeUploadFile", () => {
+  it("accepts exactly 5 MB and rejects one byte over", () => {
+    const file = { name: "resume.pdf", type: "application/pdf", size: 5 * 1024 * 1024 };
+    expect(validateResumeUploadFile(file)).toBeNull();
+    expect(validateResumeUploadFile({ ...file, size: file.size + 1 })).toContain("5 MB");
+  });
   it("rejects empty resumes before parsing", () => {
     expect(validateResumeUploadFile({ name: "empty.pdf", type: "application/pdf", size: 0 })).toMatch(/file is empty/i);
   });

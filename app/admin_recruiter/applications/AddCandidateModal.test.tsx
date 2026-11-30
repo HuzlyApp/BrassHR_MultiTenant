@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AddCandidateModal from "./AddCandidateModal";
 import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
+vi.mock("@/lib/resume/put-signed-resume", () => ({ putResumeToSignedUrl: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/app/components/tenant/TenantBrandingContext", () => ({ useTenantBranding: () => defaultTenantBranding() }));
 vi.mock("./ImportCandidatesModal", () => ({ default: () => null }));
 vi.mock("./MatchAnalysisModelSelect", () => ({ useMatchAnalysisProvider: () => ["openai", vi.fn()] }));
@@ -20,6 +21,26 @@ beforeEach(() => {
 });
 const files = () => [new File(["resume"], "one.pdf", { type: "application/pdf" }), new File(["resume"], "two.pdf", { type: "application/pdf" })];
 describe("single-resume import", () => {
+  it("uploads an exact 5 MB resume directly and sends only its path to parse", async () => {
+    mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.endsWith("/upload")
+      ? { uploadUrl: "https://storage.example/signed", objectPath: "admin-candidate-uploads/tenant/staff/one.pdf" }
+      : { parsed: { firstName: "Jane", lastName: "Doe", email: "jane@example.com" } } }));
+    const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
+    const file = new File([new Uint8Array(5 * 1024 * 1024)], "one.pdf", { type: "application/pdf" });
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/add-candidate-from-resume/parse", expect.anything()));
+    const call = mocks.fetch.mock.calls.find(([url]) => url.endsWith("/parse"));
+    const form = call![1].body as FormData;
+    expect(form.get("resume")).toBeNull();
+    expect(form.get("resumeObjectPath")).toBe("admin-candidate-uploads/tenant/staff/one.pdf");
+  });
+  it("rejects a resume over 5 MB without a network request", () => {
+    const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
+    const file = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "one.pdf", { type: "application/pdf" });
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    expect(screen.getByText("Max file size is 5 MB.")).toBeInTheDocument();
+    expect(mocks.fetch.mock.calls.some(([url]) => url.startsWith("/api/admin/add-candidate-from-resume"))).toBe(false);
+  });
   it("keeps Upload disabled when the parser supplies no required identity", async () => {
     const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [files()[0]] } });

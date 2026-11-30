@@ -1,3 +1,4 @@
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import "server-only";
 
 import { randomUUID } from "node:crypto";
@@ -38,7 +39,7 @@ import {
 } from "@/lib/jobs/match-analysis/auto-quick-match";
 import type { AnalysisProvider } from "@/lib/jobs/match-analysis/schema";
 
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
 export type AdminAddCandidateFromResumeInput = {
   portalEmailOrigin?: string | null;

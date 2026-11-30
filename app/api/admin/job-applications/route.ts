@@ -1,4 +1,5 @@
 import { validateAddCandidateField } from "@/lib/jobs/add-candidate-validation";
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import { randomUUID } from "node:crypto";
 import { resolveApplicantEmailAppOrigin } from "@/lib/resolve-app-origin";
 import { NextRequest, NextResponse } from "next/server";
@@ -33,7 +34,7 @@ import { loadStaffApplicationPage } from "@/lib/admin/load-staff-application-pag
 
 export const runtime = "nodejs";
 
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 4 * 1024 * 1024);
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 const ALLOWED_RESUME_MIME = new Set([
   "application/pdf",
   "application/msword",
@@ -373,7 +374,7 @@ export async function POST(req: NextRequest) {
     if (resumeFile) {
       if (resumeFile.size > MAX_RESUME_BYTES) {
         return NextResponse.json(
-          { error: "Resume must be 4 MB or smaller." },
+          { error: "Resume must be 5 MB or smaller." },
           { status: 400 }
         );
       }

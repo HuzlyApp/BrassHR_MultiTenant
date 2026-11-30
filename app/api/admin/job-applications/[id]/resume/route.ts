@@ -1,3 +1,4 @@
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import { randomUUID } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
@@ -27,7 +28,7 @@ import { handleAdminResumeJsonPost } from "@/lib/resume/admin-resume-phases";
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
 function formatApiError(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message;

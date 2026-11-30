@@ -363,7 +363,7 @@ export default function ImportCandidatesModal({
           }
         | null;
       if (!response.ok) {
-        throw new Error(readServiceAreaApiMessage(json, "Failed to import candidates"));
+        throw new Error(readServiceAreaApiMessage(json, "Failed to import candidates", { staff: true }));
       }
       const importedCount = Number(json?.importedCount ?? 0);
       toast.success(json?.message || "Candidates successfully added.");
