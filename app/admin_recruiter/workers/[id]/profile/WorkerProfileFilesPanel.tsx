@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import BrandedFileTypeIcon from "@/app/admin_recruiter/components/BrandedFileTypeIcon";
+import AddDocumentModal, {
+  type DocumentFormValues,
+} from "@/app/admin_recruiter/components/AddDocumentModal";
 import { fetchStaffDetailJson, workerProfileApiUrl } from "@/lib/admin/staff-detail-fetch-cache";
+import type { ProfessionDocumentKind } from "@/lib/professions/profession-documents";
 
 type AttachmentRequirement = {
   id: string;
@@ -32,6 +36,27 @@ type FilesPayload = {
     cpr_certification_url?: boolean;
     identity_uploaded?: boolean;
   } | null;
+};
+
+type SettingsDocument = {
+  id: string;
+  name: string;
+  documentKind: ProfessionDocumentKind;
+  isRequired: boolean;
+  hasExpiration: boolean;
+};
+
+type SettingsProfession = {
+  id: string;
+  name: string;
+  documents: SettingsDocument[];
+};
+
+type SettingsCatalog = {
+  canManage: boolean;
+  workerProfessionId: string | null;
+  savedProfessionId: string | null;
+  professions: SettingsProfession[];
 };
 
 function formatDate(iso: string | null | undefined) {
@@ -74,28 +99,76 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<FilesPayload | null>(null);
+  const [settings, setSettings] = useState<SettingsCatalog | null>(null);
+  const [professionId, setProfessionId] = useState("");
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addModalError, setAddModalError] = useState<string | null>(null);
+  const [addingDocument, setAddingDocument] = useState(false);
+
+  const loadFiles = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { ok, payload } = await fetchStaffDetailJson<FilesPayload & { error?: string }>(
+        workerProfileApiUrl(workerId),
+        { bust: true }
+      );
+      if (!ok) throw new Error(payload.error || "Could not load files.");
+      setData(payload);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load files.");
+    } finally {
+      setLoading(false);
+    }
+  }, [workerId]);
+
+  const loadSettings = useCallback(async () => {
+    const response = await fetch(
+      `/api/admin/profession-documents?workerId=${encodeURIComponent(workerId)}`
+    );
+    const payload = (await response.json()) as SettingsCatalog & { error?: string };
+    if (!response.ok) {
+      throw new Error(payload.error || "Could not load document settings.");
+    }
+    setSettings(payload);
+    const nextProfessionId =
+      payload.savedProfessionId ||
+      payload.workerProfessionId ||
+      payload.professions[0]?.id ||
+      "";
+    setProfessionId(nextProfessionId);
+    return payload;
+  }, [workerId]);
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    setError(null);
     void (async () => {
       try {
-        const { ok, payload } = await fetchStaffDetailJson<FilesPayload & { error?: string }>(
-          workerProfileApiUrl(workerId)
-        );
-        if (!ok) throw new Error(payload.error || "Could not load files.");
-        if (alive) setData(payload);
-      } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : "Could not load files.");
+        await loadFiles();
+        if (!alive) return;
+        await loadSettings().catch(() => {
+          /* Settings optional until Add is used */
+        });
       } finally {
-        if (alive) setLoading(false);
+        /* loadFiles manages loading flag */
       }
     })();
     return () => {
       alive = false;
     };
-  }, [workerId]);
+  }, [loadFiles, loadSettings]);
+
+  const selectedProfession = useMemo(
+    () => settings?.professions.find((profession) => profession.id === professionId) ?? null,
+    [settings, professionId]
+  );
+
+  const professionOptions = useMemo(
+    () => (settings?.professions ?? []).map((profession) => profession.name),
+    [settings]
+  );
+
+  const professionLocked = Boolean(settings?.savedProfessionId || settings?.workerProfessionId);
 
   const requirements = data?.attachment_requirements ?? [];
 
@@ -104,7 +177,13 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
       const kind = `${row.step_type ?? ""} ${row.title ?? ""} ${row.step_title ?? ""}`.toLowerCase();
       return (
         !kind.includes("authorization") &&
-        (row.phase !== "post_hire" || kind.includes("offer") || kind.includes("agreement") || kind.includes("handbook") || kind.includes("license") || kind.includes("handler") || kind.includes("credential"))
+        (row.phase !== "post_hire" ||
+          kind.includes("offer") ||
+          kind.includes("agreement") ||
+          kind.includes("handbook") ||
+          kind.includes("license") ||
+          kind.includes("handler") ||
+          kind.includes("credential"))
       );
     });
   }, [requirements]);
@@ -162,11 +241,146 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
             : []),
         ];
 
-  if (loading) {
+  async function openAddModal() {
+    setAddModalError(null);
+    try {
+      if (!settings) {
+        await loadSettings();
+      }
+      setAddModalOpen(true);
+    } catch (err) {
+      setAddModalError(err instanceof Error ? err.message : "Could not open add document.");
+      setAddModalOpen(true);
+    }
+  }
+
+  function setProfessionByName(name: string) {
+    const match = settings?.professions.find((profession) => profession.name === name);
+    if (match) setProfessionId(match.id);
+  }
+
+  async function handleAddDocument(values: DocumentFormValues) {
+    if (!settings?.canManage) {
+      setAddModalError("Only an administrator can add documents.");
+      return;
+    }
+    if (!values.file) {
+      setAddModalError("Choose a file to upload.");
+      return;
+    }
+
+    setAddingDocument(true);
+    setAddModalError(null);
+    try {
+      if (values.documentKind === "resume") {
+        const fd = new FormData();
+        fd.append("file", values.file);
+        fd.append("workerId", workerId);
+        fd.append("documentTitle", values.name.trim() || "Resume");
+        fd.append("attachmentKind", "resume");
+
+        const uploadRes = await fetch("/api/admin/worker-attachment-upload", {
+          method: "POST",
+          body: fd,
+        });
+        const uploadJson = (await uploadRes.json().catch(() => ({}))) as { error?: string };
+        if (!uploadRes.ok) throw new Error(uploadJson.error || "Upload failed");
+
+        setAddModalOpen(false);
+        await loadFiles();
+        return;
+      }
+
+      const activeProfessionId = professionId || settings.savedProfessionId || settings.workerProfessionId || "";
+      if (!activeProfessionId) {
+        setAddModalError("Select a profession before adding a document.");
+        return;
+      }
+
+      const currentDocs =
+        settings.professions.find((profession) => profession.id === activeProfessionId)?.documents ??
+        selectedProfession?.documents ??
+        [];
+
+      const response = await fetch("/api/admin/profession-documents", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          professionId: activeProfessionId,
+          workerId,
+          documents: [
+            ...currentDocs.map((document) => ({
+              ...(document.id ? { id: document.id } : {}),
+              name: document.name,
+              documentKind: document.documentKind,
+              isRequired: document.isRequired,
+              hasExpiration: document.hasExpiration,
+            })),
+            {
+              name: values.name,
+              documentKind: values.documentKind,
+              isRequired: values.isRequired,
+              hasExpiration: values.hasExpiration,
+            },
+          ],
+        }),
+      });
+      const payload = (await response.json()) as {
+        error?: string;
+        documents?: SettingsDocument[];
+        professionId?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || "Could not save document settings");
+
+      if (payload.professionId) {
+        setProfessionId(payload.professionId);
+      }
+      await loadSettings().catch(() => undefined);
+
+      const savedDocs = payload.documents ?? [];
+      const match =
+        savedDocs.find(
+          (document) =>
+            document.name.trim().toLowerCase() === values.name.trim().toLowerCase() &&
+            document.documentKind === values.documentKind
+        ) ?? null;
+      if (!match?.id) {
+        throw new Error("Document was saved but could not be uploaded yet. Try again.");
+      }
+
+      const fd = new FormData();
+      fd.append("file", values.file);
+      fd.append("workerId", workerId);
+      fd.append("documentTitle", values.name);
+      fd.append("requiredDocumentId", match.id);
+      if (values.hasExpiration && values.issuedDate) {
+        fd.append("issuedDate", values.issuedDate);
+      }
+      if (values.hasExpiration && values.expiryDate) {
+        fd.append("expiryDate", values.expiryDate);
+      }
+
+      const uploadRes = await fetch("/api/admin/worker-attachment-upload", {
+        method: "POST",
+        body: fd,
+      });
+      const uploadJson = (await uploadRes.json().catch(() => ({}))) as { error?: string };
+      if (!uploadRes.ok) throw new Error(uploadJson.error || "Upload failed");
+
+      setAddModalOpen(false);
+      await loadFiles();
+    } catch (err) {
+      setAddModalError(err instanceof Error ? err.message : "Could not add document.");
+    } finally {
+      setAddingDocument(false);
+    }
+  }
+
+  if (loading && !data) {
     return <div className="mt-5 h-48 animate-pulse rounded-xl bg-[#F3F4F6]" />;
   }
 
-  if (error) {
+  if (error && !data) {
     return (
       <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
         {error}
@@ -177,8 +391,16 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
   return (
     <div className="mt-5 grid gap-5 lg:grid-cols-2">
       <section className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-        <div className="border-b border-[#E5E7EB] px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
           <h2 className="text-sm font-semibold text-[#111827]">Signed files and credentials</h2>
+          <button
+            type="button"
+            onClick={() => void openAddModal()}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            Add
+          </button>
         </div>
         <ul className="divide-y divide-[#F3F4F6]">
           {displaySigned.length === 0 ? (
@@ -207,13 +429,14 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
       <section className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
         <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
           <h2 className="text-sm font-semibold text-[#111827]">Authorization</h2>
-          <a
-            href={`/admin_recruiter/new/attachments/${encodeURIComponent(workerId)}`}
+          <button
+            type="button"
+            onClick={() => void openAddModal()}
             className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline"
           >
             <Plus className="size-3.5" aria-hidden />
             Add
-          </a>
+          </button>
         </div>
         <ul className="divide-y divide-[#F3F4F6]">
           {authRows.length === 0 ? (
@@ -251,6 +474,22 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
           )}
         </ul>
       </section>
+
+      <AddDocumentModal
+        open={addModalOpen}
+        saving={addingDocument}
+        error={addModalError}
+        professionOptions={professionOptions}
+        professionValue={selectedProfession?.name ?? ""}
+        professionLocked={professionLocked}
+        onProfessionChange={setProfessionByName}
+        onClose={() => {
+          if (addingDocument) return;
+          setAddModalOpen(false);
+          setAddModalError(null);
+        }}
+        onSubmit={(values) => void handleAddDocument(values)}
+      />
     </div>
   );
 }
