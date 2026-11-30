@@ -127,11 +127,27 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   jobSourceCode: string | null;
   externalReqId: string | null;
 } {
-  const sourceType = normalizeSourceType(body.source_type) ?? "MSP";
-  const placementType =
-    normalizePlacementType(body.placement_type) ??
-    (sourceType === "MSP" ? "Recruit_and_Release" : "Internal");
-  const employmentType = normalizeEmploymentType(body.employment_type);
+  const errors: FieldErrors = {};
+
+  const rawSourceType = asString(body.source_type);
+  const sourceType: "Internal" | "MSP" = (rawSourceType ? normalizeSourceType(rawSourceType) : "MSP") ?? "MSP";
+  if (rawSourceType && !normalizeSourceType(rawSourceType)) {
+    errors.sourceType = `Invalid source_type "${rawSourceType}". Allowed values: ${SOURCE_TYPES.join(", ")}`;
+  }
+
+  const rawPlacementType = asString(body.placement_type);
+  const normalizedPlacementType = rawPlacementType ? normalizePlacementType(rawPlacementType) : null;
+  if (rawPlacementType && !normalizedPlacementType) {
+    errors.placementType = `Invalid placement_type "${rawPlacementType}". Allowed values: ${PLACEMENT_TYPES.join(", ")}`;
+  }
+  const placementType = normalizedPlacementType ?? (sourceType === "MSP" ? null : "Internal");
+
+  const rawEmploymentType = asString(body.employment_type);
+  const employmentType = rawEmploymentType ? normalizeEmploymentType(rawEmploymentType) : null;
+  if (rawEmploymentType && !employmentType) {
+    errors.employmentType = `Invalid employment_type "${rawEmploymentType}". Allowed values: ${EMPLOYMENT_TYPES.join(", ")}`;
+  }
+
   const title =
     asString(body.title) ??
     asString(body.public_title) ??
@@ -142,16 +158,15 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   const location = asString(body.location);
   const profession = asString(body.profession);
 
-  const errors: FieldErrors = {};
   if (sourceType === "MSP") {
-    if (!placementType) errors.placementType = "placement_type is required for MSP jobs";
-    if (!employmentType) errors.employmentType = "employment_type is required for MSP jobs";
+    if (!placementType && !errors.placementType) errors.placementType = "placement_type is required for MSP jobs";
+    if (!employmentType && !errors.employmentType) errors.employmentType = "employment_type is required for MSP jobs";
     if (!sourceJobTitle) errors.sourceJobTitle = "source_job_title or title is required";
     if (!profession) errors.profession = "profession is required for MSP jobs";
     if (!externalReqId) errors.externalRequisitionId = "external_req_id is required for MSP jobs";
     if (!location) errors.location = "location is required for MSP jobs";
   } else {
-    if (!employmentType) errors.employmentType = "employment_type is required";
+    if (!employmentType && !errors.employmentType) errors.employmentType = "employment_type is required";
     if (!title) errors.publicTitle = "title is required";
   }
 
