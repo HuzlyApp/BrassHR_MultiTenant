@@ -142,6 +142,12 @@ export async function syncAccountChecklist(
   if (!input.user?.id) return input.checklist;
 
   const computed = computeChecklistState(input);
+  if (computed.completed_at && input.checklist?.completed_at) {
+    computed.completed_at = input.checklist.completed_at;
+  }
+  if (input.checklist && Object.entries(computed).every(
+    ([key, value]) => input.checklist?.[key as keyof AccountChecklist] === value
+  )) return input.checklist;
   const payload = {
     ...computed,
     user_id: input.user.id,
@@ -169,58 +175,47 @@ export async function fetchAccountData(supabase: SupabaseClient): Promise<Accoun
     return { user: null, profile: null, organization: null, settings: null, checklist: null };
   }
 
-  const { data: userRow, error: profileError } = await supabase
+  const [profileResult, settings, checklistResult, catalog] = await Promise.all([
+    supabase
     .from("users")
     .select(
       "id, first_name, last_name, preferred_name, email, phone, birthdate, role, profile_photo, job_title, department_id, employee_id, work_location, bio, tenant_id, address_line1, address_line2, city, state, zip_code, created_at, updated_at"
     )
     .eq("id", user.id)
-    .maybeSingle<RawUserRow>();
+    .maybeSingle<RawUserRow>(),
+    ensureAccountSettings(supabase, user.id),
+    supabase.from("account_checklist").select("*").eq("user_id", user.id)
+      .maybeSingle<AccountChecklist>(),
+    loadStaffRoles(supabase).catch(() => null),
+  ]);
+  const { data: userRow, error: profileError } = profileResult;
+  const { data: checklistRow, error: checklistReadError } = checklistResult;
 
   if (profileError) throw profileError;
+  if (checklistReadError) throw checklistReadError;
 
   const storedPhoto =
     userRow?.profile_photo ??
     (user.user_metadata as { avatar_url?: string } | undefined)?.avatar_url ??
     null;
-  const resolvedAvatarUrl = await resolveStaffProfilePhotoUrl(supabase, storedPhoto);
-
-  const profile = mapProfileRow(userRow, user, resolvedAvatarUrl);
-  if (profile) {
-    try {
-      const catalog = await loadStaffRoles(supabase);
-      const match = matchStaffRole(profile.role, catalog);
-      profile.role_label = match?.label ?? labelForRole(profile.role, catalog);
-      profile.is_admin = match?.isAdmin === true;
-    } catch {
-      profile.role_label = null;
-      profile.is_admin = false;
-    }
-  }
-
-  let organization: AccountOrganization | null = null;
-  if (profile?.organization_id) {
-    const { data: tenantRow, error: tenantError } = await supabase
+  const [resolvedAvatarUrl, tenantResult] = await Promise.all([
+    resolveStaffProfilePhotoUrl(supabase, storedPhoto),
+    userRow?.tenant_id ? supabase
       .from("tenants")
       .select(
         "id, name, legal_name, subdomain, domain, website, industry, company_size, phone, email, address_line_1, address_line_2, city, state, postal_code, country, logo_url, ein, plan, created_at, updated_at"
       )
-      .eq("id", profile.organization_id)
-      .maybeSingle<AccountOrganization>();
-
-    if (tenantError) throw tenantError;
-    organization = tenantRow;
+      .eq("id", userRow.tenant_id)
+      .maybeSingle<AccountOrganization>() : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (tenantResult.error) throw tenantResult.error;
+  const organization = tenantResult.data;
+  const profile = mapProfileRow(userRow, user, resolvedAvatarUrl);
+  if (profile) {
+    const match = catalog ? matchStaffRole(profile.role, catalog) : null;
+    profile.role_label = catalog ? match?.label ?? labelForRole(profile.role, catalog) : null;
+    profile.is_admin = match?.isAdmin === true;
   }
-
-  const settings = await ensureAccountSettings(supabase, user.id);
-
-  const { data: checklistRow, error: checklistReadError } = await supabase
-    .from("account_checklist")
-    .select("*")
-    .eq("user_id", user.id)
-    .maybeSingle<AccountChecklist>();
-
-  if (checklistReadError) throw checklistReadError;
 
   const checklist = await syncAccountChecklist(supabase, {
     user,

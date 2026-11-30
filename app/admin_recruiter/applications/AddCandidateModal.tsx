@@ -250,6 +250,7 @@ export default function AddCandidateModal({
   const [locationLoading, setLocationLoading] = useState(false);
   const [citiesLoading, setCitiesLoading] = useState(false);
   const [jobLocationLoading, setJobLocationLoading] = useState(false);
+  const [jobLocationError, setJobLocationError] = useState<string | null>(null);
   const [resumeTitle, setResumeTitle] = useState("");
   const [resumeText, setResumeText] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
@@ -445,6 +446,7 @@ export default function AddCandidateModal({
   }, [open, selectedStateCode]);
 
   useEffect(() => {
+    setJobLocationError(null);
     if (!open || !effectiveJobId) {
       if (!effectiveJobId) {
         jobWorkLocationRef.current = null;
@@ -457,12 +459,14 @@ export default function AddCandidateModal({
     }
 
     let active = true;
+    const controller = new AbortController();
     setJobLocationLoading(true);
     void (async () => {
       try {
         const response = await fetch(`/api/admin/jobs/${encodeURIComponent(effectiveJobId)}`, {
           cache: "no-store",
           credentials: "include",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
         });
         const payload = (await response.json().catch(() => ({}))) as {
           job?: JobLocationSource;
@@ -477,10 +481,14 @@ export default function AddCandidateModal({
         } else if (fallbackLocation) {
           applyJobWorkLocation({ location: fallbackLocation });
         }
+        if (!response.ok || !payload.job) {
+          setJobLocationError("Could not load the job location. Confirm the work state and city below.");
+        }
       } catch {
         // Keep manual entry available if job location cannot be loaded.
         const fallbackLocation = String(jobLocation ?? "").trim();
         if (active && fallbackLocation) applyJobWorkLocation({ location: fallbackLocation });
+        if (active) setJobLocationError("Could not load the job location. Confirm the work state and city below.");
       } finally {
         if (active) setJobLocationLoading(false);
       }
@@ -488,6 +496,7 @@ export default function AddCandidateModal({
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [open, effectiveJobId, jobLocation, applyJobWorkLocation]);
 
@@ -1274,6 +1283,7 @@ export default function AddCandidateModal({
                         the resume. The candidate's home address is shown separately above.
                         {jobLocationLoading ? " Loading job location…" : null}
                       </p>
+                      {jobLocationError ? <p role="alert" className="mt-1 text-xs text-amber-700">{jobLocationError}</p> : null}
                     </div>
                     <div>
                       <SearchableSelectField
