@@ -692,10 +692,6 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
               <dt className="text-xs text-[#6B7280]">Email</dt>
               <dd className="truncate text-sm font-semibold text-[#111827]">{email}</dd>
             </div>
-            <div className="sm:col-span-2">
-              <dt className="text-xs text-[#6B7280]">Supervisor</dt>
-              <dd className="text-sm font-semibold text-[#2563EB]">{supervisor}</dd>
-            </div>
           </dl>
         </div>
       </section>

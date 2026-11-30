@@ -671,10 +671,27 @@ export default function ClientsPage() {
                   placeholder="e.g. SummitBridge Staffing"
                   aria-label="Company Name"
                   value={newCompanyName}
-                  onChange={(e) => { setNewCompanyName(e.target.value); setCreateError(null); }}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewCompanyName(val);
+                    const trimmed = val.trim();
+                    if (trimmed.length === 1) {
+                      setCreateError("Company name must be at least 2 characters.");
+                    } else if (createError === "Company name must be at least 2 characters." && trimmed.length >= 2) {
+                      setCreateError(null);
+                    } else if (!trimmed && createError === "Company name must be at least 2 characters.") {
+                      setCreateError(null);
+                    }
+                  }}
+                  onBlur={() => {
+                    const trimmed = newCompanyName.trim();
+                    if (trimmed.length > 0 && trimmed.length < 2) {
+                      setCreateError("Company name must be at least 2 characters.");
+                    }
+                  }}
                   className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary,#BC8B41)]"
                 />
-                <p className="mt-1 text-xs text-[#64748B]">{newCompanyName.length}/120 characters</p>
+                <p className="mt-1 text-xs text-[#64748B]">{newCompanyName.length}/120 characters (minimum 2 characters)</p>
               </div>
 
               <div>

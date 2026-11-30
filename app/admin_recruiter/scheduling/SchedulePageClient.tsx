@@ -443,6 +443,24 @@ export default function SchedulePageClient() {
     };
   }, [rangeMenuOpen]);
 
+  useEffect(() => {
+    if (!addShiftOpen && !selectedShift) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (addShiftOpen) setAddShiftOpen(false);
+        if (selectedShift) {
+          setSelectedShift(null);
+          setShiftModalMode("view");
+          setSavingEditShift(false);
+        }
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [addShiftOpen, selectedShift]);
+
   const filteredEmployees = useMemo(() => employees.filter((employee) => matchesScheduleEmployeeFilters(employee, employeeFilters)), [employees, employeeFilters]);
   const openOnly = searchParams.get("open") === "1";
   const filteredShifts = useMemo(() => {
@@ -898,7 +916,7 @@ export default function SchedulePageClient() {
 
       <div className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-3.5 py-3.5">
-          <div className="flex w-full min-w-0 flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
             <div className="shrink-0">
               <SchedulingSubNav
                 activeView={scheduleView}
@@ -1400,7 +1418,7 @@ export default function SchedulePageClient() {
 
       {selectedShift ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl transition-all">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-xl transition-all">
             <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">
@@ -1669,7 +1687,7 @@ export default function SchedulePageClient() {
 
       {addShiftOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl transition-all">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-xl transition-all">
             <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">Post a Shift</h3>

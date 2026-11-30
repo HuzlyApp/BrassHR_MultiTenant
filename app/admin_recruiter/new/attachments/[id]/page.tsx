@@ -8,6 +8,7 @@ import DetailedTabs from "../../../components/DetailedTabs";
 import CandidateDetailLoader from "../../../components/CandidateDetailLoader";
 import {
   fetchStaffDetailJson,
+  invalidateStaffDetailCache,
   workerProfileApiUrl,
 } from "@/lib/admin/staff-detail-fetch-cache";
 import CandidateDocumentsFilesTable, {
@@ -480,6 +481,8 @@ export default function NewApplicantAttachmentsFilledPage() {
         if (!uploadRes.ok) throw new Error(uploadJson.error || "Upload failed");
 
         setAddModalOpen(false);
+        setAddingDocument(false);
+        invalidateStaffDetailCache(workerProfileApiUrl(applicantId));
         await fetchApplicant(true);
         return;
       }
@@ -581,6 +584,8 @@ export default function NewApplicantAttachmentsFilledPage() {
       if (!uploadRes.ok) throw new Error(uploadJson.error || "Upload failed");
 
       setAddModalOpen(false);
+      setAddingDocument(false);
+      invalidateStaffDetailCache(workerProfileApiUrl(applicantId));
       await Promise.all([fetchApplicant(true), loadSettings()]);
     } catch (error) {
       setAddModalError(error instanceof Error ? error.message : "Could not add document.");

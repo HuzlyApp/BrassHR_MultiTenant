@@ -220,6 +220,7 @@ export default function TenantOnboardingWorkflowBuilder({
   const [editingFlow, setEditingFlow] = useState<{ id: string; updatedAt: string | null } | null>(
     null
   );
+  const [flowLoadError, setFlowLoadError] = useState<string | null>(null);
   const [flowProfessionName, setFlowProfessionName] = useState<string | null>(null);
   const [flowEmploymentType, setFlowEmploymentType] = useState<string | null>(null);
   const [templateUpdatedAt, setTemplateUpdatedAt] = useState<string | null>(null);
@@ -335,14 +336,17 @@ export default function TenantOnboardingWorkflowBuilder({
       setEditingFlow(null);
       setFlowProfessionName(null);
       setFlowEmploymentType(null);
+      setFlowLoadError(null);
       return;
     }
     if (!tenantId) return;
     setEditingFlow(null);
+    setFlowLoadError(null);
     let cancelled = false;
 
     async function loadFlow() {
       try {
+        setFlowLoadError(null);
         const res = await fetch(
           `/api/admin/onboarding-flows/${flowIdFromUrl}`,
           await staffFetchInit()
@@ -359,8 +363,10 @@ export default function TenantOnboardingWorkflowBuilder({
           };
           error?: string;
         };
-        if (!res.ok) throw new Error(payload.error || "Failed to load flow");
-        if (cancelled || !payload.flow) return;
+        if (!res.ok || !payload.flow) {
+          throw new Error(payload.error || "Workflow not found");
+        }
+        if (cancelled) return;
 
         const flow = payload.flow;
         const builderPayload = data?.payload;
@@ -389,7 +395,11 @@ export default function TenantOnboardingWorkflowBuilder({
         setActiveFlowKey(`${tenantId}:flow:${flow.id}`);
         skipNextChange.current = true;
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Failed to load flow");
+        if (!cancelled) {
+          const msg = e instanceof Error ? e.message : "Workflow not found";
+          setFlowLoadError(msg);
+          toast.error(msg);
+        }
       }
     }
 
@@ -1181,11 +1191,11 @@ export default function TenantOnboardingWorkflowBuilder({
   }, [loadError]);
   const isTemplateLoading = Boolean(templateIdFromUrl && tenantId && !editingTemplate);
   const isFlowCanvasPending = Boolean(
-    flowIdFromUrl && tenantId && (!editingFlow || editingFlow.id !== flowIdFromUrl)
+    flowIdFromUrl && tenantId && !flowLoadError && (!editingFlow || editingFlow.id !== flowIdFromUrl)
   );
-  const isBuilderReady = activeFlowKey != null;
+  const isBuilderReady = activeFlowKey != null && !flowLoadError;
   const isBuilderLoading =
-    !isBuilderReady && (isLoading || isFetching || isTemplateLoading || isFlowCanvasPending);
+    !isBuilderReady && !flowLoadError && (isLoading || isFetching || isTemplateLoading || isFlowCanvasPending);
 
   const lastUpdated = useMemo(() => {
     const timestamp = editingTemplate ? templateUpdatedAt : updatedAt;
@@ -1271,7 +1281,7 @@ export default function TenantOnboardingWorkflowBuilder({
     <OnboardingBuilderErrorPanel message={loadError} onRetry={handleRetryLoad} />
   ) : null;
 
-  const isViewOnly = editingTemplate?.isViewOnly === true || flowViewOnly;
+  const isViewOnly = editingTemplate?.isViewOnly === true || flowViewOnly || Boolean(flowLoadError);
 
   const canPasteWorkflow = useMemo(() => {
     if (editingTemplate || isViewOnly) return false;
@@ -1313,6 +1323,26 @@ export default function TenantOnboardingWorkflowBuilder({
     ) : (
       content
     );
+
+  if (flowLoadError) {
+    return wrapDashboard(
+      <div className="flex h-full min-h-[400px] flex-col items-center justify-center p-8 text-center">
+        <div className="max-w-md rounded-2xl border border-red-200 bg-red-50 p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-red-900">Workflow Not Found</h2>
+          <p className="mt-2 text-sm text-red-700">{flowLoadError}</p>
+          <div className="mt-4 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => router.push("/admin_recruiter/dashboard/workflows")}
+              className="rounded-lg bg-[#012352] px-4 py-2 text-sm font-medium text-white hover:bg-[#023374]"
+            >
+              Back to Workflows
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isBuilderLoading) {
     return wrapDashboard(loadingState);

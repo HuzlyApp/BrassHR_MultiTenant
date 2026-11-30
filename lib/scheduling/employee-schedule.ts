@@ -122,7 +122,7 @@ function normalizeClock(value: string): { hour: number; minute: number } | null 
   return { hour: Number(match[1]), minute: Number(match[2]) };
 }
 
-/** Absolute minutes from UTC epoch so overnight ranges compare correctly. */
+/** Absolute minutes from UTC epoch in Eastern Time so overnight ranges and DST compare correctly. */
 export function shiftIntervalMinutes(window: ShiftTimeWindow): { start: number; end: number } | null {
   if (!DATE_RE.test(window.workDate.trim())) return null;
   const startClock = normalizeClock(window.startTime);
@@ -130,10 +130,21 @@ export function shiftIntervalMinutes(window: ShiftTimeWindow): { start: number; 
   if (!startClock || !endClock) return null;
 
   const [year, month, day] = window.workDate.split("-").map(Number);
-  const start = Date.UTC(year, month - 1, day, startClock.hour, startClock.minute) / 60_000;
-  let end = Date.UTC(year, month - 1, day, endClock.hour, endClock.minute) / 60_000;
+  const startDate = easternWallClockToDate(year, month, day, startClock.hour, startClock.minute);
+  let endDate = easternWallClockToDate(year, month, day, endClock.hour, endClock.minute);
   // Overnight shifts store end_time earlier than start_time on the same work_date.
-  if (end <= start) end += 24 * 60;
+  if (endDate.getTime() <= startDate.getTime()) {
+    const nextDay = new Date(Date.UTC(year, month - 1, day + 1));
+    endDate = easternWallClockToDate(
+      nextDay.getUTCFullYear(),
+      nextDay.getUTCMonth() + 1,
+      nextDay.getUTCDate(),
+      endClock.hour,
+      endClock.minute
+    );
+  }
+  const start = Math.floor(startDate.getTime() / 60_000);
+  const end = Math.floor(endDate.getTime() / 60_000);
   return { start, end };
 }
 
@@ -173,6 +184,7 @@ export function parseEmployeeScheduleShiftInput(
   const title = input.title?.trim() ?? "";
   if (!title) return { ok: false, error: "Shift title is required." };
   if (title.length > 120) return { ok: false, error: "Shift title must be 120 characters or fewer." };
+  if (/<\/?[a-z][^>]*>/i.test(title)) return { ok: false, error: "Shift title must be plain text without HTML tags." };
 
   const workerId = input.workerId?.trim() || null;
 
@@ -197,8 +209,13 @@ export function parseEmployeeScheduleShiftInput(
   }
 
   const notes = input.notes?.trim() || null;
-  if (notes && notes.length > 2000) {
-    return { ok: false, error: "Notes must be 2000 characters or fewer." };
+  if (notes) {
+    if (notes.length > 2000) {
+      return { ok: false, error: "Notes must be 2000 characters or fewer." };
+    }
+    if (/<\/?[a-z][^>]*>/i.test(notes)) {
+      return { ok: false, error: "Notes must be plain text without HTML tags." };
+    }
   }
 
   return {

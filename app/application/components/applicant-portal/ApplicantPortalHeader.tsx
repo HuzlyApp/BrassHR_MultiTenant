@@ -6,7 +6,7 @@ import { ChevronDown, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import SidebarNavIcon from "@/app/admin_recruiter/components/SidebarNavIcon";
 import { HeaderIconCountBadge } from "@/app/components/HeaderIconCountBadge";
-import { applicationPath } from "@/lib/tenant/with-tenant";
+import { applicationPath, withTenant } from "@/lib/tenant/with-tenant";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { WorkerPortalUserAvatar } from "./WorkerPortalUserAvatar";
@@ -294,8 +294,14 @@ export function ApplicantPortalHeader({
     if (loggingOut) return;
     setLoggingOut(true);
     try {
+      await fetch("/api/onboarding/continuation-session", {
+        method: "DELETE",
+        cache: "no-store",
+      }).catch(() => undefined);
       await supabaseBrowser.auth.signOut();
-      router.replace("/");
+      const tenant = tenantQuery ?? null;
+      const signInPath = candidatePortal ? "/candidate-signin" : "/worker-signin";
+      router.replace(withTenant(signInPath, tenant));
     } catch (error) {
       console.error("[ApplicantPortalHeader] logout failed", error);
       setLoggingOut(false);

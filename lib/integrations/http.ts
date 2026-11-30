@@ -24,6 +24,10 @@ export function integrationError(
   details: IntegrationErrorDetail[] = [],
   headers?: HeadersInit
 ): NextResponse {
+  const mergedHeaders = new Headers(headers);
+  if (!mergedHeaders.has("Cache-Control")) {
+    mergedHeaders.set("Cache-Control", "private, no-store");
+  }
   return NextResponse.json(
     {
       error: {
@@ -32,7 +36,7 @@ export function integrationError(
         details,
       },
     },
-    { status, headers }
+    { status, headers: mergedHeaders }
   );
 }
 

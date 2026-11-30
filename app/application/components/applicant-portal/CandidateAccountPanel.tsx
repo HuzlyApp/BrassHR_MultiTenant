@@ -24,6 +24,7 @@ import {
 } from "@/lib/account/password-update";
 import { EASTERN_TIME_LABEL, EASTERN_TIME_ZONE } from "@/lib/datetime/eastern";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { withTenant } from "@/lib/tenant/with-tenant";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import {
@@ -350,7 +351,8 @@ export function CandidateAccountPanel() {
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(payload.error || "Could not deactivate account.");
       await supabaseBrowser.auth.signOut();
-      router.replace("/");
+      const tenant = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tenant") ?? branding?.slug : branding?.slug;
+      router.replace(withTenant("/candidate-signin", tenant));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not deactivate account.");
       setDeactivating(false);

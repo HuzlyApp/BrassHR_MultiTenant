@@ -86,13 +86,13 @@ export function validateResumeUploadFile(input: {
   if (!Number.isFinite(input.size) || input.size <= 0) {
     return "This resume file is empty. Please choose a non-empty PDF or DOCX file.";
   }
-  const maxBytes = input.maxBytes ?? 10 * 1024 * 1024;
+  const maxBytes = input.maxBytes ?? 4 * 1024 * 1024;
   const mime = (input.type || "").toLowerCase();
   if (!isAcceptedResumeFileName(input.name) && !isAcceptedResumeMime(mime)) {
     return "Please upload a resume in PDF, DOC, or DOCX format.";
   }
   if (input.size > maxBytes) {
-    return "Max file size is 10 MB.";
+    return `Max file size is ${Math.round(maxBytes / (1024 * 1024))} MB.`;
   }
   return null;
 }

@@ -65,7 +65,8 @@ export async function GET(req: NextRequest) {
       supabase
         .from("tenant_required_documents")
         .select("id, title, description, is_required")
-        .eq("tenant_id", tenantId),
+        .eq("tenant_id", tenantId)
+        .or(`worker_id.is.null,worker_id.eq.${workerId}`),
       supabase
         .from("worker_submitted_documents")
         .select("required_document_id")

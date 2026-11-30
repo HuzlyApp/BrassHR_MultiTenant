@@ -125,11 +125,27 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   jobSourceCode: string | null;
   externalReqId: string | null;
 } {
-  const sourceType = normalizeSourceType(body.source_type) ?? "MSP";
-  const placementType =
-    normalizePlacementType(body.placement_type) ??
-    (sourceType === "MSP" ? "Recruit_and_Release" : "Internal");
-  const employmentType = normalizeEmploymentType(body.employment_type);
+  const errors: FieldErrors = {};
+
+  const rawSourceType = asString(body.source_type);
+  const sourceType: "Internal" | "MSP" = (rawSourceType ? normalizeSourceType(rawSourceType) : "MSP") ?? "MSP";
+  if (rawSourceType && !normalizeSourceType(rawSourceType)) {
+    errors.sourceType = `Invalid source_type "${rawSourceType}". Allowed values: ${SOURCE_TYPES.join(", ")}`;
+  }
+
+  const rawPlacementType = asString(body.placement_type);
+  const normalizedPlacementType = rawPlacementType ? normalizePlacementType(rawPlacementType) : null;
+  if (rawPlacementType && !normalizedPlacementType) {
+    errors.placementType = `Invalid placement_type "${rawPlacementType}". Allowed values: ${PLACEMENT_TYPES.join(", ")}`;
+  }
+  const placementType = normalizedPlacementType ?? (sourceType === "MSP" ? null : "Internal");
+
+  const rawEmploymentType = asString(body.employment_type);
+  const employmentType = rawEmploymentType ? normalizeEmploymentType(rawEmploymentType) : null;
+  if (rawEmploymentType && !employmentType) {
+    errors.employmentType = `Invalid employment_type "${rawEmploymentType}". Allowed values: ${EMPLOYMENT_TYPES.join(", ")}`;
+  }
+
   const title =
     asString(body.title) ??
     asString(body.public_title) ??
@@ -140,16 +156,15 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   const location = asString(body.location);
   const profession = asString(body.profession);
 
-  const errors: FieldErrors = {};
   if (sourceType === "MSP") {
-    if (!placementType) errors.placementType = "placement_type is required for MSP jobs";
-    if (!employmentType) errors.employmentType = "employment_type is required for MSP jobs";
+    if (!placementType && !errors.placementType) errors.placementType = "placement_type is required for MSP jobs";
+    if (!employmentType && !errors.employmentType) errors.employmentType = "employment_type is required for MSP jobs";
     if (!sourceJobTitle) errors.sourceJobTitle = "source_job_title or title is required";
     if (!profession) errors.profession = "profession is required for MSP jobs";
     if (!externalReqId) errors.externalRequisitionId = "external_req_id is required for MSP jobs";
     if (!location) errors.location = "location is required for MSP jobs";
   } else {
-    if (!employmentType) errors.employmentType = "employment_type is required";
+    if (!employmentType && !errors.employmentType) errors.employmentType = "employment_type is required";
     if (!title) errors.publicTitle = "title is required";
   }
 
@@ -223,10 +238,10 @@ async function findJobByExternalReqId(
   supabase: SupabaseClient,
   tenantId: string,
   externalReqId: string
-): Promise<InboundJobSummary | null> {
+): Promise<(InboundJobSummary & { rawTitle?: string; location?: string | null }) | null> {
   const trimmed = externalReqId.trim();
   const select =
-    "id, external_req_id, external_requisition_id, title, public_title, status, created_at";
+    "id, external_req_id, external_requisition_id, title, public_title, status, created_at, location";
 
   const byExternalReq = await supabase
     .from("job_requisitions")
@@ -237,7 +252,14 @@ async function findJobByExternalReqId(
     .limit(1)
     .maybeSingle();
   if (byExternalReq.error) throw byExternalReq.error;
-  if (byExternalReq.data) return toJobSummary(byExternalReq.data as Record<string, unknown>);
+  if (byExternalReq.data) {
+    const summary = toJobSummary(byExternalReq.data as Record<string, unknown>);
+    return {
+      ...summary,
+      rawTitle: String(byExternalReq.data.public_title ?? byExternalReq.data.title ?? ""),
+      location: byExternalReq.data.location ? String(byExternalReq.data.location) : null,
+    };
+  }
 
   const byExternalRequisition = await supabase
     .from("job_requisitions")
@@ -249,7 +271,12 @@ async function findJobByExternalReqId(
     .maybeSingle();
   if (byExternalRequisition.error) throw byExternalRequisition.error;
   if (!byExternalRequisition.data) return null;
-  return toJobSummary(byExternalRequisition.data as Record<string, unknown>);
+  const summary = toJobSummary(byExternalRequisition.data as Record<string, unknown>);
+  return {
+    ...summary,
+    rawTitle: String(byExternalRequisition.data.public_title ?? byExternalRequisition.data.title ?? ""),
+    location: byExternalRequisition.data.location ? String(byExternalRequisition.data.location) : null,
+  };
 }
 
 export async function createInboundJob(
@@ -269,6 +296,24 @@ export async function createInboundJob(
       mapped.externalReqId
     );
     if (existing) {
+      const incomingTitle = mapped.input.publicTitle ?? mapped.input.sourceJobTitle;
+      const titleChanged = Boolean(
+        incomingTitle &&
+          existing.rawTitle &&
+          incomingTitle.trim().toLowerCase() !== existing.rawTitle.trim().toLowerCase()
+      );
+      const locationChanged = Boolean(
+        mapped.input.location &&
+          existing.location &&
+          mapped.input.location.trim().toLowerCase() !== existing.location.trim().toLowerCase()
+      );
+      if (titleChanged || locationChanged) {
+        throw new JobValidationError(
+          `Job with external_req_id "${mapped.externalReqId}" already exists with different attributes.`,
+          { externalRequisitionId: `Job with external_req_id "${mapped.externalReqId}" already exists with different attributes` },
+          "CONFLICT"
+        );
+      }
       return { ...existing, created: false };
     }
   }
@@ -342,9 +387,19 @@ export async function searchInboundJob(
     );
   }
 
-  const id = asString(params.get("id"));
-  const externalReqId = asString(params.get("external_req_id"));
-  const title = asString(params.get("title"));
+  const paramKey = keys[0]!;
+  const paramVal = asString(params.get(paramKey));
+  if (!paramVal) {
+    throw new JobValidationError(
+      `${paramKey} cannot be empty`,
+      {},
+      "VALIDATION_ERROR"
+    );
+  }
+
+  const id = paramKey === "id" ? paramVal : null;
+  const externalReqId = paramKey === "external_req_id" ? paramVal : null;
+  const title = paramKey === "title" ? paramVal : null;
 
   const select =
     "id, external_req_id, external_requisition_id, title, public_title, status, created_at";

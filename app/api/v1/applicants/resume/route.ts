@@ -111,7 +111,10 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json(result, { status: result.created ? 201 : 200 });
+    return NextResponse.json(result, {
+      status: result.created ? 201 : 200,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     auditInboundApiCall({
       req,
@@ -127,3 +130,14 @@ export async function POST(req: NextRequest) {
     return mapResumeError(error);
   }
 }
+
+const METHOD_NOT_ALLOWED = async () =>
+  integrationError(405, "VALIDATION_ERROR", "Method Not Allowed", [], {
+    Allow: "POST",
+    "Cache-Control": "private, no-store",
+  });
+
+export const GET = METHOD_NOT_ALLOWED;
+export const PUT = METHOD_NOT_ALLOWED;
+export const PATCH = METHOD_NOT_ALLOWED;
+export const DELETE = METHOD_NOT_ALLOWED;

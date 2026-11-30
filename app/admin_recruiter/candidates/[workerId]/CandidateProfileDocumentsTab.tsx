@@ -303,7 +303,7 @@ function UploadResumeModal({
                         Browse files
                       </span>
                       <p className="mt-4 text-xs leading-4 text-[#6B7280]">
-                        Max 10 MB files are allowed
+                        Max 4 MB files are allowed
                       </p>
                     </label>
                   )}

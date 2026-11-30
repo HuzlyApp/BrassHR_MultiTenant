@@ -314,12 +314,15 @@ export function CandidateApplicationsTab({
             <tbody>
               {filtered.map((row) => {
                 const status = applicationStatusBadge(row);
-                const statusHref = applicantApplicationStatusHref(row.id, tenantSlug);
+                const isDraft = row.status === "draft";
+                const viewHref = isDraft
+                  ? applicantApplicationStatusHref(row.id, tenantSlug)
+                  : applicationPath(`/application/candidate/applications?application=${encodeURIComponent(row.id)}`, tenantSlug);
                 return (
                   <tr
                     key={row.id}
                     className="cursor-pointer border-b border-[#F3F4F6] last:border-b-0 hover:bg-[#F9FAFB]"
-                    onClick={() => router.push(statusHref)}
+                    onClick={() => router.push(viewHref)}
                   >
                     <td className="px-4 py-4 text-sm font-medium text-[#111827]">{row.jobTitle}</td>
                     <td className="px-4 py-4">
@@ -370,7 +373,7 @@ export function CandidateApplicationsTab({
                         type="button"
                         onClick={(event) => {
                           event.stopPropagation();
-                          router.push(statusHref);
+                          router.push(viewHref);
                         }}
                         className="text-sm font-medium text-[color:var(--brand-primary)] underline-offset-2 hover:underline"
                       >

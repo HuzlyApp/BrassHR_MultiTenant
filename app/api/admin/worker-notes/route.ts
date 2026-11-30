@@ -5,6 +5,7 @@ import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { loadWorkerNotesForWorkerId } from "@/lib/worker-notes";
+import { writeActivityLog } from "@/lib/audit/activity-log";
 
 export const runtime = "nodejs";
 
@@ -143,6 +144,36 @@ export async function POST(req: NextRequest) {
     if (error) throw error;
 
     const row = data as NoteRow;
+
+    void writeActivityLog({
+      actorUserId: userId,
+      action: "note.created",
+      entityType: "worker",
+      entityId: workerId,
+      tenantId,
+      metadata: {
+        note_id: row.id,
+        application_id: ctx.applicationId,
+        snippet: noteBody.slice(0, 100),
+      },
+      request: req,
+    });
+    if (ctx.applicationId) {
+      void writeActivityLog({
+        actorUserId: userId,
+        action: "note.created",
+        entityType: "job_application",
+        entityId: ctx.applicationId,
+        tenantId,
+        metadata: {
+          note_id: row.id,
+          worker_id: workerId,
+          snippet: noteBody.slice(0, 100),
+        },
+        request: req,
+      });
+    }
+
     const notes = await loadWorkerNotesForWorkerId(supabase, workerId, {
       applicationId: ctx.applicationId,
     });

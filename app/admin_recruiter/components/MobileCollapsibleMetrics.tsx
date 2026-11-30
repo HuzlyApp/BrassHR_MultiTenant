@@ -10,6 +10,8 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 
 type MobileCollapsibleMetricsProps = {
   children: ReactNode;
+  /** Extra content revealed with the same View more control (e.g. status KPI rows). */
+  expandedContent?: ReactNode;
   /** Grid/layout classes for the metrics row (desktop unchanged). */
   className?: string;
   /** Optional aria label for the region. */
@@ -17,17 +19,19 @@ type MobileCollapsibleMetricsProps = {
 };
 
 /**
- * Mobile (&lt; sm): show the first metric card only; "View more" reveals the rest.
- * `sm+`: always show every card (toggle is hidden).
+ * Mobile (&lt; sm): show the first metric card only; "View more" reveals the rest
+ * (and optional expandedContent). `sm+`: always show every card + expandedContent.
  */
 export function MobileCollapsibleMetrics({
   children,
+  expandedContent = null,
   className,
   "aria-label": ariaLabel = "Summary metrics",
 }: MobileCollapsibleMetricsProps) {
   const [expanded, setExpanded] = useState(false);
   const items = Children.toArray(children).filter(Boolean) as ReactElement[];
-  const canCollapse = items.length > 1;
+  const hasExtra = expandedContent != null && expandedContent !== false;
+  const canCollapse = items.length > 1 || hasExtra;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-3" aria-label={ariaLabel}>
@@ -45,6 +49,12 @@ export function MobileCollapsibleMetrics({
           </div>
         ))}
       </div>
+
+      {hasExtra ? (
+        <div className={expanded || !canCollapse ? "min-w-0" : "min-w-0 max-sm:hidden"}>
+          {expandedContent}
+        </div>
+      ) : null}
 
       {canCollapse ? (
         <div className="flex justify-end sm:hidden">

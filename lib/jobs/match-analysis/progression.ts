@@ -189,9 +189,7 @@ export function displayFitBand(args: {
   displayCategory?: string | null;
   score?: number | null;
 }): QuickMatchFitBand {
-  const atDeep =
-    Boolean(args.hasDeepMatch) || args.stage === "deep" || args.stage === "submission";
-  if (atDeep && hasDeepMatchSignal(args)) {
+  if (hasDeepMatchSignal(args)) {
     return fitBandFromDeepMatchResult({
       category: args.category,
       displayCategory: args.displayCategory,

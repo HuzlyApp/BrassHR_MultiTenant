@@ -622,6 +622,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       const blockedMessage = serviceAreaBlockMessage || SERVICE_AREA_COPY.location_not_enabled;
       setFieldErrors({ location: blockedMessage });
       setMessage(blockedMessage);
+      toast.error(blockedMessage);
       setSaving(false);
       // Stay on review when already reviewing — show the error there instead of jumping back.
       if (step !== "review") {
@@ -707,6 +708,14 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           });
           return;
         }
+        if (response.status === 422 || payload.code === "LOCATION_NOT_ENABLED") {
+          const errText = readServiceAreaApiMessage(payload, SERVICE_AREA_COPY.location_not_enabled);
+          setFieldErrors((prev) => ({ ...prev, location: errText }));
+          setMessage(errText);
+          toast.error(errText);
+          setStep(payloadJob.sourceType === "MSP" ? "msp-details" : "requisition");
+          throw new Error(errText);
+        }
         setFieldErrors(payload.fieldErrors ?? {});
         const apiFieldErrors = (payload.fieldErrors ?? {}) as Record<string, string>;
         if (
@@ -786,9 +795,11 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       router.push("/admin_recruiter/jobs");
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+      const errMsg = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
         ? "Saving took too long. Check the Jobs list before trying again, because the server may have saved this job."
-        : error instanceof Error ? error.message : "Failed to save job");
+        : error instanceof Error ? error.message : "Failed to save job";
+      setMessage(errMsg);
+      toast.error(errMsg);
     } finally {
       setSaving(false);
     }

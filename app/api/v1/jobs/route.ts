@@ -12,13 +12,22 @@ function mapJobError(error: unknown): NextResponse {
       field,
       message: String(message),
     }));
-    return integrationError(400, "VALIDATION_ERROR", error.message, details);
+    if (error.code === "CONFLICT") {
+      return integrationError(409, "CONFLICT", error.message, details, {
+        "Cache-Control": "private, no-store",
+      });
+    }
+    return integrationError(400, "VALIDATION_ERROR", error.message, details, {
+      "Cache-Control": "private, no-store",
+    });
   }
   console.error("[api/v1/jobs POST]", error);
   return integrationError(
     500,
     "INTERNAL",
-    "Failed to create job"
+    "Failed to create job",
+    [],
+    { "Cache-Control": "private, no-store" }
   );
 }
 
@@ -57,7 +66,10 @@ export async function POST(req: NextRequest) {
         external_req_id: result.external_req_id,
       },
     });
-    return NextResponse.json(result, { status: result.created ? 201 : 200 });
+    return NextResponse.json(result, {
+      status: result.created ? 201 : 200,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     auditInboundApiCall({
       req,
@@ -77,6 +89,18 @@ export async function GET() {
   return integrationError(
     400,
     "VALIDATION_ERROR",
-    "Listing jobs is not supported. Use GET /api/v1/jobs/search with exactly one identifier."
+    "Listing jobs is not supported. Use GET /api/v1/jobs/search with exactly one identifier.",
+    [],
+    { "Cache-Control": "private, no-store" }
   );
 }
+
+const METHOD_NOT_ALLOWED = async () =>
+  integrationError(405, "VALIDATION_ERROR", "Method Not Allowed", [], {
+    Allow: "GET, POST",
+    "Cache-Control": "private, no-store",
+  });
+
+export const PUT = METHOD_NOT_ALLOWED;
+export const PATCH = METHOD_NOT_ALLOWED;
+export const DELETE = METHOD_NOT_ALLOWED;

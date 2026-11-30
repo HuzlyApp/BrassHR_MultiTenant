@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ABSOLUTE_SESSION_TIMEOUT_MS,
   IDLE_TIMEOUT_MS,
   idleLogoutRedirectPath,
   isIdleSessionExpired,
@@ -33,6 +34,22 @@ describe("isIdleSessionExpired", () => {
 
   it("is true after the idle window", () => {
     expect(isIdleSessionExpired(now - IDLE_TIMEOUT_MS - 1, now)).toBe(true);
+  });
+
+  it("is true when session exceeds the 12-hour absolute ceiling (BUG-380)", () => {
+    const sessionStart = now - ABSOLUTE_SESSION_TIMEOUT_MS - 1000;
+    // Even with recent activity, absolute 12-hour ceiling expires session
+    expect(isIdleSessionExpired(now - 10_000, now, sessionStart)).toBe(true);
+  });
+
+  it("is true when activity cookie is absent and session start is older than idle window (BUG-380)", () => {
+    const sessionStart = now - IDLE_TIMEOUT_MS - 5000;
+    expect(isIdleSessionExpired(null, now, sessionStart)).toBe(true);
+  });
+
+  it("is false when activity cookie is absent but session is brand new (BUG-380)", () => {
+    const sessionStart = now - 10_000;
+    expect(isIdleSessionExpired(null, now, sessionStart)).toBe(false);
   });
 });
 
