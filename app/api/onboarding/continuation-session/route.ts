@@ -1,4 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { getSupabaseUrl } from "@/lib/supabase-env";
+import { hashContinuationToken } from "@/lib/onboarding/applicant-continuation-link";
 import { APPLICANT_CONTINUATION_SESSION_COOKIE } from "@/lib/tenant/constants";
 
 export const runtime = "nodejs";
