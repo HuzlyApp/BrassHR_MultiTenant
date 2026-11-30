@@ -51,6 +51,8 @@ export type AdminAddCandidateFromResumeInput = {
   resumeFile?: File | null;
   resumeText?: string | null;
   resumeTitle?: string | null;
+  /** Authenticated recruiter preview; normalized again before persistence. */
+  reviewedResume?: NormalizedParsedResume | null;
   firstName?: string | null;
   lastName?: string | null;
   email?: string | null;
@@ -341,6 +343,7 @@ export async function prepareResumeCandidate(input: {
   resumeFile?: File | null;
   resumeText?: string | null;
   resumeTitle?: string | null;
+  reviewedResume?: NormalizedParsedResume | null;
 }): Promise<PreparedResumeCandidate> {
   let extractedText = "";
   let resumeBytes: Buffer | null = null;
@@ -403,10 +406,9 @@ export async function prepareResumeCandidate(input: {
     throw new JobValidationError("Resume content is missing.", {}, "RESUME_REQUIRED");
   }
 
-  const { parsed, qualityOk, qualityMessage } = await parseExtractedResumeText(
-    extractedText,
-    input.resumeFile?.size ? resumeFileName : null,
-  );
+  const { parsed, qualityOk, qualityMessage } = input.reviewedResume
+    ? { parsed: normalizeParsedResume(input.reviewedResume), qualityOk: true, qualityMessage: null }
+    : await parseExtractedResumeText(extractedText, input.resumeFile?.size ? resumeFileName : null);
 
   return {
     extractedText,
@@ -441,6 +443,7 @@ export async function adminAddCandidateFromResume(
     resumeFile: input.resumeFile,
     resumeText: input.resumeText,
     resumeTitle: input.resumeTitle,
+    reviewedResume: input.reviewedResume,
   });
 
   const identity = resolveAdminCandidateIdentity(parsed, input);

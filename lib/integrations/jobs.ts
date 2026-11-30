@@ -16,6 +16,7 @@ import {
 import { JobValidationError } from "@/lib/jobs/types";
 import { jobRequisitionInputSchema, jobTitleValidationError } from "@/lib/jobs/validation";
 import { isUuid } from "@/lib/validation/uuid";
+import { validateInboundSearchText } from "@/lib/integrations/http";
 
 export type InboundCreateJobBody = Record<string, unknown>;
 
@@ -262,6 +263,7 @@ async function findJobByExternalReqId(
   externalReqId: string
 ): Promise<(InboundJobSummary & { rawTitle?: string; location?: string | null }) | null> {
   const trimmed = externalReqId.trim();
+  validateInboundSearchText(trimmed, "external_req_id");
   const select =
     "id, external_req_id, external_requisition_id, title, public_title, status, created_at, location";
 
@@ -420,6 +422,7 @@ export async function searchInboundJob(
   }
 
   const id = paramKey === "id" ? paramVal : null;
+  validateInboundSearchText(paramVal, paramKey);
   if (id && !isUuid(id)) throw new JobValidationError("id must be a valid UUID", {}, "VALIDATION_ERROR");
   const externalReqId = paramKey === "external_req_id" ? paramVal : null;
   const title = paramKey === "title" ? paramVal : null;

@@ -32,17 +32,27 @@ describe("Supabase fetch cancellation and retries", () => {
   });
 
   it.each(["caller", "deadline"])("does not retry %s cancellation", async (reason) => {
-    vi.useFakeTimers();
     const fetch = vi.fn((_input, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init.signal!.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
     }));
     vi.stubGlobal("fetch", fetch);
     const controller = new AbortController();
-    const pending = createResilientFetch({ timeoutMs: 100 })("https://db.test/rest/v1/jobs", { signal: controller.signal });
+    const pending = createResilientFetch({ timeoutMs: 20 })("https://db.test/rest/v1/jobs", { signal: controller.signal });
     const rejected = expect(pending).rejects.toThrow("Aborted");
     if (reason === "caller") controller.abort();
-    else await vi.advanceTimersByTimeAsync(100);
     await rejected;
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the deadline active for a stalled response body after headers arrive", async () => {
+    const fetch = vi.fn(async (_input, init: RequestInit) => new Response(new ReadableStream({
+      start(stream) {
+        init.signal!.addEventListener("abort", () => stream.error(new DOMException("Aborted", "AbortError")), {once:true});
+      },
+    })));
+    vi.stubGlobal("fetch", fetch);
+    const response = await createResilientFetch({timeoutMs:20})("https://db.test/rest/v1/jobs");
+    await expect(response.json()).rejects.toThrow("Aborted");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -14,21 +14,19 @@ export function createResilientFetch(options?: {
     const canRetry = method === "GET" || method === "HEAD";
 
     for (let attempt = 0; attempt <= retries; attempt += 1) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      // Fetch resolves at headers; keep the deadline active while its body is read.
+      const deadline = AbortSignal.timeout(timeoutMs);
       const signal = callerSignal
-        ? AbortSignal.any([callerSignal, controller.signal])
-        : controller.signal;
+        ? AbortSignal.any([callerSignal, deadline])
+        : deadline;
 
       try {
         const response = await fetch(input, {
           ...init,
           signal,
         });
-        clearTimeout(timer);
         return response;
       } catch (error) {
-        clearTimeout(timer);
         lastError = error;
         const retryable = isRetryableFetchError(error);
         // An interrupted write may already have committed. Never replay it here.

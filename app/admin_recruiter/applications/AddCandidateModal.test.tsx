@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AddCandidateModal from "./AddCandidateModal";
 import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
-const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), states: [] as Array<{code:string;name:string}> }));
 vi.mock("@/lib/resume/put-signed-resume", () => ({ putResumeToSignedUrl: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/app/components/tenant/TenantBrandingContext", () => ({ useTenantBranding: () => defaultTenantBranding() }));
 vi.mock("./ImportCandidatesModal", () => ({ default: () => null }));
@@ -11,16 +11,35 @@ vi.mock("./MatchAnalysisModelSelect", () => ({ useMatchAnalysisProvider: () => [
 vi.mock("@/app/components/BrandedSvgIcon", () => ({ default: () => null }));
 vi.mock("@/app/components/BrandedUploadIcon", () => ({ default: () => null }));
 vi.mock("@/lib/service-area/use-service-area-preview", () => ({ useServiceAreaPreview: () => ({ allowed: true, loading: false }) }));
-vi.mock("@/lib/supabase-browser", () => ({ supabaseBrowser: { from: () => {
-  const query = { select: () => query, eq: () => query, order: () => query, then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve) };
+vi.mock("@/lib/supabase-browser", () => ({ supabaseBrowser: { from: (table: string) => {
+  const query = { select: () => query, eq: () => query, order: () => query, then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: table === "signup_us_states" ? mocks.states : [], error: null }).then(resolve) };
   return query;
 } } }));
 beforeEach(() => {
+  mocks.states=[];
   mocks.fetch.mockReset().mockResolvedValue({ ok: true, json: async () => ({ parsed: null }) });
   vi.stubGlobal("fetch", mocks.fetch);
 });
 const files = () => [new File(["resume"], "one.pdf", { type: "application/pdf" }), new File(["resume"], "two.pdf", { type: "application/pdf" })];
 describe("single-resume import", () => {
+  it("shows the resume address separately, retains the job worksite and submits the reviewed preview", async () => {
+    mocks.states=[{code:"TX",name:"Texas"}];
+    mocks.fetch.mockImplementation(async (url:string) => ({ok:true,json:async()=>url.includes("/api/admin/jobs/")
+      ? {job:{location:"Dallas, TX"}}
+      : {qualityOk:true,parsed:{firstName:"Jane",lastName:"Doe",email:"jane@clinic.org",phone:"(919) 555-0183",city:"Austin",state:"TX",location:"Austin, TX",address1:"123 QA Street",address2:"",zip:"78701",skills:["ICU"]}}}));
+    const {container}=render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
+    fireEvent.change(container.querySelector('input[type="file"]')!,{target:{files:[files()[0]]}});
+    expect(await screen.findByText("Candidate location from resume: Austin, TX")).toBeInTheDocument();
+    expect(screen.getByText(/Candidate street\/postal address from resume: 123 QA Street, 78701/)).toBeInTheDocument();
+    expect(screen.getByRole("button",{name:"Dallas"})).toBeInTheDocument();
+    await waitFor(()=>expect(screen.getByRole("button",{name:"Upload",exact:true})).toBeEnabled());
+    fireEvent.click(screen.getByRole("button",{name:"Upload",exact:true}));
+    await waitFor(()=>expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/add-candidate-from-resume",expect.anything()));
+    const body=mocks.fetch.mock.calls.find(([url])=>url==="/api/admin/add-candidate-from-resume")![1].body as FormData;
+    expect(body.get("workCity")).toBe("Dallas");
+    expect(body.get("workState")).toBe("TX");
+    expect(JSON.parse(String(body.get("reviewedResume")))).toMatchObject({address1:"123 QA Street",city:"Austin",skills:["ICU"]});
+  });
   it("uploads an exact 5 MB resume directly and sends only its path to parse", async () => {
     mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.endsWith("/upload")
       ? { uploadUrl: "https://storage.example/signed", objectPath: "admin-candidate-uploads/tenant/staff/one.pdf" }

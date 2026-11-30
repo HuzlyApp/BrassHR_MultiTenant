@@ -22,6 +22,7 @@ import { sanitizePostgresJson, stripNullBytes } from "@/lib/resume/sanitize-post
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
 import { locationFromFreeText } from "@/lib/service-area/normalize";
 import { isUuid } from "@/lib/validation/uuid";
+import { validateInboundSearchText } from "@/lib/integrations/http";
 
 const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
@@ -61,6 +62,7 @@ async function findProfileByEmailOrPhone(
   phone: string | null
 ): Promise<{ id: string; workerId: string | null; email: string | null; phone: string | null; firstName: string | null; lastName: string | null; createdAt: string | null } | null> {
   const normalizedEmail = email ? normalizeApplicantEmail(email) : "";
+  if (normalizedEmail) validateInboundSearchText(normalizedEmail, "email");
   if (normalizedEmail) {
     const { data, error } = await supabase
       .from("applicant_profiles")
@@ -164,6 +166,7 @@ async function resolveJobId(
     return String(data.id);
   }
   if (!externalReqId) return null;
+  validateInboundSearchText(externalReqId, "external_req_id");
   const byExternalReq = await supabase
     .from("job_requisitions")
     .select("id")
@@ -634,6 +637,7 @@ export async function searchInboundApplicant(
 ): Promise<InboundApplicantSummary | null> {
   const email = params.get("email")?.trim() || null;
   const phone = params.get("phone")?.trim() || null;
+  if (phone) validateInboundSearchText(phone, "phone");
   const keys = [...params.keys()];
   if (keys.length !== 1 || (!email && !phone) || (email && phone)) {
     throw new JobValidationError(

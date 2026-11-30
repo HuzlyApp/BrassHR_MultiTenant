@@ -10,6 +10,7 @@ import { enforceRateLimit, envRateLimit } from "@/lib/security/rate-limit";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readAdminCandidateUpload } from "@/lib/resume/admin-candidate-upload";
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
+import { normalizeParsedResume } from "@/lib/resumeParseQuality";
 
 export const runtime = "nodejs";
 /** Quick Match LLM can exceed default serverless limits after resume create. */
@@ -61,6 +62,18 @@ export async function POST(req: NextRequest) {
     const jobRequisitionId = String(form.get("jobId") ?? form.get("jobRequisitionId") ?? "").trim();
     const resumeText = String(form.get("resumeText") ?? "").trim();
     const resumeTitle = String(form.get("resumeTitle") ?? "").trim();
+    const reviewedJson = String(form.get("reviewedResume") ?? "");
+    let reviewedResume = null;
+    if (reviewedJson) {
+      try {
+        if (reviewedJson.length > 128 * 1024) throw new Error("Preview too large");
+        const value: unknown = JSON.parse(reviewedJson);
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid preview");
+        reviewedResume = normalizeParsedResume(value);
+      } catch {
+        throw new JobValidationError("Resume preview is invalid. Parse the resume again.", {}, "INVALID_RESUME_PREVIEW");
+      }
+    }
     const firstName = String(form.get("firstName") ?? "").trim();
     const lastName = String(form.get("lastName") ?? "").trim();
     const email = String(form.get("email") ?? "").trim();
@@ -94,6 +107,7 @@ export async function POST(req: NextRequest) {
       resumeFile: file,
       resumeText: file ? null : resumeText || null,
       resumeTitle: resumeTitle || null,
+      reviewedResume,
       firstName: firstName || null,
       lastName: lastName || null,
       email: email || null,
