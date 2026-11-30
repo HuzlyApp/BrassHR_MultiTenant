@@ -1,0 +1,37 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createInboundJob, searchInboundJob } from "./jobs";
+import { saveJobRequisition } from "@/lib/jobs/service";
+import { validatePublishableJob } from "@/lib/jobs/validation";
+
+vi.mock("@/lib/jobs/service", () => ({saveJobRequisition: vi.fn()}));
+const body = {source_type: "Internal", employment_type: "W2", title: "QA-TEST Nurse"};
+beforeEach(() => vi.resetAllMocks());
+
+describe("inbound job validation before database writes", () => {
+  it.each(["pay_rate", "pay_min", "pay_max", "bill_rate", "expected_hours", "number_of_positions"])("rejects negative or malformed %s", async (field) => {
+    for (const value of [-1, "not-a-number", Infinity]) {
+      await expect(createInboundJob({} as never, {tenantId: "tenant-a", actorUserId: "staff-a", body: {...body, [field]: value}})).rejects.toMatchObject({code: "VALIDATION_ERROR"});
+    }
+    expect(saveJobRequisition).not.toHaveBeenCalled();
+  });
+  it.each(["x".repeat(201), '<script>alert("QA")</script>', '<img src=x onerror=alert(1)>'])("rejects title rules on all title aliases", async (title) => {
+    for (const key of ["title", "public_title", "source_job_title"]) {
+      await expect(createInboundJob({} as never, {tenantId:"tenant-a", actorUserId:"staff-a", body:{...body,[key]:title}})).rejects.toMatchObject({code:"VALIDATION_ERROR"});
+    }
+    expect(saveJobRequisition).not.toHaveBeenCalled();
+  });
+  it("rejects an invalid UUID without a database request", async () => {
+    const from = vi.fn();
+    await expect(searchInboundJob({from} as never,"tenant-a",new URLSearchParams({id:"not-a-uuid"}))).rejects.toMatchObject({code:"VALIDATION_ERROR"});
+    expect(from).not.toHaveBeenCalled();
+  });
+  it("maps all publishing fields to the shared job validator", async () => {
+    vi.mocked(saveJobRequisition).mockImplementation(async (_db, _tenant, _actor, job, options) => {
+      expect(options).toMatchObject({publish:true});
+      expect(validatePublishableJob(job,"workflow-a")).toEqual({});
+      return {job:{id:"job-a",public_title:job.publicTitle,status:"open"}} as never;
+    });
+    await expect(createInboundJob({} as never, {tenantId:"tenant-a",actorUserId:"staff-a",body:{...body,status:"open",profession:"Nursing",industry_key:"healthcare",description:"Nursing care",shift_type:"Full-time",compensation_type:"Hourly",pay_rate:35,rate_unit:"hourly",location:"Charlotte, NC"}})).resolves.toMatchObject({status:"open",created:true});
+    expect(saveJobRequisition).toHaveBeenCalledOnce();
+  });
+});

@@ -8,6 +8,9 @@ const SAMPLE_CREATE_JOB_MSP = `{
   "source_type": "MSP",
   "placement_type": "Recruit_and_Release",
   "employment_type": "W2",
+  "shift_type": "Full-time",
+  "compensation_type": "Hourly",
+  "industry_key": "healthcare",
   "title": "Registered Nurse - ICU",
   "source_job_title": "RN ICU",
   "profession": "Nursing",
@@ -29,6 +32,7 @@ const SAMPLE_CREATE_JOB_MSP = `{
 }`;
 
 const SAMPLE_CREATE_JOB_MSP_MINIMAL = `{
+  "placement_type": "Recruit_and_Release",
   "employment_type": "W2",
   "title": "Registered Nurse - ICU",
   "profession": "Nursing",
@@ -41,7 +45,13 @@ const SAMPLE_CREATE_JOB_INTERNAL = `{
   "employment_type": "W2",
   "title": "Staff Accountant",
   "status": "open",
-  "location": "Remote",
+  "location": "Dallas, TX",
+  "profession": "Accounting",
+  "industry_key": "professional",
+  "shift_type": "Full-time",
+  "compensation_type": "Hourly",
+  "pay_rate": 35,
+  "rate_unit": "hourly",
   "description": "<p>Full-time <strong>accounting</strong> role.</p>"
 }`;
 
@@ -301,7 +311,7 @@ export default function IntegrationsApiDocs() {
             {
               field: "title / public_title / source_job_title",
               required: "Always",
-              notes: "At least one title field. MSP also accepts source_job_title alone.",
+              notes: "At least one title field; plain text, at most 200 characters. MSP also accepts source_job_title alone.",
             },
             {
               field: "profession",
@@ -321,7 +331,7 @@ export default function IntegrationsApiDocs() {
             {
               field: "placement_type",
               required: "MSP",
-              notes: "Internal | Recruit_and_Release | Recruit_and_EOR. Defaults to Recruit_and_Release for MSP.",
+              notes: "Recruit_and_Release | Recruit_and_EOR for MSP; required, with no default. Internal jobs use Internal.",
             },
             {
               field: "source_type",
@@ -360,6 +370,19 @@ export default function IntegrationsApiDocs() {
         />
 
         <p className="font-medium text-[#111827]">Common optional fields</p>
+        <p>
+          Publishing with status open or published also requires description, profession,
+          industry_key, shift_type (for example Full-time), and compensation_type or
+          rate_unit (for example hourly), plus a non-negative pay_rate. The tenant must
+          have a matching published workflow and an enabled work location. Remote jobs
+          use location_type Remote and remote_allowed_states (an array of state codes).
+          Draft jobs can be saved before publishing requirements are complete. Resume
+          uploads can attach candidates only after the job is open.
+        </p>
+        <p>
+          pay_rate and bill_rate accept finite, non-negative numbers. pay_rate is the
+          agreed rate; pay_min and pay_max are not supported for setting it.
+        </p>
         <p>
           <code className="rounded bg-[#F3F4F6] px-1 py-0.5">description</code>,{" "}
           <code className="rounded bg-[#F3F4F6] px-1 py-0.5">public_description</code>,{" "}
@@ -427,7 +450,7 @@ export default function IntegrationsApiDocs() {
         <p>
           Content-Type:{" "}
           <code className="rounded bg-[#F3F4F6] px-1 py-0.5">multipart/form-data</code> (not JSON).
-          Name, email, and phone are parsed from the resume file. Max file size is about 10 MB.
+          Name, email, and phone are parsed from the resume file. Maximum file size is 5 MB (5,242,880 bytes, inclusive).
         </p>
         <FieldTable
           rows={[
@@ -509,7 +532,7 @@ export default function IntegrationsApiDocs() {
             {
               field: "413 PAYLOAD_TOO_LARGE",
               required: "Resume",
-              notes: "Resume exceeds the 10 MB limit",
+              notes: "Resume exceeds the 5 MB limit",
             },
             {
               field: "422 UNPROCESSABLE",

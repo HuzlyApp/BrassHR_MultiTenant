@@ -194,6 +194,27 @@ describe("AdminConsolePanel resend invitation", () => {
       );
     });
   });
+
+  it.each(["member", "invitation"])("blocks mixed-case duplicate %s email across roles before sending", async (kind) => {
+    vi.mocked(fetch).mockResolvedValue({ok: true, status: 200, json: async () => ({
+      users: [{...activeMember, kind, email: "existing@clinic.org"}],
+      roles: [{key: "hr", label: "HR", isAdmin: false}, {key: "manager", label: "Manager", isAdmin: false}],
+    })} as Response);
+    render(<AdminConsolePanel />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Invite User" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Invite User" }));
+    fireEvent.change(screen.getByLabelText("First name"), {target: {value: "QA"}});
+    fireEvent.change(screen.getByLabelText("Last name"), {target: {value: "Tester"}});
+    fireEvent.change(screen.getByLabelText("Email address"), {target: {value: "ExIsTiNg@clinic.org"}});
+    fireEvent.blur(screen.getByLabelText("Email address"));
+    fireEvent.change(screen.getByLabelText("Role"), {target: {value: "manager"}});
+    expect(screen.getByRole("status")).toHaveTextContent(kind === "member" ? "already belongs" : "already has an invitation");
+    expect(screen.getByRole("button", {name: "Send invitation"})).toBeDisabled();
+    fireEvent.submit(screen.getByRole("button", {name: "Send invitation"}).closest("form")!);
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText("Email address"), {target: {value: "new@clinic.org"}});
+    expect(screen.getByRole("button", {name: "Send invitation"})).toBeEnabled();
+  });
 });
 
 it("exposes the invite form as a named dialog and closes it with Escape", async () => {
