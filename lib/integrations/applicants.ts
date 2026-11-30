@@ -12,6 +12,7 @@ import { ensureApplicantForWorker } from "@/lib/interviews/ensure-applicant";
 import {
   createAdminJobApplication,
   findActiveApplicationForJob,
+  validateAdminJobApplication,
 } from "@/lib/jobs/service";
 import { JobValidationError } from "@/lib/jobs/types";
 import { normalizeApplicantEmail } from "@/lib/jobs/validation";
@@ -20,6 +21,7 @@ import { validatePersonName } from "@/lib/person-name";
 import { sanitizePostgresJson, stripNullBytes } from "@/lib/resume/sanitize-postgres-text";
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
 import { locationFromFreeText } from "@/lib/service-area/normalize";
+import { isUuid } from "@/lib/validation/uuid";
 
 const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
@@ -48,7 +50,8 @@ function sanitizeFileName(name: string): string {
 }
 
 function normalizePhone(value: string | null | undefined): string {
-  return String(value ?? "").replace(/[^\d+]/g, "").trim();
+  const digits = String(value ?? "").replace(/\D/g, "");
+  return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
 }
 
 async function findProfileByEmailOrPhone(
@@ -81,23 +84,39 @@ async function findProfileByEmailOrPhone(
 
   const normalizedPhone = normalizePhone(phone);
   if (normalizedPhone) {
+    // Match formatting in SQL before applying the exact normalized comparison.
+    const phonePattern = `%${normalizedPhone.split("").join("%")}%`;
+    const { data: profiles, error: profilesError } = await supabase
+      .from("applicant_profiles")
+      .select("id, worker_id, email, phone, first_name, last_name, created_at")
+      .eq("tenant_id", tenantId)
+      .ilike("phone", phonePattern)
+      .limit(50);
+    if (profilesError) throw profilesError;
+    const profileMatch = (profiles ?? []).find((row) => normalizePhone(row.phone) === normalizedPhone);
+    if (profileMatch) return {
+      id: String(profileMatch.id), workerId: profileMatch.worker_id ? String(profileMatch.worker_id) : null,
+      email: profileMatch.email, phone: profileMatch.phone, firstName: profileMatch.first_name,
+      lastName: profileMatch.last_name, createdAt: profileMatch.created_at,
+    };
     const { data: workers, error: workerError } = await supabase
       .from("worker")
       .select("id, email, phone, first_name, last_name, created_at")
       .eq("tenant_id", tenantId)
-      .not("phone", "is", null)
+      .ilike("phone", phonePattern)
       .limit(50);
     if (workerError) throw workerError;
     const match = (workers ?? []).find(
       (row) => normalizePhone(String(row.phone ?? "")) === normalizedPhone
     );
     if (match?.id) {
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from("applicant_profiles")
         .select("id, worker_id, email, phone, first_name, last_name, created_at")
         .eq("tenant_id", tenantId)
         .eq("worker_id", match.id)
         .maybeSingle();
+      if (profileError) throw profileError;
       if (profile?.id) {
         return {
           id: String(profile.id),
@@ -131,6 +150,7 @@ async function resolveJobId(
   externalReqId: string | null
 ): Promise<string | null> {
   if (jobId) {
+    if (!isUuid(jobId)) throw new JobValidationError("job_id must be a valid UUID", {}, "VALIDATION_ERROR");
     const { data, error } = await supabase
       .from("job_requisitions")
       .select("id")
@@ -379,6 +399,18 @@ export async function uploadInboundApplicantResume(
     );
   }
 
+  const linkedJobId = await resolveJobId(
+    supabase, input.tenantId, input.jobId?.trim() || null, input.externalReqId?.trim() || null
+  );
+  const workLocation = linkedJobId ? await workLocationFromJobOrForm(
+    supabase, input.tenantId, linkedJobId, input.workCity?.trim() || null,
+    input.workState?.trim() || null, Boolean(input.willRelocate)
+  ) : null;
+  if (linkedJobId) await validateAdminJobApplication(supabase, {
+    tenantId: input.tenantId, jobRequisitionId: linkedJobId, workLocation,
+    createdByStaffUserId: input.actorUserId,
+  }, { preflight: true });
+
   const prepared = await prepareResumeCandidate({ resumeFile: input.file });
   const identity = resolveAdminCandidateIdentity(prepared.parsed, {});
   const warnings: string[] = [];
@@ -438,13 +470,6 @@ export async function uploadInboundApplicantResume(
   const firstName = firstNameCheck.value;
   const lastName = lastNameCheck.value;
   const fullName = [firstName, lastName].join(" ");
-
-  const linkedJobId = await resolveJobId(
-    supabase,
-    input.tenantId,
-    input.jobId?.trim() || null,
-    input.externalReqId?.trim() || null
-  );
 
   const existing = await findProfileByEmailOrPhone(supabase, input.tenantId, email, phone);
   let created = !existing;
@@ -516,14 +541,6 @@ export async function uploadInboundApplicantResume(
     if (existingApp?.id) {
       applicationId = existingApp.id;
     } else {
-      const workLocation = await workLocationFromJobOrForm(
-        supabase,
-        input.tenantId,
-        linkedJobId,
-        input.workCity?.trim() || null,
-        input.workState?.trim() || null,
-        Boolean(input.willRelocate)
-      );
       try {
         const result = await createAdminJobApplication(supabase, {
           tenantId: input.tenantId,

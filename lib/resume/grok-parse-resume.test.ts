@@ -8,6 +8,7 @@ describe("grokParseResume", () => {
     const result = await grokParseResume("Jane Doe\njane@example.com\nSummary\nExperienced ICU nurse.\nSkills\nICU, First aid\nEducation\nUniversity");
     expect(result.normalized.summary).toBe("Experienced ICU nurse.");
     expect(result.normalized.skills).toEqual(["ICU", "First aid"]);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({model: "grok-4.3", reasoning_effort: "none"}), {timeout: 15000, maxRetries: 0});
   });
 
   beforeEach(() => {

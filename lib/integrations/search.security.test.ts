@@ -18,17 +18,17 @@ function foreignTenantDatabase() {
     const matches = () => filters.every(([column, value]) => foreign[column as keyof typeof foreign] === value);
     const query = {
       select: vi.fn(), eq: vi.fn((column: string, value: unknown) => { filters.push([column, value]); return query; }),
-      not: vi.fn(), limit: vi.fn(), order: vi.fn(),
+      not: vi.fn(), ilike: vi.fn(), limit: vi.fn(), order: vi.fn(),
       maybeSingle: async () => ({ data: matches() ? foreign : null, error: null }),
       then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: matches() ? [foreign] : [], error: null }).then(resolve),
     };
-    for (const method of [query.select, query.not, query.limit, query.order]) method.mockReturnValue(query);
+    for (const method of [query.select, query.not, query.ilike, query.limit, query.order]) method.mockReturnValue(query);
     return query;
   });
   return { client: { from } as unknown as SupabaseClient, queries };
 }
 describe("inbound search tenant isolation", () => {
-  it.each(["id=foreign-id", "external_req_id=external", "title=Nurse"])("does not return another tenant's job for %s", async (params) => {
+  it.each(["id=22222222-2222-4222-8222-222222222222", "external_req_id=external", "title=Nurse"])("does not return another tenant's job for %s", async (params) => {
     const db = foreignTenantDatabase();
     expect(await searchInboundJob(db.client, "tenant-a", new URLSearchParams(params))).toBeNull();
     expect(db.queries.length).toBeGreaterThan(0);

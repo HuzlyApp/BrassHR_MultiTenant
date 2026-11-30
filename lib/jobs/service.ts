@@ -2114,20 +2114,12 @@ async function assertNoActiveApplicationForJob(
   }
 }
 
-export async function createAdminJobApplication(
+/** Read-only preflight also used before an inbound upload parses or creates a profile. */
+export async function validateAdminJobApplication(
   supabase: DbClient,
-  input: CreateAdminCandidateInput
+  input: Pick<CreateAdminCandidateInput, "tenantId" | "jobRequisitionId" | "workLocation" | "createdByStaffUserId">,
+  options: { preflight?: boolean } = {}
 ) {
-  const email = input.email.trim();
-  const normalizedEmail = normalizeApplicantEmail(email);
-  const fullName = input.name.trim();
-  if (!fullName) {
-    throw new JobValidationError("Name is required.", { name: "Name is required." }, "NAME_REQUIRED");
-  }
-  if (!normalizedEmail) {
-    throw new JobValidationError("Email is required.", { email: "Email is required." }, "EMAIL_REQUIRED");
-  }
-
   const { data: job, error: jobError } = await supabase
     .from("job_requisitions")
     .select("id, tenant_id, workflow_id, status, public_title")
@@ -2167,9 +2159,9 @@ export async function createAdminJobApplication(
       action: "attach_candidate",
       location: input.workLocation,
     },
-    { createdBy: input.createdByStaffUserId }
+    { createdBy: input.createdByStaffUserId, skipAudit: options.preflight }
   );
-  await recordWorkLocationConfirmation(supabase, {
+  if (!options.preflight) await recordWorkLocationConfirmation(supabase, {
     tenantId: input.tenantId,
     jobId: input.jobRequisitionId,
     source: "recruiter_upload",
@@ -2202,6 +2194,23 @@ export async function createAdminJobApplication(
     );
   }
 
+  return { job, assignedFlow };
+}
+
+export async function createAdminJobApplication(
+  supabase: DbClient,
+  input: CreateAdminCandidateInput
+) {
+  const email = input.email.trim();
+  const normalizedEmail = normalizeApplicantEmail(email);
+  const fullName = input.name.trim();
+  if (!fullName) {
+    throw new JobValidationError("Name is required.", { name: "Name is required." }, "NAME_REQUIRED");
+  }
+  if (!normalizedEmail) {
+    throw new JobValidationError("Email is required.", { email: "Email is required." }, "EMAIL_REQUIRED");
+  }
+  const { job, assignedFlow } = await validateAdminJobApplication(supabase, input);
   const workflowId = assignedFlow.id;
 
   const { firstName, lastName } = splitCandidateFullName(fullName);

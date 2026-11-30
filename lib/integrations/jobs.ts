@@ -14,6 +14,8 @@ import {
   type SourceType,
 } from "@/lib/jobs/types";
 import { JobValidationError } from "@/lib/jobs/types";
+import { jobRequisitionInputSchema, jobTitleValidationError } from "@/lib/jobs/validation";
+import { isUuid } from "@/lib/validation/uuid";
 
 export type InboundCreateJobBody = Record<string, unknown>;
 
@@ -175,6 +177,14 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   const payRate = asNumber(body.pay_rate);
   const billRate = asNumber(body.bill_rate);
   const numberOfPositions = asNumber(body.number_of_positions);
+  for (const [key, field] of [["pay_rate", "suggestedPayRate"], ["pay_min", "payRateMin"], ["pay_max", "payRateMax"], ["bill_rate", "billRate"], ["expected_hours", "hoursPerWeek"], ["number_of_positions", "numberOfPositions"]] as const) {
+    if (body[key] == null || body[key] === "") continue;
+    const value = asNumber(body[key]);
+    if (value == null || value < 0) errors[field] = `${key} must be a finite, non-negative number`;
+  }
+  const titleError = jobTitleValidationError(sourceJobTitle);
+  if (titleError) errors.sourceJobTitle = titleError;
+  if (Object.keys(errors).length) throw new JobValidationError("Validation failed", errors, "VALIDATION_ERROR");
 
   const input: JobRequisitionInput = {
     sourceType,
@@ -194,12 +204,17 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
     location,
     jobLocationType: asString(body.location_type),
     profession,
+    industryKey: asString(body.industry_key),
+    shiftType: asString(body.shift_type),
+    compensationType: asString(body.compensation_type),
     specialtyId: null,
     billRate,
     payRateMin: payRate,
     payRateMax: payRate,
     suggestedPayRate: payRate,
     payRatePeriod: asString(body.rate_unit),
+    remoteAllowedStates: Array.isArray(body.remote_allowed_states)
+      ? body.remote_allowed_states.map(String) : null,
     numberOfPositions: numberOfPositions ?? 1,
     sourceJobUrl: asString(body.source_job_url),
     yearsOfExperience: asString(body.years_of_experience),
@@ -213,6 +228,13 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
       ? body.benefits.map((item) => String(item)).join("\n")
       : asString(body.benefits),
   };
+
+  const validated = jobRequisitionInputSchema.safeParse(input);
+  if (!validated.success) {
+    throw new JobValidationError("Validation failed", Object.fromEntries(
+      validated.error.issues.map((issue) => [issue.path.join("."), issue.message])
+    ), "VALIDATION_ERROR");
+  }
 
   return {
     input,
@@ -398,6 +420,7 @@ export async function searchInboundJob(
   }
 
   const id = paramKey === "id" ? paramVal : null;
+  if (id && !isUuid(id)) throw new JobValidationError("id must be a valid UUID", {}, "VALIDATION_ERROR");
   const externalReqId = paramKey === "external_req_id" ? paramVal : null;
   const title = paramKey === "title" ? paramVal : null;
 

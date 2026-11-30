@@ -3,6 +3,7 @@ import { auditInboundApiCall, requireInboundApiAuth } from "@/lib/integrations/a
 import { uploadInboundApplicantResume } from "@/lib/integrations/applicants";
 import { integrationError } from "@/lib/integrations/http";
 import { JobValidationError } from "@/lib/jobs/types";
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -78,8 +79,8 @@ export async function POST(req: NextRequest) {
   }
 
   const contentLength = Number(req.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > 10 * 1024 * 1024 + 1024 * 512) {
-    return integrationError(413, "PAYLOAD_TOO_LARGE", "Resume exceeds the 10 MB limit");
+  if (Number.isFinite(contentLength) && contentLength > MAX_RESUME_UPLOAD_BYTES + 1024 * 512) {
+    return integrationError(413, "PAYLOAD_TOO_LARGE", "Resume exceeds the 5 MB limit");
   }
 
   try {

@@ -14,7 +14,7 @@ import {
 } from "@/lib/resume/normalize-resume-text"
 import { createTimer, logResumeTiming } from "@/lib/resume/timing"
 
-export const GROK_RESUME_MODEL = "grok-4-fast"
+export const GROK_RESUME_MODEL = "grok-4.3"
 
 let client: OpenAI | null = null
 
@@ -23,6 +23,8 @@ function getGrokClient(): OpenAI {
     client = new OpenAI({
       apiKey: process.env.XAI_API_KEY,
       baseURL: "https://api.x.ai/v1",
+      timeout: 15000,
+      maxRetries: 0,
     })
   }
   return client
@@ -126,11 +128,13 @@ export async function grokParseResume(
   const timer = createTimer()
   const completion = await getGrokClient().chat.completions.create({
     model: GROK_RESUME_MODEL,
+    // Extraction does not need reasoning; legacy aliases now enable it by default.
+    reasoning_effort: "none",
     messages: [
       { role: "system", content: buildSystemPrompt(preExtracted) },
       { role: "user", content: grokSnippet },
     ],
-  }, opts?.timeoutMs ? { timeout: opts.timeoutMs, maxRetries: 0 } : undefined)
+  }, { timeout: opts?.timeoutMs ?? 15000, maxRetries: 0 })
   const aiParseMs = timer.elapsedMs()
 
   const result = completion.choices?.[0]?.message?.content || ""

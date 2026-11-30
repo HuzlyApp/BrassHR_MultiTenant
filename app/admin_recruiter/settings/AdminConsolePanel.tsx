@@ -275,6 +275,14 @@ export default function AdminConsolePanel({
   const [formError, setFormError] = useState<string | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [inviteConflict, setInviteConflict] = useState<StaffDirectoryRow | null>(null);
+  const duplicateInvite = users.find((user) =>
+    user.email.trim().toLowerCase() === email.trim().toLowerCase()
+  );
+  const duplicateInviteMessage = duplicateInvite
+    ? duplicateInvite.kind === "member"
+      ? "This email already belongs to a staff member. Change their role from the user list."
+      : "This email already has an invitation. Use Resend invitation from the user list."
+    : null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -344,6 +352,10 @@ export default function AdminConsolePanel({
     if (submitting) return;
     setFormError(null);
     setInviteConflict(null);
+    if (duplicateInviteMessage) {
+      setFormError(duplicateInviteMessage);
+      return;
+    }
     if (!firstName.trim() || !lastName.trim()) {
       setFormError("First name and last name are required.");
       return;
@@ -847,6 +859,9 @@ export default function AdminConsolePanel({
             {emailDeliveryValidationMessage(email) ? (
               <p role="status" className="mt-2 text-sm text-[#B91C1C]">{emailDeliveryValidationMessage(email)}</p>
             ) : null}
+            {duplicateInviteMessage ? (
+              <p role="status" className="mt-2 text-sm text-[#B91C1C]">{duplicateInviteMessage}</p>
+            ) : null}
             <label className="mt-3 block space-y-1.5">
               <span className="text-sm font-semibold text-[#0F172A]">Role</span>
               <select
@@ -886,7 +901,7 @@ export default function AdminConsolePanel({
               </button>
               <button
                 type="submit"
-                disabled={submitting || !firstName.trim() || !lastName.trim() || Boolean(inviteEmailValidationMessage(email))}
+                disabled={submitting || !firstName.trim() || !lastName.trim() || Boolean(inviteEmailValidationMessage(email)) || Boolean(duplicateInvite)}
                 title="Enter first name, last name, and a valid email address."
                 className="rounded-lg bg-[#012352] px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
               >
