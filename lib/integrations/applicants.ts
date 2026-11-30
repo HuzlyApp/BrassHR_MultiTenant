@@ -1,3 +1,4 @@
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import "server-only";
 
 import { randomUUID } from "node:crypto";
@@ -20,7 +21,7 @@ import { sanitizePostgresJson, stripNullBytes } from "@/lib/resume/sanitize-post
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
 import { locationFromFreeText } from "@/lib/service-area/normalize";
 
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
 export type InboundResumeResult = {
   applicant_id: string;
@@ -372,7 +373,7 @@ export async function uploadInboundApplicantResume(
   }
   if (input.file.size > MAX_RESUME_BYTES) {
     throw new JobValidationError(
-      "Resume exceeds the 10 MB limit",
+      "Resume exceeds the 5 MB limit",
       {},
       "PAYLOAD_TOO_LARGE"
     );

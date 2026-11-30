@@ -25,6 +25,7 @@ import SearchableSelectField from "@/app/tenant-onboarding/SearchableSelectField
 import { validateAddCandidateField } from "@/lib/jobs/add-candidate-validation";
 import { PERSON_NAME_MAX_LENGTH, validatePersonName } from "@/lib/person-name";
 import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { putResumeToSignedUrl } from "@/lib/resume/put-signed-resume";
 import { buildWorkerResumeFileName } from "@/lib/resume/worker-resume-file-name";
 import { readServiceAreaApiMessage, SERVICE_AREA_COPY } from "@/lib/service-area/copy";
 import { locationFromFreeText, normalizeStateCode } from "@/lib/service-area/normalize";
@@ -298,6 +299,22 @@ export default function AddCandidateModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   /** Ignore responses from parses the recruiter has already superseded. */
   const parseRequestRef = useRef(0);
+  const stagedResumeRef = useRef<{ file: File; path: string } | null>(null);
+
+  const stageResume = useCallback(async (file: File) => {
+    if (stagedResumeRef.current?.file === file) return stagedResumeRef.current.path;
+    const response = await fetch("/api/admin/add-candidate-from-resume/upload", {
+      method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileName: file.name, fileSizeBytes: file.size, contentType: file.type }),
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.uploadUrl || !payload.objectPath) {
+      throw new Error(payload.error || "Could not start resume upload.");
+    }
+    await putResumeToSignedUrl(payload.uploadUrl, file);
+    stagedResumeRef.current = { file, path: payload.objectPath };
+    return payload.objectPath as string;
+  }, []);
   const parseAbortRef = useRef<AbortController | null>(null);
   const modalBodyRef = useRef<HTMLDivElement>(null);
   const workLocationAlertRef = useRef<HTMLParagraphElement>(null);
@@ -529,7 +546,11 @@ export default function AddCandidateModal({
       try {
         const form = new FormData();
         if (source.file) {
-          form.set("resume", source.file);
+          if (source.file.size > 4 * 1024 * 1024) {
+            form.set("resumeObjectPath", await stageResume(source.file));
+          } else {
+            form.set("resume", source.file);
+          }
         } else {
           form.set("resumeText", (source.text ?? "").trim());
           if (source.title?.trim()) form.set("resumeTitle", source.title.trim());
@@ -587,7 +608,7 @@ export default function AddCandidateModal({
         setParseError("Could not parse the resume. Please check your connection and try again.");
       }
     },
-    []
+    [stageResume]
   );
 
   useEffect(() => {
@@ -758,7 +779,11 @@ export default function AddCandidateModal({
       const form = new FormData();
       form.set("jobId", effectiveJobId);
       if (resumeFile) {
-        form.set("resume", resumeFile);
+        if (resumeFile.size > 4 * 1024 * 1024) {
+          form.set("resumeObjectPath", await stageResume(resumeFile));
+        } else {
+          form.set("resume", resumeFile);
+        }
       } else {
         form.set("resumeText", resumeText.trim());
         if (resumeTitle.trim()) form.set("resumeTitle", resumeTitle.trim());
@@ -779,7 +804,7 @@ export default function AddCandidateModal({
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(readServiceAreaApiMessage(payload, "Failed to add candidate"));
+        throw new Error(readServiceAreaApiMessage(payload, "Failed to add candidate", { staff: true }));
       }
 
       const candidateName =
@@ -1041,7 +1066,7 @@ export default function AddCandidateModal({
                           Browse file
                         </span>
                         <p className="mt-4 text-xs leading-4 text-[#6B7280]">
-                          One PDF or DOCX resume, up to 10 MB
+                          One PDF or DOCX resume, up to 5 MB
                         </p>
                       </label>
                     )}

@@ -8,6 +8,8 @@ import { jobValidationServiceAreaResponse } from "@/lib/service-area/http";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { enforceRateLimit, envRateLimit } from "@/lib/security/rate-limit";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { readAdminCandidateUpload } from "@/lib/resume/admin-candidate-upload";
+import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
 
 export const runtime = "nodejs";
 /** Quick Match LLM can exceed default serverless limits after resume create. */
@@ -69,7 +71,10 @@ export async function POST(req: NextRequest) {
     const relocateToJobSite = String(form.get("relocateToJobSite") ?? "") === "true";
     const analysisProvider = parseAnalysisProvider(form.get("analysisProvider"));
     const resumeFile = form.get("resume");
-    const file = resumeFile instanceof File ? resumeFile : null;
+    const objectPath = String(form.get("resumeObjectPath") ?? "").trim();
+    const file = objectPath
+      ? await readAdminCandidateUpload(supabase, tenantId, auth.userId, objectPath)
+      : resumeFile instanceof File ? resumeFile : null;
 
     if (!jobRequisitionId) {
       return NextResponse.json({ error: "jobId is required" }, { status: 400 });
@@ -100,6 +105,11 @@ export async function POST(req: NextRequest) {
       analysisProvider,
     });
 
+    if (objectPath) {
+      after(async () => {
+        await supabase.storage.from(WORKER_RESUMES_BUCKET).remove([objectPath]);
+      });
+    }
     return NextResponse.json(
       {
         ok: true,

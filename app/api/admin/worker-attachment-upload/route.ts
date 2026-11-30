@@ -1,3 +1,4 @@
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import { randomUUID } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
@@ -21,7 +22,7 @@ import { parseRequiredUuid } from "@/lib/validation/uuid"
 
 export const runtime = "nodejs"
 
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024)
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES
 const ALLOWED_RESUME_MIME = new Set([
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -142,7 +143,7 @@ export async function POST(req: NextRequest) {
       const lowerName = file.name.toLowerCase()
       const mime = (file.type || "").toLowerCase()
       if (file.size > MAX_RESUME_BYTES) {
-        return NextResponse.json({ error: "Resume file is too large" }, { status: 400 })
+        return NextResponse.json({ error: "Resume must be 5 MB or smaller." }, { status: 400 })
       }
       if (
         !ALLOWED_RESUME_MIME.has(mime) &&

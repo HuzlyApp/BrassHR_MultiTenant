@@ -1,3 +1,4 @@
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { randomUUID } from "node:crypto"
 import { after, NextResponse } from "next/server"
@@ -34,7 +35,7 @@ function finalizeExtractedResumeText(text: string): string {
 export const runtime = "nodejs"
 /** Background parse + Quick Match. The HTTP response returns before this elapses. */
 export const maxDuration = 120
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024)
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES
 const STORAGE_UPLOAD_TIMEOUT_MS = Number(process.env.RESUME_STORAGE_UPLOAD_TIMEOUT_MS ?? 45_000)
 const RESUME_DB_TIMEOUT_MS = Number(process.env.RESUME_DB_TIMEOUT_MS ?? 6_000)
 const WORKER_ENSURE_TIMEOUT_MS = Number(process.env.RESUME_WORKER_ENSURE_TIMEOUT_MS ?? 15_000)

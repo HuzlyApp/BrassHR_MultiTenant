@@ -1,5 +1,6 @@
 "use client"
 
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload"
 import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes"
 import { applicationPath } from "@/lib/tenant/with-tenant"
 import { useEffect, useRef, useState } from "react"
@@ -120,8 +121,8 @@ export default function Step1Upload() {
     if (!isAcceptedResumeFile(selected)) {
       return "Please upload a resume in PDF, DOC, or DOCX format."
     }
-    if (selected.size > 10 * 1024 * 1024) {
-      return "Max file size is 10MB."
+    if (selected.size > MAX_RESUME_UPLOAD_BYTES) {
+      return "Max file size is 5MB."
     }
     return null
   }
@@ -721,7 +722,7 @@ export default function Step1Upload() {
                 </button>
 
                 <p className="text-xs text-[#6B7280] mt-3">
-                  Max 10 MB files are allowed
+                  Max 5 MB files are allowed
                 </p>
               </>
             )}
@@ -736,7 +737,7 @@ export default function Step1Upload() {
           </div>
 
           <div className="mt-3 text-xs text-[#6D6D6D]">
-            Accepted formats: PDF, DOC, and DOCX (max 10 MB)
+            Accepted formats: PDF, DOC, and DOCX (max 5 MB)
           </div>
 
           {fileRequiredError ? (

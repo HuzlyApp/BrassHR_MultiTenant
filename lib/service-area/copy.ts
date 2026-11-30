@@ -11,6 +11,12 @@ export const SERVICE_AREA_COPY = {
 
 export type ServiceAreaMessageKey = keyof typeof SERVICE_AREA_COPY;
 
+export function staffServiceAreaMessage(code: string | null | undefined): string | null {
+  if (code === "platform_hold") return "This work location is restricted by the platform service-area policy. Candidates cannot be added or imported here, including for remote jobs. Choose an enabled work location or contact your platform administrator.";
+  if (code === "outside_hiring_area") return "This work location is outside your company's configured hiring area. Choose an enabled location or ask your administrator to review the hiring area.";
+  return null;
+}
+
 export function serviceAreaMessage(key: string | null | undefined): string {
   if (key && key in SERVICE_AREA_COPY) {
     return SERVICE_AREA_COPY[key as ServiceAreaMessageKey];
@@ -21,10 +27,17 @@ export function serviceAreaMessage(key: string | null | undefined): string {
 /** Read staff/public API envelopes without leaking hold names. */
 export function readServiceAreaApiMessage(
   payload: unknown,
-  fallback: string = SERVICE_AREA_COPY.location_not_enabled
+  fallback: string = SERVICE_AREA_COPY.location_not_enabled,
+  options?: { staff?: boolean }
 ): string {
   if (!payload || typeof payload !== "object") return fallback;
   const record = payload as Record<string, unknown>;
+  const nestedError = record.error && typeof record.error === "object" ? record.error as Record<string, unknown> : null;
+  if (options?.staff) {
+    const code = nestedError?.code ?? record.reasonCode;
+    const message = staffServiceAreaMessage(typeof code === "string" ? code : null);
+    if (message) return message;
+  }
   if (typeof record.messageKey === "string") {
     return serviceAreaMessage(record.messageKey);
   }

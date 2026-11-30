@@ -4,6 +4,8 @@
  * (not a license, W-2, authorization form, etc.).
  */
 
+export const MAX_RESUME_UPLOAD_BYTES = 5 * 1024 * 1024;
+
 const ACCEPTED_RESUME_EXTENSIONS = [".pdf", ".doc", ".docx"] as const;
 
 const ALLOWED_RESUME_MIME = new Set([
@@ -76,7 +78,7 @@ export function isAcceptedResumeMime(mime: string): boolean {
   return ALLOWED_RESUME_MIME.has((mime || "").toLowerCase());
 }
 
-/** Client + server format gate (PDF / DOC / DOCX, max 10MB). */
+/** Client + server format gate (PDF / DOC / DOCX, max 5MB). */
 export function validateResumeUploadFile(input: {
   name: string;
   type?: string;
@@ -86,13 +88,13 @@ export function validateResumeUploadFile(input: {
   if (!Number.isFinite(input.size) || input.size <= 0) {
     return "This resume file is empty. Please choose a non-empty PDF or DOCX file.";
   }
-  const maxBytes = input.maxBytes ?? 10 * 1024 * 1024;
+  const maxBytes = input.maxBytes ?? MAX_RESUME_UPLOAD_BYTES;
   const mime = (input.type || "").toLowerCase();
   if (!isAcceptedResumeFileName(input.name) && !isAcceptedResumeMime(mime)) {
     return "Please upload a resume in PDF, DOC, or DOCX format.";
   }
   if (input.size > maxBytes) {
-    return "Max file size is 10 MB.";
+    return `Max file size is ${maxBytes / (1024 * 1024)} MB.`;
   }
   return null;
 }

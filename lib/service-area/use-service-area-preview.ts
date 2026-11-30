@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ServiceAreaAction, PublicServiceAreaDecision } from "@/lib/service-area/types";
-import { serviceAreaMessage } from "@/lib/service-area/copy";
+import { serviceAreaMessage, staffServiceAreaMessage } from "@/lib/service-area/copy";
 
 type LocationInput = {
   city?: string;
@@ -88,7 +88,10 @@ export function useServiceAreaPreview(
   }, [key, options?.enabled, options?.publicClient, action, location]);
 
   const allowed = decision?.allowed === true;
-  const message = decision && !decision.allowed ? serviceAreaMessage(decision.messageKey) : null;
+  const publicClient = options?.publicClient ?? (action === "apply" || action === "signup");
+  const message = decision && !decision.allowed
+    ? (!publicClient ? staffServiceAreaMessage(decision.reasonCode) : null) || serviceAreaMessage(decision.messageKey)
+    : null;
 
   return { decision, loading, allowed, message };
 }
