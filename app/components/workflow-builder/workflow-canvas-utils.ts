@@ -7,8 +7,8 @@ import {
   PARALLEL_BRANCH_OFFSET,
   STEP_NODE_HEIGHT,
   STEP_NODE_WIDTH,
+  createWorkflowEdge,
 } from "./constants";
-import { WORKFLOW_EDGE_TYPE } from "./constants";
 import type {
   DropZoneNodeData,
   WorkflowCanvasNodeData,
@@ -223,50 +223,116 @@ export function edgesWithoutDropZones(
   );
 }
 
+function stepHasStepChild(
+  stepId: string,
+  nodes: Node<WorkflowCanvasNodeData>[],
+  edges: Edge[]
+): boolean {
+  return edges.some((e) => {
+    if (e.source !== stepId) return false;
+    const target = nodes.find((n) => n.id === e.target);
+    return Boolean(target && isStepNode(target));
+  });
+}
+
+function stepHasOutgoing(
+  stepId: string,
+  edges: Edge[]
+): boolean {
+  return edges.some((e) => e.source === stepId);
+}
+
+/**
+ * Ensure every step leaf has a trailing drop zone (+ / "Drag steps here").
+ * Safe to call after deletes — only adds missing leaf drop zones.
+ */
+export function ensureLeafDropZones(
+  nodes: Node<WorkflowCanvasNodeData>[],
+  edges: Edge[],
+  options?: { createDropId?: () => string }
+): { nodes: Node<WorkflowCanvasNodeData>[]; edges: Edge[] } {
+  const createDropId = options?.createDropId ?? createDropZoneId;
+  const stepNodes = nodes.filter((n) => n.type === "step");
+  if (!stepNodes.length) return { nodes, edges };
+
+  const newNodes: Node<DropZoneNodeData>[] = [];
+  const newEdges: Edge[] = [];
+
+  for (const leaf of stepNodes) {
+    if (stepHasStepChild(leaf.id, nodes, edges)) continue;
+    if (stepHasOutgoing(leaf.id, edges)) continue;
+    const dropId = createDropId();
+    newNodes.push(buildDropZoneNode(dropId, dropZonePositionBelow(leaf)));
+    newEdges.push(createWorkflowEdge(leaf.id, dropId));
+  }
+
+  if (!newNodes.length) return { nodes, edges };
+  return {
+    nodes: [...nodes, ...newNodes],
+    edges: [...edges, ...newEdges],
+  };
+}
+
 /** Adds one drop zone under each step leaf when loading a saved flow. */
 export function withLeafDropZones(
   nodes: Node<WorkflowCanvasNodeData>[],
   edges: Edge[]
 ): { nodes: Node<WorkflowCanvasNodeData>[]; edges: Edge[] } {
-  const hasDropZone = nodes.some(isDropZoneNode);
-  if (hasDropZone || !nodes.some((n) => n.type === "step")) {
+  if (!nodes.some((n) => n.type === "step")) {
     return { nodes, edges };
   }
+  return ensureLeafDropZones(nodes, edges);
+}
 
-  const stepNodes = nodes.filter((n) => n.type === "step");
-  const dropIds = new Set(nodes.filter(isDropZoneNode).map((n) => n.id));
+/**
+ * Remove a step from the canvas and keep a trailing drop zone under the new leaf
+ * so users can still add steps after deleting the previous last step.
+ */
+export function deleteWorkflowStep(
+  nodes: Node<WorkflowCanvasNodeData>[],
+  edges: Edge[],
+  id: string,
+  options?: { createDropId?: () => string }
+): { nodes: Node<WorkflowCanvasNodeData>[]; edges: Edge[] } | null {
+  const target = nodes.find((n) => n.id === id);
+  if (!target || isDropZoneNode(target)) return null;
 
-  const leaves = stepNodes.filter((step) => {
-    const outgoing = edges.filter(
-      (e) => e.source === step.id && !dropIds.has(e.target)
-    );
-    const hasStepChild = outgoing.some((e) => {
-      const t = nodes.find((n) => n.id === e.target);
-      return t?.type === "step";
-    });
-    return !hasStepChild;
-  });
+  const createDropId = options?.createDropId ?? createDropZoneId;
+  const dropChildren = edges
+    .filter((e) => e.source === id)
+    .map((e) => nodes.find((n) => n.id === e.target))
+    .filter((n): n is Node<WorkflowCanvasNodeData> => Boolean(n && isDropZoneNode(n)))
+    .map((n) => n.id);
 
-  if (!leaves.length) return { nodes, edges };
+  const incoming = edges.filter((e) => e.target === id);
+  const outgoing = edges.filter((e) => e.source === id);
 
-  const newNodes: Node<DropZoneNodeData>[] = [];
-  const newEdges: Edge[] = [];
+  const nextNodes = nodes.filter((n) => n.id !== id && !dropChildren.includes(n.id));
+  const nextEdges = edges.filter(
+    (e) =>
+      e.source !== id &&
+      e.target !== id &&
+      !dropChildren.includes(e.source) &&
+      !dropChildren.includes(e.target)
+  );
 
-  for (const leaf of leaves) {
-    const dropId = createDropZoneId();
-    newNodes.push(
-      buildDropZoneNode(dropId, dropZonePositionBelow(leaf))
-    );
-    newEdges.push({
-      id: `e-${leaf.id}-${dropId}`,
-      source: leaf.id,
-      target: dropId,
-      type: WORKFLOW_EDGE_TYPE,
-    });
+  const bridges: Edge[] = [];
+  for (const inn of incoming) {
+    for (const out of outgoing) {
+      const outTarget = nodes.find((n) => n.id === out.target);
+      if (outTarget && isDropZoneNode(outTarget)) continue;
+      const exists = nextEdges.some(
+        (e) => e.source === inn.source && e.target === out.target
+      );
+      if (!exists && inn.source !== out.target) {
+        bridges.push(createWorkflowEdge(inn.source, out.target));
+      }
+    }
   }
 
-  return {
-    nodes: [...nodes, ...newNodes],
-    edges: [...edges, ...newEdges],
-  };
+  return ensureLeafDropZones(
+    nextNodes,
+    [...nextEdges, ...bridges],
+    { createDropId }
+  );
 }
