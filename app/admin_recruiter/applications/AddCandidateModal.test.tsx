@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AddCandidateModal from "./AddCandidateModal";
 import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
@@ -21,6 +21,44 @@ beforeEach(() => {
   vi.stubGlobal("fetch", mocks.fetch);
 });
 const files = () => [new File(["resume"], "one.pdf", { type: "application/pdf" }), new File(["resume"], "two.pdf", { type: "application/pdf" })];
+afterEach(() => vi.restoreAllMocks());
+
+it.each(["headers", "body"])("ends a job-location stall at %s and enables upload with the confirmed fallback worksite", async stage => {
+  mocks.states = [{ code: "TX", name: "Texas" }];
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const deadlines = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => timeout(ms === 15000 ? 30 : ms));
+  let locationSignal: AbortSignal | undefined;
+  mocks.fetch.mockImplementation(async (url: string, options: RequestInit) => {
+    if (url.startsWith("/api/admin/jobs/")) {
+      locationSignal = options.signal as AbortSignal;
+      const stalled = () => new Promise((_resolve, reject) => locationSignal!.addEventListener("abort", () => reject(locationSignal!.reason), { once: true }));
+      return stage === "headers" ? stalled() : { ok: true, json: stalled };
+    }
+    return { ok: true, json: async () => ({ qualityOk: true, parsed: { firstName: "Jane", lastName: "Doe", email: "jane@clinic.org", phone: "(919) 555-0183" } }) };
+  });
+  const { container } = render(<AddCandidateModal open jobId="job-a" jobLocation="Dallas, TX" onClose={vi.fn()} />);
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [files()[0]] } });
+  expect(await screen.findByText("Could not load the job location. Confirm the work state and city below.")).toBeInTheDocument();
+  expect(locationSignal?.aborted).toBe(true);
+  expect(deadlines).toHaveBeenCalledWith(15000);
+  expect(screen.queryByText(/Loading job location/)).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Upload", exact: true })).toBeEnabled());
+});
+
+it("cancels the previous job request when the selected job changes", async () => {
+  const signals: AbortSignal[] = [];
+  mocks.fetch.mockImplementation(async (_url: string, options: RequestInit) => {
+    signals.push(options.signal as AbortSignal);
+    return new Promise(() => {});
+  });
+  const { rerender, unmount } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
+  rerender(<AddCandidateModal open jobId="job-b" onClose={vi.fn()} />);
+  expect(signals).toHaveLength(2);
+  expect(signals[0].aborted).toBe(true);
+  expect(signals[1].aborted).toBe(false);
+  unmount();
+  expect(signals[1].aborted).toBe(true);
+});
 describe("single-resume import", () => {
   it("shows the resume address separately, retains the job worksite and submits the reviewed preview", async () => {
     mocks.states=[{code:"TX",name:"Texas"}];
