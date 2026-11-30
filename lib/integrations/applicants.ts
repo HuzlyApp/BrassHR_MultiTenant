@@ -650,34 +650,15 @@ export async function searchInboundApplicant(
   const match = await findProfileByEmailOrPhone(supabase, tenantId, email, phone);
   if (!match) return null;
 
-  // Align applicant_id with the one returned by POST /api/v1/applicants/resume (public.applicants.id)
+  // Use the same public applicant ID returned by resume creation.
   let applicantId = match.id;
-  if (match.workerId) {
-    const { data: applicantRow } = await supabase
-      .from("applicants")
-      .select("id")
-      .eq("tenant_id", tenantId)
-      .eq("worker_id", match.workerId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (applicantRow?.id) {
-      applicantId = String(applicantRow.id);
-    }
-  } else if (match.email) {
-    const { data: applicantRow } = await supabase
-      .from("applicants")
-      .select("id")
-      .eq("tenant_id", tenantId)
-      .eq("email", match.email)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (applicantRow?.id) {
-      applicantId = String(applicantRow.id);
-    }
+  if (match.workerId || match.email) {
+    let lookup = supabase.from("applicants").select("id").eq("tenant_id", tenantId);
+    lookup = match.workerId ? lookup.eq("worker_id", match.workerId) : lookup.eq("email", match.email!);
+    const { data: applicantRow, error } = await lookup.order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw error;
+    if (applicantRow?.id) applicantId = String(applicantRow.id);
   }
-
   const fullName = [match.firstName, match.lastName].filter(Boolean).join(" ").trim();
   return {
     applicant_id: applicantId,
