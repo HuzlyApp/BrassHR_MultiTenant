@@ -262,7 +262,9 @@ export default function StepsLibrary({
                       className="px-3 py-3 font-[Inter,sans-serif] text-[12px] font-medium leading-4"
                       style={{ color: TEXT_SECONDARY }}
                     >
-                      All steps in this stage have already been added.
+                      {(cat.takenSteps?.length ?? 0) > 0
+                        ? "All steps in this stage have already been added."
+                        : "No steps in this stage."}
                     </p>
                   ) : (
                     <ul
