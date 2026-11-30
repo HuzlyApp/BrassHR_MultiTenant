@@ -61,7 +61,7 @@ export default function CandidateDetailFieldEditModal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-[0_18px_38px_rgba(2,8,23,0.2)] sm:rounded-2xl"
+        className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white text-[#111827] shadow-[0_18px_38px_rgba(2,8,23,0.2)] scheme-light sm:rounded-2xl"
       >
         <div className="flex shrink-0 items-center justify-between border-b border-[#E5E7EB] px-5 py-4 sm:px-6">
           <h2 className="min-w-0 truncate text-lg font-semibold text-[#1F2937] sm:text-xl">{title}</h2>
