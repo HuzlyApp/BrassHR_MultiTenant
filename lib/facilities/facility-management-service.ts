@@ -120,7 +120,14 @@ export async function loadFacilitiesForTenant(
 
   if (facilityError) throw facilityError;
 
-  const facilities = ((facilityRows ?? []) as FacilityRow[]).map((row) => ({
+  const activeClientIds = new Set((clientResult.data ?? []).map((client) => String(client.id)));
+  const visibleFacilityRows = archived
+    ? ((facilityRows ?? []) as FacilityRow[])
+    : ((facilityRows ?? []) as FacilityRow[]).filter(
+        (row) => !row.client_id || activeClientIds.has(String(row.client_id))
+      );
+
+  const facilities = visibleFacilityRows.map((row) => ({
     id: row.id,
     clientId: row.client_id,
     name: row.name?.trim() || "Unnamed facility",

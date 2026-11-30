@@ -555,7 +555,8 @@ export function ApplicantPortalSidebar({
             type="button"
             onClick={async () => {
               await supabaseBrowser.auth.signOut();
-              const loginHref = withTenant("/worker-signin", tenantQuery ?? branding.slug);
+              const signInPath = candidatePortal ? "/candidate-signin" : "/worker-signin";
+              const loginHref = withTenant(signInPath, tenantQuery ?? branding.slug);
               router.replace(loginHref);
             }}
             title="Sign out"

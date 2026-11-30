@@ -1172,7 +1172,6 @@ export default function AddCandidateModal({
                         placeholder="First name"
                         value={firstName}
                         onChange={(event) => setFirstName(event.target.value)}
-                        maxLength={PERSON_NAME_MAX_LENGTH}
                         disabled={uploading}
                         autoComplete="given-name"
                         aria-invalid={Boolean(firstNameError)}
@@ -1194,7 +1193,6 @@ export default function AddCandidateModal({
                         placeholder="Last name"
                         value={lastName}
                         onChange={(event) => setLastName(event.target.value)}
-                        maxLength={PERSON_NAME_MAX_LENGTH}
                         disabled={uploading}
                         autoComplete="family-name"
                         aria-invalid={Boolean(lastNameError)}

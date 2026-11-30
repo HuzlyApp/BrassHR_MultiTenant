@@ -35,6 +35,7 @@ import {
   workerProfileHasSkillAssessmentStep,
   type WorkerFigmaProfileTabId,
 } from "../../worker-profile-tabs";
+import { WorkerProfileActivityPanel } from "./WorkerProfileActivityPanel";
 import { WorkerProfileFilesPanel } from "./WorkerProfileFilesPanel";
 import { WorkerProfileSkillAssessmentPanel } from "./WorkerProfileSkillAssessmentPanel";
 import { formatShiftRange } from "@/lib/scheduling/employee-schedule";
@@ -522,10 +523,55 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
     return (
       <div className={PAGE_CLASS} role="status" aria-label="Loading worker profile" aria-busy="true">
         <span className="sr-only">Loading worker profile…</span>
-        <div className="h-40 animate-pulse rounded-xl bg-[#F3F4F6]" />
-        <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-          <div className="h-80 animate-pulse rounded-xl bg-[#F3F4F6]" />
-          <div className="h-80 animate-pulse rounded-xl bg-[#F3F4F6]" />
+        {/* Top actions skeleton */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="h-5 w-16 animate-pulse rounded bg-slate-200" />
+          <div className="flex gap-2">
+            <div className="h-9 w-28 animate-pulse rounded-lg bg-slate-200" />
+            <div className="h-9 w-24 animate-pulse rounded-lg bg-slate-200" />
+          </div>
+        </div>
+
+        {/* Profile header card skeleton */}
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+            <div className="size-16 shrink-0 animate-pulse rounded-full bg-slate-200" />
+            <div className="flex-1 space-y-2">
+              <div className="flex items-center gap-3">
+                <div className="h-6 w-44 animate-pulse rounded bg-slate-200" />
+                <div className="h-5 w-16 animate-pulse rounded-full bg-slate-200" />
+              </div>
+              <div className="h-4 w-60 animate-pulse rounded bg-slate-100" />
+              <div className="flex gap-4 pt-1">
+                <div className="h-3.5 w-32 animate-pulse rounded bg-slate-100" />
+                <div className="h-3.5 w-28 animate-pulse rounded bg-slate-100" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Tabs row skeleton */}
+        <div className="mt-6 flex gap-6 border-b border-[#E5E7EB] pb-2">
+          <div className="h-4 w-16 animate-pulse rounded bg-slate-200" />
+          <div className="h-4 w-24 animate-pulse rounded bg-slate-100" />
+          <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
+          <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
+        </div>
+
+        {/* Content cards grid skeleton */}
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+            <div className="h-5 w-32 animate-pulse rounded bg-slate-200" />
+            <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
+            <div className="h-4 w-3/4 animate-pulse rounded bg-slate-100" />
+            <div className="h-4 w-5/6 animate-pulse rounded bg-slate-100" />
+          </div>
+          <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+            <div className="h-5 w-36 animate-pulse rounded bg-slate-200" />
+            <div className="h-4 w-full animate-pulse rounded bg-slate-100" />
+            <div className="h-4 w-4/5 animate-pulse rounded bg-slate-100" />
+            <div className="h-4 w-2/3 animate-pulse rounded bg-slate-100" />
+          </div>
         </div>
       </div>
     );
@@ -942,6 +988,14 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
             )}
           </div>
         </section>
+      ) : null}
+
+      {activeTab === "activity" ? (
+        <WorkerProfileActivityPanel
+          logs={profile?.activity_logs ?? []}
+          workerName={displayName}
+          photoUrl={worker?.profile_photo_url ?? null}
+        />
       ) : null}
 
       <AddWorkerSkillModal

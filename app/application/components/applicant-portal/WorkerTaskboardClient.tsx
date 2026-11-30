@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Play, Square } from "lucide-react";
+import { Check, Play, Square } from "lucide-react";
 import {
   ListPaginationControls,
   ListPaginationShowLabel,
@@ -246,12 +246,14 @@ export function WorkerTaskboardClient() {
                                 : "bg-[#012352] text-white hover:brightness-110"
                             }`}
                           >
-                            {isInProgress ? (
+                            {isCompleted ? (
+                              <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden />
+                            ) : isInProgress ? (
                               <Square className="h-3.5 w-3.5 fill-current" aria-hidden />
                             ) : (
                               <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
                             )}
-                            {isInProgress ? "Progress" : "Start Task"}
+                            {isCompleted ? "Completed" : isInProgress ? "Progress" : "Start Task"}
                           </button>
                         </td>
                       </tr>

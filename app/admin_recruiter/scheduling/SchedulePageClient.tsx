@@ -35,6 +35,8 @@ import {
   addEasternDays,
   easternDateString,
   easternWallClockToDate,
+  formatEastern,
+  getEasternParts,
   startOfEasternDay,
   startOfEasternWeek,
 } from "@/lib/datetime/eastern";
@@ -95,17 +97,17 @@ function buildDayRange(start: Date, end: Date): Date[] {
 }
 
 function formatRangeLabel(start: Date, end: Date): string {
-  const m1 = start.toLocaleDateString("en-US", { month: "short" });
-  const m2 = end.toLocaleDateString("en-US", { month: "short" });
-  const y1 = start.getFullYear();
-  const y2 = end.getFullYear();
-  if (y1 === y2 && m1 === m2) {
-    return `${m1} ${start.getDate()} - ${end.getDate()}, ${y1}`;
+  const p1 = getEasternParts(start);
+  const p2 = getEasternParts(end);
+  const m1 = formatEastern(start, { month: "short" });
+  const m2 = formatEastern(end, { month: "short" });
+  if (p1.year === p2.year && p1.month === p2.month) {
+    return `${m1} ${p1.day} - ${p2.day}, ${p1.year}`;
   }
-  if (y1 === y2) {
-    return `${m1} ${start.getDate()} - ${m2} ${end.getDate()}, ${y1}`;
+  if (p1.year === p2.year) {
+    return `${m1} ${p1.day} - ${m2} ${p2.day}, ${p1.year}`;
   }
-  return `${m1} ${start.getDate()}, ${y1} - ${m2} ${end.getDate()}, ${y2}`;
+  return `${m1} ${p1.day}, ${p1.year} - ${m2} ${p2.day}, ${p2.year}`;
 }
 
 function defaultWeekRange(from = new Date()): { start: Date; end: Date } {
@@ -150,9 +152,7 @@ function toTimeInputValue(value: string): string {
 }
 
 function formatShiftDateLabel(value: string): string {
-  const date = parseEasternDateInput(value.slice(0, 10));
-  if (!date) return value.slice(0, 10);
-  return date.toLocaleDateString("en-US", {
+  return formatEastern(value.slice(0, 10), {
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -166,10 +166,10 @@ function formatPayRate(rate: number | null): string {
 }
 
 function formatListDayLabel(day: Date): string {
-  const dayNum = day.getDate();
-  const month = day.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
-  const weekday = day.toLocaleDateString("en-US", { weekday: "long" }).toUpperCase();
-  return `${dayNum} ${month}, ${weekday}`;
+  const parts = getEasternParts(day);
+  const month = formatEastern(day, { month: "short" }).toUpperCase();
+  const weekday = formatEastern(day, { weekday: "long" }).toUpperCase();
+  return `${parts.day} ${month}, ${weekday}`;
 }
 
 type ListEntryKind = "shift" | "pto";
@@ -283,8 +283,8 @@ export default function SchedulePageClient() {
         name: f.name || "Facility",
       }));
       setFacilities(list);
-      if (list.length > 0 && !newShiftFacilityId) {
-        setNewShiftFacilityId(list[0].id);
+      if (newShiftFacilityId && !list.some((f) => f.id === newShiftFacilityId)) {
+        setNewShiftFacilityId("");
       }
     } catch (e) {
       console.error("[Schedule] error loading facilities", e);
@@ -869,6 +869,7 @@ export default function SchedulePageClient() {
             onClick={() => {
               setNewShiftDate(startDateStr);
               setNewShiftWorkerId("");
+              setNewShiftFacilityId("");
               setCreateShiftError(null);
               setAddShiftOpen(true);
             }}
@@ -1236,7 +1237,6 @@ export default function SchedulePageClient() {
                 <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-[#F1F5F9] pt-4 text-[10px] text-[#64748B]">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-[#1D4ED8]" aria-hidden />
-                    <span className="h-2 w-2 rounded-full bg-[#6D28D9]" aria-hidden />
                     Work Shift
                   </span>
                   <span className="inline-flex items-center gap-1.5">
@@ -1259,8 +1259,8 @@ export default function SchedulePageClient() {
                     Employees
                   </th>
                   {rangeDays.map((d, index) => {
-                    const dayName = d.toLocaleDateString("en-US", { weekday: "short" });
-                    const monthDay = d.toLocaleDateString("en-US", {
+                    const dayName = formatEastern(d, { weekday: "short" });
+                    const monthDay = formatEastern(d, {
                       month: "short",
                       day: "numeric",
                     });
