@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { applicantPortalApiPath } from "@/lib/applicant-portal/client-tenant";
-import { portalPageRedirect } from "@/lib/auth/portal-rbac";
+import { portalPageRedirect, isCandidatePortalPath } from "@/lib/auth/portal-rbac";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { applicationPath } from "@/lib/tenant/with-tenant";
+import { applicationPath, withTenant } from "@/lib/tenant/with-tenant";
 import type { ApplicantSession } from "@/app/application/components/applicant-portal/types";
 
 export function useApplicantPortalAuthHeaders() {
@@ -43,7 +43,12 @@ export function useApplicantPortalSession() {
       try {
         const headers = await authHeaders();
         if (!headers) {
-          router.replace("/");
+          const tenant =
+            typeof window !== "undefined"
+              ? new URLSearchParams(window.location.search).get("tenant")
+              : null;
+          const isCandidate = isCandidatePortalPath(pathname);
+          router.replace(withTenant(isCandidate ? "/candidate-signin" : "/worker-signin", tenant));
           return;
         }
         const res = await fetch(applicantPortalApiPath("/api/applicant-portal/session"), {

@@ -628,9 +628,37 @@ export async function searchInboundApplicant(
   const match = await findProfileByEmailOrPhone(supabase, tenantId, email, phone);
   if (!match) return null;
 
+  // Align applicant_id with the one returned by POST /api/v1/applicants/resume (public.applicants.id)
+  let applicantId = match.id;
+  if (match.workerId) {
+    const { data: applicantRow } = await supabase
+      .from("applicants")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("worker_id", match.workerId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (applicantRow?.id) {
+      applicantId = String(applicantRow.id);
+    }
+  } else if (match.email) {
+    const { data: applicantRow } = await supabase
+      .from("applicants")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("email", match.email)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (applicantRow?.id) {
+      applicantId = String(applicantRow.id);
+    }
+  }
+
   const fullName = [match.firstName, match.lastName].filter(Boolean).join(" ").trim();
   return {
-    applicant_id: match.id,
+    applicant_id: applicantId,
     email: match.email,
     phone: match.phone,
     full_name: fullName || "Unknown",

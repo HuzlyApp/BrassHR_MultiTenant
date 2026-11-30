@@ -23,6 +23,9 @@ export function formatOnboardingAccessError(
     if (base && base !== "Forbidden") return base;
     return "Upload was blocked (session mismatch). Refresh the page and try again.";
   }
+  if (status === 413) {
+    return base && base !== fallback ? base : "File exceeds the allowed size limit (maximum 5 MB). Please choose a smaller file.";
+  }
   return base;
 }
 

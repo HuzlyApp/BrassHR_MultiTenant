@@ -1041,7 +1041,7 @@ export default function AddCandidateModal({
                           Browse file
                         </span>
                         <p className="mt-4 text-xs leading-4 text-[#6B7280]">
-                          One PDF or DOCX resume, up to 10 MB
+                          One PDF or DOCX resume, up to 4 MB
                         </p>
                       </label>
                     )}

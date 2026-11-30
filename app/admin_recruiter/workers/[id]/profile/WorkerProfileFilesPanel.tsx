@@ -6,7 +6,11 @@ import BrandedFileTypeIcon from "@/app/admin_recruiter/components/BrandedFileTyp
 import AddDocumentModal, {
   type DocumentFormValues,
 } from "@/app/admin_recruiter/components/AddDocumentModal";
-import { fetchStaffDetailJson, workerProfileApiUrl } from "@/lib/admin/staff-detail-fetch-cache";
+import {
+  fetchStaffDetailJson,
+  invalidateStaffDetailCache,
+  workerProfileApiUrl,
+} from "@/lib/admin/staff-detail-fetch-cache";
 import type { ProfessionDocumentKind } from "@/lib/professions/profession-documents";
 
 type AttachmentRequirement = {
@@ -287,6 +291,8 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
         if (!uploadRes.ok) throw new Error(uploadJson.error || "Upload failed");
 
         setAddModalOpen(false);
+        setAddingDocument(false);
+        invalidateStaffDetailCache(workerProfileApiUrl(workerId));
         await loadFiles();
         return;
       }
@@ -335,7 +341,6 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
       if (payload.professionId) {
         setProfessionId(payload.professionId);
       }
-      await loadSettings().catch(() => undefined);
 
       const savedDocs = payload.documents ?? [];
       const match =
@@ -368,7 +373,9 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
       if (!uploadRes.ok) throw new Error(uploadJson.error || "Upload failed");
 
       setAddModalOpen(false);
-      await loadFiles();
+      setAddingDocument(false);
+      invalidateStaffDetailCache(workerProfileApiUrl(workerId));
+      await Promise.all([loadFiles(), loadSettings().catch(() => undefined)]);
     } catch (err) {
       setAddModalError(err instanceof Error ? err.message : "Could not add document.");
     } finally {

@@ -4,6 +4,7 @@ import {
   formatEmployeeShiftOverlapMessage,
   formatShiftRange,
   parseEmployeeScheduleShiftInput,
+  shiftIntervalMinutes,
   shiftsOverlap,
   calendarViewRange,
   matchesScheduleEmployeeFilters,
@@ -129,5 +130,17 @@ describe("shiftsOverlap", () => {
   it("adds calendar days in UTC", () => {
     expect(addDaysToIsoDate("2026-11-17", -1)).toBe("2026-11-16");
     expect(addDaysToIsoDate("2026-11-17", 1)).toBe("2026-11-18");
+  });
+
+  it("accounts for Eastern spring DST transition (BUG-456)", () => {
+    // March 8, 2026: Eastern springs forward at 2:00 AM (skips 2:00-2:59)
+    // Shift from 1:00 AM to 4:00 AM elapsed time is 2 hours (120 minutes), not 3 hours
+    const interval = shiftIntervalMinutes({
+      workDate: "2026-03-08",
+      startTime: "01:00:00",
+      endTime: "04:00:00",
+    });
+    expect(interval).not.toBeNull();
+    expect(interval!.end - interval!.start).toBe(120);
   });
 });

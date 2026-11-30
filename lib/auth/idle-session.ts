@@ -4,6 +4,9 @@ export const IDLE_SESSION_COOKIE = "brasshr_last_activity";
 /** Sign out after this much time with no user interaction. */
 export const IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
+/** Absolute maximum session duration ceiling (12 hours). */
+export const ABSOLUTE_SESSION_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+
 /** How often the client may rewrite the activity cookie while the user is active. */
 export const IDLE_ACTIVITY_THROTTLE_MS = 30_000;
 
@@ -18,14 +21,24 @@ export function parseLastActivityMs(value: string | null | undefined): number | 
 }
 
 /**
- * Returns true when a recorded activity timestamp is older than the idle window.
- * Missing / invalid timestamps are not treated as expired (bootstrap on first paint).
+ * Returns true when a recorded activity timestamp is older than the idle window,
+ * or when the session exceeds the absolute 12-hour ceiling.
+ * If activity cookie is absent but session start is known, checks whether idle window has passed.
  */
 export function isIdleSessionExpired(
   lastActivityMs: number | null,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  sessionStartedAtMs?: number | null
 ): boolean {
-  if (lastActivityMs == null) return false;
+  if (sessionStartedAtMs != null && Number.isFinite(sessionStartedAtMs)) {
+    if (nowMs - sessionStartedAtMs > ABSOLUTE_SESSION_TIMEOUT_MS) return true;
+  }
+  if (lastActivityMs == null) {
+    if (sessionStartedAtMs != null && Number.isFinite(sessionStartedAtMs)) {
+      return nowMs - sessionStartedAtMs > IDLE_TIMEOUT_MS;
+    }
+    return false;
+  }
   return nowMs - lastActivityMs > IDLE_TIMEOUT_MS;
 }
 

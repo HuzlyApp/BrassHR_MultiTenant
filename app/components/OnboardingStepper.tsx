@@ -2,8 +2,12 @@
 
 import Image from "next/image"
 import { useMemo } from "react"
+import { usePathname } from "next/navigation"
 import { useOnboardingConfigOptional } from "@/app/components/onboarding/OnboardingConfigProvider"
-import { resolveApplicantEnabledSteps } from "@/lib/onboarding/tenant-step-navigation"
+import {
+  resolveApplicantEnabledSteps,
+  stepIndexFromPathname,
+} from "@/lib/onboarding/tenant-step-navigation"
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext"
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding"
 import { applicantPortalCopy } from "@/lib/onboarding/workflow-phase"
@@ -23,10 +27,12 @@ interface Props {
 }
 
 export default function OnboardingStepper({
+  currentStep: propCurrentStep,
   title,
   titleIconSrc,
   titleIconAlt,
 }: Props) {
+  const pathname = usePathname()
   const branding = useTenantBranding()
   const onboarding = useOnboardingConfigOptional()
 
@@ -34,6 +40,14 @@ export default function OnboardingStepper({
     () => resolveApplicantEnabledSteps(onboarding?.config, onboarding?.loading ?? true),
     [onboarding?.config, onboarding?.loading]
   )
+
+  const currentStep = useMemo(() => {
+    if (propCurrentStep != null && Number.isFinite(propCurrentStep) && propCurrentStep > 0) {
+      return propCurrentStep
+    }
+    if (!enabledSteps?.length) return 1
+    return stepIndexFromPathname(pathname ?? "", enabledSteps)
+  }, [propCurrentStep, enabledSteps, pathname])
 
   const livePhase: EmploymentLifecyclePhase =
     onboarding?.workflowPhase === "post_hire" || onboarding?.workflowPhase === "completed"
@@ -67,10 +81,28 @@ export default function OnboardingStepper({
           </div>
         ) : null}
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            {phaseCopy.progressLabel}
-          </p>
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              {phaseCopy.progressLabel}
+            </p>
+            {enabledSteps.length > 1 ? (
+              <span className="text-xs font-medium text-slate-500">
+                Step {Math.min(enabledSteps.length, Math.max(1, (currentStep ?? 1)))} of {enabledSteps.length}
+              </span>
+            ) : null}
+          </div>
           <h1 className="text-lg font-semibold text-slate-800 sm:text-xl">{heading}</h1>
+          {enabledSteps.length > 1 ? (
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  backgroundColor: branding.primaryHex || "#0D9488",
+                  width: `${Math.min(100, Math.max(5, (Math.min(enabledSteps.length, Math.max(1, (currentStep ?? 1))) / enabledSteps.length) * 100))}%`,
+                }}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
 

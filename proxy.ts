@@ -316,12 +316,13 @@ async function proxyInner(request: NextRequest) {
     return withSessionCookies(response, NextResponse.redirect(login));
   }
 
-  /** Idle timeout: end non-anonymous sessions after 2h without activity cookie updates. */
+  /** Idle timeout: end non-anonymous sessions after 2h without activity cookie updates or 12h absolute ceiling. */
   if (user && !isAnonymousUser) {
     const lastActivity = parseLastActivityMs(request.cookies.get(IDLE_SESSION_COOKIE)?.value);
-    if (lastActivity == null) {
-      response.cookies.set(IDLE_SESSION_COOKIE, String(Date.now()), idleSessionCookieOptions());
-    } else if (isIdleSessionExpired(lastActivity)) {
+    const sessionStartedAtMs = user.last_sign_in_at ? new Date(user.last_sign_in_at).getTime() : null;
+    const isExpired = isIdleSessionExpired(lastActivity, Date.now(), sessionStartedAtMs);
+
+    if (isExpired) {
       await supabase.auth.signOut();
       response.cookies.set(IDLE_SESSION_COOKIE, "", { path: "/", maxAge: 0 });
 
@@ -351,6 +352,8 @@ async function proxyInner(request: NextRequest) {
       });
       idleRedirect.cookies.set(IDLE_SESSION_COOKIE, "", { path: "/", maxAge: 0 });
       return idleRedirect;
+    } else if (lastActivity == null) {
+      response.cookies.set(IDLE_SESSION_COOKIE, String(Date.now()), idleSessionCookieOptions());
     }
   }
 
@@ -850,6 +853,7 @@ export async function proxy(request: NextRequest) {
   request.headers.set("x-nonce", nonce);
   request.headers.set("Content-Security-Policy", policy);
   const staffApi = ["/api/admin", "/api/workers", "/api/search-workers", "/api/godadmin", "/api/account", "/api/applicant-portal", "/api/onboarding"].some(prefix => request.nextUrl.pathname === prefix || request.nextUrl.pathname.startsWith(prefix + "/"));
+  const isInboundApi = request.nextUrl.pathname === "/api/v1" || request.nextUrl.pathname.startsWith("/api/v1/");
   if (staffApi && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     const origin = request.headers.get("origin");
     if ((origin && origin !== request.nextUrl.origin) || (!origin && request.headers.get("sec-fetch-site") === "cross-site")) {
@@ -868,10 +872,12 @@ export async function proxy(request: NextRequest) {
   result.headers.set("Content-Security-Policy", policy);
   result.headers.set("Permissions-Policy", APP_PERMISSIONS_POLICY);
   result.headers.set("Referrer-Policy", "no-referrer");
-  if (staffApi) {
+  if (staffApi || isInboundApi) {
     result.headers.set("Cache-Control", "private, no-store");
-    result.headers.delete("Access-Control-Allow-Origin");
-    result.headers.delete("Access-Control-Allow-Credentials");
+    if (staffApi) {
+      result.headers.delete("Access-Control-Allow-Origin");
+      result.headers.delete("Access-Control-Allow-Credentials");
+    }
   }
   return result;
 }

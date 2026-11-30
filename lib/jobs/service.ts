@@ -597,6 +597,9 @@ export async function saveJobRequisition(
       }
     }
     existingJobForMatchInvalidation = existingJob as Record<string, unknown> | null;
+    if (!existingJob || existingJob.status === "archived" || existingJob.archived_at) {
+      throw new JobValidationError("This job was deleted in another tab or by another user.", {}, "JOB_DELETED");
+    }
     if (options.expectedUpdatedAt &&
       Date.parse(String(existingJob?.updated_at ?? "")) !== Date.parse(options.expectedUpdatedAt)) {
       throw new JobValidationError("This job was changed in another tab or by another user. Reload the job before saving your changes.", {}, "JOB_CONFLICT");

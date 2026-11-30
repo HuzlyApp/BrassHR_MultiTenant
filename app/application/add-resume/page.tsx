@@ -120,8 +120,8 @@ export default function Step1Upload() {
     if (!isAcceptedResumeFile(selected)) {
       return "Please upload a resume in PDF, DOC, or DOCX format."
     }
-    if (selected.size > 10 * 1024 * 1024) {
-      return "Max file size is 10MB."
+    if (selected.size > 4 * 1024 * 1024) {
+      return "Max file size is 4MB."
     }
     return null
   }
@@ -721,7 +721,7 @@ export default function Step1Upload() {
                 </button>
 
                 <p className="text-xs text-[#6B7280] mt-3">
-                  Max 10 MB files are allowed
+                  Max 4 MB files are allowed
                 </p>
               </>
             )}
@@ -736,7 +736,7 @@ export default function Step1Upload() {
           </div>
 
           <div className="mt-3 text-xs text-[#6D6D6D]">
-            Accepted formats: PDF, DOC, and DOCX (max 10 MB)
+            Accepted formats: PDF, DOC, and DOCX (max 4 MB)
           </div>
 
           {fileRequiredError ? (

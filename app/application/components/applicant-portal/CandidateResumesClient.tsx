@@ -346,7 +346,7 @@ export function CandidateResumesClient() {
                 <button type="button" className={CANDIDATE_BTN_OUTLINE} onClick={() => fileInputRef.current?.click()}>
                   Browse files
                 </button>
-                <p className="mt-3 text-[10px] text-[#6B7280]">Max 10 MB files are allowed</p>
+                <p className="mt-3 text-[10px] text-[#6B7280]">Max 4 MB files are allowed</p>
                 <input
                   ref={fileInputRef}
                   type="file"

@@ -34,7 +34,7 @@ function finalizeExtractedResumeText(text: string): string {
 export const runtime = "nodejs"
 /** Background parse + Quick Match. The HTTP response returns before this elapses. */
 export const maxDuration = 120
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024)
+const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 4 * 1024 * 1024)
 const STORAGE_UPLOAD_TIMEOUT_MS = Number(process.env.RESUME_STORAGE_UPLOAD_TIMEOUT_MS ?? 45_000)
 const RESUME_DB_TIMEOUT_MS = Number(process.env.RESUME_DB_TIMEOUT_MS ?? 6_000)
 const WORKER_ENSURE_TIMEOUT_MS = Number(process.env.RESUME_WORKER_ENSURE_TIMEOUT_MS ?? 15_000)
@@ -182,7 +182,7 @@ export async function POST(req: Request) {
   const fileSizeBytes = file.size
 
   if (file.size > MAX_RESUME_BYTES) {
-    return NextResponse.json({ error: "Resume file is too large" }, { status: 400 })
+    return NextResponse.json({ error: "Resume file must be 4 MB or smaller" }, { status: 400 })
   }
   if (
     !ALLOWED_RESUME_MIME.has(mime) &&

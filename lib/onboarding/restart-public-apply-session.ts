@@ -27,6 +27,11 @@ export async function restartPublicApplyAsSomeoneElse(): Promise<void> {
   if (typeof window === "undefined") return;
   if (isOnboardingDraftPreview(window.location.search)) return;
 
+  await fetch("/api/onboarding/continuation-session", {
+    method: "DELETE",
+    cache: "no-store",
+  }).catch(() => undefined);
+
   await getApplicantSupabaseClient().auth.signOut({ scope: "local" }).catch(() => undefined);
   clearScopedApplicantId();
   try {

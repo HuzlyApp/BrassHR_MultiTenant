@@ -933,6 +933,15 @@ export default function ImportCandidatesModal({
                     </button>
                   </>
                 ) : null}
+                {selectedIds.length >= IMPORT_MAX_IDS_PER_REQUEST ? (
+                  <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1">
+                    Maximum limit of {IMPORT_MAX_IDS_PER_REQUEST} candidates reached
+                  </span>
+                ) : (
+                  <span className="text-xs text-[#64748B]">
+                    Max {IMPORT_MAX_IDS_PER_REQUEST} per import
+                  </span>
+                )}
                 <button
                   type="button"
                   disabled={!selectedIds.length || importing}
@@ -940,7 +949,7 @@ export default function ImportCandidatesModal({
                   style={{ backgroundColor: primaryColor }}
                   onClick={() => setConfirmOpen(true)}
                 >
-                  Import selected ({selectedIds.length})
+                  Import selected ({selectedIds.length}/{IMPORT_MAX_IDS_PER_REQUEST})
                 </button>
               </div>
             </div>

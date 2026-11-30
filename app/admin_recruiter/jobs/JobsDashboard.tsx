@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   CANDIDATES_PAGE_TITLE_CLASS,
   CANDIDATES_PAGE_TITLE_STYLE,
@@ -26,8 +25,6 @@ import {
 
 const JOBS_ICONS = "/icons/jobs-icons";
 const JOBS_CREATE_PLUS_ICON_SRC = `${JOBS_ICONS}/create-plus.svg`;
-const KPI_TOGGLE_BUTTON_CLASS =
-  "inline-flex items-center gap-1 bg-transparent px-1 py-1 font-[Inter,sans-serif] text-xs font-semibold leading-[18px] text-[color:var(--brand-primary)] transition hover:opacity-80";
 
 type KpiIcon = {
   src: string;
@@ -256,7 +253,6 @@ export function JobsDashboard({
   canDeleteJobs = true,
 }: JobsDashboardProps) {
   const [appliedSearchTags, setAppliedSearchTags] = useState<string[]>([]);
-  const [kpiCardsExpanded, setKpiCardsExpanded] = useState(false);
   const [statusCards, setStatusCards] = useState<KpiCard[] | null>(null);
   const [cardBulkSelectMode, setCardBulkSelectMode] = useState(false);
   const summaryCards = useMemo(
@@ -320,8 +316,49 @@ export function JobsDashboard({
     workspaceJobs.length > 0 && workspaceJobs.every((job) => selectedIds.has(job.id));
   const someWorkspaceSelected = workspaceJobs.some((job) => selectedIds.has(job.id));
 
-  const hasStatusKpiCards = statusCards !== null && statusCards.length > 0;
-  const showKpiToggle = hasStatusKpiCards;
+  const statusMetricsContent =
+    statusCards === null ? (
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {Array.from({ length: 5 }, (_, index) => (
+          <div
+            key={index}
+            className="min-h-[80px] animate-pulse rounded-lg border border-[#E5E7EB] bg-white p-[14px]"
+          />
+        ))}
+      </div>
+    ) : statusCards.length > 0 ? (
+      <div className="space-y-4">
+        {groupStatuses(
+          statusCards.map((card, index) => ({
+            ...card,
+            id: card.id ?? card.href,
+            name: card.label,
+            sortOrder: card.sortOrder ?? index,
+            groupId: card.groupName ?? null,
+            groupName: card.groupName ?? null,
+            groupDescription: card.groupDescription ?? null,
+            groupSortOrder: card.groupSortOrder ?? null,
+            groupSystemKey: card.groupSystemKey ?? null,
+          }))
+        ).map((section) => (
+          <section key={section.key} className="space-y-2">
+            {section.name !== "Ungrouped" ? (
+              <h2
+                className="text-xs font-semibold uppercase tracking-wide text-[#64748B]"
+                title={section.description ?? undefined}
+              >
+                {section.shared ? closedGroupPickerLabel(section.name) : section.name}
+              </h2>
+            ) : null}
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+              {section.statuses.map((card) => (
+                <JobsKpiCard key={card.href} {...card} />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    ) : null;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
@@ -330,74 +367,14 @@ export function JobsDashboard({
       </h1>
 
       <div className="flex w-full min-w-0 flex-col gap-5">
-        <MobileCollapsibleMetrics className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <MobileCollapsibleMetrics
+          className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
+          expandedContent={statusMetricsContent}
+        >
           {summaryCards.map((card) => (
             <JobsKpiCard key={card.label} {...card} />
           ))}
         </MobileCollapsibleMetrics>
-
-        {showKpiToggle ? (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setKpiCardsExpanded((expanded) => !expanded)}
-              className={KPI_TOGGLE_BUTTON_CLASS}
-              aria-expanded={kpiCardsExpanded}
-            >
-              {kpiCardsExpanded ? "Show less" : "Show more"}
-              {kpiCardsExpanded ? (
-                <ChevronUp className="size-4 shrink-0" aria-hidden />
-              ) : (
-                <ChevronDown className="size-4 shrink-0" aria-hidden />
-              )}
-            </button>
-          </div>
-        ) : null}
-
-        {kpiCardsExpanded ? (
-          statusCards === null ? (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-              {Array.from({ length: 5 }, (_, index) => (
-                <div
-                  key={index}
-                  className="min-h-[80px] animate-pulse rounded-lg border border-[#E5E7EB] bg-white p-[14px]"
-                />
-              ))}
-            </div>
-          ) : statusCards.length > 0 ? (
-            <div className="space-y-4">
-              {groupStatuses(
-                statusCards.map((card, index) => ({
-                  ...card,
-                  id: card.id ?? card.href,
-                  name: card.label,
-                  sortOrder: card.sortOrder ?? index,
-                  groupId: card.groupName ?? null,
-                  groupName: card.groupName ?? null,
-                  groupDescription: card.groupDescription ?? null,
-                  groupSortOrder: card.groupSortOrder ?? null,
-                  groupSystemKey: card.groupSystemKey ?? null,
-                }))
-              ).map((section) => (
-                <section key={section.key} className="space-y-2">
-                  {section.name !== "Ungrouped" ? (
-                    <h2
-                      className="text-xs font-semibold uppercase tracking-wide text-[#64748B]"
-                      title={section.description ?? undefined}
-                    >
-                      {section.shared ? closedGroupPickerLabel(section.name) : section.name}
-                    </h2>
-                  ) : null}
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                    {section.statuses.map((card) => (
-                      <JobsKpiCard key={card.href} {...card} />
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          ) : null
-        ) : null}
       </div>
 
       {/* Same white card shell as Jobs listing card view — infinite scroll, no pagination. */}
