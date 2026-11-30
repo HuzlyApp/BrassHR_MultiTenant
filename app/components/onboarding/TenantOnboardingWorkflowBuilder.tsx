@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import BuilderWorkflowHeaderSlots from "@/app/admin_recruiter/components/BuilderWorkflowHeaderSlots";
 import { useOptionalWorkflowDashboardHeader } from "@/app/admin_recruiter/components/WorkflowDashboardHeaderContext";
 import SuccessModal from "@/app/components/SuccessModal";
+import { BlankSheetConfirmModal } from "@/app/components/workflow-builder/BlankSheetConfirmModal";
 import { WorkflowBuilder } from "@/app/components/workflow-builder";
 import type { StepCategory } from "@/app/components/workflow-builder";
 import type { WorkflowNodeData, WorkflowState } from "@/app/components/workflow-builder";
@@ -33,7 +34,6 @@ import { resolveWorkflowPersistTarget } from "@/lib/onboarding/workflow-template
 import { isSerializableWorkflowState } from "@/lib/onboarding/workflow-builder-serialization";
 import {
   clearPendingWorkflowPaste,
-  isPendingWorkflowPaste,
   readPendingWorkflowPasteTemplateId,
 } from "@/lib/onboarding/workflow-template-pending-paste";
 import { writeOnboardingPreview } from "@/lib/onboarding/onboarding-preview-storage";
@@ -230,6 +230,8 @@ export default function TenantOnboardingWorkflowBuilder({
   const [templateUpdatedAt, setTemplateUpdatedAt] = useState<string | null>(null);
   const [pastingWorkflow, setPastingWorkflow] = useState(false);
   const [deletingWorkflow, setDeletingWorkflow] = useState(false);
+  const [blankSheetConfirmOpen, setBlankSheetConfirmOpen] = useState(false);
+  const [deleteWorkflowConfirmOpen, setDeleteWorkflowConfirmOpen] = useState(false);
   const [successModal, setSuccessModal] = useState<SuccessModalState>({
     open: false,
     title: "Success!",
@@ -1094,11 +1096,19 @@ export default function TenantOnboardingWorkflowBuilder({
     [editingTemplate?.isViewOnly, flowViewOnly, persist]
   );
 
-  const handleDeleteWorkflow = useCallback(async () => {
+  const handleRequestDeleteWorkflow = useCallback(() => {
+    if (!flowIdFromUrl || editingTemplate?.isViewOnly || flowViewOnly || deletingWorkflow) return;
+    setDeleteWorkflowConfirmOpen(true);
+  }, [deletingWorkflow, editingTemplate?.isViewOnly, flowViewOnly, flowIdFromUrl]);
+
+  const handleCancelDeleteWorkflow = useCallback(() => {
+    if (deletingWorkflow) return;
+    setDeleteWorkflowConfirmOpen(false);
+  }, [deletingWorkflow]);
+
+  const handleConfirmDeleteWorkflow = useCallback(async () => {
     if (!flowIdFromUrl || editingTemplate?.isViewOnly || flowViewOnly || deletingWorkflow) return;
     const name = flowTitleRef.current.trim() || "this workflow";
-    const confirmed = window.confirm(`Delete "${name}"? This cannot be undone.`);
-    if (!confirmed) return;
 
     setDeletingWorkflow(true);
     try {
@@ -1109,6 +1119,7 @@ export default function TenantOnboardingWorkflowBuilder({
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(payload.error || "Failed to delete workflow");
+      setDeleteWorkflowConfirmOpen(false);
       toast.success(`Deleted ${name}`);
       void queryClient.invalidateQueries({ queryKey: FLOWS_QUERY_KEY });
       const flowsPath = pathname.includes("/onboarding-builder")
@@ -1129,14 +1140,22 @@ export default function TenantOnboardingWorkflowBuilder({
     router,
   ]);
 
+  const blankSheetConfirmMessage = flowIdFromUrl
+    ? "Are you sure you want to clear every step and start from a blank canvas? The empty workflow will be saved."
+    : "Are you sure you want to clear all steps from the canvas? This stays as draft only and is not saved yet.";
+
   const handleResetCanvas = useCallback(() => {
     if (editingTemplate?.isViewOnly || flowViewOnly) return;
-    const confirmed = window.confirm(
-      flowIdFromUrl
-        ? "Clear every step and start from a blank canvas? The empty workflow is saved."
-        : "Clear all steps from the canvas? This stays as draft only and is not saved yet."
-    );
-    if (!confirmed) return;
+    setBlankSheetConfirmOpen(true);
+  }, [editingTemplate?.isViewOnly, flowViewOnly]);
+
+  const handleCancelBlankSheet = useCallback(() => {
+    setBlankSheetConfirmOpen(false);
+  }, []);
+
+  const handleConfirmBlankSheet = useCallback(() => {
+    if (editingTemplate?.isViewOnly || flowViewOnly) return;
+    setBlankSheetConfirmOpen(false);
 
     if (autosaveTimer.current) {
       clearTimeout(autosaveTimer.current);
@@ -1352,12 +1371,12 @@ export default function TenantOnboardingWorkflowBuilder({
 
   const isViewOnly = editingTemplate?.isViewOnly === true || flowViewOnly || Boolean(flowLoadError);
 
-  // Only after Templates → Copy to workflow (session flag). Do not treat leftover
-  // tenant builder_draft as a pasteable clipboard — that auto-pasted W2 presets.
+  // Keep Paste visible while editing; click still requires Templates → Copy to workflow
+  // (pending session flag) so leftover tenant drafts are not pasted as a fake clipboard.
   const canPasteWorkflow = useMemo(() => {
     if (editingTemplate || isViewOnly) return false;
-    return isPendingWorkflowPaste();
-  }, [editingTemplate, isViewOnly, pastingWorkflow]);
+    return true;
+  }, [editingTemplate, isViewOnly]);
 
   const dashboardHeaderSlots =
     isDashboard && workflowHeader ? (
@@ -1535,7 +1554,7 @@ export default function TenantOnboardingWorkflowBuilder({
           onResetCanvas={!isViewOnly && !editingTemplate ? handleResetCanvas : undefined}
           onDeleteWorkflow={
             !isViewOnly && !editingTemplate && flowIdFromUrl
-              ? () => void handleDeleteWorkflow()
+              ? handleRequestDeleteWorkflow
               : undefined
           }
           deletingWorkflow={deletingWorkflow}
@@ -1547,6 +1566,24 @@ export default function TenantOnboardingWorkflowBuilder({
           publishLabel={editingTemplate ? "Publish" : "Publish Workflow"}
         />
       </div>
+
+      <BlankSheetConfirmModal
+        open={blankSheetConfirmOpen}
+        title="Clear canvas?"
+        message={blankSheetConfirmMessage}
+        onNo={handleCancelBlankSheet}
+        onYes={handleConfirmBlankSheet}
+      />
+
+      <BlankSheetConfirmModal
+        open={deleteWorkflowConfirmOpen}
+        title="Delete workflow?"
+        message={`Are you sure you want to delete "${flowTitle.trim() || "this workflow"}"? This cannot be undone.`}
+        busy={deletingWorkflow}
+        destructive
+        onNo={handleCancelDeleteWorkflow}
+        onYes={() => void handleConfirmDeleteWorkflow()}
+      />
 
       <SuccessModal
         open={successModal.open}
