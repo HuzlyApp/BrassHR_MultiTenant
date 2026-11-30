@@ -79,6 +79,20 @@ describe("prepareResumeCandidate", () => {
     extractResumeTextFromUploadMock.mockReset();
   });
 
+  it("reuses an authenticated recruiter's reviewed preview without another AI request", async () => {
+    grokParseResumeCachedMock.mockImplementation(() => new Promise(() => {}));
+    const result = await prepareResumeCandidate({resumeText:READABLE_RESUME, reviewedResume:{...PARTIAL_PARSE,skills:["ICU"],experience:[{company:"Clinic",position:"RN",start_date:null,end_date:null,location:null,description:"Care"}]}});
+    expect(grokParseResumeCachedMock).not.toHaveBeenCalled();
+    expect(result.parsedJson).toMatchObject({email:PARTIAL_PARSE.email,skills:["ICU"],experience:[expect.objectContaining({company:"Clinic"})]});
+    expect(result.resumeBytes.byteLength).toBeGreaterThan(0);
+  });
+
+  it("still validates the real file when the recruiter provides a reviewed preview", async () => {
+    const file = new File(["not a resume"], "program.exe", {type:"application/octet-stream"});
+    await expect(prepareResumeCandidate({resumeFile:file,reviewedResume:PARTIAL_PARSE})).rejects.toBeInstanceOf(JobValidationError);
+    expect(grokParseResumeCachedMock).not.toHaveBeenCalled();
+  });
+
   it("treats name and email as a successful recruiter parse even without an address", async () => {
     grokParseResumeCachedMock.mockResolvedValue(PARTIAL_PARSE);
 

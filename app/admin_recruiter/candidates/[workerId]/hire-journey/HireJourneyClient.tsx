@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { HireStageBoard } from "@/app/admin_recruiter/components/hire-stage/HireStageBoard";
 import { HireJourneyThemeProvider } from "@/app/admin_recruiter/components/hire-stage/HireJourneyTheme";
@@ -113,6 +113,7 @@ export default function HireJourneyClient({
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const localRefreshRef = useRef(false);
 
   const load = useCallback(async (options?: { silent?: boolean; bust?: boolean }) => {
     if (!workerId) return;
@@ -190,7 +191,7 @@ export default function HireJourneyClient({
   useEffect(() => {
     function handlePipelineRefresh(event: Event) {
       const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;
-      if (detail?.workerId === workerId) {
+      if (detail?.workerId === workerId && !localRefreshRef.current) {
         void load({ silent: true, bust: true });
       }
     }
@@ -218,8 +219,11 @@ export default function HireJourneyClient({
     // Bust worker-profile cache so header/profile progress rematch the board.
     invalidateStaffDetailCache(workerProfileApiUrl(workerId));
     invalidateStaffDetailCache(workerId);
+    // Refresh the header immediately, even if the journey reload is slow.
+    localRefreshRef.current = true;
+    try { dispatchCandidatePipelineRefresh(workerId); }
+    finally { localRefreshRef.current = false; }
     await load({ silent: true, bust: true });
-    dispatchCandidatePipelineRefresh(workerId);
   }, [load, workerId]);
 
   const sidebarProfile = useMemo(() => {

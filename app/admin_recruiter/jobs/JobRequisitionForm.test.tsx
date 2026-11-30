@@ -1,21 +1,21 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { defaultJobFormUiState } from "./job-form-shared";
 import { writeJobRequisitionFormDraft } from "@/lib/jobs/job-requisition-form-draft";
 const mocks = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), success: vi.fn(), fetch: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }) }));
-vi.mock("react-hot-toast", () => ({ default: { success: mocks.success } }));
+vi.mock("react-hot-toast", () => ({ default: { success: mocks.success, error: vi.fn() } }));
 vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useStaffModuleAccess: () => ({ canEdit: () => true, loading: false }) }));
 vi.mock("./JobFormStepSetup", () => ({ JobFormStepSetup: () => <div>Job setup</div> }));
 vi.mock("./JobPostPreviewModal", () => ({ JobPostPreviewModal: () => null }));
 vi.mock("./JobReviewEditModal", () => ({ JobReviewEditModal: () => null }));
 vi.mock("./WorkflowChangeConfirmModal", () => ({ WorkflowChangeConfirmModal: () => null }));
 vi.mock("./JobFormSteps", () => ({
-  JobFormFooter: (props: { onSaveDraft: () => void; saving: boolean }) => <button disabled={props.saving} onClick={props.onSaveDraft}>Save draft</button>,
+  JobFormFooter: (props: { onSaveDraft: () => void; onNext: () => void; saving: boolean }) => <><button disabled={props.saving} onClick={props.onSaveDraft}>Save draft</button><button onClick={props.onNext}>Continue to Review</button></>,
   JobFormStepCompensation: () => null, JobFormStepDescription: () => null,
   JobFormStepMspDetails: () => null, JobFormStepRequisition: () => null,
-  JobFormStepReview: () => <div>Job review</div>, JobFormWorkflowBanner: () => null,
+  JobFormStepReview: () => <div>Job review</div>, JobFormWorkflowBanner: (props: {workflowName?:string;onOverrideWorkflow:(id:string)=>void}) => <div>{props.workflowName}<button onClick={()=>props.onOverrideWorkflow("manual-flow")}>Override workflow</button></div>,
 }));
 import JobRequisitionForm from "./JobRequisitionForm";
 
@@ -24,7 +24,7 @@ beforeEach(() => {
   mocks.fetch.mockImplementation(async (_url: string, init?: RequestInit) => Response.json(init?.method === "POST" ? { job: { id: "saved-job", updated_at: "2026-11-26T00:00:00Z" } } : { professions: [], specialties: [] }));
   vi.stubGlobal("fetch", mocks.fetch);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); sessionStorage.clear(); });
 
 function reviewDraft() {
   window.history.replaceState(null, "", "/admin_recruiter/jobs/new?step=review");
@@ -35,6 +35,33 @@ function reviewDraft() {
     termsAccepted: false, screeningQuestions: [], confirmRoutingChange: false,
   });
 }
+
+it("continues to Review immediately while metadata requests remain pending", async () => {
+  window.history.replaceState(null,"","/admin_recruiter/jobs/new?step=description");
+  writeJobRequisitionFormDraft({jobId:null,step:"description",job:{sourceType:"Internal",publicTitle:"QA-TEST Nurse",publicDescription:"Nursing care",employmentType:"W2",location:"Charlotte, NC"},ui:defaultJobFormUiState(),mspSourcedByClient:false,mspPlacementType:null,referenceJobId:null,assignmentMode:"automatic",overrideWorkflowId:null,termsAccepted:false,screeningQuestions:[],confirmRoutingChange:false});
+  mocks.fetch.mockImplementation(()=>new Promise(()=>{}));
+  render(<JobRequisitionForm />);
+  const callsBefore=mocks.fetch.mock.calls.length;
+  fireEvent.click(screen.getByRole("button",{name:"Continue to Review"}));
+  expect(screen.getByText("Job review")).toBeInTheDocument();
+  expect(mocks.fetch.mock.calls).toHaveLength(callsBefore);
+});
+
+it("keeps a manual workflow selection when the superseded automatic preview arrives late", async () => {
+  vi.useFakeTimers();
+  window.history.replaceState(null,"","/admin_recruiter/jobs/new?step=requisition");
+  writeJobRequisitionFormDraft({jobId:null,step:"requisition",job:{sourceType:"Internal",publicTitle:"QA-TEST Nurse",publicDescription:"Nursing care",employmentType:"W2",location:"Charlotte, NC"},ui:defaultJobFormUiState(),mspSourcedByClient:false,mspPlacementType:null,referenceJobId:null,assignmentMode:"automatic",overrideWorkflowId:null,termsAccepted:false,screeningQuestions:[],confirmRoutingChange:false});
+  let resolvePreview!:(value:Response)=>void;
+  mocks.fetch.mockImplementation((url:string)=>url.includes("workflow-preview") ? new Promise(resolve=>{resolvePreview=resolve;}) : Promise.resolve(Response.json({professions:[],specialties:[]})));
+  await act(async()=>{render(<JobRequisitionForm />);});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(250);});
+  expect(resolvePreview).toBeTypeOf("function");
+  fireEvent.click(screen.getByRole("button",{name:"Override workflow"}));
+  expect(screen.getByText("Manually assigned workflow")).toBeInTheDocument();
+  await act(async()=>{resolvePreview(Response.json({match:{workflowId:"auto-flow",workflowName:"Stale automatic workflow"}}));});
+  expect(screen.queryByText("Stale automatic workflow")).not.toBeInTheDocument();
+  expect(screen.getByText("Manually assigned workflow")).toBeInTheDocument();
+});
 
 it("renders new-job setup while reference requests are pending", async () => {
   mocks.fetch.mockImplementation(() => new Promise(() => {}));

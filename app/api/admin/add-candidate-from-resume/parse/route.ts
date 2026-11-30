@@ -27,7 +27,7 @@ function parseRateLimitedResponse(limited: NextResponse): NextResponse {
 
 import type { NormalizedParsedResume } from "@/lib/resumeParseQuality";
 
-export type AdminResumeParsePreview = Pick<NormalizedParsedResume, "summary" | "skills" | "experience" | "education"> & {
+export type AdminResumeParsePreview = Pick<NormalizedParsedResume, "summary" | "skills" | "experience" | "education" | "address1" | "address2" | "zip"> & {
   firstName: string;
   lastName: string;
   email: string;
@@ -98,6 +98,9 @@ export async function POST(req: NextRequest) {
       lastNameError: review.lastNameError,
     };
     const preview: AdminResumeParsePreview = {
+      address1: parsed.address1,
+      address2: parsed.address2,
+      zip: parsed.zip,
       summary: parsed.summary,
       skills: parsed.skills,
       experience: parsed.experience,

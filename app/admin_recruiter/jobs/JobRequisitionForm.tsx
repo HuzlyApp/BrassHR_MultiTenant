@@ -387,10 +387,11 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     const timer = window.setTimeout(() => {
       void fetch(`/api/admin/jobs/workflow-preview?${params}`, {
         cache: "no-store",
-        signal: controller.signal,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
       })
         .then(async (response) => {
           const payload = await response.json();
+          if (controller.signal.aborted) return;
           if (response.ok && payload.match) {
             setWorkflow({
               workflowId: payload.match.workflowId,
@@ -411,6 +412,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           }
         })
         .catch((error) => {
+          if (controller.signal.aborted) return;
           if (error instanceof DOMException && error.name === "AbortError") return;
           setWorkflow(null);
           setWorkflowWarning("Workflow assignment could not be checked.");

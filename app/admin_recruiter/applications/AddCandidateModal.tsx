@@ -792,6 +792,7 @@ export default function AddCandidateModal({
       if (lastNameCheck.ok) form.set("lastName", lastNameCheck.value);
       if (email.trim()) form.set("email", email.trim());
       if (phone.trim()) form.set("phone", phone.trim());
+      if (parsePreview) form.set("reviewedResume", JSON.stringify(parsePreview));
       if (workCity.trim()) form.set("workCity", workCity.trim());
       if (resolvedWorkStateCode) form.set("workState", resolvedWorkStateCode);
       if (workPostalCode.trim()) form.set("workPostalCode", workPostalCode.trim());
@@ -1155,6 +1156,9 @@ export default function AddCandidateModal({
                     ) : null}
                   </div>
                   {parsePreview?.location ? <p className="mb-3 text-xs text-[#64748B]">Candidate location from resume: {parsePreview.location}</p> : null}
+                  {parsePreview && (parsePreview.address1 || parsePreview.address2 || parsePreview.zip) ? (
+                    <p className="mb-3 text-xs text-[#64748B]">Candidate street/postal address from resume: {[parsePreview.address1, parsePreview.address2, parsePreview.zip].filter(Boolean).join(", ")}</p>
+                  ) : null}
                   {parsePreview && (parsePreview.summary || parsePreview.skills?.length || parsePreview.experience?.length || parsePreview.education?.length) ? (
                     <details className="mb-4 rounded-lg border border-[#E5E7EB] p-3 text-xs text-[#334155]">
                       <summary className="cursor-pointer font-medium">Parsed resume details</summary>
@@ -1269,7 +1273,7 @@ export default function AddCandidateModal({
                       </p>
                       <p className="mt-1 text-xs text-[#64748B]">
                         Prefilled from the job location — confirm the job site, not the address on
-                        the resume.
+                        the candidate's home address shown above.
                         {jobLocationLoading ? " Loading job location…" : null}
                       </p>
                     </div>

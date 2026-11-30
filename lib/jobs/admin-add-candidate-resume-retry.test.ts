@@ -130,6 +130,18 @@ function createSupabase(options: {
 }
 
 describe("adminAddCandidateFromResume resume save", () => {
+  it("saves the reviewed preview without waiting for a second AI parse", async () => {
+    const {supabase,inserts}=createSupabase({insertErrors:[]});
+    createAdminJobApplicationMock.mockResolvedValue({application:{id:"app-1"},applicantProfileId:"profile-1",jobTitle:"QA job"});
+    grokParseResumeCachedMock.mockImplementation(()=>new Promise(()=>{}));
+    const result=await adminAddCandidateFromResume(supabase as never,{
+      tenantId:"tenant-1",jobRequisitionId:"job-1",resumeFile:resumeFile(),workCity:"Atlanta",workState:"GA",
+      reviewedResume:{...PARSED,skills:["ICU"]},
+    });
+    expect(result.applicationId).toBe("app-1");
+    expect(grokParseResumeCachedMock).not.toHaveBeenCalled();
+    expect(inserts[0].parsed_json).toMatchObject({skills:["ICU"],city:"Atlanta"});
+  });
   afterEach(() => {
     vi.useRealTimers();
   });
