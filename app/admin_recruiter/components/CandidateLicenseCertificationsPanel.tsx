@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, Plus } from "lucide-react";
+import toast from "react-hot-toast";
 import BrandedDeleteIcon from "@/app/admin_recruiter/components/BrandedDeleteIcon";
 import BrandedEditIcon from "@/app/admin_recruiter/components/BrandedEditIcon";
 import AddLicenseCertModal, {
@@ -637,6 +638,7 @@ export default function CandidateLicenseCertificationsPanel({
             hasExpiration: editing.hasExpiration,
           });
           setModalKind(null);
+          toast.success("Document uploaded");
           setEditing(null);
           await reloadAfterMutation(editing.title);
         } catch (err) {
@@ -760,6 +762,7 @@ export default function CandidateLicenseCertificationsPanel({
 
       setModalKind(null);
       setEditing(null);
+      toast.success(`"${values.name}" saved`);
       await reloadAfterMutation(values.name);
     } catch (err) {
       setModalError(err instanceof Error ? err.message : "Could not save.");
