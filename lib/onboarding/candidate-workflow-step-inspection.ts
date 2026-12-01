@@ -187,7 +187,9 @@ export function recruiterCanCompleteOpenCandidateStep(params: {
   status: string | null | undefined;
   authorizationEsign: boolean;
   authorizationConfirmation: boolean;
+  candidateMustComplete?: boolean;
 }): boolean {
+  if (params.candidateMustComplete) return false;
   if (!(params.authorizationConfirmation || !params.authorizationEsign)) return false;
   const status = String(params.status ?? "").trim().toLowerCase();
   return status !== "completed" && status !== "skipped";
@@ -1663,6 +1665,7 @@ export async function loadCandidateWorkflowStepInspection(
           : null,
         canVerify,
         canComplete: recruiterCanCompleteOpenCandidateStep({
+          candidateMustComplete: i9CheckboxStep || kind === "offer",
           status: mapped.status,
           authorizationEsign,
           authorizationConfirmation,

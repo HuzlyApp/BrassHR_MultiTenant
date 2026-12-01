@@ -14,6 +14,15 @@ const inspection = {
   candidateReview: { canComplete: true, canVerify: false, verified: false },
 } as unknown as WorkflowStepInspection;
 describe("workflow completion busy feedback", () => {
+  it("sends an offer only after the explicit Send Offer confirmation", () => {
+    const fetch = vi.fn(() => new Promise(() => {})); vi.stubGlobal("fetch", fetch);
+    const offerInspection = { ...inspection, kind: "offer", candidateReview: null, offer: { details: null, decision: null } } as unknown as WorkflowStepInspection;
+    render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={offerInspection} workerId="worker-a" />);
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Send Offer", exact: true }));
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/workflow-steps/step-a"), expect.objectContaining({ method: "POST", body: expect.stringContaining('"action":"send_email"') }));
+    expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
+  });
   it("shows Saving while completing a step, without displaying Sending on the email button", () => {
     const fetch = vi.fn(() => new Promise(() => {})); vi.stubGlobal("fetch", fetch);
     render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={inspection} workerId="worker-a" />);
