@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isI9CheckboxStep } from "@/lib/onboarding/candidate-checkbox-steps";
+import { isOfferAcceptanceStep } from "@/lib/onboarding/offer-acceptance";
 import { staffDisplayName } from "@/lib/account/resolve-staff-users";
 import { writeActivityLog } from "@/lib/audit/activity-log";
 import {
@@ -168,6 +170,7 @@ export function staffStepVariant(
  */
 export function canReviewUnlinkedRecord(record: UnlinkedStepRecord | null | undefined): boolean {
   if (!record) return false;
+  if (isI9CheckboxStep({ stepType: record.stepType }) || isOfferAcceptanceStep({ stepType: record.stepType })) return false;
   if (isInternalLibraryStepId(record.stepType) || isParameterizedJobApplicationStepType(record.stepType)) return true;
   return !isApplicantCompletionOwner(asText(record.settings?.completionOwner));
 }
@@ -848,6 +851,10 @@ export async function applyStaffWorkflowStepAction(
   if (!ctx.ok) return ctx;
 
   const initial = staffEligibilityFor(ctx);
+  if (action === "complete" && (isI9CheckboxStep(ctx.mapped) || isOfferAcceptanceStep(ctx.mapped))) {
+    return { ok: false, status: 409, code: "CANDIDATE_ACTION_REQUIRED",
+      error: "The candidate must complete this step in their application portal. Staff can review it after submission." };
+  }
   const onBehalf =
     !initial.allowed &&
     ctx.mapped.candidateOwned === true &&

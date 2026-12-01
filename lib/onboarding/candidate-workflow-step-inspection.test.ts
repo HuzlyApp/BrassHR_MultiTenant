@@ -158,6 +158,10 @@ describe("reviewerLabel", () => {
 });
 
 describe("recruiterCanCompleteOpenCandidateStep", () => {
+  it("does not let staff complete an employee attestation or offer decision on behalf of the candidate", () => {
+    expect(recruiterCanCompleteOpenCandidateStep({ status: "pending", authorizationEsign: false,
+      authorizationConfirmation: false, candidateMustComplete: true })).toBe(false);
+  });
   it("lets recruiters mark open candidate steps complete, including skill assessment", () => {
     expect(
       recruiterCanCompleteOpenCandidateStep({

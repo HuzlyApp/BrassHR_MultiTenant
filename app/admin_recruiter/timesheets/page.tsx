@@ -45,6 +45,8 @@ export default function TimesheetsPage() {
   const approvingRef = useRef(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadRequestRef = useRef<AbortController | null>(null);
   const [rows, setRows] = useState<TimesheetRow[]>([]);
   const [totalResults, setTotalResults] = useState(0);
   const [page, setPage] = useState(1);
@@ -106,7 +108,12 @@ export default function TimesheetsPage() {
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
+    loadRequestRef.current?.abort();
+    const controller = new AbortController();
+    loadRequestRef.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     setLoading(true);
+    setLoadError(null);
     try {
       const params = new URLSearchParams({
         page: String(page),
@@ -121,9 +128,12 @@ export default function TimesheetsPage() {
 
       const res = await fetch(`/api/admin/timesheets?${params.toString()}`, {
         ...(await staffFetchInit()), cache: "no-store",
+        signal,
       });
+      const data = await res.json().catch(() => ({}));
+      if (controller.signal.aborted) return;
+      if (signal.aborted) throw new Error("Timesheets took too long to load. Please try again.");
       if (res.ok) {
-        const data = await res.json().catch(() => ({}));
         setRows(data.timesheets ?? []);
         setTotalResults(data.total ?? 0);
         setTotalPages(data.totalPages ?? 1);
@@ -132,14 +142,16 @@ export default function TimesheetsPage() {
         setDepartments(data.filterOptions?.departments ?? []);
         setJobTitles(data.filterOptions?.jobTitles ?? []);
       } else {
-        setRows([]);
-        setTotalResults(0);
+        throw new Error(typeof data.error === "string" ? data.error : "Could not load timesheets. Please try again.");
       }
-    } catch {
+    } catch (error) {
+      if (controller.signal.aborted) return;
       setRows([]);
       setTotalResults(0);
+      setLoadError(signal.aborted ? "Timesheets took too long to load. Please try again." :
+        error instanceof Error ? error.message : "Could not load timesheets. Please try again.");
     } finally {
-      setLoading(false);
+      if (loadRequestRef.current === controller) setLoading(false);
     }
   }, [page, pageSize, appliedSearch, selectedFacility, selectedDepartment, selectedJobTitle, weekDates]);
 
@@ -147,6 +159,7 @@ export default function TimesheetsPage() {
   useEffect(() => {
     refreshRef.current = loadData;
     void loadData();
+    return () => loadRequestRef.current?.abort();
   }, [loadData]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -256,6 +269,9 @@ export default function TimesheetsPage() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] px-4 py-6 md:px-8">
+      {loadError ? <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        {loadError} <button type="button" className="ml-2 font-semibold underline" onClick={() => void loadData()}>Retry</button>
+      </div> : null}
       {/* Page Header */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>

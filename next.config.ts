@@ -40,6 +40,16 @@ function getSupabaseImageRemotePatterns(): NonNullable<NextConfig["images"]>["re
 }
 
 const legacyOnboardingRedirects = [
+  {
+    source: "/attendance/timesheets",
+    destination: "/admin_recruiter/timesheets",
+    permanent: false,
+  },
+  {
+    source: "/admin_recruiter/attendance/timesheets",
+    destination: "/admin_recruiter/timesheets",
+    permanent: false,
+  },
   ...LEGACY_APPLICATION_ROUTE_REDIRECTS.map(({ source, destination }) => ({
     source,
     destination,

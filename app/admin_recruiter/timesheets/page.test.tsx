@@ -39,7 +39,28 @@ async function openApproval(location: "menu" | "drawer") {
   return within(screen.getByRole("dialog")).getByRole("button", { name: "Approve Timesheet" });
 }
 beforeEach(() => { vi.clearAllMocks(); mocks.canEdit = true; });
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+it.each(["headers", "body"])("ends a stalled timesheet %s request and lets staff retry", async stage => {
+  const nativeTimeout = AbortSignal.timeout.bind(AbortSignal);
+  const deadlines = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => nativeTimeout(ms === 15000 ? 30 : ms));
+  let signal!: AbortSignal;
+  const fetcher = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    signal = init!.signal as AbortSignal;
+    const stalled = () => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    return stage === "headers" ? stalled() : { ok: true, json: stalled };
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<TimesheetsPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Timesheets took too long to load");
+  expect(signal.aborted).toBe(true);
+  expect(deadlines).toHaveBeenCalledWith(15000);
+  expect(screen.queryByText("Loading timesheets")).not.toBeInTheDocument();
+  fetcher.mockResolvedValue(response({ timesheets: [row], total: 1, totalPages: 1 }) as never);
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findAllByText("Staging Worker");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
 describe("timesheet approval buttons", () => {
   it.each(["admin", "recruiter"])("%s saves the weekly sheet through the existing API and sees persisted status after refresh", async () => {
     const fetcher = setup();

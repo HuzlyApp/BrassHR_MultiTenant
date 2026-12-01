@@ -1,4 +1,5 @@
 import { isCandidateCheckboxStep, isI9CheckboxStep } from "@/lib/onboarding/candidate-checkbox-steps";
+import { isOfferAcceptanceStep } from "@/lib/onboarding/offer-acceptance";
 import { workflowStepIdToOnboardingType } from "@/lib/onboarding/workflow-step-mapping";
 import type { OnboardingStepStatus, TenantOnboardingStep } from "@/lib/onboarding/types";
 import { readStepLifecyclePhase } from "@/lib/onboarding/workflow-phase";
@@ -593,6 +594,7 @@ function timeOf(value: string | null | undefined): number {
 export function isStaffOwnedAssignedRecord(
   record: Pick<AssignedStepRecordInput, "settings"> & { step_type?: string | null }
 ): boolean {
+  if (isI9CheckboxStep({ stepType: record.step_type }) || isOfferAcceptanceStep({ stepType: record.step_type })) return false;
   if (isInternalLibraryStepId(record.step_type)) return true;
   return !isApplicantCompletionOwner(asText(record.settings?.completionOwner));
 }
