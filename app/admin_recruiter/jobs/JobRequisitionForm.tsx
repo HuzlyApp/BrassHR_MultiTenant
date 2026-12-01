@@ -67,7 +67,17 @@ import { legalReturnHref } from "@/lib/signup/tenant-signup-draft";
 import { matchProfessionIdByName } from "@/lib/jobs/profession-text";
 import { validateJobCompensationFields, jobTitleValidationError, jobApplicationDeadlineError } from "@/lib/jobs/validation";
 import { locationFromFreeText } from "@/lib/service-area/normalize";
-import { useJobFormStep } from "./use-job-form-step";
+import { jobFormStepFromUrl, useJobFormStep } from "./use-job-form-step";
+
+function hasMeaningfulJobDraft(job: JobRequisitionInput): boolean {
+  return Boolean(
+    job.publicTitle?.trim() ||
+      job.publicDescription?.trim() ||
+      job.professionId?.trim() ||
+      job.location?.trim() ||
+      job.employmentType?.trim()
+  );
+}
 
 const initialJob: JobRequisitionInput = {
   sourceType: "" as SourceType,
@@ -166,6 +176,18 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     }
     setDraftHydrated(true);
   }, [jobId, restoreStep]);
+
+  useLayoutEffect(() => {
+    if (!draftHydrated || jobId) return;
+    const urlStep = jobFormStepFromUrl();
+    if (!urlStep || urlStep === "setup") return;
+    if (hasMeaningfulJobDraft(job)) return;
+    restoreStep("setup");
+    const url = new URL(window.location.href);
+    url.searchParams.set("step", "setup");
+    window.history.replaceState(null, "", url);
+    setMessage("Continue the job wizard from Setup — unsaved progress was not found for this review link.");
+  }, [draftHydrated, job, jobId, restoreStep]);
 
   useLayoutEffect(() => {
     if (jobId || !draftHydrated || saving || draftClearedRef.current) return;
