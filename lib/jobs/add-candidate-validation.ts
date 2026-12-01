@@ -1,11 +1,9 @@
 import { normalizePhoneToE164 } from "@/lib/communication/phone";
-import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
+import { isAcceptedResumeFileName, validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
 
 const EMAIL_RE =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 
-const ACCEPTED_RESUME_EXTENSIONS = [".pdf", ".doc", ".docx"];
-const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
 export type AddCandidateFieldKey =
   | "consideredFor"
@@ -17,18 +15,11 @@ export type AddCandidateFieldKey =
 export type AddCandidateFieldErrors = Partial<Record<AddCandidateFieldKey, string>>;
 
 export function isAcceptedResumeFile(file: File): boolean {
-  const lower = file.name.toLowerCase();
-  return ACCEPTED_RESUME_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  return isAcceptedResumeFileName(file.name);
 }
 
 export function validateResumeFile(file: File): string | null {
-  if (!isAcceptedResumeFile(file)) {
-    return "Please upload a resume in PDF, DOC, or DOCX format.";
-  }
-  if (file.size > MAX_RESUME_BYTES) {
-    return "Max file size is 5 MB.";
-  }
-  return null;
+  return validateResumeUploadFile(file);
 }
 
 export function validateAddCandidateField(

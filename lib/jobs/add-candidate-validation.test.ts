@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { validateAddCandidateField } from "./add-candidate-validation";
+import { isAcceptedResumeFile, validateResumeFile, validateAddCandidateField } from "./add-candidate-validation";
 import { isValidStep1Email, isValidStep1Phone } from "@/lib/onboardingStep1Validation";
 
 describe("applicant contact validation", () => {
+  it("matches the PDF and DOCX picker and rejects unsupported and empty files clearly", () => {
+    expect(validateResumeFile(new File(["text"], "resume.txt"))).toBe("Please upload a resume in PDF or DOCX format.");
+    expect(isAcceptedResumeFile(new File(["legacy"], "resume.doc"))).toBe(false);
+    expect(validateResumeFile(new File(["legacy"], "resume.doc"))).toContain("Legacy .doc files are not supported");
+    expect(validateResumeFile(new File([], "resume.pdf"))).toContain("empty");
+    expect(validateResumeFile(new File(["docx"], "resume.docx"))).toBeNull();
+  });
   it.each(["abc", "123", "12345678901234567890", "call 2135550198"])("rejects invalid phone %s", phone => {
     expect(validateAddCandidateField("phone", { phone })).toBeTruthy();
     expect(isValidStep1Phone(phone)).toBe(false);
