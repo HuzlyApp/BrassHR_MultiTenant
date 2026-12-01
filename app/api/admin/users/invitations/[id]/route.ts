@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { requireUserManagement } from "@/lib/auth/user-management";
-import { removeStaffMembership, resendStaffInvitation, staffDirectoryErrorResponse } from "@/lib/admin/staff-directory";
+import {
+  removeStaffMembership,
+  resendStaffInvitation,
+  staffDirectoryErrorResponse,
+  updateStaffDisplayName,
+} from "@/lib/admin/staff-directory";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { isAllowedAppOrigin, resolveAppOrigin } from "@/lib/resolve-app-origin";
 import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit";
@@ -10,6 +15,47 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 export const runtime = "nodejs";
 
 type RouteContext = { params: Promise<{ id: string }> };
+
+export async function PATCH(req: NextRequest, context: RouteContext) {
+  const auth = await requireStaffApiSession();
+  if (auth instanceof NextResponse) return auth;
+  const forbidden = await requireUserManagement(auth, "edit");
+  if (forbidden) return forbidden;
+
+  const supabase = createServiceRoleClient();
+  if (!supabase) return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
+
+  try {
+    const { id } = await context.params;
+    if (!id) return NextResponse.json({ error: "Invitation is required." }, { status: 400 });
+
+    const tenantId = await resolveStaffTenantId(supabase, auth);
+    if (!tenantId) return NextResponse.json({ error: "Select a tenant before managing users." }, { status: 400 });
+
+    const body = (await req.json().catch(() => null)) as {
+      action?: unknown;
+      firstName?: unknown;
+      lastName?: unknown;
+    } | null;
+    if (body?.action !== "update_name") {
+      return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
+    }
+
+    const user = await updateStaffDisplayName(supabase, {
+      tenantId,
+      actor: { userId: auth.userId, email: auth.email },
+      invitationId: id,
+      firstName: body.firstName,
+      lastName: body.lastName,
+      request: req,
+    });
+
+    return NextResponse.json({ ok: true, user });
+  } catch (error) {
+    const mapped = staffDirectoryErrorResponse(error);
+    return NextResponse.json({ error: mapped.error, code: mapped.code }, { status: mapped.status });
+  }
+}
 
 export async function POST(req: NextRequest, context: RouteContext) {
   const auth = await requireStaffApiSession();
