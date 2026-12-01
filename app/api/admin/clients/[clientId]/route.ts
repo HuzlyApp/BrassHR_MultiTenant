@@ -34,6 +34,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ clien
   const scope = await clientContext(context);
   if (scope instanceof NextResponse) return scope;
   const body = await req.json().catch(() => null);
+  if (typeof body?.expectedCompanyName !== "string" || !(body.expectedArchivedAt === null || typeof body.expectedArchivedAt === "string")) {
+    return NextResponse.json({ error: "Reload this client before saving changes." }, { status: 409 });
+  }
   const patch: { company_name?: string; archived_at?: string | null } = {};
   if (body?.action === "archive" || body?.action === "restore") patch.archived_at = body.action === "archive" ? new Date().toISOString() : null;
   else if (body?.action === "edit") {
@@ -42,8 +45,10 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ clien
     if (nameError) return NextResponse.json({ error: nameError }, { status: 400 });
     patch.company_name = name;
   } else return NextResponse.json({ error: "Choose edit, archive or restore." }, { status: 400 });
-  const { data, error } = await scope.db.from("clients").update(patch).eq("tenant_id", scope.tenantId).eq("id", scope.clientId).select("id, company_name, archived_at").maybeSingle();
+  let update = scope.db.from("clients").update(patch).eq("tenant_id", scope.tenantId).eq("id", scope.clientId).eq("company_name", body.expectedCompanyName);
+  update = body.expectedArchivedAt === null ? update.is("archived_at", null) : update.eq("archived_at", body.expectedArchivedAt);
+  const { data, error } = await update.select("id, company_name, archived_at").maybeSingle();
   if (error) return NextResponse.json({ error: "Could not update client." }, { status: 500 });
-  if (!data) return NextResponse.json({ error: "Client not found" }, { status: 404 });
+  if (!data) return NextResponse.json({ error: "This client changed in another tab. Reload before saving to keep the latest changes." }, { status: 409 });
   return NextResponse.json({ client: data });
 }
