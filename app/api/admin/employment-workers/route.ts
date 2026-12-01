@@ -5,6 +5,7 @@ import {
   parseEmploymentDirectoryRole,
   parseEmploymentWorkerTab,
   employmentWorkerClientName,
+  resolveEmploymentWorkerExperienceLabel,
   type EmploymentWorkerRecord,
 } from "@/lib/admin/employment-workers";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
@@ -63,6 +64,7 @@ type DirectoryJob = {
 type DirectoryApplication = {
   id: string; worker_id: string | null; job_requisition_id?: string | null;
   hired_at?: string | null; submitted_at?: string | null;
+  ai_analysis?: unknown;
   job_requisitions?: DirectoryJob | DirectoryJob[] | null;
 };
 type DirectoryFacility = { name?: string | null; clients?: { company_name?: string | null; tenant_id?: string } | { company_name?: string | null; tenant_id?: string }[] | null };
@@ -244,6 +246,7 @@ export async function GET(req: NextRequest) {
           hired_at,
           created_at,
           status,
+          ai_analysis,
           job_requisitions (
             id,
             public_title,
@@ -426,17 +429,13 @@ export async function GET(req: NextRequest) {
           assignmentEndDate = "Ongoing";
         }
 
-        // Dynamic Experience:
-        let experience: string | null = null;
-        if (candidate?.experience_years) {
-          experience = `${candidate.experience_years} yrs experience`;
-        } else if (snapshot.experience_years) {
-          experience = `${snapshot.experience_years} yrs experience`;
-        } else if (typeof snapshot.experience === "string" && snapshot.experience.trim()) {
-          experience = snapshot.experience.trim();
-        } else {
-          experience = "—";
-        }
+        // Dynamic Experience: profile → snapshot → resume/CV AI analysis.
+        const experience =
+          resolveEmploymentWorkerExperienceLabel({
+            profileYears: candidate?.experience_years,
+            snapshot,
+            aiAnalysis: linkedApp?.ai_analysis,
+          }) ?? "—";
 
         // Dynamic Facilities:
         const facilities: string[] = [];

@@ -3,6 +3,9 @@ import {
   employmentWorkerClientName,
   employmentWorkerMissingOnboardingWorkflow,
   employmentWorkerStatusLabel,
+  formatEmploymentWorkerExperienceLabel,
+  resolveEmploymentWorkerExperienceLabel,
+  resolveExperienceYearsNumber,
 } from "./employment-workers";
 describe("worker directory presentation", () => {
   it("resolves known client names and leaves unknown clients empty", () => {
@@ -24,5 +27,36 @@ describe("worker directory presentation", () => {
         source_job_application_id: "770172ea-db0f-477a-9cf8-71f3d18da56d",
       })
     ).toBe(false);
+  });
+
+  it("formats resume/CV experience years for the workers name subtitle", () => {
+    expect(formatEmploymentWorkerExperienceLabel(4)).toBe("4 yrs experience");
+    expect(formatEmploymentWorkerExperienceLabel("6")).toBe("6 yrs experience");
+    expect(formatEmploymentWorkerExperienceLabel(null)).toBeNull();
+    expect(
+      resolveExperienceYearsNumber({
+        profileYears: null,
+        aiAnalysis: {
+          experience_analysis: { total_professional_experience_years: 12 },
+        },
+      })
+    ).toBe(12);
+    expect(
+      resolveEmploymentWorkerExperienceLabel({
+        profileYears: null,
+        snapshot: {},
+        aiAnalysis: {
+          experience_analysis: { total_professional_experience_years: 12 },
+        },
+      })
+    ).toBe("12 yrs experience");
+    expect(
+      resolveEmploymentWorkerExperienceLabel({
+        profileYears: 3,
+        aiAnalysis: {
+          experience_analysis: { total_professional_experience_years: 12 },
+        },
+      })
+    ).toBe("3 yrs experience");
   });
 });

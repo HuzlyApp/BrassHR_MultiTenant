@@ -102,3 +102,81 @@ export const EMPLOYMENT_WORKER_ONBOARDING_GATE_MESSAGE =
 export function employmentWorkerClientName(input: { organization?: string | null; mspClient?: string | null; snapshotClient?: string | null }): string {
   return input.organization?.trim() || input.mspClient?.trim() || input.snapshotClient?.trim() || "—";
 }
+
+/** Parse a years-of-experience value from profile, snapshot, or resume/CV AI output. */
+export function parseExperienceYearsNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value < 0) return null;
+    return Math.round(value);
+  }
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text || text === "—" || text === "-") return null;
+    const direct = Number(text);
+    if (Number.isFinite(direct) && direct >= 0) return Math.round(direct);
+    const match = text.match(/(\d+(?:\.\d+)?)/);
+    if (!match) return null;
+    const nested = Number(match[1]);
+    if (!Number.isFinite(nested) || nested < 0) return null;
+    return Math.round(nested);
+  }
+  return null;
+}
+
+function experienceYearsFromAiAnalysis(aiAnalysis: unknown): number | null {
+  const analysis =
+    aiAnalysis && typeof aiAnalysis === "object"
+      ? (aiAnalysis as Record<string, unknown>).experience_analysis
+      : null;
+  const analysisRecord =
+    analysis && typeof analysis === "object" ? (analysis as Record<string, unknown>) : null;
+  return (
+    parseExperienceYearsNumber(analysisRecord?.total_professional_experience_years) ??
+    parseExperienceYearsNumber(analysisRecord?.relevant_specialty_experience_years) ??
+    parseExperienceYearsNumber(analysisRecord?.recent_relevant_experience_years)
+  );
+}
+
+/**
+ * Prefer recruiter/admin profile years, then snapshot, then resume/CV AI analysis.
+ * Used by candidate profile + workers directory.
+ */
+export function resolveExperienceYearsNumber(input: {
+  profileYears?: unknown;
+  snapshot?: Record<string, unknown> | null;
+  aiAnalysis?: unknown;
+}): number | null {
+  const fromProfile = parseExperienceYearsNumber(input.profileYears);
+  if (fromProfile != null) return fromProfile;
+
+  const snapshot = input.snapshot ?? {};
+  const fromSnapshotYears = parseExperienceYearsNumber(snapshot.experience_years);
+  if (fromSnapshotYears != null) return fromSnapshotYears;
+  const fromSnapshotText = parseExperienceYearsNumber(snapshot.experience);
+  if (fromSnapshotText != null) return fromSnapshotText;
+
+  return experienceYearsFromAiAnalysis(input.aiAnalysis);
+}
+
+/** Figma workers list subtitle: "4 yrs experience". */
+export function formatEmploymentWorkerExperienceLabel(years: unknown): string | null {
+  if (typeof years === "string") {
+    const text = years.trim();
+    if (text && text !== "—" && text !== "-" && /\byrs?\b.*\bexperience\b/i.test(text)) {
+      return text;
+    }
+  }
+  const numeric = parseExperienceYearsNumber(years);
+  if (numeric == null) return null;
+  return `${numeric} yrs experience`;
+}
+
+/** Prefer profile years, then snapshot, then resume/CV AI experience analysis. */
+export function resolveEmploymentWorkerExperienceLabel(input: {
+  profileYears?: unknown;
+  snapshot?: Record<string, unknown> | null;
+  aiAnalysis?: unknown;
+}): string | null {
+  return formatEmploymentWorkerExperienceLabel(resolveExperienceYearsNumber(input));
+}

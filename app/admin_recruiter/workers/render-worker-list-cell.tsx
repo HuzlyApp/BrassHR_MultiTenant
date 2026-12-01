@@ -7,6 +7,7 @@ import { candidateMailHref } from "@/app/admin_recruiter/candidates/candidate-li
 import { adminWorkerProfileHref } from "./worker-profile-links";
 import type { WorkerColumnId } from "./worker-columns";
 import type { WorkerListRow } from "./figma-demo-data";
+import { workerStatusBadgeClassName, workerStatusBadgeStyle } from "./worker-status-badge";
 
 export type { WorkerListRow };
 
@@ -140,17 +141,10 @@ export function renderWorkerListCell(
       );
 
     case "status": {
-      const statusLower = (w.status || "").toLowerCase();
-      const isInactive = statusLower === "inactive" || statusLower === "terminated";
+      const label = w.status || "Active";
       return (
-        <span
-          className={`inline-flex items-center rounded-full px-3 py-0.5 text-xs font-medium whitespace-nowrap ${
-            isInactive
-              ? "bg-[#94A3B8] text-white"
-              : "bg-[#14B8A6] text-white"
-          }`}
-        >
-          {w.status || "Active"}
+        <span className={workerStatusBadgeClassName("table")} style={workerStatusBadgeStyle(label)}>
+          {label}
         </span>
       );
     }
@@ -253,7 +247,7 @@ export function renderWorkerListCell(
         <div className="flex items-center justify-end gap-2 whitespace-nowrap" data-worker-action-menu>
           <Link
             href={adminWorkerProfileHref(w.profileId)}
-            className="inline-flex items-center justify-center rounded-full border border-[#D1D5DB] bg-white px-3.5 py-1 text-xs font-medium text-[#374151] shadow-2xs transition hover:bg-gray-50 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[color:var(--brand-primary,#BC8B41)] bg-[color:var(--Backgrounds-bg-primary,#FFF)] px-2 py-1 text-xs font-medium text-[color:var(--brand-primary,#BC8B41)] transition hover:bg-[color:color-mix(in_srgb,var(--brand-primary,#BC8B41)_8%,white)] cursor-pointer whitespace-nowrap"
           >
             Profile
           </Link>

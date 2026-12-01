@@ -37,6 +37,7 @@ import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets"
 import { resolveStorageAccessibleUrl } from "@/lib/supabase/resolve-storage-accessible-url"
 import { resolveWorkerProfilePhotoUrl } from "@/lib/applicant-portal/worker-profile-photo"
 import { loadWorkerProfileSkills } from "@/lib/worker-profile-skills"
+import { resolveExperienceYearsNumber } from "@/lib/admin/employment-workers"
 import { parseRequiredUuid } from "@/lib/validation/uuid"
 import {
   findWorkerTenantEmailConflict,
@@ -554,9 +555,11 @@ export async function GET(req: NextRequest) {
       resolveWorkerProfilePhotoUrl(supabase, w.profile_photo),
       supabase
         .from("job_applications")
-        .select("id")
+        .select("id, ai_analysis, created_at")
         .eq("worker_id", workerId)
-        .eq("tenant_id", selectedTenantId),
+        .eq("tenant_id", selectedTenantId)
+        .order("created_at", { ascending: false })
+        .limit(5),
     ])
 
     const nursingLicenseUrl = nursingLicenseUrlResolved ?? storageNursingUrl
@@ -608,12 +611,26 @@ export async function GET(req: NextRequest) {
 
     const positions = toStringArray(w.positions)
     const experienceYearsRaw = w.experience_years ?? w.years_experience
-    const experienceYears =
+    const profileExperienceYears =
       typeof experienceYearsRaw === "number"
         ? experienceYearsRaw
         : experienceYearsRaw != null && String(experienceYearsRaw).trim() !== ""
           ? Number(experienceYearsRaw)
           : null
+    const latestApplicationAiAnalysis = (() => {
+      const apps = (jobApplicationsForActivityResult?.data ?? []) as Array<{ ai_analysis?: unknown }>
+      for (const app of apps) {
+        if (app?.ai_analysis != null) return app.ai_analysis
+      }
+      return null
+    })()
+    // Recruiter/admin profile value wins; otherwise fall back to resume/CV AI years.
+    const experienceYears = resolveExperienceYearsNumber({
+      profileYears: Number.isFinite(profileExperienceYears as number)
+        ? profileExperienceYears
+        : null,
+      aiAnalysis: latestApplicationAiAnalysis,
+    })
 
     const { data: workerRoleRows } = workerRoleResult
     const workerRoles = ((workerRoleRows ?? []) as Record<string, unknown>[]).filter(
