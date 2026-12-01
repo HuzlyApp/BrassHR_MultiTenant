@@ -44,6 +44,7 @@ export type OnboardingFlowListItem = {
 
 export type OnboardingFlowDetail = OnboardingFlowListItem & {
   builderDraft: SerializableWorkflowState;
+  hasPendingDraft?: boolean;
   createdBy: string | null;
   updatedBy: string | null;
   professionId: string | null;
@@ -91,6 +92,7 @@ function toDetail(row: OnboardingFlowRowWithProfession): OnboardingFlowDetail {
   return {
     ...toListItem(row),
     builderDraft: parseDraft(row.builder_draft),
+    hasPendingDraft: Boolean(pendingFlowDraft(row.builder_draft)),
     createdBy: row.created_by,
     updatedBy: row.updated_by,
     professionId: row.profession_id ? String(row.profession_id) : null,
@@ -562,7 +564,8 @@ export async function listOnboardingFlows(
 export async function getOnboardingFlowById(
   supabase: OnboardingDbClient,
   tenantId: string,
-  flowId: string
+  flowId: string,
+  options?: { includePendingDraft?: boolean }
 ): Promise<OnboardingFlowDetail | null> {
   const { data, error } = await supabase
     .from("onboarding_flows")
@@ -575,8 +578,17 @@ export async function getOnboardingFlowById(
   if (!data) return null;
 
   const row = data as OnboardingFlowRowWithProfession;
-  const builderDraft = await loadFlowBuilderDraft(supabase, flowId, row.builder_draft);
+  const pendingDraft = pendingFlowDraft(row.builder_draft);
+  const builderDraft = options?.includePendingDraft && pendingDraft
+    ? pendingDraft
+    : await loadFlowBuilderDraft(supabase, flowId, row.builder_draft);
   return { ...toDetail(row), builderDraft };
+}
+
+/** Top-level nodes/edges remain published; only the editor reads pending edits. */
+function pendingFlowDraft(raw: unknown): SerializableWorkflowState | null {
+  const pending = raw && typeof raw === "object" ? (raw as Record<string, unknown>).pending_builder_draft : null;
+  return isSerializableWorkflowState(pending) ? pending : null;
 }
 
 /** Copy only configuration. Candidate instances, progress and mappings remain on the source. */
@@ -726,7 +738,16 @@ export async function updateOnboardingFlow(
   if (input.name !== undefined) patch.name = input.name.trim();
   if (input.status !== undefined) patch.status = input.status;
   if (input.libraryId !== undefined) patch.library_id = input.libraryId;
-  if (input.builderDraft !== undefined) patch.builder_draft = input.builderDraft;
+  const publishing = input.status === "published";
+  const nextDraft = input.builderDraft ?? (publishing
+    ? (await getOnboardingFlowById(supabase, tenantId, flowId, { includePendingDraft: true }))?.builderDraft
+    : undefined);
+  const savePendingOnly = existing.status === "published" && !publishing;
+  if (nextDraft !== undefined) {
+    patch.builder_draft = savePendingOnly
+      ? { ...existing.builderDraft, pending_builder_draft: nextDraft }
+      : nextDraft;
+  }
 
   const { data, error } = await supabase
     .from("onboarding_flows")
@@ -746,11 +767,11 @@ export async function updateOnboardingFlow(
   }
 
   const detail = toDetail(data as OnboardingFlowRowWithProfession);
-  if (input.builderDraft) {
-    await replaceFlowStepsFromDraft(supabase, flowId, input.builderDraft);
-    detail.builderDraft = input.builderDraft;
+  if (nextDraft) {
+    if (!savePendingOnly) await replaceFlowStepsFromDraft(supabase, flowId, nextDraft);
+    detail.builderDraft = nextDraft;
   } else {
-    detail.builderDraft = await loadFlowBuilderDraft(
+    detail.builderDraft = pendingFlowDraft((data as OnboardingFlowRow).builder_draft) ?? await loadFlowBuilderDraft(
       supabase,
       flowId,
       detail.builderDraft
