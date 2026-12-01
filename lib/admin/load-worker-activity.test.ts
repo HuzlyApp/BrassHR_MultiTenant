@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { loadWorkerActivity } from "./load-worker-activity";
 describe("BUG-444 workflow audit visibility", () => {
+  it("shows one created event per note while preserving different notes and note edits", async () => {
+    const rows = [
+      { id: "1", action: "note.created", metadata: { note_id: "same" }, created_at: "2026-02-01" },
+      { id: "2", action: "note.created", metadata: { note_id: "same" }, created_at: "2026-02-02" },
+      { id: "3", action: "note.updated", metadata: { note_id: "same" }, created_at: "2026-02-03" },
+      { id: "4", action: "note.created", metadata: { note_id: "different" }, created_at: "2026-02-04" },
+    ];
+    const db = { from: (table: string) => {
+      const chain: object = new Proxy({}, { get: (_, key) => key === "then" ? (resolve: (value: unknown) => void) => resolve({ data: table === "activity_log" ? rows : [], error: null }) : () => chain }); return chain;
+    } };
+    const result = await loadWorkerActivity(db as never, "tenant-a", "worker-a");
+    expect(result.data.map(row => row.id)).toEqual(["4", "3", "2"]);
+  });
   it("returns on-behalf workflow events from the modern audit table alongside legacy rows", async () => {
     const calls: unknown[] = [];
     const db = { from: (table: string) => {
