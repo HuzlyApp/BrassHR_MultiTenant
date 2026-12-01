@@ -11,7 +11,7 @@ vi.mock("@/lib/facilities/staff-tenant-access", () => ({ resolveStaffFacilityTen
 } }));
 function database() {
   return { from: () => {
-    const query = { update: (patch: unknown) => { mocks.update(patch); return query; }, select: () => query, order: () => query,
+    const query = { update: (patch: unknown) => { mocks.update(patch); return query; }, select: () => query, order: () => query, is: () => query,
       eq: (...args: unknown[]) => { mocks.eq(...args); return query; }, maybeSingle: async () => mocks.result,
       then: (resolve: (value: unknown) => unknown) => Promise.resolve(mocks.result).then(resolve) };
     return query;
@@ -25,10 +25,10 @@ beforeEach(() => { vi.clearAllMocks(); mocks.auth.mockResolvedValue({ userId: "s
 const targets = [
   { label: "facility", patch: (req: NextRequest, recordId = id) => facilityPatch(req, { params: Promise.resolve({ facilityId: recordId }) }) },
   { label: "worker", patch: (req: NextRequest, recordId = id) => workerPatch(req, { params: Promise.resolve({ workerId: recordId }) }) },
-  { label: "client", patch: (req: NextRequest, recordId = id) => clientPatch(req, { params: Promise.resolve({ clientId: recordId }) }) },
+  { label: "client", patch: async (req: NextRequest, recordId = id) => clientPatch(new NextRequest(req.url, {method: "PATCH", body: JSON.stringify({...JSON.parse(await req.text()), expectedCompanyName: "Original client", expectedArchivedAt: null})}), { params: Promise.resolve({ clientId: recordId }) }) },
 ];
 const request = (body: unknown) => new NextRequest("https://app.test/api/admin/directory", { method: "PATCH", body: JSON.stringify(body) });
-describe.each(targets)("$label directory management", ({ patch }) => {
+describe.each(targets)("$label directory management", ({ patch, label }) => {
   it("archives only the requested tenant record without changing employment or deleting history", async () => {
     expect((await patch(request({ action: "archive", tenantId: "other-tenant", status: "active" }))).status).toBe(200);
     expect(mocks.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
@@ -41,7 +41,7 @@ describe.each(targets)("$label directory management", ({ patch }) => {
   });
   it("returns 404 when the tenant-scoped update finds no record", async () => {
     mocks.result.data = null;
-    expect((await patch(request({ action: "archive" }))).status).toBe(404);
+    expect((await patch(request({ action: "archive" }))).status).toBe(label === "client" ? 409 : 404);
   });
   it("rejects unauthenticated requests before mutation", async () => {
     mocks.auth.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
