@@ -245,7 +245,7 @@ export function cloneSkillAssessmentCatalog(catalog: SkillAssessmentCatalog): Sk
 }
 
 export function activeSkillCategories(catalog: SkillAssessmentCatalog): SkillCategoryDraft[] {
-  return catalog.categories.filter((category) => category.isActive);
+  return catalog.categories.filter((category) => category.isActive && category.questions.length > 0);
 }
 
 /** Categories for one profession. Shared (null professionId) categories stay on the global Assessment page. */
