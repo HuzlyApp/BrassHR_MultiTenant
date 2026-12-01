@@ -6,6 +6,11 @@ import {
 } from "@/lib/resumeParseQuality"
 
 describe("sanitizeResumeEmail", () => {
+  it("does not store a misplaced postal code in the candidate city field", () => {
+    expect(normalizeParsedResume({city: "27601", state: "NC"})).toMatchObject({city: "", state: "NC", zip: "27601"});
+    expect(normalizeParsedResume({city: "Raleigh, NC 27601"})).toMatchObject({city: "Raleigh", state: "NC", zip: "27601"});
+    expect(normalizeParsedResume({city: "Raleigh", state: "NC", zip: "27602"})).toMatchObject({city: "Raleigh", state: "NC", zip: "27602"});
+  });
   it("preserves valid experience and education when optional fields are absent or another entry is malformed", () => {
     const result = normalizeParsedResume({
       experience: [{ company: "Clinic", position: "RN" }, null, { company: 42 }],

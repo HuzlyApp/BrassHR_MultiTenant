@@ -1,4 +1,5 @@
 import { ResumeSchema, type ResumeData } from "@/lib/schema"
+import { parseCityStateLocation } from "@/lib/location/city-state"
 
 /** Quality gate for ATS / LLM resume extraction — client + server. */
 
@@ -85,6 +86,11 @@ export function hasAdminCandidateIdentity(parsed: NormalizedParsedResume): boole
 /** Normalize common parser / storage shapes to snake_case strings. */
 export function normalizeParsedResume(raw: unknown): NormalizedParsedResume {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {}
+  const rawCity = s(o.city ?? o.City)
+  const rawState = s(o.state ?? o.State)
+  const rawZip = s(o.zipCode ?? o.zip ?? o.zip_code ?? o.Zip)
+  const cityIsZip = /^\d{5}(?:-\d{4})?$/.test(rawCity)
+  const location = parseCityStateLocation(rawCity)
   return {
     first_name: s(o.first_name ?? o.firstName ?? o.FirstName),
     last_name: s(o.last_name ?? o.lastName ?? o.LastName),
@@ -92,9 +98,9 @@ export function normalizeParsedResume(raw: unknown): NormalizedParsedResume {
     phone: s(o.phone ?? o.Phone),
     address1: s(o.address1 ?? o.address ?? o.Address),
     address2: s(o.address2 ?? o.Address2),
-    city: s(o.city ?? o.City),
-    state: s(o.state ?? o.State),
-    zip: s(o.zipCode ?? o.zip ?? o.zip_code ?? o.Zip),
+    city: cityIsZip ? "" : location.zipCode || location.stateCode ? location.city : rawCity,
+    state: rawState || location.stateCode,
+    zip: rawZip || (cityIsZip ? rawCity : location.zipCode || ""),
     job_role: s(o.job_role ?? o.jobRole ?? o.job_title ?? o.JobRole),
     ...(typeof o.summary === "string" ? { summary: s(o.summary) } : {}),
     ...(Array.isArray(o.skills) ? { skills: o.skills.filter((item): item is string => typeof item === "string").map(item => item.trim()).filter(Boolean) } : {}),
