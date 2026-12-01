@@ -17,7 +17,7 @@ describe("template draft saving", () => {
   });
   it("opens the saved template after creating a valid draft", async () => {
     render(<RecruiterTemplateBuilderForm />);
-    fireEvent.change(screen.getByLabelText("Template Name"), { target: { value: "Offer" } });
+    fireEvent.change(screen.getByLabelText(/^Template Name/), { target: { value: "Offer" } });
     fireEvent.click(screen.getByRole("button", { name: "Save as draft" }));
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/admin_recruiter/template-builder/saved-id"));
     expect(mocks.push).not.toHaveBeenCalled();

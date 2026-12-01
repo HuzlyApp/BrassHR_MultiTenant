@@ -61,7 +61,8 @@ describe("candidate Find Jobs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Registered Nurse 12");
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    fireEvent.change(screen.getByRole("combobox", { name: "Sort jobs" }), { target: { value: "pay" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sort jobs" }));
+    fireEvent.click(screen.getByRole("option", { name: "Highest pay" }));
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Registered Nurse 12");
     expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
   });
@@ -92,9 +93,8 @@ describe("candidate Find Jobs", () => {
     );
     expect(screen.getByRole("button", { name: "Unsave job" })).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Sort jobs" }), {
-      target: { value: "saved" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Sort jobs" }));
+    fireEvent.click(screen.getByRole("option", { name: "Saved jobs" }));
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Registered Nurse 1");
 
     const detail = screen.getByRole("article");
