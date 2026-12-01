@@ -1,3 +1,4 @@
+import { writeActivityLog } from "@/lib/audit/activity-log";
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
@@ -149,6 +150,37 @@ export async function POST(req: NextRequest) {
     if (error) throw error;
 
     const row = data as NoteRow;
+
+    if (ctx.applicationId) {
+      await writeActivityLog({
+        actorUserId: userId,
+        action: "note.created",
+        entityType: "job_application",
+        entityId: ctx.applicationId,
+        tenantId,
+        metadata: {
+          note_id: row.id,
+          worker_id: workerId,
+          snippet: noteBody.slice(0, 100),
+        },
+        request: req,
+      });
+    } else {
+      await writeActivityLog({
+        actorUserId: userId,
+        action: "note.created",
+        entityType: "worker",
+        entityId: workerId,
+        tenantId,
+        metadata: {
+          note_id: row.id,
+          application_id: null,
+          snippet: noteBody.slice(0, 100),
+        },
+        request: req,
+      });
+    }
+
     const notes = await loadWorkerNotesForWorkerId(supabase, workerId, {
       applicationId: ctx.applicationId,
     });
