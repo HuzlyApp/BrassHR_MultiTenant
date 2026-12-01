@@ -92,6 +92,9 @@ export default function AdminRecruiterShell({
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const pathname = usePathname() ?? "";
   const inSettingsArea = isSettingsMiniSidebarPath(pathname);
+  const isOnboardingBuilderRoute =
+    pathname === "/admin_recruiter/dashboard/onboarding-builder" ||
+    pathname.startsWith("/admin_recruiter/dashboard/onboarding-builder/");
   const wasInSettingsAreaRef = useRef<boolean | null>(null);
   const settingsCollapseReadyRef = useRef(false);
   const closeMobileNav = useCallback(() => setMobileSidebarOpen(false), []);
@@ -219,7 +222,13 @@ export default function AdminRecruiterShell({
                   {inSettingsArea ? (
                     <div className="flex min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-hidden">
                       {showSettingsSecondColumn ? <SettingsSidebar /> : null}
-                      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 pb-8 pt-5 max-[449px]:px-2 sm:px-5 lg:px-8">
+                      <div
+                        className={
+                          isOnboardingBuilderRoute
+                            ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                            : "min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 pb-8 pt-5 max-[449px]:px-2 sm:px-5 lg:px-8"
+                        }
+                      >
                         <CandidateDetailFrame>{children}</CandidateDetailFrame>
                       </div>
                     </div>

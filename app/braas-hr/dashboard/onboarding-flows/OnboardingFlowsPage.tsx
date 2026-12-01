@@ -996,14 +996,27 @@ export function FlowCard({
     const trigger = triggerRef.current;
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
+    const gap = 4;
+    const viewportPad = 8;
+    const menuEl = document.getElementById(menuId);
+    const menuHeight = menuEl?.offsetHeight || 240;
+    const spaceBelow = window.innerHeight - rect.bottom - gap - viewportPad;
+    const spaceAbove = rect.top - gap - viewportPad;
+    const openUpward = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+    const top = openUpward
+      ? Math.max(viewportPad, rect.top - menuHeight - gap)
+      : Math.min(rect.bottom + gap, window.innerHeight - menuHeight - viewportPad);
+
     setMenuStyle({
       position: "fixed",
-      top: rect.bottom + 4,
-      right: Math.max(8, window.innerWidth - rect.right),
+      top,
+      right: Math.max(viewportPad, window.innerWidth - rect.right),
       minWidth: 148,
+      maxHeight: Math.max(160, openUpward ? spaceAbove : spaceBelow),
+      overflowY: "auto",
       zIndex: 200,
     });
-  }, []);
+  }, [menuId]);
 
   useLayoutEffect(() => {
     if (!menuOpen) {
@@ -1011,9 +1024,12 @@ export function FlowCard({
       return;
     }
     updateMenuPosition();
+    // Remeasure after portal content paints so flip/clamp uses real height.
+    const frame = window.requestAnimationFrame(() => updateMenuPosition());
     window.addEventListener("resize", updateMenuPosition);
     window.addEventListener("scroll", updateMenuPosition, true);
     return () => {
+      window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", updateMenuPosition);
       window.removeEventListener("scroll", updateMenuPosition, true);
     };
@@ -1085,7 +1101,7 @@ export function FlowCard({
                 <div
                   id={menuId}
                   role="menu"
-                  className="min-w-[148px] overflow-hidden rounded-lg border bg-white py-1 shadow-lg"
+                  className="min-w-[148px] rounded-lg border bg-white py-1 shadow-lg"
                   style={{ ...menuStyle, borderColor: CARD_BORDER }}
                 >
                   <Link

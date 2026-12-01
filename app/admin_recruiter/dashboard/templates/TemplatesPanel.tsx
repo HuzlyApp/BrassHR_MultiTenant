@@ -11,6 +11,7 @@ import CreateTemplateModal, {
   type CreateTemplatePayload,
 } from "@/app/admin_recruiter/components/CreateTemplateModal";
 import TemplateCreateSuccessModal from "@/app/admin_recruiter/components/TemplateCreateSuccessModal";
+import { BulkDeleteConfirmModal } from "@/app/admin_recruiter/components/BulkDeleteConfirmModal";
 import CandidateDetailLoader from "@/app/admin_recruiter/components/CandidateDetailLoader";
 import { staffAuthHeaders } from "@/lib/staff-auth-headers";
 import { markPendingWorkflowPaste } from "@/lib/onboarding/workflow-template-pending-paste";
@@ -235,6 +236,7 @@ export default function AdminRecruiterTemplatesPage({
   const queryClient = useQueryClient();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [successModalOpen, setSuccessModalOpen] = useState(false);
+  const [successVariant, setSuccessVariant] = useState<"created" | "copied">("created");
   const [createdTemplateName, setCreatedTemplateName] = useState("");
   const [createdTemplateId, setCreatedTemplateId] = useState<string | null>(null);
   const [presets, setPresets] = useState<TemplateItem[]>([]);
@@ -244,6 +246,9 @@ export default function AdminRecruiterTemplatesPage({
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [copyingId, setCopyingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadTemplates = useCallback(async () => {
     setLoading(true);
@@ -286,22 +291,24 @@ export default function AdminRecruiterTemplatesPage({
           error?: string;
           templateName?: string;
           copiedTemplateId?: string | null;
-          redirectTo?: string;
         };
         if (!res.ok) throw new Error(data.error || "Failed to copy template");
 
         const name = data.templateName?.replace(/\.tpl$/i, "") ?? "Template";
         markPendingWorkflowPaste(templateId);
         void queryClient.invalidateQueries({ queryKey: BUILDER_QUERY_KEY });
-        toast.success(`"${name}" copied to a draft workflow.`);
-        router.push(`${data.redirectTo ?? BUILDER_BASE}${data.copiedTemplateId ? `?template=${encodeURIComponent(data.copiedTemplateId)}` : ""}`);
+        setCreatedTemplateName(name);
+        setCreatedTemplateId(data.copiedTemplateId ?? null);
+        setSuccessVariant("copied");
+        setSuccessModalOpen(true);
+        await loadTemplates();
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Failed to copy template");
       } finally {
         setCopyingId(null);
       }
     },
-    [copyingId, queryClient, router]
+    [copyingId, loadTemplates, queryClient]
   );
 
   const handleViewTemplate = useCallback(
@@ -311,26 +318,37 @@ export default function AdminRecruiterTemplatesPage({
     [router]
   );
 
-  const handleDeleteTemplate = useCallback(
-    async (templateId: string, displayName: string) => {
-      const confirmed = window.confirm(`Delete "${displayName}"? This cannot be undone.`);
-      if (!confirmed) return;
+  const handleDeleteTemplate = useCallback((templateId: string, displayName: string) => {
+    setDeleteError(null);
+    setDeleteTarget({ id: templateId, name: displayName });
+  }, []);
 
-      try {
-        const res = await fetch(`/api/admin/workflow-templates/${templateId}`, {
-          method: "DELETE",
-          headers: await staffAuthHeaders(),
-        });
-        const data = (await res.json()) as { error?: string };
-        if (!res.ok) throw new Error(data.error || "Failed to delete template");
-        toast.success("Template deleted");
-        await loadTemplates();
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Failed to delete template");
-      }
-    },
-    [loadTemplates]
-  );
+  const handleCancelDeleteTemplate = useCallback(() => {
+    if (deleting) return;
+    setDeleteTarget(null);
+    setDeleteError(null);
+  }, [deleting]);
+
+  const handleConfirmDeleteTemplate = useCallback(async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/admin/workflow-templates/${deleteTarget.id}`, {
+        method: "DELETE",
+        headers: await staffAuthHeaders(),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Failed to delete template");
+      setDeleteTarget(null);
+      toast.success("Template deleted");
+      await loadTemplates();
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : "Failed to delete template");
+    } finally {
+      setDeleting(false);
+    }
+  }, [deleteTarget, deleting, loadTemplates]);
 
   const handleCreateTemplate = async (payload: CreateTemplatePayload) => {
     setCreating(true);
@@ -357,6 +375,7 @@ export default function AdminRecruiterTemplatesPage({
 
       setCreatedTemplateName(created.name);
       setCreatedTemplateId(created.id);
+      setSuccessVariant("created");
       setCreateModalOpen(false);
       setSuccessModalOpen(true);
       await loadTemplates();
@@ -477,7 +496,22 @@ export default function AdminRecruiterTemplatesPage({
         open={successModalOpen}
         templateName={createdTemplateName || "Template"}
         templateId={createdTemplateId}
+        variant={successVariant}
         onClose={() => setSuccessModalOpen(false)}
+      />
+      <BulkDeleteConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete template?"
+        description={
+          <>
+            Delete <strong className="font-semibold text-[#101828]">&quot;{deleteTarget?.name ?? "template"}&quot;</strong>?
+            This cannot be undone.
+          </>
+        }
+        busy={deleting}
+        error={deleteError}
+        onCancel={handleCancelDeleteTemplate}
+        onConfirm={() => void handleConfirmDeleteTemplate()}
       />
     </>
   );
