@@ -6,6 +6,10 @@ import {
   documentUploaderRoleDisplay,
   listWorkerDocumentsForApplicant,
 } from "@/lib/applicant-portal/worker-document-service";
+import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
+
+/** Worker-withdrawable statuses — once a reviewer approves/rejects, the record must stay as an audit trail. */
+const WITHDRAWABLE_STATUSES = new Set(["pending", "under_review", "uploaded"]);
 
 export const runtime = "nodejs";
 
@@ -229,6 +233,90 @@ export async function POST(req: NextRequest) {
     console.error("[applicant-portal/documents:post]", err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Could not upload document" },
+      { status: 500 }
+    );
+  }
+}
+
+/** Lets a worker withdraw their own document while it's still pending review (before a recruiter acts on it). */
+export async function DELETE(req: NextRequest) {
+  try {
+    const auth = await requireApprovedApplicant(req);
+    if (auth instanceof NextResponse) return auth;
+
+    const source = req.nextUrl.searchParams.get("source")?.trim() ?? "";
+    const id = req.nextUrl.searchParams.get("id")?.trim() ?? "";
+    if (!id) return NextResponse.json({ error: "Missing document id." }, { status: 400 });
+
+    if (source === "portal") {
+      const { data, error } = await auth.supabase
+        .from("worker_portal_documents")
+        .select("id, status, storage_path")
+        .eq("id", id)
+        .eq("worker_id", auth.applicant.id)
+        .eq("tenant_id", auth.applicant.tenant_id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return NextResponse.json({ error: "Document not found." }, { status: 404 });
+      if (!WITHDRAWABLE_STATUSES.has(String(data.status))) {
+        return NextResponse.json(
+          { error: "Only documents pending review can be withdrawn." },
+          { status: 409 }
+        );
+      }
+
+      const { error: deleteError } = await auth.supabase
+        .from("worker_portal_documents")
+        .delete()
+        .eq("id", id)
+        .eq("worker_id", auth.applicant.id)
+        .eq("tenant_id", auth.applicant.tenant_id);
+      if (deleteError) throw deleteError;
+
+      const storagePath = (data.storage_path as string | null)?.trim();
+      if (storagePath) {
+        await auth.supabase.storage
+          .from(WORKER_REQUIRED_FILES_BUCKET)
+          .remove([storagePath])
+          .catch(() => undefined);
+      }
+
+      return NextResponse.json({ ok: true });
+    }
+
+    if (source === "required") {
+      const { data, error } = await auth.supabase
+        .from("worker_submitted_documents")
+        .select("id, status")
+        .eq("id", id)
+        .eq("worker_id", auth.applicant.id)
+        .eq("tenant_id", auth.applicant.tenant_id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return NextResponse.json({ error: "Document not found." }, { status: 404 });
+      if (!WITHDRAWABLE_STATUSES.has(String(data.status))) {
+        return NextResponse.json(
+          { error: "Only documents pending review can be withdrawn." },
+          { status: 409 }
+        );
+      }
+
+      const { error: deleteError } = await auth.supabase
+        .from("worker_submitted_documents")
+        .delete()
+        .eq("id", id)
+        .eq("worker_id", auth.applicant.id)
+        .eq("tenant_id", auth.applicant.tenant_id);
+      if (deleteError) throw deleteError;
+
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ error: "Invalid document source." }, { status: 400 });
+  } catch (err) {
+    console.error("[applicant-portal/documents:delete]", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Could not delete document" },
       { status: 500 }
     );
   }

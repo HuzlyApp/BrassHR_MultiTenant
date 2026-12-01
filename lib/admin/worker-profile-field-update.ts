@@ -3,6 +3,7 @@ import { validateCandidateFieldInput } from "@/lib/admin/worker-profile-field-cl
 import "server-only"
 
 import { LICENSE_TYPES, type LicenseType } from "@/lib/applicant-portal/documents"
+import { titleCaseCity } from "@/lib/location/city-state"
 import { validatePersonName } from "@/lib/person-name"
 
 export type WorkerProfileFieldKey =
@@ -90,7 +91,7 @@ export function normalizeWorkerFieldValue(
       if (!/^[a-zA-Z\s'.-]+$/.test(value)) {
         return { ok: false, error: "Use letters only." }
       }
-      return { ok: true, dbValue: value }
+      return { ok: true, dbValue: titleCaseCity(value) }
 
     case "state": {
       if (!value) return { ok: false, error: "State is required." }
@@ -266,4 +267,19 @@ export function normalizeLicenseExpiresValue(
   if (iso) return { ok: true, value }
 
   return { ok: false, error: "Use MM/DD/YYYY format." }
+}
+
+export function normalizeCityWithStateValue(
+  raw: unknown
+): { ok: true; city: string; state: string } | { ok: false; error: string } {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {}
+  const cityCheck = normalizeWorkerFieldValue("city", obj.city)
+  if (!cityCheck.ok) return cityCheck
+  const stateCheck = normalizeWorkerFieldValue("state", obj.state)
+  if (!stateCheck.ok) return stateCheck
+  return {
+    ok: true,
+    city: String(cityCheck.dbValue),
+    state: String(stateCheck.dbValue),
+  }
 }

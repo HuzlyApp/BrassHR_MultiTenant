@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js"
 import {
   buildWorkerUpdatePayload,
   isWorkerProfileFieldKey,
+  normalizeCityWithStateValue,
   normalizeLicenseExpiresValue,
   normalizeLicenseTypeValue,
   normalizeReferenceFieldValue,
@@ -1525,6 +1526,36 @@ export async function PATCH(req: NextRequest) {
       })
 
       return NextResponse.json({ ok: true, license: saved })
+    }
+
+    if (field === "city_with_state") {
+      const parsed = normalizeCityWithStateValue(body.value)
+      if (!parsed.ok) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 })
+      }
+      const { error: updateError } = await supabase
+        .from("worker")
+        .update({
+          city: parsed.city,
+          state: parsed.state,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+      if (updateError) throw updateError
+      await syncApplicantProfileFromWorkerField(supabase, {
+        tenantId,
+        workerId,
+        field: "city",
+        dbValue: parsed.city,
+      }).catch(() => undefined)
+      await syncApplicantProfileFromWorkerField(supabase, {
+        tenantId,
+        workerId,
+        field: "state",
+        dbValue: parsed.state,
+      }).catch(() => undefined)
+      return NextResponse.json({ ok: true, field: "city_with_state", workerId })
     }
 
     if (!isWorkerProfileFieldKey(field)) {

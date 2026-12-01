@@ -473,8 +473,8 @@ export default function ClientsPage() {
 
       {/* Main Table */}
       <div className="w-full overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[850px] border-collapse text-left">
+        <div className="-mx-px overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+          <table className="w-full min-w-[850px] border-collapse text-left xl:min-w-full">
             <thead>
               <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
                 <th

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeJobDescriptionInput } from "@/lib/jobs/generate-job-description/sanitize-html";
+import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
 import { saveJobRequisition } from "@/lib/jobs/service";
 import {
   EMPLOYMENT_TYPES,
@@ -16,7 +17,6 @@ import {
 import { JobValidationError } from "@/lib/jobs/types";
 import { jobRequisitionInputSchema, jobTitleValidationError } from "@/lib/jobs/validation";
 import { isUuid } from "@/lib/validation/uuid";
-import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
 import { validateInboundSearchText } from "@/lib/integrations/http";
 
 export type InboundCreateJobBody = Record<string, unknown>;
@@ -67,6 +67,24 @@ function normalizeEmploymentType(value: unknown): EmploymentType | null {
   if (!raw) return null;
   const match = EMPLOYMENT_TYPES.find((item) => item.toLowerCase() === raw.toLowerCase());
   return match ?? null;
+}
+
+/**
+ * Jobs are stored with their title trimmed and their location passed through
+ * `normalizeJobFormLocationForStorage` (e.g. "Austin, TX 78701" -> "Austin, Texas").
+ * An identical retry submits the raw, un-normalized values again, so comparing
+ * them against the already-normalized stored values byte-for-byte produced a
+ * false CONFLICT (BUG-505). Normalize both sides the same way before comparing.
+ */
+function normalizeTitleForCompare(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed.toLowerCase() : null;
+}
+
+function normalizeLocationForCompare(value: string | null | undefined): string | null {
+  if (!value?.trim()) return null;
+  const normalized = normalizeJobFormLocationForStorage(value).location ?? value.trim();
+  return normalized.toLowerCase();
 }
 
 function normalizeStatus(value: unknown): "draft" | "open" {
@@ -327,13 +345,12 @@ export async function createInboundJob(
       const titleChanged = Boolean(
         incomingTitle &&
           existing.rawTitle &&
-          incomingTitle.trim().toLowerCase() !== existing.rawTitle.trim().toLowerCase()
+          normalizeTitleForCompare(incomingTitle) !== normalizeTitleForCompare(existing.rawTitle)
       );
       const locationChanged = Boolean(
         mapped.input.location &&
           existing.location &&
-          normalizeJobFormLocationForStorage(mapped.input.location).location?.toLowerCase() !==
-            normalizeJobFormLocationForStorage(existing.location).location?.toLowerCase()
+          normalizeLocationForCompare(mapped.input.location) !== normalizeLocationForCompare(existing.location)
       );
       if (titleChanged || locationChanged) {
         throw new JobValidationError(

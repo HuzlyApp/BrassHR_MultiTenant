@@ -511,14 +511,14 @@ function WorkflowBuilderInner({
 
       {!hideTopChrome ? (
       <div
-        className="flex h-[44px] shrink-0 items-center justify-between border-b bg-white px-5"
+        className="flex min-h-[44px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-white px-5 py-1.5"
         style={{ borderColor: CARD_BORDER }}
       >
         {onBack && !embedded ? (
           <button
             type="button"
             onClick={onBack}
-            className="flex items-center gap-1.5 rounded-md px-1 py-1 text-sm font-medium transition hover:opacity-80"
+            className="flex shrink-0 items-center gap-1.5 rounded-md px-1 py-1 text-sm font-medium transition hover:opacity-80"
             style={{ color: TEXT_SECONDARY }}
           >
             <ArrowLeft size={14} />
@@ -532,7 +532,7 @@ function WorkflowBuilderInner({
           <span />
         )}
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <ToolbarButton
             icon={<LayoutTemplate size={14} />}
             label="Templates"

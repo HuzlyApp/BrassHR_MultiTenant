@@ -69,6 +69,16 @@ import { validateJobCompensationFields, jobTitleValidationError, jobApplicationD
 import { locationFromFreeText } from "@/lib/service-area/normalize";
 import { jobFormStepFromUrl, useJobFormStep } from "./use-job-form-step";
 
+function hasMeaningfulJobDraft(job: JobRequisitionInput): boolean {
+  return Boolean(
+    job.publicTitle?.trim() ||
+      job.publicDescription?.trim() ||
+      job.professionId?.trim() ||
+      job.location?.trim() ||
+      job.employmentType?.trim()
+  );
+}
+
 const initialJob: JobRequisitionInput = {
   sourceType: "" as SourceType,
   placementType: null,
@@ -167,6 +177,18 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     }
     setDraftHydrated(true);
   }, [jobId, restoreStep]);
+
+  useLayoutEffect(() => {
+    if (!draftHydrated || jobId) return;
+    const urlStep = jobFormStepFromUrl();
+    if (!urlStep || urlStep === "setup") return;
+    if (readJobRequisitionFormDraft(null) || hasMeaningfulJobDraft(job)) return;
+    restoreStep("setup");
+    const url = new URL(window.location.href);
+    url.searchParams.set("step", "setup");
+    window.history.replaceState(null, "", url);
+    setMessage("Continue the job wizard from Setup — unsaved progress was not found for this review link.");
+  }, [draftHydrated, job, jobId, restoreStep]);
 
   useLayoutEffect(() => {
     if (jobId || !draftHydrated || saving || draftClearedRef.current) return;
@@ -301,7 +323,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             : []
         );
       })
-      .catch((error) => setMessage(error instanceof Error ? error.message : "Failed to load job"));
+      .catch((error) => {
+        setMessage(error instanceof Error ? error.message : "Failed to load job");
+        setStep("requisition");
+      });
   }, [jobId, setStep]);
 
   /** MSP R&R locks employment type to Contract; EOR W2/1099 must be chosen by the user. */

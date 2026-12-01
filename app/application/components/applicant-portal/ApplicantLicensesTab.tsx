@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, Upload } from "lucide-react";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
+import { openApplicantPortalFile } from "./open-portal-file";
 import { WorkerFilePicker } from "./WorkerFilePicker";
 import { WORKER_BTN_OUTLINE, WORKER_BTN_PRIMARY } from "./worker-portal-buttons";
 import {
@@ -109,16 +110,8 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
   async function openFile(id: string) {
     const headers = await authHeaders();
     if (!headers) return;
-    const res = await fetch(`/api/applicant-portal/files?source=credential&id=${encodeURIComponent(id)}`, {
-      headers,
-      cache: "no-store",
-    });
-    const payload = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-    if (!res.ok || !payload.url) {
-      setError(payload.error || "Could not open file.");
-      return;
-    }
-    window.open(payload.url, "_blank", "noopener,noreferrer");
+    const error = await openApplicantPortalFile(headers, "credential", id);
+    if (error) setError(error);
   }
 
   async function handleUpload(event: FormEvent) {

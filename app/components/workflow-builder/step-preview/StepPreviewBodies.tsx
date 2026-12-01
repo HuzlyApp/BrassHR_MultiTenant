@@ -581,8 +581,10 @@ function DocumentUploadBody({ model, previewState }: { model: StepPreviewModel; 
 }
 
 function ReferencesBody({ model, previewState }: { model: StepPreviewModel; previewState: StepPreviewState }) {
-  const minCount =
-    typeof model.step.metadata.min_count === "number" ? model.step.metadata.min_count : 1;
+  const minCount = Math.max(
+    1,
+    typeof model.step.metadata.min_count === "number" ? model.step.metadata.min_count : 1
+  );
   const sample = filled(previewState);
   const error = showError(previewState);
   const fields: Array<{ label: string; value: string; placeholder?: string; required?: boolean }> = [

@@ -90,6 +90,11 @@ const FILTER_SELECT_CHEVRON = {
 const FILTER_INPUT_CLASS =
   "mt-1 h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#111827] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]";
 
+function formatMatchScoreLabel(score: number | null | undefined): string {
+  if (score == null || !Number.isFinite(score)) return "—";
+  return `${Math.round(score)}%`;
+}
+
 function matchBadgeClass(score: number): string {
   if (score >= 90) return "border-[#86EFAC] bg-[#DCFCE7] text-[#166534]";
   if (score >= 80) return "border-[#6EE7B7] bg-[#ECFDF5] text-[#047857]";
@@ -465,7 +470,8 @@ export default function ImportCandidatesModal({
                   <span
                     className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${matchBadgeClass(preview.matchScore)}`}
                   >
-                    {preview.matchScore}% match
+                    {formatMatchScoreLabel(preview.matchScore)}
+                    {preview.matchScore != null && Number.isFinite(preview.matchScore) ? " match" : ""}
                   </span>
                 </div>
                 <h3 className="text-sm font-semibold text-[#0F172A]">Why they match</h3>
@@ -876,9 +882,13 @@ export default function ImportCandidatesModal({
                               </td>
                               <td className="px-4 py-3.5 align-middle text-center">
                                 <span
-                                  className={`inline-flex min-w-[52px] items-center justify-center rounded-full border px-2 py-0.5 text-xs font-semibold ${matchBadgeClass(row.matchScore)}`}
+                                  className={`inline-flex min-w-[52px] items-center justify-center rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                    row.matchScore != null && Number.isFinite(row.matchScore)
+                                      ? matchBadgeClass(row.matchScore)
+                                      : "border-[#E2E8F0] bg-white text-[#94A3B8]"
+                                  }`}
                                 >
-                                  {row.matchScore}%
+                                  {formatMatchScoreLabel(row.matchScore)}
                                 </span>
                               </td>
                               <td className="px-4 py-3.5 align-middle">

@@ -17,6 +17,7 @@ import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client";
 import { applicationCurrentStageMeta } from "@/lib/jobs/application-status";
 import { profileMatchRingColor } from "@/lib/jobs/match-analysis/display";
 import { workTypeLabel } from "@/lib/admin/candidate-profile-view";
+import { notFoundMessage } from "@/lib/ui/not-found-message";
 import { GroupedFilterOptions } from "@/app/admin_recruiter/components/GroupedStatusMenu";
 import type {
   CandidateProfileActivity,
@@ -614,7 +615,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
           Candidate Profile
         </h1>
         <p className={`${CARD_CLASS} mt-4 px-4 py-6 text-sm text-[#667085]`}>
-          {error || "This candidate profile could not be found."}
+          {error || notFoundMessage("Candidate")}
         </p>
       </div>
     );

@@ -1,4 +1,5 @@
 import type { SidebarIconType } from "@/app/admin_recruiter/components/sidebar-icons";
+import { isCandidatePortalPath as isCandidatePortalPathCanonical } from "@/lib/auth/portal-rbac";
 
 export type WorkerSidebarLink = {
   label: string;
@@ -202,13 +203,13 @@ export const CANDIDATE_SIDEBAR_SECTIONS: WorkerSidebarSection[] = [
   },
 ];
 
-const CANDIDATE_PORTAL_PREFIXES = CANDIDATE_SIDEBAR_SECTIONS.flatMap((section) => section.matchPrefixes);
-
+/**
+ * Delegates to the canonical `/application/candidate` prefix check in `lib/auth/portal-rbac`
+ * so the sidebar/header/logout agree with route-level role enforcement, instead of relying on
+ * the sidebar's own link list (which can drift and miss candidate-only pages).
+ */
 export function isCandidatePortalPath(pathname: string | null | undefined): boolean {
-  const path = pathname ?? "";
-  return CANDIDATE_PORTAL_PREFIXES.some(
-    (prefix) => path === prefix || path.startsWith(`${prefix}/`)
-  );
+  return isCandidatePortalPathCanonical(pathname ?? "");
 }
 
 export { ICON as WORKER_SIDEBAR_ICON_TYPES };

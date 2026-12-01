@@ -221,6 +221,10 @@ export default function JobDetailsClient({ jobId }: Props) {
   const [teamMembersLoading, setTeamMembersLoading] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
   const statusMenuRef = useRef<HTMLDivElement>(null);
+  // Floor applied once to the next pipelineSummary load — guards an optimistic
+  // post-import bump from being clobbered by a silent reload that races ahead
+  // of the import's own write (stale read shows pre-import counts).
+  const pipelineFloorRef = useRef<{ all: number; intake: number } | null>(null);
 
   const load = useCallback(async (options?: { silent?: boolean }) => {
     const silent = options?.silent === true;
@@ -240,14 +244,23 @@ export default function JobDetailsClient({ jobId }: Props) {
       setPublicJobPath(
         typeof jobPayload.publicJobPath === "string" ? jobPayload.publicJobPath : null
       );
+      const freshSummary: JobPipelineSummary = jobPayload.pipelineSummary
+        ? (jobPayload.pipelineSummary as JobPipelineSummary)
+        : emptyJobPipelineSummary(
+            String((jobPayload.job as JobDetailsRow | undefined)?.source_type ?? "")
+              .trim()
+              .toLowerCase() === "msp"
+          );
+      const floor = pipelineFloorRef.current;
+      pipelineFloorRef.current = null;
       setPipelineSummary(
-        jobPayload.pipelineSummary
-          ? (jobPayload.pipelineSummary as JobPipelineSummary)
-          : emptyJobPipelineSummary(
-              String((jobPayload.job as JobDetailsRow | undefined)?.source_type ?? "")
-                .trim()
-                .toLowerCase() === "msp"
-            )
+        floor
+          ? {
+              ...freshSummary,
+              all: Math.max(freshSummary.all, floor.all),
+              intake: Math.max(freshSummary.intake, floor.intake),
+            }
+          : freshSummary
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load job");
@@ -1033,14 +1046,21 @@ export default function JobDetailsClient({ jobId }: Props) {
                     .trim()
                     .toLowerCase() === "msp"
                 );
-              return {
+              const next = {
                 ...base,
                 all: base.all + added,
                 intake: base.intake + added,
               };
+              // Keep the silent reload below from clobbering this optimistic
+              // bump if the server hasn't caught up with the import yet.
+              pipelineFloorRef.current = { all: next.all, intake: next.intake };
+              return next;
             });
           }
+          // Invalidate both the detail cache (this page) and the jobs list
+          // cache so the applicant count isn't stale wherever it's shown.
           invalidateStaffDetailCache(`/api/admin/jobs/${encodeURIComponent(jobId)}`);
+          invalidateJobsListCache();
           void load({ silent: true });
         }}
       />

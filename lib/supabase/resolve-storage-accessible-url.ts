@@ -119,3 +119,62 @@ export async function resolveStorageAccessibleUrl(
 
   return null;
 }
+
+export type ResolvedStorageFile =
+  | { kind: "blob"; blob: Blob; contentType: string | null; fileName: string }
+  | { kind: "external"; url: string };
+
+async function tryDownload(
+  supabase: SupabaseClient,
+  bucket: string,
+  path: string
+): Promise<{ blob: Blob; contentType: string | null } | null> {
+  const { data, error } = await supabase.storage.from(bucket).download(path);
+  if (error || !data) return null;
+  return { blob: data, contentType: data.type || null };
+}
+
+/**
+ * Resolve a stored path or legacy URL to the actual file bytes (server-side), so callers can
+ * stream/proxy the file to the browser instead of handing out a storage signed URL that keeps
+ * working after the caller's app session ends.
+ */
+export async function resolveStorageFile(
+  supabase: SupabaseClient,
+  stored: string | null | undefined,
+  options?: ResolveStorageAccessibleUrlOptions
+): Promise<ResolvedStorageFile | null> {
+  const raw = stored?.trim();
+  if (!raw) return null;
+
+  const ref = parseStoredStorageReference(raw);
+  if (!ref) return null;
+  if (ref.kind === "external") return { kind: "external", url: ref.url };
+
+  const downloadFileName = options?.downloadFileName?.trim() || ref.path.split("/").pop() || "file";
+  const buckets = Array.from(
+    new Set(
+      [
+        ref.bucket,
+        options?.defaultBucket,
+        WORKER_REQUIRED_FILES_BUCKET,
+        ...(options?.extraBuckets ?? []),
+        ...FALLBACK_BUCKETS,
+      ].filter((b): b is string => Boolean(b?.trim()))
+    )
+  );
+
+  const direct = await tryDownload(supabase, ref.bucket, ref.path);
+  if (direct) return { kind: "blob", ...direct, fileName: downloadFileName };
+
+  const otherBuckets = buckets.filter((bucket) => bucket !== ref.bucket);
+  if (otherBuckets.length > 0) {
+    const results = await Promise.all(
+      otherBuckets.map((bucket) => tryDownload(supabase, bucket, ref.path))
+    );
+    const hit = results.find(Boolean);
+    if (hit) return { kind: "blob", ...hit, fileName: downloadFileName };
+  }
+
+  return null;
+}

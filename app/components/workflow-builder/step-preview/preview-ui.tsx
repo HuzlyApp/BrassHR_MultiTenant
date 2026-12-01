@@ -177,7 +177,7 @@ export function PreviewStepper({ model, previewState }: { model: StepPreviewMode
     previewState === "completed" || previewState === "approved"
       ? (phaseSteps.some((step) => step.current) ? currentIndex + 1 : 0)
       : phaseSteps.some((step) => step.current)
-        ? currentIndex
+        ? currentIndex + 1
         : 0;
   const preHireComplete =
     phase === "pre_hire" ? Math.min(completedThrough, model.preHireSteps.length) : 0;

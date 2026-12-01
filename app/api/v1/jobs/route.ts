@@ -48,7 +48,16 @@ export async function POST(req: NextRequest) {
   const auth = await requireInboundApiAuth(req, { kind: "write" });
   if (auth instanceof NextResponse) return auth;
 
-  if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  const contentType = req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (contentType !== "application/json") {
+    auditInboundApiCall({
+      req,
+      auth,
+      action: "inbound_api.jobs.create",
+      entityType: "job_requisition",
+      outcome: "failure",
+      metadata: { reason: "invalid_content_type" },
+    });
     return integrationError(415, "VALIDATION_ERROR", "Content-Type must be application/json");
   }
 

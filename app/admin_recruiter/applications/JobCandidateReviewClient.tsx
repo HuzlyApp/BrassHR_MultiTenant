@@ -1848,37 +1848,12 @@ export default function JobCandidateReviewClient() {
               )}
             </div>
 
-            <div className="max-h-[200px] overflow-y-auto rounded-[12px]">
+            <div className="max-h-[240px] overflow-y-auto rounded-[12px]">
               <h3 className="text-sm font-semibold text-[#0F172A]">Activity feed</h3>
               {selected ? (
-                <div className="mt-2 space-y-3">
-                  {upcomingInterview ? (
-                    <div>
-                      <p className="text-xs font-medium text-[#94A3B8]">
-                        {formatActivityDate(upcomingInterview.startsAt)}
-                      </p>
-                      <p className="mt-0.5 break-words text-xs leading-5 text-[#64748B]">
-                        Interview scheduled — {upcomingInterview.title} on{" "}
-                        {formatInterviewDate(upcomingInterview.startsAt)} at{" "}
-                        {formatInterviewTimeRange(
-                          upcomingInterview.startsAt,
-                          upcomingInterview.endsAt
-                        )}
-                        .
-                      </p>
-                    </div>
-                  ) : null}
-                  <div>
-                    <p className="text-xs font-medium text-[#94A3B8]">
-                      {formatActivityDate(selected.submitted_at || selected.created_at)}
-                    </p>
-                    <p className="mt-0.5 break-words text-xs leading-5 text-[#64748B]">
-                      {applicantName(selected)} applied to {jobTitle}.
-                    </p>
-                  </div>
-                </div>
+                <CandidateActivityTimeline applicationId={selected.id} reloadToken={matchReloadToken} />
               ) : (
-                <p className="mt-2 text-xs text-[#94A3B8]">No activity yet.</p>
+                <p className="mt-2 px-1 text-xs text-[#94A3B8]">No activity yet.</p>
               )}
             </div>
 

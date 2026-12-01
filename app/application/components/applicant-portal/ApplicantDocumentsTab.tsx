@@ -1,10 +1,11 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Eye, Upload, ChevronDown } from "lucide-react";
+import { Eye, Trash2, Upload, ChevronDown } from "lucide-react";
 import BrandedFileTypeIcon from "@/app/admin_recruiter/components/BrandedFileTypeIcon";
 import { formatEastern } from "@/lib/datetime/eastern";
 import { documentStatusLabel } from "@/lib/applicant-portal/documents";
+import { openApplicantPortalFile } from "./open-portal-file";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { WorkerResumeSubmittedSection } from "./WorkerResumeSubmittedSection";
 import { WorkerFilePicker } from "./WorkerFilePicker";
@@ -19,6 +20,9 @@ import {
   WORKER_DOCUMENTS_PAGE_SECTION_TITLE_CLASS,
   WORKER_DOCUMENTS_PAGE_SECTION_TITLE_STYLE,
 } from "./worker-schedule-typography";
+
+/** Worker-withdrawable statuses — must match WITHDRAWABLE_STATUSES in the documents API route. */
+const WITHDRAWABLE_STATUSES = new Set(["pending", "under_review", "uploaded"]);
 
 type DocumentItem = {
   id: string;
@@ -252,6 +256,7 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
   const [documentType, setDocumentType] = useState("other");
   const [requiredDocumentId, setRequiredDocumentId] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
   async function loadDocuments() {
     const headers = await authHeaders();
@@ -304,19 +309,28 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
   async function openFile(item: DocumentItem) {
     const headers = await authHeaders();
     if (!headers) return;
-    const res = await fetch(
-      `/api/applicant-portal/files?source=${encodeURIComponent(item.source)}&id=${encodeURIComponent(item.id)}`,
-      { headers, cache: "no-store" }
-    );
-    const payload = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-    const url = payload.url?.trim() ?? "";
-    const isSafeUrl =
-      /^https?:\/\//i.test(url) || url.startsWith("/api/");
-    if (!res.ok || !isSafeUrl) {
-      setDocumentsError(payload.error || "Could not open file.");
-      return;
+    const error = await openApplicantPortalFile(headers, item.source, item.id);
+    if (error) setDocumentsError(error);
+  }
+
+  async function withdrawDocument(item: DocumentItem) {
+    setDocumentsError(null);
+    setWithdrawingId(item.id);
+    try {
+      const headers = await authHeaders();
+      if (!headers) throw new Error("You need to sign in again.");
+      const res = await fetch(
+        `/api/applicant-portal/documents?source=${encodeURIComponent(item.source)}&id=${encodeURIComponent(item.id)}`,
+        { method: "DELETE", headers }
+      );
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(payload.error || "Could not withdraw document.");
+      await loadDocuments();
+    } catch (err) {
+      setDocumentsError(err instanceof Error ? err.message : "Could not withdraw document.");
+    } finally {
+      setWithdrawingId(null);
     }
-    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   async function handleAgreementUpload(section: AgreementSection, file: File) {
@@ -608,6 +622,18 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
                   >
                     <Eye className="h-5 w-5" />
                   </button>
+                  {WITHDRAWABLE_STATUSES.has(doc.status) ? (
+                    <button
+                      type="button"
+                      disabled={withdrawingId === doc.id}
+                      onClick={() => void withdrawDocument(doc)}
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-red-500 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      aria-label="Withdraw file"
+                      title="Withdraw (delete) this pending document"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ))}
