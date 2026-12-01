@@ -296,6 +296,11 @@ describe("authorizations-documents-step", () => {
 });
 
 describe("isOnboardingStepSkippable", () => {
+  it("never lets an old allow_skip flag bypass a required signature", () => {
+    const signature = step({step_key: "agreement_signature", step_type: "authorizations", is_required: true, metadata: {workflow_step_id: "employee-agreement", allow_skip: true}});
+    expect(isOnboardingStepSkippable(signature)).toBe(false);
+    expect(isOnboardingStepSkippable({...signature, is_required: false})).toBe(true);
+  });
   it("allows skipping authorization steps during the applicant flow", () => {
     const background = step({
       step_key: "authorization_background_check",

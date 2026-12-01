@@ -13,7 +13,7 @@ export function isOnboardingStepSkippable(
   const agreementOrEsign =
     isAgreementOrSignatureStep(step) || stepUsesFirmaSigning(step as TenantOnboardingStep);
   if (agreementOrEsign) {
-    return step.metadata?.allow_skip === true;
+    return step.is_required === false && step.metadata?.allow_skip === true;
   }
 
   const allowSkip = step.metadata?.allow_skip;
