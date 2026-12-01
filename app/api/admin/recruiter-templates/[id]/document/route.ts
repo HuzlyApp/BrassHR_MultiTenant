@@ -5,6 +5,7 @@ import {
 } from "@/lib/recruiter-templates/api-helpers";
 import { RECRUITER_TEMPLATE_DOCUMENT_BUCKET } from "@/lib/recruiter-templates/constants";
 import { getRecruiterTemplateDetail } from "@/lib/recruiter-templates/service";
+import { validateDocumentUploadBytes } from "@/lib/document-upload-helpers";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -55,6 +56,10 @@ export async function POST(req: NextRequest, context: RouteContext) {
     const ext = file.type.includes("pdf") ? "pdf" : "docx";
     const storagePath = `${ctx.tenantId}/${id}/document.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
+    const contentError = validateDocumentUploadBytes(`document.${ext}`, buffer);
+    if (contentError) {
+      return NextResponse.json({ error: contentError, code: "VALIDATION_ERROR" }, { status: 400 });
+    }
 
     const { error: uploadError } = await ctx.supabase.storage
       .from(RECRUITER_TEMPLATE_DOCUMENT_BUCKET)
