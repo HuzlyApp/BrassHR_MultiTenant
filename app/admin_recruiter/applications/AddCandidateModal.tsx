@@ -1376,7 +1376,8 @@ export default function AddCandidateModal({
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-[#E5E7EB] px-6 py-4">
-              {hasResumeSource && uploadBlockedReason && !uploading ? <p id="candidate-upload-blocked" role="status" className="w-full text-sm text-[#B91C1C]">{uploadBlockedReason}</p> : null}
+              {!hasResumeSource ? <p className="w-full text-sm text-[#475569]">A résumé file or full résumé text is required before adding a candidate. Manual details supplement the résumé.</p> : null}
+              {uploadBlockedReason && !uploading ? <p id="candidate-upload-blocked" role="status" className="w-full text-sm text-[#B91C1C]">{uploadBlockedReason}</p> : null}
               <button
                 type="button"
                 onClick={handleClose}
@@ -1390,7 +1391,7 @@ export default function AddCandidateModal({
                 onClick={() => void handleUpload()}
                 disabled={!canUpload}
                 title={uploadBlockedReason || undefined}
-                aria-describedby={hasResumeSource && uploadBlockedReason && !uploading ? "candidate-upload-blocked" : undefined}
+                aria-describedby={uploadBlockedReason && !uploading ? "candidate-upload-blocked" : undefined}
                 className="inline-flex h-10 min-w-[100px] items-center justify-center rounded-lg px-5 text-sm font-medium text-white transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                 style={{ backgroundColor: primaryColor, borderColor: primaryColor }}
               >

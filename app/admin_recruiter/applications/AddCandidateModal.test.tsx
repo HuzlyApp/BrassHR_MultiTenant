@@ -60,6 +60,12 @@ it("cancels the previous job request when the selected job changes", async () =>
   expect(signals[1].aborted).toBe(true);
 });
 describe("single-resume import", () => {
+  it("explains that a resume is required before the empty form can be submitted", () => {
+    render(<AddCandidateModal open onClose={vi.fn()} />);
+    expect(screen.getByText(/résumé file or full résumé text is required/)).toBeInTheDocument();
+    expect(screen.getByRole("button", {name: "Upload", exact: true})).toBeDisabled();
+    expect(screen.getByRole("button", {name: "Upload", exact: true})).toHaveAttribute("aria-describedby", "candidate-upload-blocked");
+  });
   it("shows the resume address separately, retains the job worksite and submits the reviewed preview", async () => {
     mocks.states=[{code:"TX",name:"Texas"}];
     mocks.fetch.mockImplementation(async (url:string) => ({ok:true,json:async()=>url.includes("/api/admin/jobs/")
