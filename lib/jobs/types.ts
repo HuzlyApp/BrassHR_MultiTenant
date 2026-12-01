@@ -102,7 +102,8 @@ export type JobRequisitionInput = {
 };
 
 export type WorkflowMatchKey = {
-  employmentType: EmploymentType;
+  employmentType: EmploymentType | "EOR";
+  placementType?: PlacementType | null;
   professionId?: string | null;
   specialtyId?: string | null;
   location?: string | null;

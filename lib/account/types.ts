@@ -50,6 +50,8 @@ export type AccountOrganization = {
   logo_url: string | null;
   ein: string | null;
   plan: string | null;
+  /** Product edition from tenant_categories (SMB or Staffing). */
+  edition: string | null;
   created_at: string | null;
   updated_at: string | null;
 };

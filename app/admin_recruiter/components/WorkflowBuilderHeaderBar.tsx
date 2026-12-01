@@ -53,6 +53,21 @@ function DraftPublishToggle({
   disabled?: boolean;
   onPublish: () => void;
 }) {
+  if (!isDraft) {
+    return (
+      <span
+        className="inline-flex h-9 items-center rounded-full px-3 text-xs font-semibold text-white max-[999px]:h-6 max-[999px]:px-2 max-[999px]:text-[10px] max-[999px]:leading-none"
+        style={{
+          background:
+            "linear-gradient(90deg, var(--brand-primary) 0%, color-mix(in srgb, var(--brand-primary) 70%, white) 100%)",
+        }}
+        aria-label="Published workflow"
+      >
+        Published
+      </span>
+    );
+  }
+
   return (
     <div
       className="inline-flex h-9 items-center rounded-full border p-0.5 max-[999px]:h-6 max-[999px]:p-0.5"
@@ -61,17 +76,11 @@ function DraftPublishToggle({
       aria-label="Workflow status"
     >
       <span
-        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors max-[999px]:px-2 max-[999px]:py-0.5 max-[999px]:text-[10px] max-[999px]:leading-none ${
-          isDraft ? "text-white" : "text-[#667085]"
-        }`}
-        style={
-          isDraft
-            ? {
-                background:
-                  "linear-gradient(90deg, var(--brand-primary) 0%, color-mix(in srgb, var(--brand-primary) 70%, white) 100%)",
-              }
-            : undefined
-        }
+        className="rounded-full px-3 py-1 text-xs font-semibold text-white transition-colors max-[999px]:px-2 max-[999px]:py-0.5 max-[999px]:text-[10px] max-[999px]:leading-none"
+        style={{
+          background:
+            "linear-gradient(90deg, var(--brand-primary) 0%, color-mix(in srgb, var(--brand-primary) 70%, white) 100%)",
+        }}
       >
         Draft
       </span>

@@ -102,6 +102,7 @@ type LoginFormOptionsProps = {
   setAgree: (value: boolean) => void;
   tenantSlug: string | null;
   returnToHref: string;
+  portal: "worker" | "candidate";
 };
 
 function LoginFormOptions({
@@ -111,11 +112,16 @@ function LoginFormOptions({
   setAgree,
   tenantSlug,
   returnToHref,
+  portal,
 }: LoginFormOptionsProps) {
-  const applicantTermsHref = legalReturnHref(
-    withTenant(LEGAL_ROUTES.applicantTerms, tenantSlug),
+  const termsHref = legalReturnHref(
+    withTenant(
+      portal === "worker" ? LEGAL_ROUTES.workerTerms : LEGAL_ROUTES.applicantTerms,
+      tenantSlug
+    ),
     returnToHref
   );
+  const termsLinkLabel = portal === "worker" ? "Worker Terms of Use" : "Terms of Use";
   const privacyPolicyHref = legalReturnHref(
     withTenant(LEGAL_ROUTES.privacyPolicy, tenantSlug),
     returnToHref
@@ -178,12 +184,12 @@ function LoginFormOptions({
           <span className="min-w-0 flex-1">
             I agree to the{" "}
             <Link
-              href={applicantTermsHref}
+              href={termsHref}
               className="font-semibold underline underline-offset-2"
               style={{ color: "var(--brand-secondary)" }}
               onClick={(event) => event.stopPropagation()}
             >
-              Terms of Use
+              {termsLinkLabel}
             </Link>{" "}
             and{" "}
             <Link
@@ -475,6 +481,7 @@ export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" 
             setAgree={setAgree}
             tenantSlug={tenantSlug}
             returnToHref={returnToHref}
+            portal={portal}
           />
 
           <button
@@ -547,6 +554,7 @@ export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" 
             setAgree={setAgree}
             tenantSlug={tenantSlug}
             returnToHref={returnToHref}
+            portal={portal}
           />
 
           <button

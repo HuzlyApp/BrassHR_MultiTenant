@@ -3,13 +3,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import type { EmploymentType } from "@/lib/jobs/types";
+import {
+  workflowMappingEmploymentLabel,
+  type WorkflowMappingEmploymentType,
+} from "@/lib/workflow-mappings/employment-types";
 
 type ConfigureMappingModalProps = {
   open: boolean;
   workflowId: string;
   workflowName: string;
-  suggestedEmploymentType?: EmploymentType | null;
+  suggestedEmploymentType?: WorkflowMappingEmploymentType | null;
   onClose: () => void;
   onSaved?: () => void;
 };
@@ -26,7 +29,15 @@ export default function ConfigureMappingModal({
   onSaved,
 }: ConfigureMappingModalProps) {
   const [professionId, setProfessionId] = useState("");
-  const [employmentType, setEmploymentType] = useState<EmploymentType>(suggestedEmploymentType ?? "W2");
+  const [employmentType, setEmploymentType] = useState<WorkflowMappingEmploymentType>(
+    suggestedEmploymentType ?? "W2"
+  );
+  const [employmentTypeOptions, setEmploymentTypeOptions] = useState<WorkflowMappingEmploymentType[]>([
+    "W2",
+    "1099",
+    "Contract",
+    "EOR",
+  ]);
   const [saving, setSaving] = useState(false);
   const [professions, setProfessions] = useState<Array<{ id: string; name: string }>>([]);
 
@@ -38,6 +49,9 @@ export default function ConfigureMappingModal({
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Failed to load options");
         setProfessions(payload.professions ?? []);
+        setEmploymentTypeOptions(
+          (payload.employmentTypes ?? ["W2", "1099", "Contract", "EOR"]) as WorkflowMappingEmploymentType[]
+        );
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Failed to load options"));
   }, [open, suggestedEmploymentType]);
@@ -101,11 +115,13 @@ export default function ConfigureMappingModal({
             <select
               className={inputClass}
               value={employmentType}
-              onChange={(e) => setEmploymentType(e.target.value as EmploymentType)}
+              onChange={(e) => setEmploymentType(e.target.value as WorkflowMappingEmploymentType)}
             >
-              <option value="W2">W2</option>
-              <option value="1099">1099</option>
-              <option value="Contract">RNR</option>
+              {employmentTypeOptions.map((value) => (
+                <option key={value} value={value}>
+                  {workflowMappingEmploymentLabel(value)}
+                </option>
+              ))}
             </select>
           </label>
         </div>

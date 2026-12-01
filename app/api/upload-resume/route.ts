@@ -183,7 +183,7 @@ export async function POST(req: Request) {
   const fileSizeBytes = file.size
 
   if (file.size > MAX_RESUME_BYTES) {
-    return NextResponse.json({ error: "Resume file must be 4 MB or smaller" }, { status: 400 })
+    return NextResponse.json({ error: "Resume file must be 5 MB or smaller" }, { status: 400 })
   }
   if (
     !ALLOWED_RESUME_MIME.has(mime) &&

@@ -173,4 +173,28 @@ describe("addressVerificationMessage", () => {
       })
     ).toBeNull();
   });
+
+  it("accepts a well-formed street address when city, state, and ZIP are provided", () => {
+    expect(
+      addressVerificationMessage("100 Main St", {
+        isAddressVerified: false,
+        showError: true,
+        city: "Raleigh",
+        state: "North Carolina",
+        zipCode: "27601",
+      })
+    ).toBeNull();
+  });
+
+  it("does not treat a bare state name as a verified street address", () => {
+    expect(
+      addressVerificationMessage("N Carolina", {
+        isAddressVerified: false,
+        showError: true,
+        city: "Raleigh",
+        state: "North Carolina",
+        zipCode: "27601",
+      })
+    ).not.toBeNull();
+  });
 });

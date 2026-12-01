@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
-import { EMPLOYMENT_TYPES } from "@/lib/jobs/types";
+import { WORKFLOW_MAPPING_EMPLOYMENT_TYPES } from "@/lib/workflow-mappings/employment-types";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { listPublishedWorkflowOptions } from "@/lib/workflow-mappings/service";
@@ -51,7 +51,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       professions,
       specialties: specialties.data ?? [],
-      employmentTypes: EMPLOYMENT_TYPES,
+      employmentTypes: WORKFLOW_MAPPING_EMPLOYMENT_TYPES,
       locationTypes: LOCATION_TYPES,
       workflows,
     });

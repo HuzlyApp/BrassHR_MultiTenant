@@ -199,6 +199,32 @@ function formatDate(value: string | null): string {
   return date.toLocaleString();
 }
 
+/** Never render the broken phrase "Connected on today". */
+export function formatIntegrationConnectedLabel(
+  connectedOn?: string | null,
+  now: Date = new Date()
+): string {
+  const raw = connectedOn?.trim();
+  if (!raw || /^today$/i.test(raw)) return "Connected today";
+
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    const sameDay =
+      parsed.getFullYear() === now.getFullYear() &&
+      parsed.getMonth() === now.getMonth() &&
+      parsed.getDate() === now.getDate();
+    if (sameDay) return "Connected today";
+    return `Connected on ${parsed.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    })}`;
+  }
+
+  // Already a display string like "Jan 12, 2026"
+  return `Connected on ${raw}`;
+}
+
 function IntegrationCard({
   item,
   connected,
@@ -482,6 +508,9 @@ export default function IntegrationsSettingsPanel() {
   const [connectedIds, setConnectedIds] = useState<Set<string>>(
     () => new Set()
   );
+  const [connectedOnById, setConnectedOnById] = useState<Record<string, string>>(
+    () => ({})
+  );
   const connectedItems = useMemo(
     () => INTEGRATIONS.filter((item) => connectedIds.has(item.id)),
     [connectedIds]
@@ -507,6 +536,12 @@ export default function IntegrationsSettingsPanel() {
     setConnectedIds((current) => {
       const next = new Set(current);
       next.delete(id);
+      return next;
+    });
+    setConnectedOnById((current) => {
+      if (!(id in current)) return current;
+      const next = { ...current };
+      delete next[id];
       return next;
     });
     toast.success("Integration disconnected");
@@ -611,7 +646,9 @@ export default function IntegrationsSettingsPanel() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-[#0F172A]">{item.name}</p>
                         <p className="text-[11px] text-[#64748B]">
-                          {item.connectedOn ? `Connected on ${item.connectedOn}` : "Connected today"}
+                          {formatIntegrationConnectedLabel(
+                            connectedOnById[item.id] ?? item.connectedOn
+                          )}
                         </p>
                       </div>
                       <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#047857]">

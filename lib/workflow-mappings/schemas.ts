@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EMPLOYMENT_TYPES } from "@/lib/jobs/types";
+import { WORKFLOW_MAPPING_EMPLOYMENT_TYPES } from "@/lib/workflow-mappings/employment-types";
 
 const optionalUuid = z
   .union([z.string(), z.null(), z.undefined()])
@@ -32,7 +33,7 @@ export const workflowMappingInputSchema = z.object({
   id: z.uuid().optional(),
   professionId: optionalProfessionRef,
   specialtyId: optionalUuid,
-  employmentType: z.enum(EMPLOYMENT_TYPES),
+  employmentType: z.enum(WORKFLOW_MAPPING_EMPLOYMENT_TYPES),
   location: optionalText,
   locationType: optionalText,
   yearsOfExperience: optionalText,
@@ -44,7 +45,7 @@ export const workflowMappingInputSchema = z.object({
 export const workflowResolveInputSchema = z.object({
   professionId: optionalUuid,
   specialtyId: optionalUuid,
-  employmentType: z.enum(EMPLOYMENT_TYPES),
+  employmentType: z.enum(WORKFLOW_MAPPING_EMPLOYMENT_TYPES),
   location: optionalText,
   locationType: optionalText,
   yearsOfExperience: optionalText,

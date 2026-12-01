@@ -181,6 +181,7 @@ export function CandidateFindJobsView({
   onEmploymentTypeChange,
   onSearch,
   onApply,
+  applySuccessMessage,
   onToggleSave,
 }: {
   companyName: string;
@@ -197,6 +198,7 @@ export function CandidateFindJobsView({
   onEmploymentTypeChange: (value: string) => void;
   onSearch: () => void;
   onApply: (token: string) => void;
+  applySuccessMessage?: string | null;
   onToggleSave?: (token: string, currentlySaved: boolean) => void | Promise<void>;
 }) {
   const searchParams = useSearchParams();
@@ -472,6 +474,14 @@ export function CandidateFindJobsView({
                     </a>
                   </div>
                 </div>
+                {applySuccessMessage ? (
+                  <p
+                    role="status"
+                    className="mx-5 mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
+                  >
+                    {applySuccessMessage}
+                  </p>
+                ) : null}
                 <p role="status" className="px-5 text-xs text-[#6B7280]">{shareStatus}</p>
                 <div className="space-y-1 px-5 py-5">
                   <DetailLine label="Job title" value={selected.title} />

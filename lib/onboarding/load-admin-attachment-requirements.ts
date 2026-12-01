@@ -21,11 +21,14 @@ import { classifyResumeUploaderRole } from "@/lib/resume/resume-upload-limit";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
 import { resolveStorageAccessibleUrl } from "@/lib/supabase/resolve-storage-accessible-url";
 import { listActiveProfessionDocuments } from "@/lib/professions/profession-documents";
+import { isApplicationDocumentAccessLocked } from "@/lib/onboarding/application-document-access";
 
 export type LoadAdminAttachmentRequirementsArgs = {
   supabase: SupabaseClient;
   workerId: string;
   tenantId: string;
+  /** When set, attachment download URLs are suppressed for archived/closed applications. */
+  jobApplicationId?: string | null;
   resumeUrl: string | null;
   resumePath: string | null;
   resumePathRaw: string | null;
@@ -156,6 +159,25 @@ export async function loadAdminAttachmentRequirements(
   const candidateName = args.candidateName?.trim() || null;
   const workerUserId = args.workerUserId?.trim() || null;
 
+  let jobApplicationId = args.jobApplicationId?.trim() || null;
+  if (!jobApplicationId) {
+    const { data: latestApplication, error: latestApplicationError } = await supabase
+      .from("job_applications")
+      .select("id")
+      .eq("worker_id", workerId)
+      .eq("tenant_id", tenantId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latestApplicationError) throw latestApplicationError;
+    jobApplicationId = latestApplication?.id ? String(latestApplication.id) : null;
+  }
+
+  const documentsLocked = await isApplicationDocumentAccessLocked(supabase, {
+    tenantId,
+    applicationId: jobApplicationId,
+  });
+
   let configVersion = options?.onboardingConfigVersion;
   const needsTenantVersion = configVersion == null;
 
@@ -217,7 +239,7 @@ export async function loadAdminAttachmentRequirements(
     review_notes?: string | null;
   }>;
 
-  const signFileUrls = options?.signFileUrls !== false;
+  const signFileUrls = !documentsLocked && options?.signFileUrls !== false;
   const signedEntries = await Promise.all(
     submittedRows.map(async (row) => {
       const requiredDocumentId = String(row.required_document_id ?? "").trim();
@@ -420,10 +442,18 @@ export async function loadAdminAttachmentRequirements(
     attachmentRows = withLegacyStatus;
   }
 
-  return resolveUploadedByLabels(supabase, tenantId, attachmentRows, {
+  const labeled = await resolveUploadedByLabels(supabase, tenantId, attachmentRows, {
     candidateName,
     workerUserId,
     workerId,
     resumeUploadedByUserId,
   });
+
+  if (!documentsLocked) return labeled;
+
+  return labeled.map((row) => ({
+    ...row,
+    url: null,
+    files: row.files?.map((file) => ({ ...file, url: null })),
+  }));
 }

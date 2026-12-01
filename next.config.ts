@@ -85,7 +85,7 @@ const legacyOnboardingRedirects = [
 /** CSP frame-ancestors for the public jobs board (WordPress / third-party iframes). */
 function getPublicJobsFrameAncestors(): string {
   const raw = process.env.PUBLIC_JOBS_FRAME_ANCESTORS?.trim();
-  if (!raw) return "*";
+  if (!raw) return "'self'";
   return raw
     .split(/[\s,]+/)
     .map((part) => part.trim())

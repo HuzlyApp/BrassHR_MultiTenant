@@ -261,10 +261,16 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
 
   const profileName = getAccountDisplayName(profile, user);
   const headerData = useAdminHeaderData();
-  const profileRole =
-    user?.id && headerData.userId === user.id
-      ? headerData.roleLabel || "Role unavailable"
-      : "Loading role…";
+  const profileRole = (() => {
+    const fromHeader = headerData.roleLabel?.trim() || null;
+    const fromProfile = profile?.role_label?.trim() || null;
+  const trustedHeader = Boolean(user?.id && headerData.userId === user.id);
+    if (trustedHeader) return fromHeader || "—";
+    if (fromHeader) return fromHeader;
+    if (fromProfile) return fromProfile;
+    if (headerData.isLoading && !headerData.isError) return "Loading role…";
+    return "Role unavailable";
+  })();
   const sidebarCompanyName = getOrganizationDisplayName(organization, profile, user);
   const profilePhoto = profile?.avatar_url ?? null;
 

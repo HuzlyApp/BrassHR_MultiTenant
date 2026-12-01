@@ -210,7 +210,7 @@ function toJobRow(input: JobRequisitionInput) {
     responsibilities: clean(input.responsibilities),
     benefits,
     application_deadline: clean(input.applicationDeadline),
-    positions_count: Math.max(1, Math.trunc(input.numberOfPositions ?? 1)),
+    positions_count: Math.min(999, Math.max(1, Math.trunc(input.numberOfPositions ?? 1))),
     years_of_experience: yearsOfExperience,
     years_experience_required: Number.isFinite(yearsExperienceRequired)
       ? yearsExperienceRequired
@@ -422,6 +422,7 @@ async function resolveJobWorkflowAssignment(
     professionId: input.professionId,
     specialtyId: input.specialtyId,
     employmentType: input.employmentType,
+    placementType: input.placementType ?? null,
     location: input.location,
     locationType: input.jobLocationType,
     jobLocationType: input.jobLocationType,

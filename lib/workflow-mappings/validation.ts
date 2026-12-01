@@ -1,4 +1,5 @@
 import type { EmploymentType } from "@/lib/jobs/types";
+import type { WorkflowMappingEmploymentType } from "@/lib/workflow-mappings/employment-types";
 import {
   employmentTypeDisplayLabel,
   employmentTypesMatch,
@@ -20,7 +21,7 @@ export type MappingCandidate = {
   workflowName: string;
   priority: number;
   createdAt: string;
-  employmentType: EmploymentType;
+  employmentType: WorkflowMappingEmploymentType;
   professionId: string | null;
   specialtyId: string | null;
   location: string | null;
@@ -66,8 +67,18 @@ function attributeMatches(
 }
 
 /** True when every configured attribute on the mapping matches the job key. */
+function employmentTypeMatchesForMapping(
+  mappingType: WorkflowMappingEmploymentType,
+  job: WorkflowMappingKey
+): boolean {
+  if (mappingType === "EOR") {
+    return job.placementType === "Recruit_and_EOR";
+  }
+  return employmentTypesMatch(mappingType, job.employmentType);
+}
+
 export function mappingMatchesJob(mapping: MappingCandidate, job: WorkflowMappingKey): boolean {
-  if (!employmentTypesMatch(mapping.employmentType, job.employmentType)) return false;
+  if (!employmentTypeMatchesForMapping(mapping.employmentType, job)) return false;
   if (mapping.professionId && mapping.professionId !== (job.professionId ?? null)) return false;
   if (mapping.specialtyId && mapping.specialtyId !== (job.specialtyId ?? null)) return false;
   if (!attributeMatches(mapping.location, job.location, { caseInsensitive: true })) return false;
@@ -141,7 +152,7 @@ export function validateWorkflowCompatibility(
 }
 
 export function formatRoutingCriteriaLabel(input: {
-  employmentType: EmploymentType;
+  employmentType: EmploymentType | WorkflowMappingEmploymentType;
   professionName?: string | null;
   specialtyName?: string | null;
   location?: string | null;

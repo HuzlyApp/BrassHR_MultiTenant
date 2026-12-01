@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApprovedApplicant } from "@/lib/applicant-portal/request";
 import { resolveStorageFile } from "@/lib/supabase/resolve-storage-accessible-url";
+import { isApplicationDocumentAccessLocked } from "@/lib/onboarding/application-document-access";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,27 @@ export async function GET(req: NextRequest) {
     const source = req.nextUrl.searchParams.get("source")?.trim() ?? "";
     const id = req.nextUrl.searchParams.get("id")?.trim() ?? "";
     if (!id) return NextResponse.json({ error: "Missing document id." }, { status: 400 });
+
+    const { data: latestApplication, error: latestApplicationError } = await auth.supabase
+      .from("job_applications")
+      .select("id")
+      .eq("worker_id", auth.applicant.id)
+      .eq("tenant_id", auth.applicant.tenant_id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latestApplicationError) throw latestApplicationError;
+    if (
+      await isApplicationDocumentAccessLocked(auth.supabase, {
+        tenantId: auth.applicant.tenant_id,
+        applicationId: latestApplication?.id ? String(latestApplication.id) : null,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Documents are not available for archived or closed applications." },
+        { status: 403 }
+      );
+    }
 
     let storagePath: string | null = null;
     let downloadFileName: string | null = null;

@@ -246,11 +246,19 @@ export function AdminRecruiterHeader({
   const displayName = accountLoading
     ? trustedHeader ? headerDisplayName?.trim() || null : null
     : accountName;
-  const displayRole = trustedHeader
-    ? headerRoleLabel || "Role unavailable"
-    : headerDataLoading && !headerDataError
-      ? "Loading role…"
-      : "Role unavailable";
+  const displayRole = (() => {
+    const fromHeader = headerRoleLabel?.trim() || null;
+    const fromProfile = profile?.role_label?.trim() || null;
+    if (trustedHeader) return fromHeader || "—";
+    if (headerUserId && user?.id && headerUserId !== user.id) {
+      if (fromProfile) return fromProfile;
+      return headerDataLoading && !headerDataError ? "Loading role…" : "Role unavailable";
+    }
+    if (fromHeader) return fromHeader;
+    if (fromProfile) return fromProfile;
+    if (headerDataLoading && !headerDataError) return "Loading role…";
+    return "Role unavailable";
+  })();
   const profilePhoto = profile?.avatar_url ?? null;
   /** Profile label should not stay on Loading… when only notifications fail. */
   const profileNameLoading = accountLoading && !displayName;

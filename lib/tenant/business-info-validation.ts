@@ -188,17 +188,50 @@ export function cityValidationMessage(
   return null;
 }
 
+const BARE_STATE_AS_STREET_RE =
+  /^(?:n\.?\s*)?carolina|north\s+carolina|south\s+carolina$/i;
+
+function isManualUsStreetAddressVerified(
+  address: string,
+  context?: { city?: string; state?: string; zipCode?: string }
+): boolean {
+  if (addressValidationMessage(address)) return false;
+  if (BARE_STATE_AS_STREET_RE.test(address.trim())) return false;
+
+  const city = context?.city?.trim() ?? "";
+  const state = context?.state?.trim() ?? "";
+  const zip = context?.zipCode?.trim() ?? "";
+  if (!city || !state || !zip) return false;
+  if (cityValidationMessage(city, { requireAllFields: false })) return false;
+  if (stateValidationMessage(state, { requireAllFields: false })) return false;
+  if (!/^\d{5}(?:-\d{4})?$/.test(zip)) return false;
+  return true;
+}
+
 export function addressVerificationMessage(
   address: string,
-  options: { isAddressVerified: boolean; showError: boolean }
+  options: {
+    isAddressVerified: boolean;
+    showError: boolean;
+    city?: string;
+    state?: string;
+    zipCode?: string;
+  }
 ): string | null {
   if (!options.showError) return null
   const formatError = addressValidationMessage(address)
-  if (formatError) return null
-  if (!options.isAddressVerified) {
-    return "Select a street address from the suggestions to continue."
+  if (formatError) return formatError
+  if (
+    options.isAddressVerified ||
+    isManualUsStreetAddressVerified(address, {
+      city: options.city,
+      state: options.state,
+      zipCode: options.zipCode,
+    })
+  ) {
+    return null;
   }
-  return null
+  return "Select a street address from the suggestions to continue."
 }
 
 export function addressValidationMessage(

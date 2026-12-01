@@ -84,16 +84,26 @@ function actionButtonClass(variant: "primary" | "secondary", disabled?: boolean)
 function FieldBlock({
   label,
   hint,
+  hintTone = "muted",
   children,
 }: {
   label: string;
   hint?: string;
+  hintTone?: "muted" | "error";
   children: ReactNode;
 }) {
   return (
     <label className="block space-y-2">
       <span className="block text-sm font-semibold text-[#0F172A]">{label}</span>
-      {hint ? <span className="block text-xs text-[#64748B]">{hint}</span> : null}
+      {hint ? (
+        <span
+          className={`block text-xs ${
+            hintTone === "error" ? "font-medium text-[#B91C1C]" : "text-[#64748B]"
+          }`}
+        >
+          {hint}
+        </span>
+      ) : null}
       {children}
     </label>
   );
@@ -781,7 +791,9 @@ export default function BrandingSettingsPanel({
       notifyBrandingUpdated();
       editedRef.current = false;
       setClearedLogos({ logo: false, login: false, signup: false, favicon: false });
-      toast.success("Saved! Your team and workers will see the new look.");
+      toast.success("Saved! Your team and workers will see the new look.", {
+        duration: 4000,
+      });
       setSaveMessage("Branding saved successfully.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save branding.");
@@ -870,7 +882,14 @@ export default function BrandingSettingsPanel({
       className="space-y-6"
     >
       {error ? <AccountErrorBanner message={error} /> : null}
-      {saveMessage ? <p role="status" className="text-sm text-teal-700">{saveMessage}</p> : null}
+      {saveMessage ? (
+        <p
+          role="status"
+          className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-sm font-medium text-[#047857]"
+        >
+          {saveMessage}
+        </p>
+      ) : null}
 
       <div>
         <h1 className="text-lg font-semibold leading-6 text-black">Branding</h1>
@@ -1036,14 +1055,30 @@ export default function BrandingSettingsPanel({
                 {previewCard}
               </div>
               <div className="grid w-full gap-4 md:grid-cols-2 xl:max-w-[calc(100%-384px)]">
-                <FieldBlock label="Login headline" hint={`Required. ${headline.length}/120 characters.`}>
+                <FieldBlock
+                  label="Login headline"
+                  hintTone={!headline.trim() || headline.trim().length > 120 ? "error" : "muted"}
+                  hint={
+                    !headline.trim()
+                      ? "Required. Enter a login headline (0/120 characters)."
+                      : `Required. ${headline.length}/120 characters.`
+                  }
+                >
                   <input
                     value={headline}
                     maxLength={120}
                     required
-                    onChange={(event) => setHeadline(event.target.value)}
+                    aria-invalid={!headline.trim() || headline.trim().length > 120}
+                    onChange={(event) => {
+                      setHeadline(event.target.value);
+                      setError(null);
+                    }}
                     placeholder={`Welcome to ${currentBranding.companyName}`}
-                    className="h-11 w-full rounded-lg border border-[#CBD5E1] px-4 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)]"
+                    className={`h-11 w-full rounded-lg border px-4 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)] ${
+                      !headline.trim()
+                        ? "border-[#FCA5A5] bg-[#FEF2F2]"
+                        : "border-[#CBD5E1]"
+                    }`}
                   />
                 </FieldBlock>
                 <FieldBlock label="Login subheadline">

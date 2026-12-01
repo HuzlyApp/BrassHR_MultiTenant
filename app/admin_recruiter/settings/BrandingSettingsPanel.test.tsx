@@ -85,6 +85,10 @@ describe("branding edits", () => {
     const field = await screen.findByLabelText(/Login headline/);
     expect(field).toHaveAttribute("maxlength", "120");
     fireEvent.change(field, { target: { value: "" } });
+    expect(
+      screen.getByText("Required. Enter a login headline (0/120 characters).")
+    ).toBeInTheDocument();
+    expect(field).toBeInvalid();
     fireEvent.submit(container.querySelector("form")!);
     expect(await screen.findByText("Login headline is required and must be 120 characters or fewer.")).toBeInTheDocument();
     expect(mocks.fetch).toHaveBeenCalledTimes(1);

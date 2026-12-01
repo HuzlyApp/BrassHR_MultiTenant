@@ -145,19 +145,6 @@ export async function POST(req: NextRequest) {
 
     const row = data as NoteRow;
 
-    void writeActivityLog({
-      actorUserId: userId,
-      action: "note.created",
-      entityType: "worker",
-      entityId: workerId,
-      tenantId,
-      metadata: {
-        note_id: row.id,
-        application_id: ctx.applicationId,
-        snippet: noteBody.slice(0, 100),
-      },
-      request: req,
-    });
     if (ctx.applicationId) {
       void writeActivityLog({
         actorUserId: userId,
@@ -168,6 +155,20 @@ export async function POST(req: NextRequest) {
         metadata: {
           note_id: row.id,
           worker_id: workerId,
+          snippet: noteBody.slice(0, 100),
+        },
+        request: req,
+      });
+    } else {
+      void writeActivityLog({
+        actorUserId: userId,
+        action: "note.created",
+        entityType: "worker",
+        entityId: workerId,
+        tenantId,
+        metadata: {
+          note_id: row.id,
+          application_id: null,
           snippet: noteBody.slice(0, 100),
         },
         request: req,

@@ -316,6 +316,7 @@ export function CandidateJobsClient() {
   const [savingJobToken, setSavingJobToken] = useState<string | null>(null);
 
   const [applyJob, setApplyJob] = useState<WorkerJobRow | null>(null);
+  const [applySuccessMessage, setApplySuccessMessage] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [workCity, setWorkCity] = useState("");
@@ -490,8 +491,10 @@ export function CandidateJobsClient() {
               : "Could not apply for this job.";
         throw new Error(message);
       }
+      const successCopy = `Your application for ${applyJob.title} was submitted successfully.`;
       setApplyJob(null);
-      toast.success("Thanks! Your application has been submitted successfully.");
+      setApplySuccessMessage(successCopy);
+      toast.success(successCopy);
       await load();
     } catch (err) {
       setApplyError(err instanceof Error ? err.message : "Could not apply for this job.");
@@ -573,6 +576,7 @@ export function CandidateJobsClient() {
           const row = rows.find((item) => item.token === token);
           if (row) openApplyModal(row);
         }}
+        applySuccessMessage={applySuccessMessage}
         onToggleSave={handleToggleSave}
       />
 

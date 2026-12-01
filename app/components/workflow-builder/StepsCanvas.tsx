@@ -807,7 +807,7 @@ export default function StepsCanvas({
         nodesDraggable={!readOnly && !useTouchCanvas}
         deleteKeyCode={null}
         onPaneContextMenu={(e) => e.preventDefault()}
-        fitView={!compactMode}
+        fitView={hasStepNodes}
         fitViewOptions={fitViewOptions}
         minZoom={useTouchCanvas ? 0.08 : 0.5}
         maxZoom={2}

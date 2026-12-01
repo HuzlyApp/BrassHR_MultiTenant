@@ -1123,19 +1123,14 @@ export default function NewApplicantProfilePage() {
                       */}
                       {showHealthcareProfessionFields ? (
                         <>
-                          <CandidateDetailEditableField
-                            label={
-                              <>
-                                Primary Allied Health Role{" "}
-                                <span className="text-[#9CA3AF]">(for Healthcare only)</span>
-                              </>
-                            }
-                            accessibilityLabel="Primary Allied Health Role (for Healthcare only)"
+                          <CandidateDetailSelectField
+                            label="Primary Allied Health Role (for Healthcare only)"
                             displayValue={alliedHealthRoleValue || "—"}
                             editValue={alliedHealthRoleValue}
-                            fieldKind="short_text"
                             isMissing={isMissingCandidateValue(alliedHealthRoleValue)}
-                            placeholder="Enter role"
+                            options={fieldOptions?.alliedHealthRoles ?? []}
+                            optionsLoading={!fieldOptions}
+                            placeholder="Pick allied health role"
                             saving={fieldSaving}
                             onSave={(value) => saveWorkerField("allied_health_role", value)}
                           />
