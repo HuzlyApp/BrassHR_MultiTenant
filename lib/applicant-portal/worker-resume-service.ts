@@ -497,7 +497,7 @@ async function enrichResumeJobTitles(
   tenantId: string,
   items: WorkerResumeListItem[]
 ): Promise<WorkerResumeListItem[]> {
-  if (!items.some((item) => !item.jobTitle)) return items;
+  if (!items.some((item) => item.jobApplicationId && !item.jobTitle)) return items;
 
   const applications = await loadWorkerApplicationsForResumeMatch(supabase, workerId, tenantId);
   if (applications.length === 0) return items;
@@ -514,16 +514,7 @@ async function enrichResumeJobTitles(
       }
     }
 
-    const uploadedMs = new Date(item.uploadedAt).getTime();
-    const matchedByTime =
-      applications.find((app) => new Date(app.createdAt).getTime() <= uploadedMs) ??
-      applications[0];
-
-    return {
-      ...item,
-      jobApplicationId: item.jobApplicationId ?? matchedByTime.id,
-      jobTitle: matchedByTime.jobTitle,
-    };
+    return item;
   });
 }
 

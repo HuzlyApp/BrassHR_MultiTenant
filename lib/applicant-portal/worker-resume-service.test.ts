@@ -21,7 +21,7 @@ vi.mock("@/lib/resume/schedule-uploaded-resume-processing", () => ({
   scheduleUploadedResumeProcessing: vi.fn(),
 }));
 
-import { reuploadWorkerResumeForApplicant, uploadWorkerResumeForApplicant } from "./worker-resume-service";
+import { listWorkerResumesForApplicant, reuploadWorkerResumeForApplicant, uploadWorkerResumeForApplicant } from "./worker-resume-service";
 import { persistWorkerResumeRecord } from "@/lib/onboarding/persist-worker-resume-record";
 import { assertResumeUploadWithinLimit } from "@/lib/resume/assert-resume-upload-limit";
 import { scheduleUploadedResumeProcessing } from "@/lib/resume/schedule-uploaded-resume-processing";
@@ -37,6 +37,16 @@ function resumeQuery(rows: Array<{ id: string; original_file_name: string }>) {
 }
 
 describe("candidate resume uploads", () => {
+  it("keeps a profile-only resume unlinked even when the worker has applications", async () => {
+    const from = vi.fn((table: string) => {
+      const data = table === "worker_resumes" ? [{id: "profile-only", original_file_name: "profile.pdf", uploaded_at: "2026-11-01T00:00:00Z", job_application_id: null}] : table === "job_applications" ? [{id: "older-application", created_at: "2026-10-01T00:00:00Z", job_requisitions: {public_title: "Nurse"}}] : {user_id: "user-1"};
+      const chain: object = new Proxy({}, {get: (_, key) => key === "then" ? (resolve: (v: unknown) => unknown) => Promise.resolve({data, error: null}).then(resolve) : () => chain});
+      return chain;
+    });
+    const result = await listWorkerResumesForApplicant({from} as unknown as SupabaseClient, "worker-1", "tenant-1", {includeUploaderPhotos: false});
+    expect(result[0]).toMatchObject({id: "profile-only", jobApplicationId: null, jobTitle: null});
+    expect(from).not.toHaveBeenCalledWith("job_applications");
+  });
   beforeEach(() => vi.clearAllMocks());
 
   it("stores and schedules parsing of a profile resume before the first application", async () => {
