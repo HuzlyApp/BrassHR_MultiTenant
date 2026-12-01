@@ -49,7 +49,6 @@ import {
   OnboardingBuilderErrorPanel,
   OnboardingBuilderSaveErrorBanner,
 } from "@/app/components/onboarding/OnboardingBuilderErrorPanel";
-import CandidateDetailLoader from "@/app/admin_recruiter/components/CandidateDetailLoader";
 
 type BuilderPayload = {
   config?: TenantOnboardingConfig;
@@ -1353,10 +1352,16 @@ export default function TenantOnboardingWorkflowBuilder({
   }, [handlePreview]);
 
   const loadingState = (
-    <CandidateDetailLoader
-      label="Loading onboarding builder..."
-      className={isDashboard ? "min-h-0 flex-1 bg-transparent" : "min-h-[360px]"}
-    />
+    <div role="status" aria-label="Loading onboarding builder" className="min-h-[360px] w-full flex-1 space-y-6 p-4 sm:p-6">
+      <span className="text-sm text-slate-600">Loading onboarding builder…</span>
+      <div className="mx-auto flex max-w-sm animate-pulse flex-col items-center gap-4" aria-hidden="true">
+        <div className="h-20 w-full rounded-xl bg-slate-200" />
+        <div className="h-8 w-1 bg-slate-200" />
+        <div className="h-20 w-full rounded-xl bg-slate-200" />
+        <div className="h-8 w-1 bg-slate-200" />
+        <div className="h-20 w-full rounded-xl bg-slate-200" />
+      </div>
+    </div>
   );
 
   const handleRetryLoad = useCallback(() => {
