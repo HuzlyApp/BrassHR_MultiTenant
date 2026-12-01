@@ -14,6 +14,12 @@ const inspection = {
   candidateReview: { canComplete: true, canVerify: false, verified: false },
 } as unknown as WorkflowStepInspection;
 describe("workflow completion busy feedback", () => {
+  it("distinguishes a stored signed agreement from pending recruiter review", () => {
+    const signedInspection = {...inspection, kind: "agreement", step: {...inspection.step, displayStatus: "submitted"}, agreement: {isSigned: true, signatureStatus: "Signed", firmaStatus: "signed", templateName: "Candidate agreement", documentName: "Signed agreement", previewUrl: "https://example.com/signed", downloadUrl: "https://example.com/signed", signedAt: "2026-11-20T10:00:00Z", sentAt: null, viewedAt: null}, candidateReview: {canVerify: true, verified: false, canComplete: false}} as unknown as WorkflowStepInspection;
+    render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={signedInspection} workerId="worker-a" />);
+    expect(screen.getAllByText("Signed · awaiting review").length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", {name: "Preview"})).toHaveAttribute("href", "/api/onboarding/firma-sign/download?workerId=worker-a&stepId=step-a&redirect=true");
+  });
   it("sends an offer only after the explicit Send Offer confirmation", () => {
     const fetch = vi.fn(() => new Promise(() => {})); vi.stubGlobal("fetch", fetch);
     const offerInspection = { ...inspection, kind: "offer", candidateReview: null, offer: { details: null, decision: null } } as unknown as WorkflowStepInspection;
