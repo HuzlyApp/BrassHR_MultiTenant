@@ -251,7 +251,7 @@ export function isPlaceholderSkillCategory(category: SkillCategoryDraft): boolea
 
 export function activeSkillCategories(catalog: SkillAssessmentCatalog): SkillCategoryDraft[] {
   return catalog.categories.filter(
-    (category) => category.isActive && !isPlaceholderSkillCategory(category)
+    (category) => category.isActive && category.questions.length > 0 && !isPlaceholderSkillCategory(category)
   );
 }
 
