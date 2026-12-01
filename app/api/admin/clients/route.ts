@@ -14,7 +14,7 @@ export type ClientTableRow = {
   client_contact: string;
   open_orders: number;
   on_assignment: number;
-  status: "Onboarded" | "Active" | "Hiring for them";
+  status: "Onboarded" | "Active" | "Hiring for them" | "Archived";
   facilitiesCount?: number;
   facilities?: Array<{ id: string; name: string }>;
   created_at: string;
@@ -39,6 +39,7 @@ type ClientRow = {
   onboarding_completed_at: string | null;
   w2_capable: boolean | null;
   created_at: string | null;
+  archived_at?: string | null;
 };
 
 type FacilityRow = {
@@ -88,6 +89,7 @@ function resolveClientStatus(
   client: ClientRow,
   openOrders: number
 ): ClientTableRow["status"] {
+  if (client.archived_at) return "Archived";
   const onboarding = (client.onboarding_status ?? "").trim().toLowerCase();
   const verification = (client.verification_status ?? "").trim().toLowerCase();
   if (
@@ -140,7 +142,7 @@ export async function GET(req: NextRequest) {
       supabase
         .from("clients")
         .select(
-          "id, company_name, verification_status, onboarding_status, onboarding_completed_at, w2_capable, created_at"
+          "id, company_name, verification_status, onboarding_status, onboarding_completed_at, w2_capable, created_at, archived_at"
         )
         .eq("tenant_id", tenantId)
         .filter("archived_at", searchParams.get("archived") === "1" ? "not.is" : "is", null)
