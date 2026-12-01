@@ -204,6 +204,7 @@ export default function HireJourneyClient({
     if (embeddedPhase) return;
     const next = searchParams.get("tab") === "post_hire" ? "post_hire" : "pre_hire";
     setTab(next);
+    setError(null);
   }, [embeddedPhase, searchParams]);
 
   const openPostHireTab = useCallback(() => {
@@ -289,6 +290,7 @@ export default function HireJourneyClient({
     if (next === "post_hire" && (!workflowHasPostHire || (!postHireVisible && !loading))) {
       return;
     }
+    setError(null);
     setTab(next);
   }
 

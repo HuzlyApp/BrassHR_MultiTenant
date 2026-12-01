@@ -163,7 +163,7 @@ export default function StepsSettingsPanel({
               aria-labelledby="step-panel-tab-preview"
               className="flex min-h-0 flex-1 flex-col"
             >
-              <StepPreviewPanel node={node} workflowState={workflowState} />
+              <StepPreviewPanel key={node.id} node={node} workflowState={workflowState} />
             </div>
           ) : null}
         </div>

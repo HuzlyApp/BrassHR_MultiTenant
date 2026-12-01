@@ -255,17 +255,14 @@ export function AdminRecruiterHeader({
   /** Profile label should not stay on Loading… when only notifications fail. */
   const profileNameLoading = accountLoading && !displayName;
   const path = pathname ?? "";
-  const isDocumentTemplateEditorPage =
-    /^\/admin_recruiter\/template-builder\/(?:new|[^/]+)$/.test(path);
-  const showBackButton = isCandidateDetailPage(path) || isDocumentTemplateEditorPage;
+  // Document template editor pages (new/[id]) already render their own
+  // folder-aware Back link in RecruiterTemplateBuilderForm — skip the global
+  // header back button there to avoid showing two Back controls at once.
+  const showBackButton = isCandidateDetailPage(path);
 
   const handleBackClick = useCallback(() => {
-    if (isDocumentTemplateEditorPage) {
-      router.push("/admin_recruiter/template-builder");
-      return;
-    }
     navigateCandidateDetailBack(router, path);
-  }, [router, path, isDocumentTemplateEditorPage]);
+  }, [router, path]);
 
   return (
     <header className="admin-recruiter-topbar sticky top-0 z-40 w-full overflow-visible bg-white max-[999px]:z-30">

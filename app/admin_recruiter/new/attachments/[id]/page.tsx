@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { useCandidateDetailChromeActive } from "../../../components/CandidateDetailChrome";
 import DetailedCandidateHeader from "../../../components/DetailedCandidateHeader";
 import DetailedTabs from "../../../components/DetailedTabs";
@@ -441,6 +442,76 @@ export default function NewApplicantAttachmentsFilledPage() {
     });
   }, [attachmentRows]);
 
+  /**
+   * Inserts (or refreshes) a row for a newly uploaded profession document
+   * immediately using data we already have client-side, so the new document
+   * shows up in the table right away instead of waiting on the follow-up
+   * fetchApplicant()/loadSettings() round trip (BUG-468). The background
+   * refetch still runs afterward and reconciles this with the server copy.
+   */
+  function applyOptimisticDocumentUpload(requiredDocumentId: string, values: DocumentFormValues) {
+    if (!values.file) return;
+    const previewUrl = URL.createObjectURL(values.file);
+    const fileName = values.file.name;
+    setProfile((current) => {
+      if (!current) return current;
+      const existing = current.attachment_requirements ?? [];
+      const idx = existing.findIndex((row) => row.required_document_id === requiredDocumentId);
+      const optimisticRow: AttachmentRequirement = {
+        ...(idx >= 0 ? existing[idx] : {}),
+        id: idx >= 0 ? existing[idx].id : requiredDocumentId,
+        title: values.name,
+        url: previewUrl,
+        filename: fileName,
+        required_document_id: requiredDocumentId,
+        status: "submitted",
+        phase: idx >= 0 ? existing[idx].phase : "pre_hire",
+        step_title: values.name,
+        is_required: values.isRequired,
+        document_kind: values.documentKind === "resume" ? null : values.documentKind,
+        has_expiration: values.hasExpiration,
+        issued_date: values.hasExpiration ? values.issuedDate || null : null,
+        expiry_date: values.hasExpiration ? values.expiryDate || null : null,
+        files: [
+          {
+            id: `optimistic-${requiredDocumentId}`,
+            url: previewUrl,
+            filename: fileName,
+            status: "submitted",
+          },
+        ],
+      };
+      const nextRequirements =
+        idx >= 0
+          ? existing.map((row, i) => (i === idx ? optimisticRow : row))
+          : [...existing, optimisticRow];
+      return { ...current, attachment_requirements: nextRequirements };
+    });
+  }
+
+  /** Same optimistic-row idea as above, but for the singleton resume upload. */
+  function applyOptimisticResumeUpload(file: File) {
+    const previewUrl = URL.createObjectURL(file);
+    setProfile((current) => {
+      if (!current) return current;
+      const existing = current.attachment_requirements ?? [];
+      const idx = existing.findIndex((row) => isResumeAttachmentRow({ id: row.id, stepType: row.step_type ?? null }));
+      if (idx < 0) return current;
+      const nextRequirements = existing.map((row, i) =>
+        i === idx
+          ? {
+              ...row,
+              url: previewUrl,
+              filename: file.name,
+              status: "submitted",
+              files: [{ id: "optimistic-resume", url: previewUrl, filename: file.name, status: "submitted" }],
+            }
+          : row
+      );
+      return { ...current, attachment_requirements: nextRequirements };
+    });
+  }
+
   const openTopUploadPicker = () => {
     if (!settings?.canManage) {
       setUploadError("Only an administrator can add documents.");
@@ -482,6 +553,8 @@ export default function NewApplicantAttachmentsFilledPage() {
 
         setAddModalOpen(false);
         setAddingDocument(false);
+        toast.success("Resume uploaded");
+        applyOptimisticResumeUpload(values.file);
         invalidateStaffDetailCache(workerProfileApiUrl(applicantId));
         await fetchApplicant(true);
         return;
@@ -585,6 +658,8 @@ export default function NewApplicantAttachmentsFilledPage() {
 
       setAddModalOpen(false);
       setAddingDocument(false);
+      toast.success(`"${values.name}" added`);
+      applyOptimisticDocumentUpload(match.id, values);
       invalidateStaffDetailCache(workerProfileApiUrl(applicantId));
       await Promise.all([fetchApplicant(true), loadSettings()]);
     } catch (error) {

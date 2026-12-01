@@ -35,3 +35,53 @@ describe("inbound job validation before database writes", () => {
     expect(saveJobRequisition).toHaveBeenCalledOnce();
   });
 });
+
+describe("idempotent retries by external_req_id (BUG-505)", () => {
+  function queryReturning(existingJob: Record<string, unknown> | null) {
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: existingJob, error: null }),
+    };
+    return { from: vi.fn(() => query) };
+  }
+
+  // Jobs are stored with location run through normalizeJobFormLocationForStorage,
+  // so a prior save of "Charlotte, NC 28202" is persisted as "Charlotte, North Carolina".
+  const existingJob = {
+    id: "job-a",
+    external_req_id: "REQ-1",
+    external_requisition_id: null,
+    title: null,
+    public_title: "QA-TEST Nurse",
+    status: "open",
+    created_at: "2026-01-01T00:00:00Z",
+    location: "Charlotte, North Carolina",
+  };
+
+  it("returns 200 created:false for a byte-identical retry despite stored location normalization", async () => {
+    const supabase = queryReturning(existingJob);
+    await expect(
+      createInboundJob(supabase as never, {
+        tenantId: "tenant-a",
+        actorUserId: "staff-a",
+        body: { ...body, external_req_id: "REQ-1", location: "Charlotte, NC 28202" },
+      })
+    ).resolves.toMatchObject({ id: "job-a", created: false });
+    expect(saveJobRequisition).not.toHaveBeenCalled();
+  });
+
+  it("still returns CONFLICT when the retried location is genuinely different", async () => {
+    const supabase = queryReturning(existingJob);
+    await expect(
+      createInboundJob(supabase as never, {
+        tenantId: "tenant-a",
+        actorUserId: "staff-a",
+        body: { ...body, external_req_id: "REQ-1", location: "Miami, FL" },
+      })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(saveJobRequisition).not.toHaveBeenCalled();
+  });
+});

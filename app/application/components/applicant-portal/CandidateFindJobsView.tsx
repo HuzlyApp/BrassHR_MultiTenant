@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { JobDescriptionHtml } from "@/lib/jobs/job-description-html";
@@ -23,7 +23,91 @@ export type CandidateJobCardModel = {
   applied: boolean;
 };
 
+type JobSortValue = "recent" | "pay" | "saved";
+
+const JOB_SORT_OPTIONS: Array<{ value: JobSortValue; label: string }> = [
+  { value: "recent", label: "Most recent" },
+  { value: "pay", label: "Highest pay" },
+  { value: "saved", label: "Saved jobs" },
+];
+
 const PAGE_SIZE = 11;
+
+function JobSortDropdown({
+  value,
+  onChange,
+}: {
+  value: JobSortValue;
+  onChange: (next: JobSortValue) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const selected = JOB_SORT_OPTIONS.find((option) => option.value === value) ?? JOB_SORT_OPTIONS[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        aria-label="Sort jobs"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className="inline-flex h-[30px] min-w-[150px] items-center justify-between gap-2 rounded-lg border border-[#CBD5E1] bg-white py-1 pr-2 pl-2.5 text-left text-[10px] leading-[15px] text-[#111827] outline-none transition hover:border-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-0"
+      >
+        <span className="truncate">{selected.label}</span>
+        <Image src="/icons/candidate-portal/sort.svg" alt="" width={16} height={16} />
+      </button>
+      {open ? (
+        <ul
+          role="listbox"
+          aria-label="Sort jobs"
+          className="absolute right-0 z-30 mt-1 w-full min-w-[150px] overflow-hidden rounded-lg border border-[#E5E7EB] bg-white py-1 shadow-lg"
+        >
+          {JOB_SORT_OPTIONS.map((option) => {
+            const active = option.value === value;
+            return (
+              <li key={option.value}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  className={`flex w-full px-2.5 py-1.5 text-left text-[10px] leading-[15px] outline-none transition focus:outline-none focus:ring-0 ${
+                    active
+                      ? "bg-[color:var(--brand-primary)] font-semibold text-white"
+                      : "text-[#111827] hover:bg-[#F8FAFC]"
+                  }`}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                >
+                  {option.label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 function SaveJobBookmarkIcon({ saved }: { saved: boolean }) {
   return (
@@ -118,7 +202,7 @@ export function CandidateFindJobsView({
   const searchParams = useSearchParams();
   const tenant = searchParams?.get("tenant");
   const requestedJob = searchParams?.get("job");
-  const [sort, setSort] = useState<"recent" | "pay" | "saved">("recent");
+  const [sort, setSort] = useState<JobSortValue>("recent");
   const [page, setPage] = useState(0);
   const [selectedKey, setSelectedKey] = useState<string | null>(() => searchParams?.get("job") ?? null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -251,22 +335,13 @@ export function CandidateFindJobsView({
                 <p className="text-xs text-[#6B7280]">
                   <span className="mr-1 font-semibold text-black">{sorted.length}</span>Jobs
                 </p>
-                <label className="relative">
-                  <span className="sr-only">Sort jobs</span>
-                  <select
-                    value={sort}
-                    onChange={(event) => {
-                      setSort(event.target.value as "recent" | "pay" | "saved");
-                      setPage(0);
-                    }}
-                    className="h-[30px] w-[150px] appearance-none rounded-lg border border-[#CBD5E1] bg-white py-1 pr-7 pl-2 text-[10px] text-[#111827]"
-                  >
-                    <option value="recent">Most recent</option>
-                    <option value="pay">Highest pay</option>
-                    <option value="saved">Saved jobs</option>
-                  </select>
-                  <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2" aria-hidden><Image src="/icons/candidate-portal/sort.svg" alt="" width={16} height={16} /></span>
-                </label>
+                <JobSortDropdown
+                  value={sort}
+                  onChange={(next) => {
+                    setSort(next);
+                    setPage(0);
+                  }}
+                />
               </div>
               <div className="max-h-[1506px] min-h-0 flex-1 overflow-y-auto max-[1199px]:max-h-[440px]">
                 {visible.length === 0 ? (

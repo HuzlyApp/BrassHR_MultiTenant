@@ -95,9 +95,43 @@ export function formatClockLabel(value: string): string {
   return `${hour12}:${minute} ${suffix}`;
 }
 
-export function formatShiftRange(startTime: string, endTime: string): string {
+function wallClockMinutesOfDay(value: string): number | null {
+  const clock = normalizeClock(value);
+  if (!clock) return null;
+  return clock.hour * 60 + clock.minute;
+}
+
+function formatDurationShort(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h`;
+  return `${mins}m`;
+}
+
+/**
+ * Formats a shift's start/end clock times for display. When `workDate` is
+ * provided and the shift crosses a DST transition, the actual elapsed time
+ * (computed via `shiftIntervalMinutes`) differs from the naive wall-clock
+ * delta, so we append a note (e.g. "(2h elapsed, DST)") to avoid showing a
+ * range like "1:00 AM - 4:00 AM" with no indication that only 2 hours
+ * actually passed (BUG-456).
+ */
+export function formatShiftRange(startTime: string, endTime: string, workDate?: string): string {
   const overnight = endTime.slice(0, 5) < startTime.slice(0, 5);
-  return `${formatClockLabel(startTime)} - ${formatClockLabel(endTime)}${overnight ? " (next day)" : ""}`;
+  const base = `${formatClockLabel(startTime)} - ${formatClockLabel(endTime)}${overnight ? " (next day)" : ""}`;
+  if (!workDate) return base;
+
+  const startMinutes = wallClockMinutesOfDay(startTime);
+  const endMinutes = wallClockMinutesOfDay(endTime);
+  const interval = shiftIntervalMinutes({ workDate, startTime, endTime });
+  if (startMinutes === null || endMinutes === null || !interval) return base;
+
+  const wallClockDelta = overnight ? endMinutes + 1440 - startMinutes : endMinutes - startMinutes;
+  const elapsedMinutes = interval.end - interval.start;
+  if (elapsedMinutes === wallClockDelta) return base;
+
+  return `${base} (${formatDurationShort(elapsedMinutes)} elapsed, DST)`;
 }
 
 export type ShiftTimeWindow = {
@@ -173,7 +207,7 @@ export function formatEmployeeShiftOverlapMessage(conflict: {
   const title = conflict.title.trim() || "another shift";
   return (
     `This worker is already booked for "${title}" ` +
-    `(${formatShiftRange(conflict.startTime, conflict.endTime)}) on ${conflict.workDate}. ` +
+    `(${formatShiftRange(conflict.startTime, conflict.endTime, conflict.workDate)}) on ${conflict.workDate}. ` +
     `Choose a different time or worker.`
   );
 }

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
+import { notFoundMessage } from "@/lib/ui/not-found-message";
 import {
   CANDIDATE_PIPELINE_REFRESH_EVENT,
   type CandidatePipelineRefreshDetail,
@@ -224,7 +225,7 @@ function CandidateDetailChromeInner({
   }
   if (!profile?.worker) {
     return <div className="admin-recruiter-page-pad" role="alert">
-      <h1>Record not found</h1>
+      <h1>{notFoundMessage("Record")}</h1>
       <p>This record is unavailable or you do not have access.</p>
       <a href="/admin_recruiter/new">Back to applicants</a>
     </div>;
