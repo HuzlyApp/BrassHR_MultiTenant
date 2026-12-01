@@ -152,7 +152,7 @@ export async function POST(req: NextRequest) {
     const row = data as NoteRow;
 
     if (ctx.applicationId) {
-      void writeActivityLog({
+      await writeActivityLog({
         actorUserId: userId,
         action: "note.created",
         entityType: "job_application",
@@ -166,7 +166,7 @@ export async function POST(req: NextRequest) {
         request: req,
       });
     } else {
-      void writeActivityLog({
+      await writeActivityLog({
         actorUserId: userId,
         action: "note.created",
         entityType: "worker",

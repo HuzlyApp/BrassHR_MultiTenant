@@ -26,6 +26,8 @@ describe("candidate note management", () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith("/api/admin/worker-notes", expect.objectContaining({ method: "POST", body: JSON.stringify({ workerId: "worker-a", body: "New application note", applicationId: "app-b" }) })));
   });
   it("edits an existing note without losing its author or creating a duplicate", async () => {
+    const refreshed = vi.fn();
+    window.addEventListener("brasshr:candidate-pipeline-refresh", refreshed, {once: true});
     const request = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
     fireEvent.change(screen.getByPlaceholderText("Add your notes here"), { target: { value: "Edited note" } });
@@ -34,6 +36,7 @@ describe("candidate note management", () => {
     expect(screen.getByText("Edited note")).toBeInTheDocument();
     expect(screen.queryByText("Original note")).not.toBeInTheDocument();
     expect(screen.getByText("Recruiter")).toBeInTheDocument();
+    expect(refreshed).toHaveBeenCalledWith(expect.objectContaining({detail: {workerId: "worker-a"}}));
     expect(request).toHaveBeenCalledWith("/api/admin/worker-notes", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ workerId: "worker-a", body: "Edited note", noteId: "note-a" }) }));
   });
   it("requires confirmation before deleting and removes a confirmed note", async () => {
