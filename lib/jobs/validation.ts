@@ -145,6 +145,9 @@ export const jobRequisitionInputSchema = z.object({
   specialRequirements: optionalText,
   internalNotes: optionalText,
 }).superRefine((job, ctx) => {
+  if (job.numberOfPositions != null && (!Number.isInteger(job.numberOfPositions) || job.numberOfPositions < 1 || job.numberOfPositions > 999)) {
+    ctx.addIssue({ code: "custom", path: ["numberOfPositions"], message: "Number of positions must be a whole number from 1 to 999." });
+  }
   if (job.payRateMin != null && job.payRateMax != null && job.payRateMin > job.payRateMax) {
     ctx.addIssue({ code: "custom", path: ["payRateMax"], message: "Maximum pay rate must be greater than or equal to minimum pay rate." });
   }
