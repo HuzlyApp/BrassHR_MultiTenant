@@ -18,6 +18,8 @@ import { jobRequisitionInputSchema, jobTitleValidationError } from "@/lib/jobs/v
 import { isUuid } from "@/lib/validation/uuid";
 import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
 import { validateInboundSearchText } from "@/lib/integrations/http";
+import { locationFromFreeText } from "@/lib/service-area/normalize";
+import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
 
 export type InboundCreateJobBody = Record<string, unknown>;
 
@@ -158,6 +160,12 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   const externalReqId =
     asString(body.external_req_id) ?? asString(body.external_requisition_id);
   const location = asString(body.location);
+  if (location && !isRemoteJobLocationType(asString(body.location_type))) {
+    const parsed = locationFromFreeText(location);
+    if (!parsed.city || !parsed.state) {
+      errors.location = "Enter a work city and a valid US state.";
+    }
+  }
   const profession = asString(body.profession);
 
   if (sourceType === "MSP") {
@@ -360,6 +368,7 @@ export async function createInboundJob(
     mapped.input,
     {
       publish: mapped.status === "open",
+      enforceServiceArea: true,
     }
   );
 

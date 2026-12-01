@@ -8,6 +8,17 @@ const body = {source_type: "Internal", employment_type: "W2", title: "QA-TEST Nu
 beforeEach(() => vi.resetAllMocks());
 
 describe("inbound job validation before database writes", () => {
+  it.each(["Nowhereville, ZZ", "Charlotte", "Austin, NotAState"])("rejects invalid work location %s before persistence", async (location) => {
+    await expect(createInboundJob({} as never, {tenantId: "tenant-a", actorUserId: "staff-a", body: {...body, location}})).rejects.toMatchObject({code: "VALIDATION_ERROR", fieldErrors: {location: expect.any(String)}});
+    expect(saveJobRequisition).not.toHaveBeenCalled();
+  });
+  it("enforces service-area restrictions for draft imports before any job is created", async () => {
+    vi.mocked(saveJobRequisition).mockImplementation(async (_db, _tenant, _actor, _job, options) => {
+      expect(options).toMatchObject({publish: false, enforceServiceArea: true});
+      throw Object.assign(new Error("This work location isn't available yet"), {code: "platform_hold"});
+    });
+    await expect(createInboundJob({} as never, {tenantId: "tenant-a", actorUserId: "staff-a", body: {...body, location: "Springfield, IL"}})).rejects.toMatchObject({code: "platform_hold"});
+  });
   it("accepts an identical retry after storage canonicalizes the state and MSP title", async () => {
     const calls: unknown[][] = [];
     const row = { id: "job-a", external_req_id: "QA-retry", public_title: "Source Nurse", location: "Charlotte, North Carolina", status: "draft" };
