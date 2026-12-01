@@ -306,6 +306,16 @@ export async function POST(req: NextRequest) {
 
     const contactPerson = String(body.contactPerson ?? body.contact_person ?? "").trim();
 
+    const { data: duplicate, error: duplicateError } = await supabase
+      .from("clients")
+      .select("id")
+      .eq("tenant_id", scope.tenantId)
+      .ilike("company_name", companyName.replace(/[\\%_]/g, "\\$&"))
+      .limit(1)
+      .maybeSingle();
+    if (duplicateError) throw duplicateError;
+    if (duplicate) return NextResponse.json({ error: "A client with this company name already exists. Open the existing client or choose a different name." }, { status: 409 });
+
     const { data: created, error } = await supabase
       .from("clients")
       .insert({
