@@ -187,7 +187,10 @@ export function WorkerAccountHeader({
         {/* Profile completion */}
         <div className="flex min-w-0 flex-1 flex-col border-t border-[#E5E7EB] pt-6 xl:border-t-0 xl:pl-8 xl:pt-0">
           <div className="flex h-full flex-col rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-4 sm:p-5">
-            <p className="text-sm font-semibold text-[#111827]">Profile Completion</p>
+            <p className="text-sm font-semibold text-[#111827]">Profile Details Completion</p>
+            <p className="mt-1 text-xs text-[#6B7280]">
+              Personal details, documents and skills. This is separate from your application’s onboarding progress.
+            </p>
             <p className="mt-1 text-sm text-[#6B7280]">
               {isComplete ? "100% Complete" : `${completionPercent}% Complete`}
             </p>
@@ -197,7 +200,7 @@ export function WorkerAccountHeader({
               aria-valuenow={completionPercent}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label="Profile completion"
+              aria-label="Profile details completion, separate from onboarding progress"
             >
               <div
                 className="h-full rounded-full transition-[width] duration-300"
