@@ -47,7 +47,7 @@ export function handleRecruiterTemplateRouteError(e: unknown): NextResponse {
   if (e instanceof ZodError) {
     return NextResponse.json(
       {
-        error: "Validation failed",
+        error: e.issues.map(issue => issue.message).join(" ") || "Validation failed",
         code: "VALIDATION_ERROR",
         issues: e.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       },
