@@ -8,6 +8,7 @@ import { candidateMailHref } from "@/app/admin_recruiter/candidates/candidate-li
 import { CANDIDATE_CARD_SURFACE_CLASS } from "@/app/admin_recruiter/candidates/candidate-card-surface";
 import { adminWorkerProfileHref } from "./worker-profile-links";
 import type { WorkerListRow } from "./figma-demo-data";
+import { workerStatusBadgeClassName, workerStatusBadgeStyle } from "./worker-status-badge";
 
 type WorkerGridCardProps = {
   worker: WorkerListRow;
@@ -16,14 +17,6 @@ type WorkerGridCardProps = {
   onOpenActionsMenu: (worker: WorkerListRow, anchor: HTMLElement) => void;
   actionsMenuOpen: boolean;
 };
-
-function workerStatusClass(status: string): string {
-  const statusLower = status.toLowerCase();
-  if (statusLower === "inactive" || statusLower === "terminated") {
-    return "bg-[#94A3B8] text-white";
-  }
-  return "bg-[#14B8A6] text-white";
-}
 
 export function WorkerGridCard({
   worker,
@@ -70,7 +63,7 @@ export function WorkerGridCard({
         <div className="flex shrink-0 items-center gap-1.5" data-worker-action-menu>
           <Link
             href={profileHref}
-            className="inline-flex items-center justify-center rounded-full border border-[#D1D5DB] bg-white px-3 py-1 text-xs font-medium text-[#374151] shadow-2xs transition hover:bg-gray-50"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[color:var(--brand-primary,#BC8B41)] bg-[color:var(--Backgrounds-bg-primary,#FFF)] px-2 py-1 text-xs font-medium text-[color:var(--brand-primary,#BC8B41)] transition hover:bg-[color:color-mix(in_srgb,var(--brand-primary,#BC8B41)_8%,white)]"
           >
             Profile
           </Link>
@@ -98,9 +91,8 @@ export function WorkerGridCard({
           {worker.client || "No client"}
         </span>
         <span
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${workerStatusClass(
-            worker.status || "Active"
-          )}`}
+          className={workerStatusBadgeClassName("card")}
+          style={workerStatusBadgeStyle(worker.status || "Active")}
         >
           {worker.status || "Active"}
         </span>

@@ -15,7 +15,7 @@ describe("worker directory states", () => {
   it("offers the onboarding-gated applicant path and exports the filtered directory without selecting rows", async () => {
     render(<WorkersPage />);
     await screen.findByText("Onboarding Person");
-    expect(screen.getByRole("link", { name: "Add worker from applicants" })).toHaveAttribute("href", "/admin_recruiter/candidates");
+    expect(screen.getByRole("link", { name: "Add worker from applicants" })).toHaveAttribute("href", "/admin_recruiter/applications");
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
     expect(exports.csv).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: "new-worker" }), expect.objectContaining({ id: "active-worker" })]));
   });

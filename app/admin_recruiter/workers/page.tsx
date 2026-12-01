@@ -21,7 +21,12 @@ import {
 } from "./worker-columns";
 import { renderWorkerListCell } from "./render-worker-list-cell";
 import { compareWorkerRates, parseWorkerRate } from "./worker-rates";
-import { employmentWorkerClientName, employmentWorkerStatusLabel, type EmploymentWorkerRecord } from "@/lib/admin/employment-workers";
+import {
+  employmentWorkerClientName,
+  employmentWorkerStatusLabel,
+  resolveEmploymentWorkerExperienceLabel,
+  type EmploymentWorkerRecord,
+} from "@/lib/admin/employment-workers";
 import { exportWorkersCsv, exportWorkersXls } from "./export-workers";
 import { type WorkerListRow } from "./figma-demo-data";
 import { WorkersMetricsCards } from "./WorkersMetricsCards";
@@ -104,11 +109,12 @@ function mapApiWorkerToRow(w: Partial<EmploymentWorkerRecord> & { department_id?
     (snapshot.end_date as string | null) ||
     "Ongoing";
 
-  // Dynamic experience resolution
+  // Dynamic experience resolution (API already prefers resume/CV AI years when profile is empty)
   const dynamicExperience =
-    w.experience ||
-    (snapshot.experience_years ? `${snapshot.experience_years} yrs experience` : null) ||
-    (typeof snapshot.experience === "string" ? snapshot.experience : "—");
+    resolveEmploymentWorkerExperienceLabel({
+      profileYears: w.experience,
+      snapshot,
+    }) ?? "—";
 
   // Dynamic pay rate resolution
   const dynamicPayRate =
@@ -790,7 +796,7 @@ export default function WorkersPage() {
       <div className="flex min-w-0 w-full flex-wrap items-stretch gap-3 sm:items-center">
         {canEdit ? (
           <Link
-            href="/admin_recruiter/candidates"
+            href="/admin_recruiter/applications"
             title="Approve an applicant through their assigned W2 or 1099 onboarding workflow."
             className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-3 py-2 text-center text-sm text-white sm:flex-none"
           >
