@@ -18,7 +18,7 @@ function makeConfig(steps: TenantOnboardingConfig["steps"]): TenantOnboardingCon
 }
 
 describe("enrichTenantConfigFromPublishedFlow", () => {
-  it("overlays Firma settings from published flow when step metadata is empty", async () => {
+  it.each([false, true])("requires an explicit matching step before borrowing published template settings (matched=%s)", async matched => {
     const supabase = {
       from: () => ({
         select: () => ({
@@ -68,7 +68,7 @@ describe("enrichTenantConfigFromPublishedFlow", () => {
         sort_order: 40,
         is_required: true,
         is_enabled: true,
-        metadata: {},
+        metadata: matched ? {workflow_step_id: "employee-agreement"} : {},
       },
     ]);
 
@@ -79,7 +79,7 @@ describe("enrichTenantConfigFromPublishedFlow", () => {
     );
 
     const authStep = enriched.steps[0];
-    expect(getFirmaRecruiterTemplateId(authStep)).toBe("7032efde-bb05-4b92-8776-e62bfbb335df");
+    expect(getFirmaRecruiterTemplateId(authStep)).toBe(matched ? "7032efde-bb05-4b92-8776-e62bfbb335df" : null);
   });
 
   it("leaves steps unchanged when Firma settings are already present", async () => {

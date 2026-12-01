@@ -7,7 +7,6 @@ import {
   isSerializableWorkflowState,
   type SerializableWorkflowNode,
 } from "@/lib/onboarding/workflow-builder-serialization";
-import { isBackgroundCheckAuthorizationStep } from "@/lib/onboarding/authorizations-documents-step";
 
 function workflowSettingsRecord(
   metadata: Record<string, unknown> | undefined
@@ -66,20 +65,6 @@ function matchFlowNodeForStep(
   return null;
 }
 
-function findAgreementNodeWithFirma(
-  nodes: SerializableWorkflowNode[]
-): SerializableWorkflowNode | null {
-  return (
-    nodes.find(
-      (node) =>
-        node.stepId === "employee-agreement" &&
-        Boolean(node.settings.firmaRecruiterTemplateId?.trim())
-    ) ??
-    nodes.find((node) => Boolean(node.settings.firmaRecruiterTemplateId?.trim())) ??
-    null
-  );
-}
-
 /**
  * Overlays Firma template settings from the tenant's published onboarding flow onto
  * applicant-facing steps when persisted step metadata is missing them (e.g. stale cache
@@ -107,7 +92,6 @@ export async function enrichTenantConfigFromPublishedFlow(
   }
 
   const nodes = draftRaw.nodes;
-  const agreementNode = findAgreementNodeWithFirma(nodes);
   let changed = false;
 
   const steps = config.steps.map((step) => {
@@ -117,14 +101,6 @@ export async function enrichTenantConfigFromPublishedFlow(
     if (matchedNode?.settings.firmaRecruiterTemplateId?.trim()) {
       changed = true;
       return mergeNodeSettingsOntoStep(step, matchedNode);
-    }
-
-    if (
-      (step.step_type === "authorizations" || isBackgroundCheckAuthorizationStep(step)) &&
-      agreementNode
-    ) {
-      changed = true;
-      return mergeNodeSettingsOntoStep(step, agreementNode);
     }
 
     return step;

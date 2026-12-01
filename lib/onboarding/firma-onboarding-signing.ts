@@ -5,6 +5,7 @@ import {
   getFirmaSigningRequest,
   getFirmaSigningRequestUsers,
   getFirmaTemplate,
+  listFirmaTemplateFields,
   isFirmaConfigured,
   resolveApplicantSigningRecipient,
   resolveFirmaSigningIframeUrl,
@@ -623,6 +624,14 @@ async function createFirmaSigningSessionFromTemplate(
   templateName: string,
   workspaceId: string
 ) {
+  const fields = await listFirmaTemplateFields(firmaTemplateId, workspaceId);
+  if (fields.length === 0) {
+    throw new FirmaOnboardingSigningError(
+      "This signature template has no signing fields. Ask your recruiter to configure and publish the correct document.",
+      "TEMPLATE_HAS_NO_FIELDS",
+      409
+    );
+  }
   const prefill: FirmaSigningPrefillValues = input.prefill ?? EMPTY_FIRMA_SIGNING_PREFILL;
   const recipientPrefill = buildFirmaRecipientPrefillPayload(prefill, {
     firstName: input.applicantFirstName,

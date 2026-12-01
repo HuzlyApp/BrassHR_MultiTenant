@@ -26,6 +26,8 @@ import { DEFAULT_STEP_SETTINGS } from "@/app/components/workflow-builder/types";
 import type { SerializableWorkflowState } from "@/lib/onboarding/workflow-builder-serialization";
 
 const mockEnsureRecruiterTemplateForApplicantSigning = vi.hoisted(() => vi.fn());
+const mockSigningFields = vi.hoisted(() => vi.fn(async () => [{id: "signature-a", type: "signature", required: true}]));
+vi.mock("@/lib/firma/client", async importOriginal => ({...await importOriginal<typeof import("@/lib/firma/client")>(), listFirmaTemplateFields: mockSigningFields}));
 
 vi.mock("@/lib/recruiter-templates/service", () => ({
   ensureRecruiterTemplateForApplicantSigning: mockEnsureRecruiterTemplateForApplicantSigning,
@@ -448,6 +450,16 @@ describe("ensureFirmaSigningSession", () => {
     expect(session.signing_request_id).toBe("signing-request-1");
     expect(session.iframe_url).toBe("https://app.firma.dev/signing/recipient-1");
     expect(upsert).toHaveBeenCalled();
+  });
+
+  it("refuses a zero-field template before sending a signature request", async () => {
+    mockSigningFields.mockResolvedValueOnce([]);
+    const supabase = {from: (table: string) => tenantSupabaseTable(table)};
+    await expect(ensureFirmaSigningSession({supabase: supabase as never, tenantId: "tenant-1", workerId: "worker-1", applicantEmail: "applicant@example.com", applicantFirstName: "Jane", step: {
+      id: "step-1", step_key: "employee_agreement", title: "Agreement", description: null, step_type: "authorizations", sort_order: 10, is_required: true, is_enabled: true,
+      metadata: {workflow_settings: {...DEFAULT_STEP_SETTINGS, firmaRecruiterTemplateId: "recruiter-template-1"}},
+    }})).rejects.toMatchObject({code: "TEMPLATE_HAS_NO_FIELDS", status: 409});
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("create-and-send"))).toBe(false);
   });
 
   it("prefills Firma recipient address and job title from BrassHR tables", async () => {
