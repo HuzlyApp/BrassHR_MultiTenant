@@ -30,6 +30,7 @@ export type StaffDirectoryRow = {
   createdByUserId: string | null;
   createdByName: string | null;
   canResend: boolean;
+  canEditName: boolean;
   canChangeRole: boolean;
   canSuspend: boolean;
   canReactivate: boolean;

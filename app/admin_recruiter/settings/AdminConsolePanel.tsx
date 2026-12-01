@@ -14,7 +14,18 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Mail, MoreHorizontal, UserCheck, UserMinus, UserPlus, UserRound, UserX } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Mail,
+  MoreHorizontal,
+  Pencil,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  UserRound,
+  UserX,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import SuccessModal from "@/app/components/SuccessModal";
 import {
@@ -23,7 +34,7 @@ import {
 } from "@/lib/admin/staff-directory-types";
 import RolePermissionsPanel from "@/app/admin_recruiter/settings/RolePermissionsPanel";
 
-import { PERSON_NAME_MAX_LENGTH } from "@/lib/person-name";
+import { filterPersonNameInput, PERSON_NAME_MAX_LENGTH } from "@/lib/person-name";
 
 type StaffRoleOption = { key: string; label: string; isAdmin: boolean };
 
@@ -137,6 +148,105 @@ function DateTimeCell({ value }: { value: string | null }) {
       <span>{parts.date}</span>
       <span>{parts.time}</span>
     </span>
+  );
+}
+
+function InviteRoleSelect({
+  value,
+  options,
+  onChange,
+  disabled = false,
+}: {
+  value: string;
+  options: StaffRoleOption[];
+  onChange: (next: string) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const selected = options.find((option) => option.key === value) ?? options[0] ?? null;
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target)) return;
+      setOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    const active = listRef.current.querySelector<HTMLElement>('[aria-selected="true"]');
+    active?.scrollIntoView({ block: "nearest" });
+  }, [open, value]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        id="invite-role-trigger"
+        aria-labelledby="invite-role-label"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls="invite-role-listbox"
+        disabled={disabled || options.length === 0}
+        onClick={() => setOpen((current) => !current)}
+        className="flex h-10 w-full items-center justify-between gap-3 rounded-lg border border-[#CBD5E1] bg-white py-2 pl-3 pr-3 text-left text-sm text-[#0F172A] outline-none transition hover:border-[#94A3B8] focus:border-[color:var(--brand-secondary,#012352)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_20%,transparent)] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+      >
+        <span className="min-w-0 flex-1 truncate pr-1">{selected?.label ?? "Select a role"}</span>
+        <ChevronDown
+          className={`ml-1 h-4 w-4 shrink-0 text-[#64748B] transition ${open ? "rotate-180" : ""}`}
+          aria-hidden
+        />
+      </button>
+      {open ? (
+        <div
+          ref={listRef}
+          id="invite-role-listbox"
+          role="listbox"
+          aria-labelledby="invite-role-label"
+          className="absolute left-0 right-0 z-20 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white py-1 shadow-[0_12px_30px_rgba(15,23,42,0.12)]"
+        >
+          {options.map((option) => {
+            const isSelected = option.key === value;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(option.key);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition ${
+                  isSelected
+                    ? "bg-[color:var(--brand-secondary,#012352)] text-white"
+                    : "text-[#334155] hover:bg-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_8%,white)] hover:text-[color:var(--brand-secondary,#012352)]"
+                }`}
+              >
+                <span className="min-w-0 truncate">{option.label}</span>
+                {isSelected ? <Check className="h-4 w-4 shrink-0 text-white" aria-hidden /> : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      <input type="hidden" name="role" value={value} readOnly aria-hidden />
+    </div>
   );
 }
 
@@ -267,6 +377,10 @@ export default function AdminConsolePanel({
     danger?: boolean;
     run: () => Promise<void>;
   } | null>(null);
+  const [editNameRow, setEditNameRow] = useState<StaffDirectoryRow | null>(null);
+  const [editFirstName, setEditFirstName] = useState("");
+  const [editLastName, setEditLastName] = useState("");
+  const [editNameError, setEditNameError] = useState<string | null>(null);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -436,6 +550,75 @@ export default function AdminConsolePanel({
     return row.canResend && Boolean(row.invitationId);
   }
 
+  function canEditName(row: StaffDirectoryRow): boolean {
+    return canEdit && row.canEditName;
+  }
+
+  function openEditName(row: StaffDirectoryRow) {
+    setEditNameRow(row);
+    setEditFirstName(row.firstName);
+    setEditLastName(row.lastName);
+    setEditNameError(null);
+    setMenuId(null);
+  }
+
+  function closeEditName() {
+    if (submitting) return;
+    setEditNameRow(null);
+    setEditNameError(null);
+  }
+
+  async function submitEditName(event: FormEvent) {
+    event.preventDefault();
+    if (!editNameRow || submitting) return;
+    const nextFirst = editFirstName.trim();
+    const nextLast = editLastName.trim();
+    if (!nextFirst) {
+      setEditNameError("First name is required.");
+      return;
+    }
+    if (!nextLast) {
+      setEditNameError("Last name is required.");
+      return;
+    }
+
+    const path =
+      editNameRow.kind === "invitation" && editNameRow.invitationId
+        ? `/api/admin/users/invitations/${editNameRow.invitationId}`
+        : editNameRow.userId
+          ? `/api/admin/users/${editNameRow.userId}`
+          : null;
+    if (!path) {
+      setEditNameError("Could not update this user.");
+      return;
+    }
+
+    setSubmitting(true);
+    setEditNameError(null);
+    try {
+      const response = await fetch(path, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_name",
+          firstName: nextFirst,
+          lastName: nextLast,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(payload.error || "Could not update name.");
+      toast.success("Name updated.");
+      setEditNameRow(null);
+      await load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not update name.";
+      setEditNameError(message);
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function resendInvitation(row: StaffDirectoryRow) {
     if (!row.invitationId || submitting) return;
     setResendingId(row.invitationId);
@@ -585,11 +768,29 @@ export default function AdminConsolePanel({
                       <td className="px-4 py-3.5 text-right">
                         <RowActionMenu
                           name={row.name}
-                          disabled={!(canResendInvitation(row) || row.canSuspend || row.canReactivate || row.canRemove ||
-                            (row.canChangeRole && roleOptions.some((option) => option.key !== row.role)))}
+                          disabled={!(
+                            canEditName(row) ||
+                            canResendInvitation(row) ||
+                            row.canSuspend ||
+                            row.canReactivate ||
+                            row.canRemove ||
+                            (row.canChangeRole && roleOptions.some((option) => option.key !== row.role))
+                          )}
                           open={menuId === row.id}
                           onToggle={(next) => setMenuId(next ? row.id : null)}
                         >
+                          {canEditName(row) ? (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={submitting}
+                              className={MENU_ITEM_CLASS}
+                              onClick={() => openEditName(row)}
+                            >
+                              <Pencil className="h-4 w-4 text-[#64748B]" aria-hidden />
+                              Edit name
+                            </button>
+                          ) : null}
                           {canResendInvitation(row) ? (
                             <button
                               type="button"
@@ -804,13 +1005,92 @@ export default function AdminConsolePanel({
       </div>
       )}
 
+      {editNameRow ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-name-title"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") closeEditName();
+            }}
+            noValidate
+            onSubmit={(event) => void submitEditName(event)}
+            className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"
+          >
+            <h3 id="edit-name-title" className="text-base font-semibold text-[#0F172A]">
+              Edit name
+            </h3>
+            <p className="mt-1 text-sm text-[#64748B]">
+              Update the first and last name shown for {editNameRow.email}. Email cannot be changed.
+            </p>
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <label className="block space-y-1.5">
+                <span className="text-sm font-semibold text-[#0F172A]">First name</span>
+                <input
+                  required
+                  autoFocus
+                  value={editFirstName}
+                  onChange={(event) => {
+                    setEditFirstName(filterPersonNameInput(event.target.value));
+                    setEditNameError(null);
+                  }}
+                  maxLength={PERSON_NAME_MAX_LENGTH}
+                  className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#012352]"
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-semibold text-[#0F172A]">Last name</span>
+                <input
+                  required
+                  value={editLastName}
+                  onChange={(event) => {
+                    setEditLastName(filterPersonNameInput(event.target.value));
+                    setEditNameError(null);
+                  }}
+                  maxLength={PERSON_NAME_MAX_LENGTH}
+                  className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#012352]"
+                />
+              </label>
+            </div>
+            {editNameError ? (
+              <p role="alert" className="mt-3 text-sm text-[#B91C1C]">
+                {editNameError}
+              </p>
+            ) : null}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={closeEditName}
+                className="rounded-lg border border-[#CBD5E1] bg-white px-4 py-2 text-sm font-medium text-[#012352] disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || !editFirstName.trim() || !editLastName.trim()}
+                className="rounded-lg bg-[#012352] px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+              >
+                {submitting ? "Saving…" : "Save name"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
       {inviteOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <form
             role="dialog"
             aria-modal="true"
             aria-labelledby="invite-user-title"
-            onKeyDown={(event) => { if (event.key === "Escape" && !submitting) setInviteOpen(false); }}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || submitting) return;
+              const roleList = document.getElementById("invite-role-listbox");
+              if (roleList) return;
+              setInviteOpen(false);
+            }}
             noValidate
             onSubmit={submitInvite}
             className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl"
@@ -862,20 +1142,17 @@ export default function AdminConsolePanel({
             {duplicateInviteMessage ? (
               <p role="status" className="mt-2 text-sm text-[#B91C1C]">{duplicateInviteMessage}</p>
             ) : null}
-            <label className="mt-3 block space-y-1.5">
-              <span className="text-sm font-semibold text-[#0F172A]">Role</span>
-              <select
+            <div className="mt-3 block space-y-1.5">
+              <span id="invite-role-label" className="text-sm font-semibold text-[#0F172A]">
+                Role
+              </span>
+              <InviteRoleSelect
                 value={role}
-                onChange={(event) => setRole(event.target.value)}
-                className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm outline-none focus:border-[#012352]"
-              >
-                {roleOptions.map((option) => (
-                  <option key={option.key} value={option.key}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={roleOptions}
+                onChange={setRole}
+                disabled={submitting}
+              />
+            </div>
             <p className="mt-3 text-sm text-[#334155]">
               Require password setup before first login
             </p>

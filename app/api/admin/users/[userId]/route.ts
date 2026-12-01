@@ -4,6 +4,7 @@ import { requireUserManagement } from "@/lib/auth/user-management";
 import {
   removeStaffMembership,
   staffDirectoryErrorResponse,
+  updateStaffDisplayName,
   updateStaffMembership,
 } from "@/lib/admin/staff-directory";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
@@ -29,11 +30,34 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) return NextResponse.json({ error: "Select a tenant before managing users." }, { status: 400 });
 
-    const body = (await req.json().catch(() => null)) as { action?: unknown; role?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as {
+      action?: unknown;
+      role?: unknown;
+      firstName?: unknown;
+      lastName?: unknown;
+    } | null;
     const action = body?.action;
-    if (action !== "change_role" && action !== "suspend" && action !== "reactivate") {
+    if (
+      action !== "change_role" &&
+      action !== "suspend" &&
+      action !== "reactivate" &&
+      action !== "update_name"
+    ) {
       return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
     }
+
+    if (action === "update_name") {
+      const user = await updateStaffDisplayName(supabase, {
+        tenantId,
+        actor: { userId: auth.userId, email: auth.email },
+        userId,
+        firstName: body?.firstName,
+        lastName: body?.lastName,
+        request: req,
+      });
+      return NextResponse.json({ ok: true, user });
+    }
+
     const user = await updateStaffMembership(supabase, {
       tenantId,
       actor: { userId: auth.userId, email: auth.email },

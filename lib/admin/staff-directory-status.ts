@@ -66,6 +66,22 @@ export function validateInviteStaffInput(
   };
 }
 
+/** First/last name only — used when editing an invited or existing staff member. */
+export function validateStaffNameInput(input: {
+  firstName?: unknown;
+  lastName?: unknown;
+}): { firstName: string; lastName: string } | { error: string } {
+  const firstName = typeof input.firstName === "string" ? input.firstName.trim() : "";
+  const lastName = typeof input.lastName === "string" ? input.lastName.trim() : "";
+
+  if (!firstName) return { error: "First name is required." };
+  if (isPersonNameTooLong(firstName)) return { error: personNameTooLongMessage("First name") };
+  if (!lastName) return { error: "Last name is required." };
+  if (isPersonNameTooLong(lastName)) return { error: personNameTooLongMessage("Last name") };
+
+  return { firstName, lastName };
+}
+
 export function deriveInvitationStatus(params: {
   status: string;
   expiresAt: string | null;
@@ -151,6 +167,7 @@ export function toDirectoryMemberRow(params: {
         status === "expired" ||
         status === "failed" ||
         !params.lastLogin),
+    canEditName: canMutate,
     canChangeRole: canMutate && status !== "pending" && !(params.isLastAdmin && isAdmin),
     canSuspend: canMutate && status === "active",
     canReactivate: canMutate && status === "suspended",
@@ -191,6 +208,7 @@ export function toDirectoryInvitationRow(params: {
     createdByUserId: params.createdByUserId,
     createdByName: params.createdByName,
     canResend: status === "pending" || status === "expired" || status === "failed",
+    canEditName: true,
     canChangeRole: false,
     canSuspend: false,
     canReactivate: false,

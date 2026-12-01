@@ -28,6 +28,7 @@ const pendingRecruiter: StaffDirectoryRow = {
   createdByUserId: "admin-1",
   createdByName: "Owner",
   canResend: true,
+  canEditName: true,
   canChangeRole: false,
   canSuspend: false,
   canReactivate: false,
@@ -64,6 +65,7 @@ const activeMember: StaffDirectoryRow = {
   createdByUserId: "admin-1",
   createdByName: "Owner",
   canResend: false,
+  canEditName: true,
   canChangeRole: true,
   canSuspend: true,
   canReactivate: false,
@@ -136,7 +138,7 @@ describe("AdminConsolePanel resend invitation", () => {
 
   it("disables the action trigger when a row has no available actions", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({
-      users: [{ ...pendingAdmin, canResend: false, canRemove: false }],
+      users: [{ ...pendingAdmin, canResend: false, canEditName: false, canRemove: false }],
       roles: [{ key: "admin", label: "Admin", isAdmin: true }],
     }) })));
     render(<AdminConsolePanel />);
@@ -191,6 +193,40 @@ describe("AdminConsolePanel resend invitation", () => {
       expect(fetch).toHaveBeenCalledWith(
         "/api/admin/users/invitations/inv-recruiter",
         expect.objectContaining({ method: "POST" })
+      );
+    });
+  });
+
+  it("edits first and last name without an email field", async () => {
+    const user = userEvent.setup();
+    render(<AdminConsolePanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Grace Hopper")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Actions for Grace Hopper" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit name" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Edit name" });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.queryByLabelText("Email address")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Gracie" } });
+    fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Hopper-Updated" } });
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/admin/users/invitations/inv-admin",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({
+            action: "update_name",
+            firstName: "Gracie",
+            lastName: "Hopper-Updated",
+          }),
+        })
       );
     });
   });
