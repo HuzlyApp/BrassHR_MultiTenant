@@ -8,6 +8,7 @@ import {
   duplicateOnboardingFlow,
   getOnboardingFlowById,
   OnboardingFlowDeleteError,
+  OnboardingFlowConflictError,
   saveOnboardingFlowAsTemplate,
   updateOnboardingFlow,
   type OnboardingFlowStatus,
@@ -72,6 +73,7 @@ export async function GET(_req: NextRequest, context: RouteContext) {
 }
 
 type PatchBody = {
+  expectedUpdatedAt?: string;
   duplicate?: boolean;
   name?: string;
   status?: OnboardingFlowStatus;
@@ -150,6 +152,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       libraryId: nextLibraryId,
       builderDraft,
       updatedBy: auth.userId,
+      expectedUpdatedAt: body.expectedUpdatedAt,
     });
 
     if (body.publish === true) {
@@ -188,6 +191,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ flow, savedTemplate });
   } catch (err: unknown) {
     console.error("[onboarding-flows PATCH]", err);
+    if (err instanceof OnboardingFlowConflictError) return NextResponse.json({ error: err.message, code: "FLOW_CONFLICT" }, { status: 409 });
     const msg = err instanceof Error ? err.message : "Failed to update flow";
     const status = msg.includes("already exists") ? 409 : msg === "Flow not found" ? 404 : 500;
     return NextResponse.json({ error: msg }, { status });
