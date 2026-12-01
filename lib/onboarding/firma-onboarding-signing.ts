@@ -217,6 +217,7 @@ export class FirmaOnboardingSigningError extends Error {
     readonly code:
       | "MISSING_TEMPLATE"
       | "TEMPLATE_NOT_PUBLISHED"
+      | "TEMPLATE_HAS_NO_FIELDS"
       | "TEMPLATE_WORKSPACE_MISMATCH"
       | "SESSION_WORKSPACE_MISMATCH"
       | "WORKSPACE_NOT_CONFIGURED"
