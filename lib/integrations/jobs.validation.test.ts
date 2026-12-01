@@ -17,7 +17,7 @@ describe("inbound job validation before database writes", () => {
       expect(options).toMatchObject({publish: false, enforceServiceArea: true});
       throw Object.assign(new Error("This work location isn't available yet"), {code: "platform_hold"});
     });
-    await expect(createInboundJob({} as never, {tenantId: "tenant-a", actorUserId: "staff-a", body: {...body, location: "Springfield, IL"}})).rejects.toMatchObject({code: "platform_hold"});
+    await expect(createInboundJob({} as never, {tenantId: "tenant-a", actorUserId: "staff-a", body: {...body, status: "draft", location: "Springfield, IL"}})).rejects.toMatchObject({code: "platform_hold"});
   });
   it("accepts an identical retry after storage canonicalizes the state and MSP title", async () => {
     const calls: unknown[][] = [];
@@ -26,7 +26,7 @@ describe("inbound job validation before database writes", () => {
       ? (resolve: (value: unknown) => unknown) => Promise.resolve({ data: row, error: null }).then(resolve)
       : (...args: unknown[]) => { calls.push([key, ...args]); return chain; } });
     const db = { from: () => chain } as never;
-    const retry = { source_type: "MSP", employment_type: "W2", placement_type: "Internal", title: "Public Nurse", source_job_title: "Source Nurse", external_req_id: "QA-retry", location: "Charlotte, NC", profession: "Nursing" };
+    const retry = { status: "draft", source_type: "MSP", employment_type: "W2", placement_type: "Internal", title: "Public Nurse", source_job_title: "Source Nurse", external_req_id: "QA-retry", location: "Charlotte, NC", profession: "Nursing" };
     await expect(createInboundJob(db, { tenantId: "tenant-a", actorUserId: "staff-a", body: retry })).resolves.toMatchObject({ id: "job-a", created: false });
     expect(calls).toContainEqual(["eq", "tenant_id", "tenant-a"]);
     for (const changed of [{ location: "Raleigh, NC" }, { source_job_title: "Different Nurse" }]) {
