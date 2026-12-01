@@ -75,11 +75,17 @@ export async function GET(req: NextRequest) {
     const resolved = await resolveWorkerAccess(workerIdRaw);
     if ("error" in resolved && resolved.error) return resolved.error;
 
-    const { supabase, workerId } = resolved;
-    const notes = await loadWorkerNotesForWorkerId(supabase, workerId, {
-      applicationId,
-    });
-    return NextResponse.json({ notes });
+    const { supabase, workerId, tenantId } = resolved;
+    const [notes, applications] = await Promise.all([
+      loadWorkerNotesForWorkerId(supabase, workerId, { applicationId }),
+      supabase.from("job_applications").select("id, job_requisitions(public_title)")
+        .eq("tenant_id", tenantId).eq("worker_id", workerId).order("created_at", { ascending: false }),
+    ]);
+    if (applications.error) throw applications.error;
+    return NextResponse.json({ notes, applications: (applications.data ?? []).map(row => {
+      const job = Array.isArray(row.job_requisitions) ? row.job_requisitions[0] : row.job_requisitions;
+      return { id: String(row.id), label: job?.public_title || "Application" };
+    }) });
   } catch (err) {
     console.error("[admin/worker-notes GET]", err);
     const message = err instanceof Error ? err.message : "Unexpected error";
@@ -124,7 +130,7 @@ export async function POST(req: NextRequest) {
     }
     if (ctx.ambiguous && !ctx.applicationId) {
       return NextResponse.json(
-        { error: "applicationId is required when the worker has multiple applications" },
+        { error: "Select the job application this note belongs to.", code: "APPLICATION_REQUIRED" },
         { status: 400 }
       );
     }

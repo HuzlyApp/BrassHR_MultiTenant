@@ -13,6 +13,18 @@ function setup() {
   return request;
 }
 describe("candidate note management", () => {
+  it("requires an application choice for a new note on a multi-application candidate", async () => {
+    const request = vi.fn(async (_url: unknown, init?: RequestInit) => ({ ok: true, json: async () => init?.method === "POST" ? { note: { ...note, body: "New application note" } } : { notes: [], applications: [{ id: "app-a", label: "Nurse" }, { id: "app-b", label: "Therapist" }] } }));
+    vi.stubGlobal("fetch", request);
+    render(<CandidateNotesPanel workerId="worker-a" candidateName="Ana Cruz" />);
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    fireEvent.click(await screen.findByRole("button", { name: /Add$/ }));
+    fireEvent.change(screen.getByPlaceholderText("Add your notes here"), { target: { value: "New application note" } });
+    expect(screen.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    fireEvent.change(await screen.findByLabelText("Job application"), { target: { value: "app-b" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/admin/worker-notes", expect.objectContaining({ method: "POST", body: JSON.stringify({ workerId: "worker-a", body: "New application note", applicationId: "app-b" }) })));
+  });
   it("edits an existing note without losing its author or creating a duplicate", async () => {
     const request = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));

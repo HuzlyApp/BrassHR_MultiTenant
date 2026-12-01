@@ -42,6 +42,8 @@ export default function CandidateNotesPanel({
 }: CandidateNotesPanelProps) {
   const [showNotePopup, setShowNotePopup] = useState(false);
   const [notes, setNotes] = useState<WorkerNoteDto[]>([]);
+  const [applications, setApplications] = useState<Array<{ id: string; label: string }>>([]);
+  const [applicationId, setApplicationId] = useState("");
   const [notesLoading, setNotesLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [noteText, setNoteText] = useState("");
@@ -65,9 +67,12 @@ export default function CandidateNotesPanel({
       const res = await fetch(`/api/admin/worker-notes?workerId=${encodeURIComponent(workerId)}`, {
         cache: "no-store",
       });
-      const json = (await res.json()) as { notes?: WorkerNoteDto[]; error?: string };
+      const json = (await res.json()) as { notes?: WorkerNoteDto[]; applications?: Array<{ id: string; label: string }>; error?: string };
       if (!res.ok) throw new Error(json.error || "Failed to load notes");
       setNotes(json.notes ?? []);
+      const options = json.applications ?? [];
+      setApplications(options);
+      setApplicationId(options.length === 1 ? options[0].id : "");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to load notes");
       setNotes([]);
@@ -101,6 +106,10 @@ export default function CandidateNotesPanel({
   async function handleSaveNote() {
     if (!workerId) return;
     const body = noteText.trim();
+    if (!editingNoteId && applications.length > 1 && !applicationId) {
+      setActionError("Select the job application this note belongs to.");
+      return;
+    }
     if (!body) {
       setActionError("Please type a note before saving.");
       return;
@@ -112,7 +121,7 @@ export default function CandidateNotesPanel({
       const res = await fetch("/api/admin/worker-notes", {
         method: editingNoteId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workerId, body, ...(editingNoteId ? { noteId: editingNoteId } : {}) }),
+        body: JSON.stringify({ workerId, body, ...(!editingNoteId && applicationId ? { applicationId } : {}), ...(editingNoteId ? { noteId: editingNoteId } : {}) }),
       });
       const json = (await res.json()) as { note?: WorkerNoteDto; error?: string };
       if (!res.ok) throw new Error(json.error || "Failed to save note");
@@ -213,6 +222,13 @@ export default function CandidateNotesPanel({
         </div>
 
         <div className="space-y-3 p-3">
+          {!editingNoteId && applications.length > 1 ? <label className="block text-sm">
+            Job application
+            <select className="mt-1 w-full rounded border p-2" value={applicationId} onChange={event => setApplicationId(event.target.value)} required>
+              <option value="">Select an application</option>
+              {applications.map(application => <option key={application.id} value={application.id}>{application.label}</option>)}
+            </select>
+          </label> : null}
           <div>
             <div className="mb-1 text-xs text-[#6B7280]">Relate to</div>
             <div className="flex h-10 items-center gap-3 rounded border border-[#94A3B8] bg-[#F8FAFC] px-3 text-sm text-[#111827]">
@@ -243,7 +259,7 @@ export default function CandidateNotesPanel({
             <button
               type="button"
               onClick={() => void handleSaveNote()}
-              disabled={saving || !noteText.trim()}
+              disabled={saving || !noteText.trim() || (!editingNoteId && applications.length > 1 && !applicationId)}
               className="inline-flex h-9 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-4 text-sm font-semibold text-white hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? "Saving..." : "Save"}
