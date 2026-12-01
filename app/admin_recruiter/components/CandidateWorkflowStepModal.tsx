@@ -528,6 +528,8 @@ export default function CandidateWorkflowStepModal({
     ? ""
     : enrollmentNotReady
       ? "Not ready"
+      : currentInspection.agreement?.isSigned && currentInspection.step.displayStatus === "submitted"
+        ? "Signed · awaiting review"
       : stepDisplayStatusLabel(currentInspection.step);
   const interviewState = currentInspection ? interviewStepStatus(currentInspection.step) : null;
   const statusTone: BadgeTone = !currentInspection
