@@ -4,7 +4,10 @@ import { POST } from "./route";
 const mocks = vi.hoisted(() => ({ insert: vi.fn() }));
 vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => ({ authUser: { id: "staff-user" } }) }));
 vi.mock("@/lib/auth/staff-tenant-scope", () => ({ resolveStaffTenantScope: async () => ({ mode: "scoped", tenantId: "tenant" }) }));
-vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ from: () => ({ insert: mocks.insert }) }) }));
+vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ from: () => {
+  const chain: object = new Proxy({}, { get: (_, key) => key === "then" ? (resolve: (value: unknown) => void) => resolve({ data: null, error: null }) : key === "insert" ? mocks.insert : () => chain });
+  return chain;
+} }) }));
 beforeEach(() => { mocks.insert.mockReset().mockReturnValue({ select: () => ({ single: async () => ({ data: { id: "new-client" }, error: null }) }) }); });
 const request = (companyName: string) => new NextRequest("https://example.com/api/admin/clients", { method: "POST", body: JSON.stringify({ companyName }) });
 describe("staff-created client organizations", () => {
