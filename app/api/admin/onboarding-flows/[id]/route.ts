@@ -60,7 +60,7 @@ export async function GET(_req: NextRequest, context: RouteContext) {
       );
     }
 
-    const flow = await getOnboardingFlowById(supabase as OnboardingDbClient, tenantId, id);
+    const flow = await getOnboardingFlowById(supabase as OnboardingDbClient, tenantId, id, { includePendingDraft: true });
     if (!flow) {
       return NextResponse.json({ error: "Flow not found" }, { status: 404 });
     }

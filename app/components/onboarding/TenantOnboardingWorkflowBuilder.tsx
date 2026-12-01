@@ -367,6 +367,7 @@ export default function TenantOnboardingWorkflowBuilder({
             name: string;
             status: "draft" | "published" | "unpublished";
             builderDraft: unknown;
+            hasPendingDraft?: boolean;
             updatedAt: string;
             professionName?: string | null;
             employmentType?: string | null;
@@ -407,7 +408,7 @@ export default function TenantOnboardingWorkflowBuilder({
         setFlowTitle(flow.name);
         flowTitleRef.current = flow.name;
         savedFlowTitleRef.current = flow.name;
-        setPublishStatus(flow.status === "published" ? "published" : "draft");
+        setPublishStatus(flow.status === "published" && !flow.hasPendingDraft ? "published" : "draft");
         setUpdatedAt(flow.updatedAt);
         setActiveFlowKey(`${tenantId}:flow:${flow.id}`);
         skipNextChange.current = true;
@@ -805,6 +806,7 @@ export default function TenantOnboardingWorkflowBuilder({
               name: string;
               status: string;
               updatedAt: string;
+              hasPendingDraft?: boolean;
             };
             error?: string;
           };
@@ -824,7 +826,7 @@ export default function TenantOnboardingWorkflowBuilder({
           setUpdatedAt(savedAt);
           if (saved) {
             setEditingFlow({ id: saved.id, updatedAt: savedAt });
-            setPublishStatus(saved.status === "published" ? "published" : "draft");
+            setPublishStatus(saved.status === "published" && !saved.hasPendingDraft ? "published" : "draft");
           }
 
           const library = data?.stepLibrary ?? stepLibrary;
