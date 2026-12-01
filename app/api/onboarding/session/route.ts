@@ -20,11 +20,8 @@ export async function POST(req: NextRequest) {
       if (previous.error || !previous.data.user) {
         return NextResponse.json({ error: "Create an account or sign in to continue. Start a new application only if you are a different person.", reason: "sign_in_required" }, { status: 401 });
       }
-      if (previous.data.user?.is_anonymous && previous.data.user.id !== data.user.id) {
-        const { error: revokeError } = await svc.from("initial_application_sessions").update({ expires_at: new Date().toISOString() }).eq("user_id", previous.data.user.id);
-        if (revokeError) return NextResponse.json({ error: "Unable to verify applicant access." }, { status: 503 });
-        await svc.auth.admin.signOut(previousToken, "local");
-        return NextResponse.json({ error: "Create an account or sign in to continue. Start a new application only if you are a different person.", reason: "sign_in_required" }, { status: 401 });
+      if (previous.data.user.id !== data.user.id) {
+        return NextResponse.json({ error: "An application is already open in another tab. Continue there, or use Not you? to explicitly start as a different person.", reason: "application_session_conflict" }, { status: 409 });
       }
     }
     const body = await req.json().catch(() => ({}));
