@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", mocks.fetch);
 });
 describe("passing score editing", () => {
-  it("keeps a negative draft visible and blocks saving until corrected or clamped", async () => {
+  it("keeps a negative draft visible and blocks saving until corrected", async () => {
     const user = userEvent.setup();
     render(<AssessmentSettingsPanel />);
     const input = await screen.findByLabelText(/Passing score/);
@@ -22,8 +22,9 @@ describe("passing score editing", () => {
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("button", { name: "Save Draft" })).toBeDisabled();
     fireEvent.blur(input);
-    expect(input).toHaveValue("0");
-    expect(screen.getByRole("status")).toHaveTextContent("adjusted to 0%");
+    expect(input).toHaveValue("-5");
+    expect(screen.getByRole("button", { name: "Save Draft" })).toBeDisabled();
+    fireEvent.change(input, { target: { value: "70" } });
     expect(screen.getByRole("button", { name: "Save Draft" })).toBeEnabled();
   });
   it("clears an invalid score draft when Cancel restores saved settings", async () => {
@@ -37,12 +38,19 @@ describe("passing score editing", () => {
     expect(screen.getByRole("button", { name: "Save Draft" })).toBeEnabled();
   });
 
-  it.each([["150", "100"], ["05", "5"]])("normalizes %s to %s on blur", async (raw, expected) => {
+  it.each(["150", "abc", "2.5"])("keeps invalid passing score %s visible after blur", async (raw) => {
     render(<AssessmentSettingsPanel />);
     const input = await screen.findByLabelText(/Passing score/);
-    fireEvent.change(input, { target: { value: raw } });
-    fireEvent.blur(input);
-    expect(input).toHaveValue(expected);
-    expect(screen.getByRole("button", { name: "Publish Changes" })).toBeEnabled();
+    fireEvent.change(input, { target: { value: raw } }); fireEvent.blur(input);
+    expect(input).toHaveValue(raw);
+    expect(screen.getByRole("button", { name: "Publish Changes" })).toBeDisabled();
+  });
+  it.each(["0", "2.5", "99999", "-3"])("blocks invalid points %s without silently coercing them", async (raw) => {
+    render(<AssessmentSettingsPanel />);
+    const input = await screen.findByLabelText(/Points per question/);
+    fireEvent.change(input, { target: { value: raw } }); fireEvent.blur(input);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "Save Draft" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Publish Changes" })).toBeDisabled();
   });
 });

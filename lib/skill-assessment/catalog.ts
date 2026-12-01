@@ -162,6 +162,20 @@ function normalizeCategory(raw: unknown, index: number, usedSlugs: Set<string>):
   };
 }
 
+export function validateSkillAssessmentScoring(raw: unknown): string | null {
+  const scoring = asRecord(asRecord(raw)?.scoring);
+  if (!scoring) return null;
+  const points = scoring.pointsPerQuestion;
+  const passing = scoring.passingScore;
+  if (points !== undefined && (typeof points !== "number" || !Number.isInteger(points) || points < 1 || points > 1000)) {
+    return "Points per question must be a whole number from 1 to 1000.";
+  }
+  if (passing !== undefined && (typeof passing !== "number" || !Number.isInteger(passing) || passing < 0 || passing > 100)) {
+    return "Passing score must be a whole number from 0 to 100.";
+  }
+  return null;
+}
+
 function normalizeScoring(raw: unknown): SkillAssessmentScoring {
   const row = asRecord(raw) ?? {};
   return {
