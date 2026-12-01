@@ -566,6 +566,8 @@ export async function saveJobRequisition(
   options: {
     jobId?: string;
     publish: boolean;
+    /** API imports must reject held locations even when creating drafts. */
+    enforceServiceArea?: boolean;
     expectedUpdatedAt?: string;
     /** @deprecated Prefer confirmWorkflowChange — kept for older clients. */
     confirmRoutingChange?: boolean;
@@ -649,7 +651,7 @@ export async function saveJobRequisition(
   }
 
   const serviceArea = await evaluateJobServiceArea(supabase, tenantId, input, {
-    publish: options.publish,
+    publish: options.publish || options.enforceServiceArea === true,
     actorUserId,
     jobId: options.jobId,
   });
