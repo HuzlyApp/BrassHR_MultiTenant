@@ -204,6 +204,10 @@ describe("staff workflow step review rules", () => {
         .allowed
     ).toBe(false);
   });
+  it.each(["skill-qualification-assessment", "skill_assessment"])("never lets a legacy recruiter-owned %s bypass candidate answers", stepType => {
+    expect(canReviewUnlinkedRecord({ stepType, settings: { completionOwner: "recruiter_or_hr", clientPerforms: false } })).toBe(false);
+    expect(resolveStaffStepEligibility(null, "in_progress", { stepType, settings: { completionOwner: "recruiter_or_hr" } }).allowed).toBe(false);
+  });
 
   it("never blocks the candidate on reference verification, even when rejected", () => {
     const verification = step({

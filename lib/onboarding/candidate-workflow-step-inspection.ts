@@ -1673,7 +1673,7 @@ export async function loadCandidateWorkflowStepInspection(
           : null,
         canVerify,
         canComplete: recruiterCanCompleteOpenCandidateStep({
-          candidateMustComplete: i9CheckboxStep || kind === "offer",
+          candidateMustComplete: i9CheckboxStep || kind === "offer" || kind === "assessment",
           status: mapped.status,
           authorizationEsign,
           authorizationConfirmation,

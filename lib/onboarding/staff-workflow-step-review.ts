@@ -18,6 +18,7 @@ import {
   POST_HIRE_NOT_AVAILABLE_CODE,
   POST_HIRE_NOT_AVAILABLE_MESSAGE,
   isStaffOwnedAssignedRecord,
+  isCandidateSkillAssessmentStep,
   mapAssignedStepRecords,
   parseAssignedStepPhase,
   resolveAssignedStepStatus,
@@ -172,7 +173,7 @@ export function staffStepVariant(
  */
 export function canReviewUnlinkedRecord(record: UnlinkedStepRecord | null | undefined): boolean {
   if (!record) return false;
-  if (isI9CheckboxStep({ stepType: record.stepType }) || isOfferAcceptanceStep({ stepType: record.stepType })) return false;
+  if (isI9CheckboxStep({ stepType: record.stepType }) || isOfferAcceptanceStep({ stepType: record.stepType }) || isCandidateSkillAssessmentStep(record)) return false;
   if (isInternalLibraryStepId(record.stepType) || isParameterizedJobApplicationStepType(record.stepType)) return true;
   return !isApplicantCompletionOwner(asText(record.settings?.completionOwner));
 }
@@ -855,7 +856,7 @@ export async function applyStaffWorkflowStepAction(
   if (!ctx.ok) return ctx;
 
   const initial = staffEligibilityFor(ctx);
-  if (action === "complete" && (isI9CheckboxStep(ctx.mapped) || isOfferAcceptanceStep(ctx.mapped))) {
+  if (action === "complete" && (isI9CheckboxStep(ctx.mapped) || isOfferAcceptanceStep(ctx.mapped) || isCandidateSkillAssessmentStep(ctx.mapped))) {
     return { ok: false, status: 409, code: "CANDIDATE_ACTION_REQUIRED",
       error: "The candidate must complete this step in their application portal. Staff can review it after submission." };
   }
