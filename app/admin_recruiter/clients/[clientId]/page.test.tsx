@@ -27,6 +27,6 @@ describe("client update feedback", () => {
     render(<ClientDetailPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Archive client" }));
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Client archived."));
-    expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/clients/client-a", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ action: "archive", companyName: "Clinic A" }) }));
+    expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/clients/client-a", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ action: "archive", companyName: "Clinic A", expectedCompanyName: "Clinic A", expectedArchivedAt: null }) }));
   });
 });
