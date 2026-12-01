@@ -60,8 +60,7 @@ export async function sendCandidateEmail(
 
     return { ok: true, messageId: data?.id ?? null };
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Failed to send email";
-    console.error("[communication/email]", msg);
-    return { ok: false, error: msg };
+    console.error("[communication/email] send failed", { name: e instanceof Error ? e.name : "UnknownError" });
+    return { ok: false, error: "Email could not be sent. Check the recipient address and your email integration, then try again." };
   }
 }
