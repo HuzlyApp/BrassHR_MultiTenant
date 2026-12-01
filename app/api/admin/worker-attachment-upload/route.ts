@@ -19,6 +19,7 @@ import { getSupabaseUrl } from "@/lib/supabase-env"
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets"
 import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit"
 import { parseRequiredUuid } from "@/lib/validation/uuid"
+import { writeActivityLog } from "@/lib/audit/activity-log"
 
 export const runtime = "nodejs"
 
@@ -113,13 +114,24 @@ export async function POST(req: NextRequest) {
     }
 
     const tenantId = String(worker.tenant_id)
+    const auditedUploadResponse = async (result: StaffUploadResult) => {
+      if (result.ok) {
+        await writeActivityLog({
+          tenantId, actorUserId: auth.userId, entityType: "worker", entityId: workerId,
+          action: metaOnly ? "worker.document.details_updated" : "worker.document.uploaded",
+          metadata: { document_id: requiredDocumentId, document_field: documentFieldRaw || null, attachment_kind: attachmentKind || "document", size_bytes: file?.size ?? null },
+          request: req,
+        })
+      }
+      return uploadResponse(result)
+    }
     const userId =
       worker.user_id != null && String(worker.user_id).trim()
         ? String(worker.user_id).trim()
         : workerId
 
     if (metaOnly && requiredDocumentId) {
-      return uploadResponse(
+      return auditedUploadResponse(
         await saveStaffProfessionDocumentMeta(supabase, {
           tenantId,
           workerId,
@@ -169,7 +181,7 @@ export async function POST(req: NextRequest) {
 
       await persistWorkerResumePath(supabase, userId, objectPath)
 
-      return NextResponse.json({ ok: true, path: objectPath, bucket: WORKER_RESUMES_BUCKET })
+      return auditedUploadResponse({ ok: true, path: objectPath, bucket: WORKER_RESUMES_BUCKET })
     }
 
     if (!requiredDocumentId) {
@@ -180,7 +192,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         )
       }
-      return uploadResponse(
+      return auditedUploadResponse(
         await saveStaffLegacyDocumentUpload(supabase, {
           tenantId,
           workerId,
@@ -216,11 +228,11 @@ export async function POST(req: NextRequest) {
         validity,
       })
       if (!professionSaved.ok && professionSaved.status === 404) {
-        return uploadResponse(saved)
+        return auditedUploadResponse(saved)
       }
-      return uploadResponse(professionSaved)
+      return auditedUploadResponse(professionSaved)
     }
-    return uploadResponse(saved)
+    return auditedUploadResponse(saved)
   } catch (err: unknown) {
     console.error("[admin/worker-attachment-upload]", err)
     const msg = err instanceof Error ? err.message : "Unexpected error"
