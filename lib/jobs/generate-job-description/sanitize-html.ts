@@ -20,14 +20,22 @@ const HEADING_AS_PARAGRAPH = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 /** contentEditable often saves lines as <div>; normalize to <p> for safe display. */
 const BLOCK_AS_PARAGRAPH = new Set([...HEADING_AS_PARAGRAPH, "div"]);
 
-function decodeBasicEntities(value: string): string {
+export function decodeJobDescriptionEntities(value: string): string {
   return value
+    .replace(/&(?:amp;)+(?=(?:amp|nbsp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/gi, "&")
+    .replace(/&#(x[0-9a-f]+|\d+);/gi, (entity, digits: string) => {
+      const point = digits[0].toLowerCase() === "x" ? parseInt(digits.slice(1), 16) : Number(digits);
+      if (point === 160) return " ";
+      return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+        ? String.fromCodePoint(point) : entity;
+    })
     .replace(/&amp;nbsp;/gi, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
     .replace(/&#39;/gi, "'")
     .replace(/&nbsp;/gi, " ");
 }
@@ -60,7 +68,7 @@ export function sanitizeJobDescriptionHtml(raw: string): string {
     const textChunk = match[3];
 
     if (textChunk != null) {
-      parts.push(escapeText(decodeBasicEntities(textChunk)));
+      parts.push(escapeText(decodeJobDescriptionEntities(textChunk)));
       continue;
     }
 
@@ -88,7 +96,7 @@ function looksLikeHtml(value: string): boolean {
 
 /** Convert plain text paragraphs/newlines into the same HTML shape the job editor stores. */
 export function plainTextJobDescriptionToHtml(value: string): string {
-  const escaped = value
+  const escaped = decodeJobDescriptionEntities(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");

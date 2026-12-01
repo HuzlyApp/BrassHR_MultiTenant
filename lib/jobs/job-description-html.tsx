@@ -1,6 +1,6 @@
 /** Shared helpers for job description HTML vs plain text. */
 
-import { sanitizeJobDescriptionHtml } from "@/lib/jobs/generate-job-description/sanitize-html";
+import { decodeJobDescriptionEntities, normalizeJobDescriptionInput, sanitizeJobDescriptionHtml } from "@/lib/jobs/generate-job-description/sanitize-html";
 
 export function looksLikeHtml(value: string): boolean {
   return /<\/?[a-z][\s\S]*>/i.test(value);
@@ -8,17 +8,13 @@ export function looksLikeHtml(value: string): boolean {
 
 export function jobDescriptionPlainText(value: string): string {
   const raw = value ?? "";
-  if (!looksLikeHtml(raw)) return raw.trim();
-  return raw
+  const text = !looksLikeHtml(raw) ? raw : raw
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+  return decodeJobDescriptionEntities(text).trim();
 }
 
 /**
@@ -191,7 +187,7 @@ export function formatStoredJobDescriptionHtml(
   raw: string,
   options?: { stripBenefits?: boolean }
 ): string {
-  const sanitized = sanitizeJobDescriptionHtml((raw ?? "").trim());
+  const sanitized = normalizeJobDescriptionInput(raw) ?? "";
   if (!sanitized) return "";
   if (options?.stripBenefits) {
     return stripJobDescriptionBenefitsSection(sanitized);
@@ -212,13 +208,13 @@ export function JobDescriptionHtml({
   if (!content) return <p className={className}>{emptyLabel}</p>;
 
   if (!looksLikeHtml(content)) {
-    return <p className={`whitespace-pre-wrap ${className}`}>{content}</p>;
+    return <p className={`whitespace-pre-wrap ${className}`}>{decodeJobDescriptionEntities(content)}</p>;
   }
 
   return (
     <div
       className={`job-description-html max-w-none text-sm leading-6 text-slate-700 ${className}`}
-      dangerouslySetInnerHTML={{ __html: content }}
+      dangerouslySetInnerHTML={{ __html: sanitizeJobDescriptionHtml(content) }}
     />
   );
 }

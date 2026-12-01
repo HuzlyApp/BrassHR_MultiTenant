@@ -3,7 +3,7 @@
 import { Bold, HelpCircle, Italic, List, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { sanitizeJobDescriptionHtml } from "@/lib/jobs/generate-job-description/sanitize-html";
+import { plainTextJobDescriptionToHtml, sanitizeJobDescriptionHtml } from "@/lib/jobs/generate-job-description/sanitize-html";
 
 type Props = {
   value: string;
@@ -18,40 +18,13 @@ function looksLikeHtml(value: string): boolean {
   return /<\/?[a-z][\s\S]*>/i.test(value);
 }
 
-function plainTextToHtml(value: string): string {
-  const escaped = value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-  return escaped
-    .split(/\n{2,}/)
-    .map((block) => `<p>${block.replace(/\n/g, "<br>")}</p>`)
-    .join("");
-}
-
 function normalizeEditorHtml(html: string): string {
   const trimmed = html.trim();
   if (!trimmed || trimmed === "<br>" || trimmed === "<div><br></div>") return "";
   return html;
 }
 
-function stripHtml(value: string): string {
-  const text = looksLikeHtml(value) ? value
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
-    .replace(/<[^>]+>/g, "") : value;
-  return text
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-export function jobDescriptionPlainText(value: string): string {
-  return stripHtml(value ?? "");
-}
+export { jobDescriptionPlainText, JobDescriptionHtml } from "@/lib/jobs/job-description-html";
 
 function JobDescriptionHelpButton({ message }: { message: string }) {
   const [open, setOpen] = useState(false);
@@ -140,7 +113,7 @@ export function JobDescriptionEditor({ value, onChange, error }: Props) {
       ? ""
       : looksLikeHtml(value)
         ? sanitizeJobDescriptionHtml(value)
-        : plainTextToHtml(value);
+        : plainTextJobDescriptionToHtml(value);
 
     // Keep caret stable while typing; only sync when value changed externally.
     if (value === lastEmittedRef.current && editor.innerHTML) {
@@ -169,7 +142,7 @@ export function JobDescriptionEditor({ value, onChange, error }: Props) {
     const text = event.clipboardData.getData("text/plain");
     const inserted = html.trim()
       ? sanitizeJobDescriptionHtml(html)
-      : plainTextToHtml(text);
+      : plainTextJobDescriptionToHtml(text);
     if (!inserted) return;
     document.execCommand("insertHTML", false, inserted);
     emitChange();
@@ -298,29 +271,5 @@ export function JobDescriptionEditor({ value, onChange, error }: Props) {
         }
       `}</style>
     </div>
-  );
-}
-
-export function JobDescriptionHtml({
-  html,
-  className = "",
-  emptyLabel = "—",
-}: {
-  html: string;
-  className?: string;
-  emptyLabel?: string;
-}) {
-  const content = html.trim();
-  if (!content) return <p className={className}>{emptyLabel}</p>;
-
-  if (!looksLikeHtml(content)) {
-    return <p className={`whitespace-pre-wrap ${className}`}>{content}</p>;
-  }
-
-  return (
-    <div
-      className={`job-description-html max-w-none text-sm leading-6 text-[#334155] ${className}`}
-      dangerouslySetInnerHTML={{ __html: content }}
-    />
   );
 }
