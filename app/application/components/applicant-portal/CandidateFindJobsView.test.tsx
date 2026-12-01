@@ -16,11 +16,24 @@ const jobs: CandidateJobCardModel[] = Array.from({ length: 12 }, (_, index) => (
 
 function setup(overrides: Partial<React.ComponentProps<typeof CandidateFindJobsView>> = {}) {
   const props = {
-    companyName: "ZipStaff", jobs, loading: false, error: null, query: "", location: "", employmentType: "",
-    onQueryChange: vi.fn(), onLocationChange: vi.fn(), onEmploymentTypeChange: vi.fn(), onSearch: vi.fn(), onApply: vi.fn(), ...overrides,
+    companyName: "ZipStaff",
+    jobs,
+    loading: false,
+    error: null,
+    query: "",
+    location: "",
+    employmentType: "",
+    savedJobTokens: [] as string[],
+    onQueryChange: vi.fn(),
+    onLocationChange: vi.fn(),
+    onEmploymentTypeChange: vi.fn(),
+    onSearch: vi.fn(),
+    onApply: vi.fn(),
+    onToggleSave: vi.fn(),
+    ...overrides,
   };
-  render(<CandidateFindJobsView {...props} />);
-  return props;
+  const view = render(<CandidateFindJobsView {...props} />);
+  return { ...props, rerender: view.rerender };
 }
 
 describe("candidate Find Jobs", () => {
@@ -67,11 +80,28 @@ describe("candidate Find Jobs", () => {
   });
 
   it("toggles saved state and description disclosure", () => {
-    setup();
+    const props = setup();
     fireEvent.click(screen.getByRole("button", { name: "Save job", exact: true }));
+    expect(props.onToggleSave).toHaveBeenCalledWith("token-0", false);
+
+    props.rerender(
+      <CandidateFindJobsView
+        {...props}
+        savedJobTokens={["token-0"]}
+      />
+    );
     expect(screen.getByRole("button", { name: "Unsave job" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort jobs" }), {
+      target: { value: "saved" },
+    });
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Registered Nurse 1");
+
     const detail = screen.getByRole("article");
     fireEvent.click(within(detail).getByRole("button", { name: "Show Less" }));
-    expect(within(detail).getByRole("button", { name: "Show More" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(detail).getByRole("button", { name: "Show More" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
   });
 });

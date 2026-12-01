@@ -312,6 +312,8 @@ export function CandidateJobsClient() {
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<PublicJob[]>([]);
   const [applications, setApplications] = useState<WorkerJobApplicationListItem[]>([]);
+  const [savedJobTokens, setSavedJobTokens] = useState<string[]>([]);
+  const [savingJobToken, setSavingJobToken] = useState<string | null>(null);
 
   const [applyJob, setApplyJob] = useState<WorkerJobRow | null>(null);
   const [applying, setApplying] = useState(false);
@@ -368,9 +370,13 @@ export function CandidateJobsClient() {
       if (location.trim()) params.set("location", location.trim());
       if (employmentType) params.set("employmentType", employmentType);
 
-      const [jobsRes, appsRes] = await Promise.all([
+      const [jobsRes, appsRes, savedRes] = await Promise.all([
         fetch(`/api/public/jobs?${params}`, { cache: "no-store" }),
         fetch(applicantPortalApiPath("/api/applicant-portal/applications"), {
+          headers,
+          cache: "no-store",
+        }),
+        fetch(applicantPortalApiPath("/api/applicant-portal/saved-jobs"), {
           headers,
           cache: "no-store",
         }),
@@ -384,16 +390,27 @@ export function CandidateJobsClient() {
         applications?: WorkerJobApplicationListItem[];
         error?: string;
       };
+      const savedPayload = (await savedRes.json().catch(() => ({}))) as {
+        jobTokens?: string[];
+        error?: string;
+      };
 
       if (!jobsRes.ok) throw new Error(jobsPayload.error || "Could not load active jobs.");
       if (!appsRes.ok) throw new Error(appsPayload.error || "Could not load applications.");
+      if (!savedRes.ok) throw new Error(savedPayload.error || "Could not load saved jobs.");
 
       setJobs(jobsPayload.jobs ?? []);
       setApplications(appsPayload.applications ?? []);
+      setSavedJobTokens(
+        (savedPayload.jobTokens ?? [])
+          .map((token) => normalizeJobToken(token) || "")
+          .filter(Boolean)
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load jobs.");
       setJobs([]);
       setApplications([]);
+      setSavedJobTokens([]);
     } finally {
       setLoading(false);
     }
@@ -499,6 +516,43 @@ export function CandidateJobsClient() {
     applied: row.applied,
   }));
 
+  const handleToggleSave = useCallback(
+    async (token: string, currentlySaved: boolean) => {
+      const normalized = normalizeJobToken(token);
+      if (!normalized || savingJobToken) return;
+
+      const previous = savedJobTokens;
+      setSavingJobToken(normalized);
+      setSavedJobTokens((current) => {
+        const next = new Set(current);
+        if (currentlySaved) next.delete(normalized);
+        else next.add(normalized);
+        return [...next];
+      });
+
+      try {
+        const headers = await authHeaders();
+        if (!headers) throw new Error("You need to sign in again.");
+
+        const res = await fetch(applicantPortalApiPath("/api/applicant-portal/saved-jobs"), {
+          method: currentlySaved ? "DELETE" : "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ jobToken: normalized }),
+        });
+        const payload = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) throw new Error(payload.error || "Could not update saved jobs.");
+
+        toast.success(currentlySaved ? "Removed from saved jobs" : "Job saved");
+      } catch (err) {
+        setSavedJobTokens(previous);
+        toast.error(err instanceof Error ? err.message : "Could not update saved jobs.");
+      } finally {
+        setSavingJobToken(null);
+      }
+    },
+    [authHeaders, savedJobTokens, savingJobToken]
+  );
+
   return (
     <>
       <CandidateFindJobsView
@@ -509,6 +563,8 @@ export function CandidateJobsClient() {
         query={query}
         location={location}
         employmentType={employmentType}
+        savedJobTokens={savedJobTokens}
+        savingJobToken={savingJobToken}
         onQueryChange={setQuery}
         onLocationChange={setLocation}
         onEmploymentTypeChange={setEmploymentType}
@@ -517,6 +573,7 @@ export function CandidateJobsClient() {
           const row = rows.find((item) => item.token === token);
           if (row) openApplyModal(row);
         }}
+        onToggleSave={handleToggleSave}
       />
 
       <ApplyConfirmModal

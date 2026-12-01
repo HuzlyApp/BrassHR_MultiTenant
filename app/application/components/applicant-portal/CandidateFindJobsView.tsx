@@ -25,6 +25,20 @@ export type CandidateJobCardModel = {
 
 const PAGE_SIZE = 11;
 
+function SaveJobBookmarkIcon({ saved }: { saved: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+      <path
+        d="M12.75 2.25H5.25C4.425 2.25 3.75 2.925 3.75 3.75V15.75L9 13.5L14.25 15.75V3.75C14.25 2.925 13.575 2.25 12.75 2.25Z"
+        fill={saved ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function formatPosted(iso: string | null | undefined): string {
   if (!iso) return "";
   const date = new Date(iso);
@@ -76,11 +90,14 @@ export function CandidateFindJobsView({
   query,
   location,
   employmentType,
+  savedJobTokens = [],
+  savingJobToken = null,
   onQueryChange,
   onLocationChange,
   onEmploymentTypeChange,
   onSearch,
   onApply,
+  onToggleSave,
 }: {
   companyName: string;
   jobs: CandidateJobCardModel[];
@@ -89,26 +106,31 @@ export function CandidateFindJobsView({
   query: string;
   location: string;
   employmentType: string;
+  savedJobTokens?: string[];
+  savingJobToken?: string | null;
   onQueryChange: (value: string) => void;
   onLocationChange: (value: string) => void;
   onEmploymentTypeChange: (value: string) => void;
   onSearch: () => void;
   onApply: (token: string) => void;
+  onToggleSave?: (token: string, currentlySaved: boolean) => void | Promise<void>;
 }) {
   const searchParams = useSearchParams();
   const tenant = searchParams?.get("tenant");
   const requestedJob = searchParams?.get("job");
-  const [sort, setSort] = useState<"recent" | "pay">("recent");
+  const [sort, setSort] = useState<"recent" | "pay" | "saved">("recent");
   const [page, setPage] = useState(0);
   const [selectedKey, setSelectedKey] = useState<string | null>(() => searchParams?.get("job") ?? null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [expanded, setExpanded] = useState(true);
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(Boolean(requestedJob));
-  const [savedJobs, setSavedJobs] = useState<Set<string>>(new Set());
   const [shareStatus, setShareStatus] = useState("");
 
+  const savedJobs = useMemo(() => new Set(savedJobTokens), [savedJobTokens]);
+
   const sorted = useMemo(() => {
-    const next = [...jobs];
+    const next =
+      sort === "saved" ? jobs.filter((job) => savedJobs.has(job.token) || savedJobs.has(job.key)) : [...jobs];
     if (sort === "pay") {
       next.sort((a, b) => {
         const amount = (label: string) => {
@@ -120,7 +142,7 @@ export function CandidateFindJobsView({
       });
     }
     return next;
-  }, [jobs, sort]);
+  }, [jobs, savedJobs, sort]);
 
   useEffect(() => {
     const index = sorted.findIndex((job) => job.token === requestedJob);
@@ -233,18 +255,26 @@ export function CandidateFindJobsView({
                   <span className="sr-only">Sort jobs</span>
                   <select
                     value={sort}
-                    onChange={(event) => setSort(event.target.value as "recent" | "pay")}
+                    onChange={(event) => {
+                      setSort(event.target.value as "recent" | "pay" | "saved");
+                      setPage(0);
+                    }}
                     className="h-[30px] w-[150px] appearance-none rounded-lg border border-[#CBD5E1] bg-white py-1 pr-7 pl-2 text-[10px] text-[#111827]"
                   >
                     <option value="recent">Most recent</option>
                     <option value="pay">Highest pay</option>
+                    <option value="saved">Saved jobs</option>
                   </select>
                   <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2" aria-hidden><Image src="/icons/candidate-portal/sort.svg" alt="" width={16} height={16} /></span>
                 </label>
               </div>
               <div className="max-h-[1506px] min-h-0 flex-1 overflow-y-auto max-[1199px]:max-h-[440px]">
                 {visible.length === 0 ? (
-                  <p className="px-5 py-8 text-sm text-[#6B7280]">No published roles match this search.</p>
+                  <p className="px-5 py-8 text-sm text-[#6B7280]">
+                    {sort === "saved"
+                      ? "No saved jobs yet. Open a role and tap the bookmark to save it."
+                      : "No published roles match this search."}
+                  </p>
                 ) : (
                   visible.map((job) => {
                     const active = selected?.key === job.key;
@@ -316,18 +346,28 @@ export function CandidateFindJobsView({
                     <div className="flex items-center">
                       <button
                         type="button"
-                        aria-label={savedJobs.has(selected.key) ? "Unsave job" : "Save job"}
-                        aria-pressed={savedJobs.has(selected.key)}
-                        title="Save for this visit"
-                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[#F3F4F6] ${savedJobs.has(selected.key) ? "bg-[#F3F4F6] ring-1 ring-[color:var(--brand-primary,#BC8B41)]" : ""}`}
-                        onClick={() => setSavedJobs((current) => {
-                          const next = new Set(current);
-                          if (next.has(selected.key)) next.delete(selected.key);
-                          else next.add(selected.key);
-                          return next;
-                        })}
+                        aria-label={
+                          savedJobs.has(selected.token) || savedJobs.has(selected.key)
+                            ? "Unsave job"
+                            : "Save job"
+                        }
+                        aria-pressed={savedJobs.has(selected.token) || savedJobs.has(selected.key)}
+                        title="Save job"
+                        disabled={Boolean(savingJobToken) || !onToggleSave}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-[#F3F4F6] disabled:opacity-60 ${
+                          savedJobs.has(selected.token) || savedJobs.has(selected.key)
+                            ? "text-[color:var(--brand-primary)]"
+                            : "text-[#323232]"
+                        }`}
+                        onClick={() => {
+                          const currentlySaved =
+                            savedJobs.has(selected.token) || savedJobs.has(selected.key);
+                          void onToggleSave?.(selected.token, currentlySaved);
+                        }}
                       >
-                        <Image src="/icons/candidate-portal/bookmark.svg" alt="" width={18} height={18} />
+                        <SaveJobBookmarkIcon
+                          saved={savedJobs.has(selected.token) || savedJobs.has(selected.key)}
+                        />
                       </button>
                       <button
                         type="button"

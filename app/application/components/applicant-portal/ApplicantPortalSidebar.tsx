@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
+import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { SidebarSubmenuToggleIcon } from "@/app/components/sidebar/SidebarSubmenuToggleIcon";
 import SidebarNavIcon from "@/app/admin_recruiter/components/SidebarNavIcon";
 import {
@@ -500,7 +501,18 @@ export function ApplicantPortalSidebar({
                 className={topLevelRowClass(section.active, isCollapsed, isMobileRail, false)}
                 aria-current={section.active ? "page" : undefined}
               >
-                {candidatePortal ? <Image src={`/icons/candidate-portal/${CANDIDATE_ICONS[section.label]}.svg`} alt="" width={20} height={20} /> : <SidebarNavIcon iconType={section.iconType} active={section.active && !section.disabled} />}
+                {candidatePortal && CANDIDATE_ICONS[section.label] ? (
+                  <BrandedSvgIcon
+                    src={`/icons/candidate-portal/${CANDIDATE_ICONS[section.label]}.svg`}
+                    className="h-5 w-5"
+                    color={branding.primaryHex || "var(--brand-primary)"}
+                  />
+                ) : (
+                  <SidebarNavIcon
+                    iconType={section.iconType}
+                    active={section.active && !section.disabled}
+                  />
+                )}
                 {!isCollapsed && !isMobileRail ? (
                   <span className={candidatePortal ? "truncate text-sm font-normal text-[color:var(--brand-secondary,#012352)]" : topLevelLabelClass(section.active, false)}>{section.label}</span>
                 ) : null}
