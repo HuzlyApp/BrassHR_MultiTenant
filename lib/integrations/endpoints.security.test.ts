@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
+import { JobValidationError } from "@/lib/jobs/types";
 import { requireInboundApiAuth } from "./auth";
 import { createInboundJob, searchInboundJob } from "./jobs";
 import { searchInboundApplicant, uploadInboundApplicantResume } from "./applicants";
@@ -16,6 +17,25 @@ beforeEach(() => {
   vi.mocked(requireInboundApiAuth).mockResolvedValue(auth as never);
 });
 describe("inbound route security", () => {
+  it("names invalid fields using the public request names", async () => {
+    vi.mocked(createInboundJob).mockRejectedValue(new JobValidationError("Validation failed", {
+      employmentType: "Invalid value", externalRequisitionId: "Required", sourceJobTitle: "Required", suggestedPayRate: "Invalid value",
+    }));
+    const response = await createJob(new NextRequest("https://example.com/api/v1/jobs", {
+      method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" }, body: "{}",
+    }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.details.map((item: { field: string }) => item.field)).toEqual([
+      "employment_type", "external_req_id", "source_job_title", "pay_rate",
+    ]);
+  });
+  it.each(["text/plain", "text/plain; charset=utf-8", ""])("rejects JSON sent with unsupported content type %s before any write", async (type) => {
+    const response = await createJob(new NextRequest("https://example.com/api/v1/jobs", {
+      method: "POST", headers: { "Content-Type": type }, body: "{}",
+    }));
+    expect(response.status).toBe(415);
+    expect(createInboundJob).not.toHaveBeenCalled();
+  });
   it.each([401, 403, 429, 503])("stops every data endpoint when authorization returns %s", async (status) => {
     vi.mocked(requireInboundApiAuth).mockResolvedValue(NextResponse.json({}, { status }));
     for (const handler of [createJob, searchJob, searchApplicant, uploadResume]) {
@@ -33,18 +53,18 @@ describe("inbound route security", () => {
   });
   it("ignores caller tenant and actor fields on writes", async () => {
     vi.mocked(createInboundJob).mockResolvedValue({ id: "job", title: "test", status: "draft", external_req_id: null, created: true });
-    const response = await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", body: JSON.stringify({ tenantId: "tenant-b", actorUserId: "attacker" }) }));
+    const response = await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tenantId: "tenant-b", actorUserId: "attacker" }) }));
     expect(response.status).toBe(201);
     expect(createInboundJob).toHaveBeenCalledWith({}, expect.objectContaining({ tenantId: "tenant-a", actorUserId: "user-a" }));
   });
   it("hides internal job creation errors", async () => {
     vi.mocked(createInboundJob).mockRejectedValue(new Error("internal credential details"));
-    const response = await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", body: "{}" }));
+    const response = await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }));
     expect(response.status).toBe(500);
     expect(await response.text()).not.toContain("internal credential details");
   });
   it.each(["null", "[]", "bad json"])("rejects malformed job bodies: %s", async (body) => {
-    expect((await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", body }))).status).toBe(400);
+    expect((await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body }))).status).toBe(400);
     expect(createInboundJob).not.toHaveBeenCalled();
   });
 });

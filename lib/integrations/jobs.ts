@@ -16,6 +16,7 @@ import {
 import { JobValidationError } from "@/lib/jobs/types";
 import { jobRequisitionInputSchema, jobTitleValidationError } from "@/lib/jobs/validation";
 import { isUuid } from "@/lib/validation/uuid";
+import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
 import { validateInboundSearchText } from "@/lib/integrations/http";
 
 export type InboundCreateJobBody = Record<string, unknown>;
@@ -261,11 +262,11 @@ async function findJobByExternalReqId(
   supabase: SupabaseClient,
   tenantId: string,
   externalReqId: string
-): Promise<InboundJobSummary | null> {
+): Promise<(InboundJobSummary & { rawTitle?: string; location?: string | null }) | null> {
   const trimmed = externalReqId.trim();
   validateInboundSearchText(trimmed, "external_req_id");
   const select =
-    "id, external_req_id, external_requisition_id, title, public_title, status, created_at";
+    "id, external_req_id, external_requisition_id, title, public_title, status, created_at, location";
 
   const byExternalReq = await supabase
     .from("job_requisitions")
@@ -276,7 +277,14 @@ async function findJobByExternalReqId(
     .limit(1)
     .maybeSingle();
   if (byExternalReq.error) throw byExternalReq.error;
-  if (byExternalReq.data) return toJobSummary(byExternalReq.data as Record<string, unknown>);
+  if (byExternalReq.data) {
+    const summary = toJobSummary(byExternalReq.data as Record<string, unknown>);
+    return {
+      ...summary,
+      rawTitle: String(byExternalReq.data.public_title ?? byExternalReq.data.title ?? ""),
+      location: byExternalReq.data.location ? String(byExternalReq.data.location) : null,
+    };
+  }
 
   const byExternalRequisition = await supabase
     .from("job_requisitions")
@@ -288,7 +296,12 @@ async function findJobByExternalReqId(
     .maybeSingle();
   if (byExternalRequisition.error) throw byExternalRequisition.error;
   if (!byExternalRequisition.data) return null;
-  return toJobSummary(byExternalRequisition.data as Record<string, unknown>);
+  const summary = toJobSummary(byExternalRequisition.data as Record<string, unknown>);
+  return {
+    ...summary,
+    rawTitle: String(byExternalRequisition.data.public_title ?? byExternalRequisition.data.title ?? ""),
+    location: byExternalRequisition.data.location ? String(byExternalRequisition.data.location) : null,
+  };
 }
 
 export async function createInboundJob(
@@ -308,6 +321,27 @@ export async function createInboundJob(
       mapped.externalReqId
     );
     if (existing) {
+      const incomingTitle = mapped.input.sourceType === "MSP"
+        ? mapped.input.sourceJobTitle ?? mapped.input.publicTitle
+        : mapped.input.publicTitle;
+      const titleChanged = Boolean(
+        incomingTitle &&
+          existing.rawTitle &&
+          incomingTitle.trim().toLowerCase() !== existing.rawTitle.trim().toLowerCase()
+      );
+      const locationChanged = Boolean(
+        mapped.input.location &&
+          existing.location &&
+          normalizeJobFormLocationForStorage(mapped.input.location).location?.toLowerCase() !==
+            normalizeJobFormLocationForStorage(existing.location).location?.toLowerCase()
+      );
+      if (titleChanged || locationChanged) {
+        throw new JobValidationError(
+          `Job with external_req_id "${mapped.externalReqId}" already exists with different attributes.`,
+          { externalRequisitionId: `Job with external_req_id "${mapped.externalReqId}" already exists with different attributes` },
+          "CONFLICT"
+        );
+      }
       return { ...existing, created: false };
     }
   }

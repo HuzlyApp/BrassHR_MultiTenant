@@ -1,0 +1,8 @@
+# Round 8 follow-up repairs
+
+- BUG-086 (partial): weekly Timesheets approval identities and employee/facility/department details now load together after the entries query. A deferred approval response regression proves employee loading starts before approval lookup finishes. Every existing tenant/period filter and error check remains. Overall authenticated page timing and intermittent connection failures remain unverified; keep In Progress.
+- BUG-505: idempotent job retries compare locations using the same canonicalization as job persistence, and MSP titles using the same source-title precedence. Identical retries return the existing job without another write; changed title/location still return conflict.
+- BUG-506: job creation requires application/json (parameters allowed), rejects text/plain with 415 before writes, and returns validation field names from the public request contract.
+- BUG-512: Add Document and License/Certificate dialogs advertise PDF/PNG/JPG/WebP, matching the actual QA storage allowlist. The separate Resume option advertises PDF/DOCX and 5 MB. No storage policy change or migration is needed. A read-only check confirmed the QA bucket allows PDF and images with a 10 MiB limit.
+
+Final focused regressions: 56 passed. Source TypeScript passed. React review: copy/accept attributes only, no new hooks, network calls, dependencies or client access to server modules. Signed-in visual acceptance remains pending because Computer Use stopped when it could not verify the Windows browser URL for policy enforcement. Spreadsheet developer attribution must remain separate from tester acceptance and preserve history.

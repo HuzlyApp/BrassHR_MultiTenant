@@ -432,7 +432,7 @@ export default function AddDocumentModal({
                     </label>
                   </p>
                   <p className="text-xs text-[#94A3B8]">
-                    PDF, DOC, DOCX, PNG, JPG — Max 10 MB
+                    {values.documentKind === "resume" ? "PDF, DOCX — Max 5 MB" : "PDF, PNG, JPG, WebP — Max 10 MB"}
                   </p>
                 </div>
               )}
@@ -441,7 +441,9 @@ export default function AddDocumentModal({
                 id={fileInputId}
                 type="file"
                 className="hidden"
-                accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                accept={values.documentKind === "resume"
+                  ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  : ".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"}
                 disabled={saving}
                 onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               />

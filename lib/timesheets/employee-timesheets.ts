@@ -217,20 +217,19 @@ export async function loadEmployeeTimesheets(
 
   const workerIds = [...new Set(entries.map((row) => row.worker_id))];
   // The display row ID is an employee ID; approvals require the exact weekly sheet ID.
-  const { data: sheets, error: sheetError } = await supabase
+  const sheetsRequest = supabase
     .from("timesheets")
     .select("id,worker_id,status")
     .eq("tenant_id", tenantId)
     .in("worker_id", workerIds)
     .eq("period_start", startDate)
     .eq("period_end", endDate);
-  if (sheetError) throw sheetError;
-  const sheetsByWorker = new Map((sheets ?? []).map((sheet) => [sheet.worker_id, sheet]));
   const facilityIds = [...new Set(entries.map((row) => row.facility_id).filter(Boolean))] as string[];
   const departmentIds = [...new Set(entries.map((row) => row.department_id).filter(Boolean))] as string[];
 
-  const [{ data: workerData, error: workerError }, { data: facilityData, error: facilityError }, { data: departmentData, error: departmentError }] =
+  const [{ data: sheets, error: sheetError }, { data: workerData, error: workerError }, { data: facilityData, error: facilityError }, { data: departmentData, error: departmentError }] =
     await Promise.all([
+      sheetsRequest,
       supabase.from("workers").select("id, first_name, last_name, job_role").eq("tenant_id", tenantId).in("id", workerIds),
       facilityIds.length
         ? supabase.from("facility").select("id, name").eq("tenant_id", tenantId).in("id", facilityIds)
@@ -240,6 +239,8 @@ export async function loadEmployeeTimesheets(
         : Promise.resolve({ data: [] as NamedRow[], error: null }),
     ]);
 
+  if (sheetError) throw sheetError;
+  const sheetsByWorker = new Map((sheets ?? []).map((sheet) => [sheet.worker_id, sheet]));
   if (workerError) throw workerError;
   if (facilityError) throw facilityError;
   if (departmentError) throw departmentError;

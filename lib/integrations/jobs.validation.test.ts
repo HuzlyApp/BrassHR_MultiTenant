@@ -8,6 +8,21 @@ const body = {source_type: "Internal", employment_type: "W2", title: "QA-TEST Nu
 beforeEach(() => vi.resetAllMocks());
 
 describe("inbound job validation before database writes", () => {
+  it("accepts an identical retry after storage canonicalizes the state and MSP title", async () => {
+    const calls: unknown[][] = [];
+    const row = { id: "job-a", external_req_id: "QA-retry", public_title: "Source Nurse", location: "Charlotte, North Carolina", status: "draft" };
+    const chain: object = new Proxy({}, { get: (_, key) => key === "then"
+      ? (resolve: (value: unknown) => unknown) => Promise.resolve({ data: row, error: null }).then(resolve)
+      : (...args: unknown[]) => { calls.push([key, ...args]); return chain; } });
+    const db = { from: () => chain } as never;
+    const retry = { source_type: "MSP", employment_type: "W2", placement_type: "Internal", title: "Public Nurse", source_job_title: "Source Nurse", external_req_id: "QA-retry", location: "Charlotte, NC", profession: "Nursing" };
+    await expect(createInboundJob(db, { tenantId: "tenant-a", actorUserId: "staff-a", body: retry })).resolves.toMatchObject({ id: "job-a", created: false });
+    expect(calls).toContainEqual(["eq", "tenant_id", "tenant-a"]);
+    for (const changed of [{ location: "Raleigh, NC" }, { source_job_title: "Different Nurse" }]) {
+      await expect(createInboundJob(db, { tenantId: "tenant-a", actorUserId: "staff-a", body: { ...retry, ...changed } })).rejects.toMatchObject({ code: "CONFLICT" });
+    }
+    expect(saveJobRequisition).not.toHaveBeenCalled();
+  });
   it.each(["pay_rate", "pay_min", "pay_max", "bill_rate", "expected_hours", "number_of_positions"])("rejects negative or malformed %s", async (field) => {
     for (const value of [-1, "not-a-number", Infinity]) {
       await expect(createInboundJob({} as never, {tenantId: "tenant-a", actorUserId: "staff-a", body: {...body, [field]: value}})).rejects.toMatchObject({code: "VALIDATION_ERROR"});
