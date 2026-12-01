@@ -1,0 +1,17 @@
+import { describe, expect, it } from "vitest";
+import { loadWorkerActivity } from "./load-worker-activity";
+describe("BUG-444 workflow audit visibility", () => {
+  it("returns on-behalf workflow events from the modern audit table alongside legacy rows", async () => {
+    const calls: unknown[] = [];
+    const db = { from: (table: string) => {
+      const data = table === "activity_log" ? [{ id: "modern", action: "workflow_step.staff_complete", entity_type: "applicant_workflow_step_record", entity_id: "record-a", metadata: { worker_id: "worker-a", on_behalf_of_candidate: true }, created_at: "2026-02-01" }]
+        : [{ id: "legacy", action: "worker.profile.view", entity_type: "worker", entity_id: "worker-a", details: {}, created_at: "2026-01-01" }];
+      const chain: object = new Proxy({}, { get: (_, key) => key === "then" ? (resolve: (value: unknown) => void) => resolve({ data, error: null }) : (...args: unknown[]) => { calls.push([table, key, ...args]); return chain; } }); return chain;
+    } };
+    const result = await loadWorkerActivity(db as never, "tenant-a", "worker-a");
+    expect(result.data.map(row => row.id)).toEqual(["modern", "legacy"]);
+    expect(result.data[0].details).toMatchObject({ on_behalf_of_candidate: true });
+    for (const table of ["activity_log", "activity_logs"]) expect(calls).toContainEqual([table, "eq", "tenant_id", "tenant-a"]);
+    expect(calls).toContainEqual(["activity_log", "or", "entity_id.eq.worker-a,metadata->>worker_id.eq.worker-a"]);
+  });
+});

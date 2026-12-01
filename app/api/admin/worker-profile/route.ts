@@ -1,3 +1,4 @@
+import { loadWorkerActivity } from "@/lib/admin/load-worker-activity"
 import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
@@ -491,13 +492,7 @@ export async function GET(req: NextRequest) {
         .order("created_at", { ascending: true })
         .limit(10),
       supabase.from("worker_category_roles").select("*").eq("worker_id", workerId),
-      supabase
-        .from("activity_logs")
-        .select("id, action, entity_type, entity_id, details, created_at")
-        .eq("entity_type", "worker")
-        .eq("entity_id", workerId)
-        .order("created_at", { ascending: false })
-        .limit(50),
+      loadWorkerActivity(supabase, selectedTenantId, workerId),
       supabase
         .from("worker_notes")
         .select("id, body, created_at, updated_at, created_by_user_id")
