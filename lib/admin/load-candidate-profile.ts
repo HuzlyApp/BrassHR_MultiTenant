@@ -1,3 +1,4 @@
+import { loadWorkerActivity } from "@/lib/admin/load-worker-activity";
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -131,12 +132,7 @@ export async function loadCandidateProfile(
     ),
     journeyView
       ? Promise.resolve({ data: [], error: null })
-      : supabase
-          .from("activity_logs")
-          .select("id, action, entity_type, details, created_at")
-          .eq("entity_id", input.workerId)
-          .order("created_at", { ascending: false })
-          .limit(500),
+      : loadWorkerActivity(supabase, input.tenantId, input.workerId),
     journeyView
       ? Promise.resolve([])
       : listWorkerResumesForApplicant(supabase, input.workerId, input.tenantId, {
