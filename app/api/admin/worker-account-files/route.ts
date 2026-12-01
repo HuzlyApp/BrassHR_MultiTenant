@@ -1,3 +1,4 @@
+import { isApplicationDocumentAccessLocked } from "@/lib/onboarding/application-document-access";
 import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-effective-tenant";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
@@ -68,6 +69,33 @@ export async function GET(req: NextRequest) {
 
     const tenantId = String(worker.tenant_id ?? "");
     if (!tenantId) return NextResponse.json({ error: "Document unavailable" }, { status: 404 });
+
+    const applicationIdFromQuery = req.nextUrl.searchParams.get("applicationId")?.trim() || null;
+    const latestApplication = applicationIdFromQuery
+      ? { id: applicationIdFromQuery }
+      : (
+          await supabase
+            .from("job_applications")
+            .select("id")
+            .eq("worker_id", workerId)
+            .eq("tenant_id", tenantId)
+            .order("updated_at", { ascending: false })
+            .limit(1)
+            .maybeSingle()
+        ).data;
+    if (
+      await isApplicationDocumentAccessLocked(supabase, {
+        tenantId,
+        workerId,
+        applicationId: latestApplication?.id ? String(latestApplication.id) : null,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Documents are not available for archived or closed applications." },
+        { status: 403 }
+      );
+    }
+
     const auditDownload = () => writeActivityLog({actorUserId:auth.userId,tenantId,action:"worker.document.download_link",entityType:"worker",entityId:workerId,metadata:{source,document_id:id,expires_in:120},request:req});
     let storagePath: string | null = null;
 
