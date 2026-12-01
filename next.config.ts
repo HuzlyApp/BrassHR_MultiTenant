@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { appContentSecurityPolicy, APP_PERMISSIONS_POLICY } from "./lib/security/content-security-policy";
+import { appContentSecurityPolicy, APP_PERMISSIONS_POLICY, publicJobsFrameAncestors } from "./lib/security/content-security-policy";
 import { LEGACY_APPLICATION_ROUTE_REDIRECTS } from "./lib/onboarding/application-routes";
 
 function getSupabaseImageRemotePatterns(): NonNullable<NextConfig["images"]>["remotePatterns"] {
@@ -89,13 +89,7 @@ const legacyOnboardingRedirects = [
 
 /** CSP frame-ancestors for the public jobs board (WordPress / third-party iframes). */
 function getPublicJobsFrameAncestors(): string {
-  const raw = process.env.PUBLIC_JOBS_FRAME_ANCESTORS?.trim();
-  if (!raw) return "*";
-  return raw
-    .split(/[\s,]+/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join(" ");
+  return publicJobsFrameAncestors(process.env.PUBLIC_JOBS_FRAME_ANCESTORS);
 }
 
 function buildAppContentSecurityPolicy(frameAncestors: string): string {
