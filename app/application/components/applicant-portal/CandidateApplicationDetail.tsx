@@ -20,6 +20,23 @@ export function CandidateApplicationDetail({ applicationId, tenant }: { applicat
   const [busy, setBusy] = useState(false);
   const [resumeId, setResumeId] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [openingTasks, setOpeningTasks] = useState(false);
+
+  async function openTasks() {
+    setOpeningTasks(true);
+    setError("");
+    try {
+      const headers = await authHeaders();
+      if (!headers) throw new Error("You need to sign in again.");
+      const response = await fetch(applicationPath(`/api/applicant-portal/applications/${encodeURIComponent(applicationId)}/continue`, tenant), {method: "POST", headers});
+      const payload = await response.json();
+      if (!response.ok || !payload.url) throw new Error(payload.error || "Could not open required tasks.");
+      window.location.assign(payload.url);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not open required tasks.");
+      setOpeningTasks(false);
+    }
+  }
 
   const load = useCallback(async () => {
     const headers = await authHeaders();
@@ -95,6 +112,9 @@ export function CandidateApplicationDetail({ applicationId, tenant }: { applicat
           <div>
             <h2 className="text-xl font-semibold">{application.jobTitle}</h2>
             <p className="text-sm text-[#64748B]">{application.companyName} · {application.location || "Location not specified"}</p>
+            <button type="button" disabled={openingTasks} onClick={() => void openTasks()} className={`mt-4 ${CANDIDATE_BTN_NAVY}`}>
+              {openingTasks ? "Opening tasks…" : "Open required tasks"}
+            </button>
           </div>
           <div className="rounded-lg bg-[#F9FAFB] p-4">
             <h3 className="text-sm font-medium text-[#64748B]">Current application stage</h3>

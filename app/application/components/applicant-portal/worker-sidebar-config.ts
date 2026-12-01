@@ -167,7 +167,7 @@ export const CANDIDATE_SIDEBAR_SECTIONS: WorkerSidebarSection[] = [
     matchExact: true,
   },
   {
-    label: "Applications",
+    label: "Applications & tasks",
     href: "/application/candidate/applications",
     iconType: "Applicant",
     matchPrefixes: ["/application/candidate/applications"],

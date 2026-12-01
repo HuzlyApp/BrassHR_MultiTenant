@@ -17,8 +17,8 @@ export default function CandidateApplicationsPage() {
   return (
     <div className="w-full min-w-0 px-4 py-6 min-[1000px]:px-8">
       <CandidatePageIntro
-        title="Your Applications"
-        subtitle="Stay updated on your application progress and hiring status."
+        title="Your Applications & Tasks"
+        subtitle="Choose an application to open your required pre-hire and onboarding tasks."
         action={
           <Link href={jobsHref} className={CANDIDATE_BTN_NAVY}>
             Find more jobs
