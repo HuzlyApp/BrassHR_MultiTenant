@@ -1,3 +1,4 @@
+import { writeActivityLog } from "@/lib/audit/activity-log";
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
@@ -5,7 +6,6 @@ import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { loadWorkerNotesForWorkerId } from "@/lib/worker-notes";
-import { writeActivityLog } from "@/lib/audit/activity-log";
 
 export const runtime = "nodejs";
 
