@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isApplicationFrozen, APPLICATION_FROZEN_MESSAGE } from "@/lib/onboarding/application-freeze";
 import { writeActivityLog } from "@/lib/audit/activity-log";
 import {
   buildApplicantEmailContext,
@@ -201,6 +202,9 @@ export async function sendCandidateStepEmail(
 
   const ctx = await loadStaffStepContext(supabase, { workerId, tenantId, stepRecordId: params.stepRecordId });
   if (!ctx.ok) return ctx;
+  if (ctx.applicationId && await isApplicationFrozen(supabase, tenantId, ctx.applicationId)) {
+    return { ok: false, status: 409, code: "APPLICATION_FROZEN", error: APPLICATION_FROZEN_MESSAGE };
+  }
 
   const recordStepType = asText(ctx.record.step_type) ?? ctx.mapped.stepType;
   if (isWelcomeEmailWorkflowStep(recordStepType)) {

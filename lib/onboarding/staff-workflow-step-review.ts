@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isI9CheckboxStep } from "@/lib/onboarding/candidate-checkbox-steps";
 import { isOfferAcceptanceStep } from "@/lib/onboarding/offer-acceptance";
+import { isApplicationFrozen, APPLICATION_FROZEN_MESSAGE } from "@/lib/onboarding/application-freeze";
 import { staffDisplayName } from "@/lib/account/resolve-staff-users";
 import { writeActivityLog } from "@/lib/audit/activity-log";
 import {
@@ -856,6 +857,9 @@ export async function applyStaffWorkflowStepAction(
   if (!ctx.ok) return ctx;
 
   const initial = staffEligibilityFor(ctx);
+  if (ctx.applicationId && await isApplicationFrozen(supabase, tenantId, ctx.applicationId)) {
+    return { ok: false, status: 409, code: "APPLICATION_FROZEN", error: APPLICATION_FROZEN_MESSAGE };
+  }
   if (action === "complete" && (isI9CheckboxStep(ctx.mapped) || isOfferAcceptanceStep(ctx.mapped) || isCandidateSkillAssessmentStep(ctx.mapped))) {
     return { ok: false, status: 409, code: "CANDIDATE_ACTION_REQUIRED",
       error: "The candidate must complete this step in their application portal. Staff can review it after submission." };

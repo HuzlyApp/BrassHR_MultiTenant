@@ -1,4 +1,5 @@
 import { getSupabaseAnonKey } from "@/lib/supabase-env";
+import { resolveResumeFileType } from "@/lib/resume/validate-resume-upload";
 
 function storageErrorMessage(body: string): string | null {
   try {
@@ -48,7 +49,12 @@ export function putResumeToSignedUrl(
     xhr.timeout = 120_000;
     const body = new FormData();
     body.append("cacheControl", "3600");
-    body.append("", file);
+    // Browsers may label DOCX as application/zip or octet-stream; Storage checks this MIME.
+    const kind = resolveResumeFileType({ name: file.name });
+    const type = kind === "docx"
+      ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      : kind === "pdf" ? "application/pdf" : file.type;
+    body.append("", new File([file], file.name, { type, lastModified: file.lastModified }));
     xhr.send(body);
   });
 }

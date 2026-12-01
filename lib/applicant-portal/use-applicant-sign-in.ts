@@ -13,6 +13,7 @@ type LookupResponse = {
   statusLabel?: string;
   message?: string;
   requiresPasswordSetup?: boolean;
+  verificationRequired?: boolean;
   portalRole?: "candidate" | "worker";
 };
 
@@ -80,44 +81,21 @@ export function useApplicantSignIn(
 
     setError(null);
 
-    if (password !== confirmPassword) {
-      setError("Password fields do not match.");
-      return;
-    }
-
     setLoading(true);
-    const res = await fetch("/api/applicant-portal/setup-password", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, confirmPassword, tenantSlug }),
-    });
-    const payload = await parseResponse(res);
-
-    if (!res.ok) {
-      setLoading(false);
-      setError(payload.error || "Could not set your password.");
-      return;
-    }
-
-    const { error: signInError } = await supabaseBrowser.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
-      password,
-    });
-    setLoading(false);
-
-    if (signInError) {
-      setMode("password");
-      setError(signInError.message);
-      return;
-    }
-
-    const mismatch = await rejectWrongPortal();
-    if (mismatch) {
-      setError(mismatch);
-      return;
-    }
-
-    setSignInReady(true);
+    try {
+      const res = await fetch("/api/applicant-portal/setup-password", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, tenantSlug }),
+      });
+      const payload = await parseResponse(res);
+      if (!res.ok) throw new Error(payload.error || "Could not send your verification email.");
+      setPassword("");
+      setConfirmPassword("");
+      setMode("email");
+      setNotice(payload.message || "Check your email to verify your address and set your password.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not send your verification email.");
+    } finally { setLoading(false); }
   }
 
   async function rejectWrongPortal(): Promise<string | null> {
@@ -211,6 +189,7 @@ export function useApplicantSignIn(
     mode,
     setMode,
     error,
+    notice,
     setError,
     loading,
     handleLookup,

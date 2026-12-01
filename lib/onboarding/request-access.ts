@@ -1,5 +1,6 @@
 import { checkInitialApplicationSession } from "@/lib/onboarding/initial-application-session";
 import "server-only";
+import { isApplicationFrozen, APPLICATION_FROZEN_MESSAGE } from "@/lib/onboarding/application-freeze";
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { createClient as createServerSupabase } from "@/lib/supabase/server";
@@ -238,6 +239,10 @@ export async function authorizeOnboardingRequest(request: Request): Promise<Next
       if (!data || (workerId && workerId !== data.worker_id)) return denied();
       const { data: worker } = await svc.from("worker").select("id").eq("id", data.worker_id).eq("tenant_id", data.tenant_id).eq("user_id", userId).maybeSingle();
       if (!worker) return denied();
+    }
+    if (applicationId && tenantId && !["GET", "HEAD"].includes(request.method)
+      && await isApplicationFrozen(svc, tenantId, applicationId)) {
+      return NextResponse.json({ error: APPLICATION_FROZEN_MESSAGE, code: "APPLICATION_FROZEN" }, { status: 409 });
     }
     return null;
   } catch (error) {

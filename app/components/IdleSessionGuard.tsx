@@ -159,7 +159,7 @@ export default function IdleSessionGuard() {
           void signOutForIdle();
           return;
         }
-        touchActivity(true);
+        if (readActivityCookie() == null) touchActivity(true);
       }
     });
 
@@ -181,7 +181,7 @@ export default function IdleSessionGuard() {
         if (!staffRef.current && isIdleSessionExpired(readActivityCookie())) {
           await signOutForIdle();
         } else {
-          touchActivity(true);
+          if (readActivityCookie() == null) touchActivity(true);
         }
       }
     })();

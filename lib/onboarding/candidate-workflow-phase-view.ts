@@ -191,6 +191,7 @@ export async function loadCandidateWorkflowPhaseView(
   params: {
     workerId: string;
     tenantId: string;
+    applicationId?: string | null;
     resumeUrl?: string | null;
     resumePath?: string | null;
     resumePathRaw?: string | null;
@@ -267,8 +268,10 @@ export async function loadCandidateWorkflowPhaseView(
     throw instancesRes.error;
   }
 
-  const applications = (applicationsRes.data ?? []) as Array<Record<string, unknown>>;
-  const instances = (instancesRes.data ?? []) as Array<Record<string, unknown>>;
+  const applications = ((applicationsRes.data ?? []) as Array<Record<string, unknown>>)
+    .filter(row => !params.applicationId || row.id === params.applicationId);
+  const instances = ((instancesRes.data ?? []) as Array<Record<string, unknown>>)
+    .filter(row => !params.applicationId || row.application_id === params.applicationId);
   const primaryApp = applications[0] ?? null;
   const hireGate = resolveCandidateHireGate(applications);
   const isHired = hireGate.isHired;

@@ -198,52 +198,44 @@ export async function loadEmployeeTimesheets(
     limit: number;
   }
 ): Promise<TimesheetListResponse> {
-  const { data: entryData, error: entryError } = await supabase
-    .from("employee_timesheet_entries")
-    .select(
-      "id, worker_id, facility_id, department_id, work_date, regular_minutes, overtime_minutes, break_minutes, clock_in, clock_out"
-    )
-    .eq("tenant_id", tenantId)
-    .gte("work_date", startDate)
-    .lte("work_date", endDate)
-    .order("work_date", { ascending: true });
-
-  if (entryError) throw entryError;
-
-  const entries = (entryData ?? []) as EntryRow[];
-  if (entries.length === 0) {
-    return emptyTimesheetList(options.page, options.limit);
+  const signal = AbortSignal.timeout(15_000);
+  const entries: EntryRow[] = [];
+  // Page the date range explicitly; PostgREST otherwise silently truncates large weeks.
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabase.from("employee_timesheet_entries")
+      .select("id, worker_id, facility_id, department_id, work_date, regular_minutes, overtime_minutes, break_minutes, clock_in, clock_out")
+      .eq("tenant_id", tenantId).gte("work_date", startDate).lte("work_date", endDate)
+      .order("work_date", { ascending: true }).order("id", { ascending: true })
+      .range(offset, offset + 499).abortSignal(signal);
+    if (error) throw error;
+    entries.push(...(data ?? []) as EntryRow[]);
+    if (!data || data.length < 500) break;
   }
+  if (!entries.length) return emptyTimesheetList(options.page, options.limit);
 
-  const workerIds = [...new Set(entries.map((row) => row.worker_id))];
-  // The display row ID is an employee ID; approvals require the exact weekly sheet ID.
-  const sheetsRequest = supabase
-    .from("timesheets")
-    .select("id,worker_id,status")
-    .eq("tenant_id", tenantId)
-    .in("worker_id", workerIds)
-    .eq("period_start", startDate)
-    .eq("period_end", endDate);
-  const facilityIds = [...new Set(entries.map((row) => row.facility_id).filter(Boolean))] as string[];
-  const departmentIds = [...new Set(entries.map((row) => row.department_id).filter(Boolean))] as string[];
-
-  const [{ data: sheets, error: sheetError }, { data: workerData, error: workerError }, { data: facilityData, error: facilityError }, { data: departmentData, error: departmentError }] =
-    await Promise.all([
-      sheetsRequest,
-      supabase.from("workers").select("id, first_name, last_name, job_role").eq("tenant_id", tenantId).in("id", workerIds),
-      facilityIds.length
-        ? supabase.from("facility").select("id, name").eq("tenant_id", tenantId).in("id", facilityIds)
-        : Promise.resolve({ data: [] as NamedRow[], error: null }),
-      departmentIds.length
-        ? supabase.from("departments").select("id, name").eq("tenant_id", tenantId).in("id", departmentIds)
-        : Promise.resolve({ data: [] as NamedRow[], error: null }),
-    ]);
-
-  if (sheetError) throw sheetError;
-  const sheetsByWorker = new Map((sheets ?? []).map((sheet) => [sheet.worker_id, sheet]));
-  if (workerError) throw workerError;
-  if (facilityError) throw facilityError;
-  if (departmentError) throw departmentError;
+  // Bound IN lists so a large tenant cannot exceed the API's URL length limit.
+  async function lookup<T>(table: string, columns: string, ids: string[], period = false): Promise<T[]> {
+    const rows: T[] = [];
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      let query = supabase.from(table).select(columns).eq("tenant_id", tenantId)
+        .in(table === "timesheets" ? "worker_id" : "id", ids.slice(offset, offset + 100));
+      if (period) query = query.eq("period_start", startDate).eq("period_end", endDate);
+      const { data, error } = await query.abortSignal(signal);
+      if (error) throw error;
+      rows.push(...(data ?? []) as T[]);
+    }
+    return rows;
+  }
+  const workerIds = [...new Set(entries.map(row => row.worker_id))];
+  const facilityIds = [...new Set(entries.flatMap(row => row.facility_id ? [row.facility_id] : []))];
+  const departmentIds = [...new Set(entries.flatMap(row => row.department_id ? [row.department_id] : []))];
+  const [sheets, workerData, facilityData, departmentData] = await Promise.all([
+    lookup<{ id: string; worker_id: string; status: TimesheetListInput["status"] }>("timesheets", "id,worker_id,status", workerIds, true),
+    lookup<WorkerRow>("workers", "id, first_name, last_name, job_role", workerIds),
+    lookup<NamedRow>("facility", "id, name", facilityIds),
+    lookup<NamedRow>("departments", "id, name", departmentIds),
+  ]);
+  const sheetsByWorker = new Map(sheets.map(sheet => [sheet.worker_id, sheet]));
 
   const workersById = new Map<string, WorkerRow>();
   for (const worker of (workerData ?? []) as WorkerRow[]) {
@@ -260,7 +252,7 @@ export async function loadEmployeeTimesheets(
     if (department.name?.trim()) departmentById.set(department.id, department.name.trim());
   }
 
-  const dates = isoDates(startDate, endDate);
+  const dates = isoDates(startDate, endDate).map(date => ({ date, index: weekdayIndex(date), label: formatMonthDay(date) }));
   const byWorker = new Map<string, EntryRow[]>();
   for (const entry of entries) {
     const list = byWorker.get(entry.worker_id) ?? [];
@@ -312,13 +304,12 @@ export async function loadEmployeeTimesheets(
         ? "With OT"
         : "Complete";
 
-    const daysDetails: DayDetail[] = dates.map((isoDate) => {
+    const daysDetails: DayDetail[] = dates.map(({ date: isoDate, index, label }) => {
       const entry = entryByDate.get(isoDate);
       const worked = entry ? entry.regular_minutes + entry.overtime_minutes : 0;
-      const index = weekdayIndex(isoDate);
       return {
         day: DAY_LABELS[index],
-        date: formatMonthDay(isoDate),
+        date: label,
         hours: formatDayMinutes(worked),
         clockIn: formatClock(entry?.clock_in ?? null),
         clockOut: formatClock(entry?.clock_out ?? null),

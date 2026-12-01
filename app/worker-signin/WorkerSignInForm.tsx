@@ -239,7 +239,6 @@ type Props = {
 export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" }: Props) {
   const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [agree, setAgree] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
@@ -254,6 +253,7 @@ export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" 
     mode,
     setMode,
     error,
+    notice,
     loading,
     handleLookup,
     handleSetup,
@@ -333,7 +333,7 @@ export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" 
   const emailLocked = mode === "password" || mode === "setup";
   const canSubmitEmail = email.trim().length > 0 && Boolean(tenantSlug);
   const canSubmitSetup =
-    password.length >= 8 && confirmPassword.length >= 8 && agree && Boolean(tenantSlug);
+    agree && Boolean(tenantSlug);
   const canSubmitPassword = password.length > 0 && agree && Boolean(tenantSlug);
 
   function handleResetToEmail() {
@@ -371,6 +371,7 @@ export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" 
         />
       ) : null}
 
+      {notice ? <p role="status" className="text-sm text-[#166534]">{notice}</p> : null}
       {mode === "email" ? (
         <form onSubmit={handleLookup} className={loginFormStackClass}>
           <div>
@@ -421,58 +422,8 @@ export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" 
             />
           </div>
 
-          <div>
-            <FieldLabel>Password</FieldLabel>
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={8}
-                value={password}
-                onChange={(event) => {
-                  setError(null);
-                  setPassword(event.target.value);
-                }}
-                placeholder="Password"
-                autoComplete="new-password"
-                className={loginPasswordInputClass}
-              />
-              <PasswordVisibilityToggle
-                visible={showPassword}
-                onToggle={() => setShowPassword((current) => !current)}
-              />
-            </div>
-          </div>
-
-          <div>
-            <FieldLabel>Re-enter password</FieldLabel>
-            <div className="relative">
-              <input
-                type={showConfirmPassword ? "text" : "password"}
-                required
-                minLength={8}
-                value={confirmPassword}
-                onChange={(event) => {
-                  setError(null);
-                  setConfirmPassword(event.target.value);
-                }}
-                placeholder="Re-enter password"
-                autoComplete="new-password"
-                aria-invalid={Boolean(error)}
-                className={`${loginPasswordInputClass} ${error ? loginInputErrorClass : ""}`}
-              />
-              <PasswordVisibilityToggle
-                visible={showConfirmPassword}
-                onToggle={() => setShowConfirmPassword((current) => !current)}
-                label="confirm password"
-              />
-            </div>
-            {error ? (
-              <div className="mt-[12px]">
-                <LoginFormError message={error} />
-              </div>
-            ) : null}
-          </div>
+          <p className="text-sm text-[#6b7280]">Verify your email address using the link we send, then choose your password.</p>
+          {error ? <LoginFormError message={error} /> : null}
 
           <LoginFormOptions
             rememberMe={rememberMe}
@@ -490,7 +441,7 @@ export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" 
             className={loginPrimaryButtonClass}
             style={primaryButtonStyle(canSubmitSetup && !loading, brand.primaryHex)}
           >
-            {loading ? "Saving..." : "Create password and continue"}
+            {loading ? "Sending..." : "Send verification email"}
           </button>
 
           <button
