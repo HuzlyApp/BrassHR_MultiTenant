@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadEmployeeTimesheets } from "./employee-timesheets";
 
-function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1", status: "submitted" }], error: unknown = null) {
+function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1", status: "submitted" }], error: unknown = null, approvalGate = Promise.resolve()) {
   const calls: Array<[string, string, ...unknown[]]> = [];
   const records: Record<string, unknown[]> = {
     employee_timesheet_entries: [{ id: "entry", worker_id: "employee-1", facility_id: "facility", department_id: "department", work_date: "2026-11-16", regular_minutes: 480, overtime_minutes: 0, break_minutes: 30, clock_in: "08:00", clock_out: "16:30" }],
@@ -13,7 +13,7 @@ function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1",
   const supabase = { from(table: string) {
     const result = { data: records[table] ?? [], error: table === "timesheets" ? error : null };
     const chain: object = new Proxy({}, { get: (_, method: string) => method === "then"
-      ? (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve)
+      ? async (resolve: (value: unknown) => unknown) => { if (table === "timesheets") await approvalGate; return resolve(result); }
       : (...args: unknown[]) => { calls.push([table, method, ...args]); return chain; } });
     return chain;
   } };
@@ -21,6 +21,17 @@ function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1",
 }
 
 describe("weekly timesheet approval identity", () => {
+  it("starts the independent employee lookup while approval status is still pending", async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const { supabase, calls } = database(undefined, null, pending);
+    const loading = loadEmployeeTimesheets(supabase, "tenant-a", "2026-11-16", "2026-11-22", { page: 1, limit: 5 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const overlapped = calls.some(([table, method]) => table === "workers" && method === "select");
+    release();
+    await loading;
+    expect(overlapped).toBe(true);
+  });
   it("returns the weekly sheet ID separately from the employee and scopes every lookup", async () => {
     const { supabase, calls } = database();
     const result = await loadEmployeeTimesheets(supabase, "tenant-a", "2026-11-16", "2026-11-22", { page: 1, limit: 5 });

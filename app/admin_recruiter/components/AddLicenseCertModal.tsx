@@ -547,7 +547,7 @@ export default function AddLicenseCertModal({
                     Browse files
                   </span>
                   <p className="mt-4 text-xs leading-4 text-[#6B7280]">
-                    PDF, DOC, DOCX, PNG, JPG · Max 10 MB
+                    PDF, PNG, JPG, WebP · Max 10 MB
                   </p>
                   {mode === "edit" && existingFile?.name ? (
                     <p className="mt-2 text-xs leading-4 text-[#6B7280]">
@@ -560,7 +560,7 @@ export default function AddLicenseCertModal({
                 ref={fileInputRef}
                 id={fileInputId}
                 type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.docx,application/pdf,image/png,image/jpeg"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"
                 className="sr-only"
                 disabled={saving}
                 onChange={(event) => {

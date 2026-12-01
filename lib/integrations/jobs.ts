@@ -16,6 +16,7 @@ import {
 import { JobValidationError } from "@/lib/jobs/types";
 import { jobRequisitionInputSchema, jobTitleValidationError } from "@/lib/jobs/validation";
 import { isUuid } from "@/lib/validation/uuid";
+import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
 import { validateInboundSearchText } from "@/lib/integrations/http";
 
 export type InboundCreateJobBody = Record<string, unknown>;
@@ -320,7 +321,9 @@ export async function createInboundJob(
       mapped.externalReqId
     );
     if (existing) {
-      const incomingTitle = mapped.input.publicTitle ?? mapped.input.sourceJobTitle;
+      const incomingTitle = mapped.input.sourceType === "MSP"
+        ? mapped.input.sourceJobTitle ?? mapped.input.publicTitle
+        : mapped.input.publicTitle;
       const titleChanged = Boolean(
         incomingTitle &&
           existing.rawTitle &&
@@ -329,7 +332,8 @@ export async function createInboundJob(
       const locationChanged = Boolean(
         mapped.input.location &&
           existing.location &&
-          mapped.input.location.trim().toLowerCase() !== existing.location.trim().toLowerCase()
+          normalizeJobFormLocationForStorage(mapped.input.location).location?.toLowerCase() !==
+            normalizeJobFormLocationForStorage(existing.location).location?.toLowerCase()
       );
       if (titleChanged || locationChanged) {
         throw new JobValidationError(

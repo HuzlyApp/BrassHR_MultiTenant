@@ -6,10 +6,23 @@ import { JobValidationError } from "@/lib/jobs/types";
 
 export const runtime = "nodejs";
 
+const REQUEST_FIELD_NAMES: Record<string, string> = {
+  publicTitle: "title",
+  publicDescription: "description",
+  externalRequisitionId: "external_req_id",
+  sourceJobDetails: "source_description",
+  jobLocationType: "location_type",
+  hoursPerWeek: "expected_hours",
+  suggestedPayRate: "pay_rate",
+  payRateMin: "pay_min",
+  payRateMax: "pay_max",
+  payRatePeriod: "rate_unit",
+};
+
 function mapJobError(error: unknown): NextResponse {
   if (error instanceof JobValidationError) {
     const details = Object.entries(error.fieldErrors ?? {}).map(([field, message]) => ({
-      field,
+      field: REQUEST_FIELD_NAMES[field] ?? field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
       message: String(message),
     }));
     if (error.code === "CONFLICT") {
@@ -34,6 +47,10 @@ function mapJobError(error: unknown): NextResponse {
 export async function POST(req: NextRequest) {
   const auth = await requireInboundApiAuth(req, { kind: "write" });
   if (auth instanceof NextResponse) return auth;
+
+  if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return integrationError(415, "VALIDATION_ERROR", "Content-Type must be application/json");
+  }
 
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
