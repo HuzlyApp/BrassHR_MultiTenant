@@ -51,6 +51,22 @@ export function normalizeBrandingText(value: string | null | undefined, maxLengt
   return raw.slice(0, maxLength);
 }
 
+/** Require a non-empty branding text field; reject over-length instead of silent truncate. */
+export function requireBrandingText(
+  value: string | null | undefined,
+  maxLength: number,
+  label: string
+): string {
+  const raw = value?.trim() ?? "";
+  if (!raw) {
+    throw new Error(`${label} is required.`);
+  }
+  if (raw.length > maxLength) {
+    throw new Error(`${label} must be ${maxLength} characters or fewer.`);
+  }
+  return raw;
+}
+
 type BrandingPatch = Partial<
   Pick<
     TenantBrandingRow,
@@ -104,16 +120,29 @@ export function buildTenantBrandingUpdate(body: TenantBrandingUpdateInput): Bran
   patchHexField(patch, "button_color", body.buttonColor, "Button color");
 
   if ("welcomeHeadline" in body) {
-    patch.welcome_headline = normalizeBrandingText(body.welcomeHeadline, 120);
+    // Login headline is required; do not silently truncate or fall back to a default.
+    patch.welcome_headline = requireBrandingText(body.welcomeHeadline, 120, "Login headline");
   }
   if ("welcomeSubtitle" in body) {
-    patch.welcome_subtitle = normalizeBrandingText(body.welcomeSubtitle, 200);
+    const raw = body.welcomeSubtitle?.trim() ?? "";
+    if (raw.length > 200) {
+      throw new Error("Login subheadline must be 200 characters or fewer.");
+    }
+    patch.welcome_subtitle = raw || null;
   }
   if ("signupHeadline" in body) {
-    patch.signup_headline = normalizeBrandingText(body.signupHeadline, 120);
+    const raw = body.signupHeadline?.trim() ?? "";
+    if (raw.length > 120) {
+      throw new Error("Signup headline must be 120 characters or fewer.");
+    }
+    patch.signup_headline = raw || null;
   }
   if ("signupSubheadline" in body) {
-    patch.signup_subheadline = normalizeBrandingText(body.signupSubheadline, 200);
+    const raw = body.signupSubheadline?.trim() ?? "";
+    if (raw.length > 200) {
+      throw new Error("Signup subheadline must be 200 characters or fewer.");
+    }
+    patch.signup_subheadline = raw || null;
   }
   if ("buttonText" in body) {
     const normalized = normalizeBrandingText(body.buttonText, 40);
