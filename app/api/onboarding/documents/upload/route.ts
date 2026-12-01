@@ -1,3 +1,4 @@
+import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
 import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -46,7 +47,7 @@ async function saveWorkflowCredentialUpload(input: {
     .maybeSingle();
   if (error || !workflowDoc) return null;
 
-  const buffer = Buffer.from(await input.file.arrayBuffer());
+  const buffer = await sanitizeDocumentImage(input.file.name, Buffer.from(await input.file.arrayBuffer()));
   const objectPath = `${input.tenantId}/${input.workerId}/${input.requiredDocumentId}/${randomUUID()}-${sanitizeFileName(input.file.name)}`;
   const { error: uploadError } = await input.supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
@@ -145,7 +146,7 @@ async function saveProfessionDocumentUpload(input: {
     );
   }
 
-  const buffer = Buffer.from(await input.file.arrayBuffer());
+  const buffer = await sanitizeDocumentImage(input.file.name, Buffer.from(await input.file.arrayBuffer()));
   const objectPath = `${input.tenantId}/${input.workerId}/${input.professionDocumentId}/${randomUUID()}-${sanitizeFileName(input.file.name)}`;
   const { error: uploadError } = await input.supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
@@ -351,7 +352,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const buffer = await sanitizeDocumentImage(file.name, Buffer.from(await file.arrayBuffer()));
     const objectPath = `${ctx.tenantId}/${ctx.workerId}/${requiredDocumentId}/${randomUUID()}-${sanitizeFileName(file.name)}`;
 
     const { error: uploadError } = await supabase.storage

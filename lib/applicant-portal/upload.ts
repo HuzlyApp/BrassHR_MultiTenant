@@ -1,3 +1,4 @@
+import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS, privateDocumentUrlTtl } from "@/lib/supabase/resolve-storage-accessible-url";
 import { validateDocumentUploadBytes } from "@/lib/document-upload-helpers";
 import { randomUUID } from "node:crypto";
@@ -38,9 +39,10 @@ export async function uploadApplicantPortalFile(
   if (validationError) throw new Error(validationError);
 
   const storagePath = `portal/${workerId}/${folder}/${Date.now()}-${randomUUID()}-${sanitizePortalFileName(file.name)}`;
-  const bytes = Buffer.from(await file.arrayBuffer());
+  let bytes: Buffer = Buffer.from(await file.arrayBuffer());
   const contentError = validateDocumentUploadBytes(file.name, bytes);
   if (contentError) throw new Error(contentError);
+  bytes = await sanitizeDocumentImage(file.name, bytes);
   const { error: uploadError } = await supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
     .upload(storagePath, bytes, {
