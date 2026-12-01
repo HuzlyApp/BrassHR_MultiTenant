@@ -754,6 +754,7 @@ export default function TenantOnboardingWorkflowBuilder({
           persistTarget.action === "update-flow" ? persistTarget.flowId : null;
         if (activeFlowId) {
           const patchBody: Record<string, unknown> = {
+            expectedUpdatedAt: editingFlow?.updatedAt,
             name: effectiveFlowName,
             builderDraft,
             saveTemplate: options.template === true,
