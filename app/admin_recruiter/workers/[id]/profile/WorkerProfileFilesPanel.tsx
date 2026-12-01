@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
+import toast from "react-hot-toast";
 import BrandedFileTypeIcon from "@/app/admin_recruiter/components/BrandedFileTypeIcon";
 import AddDocumentModal, {
   type DocumentFormValues,
@@ -292,6 +293,7 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
 
         setAddModalOpen(false);
         setAddingDocument(false);
+        toast.success("Resume uploaded");
         invalidateStaffDetailCache(workerProfileApiUrl(workerId));
         await loadFiles();
         return;
@@ -374,6 +376,7 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
 
       setAddModalOpen(false);
       setAddingDocument(false);
+      toast.success(`"${values.name}" added`);
       invalidateStaffDetailCache(workerProfileApiUrl(workerId));
       await Promise.all([loadFiles(), loadSettings().catch(() => undefined)]);
     } catch (err) {
