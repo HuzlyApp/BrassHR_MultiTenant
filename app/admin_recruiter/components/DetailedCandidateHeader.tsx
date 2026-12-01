@@ -115,7 +115,8 @@ export default function DetailedCandidateHeader({
       const init = { ...(await staffFetchInit()), cache: "no-store" as const,
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) };
       const base = `/api/admin/candidates/${encodeURIComponent(workerId)}`;
-      const phaseResponse = await fetch(`${base}/workflow-phases`, init);
+      const applicationId = new URLSearchParams(window.location.search).get("applicationId");
+      const phaseResponse = await fetch(`${base}/workflow-phases${applicationId ? `?applicationId=${encodeURIComponent(applicationId)}` : ""}`, init);
       const view = await phaseResponse.json() as CandidateWorkflowPhaseView & { error?: string };
       if (!phaseResponse.ok) throw new Error(view.error || "Could not load the assigned offer.");
       const offerSteps = view.preHire?.steps.filter(isOfferAcceptanceStep) ?? [];

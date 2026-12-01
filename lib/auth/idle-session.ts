@@ -42,7 +42,8 @@ export function isIdleSessionExpired(
   return nowMs - lastActivityMs > IDLE_TIMEOUT_MS;
 }
 
-export function idleSessionCookieOptions(maxAgeSeconds: number = Math.ceil(IDLE_TIMEOUT_MS / 1000) + 60 * 60) {
+// Keep the timestamp beyond the idle window so returning tabs cannot bootstrap a fresh session.
+export function idleSessionCookieOptions(maxAgeSeconds: number = 400 * 24 * 60 * 60) {
   return {
     path: "/",
     sameSite: "lax" as const,

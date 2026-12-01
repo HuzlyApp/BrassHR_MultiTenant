@@ -419,7 +419,9 @@ export async function POST(req: Request) {
       supabase.storage
         .from(WORKER_RESUMES_BUCKET)
         .upload(objectPath, buffer, {
-          contentType: file.type || "application/octet-stream",
+          contentType: fileType === "docx"
+            ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            : fileType === "pdf" ? "application/pdf" : file.type || "application/octet-stream",
           upsert: false,
         }),
       STORAGE_UPLOAD_TIMEOUT_MS,

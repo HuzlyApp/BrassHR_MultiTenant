@@ -80,6 +80,8 @@ const ALLOWED: OnboardingStepStatus[] = [
   "failed",
 ];
 
+import { isApplicationFrozen, APPLICATION_FROZEN_MESSAGE } from "@/lib/onboarding/application-freeze";
+
 export async function POST(req: NextRequest) {
   const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
   if (accessDenied) return accessDenied;
@@ -123,6 +125,9 @@ export async function POST(req: NextRequest) {
       applicationId = phaseRecord.applicationId;
     }
     const unscopedOnly = Boolean(jobToken) && !applicationId;
+    if (applicationId && await isApplicationFrozen(supabase, ctx.tenantId, applicationId)) {
+      return NextResponse.json({ error: APPLICATION_FROZEN_MESSAGE, code: "APPLICATION_FROZEN" }, { status: 409 });
+    }
 
     const payload = await ensureWorkerOnboardingProgress(
       supabase,
