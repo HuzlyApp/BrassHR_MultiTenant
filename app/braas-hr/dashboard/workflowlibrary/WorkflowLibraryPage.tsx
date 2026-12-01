@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import CandidateDetailLoader from "@/app/admin_recruiter/components/CandidateDetailLoader";
 import { useOnboardingLibraries } from "@/lib/onboarding/hooks/use-onboarding-libraries";
 import { useOnboardingFlows } from "@/lib/onboarding/hooks/use-onboarding-flows";
@@ -195,7 +196,7 @@ function FlowMultiSelect({ id, selectedIds, onChange, options }: FlowMultiSelect
               role="listbox"
               aria-multiselectable="true"
               aria-label="Flows"
-              className="max-h-[72px] overflow-y-auto [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-[3px] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#cbd5e1]"
+              className="max-h-[220px] overflow-y-auto [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-[3px] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#cbd5e1]"
             >
               {filteredFlows.length === 0 ? (
                 <li className="px-2 py-2 text-sm leading-5 text-[#94a3b8]">No flows found</li>
@@ -456,8 +457,15 @@ function CreateFolderModal({ open, onClose, onCreated, flowOptions, saving = fal
           }}
         >
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#bc8b41] bg-[#f4f4f4] p-2">
-              <img src={CREATE_FOLDER_ICONS.folder} width={20} height={20} alt="" />
+            <div
+              className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-[#f4f4f4] p-2"
+              style={{ borderColor: BRAND_PRIMARY }}
+            >
+              <BrandedSvgIcon
+                src={CREATE_FOLDER_ICONS.folder}
+                className="h-5 w-5"
+                color={BRAND_PRIMARY}
+              />
             </div>
             <h2 id="create-folder-title" className="text-2xl font-semibold leading-8 text-black">
               Create a folder
@@ -506,7 +514,8 @@ function CreateFolderModal({ open, onClose, onCreated, flowOptions, saving = fal
             <button
               type="submit"
               disabled={saving || !folderName.trim()}
-              className="flex flex-1 items-center justify-center rounded-lg bg-[#bc8b41] px-3.5 py-2.5 text-xs font-semibold leading-4 text-white disabled:opacity-60"
+              className="flex flex-1 items-center justify-center rounded-lg px-3.5 py-2.5 text-xs font-semibold leading-4 text-white transition hover:brightness-[0.97] disabled:opacity-60"
+              style={{ background: GOLD_GRADIENT }}
             >
               {saving ? "Creating…" : "Create"}
             </button>
