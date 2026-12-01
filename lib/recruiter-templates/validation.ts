@@ -32,7 +32,7 @@ const fieldSchema = z.object({
 });
 
 export const saveRecruiterTemplateSchema = z.object({
-  name: z.string().trim().min(1).max(200),
+  name: z.string().trim().min(1, "Template name is required.").max(200, "Template name must be 200 characters or fewer."),
   description: z.string().trim().max(2000).nullable().optional(),
   category: z.enum(RECRUITER_TEMPLATE_CATEGORIES),
   expiration_hours: z.number().int().min(1).max(8760).default(168),
