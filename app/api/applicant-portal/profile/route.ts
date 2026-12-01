@@ -99,6 +99,7 @@ export async function PATCH(req: NextRequest) {
         phone: validation.errors.phone,
         address1: validation.errors.address1,
         address2: validation.errors.address2,
+        address2: validation.errors.address2,
         city: validation.errors.city,
         state: validation.errors.state,
         zip: validation.errors.zip,
