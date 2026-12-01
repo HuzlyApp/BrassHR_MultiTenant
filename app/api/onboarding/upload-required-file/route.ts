@@ -1,3 +1,4 @@
+import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { randomUUID } from "node:crypto"
@@ -88,9 +89,10 @@ export async function POST(req: Request) {
       })
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer())
+    let buffer: Buffer = Buffer.from(await file.arrayBuffer())
     const contentError = validateDocumentUploadBytes(file.name, buffer)
     if (contentError) return NextResponse.json({ error: contentError }, { status: 400 })
+  buffer = await sanitizeDocumentImage(file.name, buffer);
 
     const url = getSupabaseUrl()
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY

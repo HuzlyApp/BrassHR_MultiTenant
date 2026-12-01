@@ -1,3 +1,4 @@
+import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -81,7 +82,7 @@ export async function uploadAgreementSectionFile(
     throw new Error("File type not allowed. Upload a PNG, JPG, WebP, or PDF.");
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer());
+  const buffer = await sanitizeDocumentImage(file.name, Buffer.from(await file.arrayBuffer()));
   const legacyColumn = legacyColumnForSection(section);
   const documentField = agreementDocumentFieldForSection(section);
 

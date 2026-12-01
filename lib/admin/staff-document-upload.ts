@@ -1,3 +1,4 @@
+import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAcceptedDocumentFileType, validateDocumentUploadBytes } from "@/lib/document-upload-helpers";
@@ -140,9 +141,10 @@ export async function saveStaffLegacyDocumentUpload(
   if (!isAcceptedDocumentFileType(file, STAFF_ALLOWED_DOC_TYPES)) {
     return { ok: false, status: 400, error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." };
   }
-  const buffer = Buffer.from(await file.arrayBuffer());
+  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
   const contentError = validateDocumentUploadBytes(file.name, buffer);
   if (contentError) return { ok: false, status: 400, error: contentError };
+  buffer = await sanitizeDocumentImage(file.name, buffer);
 
   const objectPath = `${tenantId}/${workerId}/admin/${input.actorUserId}/${column}/${randomUUID()}-${sanitizeFileName(file.name)}`;
   const { error: uploadError } = await supabase.storage
@@ -199,9 +201,10 @@ export async function saveStaffRequiredDocumentUpload(
   if (!isAcceptedDocumentFileType(file, STAFF_ALLOWED_DOC_TYPES)) {
     return { ok: false, status: 400, error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." };
   }
-  const buffer = Buffer.from(await file.arrayBuffer());
+  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
   const contentError = validateDocumentUploadBytes(file.name, buffer);
   if (contentError) return { ok: false, status: 400, error: contentError };
+  buffer = await sanitizeDocumentImage(file.name, buffer);
 
   const { data: reqDoc, error: docErr } = await supabase
     .from("tenant_required_documents")
@@ -404,9 +407,10 @@ export async function saveStaffProfessionDocumentUpload(
   if (!isAcceptedDocumentFileType(file, STAFF_ALLOWED_DOC_TYPES)) {
     return { ok: false, status: 400, error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." };
   }
-  const buffer = Buffer.from(await file.arrayBuffer());
+  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
   const contentError = validateDocumentUploadBytes(file.name, buffer);
   if (contentError) return { ok: false, status: 400, error: contentError };
+  buffer = await sanitizeDocumentImage(file.name, buffer);
 
   const { data, error } = await supabase
     .from("tenant_profession_documents")
