@@ -690,6 +690,10 @@ export async function createOnboardingFlow(
   return { ...detail, builderDraft };
 }
 
+export class OnboardingFlowConflictError extends Error {
+  constructor() { super("This workflow changed in another tab. Reload before saving to keep the latest changes."); }
+}
+
 export async function updateOnboardingFlow(
   supabase: OnboardingDbClient,
   tenantId: string,
@@ -700,10 +704,12 @@ export async function updateOnboardingFlow(
     libraryId?: string | null;
     builderDraft?: SerializableWorkflowState;
     updatedBy: string;
+    expectedUpdatedAt?: string;
   }
 ): Promise<OnboardingFlowDetail> {
   const existing = await getOnboardingFlowById(supabase, tenantId, flowId);
   if (!existing) throw new Error("Flow not found");
+  if (input.expectedUpdatedAt && input.expectedUpdatedAt !== existing.updatedAt) throw new OnboardingFlowConflictError();
 
   if (input.name !== undefined) {
     const duplicate = await findDuplicateOnboardingFlowName(supabase, tenantId, input.name, {
@@ -714,6 +720,7 @@ export async function updateOnboardingFlow(
 
   const patch: Record<string, unknown> = {
     updated_by: input.updatedBy,
+    updated_at: new Date().toISOString(),
   };
 
   if (input.name !== undefined) patch.name = input.name.trim();
@@ -726,10 +733,12 @@ export async function updateOnboardingFlow(
     .update(patch)
     .eq("id", flowId)
     .eq("tenant_id", tenantId)
+    .eq("updated_at", existing.updatedAt)
     .select(FLOW_DETAIL_SELECT)
     .single();
 
   if (error) {
+    if (error.code === "PGRST116") throw new OnboardingFlowConflictError();
     throw new Error(
       [error.message, error.details, error.hint].filter(Boolean).join(" — ") ||
         "Failed to update onboarding flow"
