@@ -23,6 +23,16 @@ function setup() {
   return { fetchMock, ...view };
 }
 
+it("offers required tasks for the selected application and shows a retryable failure", async () => {
+  const {fetchMock} = setup();
+  await screen.findByText("Registered Nurse");
+  fetchMock.mockResolvedValueOnce({ok: false, json: async () => ({error: "Tasks unavailable. Try again."})} as never);
+  fireEvent.click(screen.getByRole("button", {name: "Open required tasks"}));
+  await screen.findByRole("alert");
+  expect(fetchMock).toHaveBeenLastCalledWith("/api/applicant-portal/applications/app-1/continue?tenant=clinic", expect.objectContaining({method: "POST", headers: {Authorization: "Bearer test"}}));
+  expect(screen.getByRole("button", {name: "Open required tasks"})).toBeEnabled();
+});
+
 it("shows the current stage and imports a saved resume for only the selected application", async () => {
   const { fetchMock } = setup();
   await screen.findByText("Registered Nurse");

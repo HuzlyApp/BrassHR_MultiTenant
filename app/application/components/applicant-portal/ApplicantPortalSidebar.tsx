@@ -38,7 +38,7 @@ const DEFAULT_LOGO = "/images/new-logo-nexus.svg";
 const CANDIDATE_ICONS: Record<string, string> = {
   Messages: "messages",
   "Find Jobs": "find-jobs",
-  Applications: "applications",
+  "Applications & tasks": "applications",
   Resumes: "resumes",
   "Job Alerts": "job-alerts",
   Notifications: "notifications",
