@@ -594,7 +594,13 @@ function WorkflowBuilderInner({
           onPanelClose={closeLibraryPanel}
         />
 
-        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-2 pb-2 pt-1.5 min-[1000px]:px-4 min-[1000px]:pb-4 min-[1000px]:pt-2">
+        <main
+          className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
+            fillParent
+              ? "p-0"
+              : "px-2 pb-2 pt-1.5 min-[1000px]:px-4 min-[1000px]:pb-4 min-[1000px]:pt-2"
+          }`}
+        >
           {!libraryPanelOpen ? (
             <div className="pointer-events-none absolute left-3 top-3 z-20 flex gap-2">
               <button
@@ -707,9 +713,11 @@ function WorkflowBuilderInner({
           ) : null}
 
           <div
-            className="relative flex flex-1 flex-col overflow-hidden rounded-2xl"
+            className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
+              fillParent ? "rounded-none border-x border-[#eaecf0]" : "rounded-2xl"
+            }`}
             style={{
-              border: "1.5px dashed #cbd5e1",
+              border: fillParent ? undefined : "1.5px dashed #cbd5e1",
               backgroundColor: "#fafafa",
             }}
           >

@@ -235,6 +235,7 @@ export default function AdminRecruiterTemplatesPage({
   const queryClient = useQueryClient();
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [successModalOpen, setSuccessModalOpen] = useState(false);
+  const [successVariant, setSuccessVariant] = useState<"created" | "copied">("created");
   const [createdTemplateName, setCreatedTemplateName] = useState("");
   const [createdTemplateId, setCreatedTemplateId] = useState<string | null>(null);
   const [presets, setPresets] = useState<TemplateItem[]>([]);
@@ -286,22 +287,24 @@ export default function AdminRecruiterTemplatesPage({
           error?: string;
           templateName?: string;
           copiedTemplateId?: string | null;
-          redirectTo?: string;
         };
         if (!res.ok) throw new Error(data.error || "Failed to copy template");
 
         const name = data.templateName?.replace(/\.tpl$/i, "") ?? "Template";
         markPendingWorkflowPaste(templateId);
         void queryClient.invalidateQueries({ queryKey: BUILDER_QUERY_KEY });
-        toast.success(`"${name}" copied to a draft workflow.`);
-        router.push(`${data.redirectTo ?? BUILDER_BASE}${data.copiedTemplateId ? `?template=${encodeURIComponent(data.copiedTemplateId)}` : ""}`);
+        setCreatedTemplateName(name);
+        setCreatedTemplateId(data.copiedTemplateId ?? null);
+        setSuccessVariant("copied");
+        setSuccessModalOpen(true);
+        await loadTemplates();
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Failed to copy template");
       } finally {
         setCopyingId(null);
       }
     },
-    [copyingId, queryClient, router]
+    [copyingId, loadTemplates, queryClient]
   );
 
   const handleViewTemplate = useCallback(
@@ -357,6 +360,7 @@ export default function AdminRecruiterTemplatesPage({
 
       setCreatedTemplateName(created.name);
       setCreatedTemplateId(created.id);
+      setSuccessVariant("created");
       setCreateModalOpen(false);
       setSuccessModalOpen(true);
       await loadTemplates();
@@ -477,6 +481,7 @@ export default function AdminRecruiterTemplatesPage({
         open={successModalOpen}
         templateName={createdTemplateName || "Template"}
         templateId={createdTemplateId}
+        variant={successVariant}
         onClose={() => setSuccessModalOpen(false)}
       />
     </>

@@ -1317,7 +1317,7 @@ export default function TenantOnboardingWorkflowBuilder({
     flowProfessionName,
   ]);
 
-  const dashboardShellClass = "flex min-h-0 flex-1 flex-col overflow-hidden";
+  const dashboardShellClass = "flex h-full min-h-0 flex-1 flex-col overflow-hidden";
   const isDraft = publishStatus === "draft";
 
   const setUndoControlsRef = useRef(workflowHeader?.setUndoControls);
