@@ -35,6 +35,16 @@ describe("validateResumeUploadFile", () => {
 });
 
 describe("validateExtractedResumeText", () => {
+  it("accepts a compact resume with contact details and summary/skills sections", () => {
+    const text = "Jane Doe\njane@qa.test\n912-555-0183\nSummary\nRN\nSkills\nCare";
+    expect(text.length).toBeLessThan(80);
+    expect(validateExtractedResumeText(text)).toBeNull();
+  });
+
+  it("does not accept a short contact card or a renamed non-resume document", () => {
+    expect(validateExtractedResumeText("Jane Doe\njane@qa.test\n912-555-0183\nContact me for details")).not.toBeNull();
+    expect(validateExtractedResumeText("Form W-2 Wage and Tax Statement\nEmployer\n912-555-0183\njane@qa.test")).not.toBeNull();
+  });
   it("accepts text that looks like a resume", () => {
     const text = `
 Jane Doe

@@ -1497,6 +1497,8 @@ export default function CandidateWorkflowStepModal({
                       ? "Sending…"
                       : authorizationAwaitingSignature || authorizationConfirmation
                         ? "Send email to candidate"
+                        : inspection?.kind === "offer"
+                          ? "Send Offer"
                         : isWelcomeEmailStep
                           ? "Send Welcome Email"
                           : "Send Email"}

@@ -2,6 +2,15 @@
 
 import { ChevronDown, ChevronLeft, /* ClipboardList, Link2, Loader2, */ Mail, MapPin, Phone } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
+import { isOfferAcceptanceStep } from "@/lib/onboarding/offer-acceptance";
+import type { CandidateWorkflowPhaseView } from "@/lib/onboarding/candidate-workflow-phase-view";
+import type { WorkflowStepInspection } from "@/lib/onboarding/candidate-workflow-step-inspection";
+import { staffFetchInit } from "@/lib/staff-auth-headers";
+import { usePathModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
+import { dispatchCandidatePipelineRefresh } from "@/lib/admin/candidate-pipeline-events";
+const CandidateWorkflowStepModal = dynamic(() => import("./CandidateWorkflowStepModal"), { ssr: false });
 // import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import CandidateAvatarIcon from "./CandidateAvatarIcon";
 import UpdateAssignedWorkflowControl from "./UpdateAssignedWorkflowControl";
@@ -80,6 +89,48 @@ export default function DetailedCandidateHeader({
   // resendingStatus,
   // aiAnalysisHref,
 }: DetailedCandidateHeaderProps) {
+  const { canEdit } = usePathModulePermission("hiring");
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerLoading, setOfferLoading] = useState(false);
+  const [offerError, setOfferError] = useState<string | null>(null);
+  const [offerInspection, setOfferInspection] = useState<WorkflowStepInspection | null>(null);
+  const offerRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setOfferOpen(false);
+    setOfferLoading(false);
+    setOfferInspection(null);
+    return () => offerRequest.current?.abort();
+  }, [workerId]);
+
+  async function openOffer() {
+    if (!workerId || !hasApplication || !canEdit) return;
+    offerRequest.current?.abort();
+    const controller = new AbortController();
+    offerRequest.current = controller;
+    setOfferOpen(true);
+    setOfferLoading(true);
+    setOfferError(null);
+    setOfferInspection(null);
+    try {
+      const init = { ...(await staffFetchInit()), cache: "no-store" as const,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) };
+      const base = `/api/admin/candidates/${encodeURIComponent(workerId)}`;
+      const phaseResponse = await fetch(`${base}/workflow-phases`, init);
+      const view = await phaseResponse.json() as CandidateWorkflowPhaseView & { error?: string };
+      if (!phaseResponse.ok) throw new Error(view.error || "Could not load the assigned offer.");
+      const offerSteps = view.preHire?.steps.filter(isOfferAcceptanceStep) ?? [];
+      const step = offerSteps.find(row => row.status !== "completed") ?? offerSteps[0];
+      if (!step) throw new Error("No Offer Acceptance step is assigned. Add it to this application's workflow before sending an offer.");
+      const response = await fetch(`${base}/workflow-steps/${encodeURIComponent(step.id)}`, init);
+      const inspection = await response.json() as WorkflowStepInspection & { error?: string };
+      if (!response.ok) throw new Error(inspection.error || "Could not load the offer details.");
+      if (!controller.signal.aborted) setOfferInspection(inspection);
+    } catch (error) {
+      if (!controller.signal.aborted) setOfferError(error instanceof Error ? error.message : "Could not load the assigned offer.");
+    } finally {
+      if (!controller.signal.aborted) setOfferLoading(false);
+    }
+  }
   // Figma header actions: Offer / Message / Send Offer.
   // Resend status link + AI analysis overview stay available on their tabs; commented here to match Figma.
   // const internalResend = useResendApplicationStatusLink(workerId);
@@ -137,9 +188,9 @@ export default function DetailedCandidateHeader({
             buttonClassName={outlineBtn}
           />
         ) : null}
-        {/* Offer / Send Offer — shell only; require an application before showing. */}
+        {/* Both actions open the existing offer review; email requires its explicit send action. */}
         {hasApplication && !loading ? (
-          <button type="button" disabled className={outlineBtn} title="Offer actions coming soon">
+          <button type="button" disabled={!workerId || !canEdit || offerLoading} onClick={() => void openOffer()} className={outlineBtn} title={!canEdit ? "Offer actions require edit access" : undefined}>
             Offer
             <ChevronDown className="size-3.5 opacity-60" aria-hidden />
           </button>
@@ -163,14 +214,20 @@ export default function DetailedCandidateHeader({
         {hasApplication && !loading ? (
           <button
             type="button"
-            disabled
-            title="Send Offer coming soon"
+            disabled={!workerId || !canEdit || offerLoading}
+            onClick={() => void openOffer()}
+            title={!canEdit ? "Offer actions require edit access" : "Review offer details before sending"}
             className="inline-flex h-8 items-center justify-center rounded-md px-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-70"
             style={{ backgroundColor: "var(--brand-primary)" }}
           >
             Send Offer
           </button>
         ) : null}
+        {offerOpen ? <CandidateWorkflowStepModal open={offerOpen} onOpenChange={open => {
+          setOfferOpen(open);
+          if (!open) { offerRequest.current?.abort(); setOfferLoading(false); }
+        }} loading={offerLoading} error={offerError} inspection={offerInspection} workerId={workerId ?? undefined}
+          onStepUpdated={() => { if (workerId) dispatchCandidatePipelineRefresh(workerId); }} /> : null}
         {/* {showResendStatus ? (
           <button type="button" onClick={() => void resendHandler()} disabled={resendDisabled} className={outlineBtn}>
             {resending ? <Loader2 className="size-3.5 animate-spin" /> : <Link2 className="size-3.5" />}

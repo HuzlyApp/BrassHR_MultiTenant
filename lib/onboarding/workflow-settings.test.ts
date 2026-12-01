@@ -3,9 +3,31 @@ import {
   COMPLETION_OWNER_OPTIONS,
   isApplicantCompletionOwner,
   resolveCompletionOwner,
+  getWorkflowSettings,
+  isWorkerVisibleStep,
 } from "@/lib/onboarding/workflow-settings";
+import { isStaffOwnedAssignedRecord } from "./assigned-workflow-steps";
+import { canReviewUnlinkedRecord, resolveStaffStepEligibility } from "./staff-workflow-step-review";
+import type { TenantOnboardingStep } from "./types";
 
 describe("resolveCompletionOwner", () => {
+  it.each(["i9-section-1", "i9-right-to-work-verification", "offer-acceptance", "offer-accepted"])("keeps legacy recruiter-owned %s on the candidate path", libraryId => {
+    const step = { id: "candidate-step", step_key: libraryId, title: libraryId.startsWith("offer") ? "Offer Acceptance" : "I-9 Section 1", step_type: "custom_question", is_enabled: true,
+      is_required: true, metadata: { workflow_step_id: libraryId, workflow_settings: {
+        completionOwner: "recruiter_or_hr", clientPerforms: false, phase: "pre_hire",
+      } } } as TenantOnboardingStep;
+    expect(resolveCompletionOwner("recruiter_or_hr", libraryId)).toBe("applicant");
+    expect(getWorkflowSettings(step)).toMatchObject({ completionOwner: "applicant", clientPerforms: true });
+    expect(isWorkerVisibleStep(step)).toBe(true);
+    expect(isStaffOwnedAssignedRecord({ step_type: libraryId, settings: { completionOwner: "recruiter_or_hr" } })).toBe(false);
+    expect(canReviewUnlinkedRecord({ stepType: libraryId, settings: { completionOwner: "recruiter_or_hr" } })).toBe(false);
+    expect(resolveStaffStepEligibility(step, "pending")).toMatchObject({ allowed: false, ownerLabel: "Candidate" });
+  });
+
+  it("retains recruiter ownership for I-9 Section 2", () => {
+    expect(resolveCompletionOwner("recruiter_or_hr", "i9-section-2")).toBe("recruiter_or_hr");
+    expect(canReviewUnlinkedRecord({ stepType: "i9-section-2", settings: { completionOwner: "recruiter_or_hr" } })).toBe(true);
+  });
   it("offers only Candidate and Recruiter", () => {
     expect(COMPLETION_OWNER_OPTIONS.map((option) => option.label)).toEqual(["Candidate", "Recruiter"]);
   });

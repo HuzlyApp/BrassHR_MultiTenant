@@ -18,7 +18,7 @@ const PHONE_RE =
   /(?:\+?1[\s.-]?)?(?:\(\s*\d{3}\s*\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b/;
 
 const RESUME_SECTION_HINTS = [
-  /\b(experience|employment\s*history|work\s*history|professional\s*summary|objective|profile)\b/i,
+  /\b(experience|employment\s*history|work\s*history|(?:professional\s*)?summary|objective|profile)\b/i,
   /\b(education|university|college|degree|bachelor|associate|diploma)\b/i,
   /\b(skills|certifications?|licen[sc]es?|qualifications?)\b/i,
   /\b(references?|achievements?|accomplishments?)\b/i,
@@ -109,7 +109,9 @@ export function validateResumeUploadFile(input: {
  */
 export function validateExtractedResumeText(text: string): string | null {
   const trimmed = text.trim();
-  if (trimmed.length < 80) {
+  const compactResume = trimmed.length >= 40 && EMAIL_RE.test(trimmed) && PHONE_RE.test(trimmed) &&
+    /^\s*(?:professional\s+summary|summary|objective|experience|education|skills|qualifications)\s*:?\s*$/im.test(trimmed);
+  if (trimmed.length < 80 && !compactResume) {
     return "This file does not look like a resume. Please upload a readable resume (PDF or DOCX).";
   }
 

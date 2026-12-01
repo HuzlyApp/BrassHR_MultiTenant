@@ -166,7 +166,7 @@ describe("AdminConsolePanel resend invitation", () => {
     render(<AdminConsolePanel />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Invite User" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Invite User" }));
-    expect(screen.getByLabelText("Role")).toHaveValue("recruiter");
+    expect(screen.getByRole("button", { name: "Role", exact: true })).toHaveTextContent("Recruiter");
     fireEvent.change(screen.getByLabelText("First name"), { target: { value: "QA" } });
     fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Tester" } });
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "qa@example.com" } });
@@ -243,7 +243,8 @@ describe("AdminConsolePanel resend invitation", () => {
     fireEvent.change(screen.getByLabelText("Last name"), {target: {value: "Tester"}});
     fireEvent.change(screen.getByLabelText("Email address"), {target: {value: "ExIsTiNg@clinic.org"}});
     fireEvent.blur(screen.getByLabelText("Email address"));
-    fireEvent.change(screen.getByLabelText("Role"), {target: {value: "manager"}});
+    fireEvent.click(screen.getByRole("button", { name: "Role", exact: true }));
+    fireEvent.click(screen.getByRole("option", { name: "Manager", exact: true }));
     expect(screen.getByRole("status")).toHaveTextContent(kind === "member" ? "already belongs" : "already has an invitation");
     expect(screen.getByRole("button", {name: "Send invitation"})).toBeDisabled();
     fireEvent.submit(screen.getByRole("button", {name: "Send invitation"}).closest("form")!);
