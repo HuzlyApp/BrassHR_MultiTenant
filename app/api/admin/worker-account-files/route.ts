@@ -86,6 +86,7 @@ export async function GET(req: NextRequest) {
     if (
       await isApplicationDocumentAccessLocked(supabase, {
         tenantId,
+        workerId,
         applicationId: latestApplication?.id ? String(latestApplication.id) : null,
       })
     ) {
