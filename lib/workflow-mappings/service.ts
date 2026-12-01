@@ -6,6 +6,7 @@ import { workflowNoMatchMessage } from "@/lib/jobs/validation";
 import {
   WorkflowMappingError,
   type WorkflowMappingInput,
+  type WorkflowMappingKey,
   type WorkflowMappingListItem,
   type WorkflowResolveResult,
 } from "@/lib/workflow-mappings/types";
@@ -29,11 +30,12 @@ function cleanText(value: string | null | undefined): string | null {
   return value?.trim() || null;
 }
 
-function toMatchKey(key: WorkflowMatchKey): WorkflowMatchKey {
+function toMatchKey(key: WorkflowMatchKey): WorkflowMappingKey {
   return {
     professionId: key.professionId ?? null,
     specialtyId: key.specialtyId ?? null,
     employmentType: key.employmentType,
+    placementType: key.placementType ?? null,
     location: cleanText(key.location),
     locationType: cleanText(key.locationType ?? key.jobLocationType),
     yearsOfExperience: cleanText(key.yearsOfExperience),
@@ -122,9 +124,13 @@ async function loadActiveMappingCandidates(
     .eq("onboarding_flows.status", "published")
     .eq("onboarding_flows.tenant_id", tenantId);
 
-  query = isRnrEmploymentType(employmentType)
-    ? query.in("employment_type", ["Contract", "RNR"])
-    : query.eq("employment_type", employmentType);
+  if (isRnrEmploymentType(employmentType)) {
+    query = query.in("employment_type", ["Contract", "RNR"]);
+  } else if (String(employmentType).trim() === "EOR") {
+    query = query.eq("employment_type", "EOR");
+  } else {
+    query = query.eq("employment_type", employmentType);
+  }
 
   const { data, error } = await query;
 
@@ -144,12 +150,24 @@ export async function resolveWorkflowMatch(
   key: WorkflowMatchKey
 ): Promise<WorkflowMatch | null> {
   const matchKey = toMatchKey(key);
-  const candidates = await loadActiveMappingCandidates(
-    supabase,
-    tenantId,
-    matchKey.employmentType
+  const employmentTypes = new Set<string>([matchKey.employmentType]);
+  if (key.placementType === "Recruit_and_EOR") employmentTypes.add("EOR");
+
+  const candidateRows = (
+    await Promise.all(
+      [...employmentTypes].map((employmentType) =>
+        loadActiveMappingCandidates(supabase, tenantId, employmentType)
+      )
+    )
+  ).flat();
+
+  const candidates = Array.from(
+    new Map(candidateRows.map((row) => [row.id, row])).values()
   );
-  const best = pickBestMappingMatch(candidates, matchKey);
+  const best = pickBestMappingMatch(candidates, {
+    ...matchKey,
+    placementType: key.placementType ?? null,
+  });
   if (!best) return null;
 
   const isDefaultOnly =

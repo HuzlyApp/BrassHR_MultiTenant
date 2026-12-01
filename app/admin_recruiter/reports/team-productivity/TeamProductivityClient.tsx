@@ -144,6 +144,9 @@ export default function TeamProductivityClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [showCustomRange, setShowCustomRange] = useState(
+    () => (searchParams.get("preset") as DateRangePreset | null) === "custom",
+  );
   const [settingsIdle, setSettingsIdle] = useState(300);
   const [settingsSaving, setSettingsSaving] = useState(false);
 
@@ -219,6 +222,21 @@ export default function TeamProductivityClient() {
 
   const availableTabs = data?.tabs ?? [];
   const presetLabel = PRESET_OPTIONS.find((p) => p.id === preset)?.label ?? "Last 7 days";
+  const customStart = searchParams.get("start") ?? "";
+  const customEnd = searchParams.get("end") ?? "";
+
+  const openCustomDateRange = useCallback(() => {
+    setShowCustomRange(true);
+    const patch: Record<string, string | null> = { preset: "custom" };
+    if (!searchParams.get("start")) {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(end.getDate() - 6);
+      patch.start = start.toISOString().slice(0, 10);
+      patch.end = end.toISOString().slice(0, 10);
+    }
+    setParams(patch);
+  }, [searchParams, setParams]);
 
   const saveSettings = async () => {
     setSettingsSaving(true);
@@ -269,15 +287,55 @@ export default function TeamProductivityClient() {
               id="tp-preset"
               aria-label="Date range"
               value={preset}
-              onChange={value => setParams({ preset: value })}
+              onChange={value => {
+                const nextPreset = value as DateRangePreset;
+                setShowCustomRange(nextPreset === "custom");
+                if (nextPreset === "custom") {
+                  openCustomDateRange();
+                  return;
+                }
+                setParams({ preset: nextPreset, start: null, end: null });
+              }}
               options={PRESET_OPTIONS.map(option => ({ value: option.id, label: option.label }))}
               triggerClassName="rounded-r-none text-xs"
             />
-            <span className="flex items-center gap-1 rounded-r-lg border border-l-0 border-[#E5E7EB] bg-white px-2 py-1.5 font-[Inter,sans-serif] text-[12px] text-[#374151]">
+            <button
+              type="button"
+              onClick={openCustomDateRange}
+              aria-label="Custom date range"
+              title="Choose custom dates"
+              className="flex items-center gap-1 rounded-r-lg border border-l-0 border-[#E5E7EB] bg-white px-2 py-1.5 font-[Inter,sans-serif] text-[12px] text-[#374151] hover:bg-[#F9FAFB]"
+            >
               <Calendar className="h-4 w-4" aria-hidden />
               {data?.period.label ?? presetLabel}
-            </span>
+            </button>
           </div>
+          {showCustomRange || preset === "custom" ? (
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <label className="flex items-center gap-1.5 font-[Inter,sans-serif] text-[12px] text-[#374151]">
+                From
+                <input
+                  type="date"
+                  value={customStart}
+                  onChange={(event) =>
+                    setParams({ preset: "custom", start: event.target.value || null, end: customEnd || null })
+                  }
+                  className="rounded-md border border-[#CBD5E1] px-2 py-1.5"
+                />
+              </label>
+              <label className="flex items-center gap-1.5 font-[Inter,sans-serif] text-[12px] text-[#374151]">
+                To
+                <input
+                  type="date"
+                  value={customEnd}
+                  onChange={(event) =>
+                    setParams({ preset: "custom", start: customStart || null, end: event.target.value || null })
+                  }
+                  className="rounded-md border border-[#CBD5E1] px-2 py-1.5"
+                />
+              </label>
+            </div>
+          ) : null}
           <div className="flex items-center gap-3">
             <button
               type="button"

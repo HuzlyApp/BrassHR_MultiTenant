@@ -13,6 +13,7 @@ import type {
   AccountSettings,
 } from "./types";
 import { DEFAULT_ACCOUNT_SETTINGS as DEFAULTS } from "./types";
+import { getTenantCategory } from "@/lib/tenant/tenant-category";
 
 type RawUserRow = {
   id: string;
@@ -198,7 +199,7 @@ export async function fetchAccountData(supabase: SupabaseClient): Promise<Accoun
     userRow?.profile_photo ??
     (user.user_metadata as { avatar_url?: string } | undefined)?.avatar_url ??
     null;
-  const [resolvedAvatarUrl, tenantResult] = await Promise.all([
+  const [resolvedAvatarUrl, tenantResult, tenantEdition] = await Promise.all([
     resolveStaffProfilePhotoUrl(supabase, storedPhoto),
     userRow?.tenant_id ? supabase
       .from("tenants")
@@ -207,9 +208,14 @@ export async function fetchAccountData(supabase: SupabaseClient): Promise<Accoun
       )
       .eq("id", userRow.tenant_id)
       .maybeSingle<AccountOrganization>() : Promise.resolve({ data: null, error: null }),
+    userRow?.tenant_id
+      ? getTenantCategory(supabase, userRow.tenant_id).catch(() => null)
+      : Promise.resolve(null),
   ]);
   if (tenantResult.error) throw tenantResult.error;
-  const organization = tenantResult.data;
+  const organization = tenantResult.data
+    ? { ...tenantResult.data, edition: tenantEdition ?? null }
+    : null;
   const profile = mapProfileRow(userRow, user, resolvedAvatarUrl);
   if (profile) {
     const match = catalog ? matchStaffRole(profile.role, catalog) : null;

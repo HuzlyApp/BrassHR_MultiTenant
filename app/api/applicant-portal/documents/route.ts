@@ -7,6 +7,7 @@ import {
   listWorkerDocumentsForApplicant,
 } from "@/lib/applicant-portal/worker-document-service";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
+import { isApplicationDocumentAccessLocked } from "@/lib/onboarding/application-document-access";
 
 /** Worker-withdrawable statuses — once a reviewer approves/rejects, the record must stay as an audit trail. */
 const WITHDRAWABLE_STATUSES = new Set(["pending", "under_review", "uploaded"]);
@@ -80,6 +81,21 @@ export async function GET(req: NextRequest) {
     const auth = await requireApprovedApplicant(req);
     if (auth instanceof NextResponse) return auth;
 
+    const { data: latestApplication, error: latestApplicationError } = await auth.supabase
+      .from("job_applications")
+      .select("id")
+      .eq("worker_id", auth.applicant.id)
+      .eq("tenant_id", auth.applicant.tenant_id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latestApplicationError) throw latestApplicationError;
+
+  const documentsLocked = await isApplicationDocumentAccessLocked(auth.supabase, {
+    tenantId: auth.applicant.tenant_id,
+    applicationId: latestApplication?.id ? String(latestApplication.id) : null,
+  });
+
     const [documents, requiredRes, submittedRes] = await Promise.all([
       listWorkerDocumentsForApplicant(auth.supabase, auth.applicant.id, auth.applicant.tenant_id),
       auth.supabase
@@ -121,6 +137,15 @@ export async function GET(req: NextRequest) {
       uploadedByName: doc.uploadedByName,
       uploadedByRoleLabel: documentUploaderRoleDisplay(doc.uploadedByRoleLabel),
     });
+
+    if (documentsLocked) {
+      return NextResponse.json({
+        portalDocuments: [],
+        requiredDocuments: [],
+        missingRequired: [],
+        documentsLocked: true,
+      });
+    }
 
     return NextResponse.json({
       portalDocuments: documents.filter((doc) => doc.source === "portal").map(serialize),

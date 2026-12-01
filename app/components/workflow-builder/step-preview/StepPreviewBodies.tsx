@@ -97,7 +97,7 @@ function ResumeUploadBody({ model, previewState }: { model: StepPreviewModel; pr
             >
               Browse files
             </button>
-            <p className="mt-3 text-xs text-[#6B7280]">Accepted formats: PDF, DOC, and DOCX (max 10 MB)</p>
+            <p className="mt-3 text-xs text-[#6B7280]">Accepted formats: PDF, DOC, and DOCX (max 5 MB)</p>
           </>
         )}
       </div>

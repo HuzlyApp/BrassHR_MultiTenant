@@ -2,6 +2,7 @@ import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
+import { resolveWorkerLocationFields } from "@/lib/admin/resolve-worker-location-fields"
 import {
   buildWorkerUpdatePayload,
   isWorkerProfileFieldKey,
@@ -1044,6 +1045,7 @@ export async function GET(req: NextRequest) {
             supabase,
             workerId,
             tenantId: tenantIdForWorker,
+            jobApplicationId: applicationId,
             resumeUrl,
             resumePath: resumePathCanonical,
             resumePathRaw: resumePathStored,
@@ -1058,6 +1060,27 @@ export async function GET(req: NextRequest) {
       }
     }
 
+
+    let applicantLocationFallback: string | null = null
+    if (tenantIdForWorker) {
+      const { data: profileRows } = await supabase
+        .from("applicant_profiles")
+        .select("city_state_zip")
+        .eq("tenant_id", tenantIdForWorker)
+        .eq("worker_id", workerId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+      applicantLocationFallback = asTrimmedString(
+        (profileRows?.[0] as { city_state_zip?: string | null } | undefined)?.city_state_zip
+      )
+    }
+
+    const resolvedLocation = resolveWorkerLocationFields({
+      city: asTrimmedString(w.city),
+      state: asTrimmedString(w.state),
+      zip: asTrimmedString(w.zip),
+      fallbackLocation: applicantLocationFallback,
+    })
 
     void writeActivityLog({
       actorUserId: auth.devBypass ? null : auth.userId,
@@ -1082,9 +1105,9 @@ export async function GET(req: NextRequest) {
         phone: w.phone != null ? String(w.phone) : null,
         address1: w.address1 != null ? String(w.address1) : null,
         address2: w.address2 != null ? String(w.address2) : null,
-        city: w.city != null ? String(w.city) : null,
-        state: w.state != null ? String(w.state) : null,
-        zip: w.zip != null ? String(w.zip) : null,
+        city: resolvedLocation.city,
+        state: resolvedLocation.state ?? (w.state != null ? String(w.state) : null),
+        zip: resolvedLocation.zip,
         job_role: w.job_role != null ? String(w.job_role) : null,
         created_at: createdAt,
         updated_at: updatedAt,
@@ -1543,13 +1566,15 @@ export async function PATCH(req: NextRequest) {
         .eq("id", workerId)
         .eq("tenant_id", tenantId)
       if (updateError) throw updateError
-      await syncApplicantProfileFromWorkerField(supabase, {
+      await syncApplicantProfileFromWorkerField({
+        supabase,
         tenantId,
         workerId,
         field: "city",
         dbValue: parsed.city,
       }).catch(() => undefined)
-      await syncApplicantProfileFromWorkerField(supabase, {
+      await syncApplicantProfileFromWorkerField({
+        supabase,
         tenantId,
         workerId,
         field: "state",

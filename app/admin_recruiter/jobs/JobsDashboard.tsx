@@ -181,12 +181,11 @@ function isActiveJob(job: JobListRow): boolean {
   );
 }
 
-function buildSummaryCards(jobs: JobListRow[], totalCandidateCount?: number | null): KpiCard[] {
+function buildSummaryCards(jobs: JobListRow[], _totalCandidateCount?: number | null): KpiCard[] {
   const visible = jobs.filter(
     (job) => normalizeJobRequisitionStatus(String(job.status ?? "")) !== "archived"
   );
-  const totalCandidates =
-    typeof totalCandidateCount === "number" ? totalCandidateCount : sumMetric(visible, applicantCount);
+  const totalCandidates = sumMetric(visible, applicantCount);
   const strongMatches = sumMetric(visible, strongMatchCount);
   const onboarded = sumMetric(visible, hiredApplicantCount);
 

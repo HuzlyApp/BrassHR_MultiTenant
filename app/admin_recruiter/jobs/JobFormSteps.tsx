@@ -58,7 +58,9 @@ import {
   JOB_FORM_LOCATION_TYPES,
   JOB_FORM_ACCEPTABLE_MATCH_RATES,
   JOB_FORM_MSP_JOB_DETAIL_OPTIONS,
+  JOB_FORM_MAX_NUMBER_OF_POSITIONS,
   JOB_FORM_NUMBER_OF_POSITION_OPTIONS,
+  clampJobFormNumberOfPositions,
   JOB_FORM_OUTLINE_BUTTON_CLASS,
   JOB_FORM_PAY_PERIODS,
   JOB_FORM_RATE_OPTIONS,
@@ -578,12 +580,12 @@ export function JobFormStepRequisition({
                 id="number-of-positions"
                 type="number"
                 min={1}
+                max={JOB_FORM_MAX_NUMBER_OF_POSITIONS}
                 inputMode="numeric"
                 className="h-full min-w-0 flex-1 cursor-pointer border-0 bg-transparent px-3 text-sm text-[#334155] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 value={ui.numberOfPositions}
                 onChange={(event) => {
-                  const next = Math.max(1, Math.trunc(Number(event.target.value) || 1));
-                  onUiChange({ numberOfPositions: next });
+                  onUiChange({ numberOfPositions: clampJobFormNumberOfPositions(Number(event.target.value) || 1) });
                 }}
                 aria-label="Number of Positions"
               />
@@ -591,7 +593,11 @@ export function JobFormStepRequisition({
                 <button
                   type="button"
                   className="inline-flex h-full w-10 cursor-pointer items-center justify-center bg-[#EEF2F6] text-[#64748B] transition hover:bg-[#E2E8F0] hover:text-[#334155]"
-                  onClick={() => onUiChange({ numberOfPositions: ui.numberOfPositions + 1 })}
+                  onClick={() =>
+                    onUiChange({
+                      numberOfPositions: clampJobFormNumberOfPositions(ui.numberOfPositions + 1),
+                    })
+                  }
                   aria-label="Increase positions"
                 >
                   <Plus className="h-4 w-4" />
@@ -974,7 +980,7 @@ export function JobFormStepMspDetails({
             value={ui.numberOfPositions}
             onChange={(event) =>
               onUiChange({
-                numberOfPositions: Math.max(1, Math.trunc(Number(event.target.value) || 1)),
+                numberOfPositions: clampJobFormNumberOfPositions(Number(event.target.value) || 1),
               })
             }
           >
@@ -983,7 +989,8 @@ export function JobFormStepMspDetails({
                 {value}
               </option>
             ))}
-            {ui.numberOfPositions > JOB_FORM_NUMBER_OF_POSITION_OPTIONS.length ? (
+            {ui.numberOfPositions > JOB_FORM_NUMBER_OF_POSITION_OPTIONS.length &&
+            ui.numberOfPositions <= JOB_FORM_MAX_NUMBER_OF_POSITIONS ? (
               <option value={ui.numberOfPositions}>{ui.numberOfPositions}</option>
             ) : null}
           </select>

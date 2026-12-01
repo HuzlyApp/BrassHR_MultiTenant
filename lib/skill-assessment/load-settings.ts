@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { applyPublishedSkillAssessmentToConfig } from "@/lib/skill-assessment/apply-to-config";
-import { cloneSkillAssessmentCatalog, normalizeSkillAssessmentCatalog } from "@/lib/skill-assessment/catalog";
+import {
+  cloneSkillAssessmentCatalog,
+  normalizeSkillAssessmentCatalog,
+  scrubPlaceholderSkillCategories,
+} from "@/lib/skill-assessment/catalog";
 import { createDefaultSkillAssessmentCatalog } from "@/lib/skill-assessment/defaults";
 import type { SkillAssessmentApplicantSettings, SkillAssessmentCatalog } from "@/lib/skill-assessment/types";
 import type { TenantOnboardingConfig } from "@/lib/onboarding/types";
@@ -119,7 +123,7 @@ export async function saveTenantSkillAssessmentDraft(
   tenantId: string,
   catalog: SkillAssessmentCatalog
 ): Promise<TenantSkillAssessmentSettingsRecord> {
-  const draft = normalizeSkillAssessmentCatalog(catalog);
+  const draft = normalizeSkillAssessmentCatalog(scrubPlaceholderSkillCategories(catalog));
   const now = new Date().toISOString();
   await loadTenantSkillAssessmentSettings(supabase, tenantId);
   const { data, error } = await supabase

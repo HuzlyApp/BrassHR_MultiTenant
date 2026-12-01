@@ -668,6 +668,9 @@ export function BusinessStep({
         addressVerificationMessage(businessInfo.address, {
           isAddressVerified: businessAddressAutocomplete.isAddressVerified,
           showError: true,
+          city: businessInfo.city,
+          state: businessInfo.state,
+          zipCode: businessInfo.zipCode,
         })
       );
     }
@@ -736,6 +739,9 @@ export function BusinessStep({
     const addressVerifyError = addressVerificationMessage(businessInfo.address, {
       isAddressVerified: businessAddressAutocomplete.isAddressVerified,
       showError: true,
+      city: businessInfo.city,
+      state: businessInfo.state,
+      zipCode: businessInfo.zipCode,
     });
     if (addressVerifyError) {
       errors.address = addressVerifyError;

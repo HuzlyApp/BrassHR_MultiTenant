@@ -5,7 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { BulkDeleteConfirmModal } from "@/app/admin_recruiter/components/BulkDeleteConfirmModal";
-import type { EmploymentType } from "@/lib/jobs/types";
+import {
+  workflowMappingEmploymentLabel,
+  type WorkflowMappingEmploymentType,
+} from "@/lib/workflow-mappings/employment-types";
 
 type MappingItem = {
   id: string;
@@ -13,7 +16,7 @@ type MappingItem = {
   professionName: string | null;
   specialtyId: string | null;
   specialtyName: string | null;
-  employmentType: EmploymentType;
+  employmentType: WorkflowMappingEmploymentType;
   location: string | null;
   locationType: string | null;
   yearsOfExperience: string | null;
@@ -28,7 +31,7 @@ type MappingItem = {
 type OptionsPayload = {
   professions: Array<{ id: string; name: string }>;
   specialties: Array<{ id: string; name: string; profession_id: string }>;
-  employmentTypes: EmploymentType[];
+  employmentTypes: WorkflowMappingEmploymentType[];
   locationTypes: string[];
   workflows: Array<{ id: string; name: string; employment_type?: string | null }>;
 };
@@ -36,7 +39,7 @@ type OptionsPayload = {
 type FormState = {
   id?: string;
   professionId: string;
-  employmentType: EmploymentType;
+  employmentType: WorkflowMappingEmploymentType;
   location: string;
   locationType: string;
   workflowId: string;
@@ -64,8 +67,8 @@ const modalInputClass =
 
 const modalSelectClass = `${modalInputClass} ${SELECT_CHEVRON} pl-3`;
 
-function employmentLabel(type: EmploymentType): string {
-  return type === "Contract" ? "RNR" : type;
+function employmentLabel(type: WorkflowMappingEmploymentType): string {
+  return workflowMappingEmploymentLabel(type);
 }
 
 function isProfessionId(value: string): boolean {
@@ -180,7 +183,7 @@ export default function WorkflowMappingsClient({
 
   useEffect(() => {
     const professionId = searchParams.get("professionId");
-    const employmentType = searchParams.get("employmentType") as EmploymentType | null;
+    const employmentType = searchParams.get("employmentType") as WorkflowMappingEmploymentType | null;
     const workflowId = searchParams.get("workflowId");
     if (professionId || employmentType || workflowId) {
       setFilterProfession(professionId && isProfessionId(professionId) ? professionId : "");
@@ -433,7 +436,7 @@ export default function WorkflowMappingsClient({
               onChange={(e) =>
                 setForm((c) => ({
                   ...c,
-                  employmentType: e.target.value as EmploymentType,
+                  employmentType: e.target.value as WorkflowMappingEmploymentType,
                   workflowId: "",
                 }))
               }

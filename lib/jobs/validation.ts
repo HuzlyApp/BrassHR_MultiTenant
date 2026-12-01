@@ -341,6 +341,13 @@ export function validateJobCompensationFields(
     }
   }
   if (
+    typeof input.numberOfPositions === "number" &&
+    Number.isFinite(input.numberOfPositions) &&
+    input.numberOfPositions > 999
+  ) {
+    errors.numberOfPositions = "Number of positions cannot exceed 999.";
+  }
+  if (
     typeof input.commissionPercent === "number" &&
     Number.isFinite(input.commissionPercent) &&
     input.commissionPercent > 100

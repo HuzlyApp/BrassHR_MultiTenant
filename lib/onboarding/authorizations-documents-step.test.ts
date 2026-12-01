@@ -318,6 +318,27 @@ describe("isOnboardingStepSkippable", () => {
     ).toBe(false);
   });
 
+  it("blocks skipping agreement and e-sign steps unless allow_skip=true", () => {
+    expect(
+      isOnboardingStepSkippable(
+        step({
+          step_key: "agreement_signature",
+          step_type: "authorizations",
+          metadata: { workflow_step_id: "employee-agreement" },
+        })
+      )
+    ).toBe(false);
+    expect(
+      isOnboardingStepSkippable(
+        step({
+          step_key: "authorization_esign",
+          step_type: "authorizations",
+          metadata: { workflow_step_id: "authorization-esign" },
+        })
+      )
+    ).toBe(false);
+  });
+
   it("respects explicit allow_skip=false", () => {
     expect(
       isOnboardingStepSkippable(

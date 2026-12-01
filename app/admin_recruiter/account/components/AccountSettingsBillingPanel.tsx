@@ -8,6 +8,7 @@ import {
   getAccountDisplayName,
   getOrganizationDisplayName,
 } from "@/lib/account/display-name";
+import { formatSubscriptionPlanLabel } from "@/lib/account/plan-edition-label";
 
 type BillingTab = "billing" | "subscription";
 
@@ -34,6 +35,10 @@ export default function AccountSettingsBillingPanel() {
   const trialEndLabel = useMemo(() => formatTrialEndDate(28), []);
   const displayName = loading ? "—" : getAccountDisplayName(profile, user);
   const companyName = getOrganizationDisplayName(organization, profile, user);
+  const subscriptionPlanLabel = formatSubscriptionPlanLabel(
+    organization?.plan,
+    organization?.edition
+  );
 
   return (
     <div
@@ -198,10 +203,12 @@ export default function AccountSettingsBillingPanel() {
           >
             <div>
               <p className="text-base font-semibold leading-6" style={{ color: COLORS.headingTitleDark }}>
-                {organization?.plan ?? "Plan information unavailable"}
+                {subscriptionPlanLabel}
               </p>
               <p className="mt-0.5 text-sm" style={{ color: COLORS.textLabels }}>
-                Contact support for your billing cycle and seat allocation.
+                {organization?.edition
+                  ? `${organization.edition} workspace — contact support for billing cycle and seat allocation.`
+                  : "Contact support for your billing cycle and seat allocation."}
               </p>
               <dl className="mt-4 grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
                 <div><dt className="text-[#6B7280]">Billing cycle</dt><dd className="mt-1 text-[#1E3A5F]">Not configured</dd></div>

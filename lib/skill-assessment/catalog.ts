@@ -230,8 +230,25 @@ export function cloneSkillAssessmentCatalog(catalog: SkillAssessmentCatalog): Sk
   return normalizeSkillAssessmentCatalog(JSON.parse(JSON.stringify(catalog)) as unknown);
 }
 
+export function isPlaceholderSkillCategory(category: SkillCategoryDraft): boolean {
+  const name = category.name.trim();
+  return name === "New category" && category.questions.length === 0;
+}
+
 export function activeSkillCategories(catalog: SkillAssessmentCatalog): SkillCategoryDraft[] {
-  return catalog.categories.filter((category) => category.isActive);
+  return catalog.categories.filter(
+    (category) => category.isActive && !isPlaceholderSkillCategory(category)
+  );
+}
+
+/** Drop unsaved placeholder categories before admin publish/save. */
+export function scrubPlaceholderSkillCategories(
+  catalog: SkillAssessmentCatalog
+): SkillAssessmentCatalog {
+  return {
+    ...catalog,
+    categories: catalog.categories.filter((category) => !isPlaceholderSkillCategory(category)),
+  };
 }
 
 /** Categories for one profession. Shared (null professionId) categories stay on the global Assessment page. */

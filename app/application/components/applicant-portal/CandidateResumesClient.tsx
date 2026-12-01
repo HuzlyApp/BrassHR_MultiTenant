@@ -248,7 +248,7 @@ export function CandidateResumesClient() {
           ) : (
             sorted.map((resume) => {
               const isDefault = defaultId === resume.id;
-              const used = usageByResume[resume.id] ?? (resume.jobApplicationId ? 1 : 0);
+              const used = usageByResume[resume.id] ?? 0;
               return (
                 <article
                   key={resume.id}

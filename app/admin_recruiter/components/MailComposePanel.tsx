@@ -107,6 +107,7 @@ export function MailComposePanel({
   const [sendSuccess, setSendSuccess] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [deletingDraft, setDeletingDraft] = useState(false);
+  const [recipientEmail, setRecipientEmail] = useState("");
   const hydratedRef = useRef(false);
 
   const {
@@ -287,13 +288,16 @@ export function MailComposePanel({
 
   const composeEmail = selected?.email?.trim() ? selected.email.trim() : null;
 
+  useEffect(() => {
+    setRecipientEmail(composeEmail ?? "");
+  }, [composeEmail, selectedWorkerId]);
+
+  const effectiveRecipientEmail = recipientEmail.trim() || composeEmail;
+
   const emptyHint = useMemo(() => {
     if (loadingCandidates) return "Loading candidates...";
-    if (selectedWorkerId && selected && !composeEmail) {
-      return `${selected.name} has no email on file.`;
-    }
     return "Pick a candidate to write your email.";
-  }, [loadingCandidates, selectedWorkerId, selected, composeEmail]);
+  }, [loadingCandidates]);
 
   const draftPayload = useMemo(
     () => ({
@@ -415,7 +419,8 @@ export function MailComposePanel({
   }
 
   async function handleSend() {
-    if (!selectedWorkerId || !subject.trim() || !body.trim()) return;
+    const to = recipientEmail.trim() || composeEmail?.trim() || "";
+    if (!selectedWorkerId || !to || !subject.trim() || !body.trim()) return;
     setSending(true);
     setSendError(null);
     setSendSuccess(null);
@@ -429,6 +434,7 @@ export function MailComposePanel({
             subject: subject.trim(),
             body: body.trim(),
             bodyHtml: bodyHtml?.trim() || null,
+            toEmail: to,
           }),
         }
       );
@@ -459,7 +465,7 @@ export function MailComposePanel({
       setBodyHtml(null);
       clearTemplate();
       setSendSuccess(
-        composeEmail ? `Email sent to ${composeEmail}.` : "Email sent."
+        effectiveRecipientEmail ? `Email sent to ${effectiveRecipientEmail}.` : "Email sent."
       );
       await onSent?.();
       await onDraftSaved?.();
@@ -568,12 +574,15 @@ export function MailComposePanel({
 
       <EmailComposeForm
         toName={selected?.name ?? "Applicant"}
-        toEmail={composeEmail}
+        toEmail={recipientEmail}
         subject={subject}
         body={body}
         sending={sending || previewLoading}
         sendError={sendError}
         sendSuccess={sendSuccess}
+        composeReady={Boolean(selectedWorkerId)}
+        editableTo
+        onToEmailChange={setRecipientEmail}
         onSubjectChange={(value) => {
           setSubject(value);
           setDraftNotice(null);
@@ -593,7 +602,6 @@ export function MailComposePanel({
         onSend={() => void handleSend()}
         leadingRow={candidateSelect}
         templateRow={templateSelect}
-        hideToRow
         emptyHint={emptyHint}
       />
     </div>

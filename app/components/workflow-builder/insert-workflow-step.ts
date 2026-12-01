@@ -19,6 +19,10 @@ import {
 
 const EMPTY_CANVAS_POSITION = { x: 120, y: 40 };
 
+function defaultRequiredForLibraryStep(stepId: string): boolean {
+  return stepId !== "adverse-action-process";
+}
+
 export function createWorkflowNodeId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `node-${crypto.randomUUID()}`;
@@ -36,12 +40,16 @@ export function buildStepNode(
   position: { x: number; y: number },
   day: number
 ): Node<WorkflowNodeData> {
+  const required = defaultRequiredForLibraryStep(def.id);
   const settings = normalizeWorkflowNodeSettings(
     {
       ...(def.defaultPhase ? { phase: def.defaultPhase } : {}),
       completionOwner: resolveCompletionOwner(undefined, def.id),
+      ...(def.id === "adverse-action-process"
+        ? { required: false, isConditional: true, conditionalLogic: "When adverse action required" }
+        : {}),
     },
-    { required: true, day }
+    { required, day }
   );
 
   return {
@@ -54,7 +62,7 @@ export function buildStepNode(
       description: def.description ?? null,
       icon: def.icon,
       day,
-      required: true,
+      required,
       settings,
     },
   };

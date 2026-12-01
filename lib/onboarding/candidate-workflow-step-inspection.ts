@@ -18,6 +18,10 @@ import {
 import type { OnboardingStepStatus } from "@/lib/onboarding/types";
 import { notifyExpiredProfessionDocuments } from "@/lib/onboarding/notify-expired-profession-documents";
 import {
+  isApplicationDocumentAccessLocked,
+  redactInspectableDocumentUrls,
+} from "@/lib/onboarding/application-document-access";
+import {
   stepShowsProfessionDocuments,
   withProfessionDocumentSlots,
 } from "@/lib/onboarding/profession-step-uploads";
@@ -713,6 +717,10 @@ export async function loadCandidateWorkflowStepInspection(
     tenantId,
     instanceId: String(instance.id),
     instanceApplicationId: asText(instance.application_id),
+  });
+  const applicationDocumentsLocked = await isApplicationDocumentAccessLocked(supabase, {
+    tenantId,
+    applicationId,
   });
   const [config, progressByStepId] = await Promise.all([
     loadTenantOnboardingConfig(supabase, tenantId, { workerFacing: false }),
@@ -1678,6 +1686,14 @@ export async function loadCandidateWorkflowStepInspection(
     ? staffDecision?.decision === "complete"
     : progressReview?.decision === "complete";
 
+  const publishedDocuments = applicationDocumentsLocked
+    ? documents.map(redactInspectableDocumentUrls)
+    : documents;
+  const publishedExtraFiles =
+    applicationDocumentsLocked && extraFiles
+      ? extraFiles.map(redactInspectableDocumentUrls)
+      : extraFiles;
+
   return {
     ok: true,
     kind,
@@ -1710,9 +1726,9 @@ export async function loadCandidateWorkflowStepInspection(
     staffReview,
     candidateReview,
     checkResult,
-    documents,
+    documents: publishedDocuments,
     documentUploads: documentUploads.slots.length ? documentUploads : null,
-    extraFiles,
+    extraFiles: publishedExtraFiles,
     form,
     assessment,
     references,

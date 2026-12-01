@@ -187,7 +187,9 @@ function WorkflowBuilderInner({
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [desktopLibraryOpen, setDesktopLibraryOpen] = useState(true);
   const [desktopSettingsOpen, setDesktopSettingsOpen] = useState(true);
-  const [isCompactBuilder, setIsCompactBuilder] = useState(false);
+  const [isCompactBuilder, setIsCompactBuilder] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 999px)").matches : false
+  );
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const didMount = useRef(false);
   const onChangeRef = useRef(onChange);

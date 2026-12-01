@@ -3,6 +3,7 @@ export const LEGAL_ROUTES = {
   privacyPolicy: "/legal/privacy-policy",
   tenantTerms: "/legal/tenant-terms",
   applicantTerms: "/legal/applicant-terms",
+  workerTerms: "/legal/worker-terms",
   dataProcessingAddendum: "/legal/data-processing-addendum",
 } as const
 

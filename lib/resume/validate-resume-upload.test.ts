@@ -13,7 +13,7 @@ describe("validateResumeUploadFile", () => {
   it("rejects empty resumes before parsing", () => {
     expect(validateResumeUploadFile({ name: "empty.pdf", type: "application/pdf", size: 0 })).toMatch(/file is empty/i);
   });
-  it("accepts pdf/docx resumes under 10MB", () => {
+  it("accepts pdf/docx resumes under 5 MB", () => {
     expect(
       validateResumeUploadFile({
         name: "jane-doe-resume.pdf",
