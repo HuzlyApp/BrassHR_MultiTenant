@@ -182,7 +182,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     if (!draftHydrated || jobId) return;
     const urlStep = jobFormStepFromUrl();
     if (!urlStep || urlStep === "setup") return;
-    if (readJobRequisitionFormDraft(null) || hasMeaningfulJobDraft(job)) return;
+    if (hasMeaningfulJobDraft(job)) return;
     restoreStep("setup");
     const url = new URL(window.location.href);
     url.searchParams.set("step", "setup");

@@ -36,6 +36,17 @@ function reviewDraft() {
   });
 }
 
+it("does not treat an automatically stored empty draft as a reviewable job", async () => {
+  reviewDraft();
+  // Use the same persistence API as the form so the test is independent of its storage key.
+  writeJobRequisitionFormDraft({jobId: null, step: "review", job: {sourceType: "Internal", employmentType: "" as never}, ui: defaultJobFormUiState(), mspSourcedByClient: false, mspPlacementType: null, referenceJobId: null, assignmentMode: "automatic", overrideWorkflowId: null, termsAccepted: false, screeningQuestions: [], confirmRoutingChange: false});
+  render(<JobRequisitionForm />);
+  await screen.findByText(/unsaved progress was not found/);
+  expect(screen.getByText("Job setup")).toBeInTheDocument();
+  expect(screen.queryByText("Job review")).not.toBeInTheDocument();
+  expect(new URLSearchParams(window.location.search).get("step")).toBe("setup");
+});
+
 it("continues to Review immediately while metadata requests remain pending", async () => {
   window.history.replaceState(null,"","/admin_recruiter/jobs/new?step=description");
   writeJobRequisitionFormDraft({jobId:null,step:"description",job:{sourceType:"Internal",publicTitle:"QA-TEST Nurse",publicDescription:"Nursing care",employmentType:"W2",location:"Charlotte, NC"},ui:defaultJobFormUiState(),mspSourcedByClient:false,mspPlacementType:null,referenceJobId:null,assignmentMode:"automatic",overrideWorkflowId:null,termsAccepted:false,screeningQuestions:[],confirmRoutingChange:false});
