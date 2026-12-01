@@ -44,7 +44,7 @@ import {
   parseLastActivityMs,
 } from "@/lib/auth/idle-session";
 import { runWithServerTiming, timeSpan } from "@/lib/perf/server-timing";
-import { appContentSecurityPolicy, APP_PERMISSIONS_POLICY, usesSessionProxy } from "@/lib/security/content-security-policy";
+import { appContentSecurityPolicy, APP_PERMISSIONS_POLICY, publicJobsFrameAncestors, usesSessionProxy } from "@/lib/security/content-security-policy";
 
 function resolveRequestTenantSlug(request: NextRequest, hostTenantLabel: string | null): string | null {
   const fromQuery = request.nextUrl.searchParams.get("tenant")?.trim().toLowerCase();
@@ -851,7 +851,7 @@ async function proxyInner(request: NextRequest) {
 export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const publicJobs = request.nextUrl.pathname === "/jobs" || request.nextUrl.pathname.startsWith("/jobs/");
-  const policy = appContentSecurityPolicy({ nonce, frameAncestors: publicJobs ? process.env.PUBLIC_JOBS_FRAME_ANCESTORS?.trim() || "*" : "'self'" });
+  const policy = appContentSecurityPolicy({ nonce, frameAncestors: publicJobs ? publicJobsFrameAncestors(process.env.PUBLIC_JOBS_FRAME_ANCESTORS) : "'self'" });
   request.headers.set("x-nonce", nonce);
   request.headers.set("Content-Security-Policy", policy);
   const staffApi = ["/api/admin", "/api/workers", "/api/search-workers", "/api/godadmin", "/api/account", "/api/applicant-portal", "/api/onboarding"].some(prefix => request.nextUrl.pathname === prefix || request.nextUrl.pathname.startsWith(prefix + "/"));
