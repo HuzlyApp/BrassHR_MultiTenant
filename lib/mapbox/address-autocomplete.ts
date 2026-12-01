@@ -2,6 +2,7 @@ import type { AddressQueryParts, AddressSuggestion } from "@/lib/mapbox/address-
 import { getStateCodeFromName } from "@/lib/us-state-names"
 import {
   parseMapboxFeatureToSuggestion,
+  isStreetAddressFeature,
   type MapboxGeocodeFeature,
 } from "@/lib/mapbox/parse-mapbox-feature"
 
@@ -36,12 +37,6 @@ export function buildAutocompleteSearchQuery(parts: AddressQueryParts): string {
 
 export function shouldRequestAddressAutocomplete(address1: string): boolean {
   return normalizePart(address1).length >= ADDRESS_AUTOCOMPLETE_MIN_LENGTH
-}
-
-function isStreetAddressFeature(feature: MapboxGeocodeFeature): boolean {
-  const placeType = (feature as { place_type?: string[] }).place_type
-  if (!placeType?.length) return true
-  return placeType.includes("address")
 }
 
 /** Parse Mapbox autocomplete features into ranked street-address suggestions. */

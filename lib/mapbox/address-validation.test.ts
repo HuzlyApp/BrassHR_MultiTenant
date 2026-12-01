@@ -72,6 +72,18 @@ describe("shouldValidateAddressQuery", () => {
 })
 
 describe("evaluateMapboxGeocodeResponse", () => {
+  it.each(["region", "place", "postcode"])("does not verify a high-confidence %s as a street address", (type) => {
+    const result = evaluateMapboxGeocodeResponse("N Carolina", [{id: `${type}.1`, place_type: [type], place_name: "North Carolina, United States", relevance: 1, center: [-79, 35], text: "North Carolina"}])
+    expect(result).toMatchObject({isValid: false, status: "invalid"})
+    expect(result.normalizedAddress).toBeUndefined()
+  })
+  it("drops a region result before evaluating a matching normal street address", () => {
+    const result = evaluateMapboxGeocodeResponse("123 Main St", [
+      {id: "region.1", place_name: "California", text: "California", relevance: 1, center: [-118, 34]},
+      feature("123 Main St, Los Angeles, CA 90012", 0.95),
+    ])
+    expect(result).toMatchObject({isValid: true, normalizedAddress: "123 Main St, Los Angeles, CA 90012"})
+  })
   const original = "123 Main St, Los Angeles, CA 90012"
 
   it("returns invalid for empty query", () => {

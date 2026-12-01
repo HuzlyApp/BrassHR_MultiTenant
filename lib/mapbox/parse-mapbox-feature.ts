@@ -5,6 +5,7 @@ import type {
 } from "@/lib/mapbox/address-validation-types"
 
 export type MapboxGeocodeFeature = {
+  place_type?: string[]
   id?: string
   place_name?: string
   relevance?: number
@@ -16,6 +17,11 @@ export type MapboxGeocodeFeature = {
     text?: string
     short_code?: string
   }>
+}
+
+export function isStreetAddressFeature(feature: MapboxGeocodeFeature): boolean {
+  return (!feature.place_type?.length || feature.place_type.includes("address")) &&
+    Boolean(feature.address?.trim() && feature.text?.trim())
 }
 
 function contextText(
