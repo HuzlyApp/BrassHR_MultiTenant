@@ -591,10 +591,16 @@ function timeOf(value: string | null | undefined): number {
   return Number.isFinite(ms) ? ms : Number.NaN;
 }
 
+export function isCandidateSkillAssessmentStep(step: { stepType?: string | null; onboardingType?: string | null }): boolean {
+  const type = String(step.stepType ?? "").trim().toLowerCase();
+  return type === "skill-qualification-assessment" || type === "skill_assessment" ||
+    (!type && step.onboardingType === "skill_assessment");
+}
+
 export function isStaffOwnedAssignedRecord(
   record: Pick<AssignedStepRecordInput, "settings"> & { step_type?: string | null }
 ): boolean {
-  if (isI9CheckboxStep({ stepType: record.step_type }) || isOfferAcceptanceStep({ stepType: record.step_type })) return false;
+  if (isI9CheckboxStep({ stepType: record.step_type }) || isOfferAcceptanceStep({ stepType: record.step_type }) || isCandidateSkillAssessmentStep({ stepType: record.step_type })) return false;
   if (isInternalLibraryStepId(record.step_type)) return true;
   return !isApplicantCompletionOwner(asText(record.settings?.completionOwner));
 }
