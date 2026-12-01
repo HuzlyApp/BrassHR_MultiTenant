@@ -2287,9 +2287,22 @@ export async function createAdminJobApplication(
   }
 
   if (profileId) {
+    const { data: existingProfileRow } = await supabase
+      .from("applicant_profiles")
+      .select("first_name, last_name")
+      .eq("id", profileId)
+      .eq("tenant_id", input.tenantId)
+      .maybeSingle();
+    const profileUpdate = { ...profileFields };
+    const storedFirst = String(existingProfileRow?.first_name ?? "").trim();
+    const storedLast = String(existingProfileRow?.last_name ?? "").trim();
+    if (storedFirst && storedLast) {
+      profileUpdate.first_name = storedFirst;
+      profileUpdate.last_name = storedLast;
+    }
     const { error: profileUpdateError } = await supabase
       .from("applicant_profiles")
-      .update(profileFields)
+      .update(profileUpdate)
       .eq("id", profileId)
       .eq("tenant_id", input.tenantId);
     if (profileUpdateError) throw profileUpdateError;

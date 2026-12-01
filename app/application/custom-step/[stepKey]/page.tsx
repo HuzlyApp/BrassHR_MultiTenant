@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import OnboardingLayout from "@/app/components/OnboardingLayout";
 import OnboardingStepper from "@/app/components/OnboardingStepper";
 import OnboardingCheckbox from "@/app/components/OnboardingCheckbox";
+import OnboardingSuccessPopup from "@/app/components/OnboardingSuccessPopup";
 import ApplicantWorkflowStepRedirect from "@/app/components/onboarding/ApplicantWorkflowStepRedirect";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
@@ -64,6 +65,7 @@ export default function CustomOnboardingStepPage() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [showCustomForm, setShowCustomForm] = useState(false);
+  const [showSubmitSuccess, setShowSubmitSuccess] = useState(false);
 
   const step = useMemo(() => {
     return nav.enabledSteps?.find((s) => s.step_key === stepKey) ?? nav.currentStep ?? null;
@@ -193,6 +195,12 @@ export default function CustomOnboardingStepPage() {
 
   // Candidate workflow steps with no separate screen still belong in Your Application.
   const confirmsWorkflowStep = !waitingGate && !isGenericCustom && !showCustomForm && !isCheckboxStep;
+
+  // Last navigable applicant step (no step after this one, e.g. workflow has no
+  // dedicated Review & Submit step configured) — completing it finishes the
+  // application, so Continue must read as "Submit Application" and the applicant
+  // must see explicit success feedback instead of silently landing elsewhere.
+  const isFinalApplicantStep = Boolean(step) && !waitingGate && !nav.nextRoute;
 
   const progressRow = useMemo(() => {
     if (!step) return null;
@@ -368,6 +376,13 @@ export default function CustomOnboardingStepPage() {
         step.id
       );
       if (!saved) throw new Error("Could not save progress");
+      if (isFinalApplicantStep) {
+        // Final step with no further route — show clear success instead of a
+        // silent redirect so the applicant knows their application went through.
+        setShowSubmitSuccess(true);
+        setSaving(false);
+        return;
+      }
       nav.goNext();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save progress");
@@ -547,15 +562,27 @@ export default function CustomOnboardingStepPage() {
                     ? "Saving…"
                     : waitingGate
                       ? "View application status"
-                      : isGenericCustom || showCustomForm || isCheckboxStep || confirmsWorkflowStep
-                        ? "Save & continue"
-                        : "Continue"}
+                      : isFinalApplicantStep
+                        ? "Submit Application"
+                        : isGenericCustom || showCustomForm || isCheckboxStep || confirmsWorkflowStep
+                          ? "Save & continue"
+                          : "Continue"}
                 </button>
               </div>
             </>
           )}
         </div>
       </div>
+      <OnboardingSuccessPopup
+        open={showSubmitSuccess}
+        title="Application Submitted!"
+        message="Your application has been submitted successfully."
+        buttonLabel="Continue"
+        onContinue={() => {
+          setShowSubmitSuccess(false);
+          nav.goNext();
+        }}
+      />
     </OnboardingLayout>
   );
 }

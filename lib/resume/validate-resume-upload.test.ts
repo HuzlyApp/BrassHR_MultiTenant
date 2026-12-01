@@ -30,7 +30,7 @@ describe("validateResumeUploadFile", () => {
         type: "image/png",
         size: 20_000,
       })
-    ).toMatch(/PDF, DOC, or DOCX/i);
+    ).toMatch(/PDF or DOCX/i);
   });
 });
 

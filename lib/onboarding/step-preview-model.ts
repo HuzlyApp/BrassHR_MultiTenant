@@ -369,10 +369,14 @@ export function buildStepPreviewModel(
   const copy = applicantPortalCopy(lifecycle === "post_hire" ? "post_hire" : "pre_hire");
   const visibleSteps = steps.filter((step) => isWorkerVisibleStep(step));
   const stepperSource = visibleSteps.length ? visibleSteps : [selectedStep];
+  const selectedNodeId = selectedNode.id;
   const stepperSteps: StepPreviewStepperItem[] = stepperSource.map((step) => ({
     id: step.id,
     title: step.title,
-    current: step.id === selectedStep.id || step.step_key === selectedStep.step_key,
+    current:
+      step.id === selectedStep.id ||
+      step.step_key === selectedStep.step_key ||
+      step.metadata?.workflow_node_id === selectedNodeId,
     phase: readStepLifecyclePhase(step),
     required: step.is_required !== false,
     stepType: step.step_type,

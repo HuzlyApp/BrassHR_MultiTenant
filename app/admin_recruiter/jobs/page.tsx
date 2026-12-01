@@ -23,6 +23,7 @@ import SuccessModal from "@/app/components/SuccessModal";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import toast from "react-hot-toast";
 import { normalizeJobRequisitionStatus, jobStatusDisplayLabel } from "@/lib/jobs/job-status";
+import { notFoundMessage } from "@/lib/ui/not-found-message";
 import { employmentTypeDisplayLabel } from "@/lib/jobs/employment-type";
 import { prefetchJobDetails } from "@/lib/admin/staff-detail-fetch-cache";
 import { useAdminHeaderData } from "@/lib/admin/hooks/use-admin-header-data";
@@ -247,7 +248,7 @@ function resolveJobActionErrorModal({
   }
   if (code === "JOB_NOT_FOUND") {
     return {
-      title: "Job not found",
+      title: notFoundMessage("Job"),
       message: "This job could not be found. Refresh the page and try again.",
     };
   }

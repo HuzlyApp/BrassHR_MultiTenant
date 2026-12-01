@@ -35,8 +35,18 @@ type DetailResponse = {
   template?: RecruiterTemplateDetail;
   error?: string;
   code?: string;
+  issues?: { path: string; message: string }[];
   details?: { issues?: string[] };
 };
+
+const TEMPLATE_NAME_MAX_LENGTH = 200;
+
+function formatValidationIssues(body: DetailResponse): string | undefined {
+  if (body.issues?.length) {
+    return body.issues.map((issue) => issue.message).join(", ");
+  }
+  return body.details?.issues?.join(", ");
+}
 
 const DEFAULT_ROLES: RecruiterTemplateRoleInput[] = [
   { role_key: "candidate", label: "Candidate", designation: "Signer", signing_order: 1 },
@@ -200,7 +210,7 @@ export default function RecruiterTemplateBuilderForm({
 
       const body = (await res.json()) as DetailResponse;
       if (!res.ok || !body.template) {
-        const issues = body.details?.issues?.join(", ");
+        const issues = formatValidationIssues(body);
         throw new Error(issues ?? body.error ?? "Save failed");
       }
 
@@ -263,7 +273,7 @@ export default function RecruiterTemplateBuilderForm({
       });
       const body = (await res.json()) as DetailResponse;
       if (!res.ok || !body.template) {
-        const issues = body.details?.issues?.join(", ");
+        const issues = formatValidationIssues(body);
         throw new Error(issues ?? body.error ?? "Publish failed");
       }
       applyTemplate(body.template);
@@ -390,10 +400,16 @@ export default function RecruiterTemplateBuilderForm({
           <div className="grid gap-4">
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block min-w-0">
-                <span className="text-sm font-medium text-[#344054]">Template Name</span>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-medium text-[#344054]">Template Name</span>
+                  <span className="text-xs text-[#667085]">
+                    {name.length}/{TEMPLATE_NAME_MAX_LENGTH}
+                  </span>
+                </div>
                 <input
                   value={name}
                   onChange={(e) => { setName(e.target.value); setSaveError(null); }}
+                  maxLength={TEMPLATE_NAME_MAX_LENGTH}
                   aria-invalid={Boolean(saveError && !name.trim())}
                   className={fieldClassName}
                   placeholder="Offer letter - full time"

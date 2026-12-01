@@ -1375,6 +1375,11 @@ export default function JobApplicationsPage() {
   useEffect(() => {
     setJobsPopover(null);
   }, [page, jobId, candidateSearchQuery]);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [page]);
+
   // Sorting intentionally preserves selection (stable IDs) and does not reset the page.
 
   function handleSortByChange(value: "newest" | "oldest" | "matchScore" | "matchScoreAsc") {
@@ -3136,11 +3141,7 @@ export default function JobApplicationsPage() {
         );
       }
       case "fit": {
-        const analyzed =
-          row.ai_match_status === "ANALYZED" ||
-          row.ai_match_score != null ||
-          Boolean(row.ai_match_category) ||
-          Boolean(row.ai_match_display_category);
+        const analyzed = isAnalyzedJobApplication(row);
         const band = listingDisplayFitBand({
           analyzed,
           stage: row.ai_match_stage,

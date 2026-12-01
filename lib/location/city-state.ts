@@ -28,7 +28,7 @@ const STATE_NAME_TO_CODE_LOWER: Record<string, string> = Object.fromEntries(
   Object.entries(US_STATE_NAME_TO_CODE).map(([name, code]) => [name.toLowerCase(), code])
 );
 
-function titleCaseCity(value: string): string {
+export function titleCaseCity(value: string): string {
   return value
     .split(/\s+/)
     .filter(Boolean)

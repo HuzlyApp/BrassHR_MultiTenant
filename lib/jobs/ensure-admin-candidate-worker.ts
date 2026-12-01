@@ -264,7 +264,7 @@ export async function ensureAdminCandidateWorker(
   if (workerId) {
     const { data: existingRow } = await supabase
       .from("worker")
-      .select("email")
+      .select("email, first_name, last_name")
       .eq("id", workerId)
       .eq("tenant_id", input.tenantId)
       .maybeSingle();
@@ -275,6 +275,12 @@ export async function ensureAdminCandidateWorker(
       updatePayload.email = existingEmail;
     } else if (emailNorm) {
       updatePayload.email = emailNorm;
+    }
+    const existingFirst = String((existingRow as { first_name?: string | null } | null)?.first_name ?? "").trim();
+    const existingLast = String((existingRow as { last_name?: string | null } | null)?.last_name ?? "").trim();
+    if (existingFirst && existingLast) {
+      delete updatePayload.first_name;
+      delete updatePayload.last_name;
     }
   }
 

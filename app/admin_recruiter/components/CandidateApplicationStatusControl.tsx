@@ -367,6 +367,11 @@ export function CandidateApplicationStatusControl({
     ctx?.statusName?.trim() ||
     fallbackStatus?.trim() ||
     (loading ? "…" : "No status");
+  const closedStatusPattern = /closed|rejected|disapproved|archived/i;
+  const buttonLabel =
+    actionLabel === "Reactivate" && closedStatusPattern.test(label)
+      ? actionLabel
+      : label;
 
   function beginChange(option: StatusOption) {
     if (!ctx?.applicationId) {
@@ -475,7 +480,7 @@ export function CandidateApplicationStatusControl({
                 : "Change application status"
           }
         >
-          <span className="min-w-0 truncate">{actionLabel || label}</span>
+          <span className="min-w-0 truncate">{buttonLabel}</span>
           {canChangeStatus ? (
             <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${menuOpen ? "rotate-180" : ""}`} />
           ) : null}

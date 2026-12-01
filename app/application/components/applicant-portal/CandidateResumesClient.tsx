@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, FileText, Pencil, Trash2, Upload, X } from "lucide-react";
+import { Check, Eye, FileText, Pencil, Trash2, Upload, X } from "lucide-react";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import {
   CANDIDATE_BTN_MUTED,
@@ -56,6 +56,7 @@ export function CandidateResumesClient() {
   const [submitting, setSubmitting] = useState(false);
   const [replaceId, setReplaceId] = useState<string | null>(null);
   const [meta, setMeta] = useState<ResumeMeta>({ titles: {} });
+  const [openingResumeId, setOpeningResumeId] = useState<string | null>(null);
 
   const persistMeta = useCallback(
     (next: ResumeMeta) => {
@@ -159,6 +160,26 @@ export function CandidateResumesClient() {
     return meta.titles[resume.id] || resume.originalFileName.replace(/\.[^.]+$/, "");
   }
 
+  async function openResume(resumeId: string) {
+    setOpeningResumeId(resumeId);
+    try {
+      const headers = await authHeaders();
+      if (!headers) return;
+      const res = await fetch(`/api/applicant-portal/resumes/${encodeURIComponent(resumeId)}`, {
+        headers,
+        cache: "no-store",
+      });
+      const payload = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      const url = payload.url?.trim() ?? "";
+      if (!res.ok || !url) throw new Error(payload.error || "Could not open resume.");
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open resume.");
+    } finally {
+      setOpeningResumeId(null);
+    }
+  }
+
   async function removeResume(resumeId: string) {
     const headers = await authHeaders();
     if (!headers) return;
@@ -238,7 +259,14 @@ export function CandidateResumesClient() {
                       <FileText className="h-4 w-4" aria-hidden />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#012352]">{displayTitle(resume)}</p>
+                      <button
+                        type="button"
+                        onClick={() => void openResume(resume.id)}
+                        disabled={openingResumeId === resume.id}
+                        className="truncate text-left text-sm font-semibold text-[#012352] underline-offset-2 hover:underline disabled:cursor-wait"
+                      >
+                        {displayTitle(resume)}
+                      </button>
                       <p className="truncate text-xs text-[#6B7280]">{resume.originalFileName}</p>
                     </div>
                   </div>
@@ -247,6 +275,16 @@ export function CandidateResumesClient() {
                       Used on {used} Application{used === 1 ? "" : "s"}
                       {resume.uploadedAtLabel ? ` · Uploaded on ${resume.uploadedAtLabel}` : ""}
                     </p>
+                    <button
+                      type="button"
+                      className={CANDIDATE_BTN_OUTLINE}
+                      onClick={() => void openResume(resume.id)}
+                      disabled={openingResumeId === resume.id}
+                      aria-label={`View ${resume.originalFileName}`}
+                      title="View / Download"
+                    >
+                      <Eye className="h-4 w-4" />
+                    </button>
                     {isDefault ? (
                       <span className="rounded-md bg-[#EDE9FE] px-2 py-1 text-xs font-medium text-[#6D28D9]">Default</span>
                     ) : (

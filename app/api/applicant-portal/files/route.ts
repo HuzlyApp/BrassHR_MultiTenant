@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApprovedApplicant } from "@/lib/applicant-portal/request";
-import { createSignedPortalFileUrl } from "@/lib/applicant-portal/upload";
-import { resolveStorageAccessibleUrl } from "@/lib/supabase/resolve-storage-accessible-url";
+import { resolveStorageFile } from "@/lib/supabase/resolve-storage-accessible-url";
 
 export const runtime = "nodejs";
 
@@ -15,11 +14,12 @@ export async function GET(req: NextRequest) {
     if (!id) return NextResponse.json({ error: "Missing document id." }, { status: 400 });
 
     let storagePath: string | null = null;
+    let downloadFileName: string | null = null;
 
     if (source === "credential") {
       const { data, error } = await auth.supabase
         .from("worker_credentials")
-        .select("storage_path, document_url")
+        .select("storage_path, document_url, original_file_name")
         .eq("id", id)
         .eq("worker_id", auth.applicant.id)
         .maybeSingle();
@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.document_url as string | null)?.trim() ||
         null;
+      downloadFileName = (data?.original_file_name as string | null)?.trim() || null;
     } else if (source === "license") {
       const { data, error } = await auth.supabase
         .from("worker_license_records")
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest) {
     } else if (source === "portal") {
       const { data, error } = await auth.supabase
         .from("worker_portal_documents")
-        .select("storage_path, file_url")
+        .select("storage_path, file_url, original_file_name")
         .eq("id", id)
         .eq("worker_id", auth.applicant.id)
         .maybeSingle();
@@ -52,24 +53,17 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.file_url as string | null)?.trim() ||
         null;
+      downloadFileName = (data?.original_file_name as string | null)?.trim() || null;
     } else if (source === "required") {
       const { data, error } = await auth.supabase
         .from("worker_submitted_documents")
-        .select("file_url")
+        .select("file_url, original_file_name")
         .eq("id", id)
         .eq("worker_id", auth.applicant.id)
         .maybeSingle();
       if (error) throw error;
-      const fileUrl = (data?.file_url as string | null)?.trim() || null;
-      if (!fileUrl) {
-        return NextResponse.json({ error: "Document file not found." }, { status: 404 });
-      }
-
-      const accessibleUrl = await resolveStorageAccessibleUrl(auth.supabase, fileUrl);
-      if (!accessibleUrl) {
-        return NextResponse.json({ error: "Could not create download link." }, { status: 500 });
-      }
-      return NextResponse.json({ url: accessibleUrl });
+      storagePath = (data?.file_url as string | null)?.trim() || null;
+      downloadFileName = (data?.original_file_name as string | null)?.trim() || null;
     } else {
       return NextResponse.json({ error: "Invalid document source." }, { status: 400 });
     }
@@ -78,15 +72,40 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Document file not found." }, { status: 404 });
     }
 
-    const accessibleUrl =
-      (await resolveStorageAccessibleUrl(auth.supabase, storagePath)) ??
-      (await createSignedPortalFileUrl(auth.supabase, storagePath));
+    // Resolve + stream the file server-side instead of handing the browser a storage signed
+    // URL: a signed URL keeps working (until it expires) even after the caller signs out,
+    // while this route re-checks the applicant's session on every request.
+    const resolved = await resolveStorageFile(auth.supabase, storagePath, {
+      downloadFileName,
+    });
 
-    if (!accessibleUrl) {
-      return NextResponse.json({ error: "Could not create download link." }, { status: 500 });
+    if (!resolved) {
+      return NextResponse.json({ error: "Could not load file." }, { status: 404 });
     }
 
-    return NextResponse.json({ url: accessibleUrl });
+    if (resolved.kind === "external") {
+      // Legacy data that is not a managed storage object (e.g. a pre-existing public URL).
+      // Proxy it too so the response still requires a valid applicant session to reach.
+      const absoluteUrl = new URL(resolved.url, req.nextUrl.origin).toString();
+      const upstream = await fetch(absoluteUrl);
+      if (!upstream.ok || !upstream.body) {
+        return NextResponse.json({ error: "Could not load file." }, { status: 502 });
+      }
+      return new NextResponse(upstream.body, {
+        headers: {
+          "Content-Type": upstream.headers.get("content-type") ?? "application/octet-stream",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    return new NextResponse(resolved.blob, {
+      headers: {
+        "Content-Type": resolved.contentType ?? "application/octet-stream",
+        "Content-Disposition": `inline; filename="${resolved.fileName.replace(/"/g, "'")}"`,
+        "Cache-Control": "no-store",
+      },
+    });
   } catch (err) {
     console.error("[applicant-portal/files:get]", err);
     return NextResponse.json(

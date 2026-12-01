@@ -86,6 +86,17 @@ describe("formatShiftRange", () => {
     expect(formatShiftRange("08:00:00", "17:00:00")).toBe("8:00 AM - 5:00 PM");
     expect(formatShiftRange("22:00:00", "06:00:00")).toBe("10:00 PM - 6:00 AM (next day)");
   });
+
+  it("appends a DST note when elapsed time differs from the wall-clock delta (BUG-456)", () => {
+    // March 8, 2026: Eastern springs forward at 2:00 AM, so 1:00-4:00 AM only elapses 2 hours.
+    expect(formatShiftRange("01:00:00", "04:00:00", "2026-03-08")).toBe(
+      "1:00 AM - 4:00 AM (2h elapsed, DST)"
+    );
+  });
+
+  it("does not append a DST note on a normal day", () => {
+    expect(formatShiftRange("01:00:00", "04:00:00", "2026-03-09")).toBe("1:00 AM - 4:00 AM");
+  });
 });
 
 describe("shiftsOverlap", () => {

@@ -596,23 +596,17 @@ export default function NewApplicantProfilePage() {
     if (!applicantId) return;
     setFieldSaving(true);
     try {
-      if (stateCode) {
-        const stateRes = await fetch("/api/admin/worker-profile", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ workerId: applicantId, field: "state", value: stateCode }),
-        });
-        const stateJson = (await stateRes.json().catch(() => ({}))) as { error?: string };
-        if (!stateRes.ok) throw new Error(stateJson.error || "Could not save state");
-      }
-
-      const cityRes = await fetch("/api/admin/worker-profile", {
+      const res = await fetch("/api/admin/worker-profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workerId: applicantId, field: "city", value: city }),
+        body: JSON.stringify({
+          workerId: applicantId,
+          field: "city_with_state",
+          value: { city, state: stateCode },
+        }),
       });
-      const cityJson = (await cityRes.json().catch(() => ({}))) as { error?: string };
-      if (!cityRes.ok) throw new Error(cityJson.error || "Could not save city");
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Could not save location");
 
       await reloadProfile();
       toast.success("Saved");
