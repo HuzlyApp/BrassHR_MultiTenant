@@ -449,7 +449,8 @@ export default function AssessmentSettingsPanel({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [passingScoreInput, setPassingScoreInput] = useState<string | null>(null);
-  const [scoreNotice, setScoreNotice] = useState<string | null>(null);
+  const [pointsInput, setPointsInput] = useState<string | null>(null);
+  const pointsInvalid = pointsInput !== null && (!/^\d+$/.test(pointsInput) || Number(pointsInput) < 1 || Number(pointsInput) > 1000);
   const scoreInvalid = passingScoreInput !== null &&
     (!/^\d+$/.test(passingScoreInput) || Number(passingScoreInput) > 100);
   const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null);
@@ -523,7 +524,7 @@ export default function AssessmentSettingsPanel({
       const draft = normalizeSkillAssessmentCatalog(payload.settings?.draft);
       setCatalog(draft);
       setPassingScoreInput(null);
-      setScoreNotice(null);
+      setPointsInput(null);
       setSavedCatalog(cloneSkillAssessmentCatalog(draft));
       setPublishedCatalog(payload.settings?.published ? normalizeSkillAssessmentCatalog(payload.settings.published) : null);
       setCanManage(Boolean(payload.canManage));
@@ -612,7 +613,7 @@ export default function AssessmentSettingsPanel({
   }
 
   async function saveDraft() {
-    if (!catalog || scoreInvalid) return;
+    if (!catalog || scoreInvalid || pointsInvalid) return;
     setSaving(true);
     try {
       const response = await fetch("/api/admin/assessment-settings", {
@@ -625,7 +626,7 @@ export default function AssessmentSettingsPanel({
       const draft = normalizeSkillAssessmentCatalog(payload.settings?.draft);
       setCatalog(draft);
       setPassingScoreInput(null);
-      setScoreNotice(null);
+      setPointsInput(null);
       setSavedCatalog(cloneSkillAssessmentCatalog(draft));
       setPublishedCatalog(payload.settings?.published ? normalizeSkillAssessmentCatalog(payload.settings.published) : null);
       setDraftUpdatedAt(
@@ -640,7 +641,7 @@ export default function AssessmentSettingsPanel({
   }
 
   async function publish() {
-    if (!catalog || scoreInvalid) return;
+    if (!catalog || scoreInvalid || pointsInvalid) return;
     setSaving(true);
     try {
       const response = await fetch("/api/admin/assessment-settings", {
@@ -653,7 +654,7 @@ export default function AssessmentSettingsPanel({
       const draft = normalizeSkillAssessmentCatalog(payload.settings?.draft);
       setCatalog(draft);
       setPassingScoreInput(null);
-      setScoreNotice(null);
+      setPointsInput(null);
       setSavedCatalog(cloneSkillAssessmentCatalog(draft));
       setPublishedCatalog(cloneSkillAssessmentCatalog(draft));
       toast.success("Assessment published for new applicants");
@@ -669,7 +670,7 @@ export default function AssessmentSettingsPanel({
     if (dirty && !window.confirm("Discard unsaved changes?")) return;
     setCatalog(cloneSkillAssessmentCatalog(savedCatalog));
     setPassingScoreInput(null);
-    setScoreNotice(null);
+      setPointsInput(null);
     setEditingQuestionId(null);
   }
 
@@ -1019,17 +1020,23 @@ export default function AssessmentSettingsPanel({
                   <span className="text-sm font-medium text-[#64748B]">Points per question</span>
                   <input
                     type="number"
-                    min={0}
+                    min={1}
+                    max={1000}
+                    step={1}
+                    aria-invalid={pointsInvalid}
+                    aria-describedby="points-per-question-help"
                     disabled={!canManage}
-                    value={catalog.scoring.pointsPerQuestion}
-                    onChange={(e) =>
-                      updateCatalog((current) => ({
-                        ...current,
-                        scoring: { ...current.scoring, pointsPerQuestion: Number(e.target.value) || 0 },
-                      }))
-                    }
+                    value={pointsInput ?? String(catalog.scoring.pointsPerQuestion)}
+                    onChange={(event) => {
+                      const raw = event.target.value;
+                      setPointsInput(raw);
+                      if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 1000) {
+                        updateCatalog((current) => ({ ...current, scoring: { ...current.scoring, pointsPerQuestion: Number(raw) } }));
+                      }
+                    }}
                     className={fieldInputClassName}
                   />
+                  <span id="points-per-question-help" className={`block text-xs ${pointsInvalid ? "text-red-600" : "text-[#64748B]"}`}>Enter a whole number from 1 to 1000.</span>
                 </label>
                 <label className="flex items-center gap-2.5 text-sm text-[#0F172A]">
                   <BrandCheckbox
@@ -1058,30 +1065,17 @@ export default function AssessmentSettingsPanel({
                     onChange={(event) => {
                       const raw = event.target.value;
                       setPassingScoreInput(raw);
-                      setScoreNotice(null);
                       if (/^\d+$/.test(raw) && Number(raw) <= 100) {
                         updateCatalog((current) => ({
                           ...current, scoring: { ...current.scoring, passingScore: Number(raw) },
                         }));
                       }
                     }}
-                    onBlur={() => {
-                      const raw = passingScoreInput ?? String(catalog.scoring.passingScore);
-                      const parsed = Number(raw);
-                      const score = raw.trim() && Number.isFinite(parsed)
-                        ? Math.min(100, Math.max(0, Math.round(parsed))) : catalog.scoring.passingScore;
-                      setPassingScoreInput(String(score));
-                      setScoreNotice(String(score) !== raw ? `Passing score adjusted to ${score}%.` : null);
-                      updateCatalog((current) => ({
-                        ...current, scoring: { ...current.scoring, passingScore: score },
-                      }));
-                    }}
                     className={fieldInputClassName}
                   />
                   <span id="passing-score-help" className={`block text-xs ${scoreInvalid ? "text-red-600" : "text-[#64748B]"}`}>
                     Enter a whole number from 0 to 100.
                   </span>
-                  {scoreNotice ? <span role="status" className="block text-xs text-[#64748B]">{scoreNotice}</span> : null}
                 </label>
                 <label className="flex items-center gap-2.5 text-sm text-[#0F172A]">
                   <BrandCheckbox
@@ -1561,7 +1555,7 @@ export default function AssessmentSettingsPanel({
               </button>
               <button
                 type="button"
-                disabled={saving || scoreInvalid}
+                disabled={saving || scoreInvalid || pointsInvalid}
                 onClick={() => void saveDraft()}
                 className="h-10 rounded-lg border border-[color:var(--brand-secondary)] bg-white px-4 text-sm font-medium text-[color:var(--brand-secondary)] disabled:opacity-50"
               >
@@ -1569,7 +1563,7 @@ export default function AssessmentSettingsPanel({
               </button>
               <button
                 type="button"
-                disabled={saving || scoreInvalid}
+                disabled={saving || scoreInvalid || pointsInvalid}
                 onClick={() => void publish()}
                 className="h-10 rounded-lg bg-[color:var(--brand-secondary)] px-4 text-sm font-medium text-white disabled:opacity-50"
               >

@@ -4,7 +4,7 @@ import { requireWorkflowAdmin } from "@/lib/auth/workflow-admin";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { invalidateTenantCache } from "@/lib/cache";
-import { catalogsAreEqual, normalizeSkillAssessmentCatalog } from "@/lib/skill-assessment/catalog";
+import { catalogsAreEqual, normalizeSkillAssessmentCatalog, validateSkillAssessmentScoring } from "@/lib/skill-assessment/catalog";
 import {
   loadTenantSkillAssessmentSettings,
   publishTenantSkillAssessment,
@@ -58,6 +58,8 @@ export async function PUT(req: NextRequest) {
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
     const body = (await req.json().catch(() => null)) as { catalog?: unknown } | null;
+    const scoringError = validateSkillAssessmentScoring(body?.catalog);
+    if (scoringError) return NextResponse.json({ error: scoringError }, { status: 400 });
     const catalog = normalizeSkillAssessmentCatalog(body?.catalog);
     const record = await saveTenantSkillAssessmentDraft(supabase, tenantId, catalog);
     return NextResponse.json({
@@ -92,6 +94,8 @@ export async function POST(req: NextRequest) {
     if (body?.action !== "publish") {
       return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
     }
+    const scoringError = validateSkillAssessmentScoring(body.catalog);
+    if (scoringError) return NextResponse.json({ error: scoringError }, { status: 400 });
     const catalog = body.catalog ? normalizeSkillAssessmentCatalog(body.catalog) : undefined;
     const record = await publishTenantSkillAssessment(supabase, tenantId, catalog);
     await invalidateTenantCache("tenant_onboarding_configs", tenantId);
