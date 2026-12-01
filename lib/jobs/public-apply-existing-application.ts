@@ -19,6 +19,19 @@ export async function findExistingPublicJobApplication(
   const authUserId = params.authUserId.trim();
   if (!authUserId) return null;
 
+  // Applications can already be bound to an authenticated applicant before a
+  // legacy applicant_profiles row exists. Do not offer a fresh form in that case.
+  const { data: direct, error: directError } = await supabase
+    .from("job_applications")
+    .select("id, submitted_at")
+    .eq("tenant_id", params.tenantId)
+    .eq("job_requisition_id", params.jobRequisitionId)
+    .eq("applicant_auth_user_id", authUserId)
+    .not("status", "in", '("rejected","withdrawn")')
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (directError) throw directError;
+  if (direct?.id) return {applicationId: String(direct.id), submittedAt: typeof direct.submitted_at === "string" ? direct.submitted_at : null};
+
   const { data: profile, error: profileError } = await supabase
     .from("applicant_profiles")
     .select("id")
