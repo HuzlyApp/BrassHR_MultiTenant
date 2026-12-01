@@ -37,44 +37,51 @@ export function adminHeaderRefetchInterval(
   return visibilityState === "hidden" ? false : ADMIN_HEADER_POLL_MS;
 }
 
-async function fetchAdminHeaderData(): Promise<AdminHeaderDataPayload> {
-  const res = await fetch("/api/admin/header-data", {
-    ...(await staffFetchInit()),
-    cache: "no-store",
-  });
-  const payload = (await res.json()) as AdminHeaderDataPayload & { error?: string };
-  if (!res.ok) {
-    const suffix = payload.correlationId ? ` (${payload.correlationId})` : "";
-    throw new Error((payload.error || `Header data failed (${res.status})`) + suffix);
+export async function fetchAdminHeaderData(signal?: AbortSignal): Promise<AdminHeaderDataPayload> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const res = await fetch("/api/admin/header-data", {
+      ...(await staffFetchInit()),
+      cache: "no-store",
+      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+    });
+    const payload = (await res.json()) as AdminHeaderDataPayload & { error?: string };
+    if (!res.ok) {
+      const suffix = payload.correlationId ? ` (${payload.correlationId})` : "";
+      throw new Error((payload.error || `Header data failed (${res.status})`) + suffix);
+    }
+    return {
+      userId: payload.userId,
+      displayName: payload.displayName,
+      role: payload.role ?? null,
+      roleLabel: payload.roleLabel,
+      tenantId: payload.tenantId ?? null,
+      tenantName: payload.tenantName ?? null,
+      avatarUrl: payload.avatarUrl ?? null,
+      notifications: (payload.notifications ?? []).map((item) => ({
+        ...item,
+        link: item.link ?? null,
+      })),
+      unreadNotifications: Math.max(0, payload.unreadNotifications ?? 0),
+      correlationId: payload.correlationId,
+    };
+  } finally {
+    clearTimeout(timer);
   }
-  return {
-    userId: payload.userId,
-    displayName: payload.displayName,
-    role: payload.role ?? null,
-    roleLabel: payload.roleLabel,
-    tenantId: payload.tenantId ?? null,
-    tenantName: payload.tenantName ?? null,
-    avatarUrl: payload.avatarUrl ?? null,
-    notifications: (payload.notifications ?? []).map((item) => ({
-      ...item,
-      link: item.link ?? null,
-    })),
-    unreadNotifications: Math.max(0, payload.unreadNotifications ?? 0),
-    correlationId: payload.correlationId,
-  };
 }
 
 export function useAdminHeaderData() {
   const query = useQuery({
     queryKey: ADMIN_HEADER_DATA_QUERY_KEY,
-    queryFn: fetchAdminHeaderData,
+    queryFn: ({ signal }) => fetchAdminHeaderData(signal),
     staleTime: 15_000,
     refetchInterval: () =>
       adminHeaderRefetchInterval(
         typeof document === "undefined" ? "visible" : document.visibilityState
       ),
     refetchIntervalInBackground: false,
-    retry: 1,
+    retry: false,
   });
 
   useEffect(() => {
