@@ -1,5 +1,19 @@
 type PolicyOptions = { nonce?: string; frameAncestors?: string; development?: boolean };
 
+/** Public job embeds require explicit HTTPS partner origins, never a wildcard. */
+export function publicJobsFrameAncestors(raw?: string): string {
+  const origins = new Set(["'self'"]);
+  for (const part of raw?.split(/[\s,]+/) ?? []) {
+    try {
+      const url = new URL(part);
+      if (url.protocol !== "https:" || url.hostname.includes("*") || url.username || url.password ||
+          url.pathname !== "/" || url.search || url.hash) continue;
+      origins.add(url.origin);
+    } catch { /* Ignore broad or malformed sources rather than weakening framing protection. */ }
+  }
+  return [...origins].join(" ");
+}
+
 export function appContentSecurityPolicy({ nonce, frameAncestors = "'self'", development = process.env.NODE_ENV === "development" }: PolicyOptions = {}): string {
   const connections = new Set(["'self'", "https://api.firma.dev", "https://app.firma.dev", "https://dialpad.com", "https://*.dialpad.com", "wss://*.dialpad.com", "https://api.mapbox.com", "https://events.mapbox.com", "https://vitals.vercel-insights.com", "https://va.vercel-scripts.com"]);
   const database = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL;
