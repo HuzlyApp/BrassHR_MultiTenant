@@ -290,7 +290,7 @@ describe("POST /api/upload-resume", () => {
 
     expect(res.status).toBe(400)
     const json = await res.json()
-    expect(json.error).toContain("PDF, DOC, and DOCX")
+    expect(json.error).toContain("PDF and DOCX")
   })
 
   it("keeps the uploaded file and application when text extraction fails", async () => {

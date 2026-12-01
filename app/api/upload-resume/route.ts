@@ -133,7 +133,7 @@ async function extractText(buffer: Buffer, file: Pick<File, "name" | "type">): P
     )
   }
 
-  throw new Error("Only PDF, DOC, and DOCX resumes are supported")
+  throw new Error("Only PDF and DOCX resumes are supported")
 }
 
 export async function POST(req: Request) {
@@ -191,7 +191,7 @@ export async function POST(req: Request) {
     !lowerName.endsWith(".docx") &&
     !lowerName.endsWith(".doc")
   ) {
-    return NextResponse.json({ error: "Only PDF, DOC, and DOCX resumes are supported" }, { status: 400 })
+    return NextResponse.json({ error: "Only PDF and DOCX resumes are supported" }, { status: 400 })
   }
 
   if (fileType === "doc" || lowerName.endsWith(".doc")) {

@@ -1,6 +1,6 @@
 "use client"
 
-import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload"
+import { MAX_RESUME_UPLOAD_BYTES, validateResumeUploadFile } from "@/lib/resume/validate-resume-upload"
 import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes"
 import { applicationPath } from "@/lib/tenant/with-tenant"
 import { useEffect, useRef, useState } from "react"
@@ -110,21 +110,8 @@ export default function Step1Upload() {
     tenant: branding.slug || currentOnboardingTenantSlug(),
   })
 
-  const ACCEPTED_RESUME_EXTENSIONS = [".pdf", ".doc", ".docx"]
-
-  function isAcceptedResumeFile(selected: File): boolean {
-    const lower = selected.name.toLowerCase()
-    return ACCEPTED_RESUME_EXTENSIONS.some((ext) => lower.endsWith(ext))
-  }
-
   function validateResumeFile(selected: File): string | null {
-    if (!isAcceptedResumeFile(selected)) {
-      return "Please upload a resume in PDF, DOC, or DOCX format."
-    }
-    if (selected.size > MAX_RESUME_UPLOAD_BYTES) {
-      return "Max file size is 5MB."
-    }
-    return null
+    return validateResumeUploadFile(selected)
   }
 
   const router = useRouter()
@@ -729,7 +716,7 @@ export default function Step1Upload() {
 
             <input
               type="file"
-              accept=".pdf,.doc,.docx"
+              accept=".pdf,.docx"
               ref={fileInput}
               className="hidden"
               onChange={handleFile}
@@ -737,7 +724,7 @@ export default function Step1Upload() {
           </div>
 
           <div className="mt-3 text-xs text-[#6D6D6D]">
-            Accepted formats: PDF, DOC, and DOCX (max 5 MB)
+            Accepted formats: PDF and DOCX (max 5 MB)
           </div>
 
           {fileRequiredError ? (
