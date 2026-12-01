@@ -1543,13 +1543,15 @@ export async function PATCH(req: NextRequest) {
         .eq("id", workerId)
         .eq("tenant_id", tenantId)
       if (updateError) throw updateError
-      await syncApplicantProfileFromWorkerField(supabase, {
+      await syncApplicantProfileFromWorkerField({
+        supabase,
         tenantId,
         workerId,
         field: "city",
         dbValue: parsed.city,
       }).catch(() => undefined)
-      await syncApplicantProfileFromWorkerField(supabase, {
+      await syncApplicantProfileFromWorkerField({
+        supabase,
         tenantId,
         workerId,
         field: "state",
