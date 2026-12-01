@@ -20,6 +20,14 @@ const validJob: JobRequisitionInput = {
 };
 
 describe("job requisition validation", () => {
+  it.each([0, 1.5, 1000, 99999999])("rejects invalid position count %s on draft and publish requests", numberOfPositions => {
+    for (const action of ["save_draft", "publish"]) {
+      expect(jobMutationSchema.safeParse({ action, job: { ...validJob, numberOfPositions } }).success).toBe(false);
+    }
+  });
+  it.each([1, 999])("accepts position count %s", numberOfPositions => {
+    expect(jobMutationSchema.safeParse({ action: "save_draft", job: { ...validJob, numberOfPositions } }).success).toBe(true);
+  });
   it("rejects inverted pay ranges in the compensation step and draft API", () => {
     expect(validateJobCompensationFields({ ...validJob, payRateMin: 50, payRateMax: 40 }).payRateMax).toMatch(/greater than or equal/i);
     expect(jobMutationSchema.safeParse({ action: "save_draft", job: { ...validJob, payRateMin: 50, payRateMax: 40 } }).success).toBe(false);
