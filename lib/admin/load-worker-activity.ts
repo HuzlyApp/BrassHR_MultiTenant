@@ -17,5 +17,13 @@ export async function loadWorkerActivity(db: SupabaseClient, tenantId: string, w
     ...(legacy.data ?? []),
   ];
   data.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-  return { data: data.slice(0, 50), error: modern.error && legacy.error ? modern.error : null };
+  const seenNotes = new Set<string>();
+  const unique = data.filter(row => {
+    const noteId = row.details?.note_id;
+    if (row.action !== "note.created" || typeof noteId !== "string") return true;
+    if (seenNotes.has(noteId)) return false;
+    seenNotes.add(noteId);
+    return true;
+  });
+  return { data: unique.slice(0, 50), error: modern.error && legacy.error ? modern.error : null };
 }
