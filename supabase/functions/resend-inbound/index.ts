@@ -203,16 +203,33 @@ serve(async (req: Request) => {
 
   const { data: existing } = await supabase
     .from("candidate_communications")
-    .select("id, worker_id")
+    .select("id, worker_id, client_id")
     .eq("provider_message_id", emailId)
     .maybeSingle();
 
-  if (existing?.worker_id) {
+  if (existing?.id) {
     return json({ ok: true, recorded: true, duplicate: true, workerId: existing.worker_id });
   }
 
   const worker = await resolveWorkerByEmail(supabase, sender);
   if (!worker) {
+    const { data: contacts } = await supabase.from("users").select("id,tenant_id").in("email",emailLookupVariants(sender)).eq("is_active",true);
+    const matches: Array<{id:string;tenant_id:string}>=[];
+    for (const contact of contacts??[]) {
+      const {data:clients}=await supabase.from("clients").select("id,tenant_id").eq("tenant_id",contact.tenant_id).eq("user_id",contact.id).is("archived_at",null);
+      matches.push(...(clients??[]));
+    }
+    // An email address shared by multiple organizations must not pick an arbitrary tenant.
+    if(matches.length===1){
+      const client=matches[0];
+      const {data:record,error}=await supabase.from("candidate_communications").insert({
+        tenant_id:client.tenant_id,client_id:client.id,worker_id:null,channel:"email",recipient:sender,subject:subject||"Client email",
+        body,body_html:emailContent?.html??null,provider_message_id:emailId,status:"received",direction:"inbound",
+        contact_email:sender,from_email:sender,to_email:COMPANY_EMAIL,normalized_subject:normalizeSubject(subject),
+      }).select("id").single();
+      if(error)return json({error:"Could not record client email"},500);
+      return json({ok:true,recorded:true,clientId:client.id,communicationId:record?.id});
+    }
     console.info("[resend-inbound] unmatched sender", { from: sender, subject, emailId });
     return json({ ok: true, recorded: false, reason: "contact_not_found" });
   }

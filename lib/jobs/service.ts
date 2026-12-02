@@ -882,7 +882,7 @@ export async function transitionJobStatus(
   actorUserId: string,
   jobId: string,
   status: JobStatus,
-  options: { skipTransitionGuard?: boolean } = {}
+  options: { skipTransitionGuard?: boolean; cancellationReason?: string } = {}
 ) {
   const { data: existing, error: existingError } = await supabase
     .from("job_requisitions")
@@ -908,6 +908,14 @@ export async function transitionJobStatus(
     status: toStatus,
     updated_by: actorUserId,
   };
+  if (options.cancellationReason !== undefined) {
+    if (toStatus !== "closed") throw new JobValidationError("Only closed jobs can be canceled.", {});
+    patch.cancelled_at = now;
+    patch.cancellation_reason = options.cancellationReason.trim().slice(0, 500) || "Canceled by staff";
+  } else if (toStatus === "open" || toStatus === "draft") {
+    patch.cancelled_at = null;
+    patch.cancellation_reason = null;
+  }
 
   if (toStatus === "draft") {
     patch.published_at = null;

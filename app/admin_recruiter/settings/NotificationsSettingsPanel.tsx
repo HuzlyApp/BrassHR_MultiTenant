@@ -8,13 +8,15 @@ import {
   createDefaultNotificationSettings,
   formatQuietHourLabel,
   NOTIFICATION_CATEGORIES,
-  NOTIFICATION_SETTINGS_STORAGE_KEY,
   QUIET_HOUR_OPTIONS,
   type NotificationCategoryId,
   type NotificationChannelTab,
   type NotificationEventId,
   type NotificationSettingsState,
 } from "@/lib/notifications/settings-catalog";
+import { parseNotificationSettings } from "@/lib/notifications/settings-schema";
+import { staffFetchInit } from "@/lib/staff-auth-headers";
+import { enableBrowserPush } from "@/lib/notifications/browser-push";
 
 function BrandToggle({
   checked,
@@ -46,42 +48,6 @@ function BrandToggle({
       />
     </button>
   );
-}
-
-function loadStoredSettings(): NotificationSettingsState {
-  const defaults = createDefaultNotificationSettings();
-  if (typeof window === "undefined") return defaults;
-  try {
-    const raw = window.localStorage.getItem(NOTIFICATION_SETTINGS_STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<NotificationSettingsState>;
-    return {
-      ...defaults,
-      ...parsed,
-      inApp: {
-        categoriesEnabled: {
-          ...defaults.inApp.categoriesEnabled,
-          ...(parsed.inApp?.categoriesEnabled ?? {}),
-        },
-        events: {
-          ...defaults.inApp.events,
-          ...(parsed.inApp?.events ?? {}),
-        },
-      },
-      push: {
-        categoriesEnabled: {
-          ...defaults.push.categoriesEnabled,
-          ...(parsed.push?.categoriesEnabled ?? {}),
-        },
-        events: {
-          ...defaults.push.events,
-          ...(parsed.push?.events ?? {}),
-        },
-      },
-    };
-  } catch {
-    return defaults;
-  }
 }
 
 function CategoryCard({
@@ -150,13 +116,30 @@ export default function NotificationsSettingsPanel() {
   const [baseline, setBaseline] = useState<NotificationSettingsState>(defaults);
   const [saving, setSaving] = useState(false);
   const quietHoursInvalid = draft.quietHoursEnabled && draft.quietHoursFrom === draft.quietHoursTo;
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [permission, setPermission] = useState<string>("default");
+  useEffect(() => { setPermission("Notification" in window ? Notification.permission : "unsupported"); }, []);
 
   useEffect(() => {
-    const stored = loadStoredSettings();
-    setDraft(stored);
-    setBaseline(stored);
-    setHydrated(true);
-  }, []);
+    let active = true;
+    setLoadError(false);
+    setHydrated(false);
+    void (async () => {
+      try {
+        const response = await fetch("/api/admin/notification-settings", { ...(await staffFetchInit()), cache: "no-store" });
+        const payload = await response.json();
+        const settings = parseNotificationSettings(payload.settings);
+        if (!response.ok || !settings) throw new Error("Could not load notification preferences");
+        if (active) { setDraft(settings); setBaseline(settings); }
+      } catch {
+        if (active) setLoadError(true);
+      } finally {
+        if (active) setHydrated(true);
+      }
+    })();
+    return () => { active = false; };
+  }, [loadAttempt]);
 
   const channel = tab === "in_app" ? draft.inApp : draft.push;
   const isDirty = useMemo(
@@ -214,8 +197,15 @@ export default function NotificationsSettingsPanel() {
     }
     setSaving(true);
     try {
-      window.localStorage.setItem(NOTIFICATION_SETTINGS_STORAGE_KEY, JSON.stringify(draft));
-      setBaseline(draft);
+      const response = await fetch("/api/admin/notification-settings", {
+        ...(await staffFetchInit({ "Content-Type": "application/json" })), method: "PUT", body: JSON.stringify(draft),
+      });
+      const payload = await response.json();
+      const settings = parseNotificationSettings(payload.settings);
+      if (!response.ok || !settings) throw new Error("Could not save notification preferences");
+      setDraft(settings);
+      setBaseline(settings);
+      window.dispatchEvent(new Event("notification-settings-updated"));
       toast.success("Notification preferences saved");
     } catch {
       toast.error("Could not save notification preferences");
@@ -223,6 +213,10 @@ export default function NotificationsSettingsPanel() {
       setSaving(false);
     }
   };
+
+  if (loadError) {
+    return <div role="alert">Could not load notification preferences. <button type="button" onClick={() => setLoadAttempt((n) => n + 1)}>Retry</button></div>;
+  }
 
   if (!hydrated) {
     return (
@@ -243,6 +237,10 @@ export default function NotificationsSettingsPanel() {
         <p className="mt-1 text-sm leading-5 text-[#6B7280]">
           Choose what you want to be notified about and how you want to receive them.
         </p>
+        <p className="mt-2 text-xs text-[#6B7280]">Enable this device for background push. Quiet hours and summaries use your account time zone.</p>
+        <button type="button" disabled={permission === "unsupported" || permission === "denied"}
+          onClick={async () => { try { const next = await enableBrowserPush(); setPermission(next); if (next === "granted") toast.success("Browser push enabled"); else toast.error("Allow browser notifications to enable push."); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not enable browser alerts"); } }}
+          className="mt-2 text-sm underline">{permission === "unsupported" ? "Browser alerts unavailable" : permission === "denied" ? "Allow notifications in browser settings" : permission === "granted" ? "Connect this device for push" : "Enable browser alerts"}</button>
       </div>
 
       <div
@@ -326,7 +324,7 @@ export default function NotificationsSettingsPanel() {
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-[#0F172A]">Email Digest</p>
                   <p className="mt-0.5 text-xs text-[#6B7280]">
-                    Receive a daily or weekly summary.
+                    Receive a summary at 8 AM in your account time zone.
                   </p>
                 </div>
                 <BrandToggle
@@ -336,11 +334,16 @@ export default function NotificationsSettingsPanel() {
                   label="Email Digest"
                 />
               </div>
+              <label className="block text-xs text-[#374151]">Summary frequency
+                <select aria-label="Summary frequency" disabled={saving || !draft.emailDigest} value={draft.digestFrequency} onChange={(e) => setDraft((prev) => ({ ...prev, digestFrequency: e.target.value as "daily" | "weekly" }))} className="mt-1 block w-full rounded-lg border border-[#E5E7EB] p-2">
+                  <option value="daily">Daily</option><option value="weekly">Weekly (Monday)</option>
+                </select>
+              </label>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-[#0F172A]">Push Notifications</p>
                   <p className="mt-0.5 text-xs text-[#6B7280]">
-                    Allow browser / device push alerts.
+                    Allow background alerts on connected devices.
                   </p>
                 </div>
                 <BrandToggle
@@ -372,7 +375,7 @@ export default function NotificationsSettingsPanel() {
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold text-[#0F172A]">Quiet Hours</h3>
                 <p className="mt-0.5 text-xs text-[#6B7280]">
-                  Pause non-critical notifications during specific hours.
+                  Silence non-critical desktop alerts during specific hours.
                 </p>
               </div>
               <BrandToggle
