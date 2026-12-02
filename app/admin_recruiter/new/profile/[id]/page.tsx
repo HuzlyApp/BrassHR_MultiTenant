@@ -179,6 +179,7 @@ type ProfilePayload = {
     source: string;
     resume_available: boolean;
     items: Array<{
+      title?: string | null;
       institution?: string;
       degree?: string;
       field?: string | null;

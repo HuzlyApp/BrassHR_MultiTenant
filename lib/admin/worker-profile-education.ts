@@ -3,6 +3,8 @@ import { ResumeSchema } from "@/lib/schema";
 import { sanitizePostgresJson } from "@/lib/resume/sanitize-postgres-text";
 
 export type WorkerProfileEducationItem = {
+  /** Display title on the profile card (falls back to degree when empty). */
+  title: string | null;
   institution: string;
   degree: string;
   field: string | null;
@@ -41,14 +43,36 @@ export function normalizeWorkerProfileEducationItems(
         gpa: asNullableTrimmed(record.gpa),
       },
     ]);
-    return parsed.success ? parsed.data : [];
+    if (!parsed.success || !parsed.data[0]) return [];
+    return [
+      {
+        ...parsed.data[0],
+        title: asNullableTrimmed(record.title),
+      },
+    ];
   });
 }
 
-export function formatWorkerProfileEducationSummary(
-  item: WorkerProfileEducationItem
+/** Profile-card label: custom title, else degree. */
+export function workerProfileEducationTitle(
+  item: Pick<WorkerProfileEducationItem, "title" | "degree">,
+  fallback = "Education"
 ): string {
-  return [item.degree, item.field, item.institution, item.end_date]
+  return item.title?.trim() || item.degree.trim() || fallback;
+}
+
+export function formatWorkerProfileEducationSummary(
+  item: WorkerProfileEducationItem,
+  options?: { omitDegree?: boolean }
+): string {
+  const parts = [
+    options?.omitDegree ? null : item.degree,
+    item.field,
+    item.institution,
+    item.end_date,
+    item.gpa ? `GPA ${item.gpa}` : null,
+  ];
+  return parts
     .map((part) => (typeof part === "string" ? part.trim() : ""))
     .filter(Boolean)
     .join(" · ");

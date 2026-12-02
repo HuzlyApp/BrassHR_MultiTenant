@@ -3,9 +3,13 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Plus, Trash2, X } from "lucide-react";
-import type { WorkerProfileEducationItem } from "@/lib/admin/worker-profile-education";
+import {
+  workerProfileEducationTitle,
+  type WorkerProfileEducationItem,
+} from "@/lib/admin/worker-profile-education";
 
 type EducationDraft = {
+  title: string;
   institution: string;
   degree: string;
   field: string;
@@ -25,6 +29,7 @@ type UpdateEducationModalProps = {
 
 function emptyDraft(): EducationDraft {
   return {
+    title: "",
     institution: "",
     degree: "",
     field: "",
@@ -38,6 +43,7 @@ function toDraft(
   item: Partial<WorkerProfileEducationItem> | Record<string, unknown>
 ): EducationDraft {
   return {
+    title: typeof item.title === "string" ? item.title : "",
     institution: typeof item.institution === "string" ? item.institution : "",
     degree: typeof item.degree === "string" ? item.degree : "",
     field: typeof item.field === "string" ? item.field : "",
@@ -49,6 +55,7 @@ function toDraft(
 
 function fromDraft(draft: EducationDraft): WorkerProfileEducationItem {
   return {
+    title: draft.title.trim() || null,
     institution: draft.institution.trim(),
     degree: draft.degree.trim(),
     field: draft.field.trim() || null,
@@ -91,7 +98,9 @@ export default function UpdateEducationModal({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const items = rows.map(fromDraft).filter((item) => item.institution || item.degree || item.field);
+    const items = rows
+      .map(fromDraft)
+      .filter((item) => item.title || item.institution || item.degree || item.field);
     for (const [index, item] of items.entries()) {
       if (!item.institution || !item.degree) {
         toast.error(`Education entry ${index + 1} needs both institution and degree.`);
@@ -147,15 +156,18 @@ export default function UpdateEducationModal({
           className="flex min-h-0 flex-1 flex-col"
         >
           <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
-            {rows.map((row, index) => (
+            {rows.map((row, index) => {
+              const heading = workerProfileEducationTitle(
+                { title: row.title, degree: row.degree },
+                `Education ${index + 1}`
+              );
+              return (
               <div
                 key={`education-row-${index}`}
                 className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4"
               >
                 <div className="mb-3 flex items-center justify-between gap-3">
-                  <div className="text-sm font-semibold text-[#111827]">
-                    Education {index + 1}
-                  </div>
+                  <div className="text-sm font-semibold text-[#111827]">{heading}</div>
                   {rows.length > 1 ? (
                     <button
                       type="button"
@@ -172,6 +184,17 @@ export default function UpdateEducationModal({
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block text-xs font-medium text-[#374151] sm:col-span-2">
+                    Title
+                    <input
+                      type="text"
+                      value={row.title}
+                      onChange={(event) => updateRow(index, { title: event.target.value })}
+                      placeholder="e.g. M.S. Computer Science"
+                      className={FIELD_CLASS}
+                      maxLength={160}
+                    />
+                  </label>
                   <label className="block text-xs font-medium text-[#374151] sm:col-span-2">
                     Institution
                     <input
@@ -238,7 +261,8 @@ export default function UpdateEducationModal({
                   </label>
                 </div>
               </div>
-            ))}
+              );
+            })}
 
             <button
               type="button"
