@@ -328,20 +328,14 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
         workerProfileApiUrl(workerId),
         bust ? { bust: true } : undefined
       ),
-      fetch(`/api/admin/worker-account-overview?workerId=${encodeURIComponent(workerId)}`, {
-        cache: "no-store",
-      }).then(async (res) => {
-        const payload = (await res.json().catch(() => ({}))) as WorkerAccountOverviewPayload & {
-          error?: string;
-        };
-        return { ok: res.ok, payload };
-      }),
-      fetch(`/api/admin/employment-workers?candidateId=${encodeURIComponent(workerId)}`, { cache: "no-store" })
-        .then(async (response) => {
-          if (!response.ok) return null;
-          const data = await response.json() as { workers?: EmploymentWorkerRecord[] };
-          return data.workers?.[0] ?? null;
-        }).catch(() => null),
+      fetchStaffDetailJson<WorkerAccountOverviewPayload & { error?: string }>(
+        `/api/admin/worker-account-overview?workerId=${encodeURIComponent(workerId)}`,
+        { ttlMs: 0, bust }
+      ),
+      fetchStaffDetailJson<{ workers?: EmploymentWorkerRecord[] }>(
+        `/api/admin/employment-workers?candidateId=${encodeURIComponent(workerId)}`,
+        { ttlMs: 0, bust }
+      ).then(({ok, payload}) => ok ? payload.workers?.[0] ?? null : null).catch(() => null),
     ]);
 
     if (!profileRes.ok) {

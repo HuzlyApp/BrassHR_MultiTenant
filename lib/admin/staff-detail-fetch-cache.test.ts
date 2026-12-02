@@ -6,6 +6,21 @@ import {
 } from "./staff-detail-fetch-cache";
 
 describe("staff detail fetch cache", () => {
+  it.each(["/api/admin/worker-profile?workerId=partial", "/api/admin/jobs/partial?view=details"])("does not cache a truncated successful response for %s", async (url) => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ok: true, status: 200, json: async () => { throw new SyntaxError("Unexpected end of JSON input"); }})
+      .mockResolvedValueOnce(Response.json({id: "recovered"}));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(fetchStaffDetailJson(url)).rejects.toThrow("Could not read the server response. Please try again.");
+    expect((await fetchStaffDetailJson(url)).payload).toEqual({id: "recovered"});
+    expect((await fetchStaffDetailJson(url)).payload).toEqual({id: "recovered"});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("retains the HTTP failure status when an error response is not JSON", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Upstream unavailable", {status: 502})));
+    expect(await fetchStaffDetailJson("/api/admin/error-page")).toMatchObject({ok: false, status: 502, payload: {}});
+  });
   it("does not let an older profile request overwrite refreshed header data", async () => {
     const pending: Array<(response: Response) => void> = [];
     const fetchMock = vi.fn(() => new Promise<Response>((resolve) => pending.push(resolve)));
