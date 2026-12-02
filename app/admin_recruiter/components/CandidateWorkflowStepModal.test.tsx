@@ -35,7 +35,11 @@ describe("workflow completion busy feedback", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark as complete" }));
     expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
     expect(screen.queryByText("Sending…")).toBeNull();
-    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/workflow-steps/step-a"), expect.objectContaining({ method: "POST", body: expect.stringContaining('"action":"complete"') }));
+    const completeCall = fetch.mock.calls.find((call) =>
+      String(call[1]?.body ?? "").includes('"action":"complete"')
+    );
+    expect(completeCall).toBeTruthy();
+    expect(String(completeCall?.[1]?.body ?? "")).toContain('"notifyCandidate":true');
   });
   it("provides preview and download actions for an uploaded document", () => {
     const documentInspection = { ...inspection, kind: "upload", documents: [{ id: "doc-a", documentName: "Nursing license", originalFileName: "license.pdf", documentType: "application/pdf", fileSize: 1200, uploadedAt: null, uploadedBy: null, verificationStatus: "uploaded", previewUrl: "https://example.com/preview-license", downloadUrl: "https://example.com/download-license", fileUnavailable: false, approvedOrRejectedAt: null, reviewedBy: null, reviewNotes: null }] } as WorkflowStepInspection;

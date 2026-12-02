@@ -9,6 +9,7 @@ import {
   contextToTemplateVariables,
 } from "@/lib/email/applicant-email-context";
 import { sendStepReadyEmail } from "@/lib/onboarding/step-ready-email";
+import { notifyCandidateStepReadyInPortal } from "@/lib/onboarding/notify-candidate-step-ready";
 import { sendConfiguredStepCompletionEmail, readStepEmailTemplateKey } from "@/lib/onboarding/step-completion-email";
 import {
   notifyHrFinalApprovalCompleted,
@@ -600,6 +601,16 @@ async function notifyCandidateNextStep(
       return { sent: false, skipped: true, reason: "NO_APPLICANT_EMAIL", nextStepTitle };
     }
 
+    // Portal bell + notifications page (non-fatal if it fails).
+    void notifyCandidateStepReadyInPortal(supabase, {
+      tenantId: params.tenantId,
+      workerId: params.workerId,
+      nextStepTitle,
+      jobTitle,
+      link: ctx.applicantContinuationPath,
+      phase: activePhase,
+    });
+
     const result = await sendStepReadyEmail(supabase, {
       phase: activePhase,
       to: ctx.applicantEmail,
@@ -832,7 +843,8 @@ export async function applyStaffWorkflowStepAction(
     action: StaffStepAction;
     note: string | null;
     actor: { userId: string | null; email: string | null };
-    notifyCandidate: boolean;
+    /** Defaults to true on complete. Pass false to skip (e.g. welcome email already sent). */
+    notifyCandidate?: boolean;
     origin: string | null;
     request?: Request;
     /** Staff completing a candidate's upload step after collecting the documents themselves. */
@@ -1203,8 +1215,11 @@ export async function applyStaffWorkflowStepAction(
     }
   }
 
+  // When a recruiter/staff step is completed and the next unlocked step is
+  // candidate-owned (pre-hire or post-hire), email the candidate a continuation link.
+  // notifyCandidateNextStep no-ops if the next step is still internal or nothing unlocked.
   const email =
-    action === "complete" && params.notifyCandidate
+    action === "complete" && params.notifyCandidate !== false
       ? await notifyCandidateNextStep(supabase, {
           tenantId,
           workerId,

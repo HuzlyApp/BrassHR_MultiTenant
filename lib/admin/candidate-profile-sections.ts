@@ -1,5 +1,6 @@
 import {
   formatWorkerProfileEducationSummary,
+  workerProfileEducationTitle,
   type WorkerProfileEducationItem,
 } from "@/lib/admin/worker-profile-education";
 
@@ -65,6 +66,8 @@ export function buildProfileEducationLines(input: {
   for (const [index, raw] of items.entries()) {
     if (!raw || typeof raw !== "object") continue;
     const item: WorkerProfileEducationItem = {
+      title:
+        typeof raw.title === "string" && raw.title.trim() ? raw.title.trim() : null,
       institution: typeof raw.institution === "string" ? raw.institution.trim() : "",
       degree: typeof raw.degree === "string" ? raw.degree.trim() : "",
       field: typeof raw.field === "string" && raw.field.trim() ? raw.field.trim() : null,
@@ -76,11 +79,16 @@ export function buildProfileEducationLines(input: {
         typeof raw.end_date === "string" && raw.end_date.trim() ? raw.end_date.trim() : null,
       gpa: typeof raw.gpa === "string" && raw.gpa.trim() ? raw.gpa.trim() : null,
     };
-    const summary = formatWorkerProfileEducationSummary(item);
-    if (!summary) continue;
+    const label = workerProfileEducationTitle(item, `Education ${index + 1}`);
+    // When the label is the degree (or equals it), don't repeat degree in the value line.
+    const omitDegree =
+      !item.title?.trim() ||
+      item.title.trim().toLowerCase() === item.degree.trim().toLowerCase();
+    const summary = formatWorkerProfileEducationSummary(item, { omitDegree });
+    if (!label && !summary) continue;
     lines.push({
-      label: items.length > 1 ? `Education ${index + 1}` : "Education",
-      value: summary,
+      label: label || `Education ${index + 1}`,
+      value: summary || "—",
     });
   }
 

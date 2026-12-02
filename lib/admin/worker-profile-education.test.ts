@@ -3,13 +3,15 @@ import { buildProfileEducationLines } from "@/lib/admin/candidate-profile-sectio
 import {
   formatWorkerProfileEducationSummary,
   normalizeWorkerProfileEducationItems,
+  workerProfileEducationTitle,
 } from "@/lib/admin/worker-profile-education";
 
 describe("normalizeWorkerProfileEducationItems", () => {
-  it("keeps valid resume education rows", () => {
+  it("keeps valid resume education rows and optional title", () => {
     expect(
       normalizeWorkerProfileEducationItems([
         {
+          title: "Master's",
           institution: "State University",
           degree: "BSN",
           field: "Nursing",
@@ -21,6 +23,7 @@ describe("normalizeWorkerProfileEducationItems", () => {
       ])
     ).toEqual([
       {
+        title: "Master's",
         institution: "State University",
         degree: "BSN",
         field: "Nursing",
@@ -33,7 +36,7 @@ describe("normalizeWorkerProfileEducationItems", () => {
 });
 
 describe("buildProfileEducationLines", () => {
-  it("renders parsed education and omits resume links", () => {
+  it("uses degree as the title when no custom title is set", () => {
     const lines = buildProfileEducationLines({
       education: {
         items: [
@@ -49,11 +52,42 @@ describe("buildProfileEducationLines", () => {
 
     expect(lines).toEqual([
       {
-        label: "Education",
-        value: "BSN · Nursing · State University · 2022",
+        label: "BSN",
+        value: "Nursing · State University · 2022",
       },
     ]);
     expect(lines.some((line) => line.href || /resume/i.test(line.value))).toBe(false);
+  });
+
+  it("uses the custom title field on the profile card", () => {
+    expect(
+      buildProfileEducationLines({
+        education: {
+          items: [
+            {
+              title: "M.S. Computer Science",
+              institution: "Siddaganga Institute of Technology",
+              degree: "M.S. Computer Science",
+              end_date: "2011",
+            },
+            {
+              title: "B.S. Computer Science",
+              institution: "Makhanlal Chaturvedi National University",
+              degree: "B.S. Computer Science",
+            },
+          ],
+        },
+      })
+    ).toEqual([
+      {
+        label: "M.S. Computer Science",
+        value: "Siddaganga Institute of Technology · 2011",
+      },
+      {
+        label: "B.S. Computer Science",
+        value: "Makhanlal Chaturvedi National University",
+      },
+    ]);
   });
 
   it("returns an empty list when education is missing", () => {
@@ -65,6 +99,7 @@ describe("formatWorkerProfileEducationSummary", () => {
   it("joins available education parts", () => {
     expect(
       formatWorkerProfileEducationSummary({
+        title: null,
         institution: "State University",
         degree: "BSN",
         field: null,
@@ -73,5 +108,14 @@ describe("formatWorkerProfileEducationSummary", () => {
         gpa: null,
       })
     ).toBe("BSN · State University · 2022");
+  });
+});
+
+describe("workerProfileEducationTitle", () => {
+  it("prefers title over degree", () => {
+    expect(workerProfileEducationTitle({ title: "Graduate studies", degree: "MS" })).toBe(
+      "Graduate studies"
+    );
+    expect(workerProfileEducationTitle({ title: null, degree: "MS" })).toBe("MS");
   });
 });

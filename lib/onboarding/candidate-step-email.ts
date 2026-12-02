@@ -8,6 +8,7 @@ import {
 import { sendOnboardingApplicantEmail } from "@/lib/email/send-templated-email";
 import { EMAIL_TEMPLATE_TYPE } from "@/lib/email-templates/template-keys";
 import { sendStepReadyEmail } from "@/lib/onboarding/step-ready-email";
+import { notifyCandidateStepReadyInPortal } from "@/lib/onboarding/notify-candidate-step-ready";
 import {
   computeCandidateOnboardingFrontier,
   type CandidateOnboardingFrontier,
@@ -321,6 +322,15 @@ export async function sendCandidateStepEmail(
       nextStepTitle: emailStep.title,
       nextStepLink: emailCtx.applicantContinuationLink,
     },
+  });
+
+  void notifyCandidateStepReadyInPortal(supabase, {
+    tenantId,
+    workerId,
+    nextStepTitle: emailStep.title,
+    jobTitle,
+    link: emailCtx.applicantContinuationPath,
+    phase: activePhase,
   });
 
   await writeActivityLog({
