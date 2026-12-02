@@ -22,6 +22,7 @@ import {
   isStaffOwnedAssignedRecord,
   isCandidateSkillAssessmentStep,
   mapAssignedStepRecords,
+  matchTenantStepForAssignedRecord,
   parseAssignedStepPhase,
   resolveAssignedStepStatus,
   toAssignedStepRecordInput,
@@ -557,9 +558,12 @@ async function notifyCandidateNextStep(
           // The next step is another staff step, so candidate shouldn't be emailed yet
           return { sent: false, skipped: true, reason: "WAITING_ON_INTERNAL_STEP", nextStepTitle: null };
         }
-        // It is a candidate step!
+        // It is a candidate step — resolve the published step_key (not workflow node id).
         nextStepTitle = nextIncomplete.title;
-        nextStepKey = nextIncomplete.snapshot_step_id || nextIncomplete.step_type;
+        const matched = config
+          ? matchTenantStepForAssignedRecord(nextIncomplete, config.steps ?? [], new Set())
+          : null;
+        nextStepKey = matched?.step_key || nextIncomplete.step_type || null;
       }
     }
 

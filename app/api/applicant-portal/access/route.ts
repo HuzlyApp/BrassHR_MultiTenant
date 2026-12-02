@@ -55,6 +55,14 @@ export async function POST(req: NextRequest) {
       .eq("tenant_id", tenantId).eq(column, applicant.id);
     if (linkError) return NextResponse.json({ error: "Could not link your applications. Please contact support." }, { status: 500 });
   }
+  // Keep emailed continue links valid after portal claim remaps worker.user_id.
+  await sb
+    .from("applicant_continuation_links")
+    .update({ applicant_user_id: data.user.id })
+    .eq("tenant_id", tenantId)
+    .eq("worker_id", applicant.id)
+    .is("revoked_at", null)
+    .is("completed_at", null);
   const { error: profileError } = await sb.from("users").update({ email_verified: true })
     .eq("tenant_id", tenantId).eq("id", data.user.id);
   if (profileError) return NextResponse.json({ error: "Could not finish account verification." }, { status: 500 });

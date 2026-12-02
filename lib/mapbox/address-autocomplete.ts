@@ -2,7 +2,7 @@ import type { AddressQueryParts, AddressSuggestion } from "@/lib/mapbox/address-
 import { getStateCodeFromName } from "@/lib/us-state-names"
 import {
   parseMapboxFeatureToSuggestion,
-  isStreetAddressFeature,
+  isAutocompleteAddressFeature,
   type MapboxGeocodeFeature,
 } from "@/lib/mapbox/parse-mapbox-feature"
 
@@ -43,11 +43,17 @@ export function shouldRequestAddressAutocomplete(address1: string): boolean {
 export function parseAutocompleteFeatures(features: MapboxGeocodeFeature[], state?: string): AddressSuggestion[] {
   const stateCode = state?.trim() ? (getStateCodeFromName(state.trim()) ?? state.trim()).toUpperCase() : null
   return features
-    .filter(isStreetAddressFeature)
+    .filter(isAutocompleteAddressFeature)
     .map(parseMapboxFeatureToSuggestion)
     .filter((suggestion): suggestion is AddressSuggestion => suggestion !== null)
     .filter((suggestion) => !stateCode || (getStateCodeFromName(suggestion.components.state) ?? suggestion.components.state).toUpperCase() === stateCode)
     .filter((suggestion) => Boolean(suggestion.components.address1.trim()))
-    .sort((a, b) => b.confidence - a.confidence)
+    // Prefer suggestions that already include a house number when both kinds are present.
+    .sort((a, b) => {
+      const aHasNumber = /^\d/.test(a.components.address1.trim()) ? 1 : 0
+      const bHasNumber = /^\d/.test(b.components.address1.trim()) ? 1 : 0
+      if (aHasNumber !== bHasNumber) return bHasNumber - aHasNumber
+      return b.confidence - a.confidence
+    })
     .slice(0, 5)
 }

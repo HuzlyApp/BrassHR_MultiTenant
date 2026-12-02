@@ -155,8 +155,31 @@ export async function resolveApplicantContinuationTarget(
   );
 
   const requestedKey = params.targetStepKey?.trim();
+  const requestedKeyBare = requestedKey?.replace(/^step-/, "") ?? "";
+  const requestedStep = requestedKey
+    ? enabled.find(
+        (step) =>
+          step.step_key === requestedKey ||
+          step.step_key === requestedKeyBare ||
+          String(step.metadata?.workflow_node_id ?? "").trim() === requestedKey ||
+          String(step.metadata?.workflow_step_id ?? "").trim() === requestedKey ||
+          step.id === requestedKey
+      )
+    : undefined;
+  const requestedStatus = requestedStep
+    ? byStep.get(requestedStep.id)?.status ?? "pending"
+    : null;
+  // Honor the emailed step only while it is still incomplete; otherwise advance to the
+  // live frontier so refresh / re-open never dumps the candidate on a finished step.
+  const honorRequested =
+    requestedStep &&
+    requestedStatus !== "completed" &&
+    requestedStatus !== "skipped"
+      ? requestedStep
+      : undefined;
+
   const target =
-    (requestedKey ? enabled.find((step) => step.step_key === requestedKey) : undefined) ??
+    honorRequested ??
     enabled.find((step, index) => {
       const status = byStep.get(step.id)?.status ?? "pending";
       return index + 1 <= farthestReachedIndex && status !== "completed" && status !== "skipped";
