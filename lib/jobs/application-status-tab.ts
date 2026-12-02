@@ -53,6 +53,8 @@ export function isVisibleOnJobCandidatesAllTab(
  * Dashboard KPI counts are keyed by application_statuses.id.
  * Rows with a status_id must match that id only — the legacy `status` column
  * (often still "new") must not leak custom statuses into system-key tabs.
+ * Applications "All" excludes archived (BUG-198); use Archived tab / restore.
+ * Job candidates All still uses {@link isVisibleOnJobCandidatesAllTab}.
  */
 export function matchesApplicationStatusTab(
   row: ApplicationStatusTabRow,
@@ -60,7 +62,7 @@ export function matchesApplicationStatusTab(
   options: ApplicationStatusTabOption[]
 ): boolean {
   const archived = isApplicationRowArchived(row, options);
-  if (tab === "all") return true;
+  if (tab === "all") return !archived;
 
   const option =
     options.find((item) => item.id === tab) ??

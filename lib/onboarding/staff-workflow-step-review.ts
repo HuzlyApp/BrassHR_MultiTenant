@@ -899,6 +899,55 @@ export async function applyStaffWorkflowStepAction(
         "The candidate has to sign Agreement e-sign first. After their signature is saved, preview the signed document and mark the step complete.",
     };
   }
+  // BUG-351: compliance / interview steps need evidence before Mark as complete.
+  if (action === "complete") {
+    const { loadStepCheckResult, stepCheckKind } = await import("@/lib/onboarding/step-check-results");
+    const checkKind = stepCheckKind(ctx.mapped.stepType);
+    if (checkKind === "compliance") {
+      const check = await loadStepCheckResult(supabase, {
+        tenantId,
+        stepRecordId: String(ctx.record.id),
+        stepType: ctx.mapped.stepType,
+      });
+      const status = String(check?.status ?? "").trim().toLowerCase();
+      const hasResult = ["passed", "failed", "waived", "not_required"].includes(status);
+      const hasVendorOrNotes = Boolean(
+        check?.vendorName?.trim() || check?.resultSummary?.trim() || check?.notes?.trim()
+      );
+      if (!check || !hasResult || !hasVendorOrNotes) {
+        return {
+          ok: false,
+          status: 400,
+          code: "COMPLIANCE_EVIDENCE_REQUIRED",
+          error:
+            "Enter a vendor and result (Passed, Failed, or Waived) before marking this compliance step complete.",
+        };
+      }
+    }
+    if (
+      isInterviewStep({
+        stepKey: ctx.mapped.stepKey,
+        stepType: ctx.mapped.stepType,
+        onboardingType: ctx.mapped.onboardingType,
+        title: ctx.mapped.title,
+      })
+    ) {
+      const { data: scheduleRows } = await supabase
+        .from("interview_schedules")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .eq("worker_id", workerId)
+        .limit(1);
+      if (!scheduleRows?.length) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INTERVIEW_EVIDENCE_REQUIRED",
+          error: "Schedule or record an interview before marking this interview step complete.",
+        };
+      }
+    }
+  }
   if (!initial.allowed && !onBehalf) return notStaffOwned(initial);
 
   // Unlinked internal steps still gate the candidate on the job workflow's step, so mirror there.
@@ -1010,14 +1059,18 @@ export async function applyStaffWorkflowStepAction(
 
   await writeActivityLog({
     actorUserId: params.actor.userId,
-    action: `workflow_step.staff_${action}`,
-    entityType: "applicant_workflow_step_record",
-    entityId: String(ctx.record.id),
+    // BUG-444: distinct action so Activity History shows on-behalf completions.
+    action: onBehalf
+      ? `workflow_step.staff_${action}_on_behalf`
+      : `workflow_step.staff_${action}`,
+    entityType: "worker",
+    entityId: workerId,
     tenantId,
     metadata: {
       worker_id: workerId,
       application_id: ctx.applicationId,
       onboarding_step_id: tenantStepId,
+      step_record_id: String(ctx.record.id),
       step_title: ctx.mapped.title,
       previous_status: currentStatus,
       status: nextStatus,

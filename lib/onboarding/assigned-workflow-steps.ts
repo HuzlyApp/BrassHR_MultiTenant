@@ -432,6 +432,8 @@ type StepStatusInput = {
   displayStatus: WorkflowStepDisplayStatus;
   stepType?: string | null;
   interview?: InterviewStepSummary | null;
+  /** Optional note (e.g. Firma signed awaiting review). */
+  detail?: string | null;
 };
 
 const DECISION_PILL_TONE: Record<StaffDecisionAction, StepPillTone> = {
@@ -449,7 +451,13 @@ export function stepStatusPill(step: StepStatusInput): { label: string; tone: St
   if (step.displayStatus === "rejected" || step.displayStatus === "blocked") {
     return { label: "Rejected", tone: "danger" };
   }
-  if (step.displayStatus === "submitted") return { label: "Submitted", tone: "info" };
+  if (step.displayStatus === "submitted") {
+    // BUG-367: when Firma already signed, prefer Signed over generic Submitted.
+    if (step.detail && /signed/i.test(step.detail)) {
+      return { label: "Signed", tone: "success" };
+    }
+    return { label: "Submitted", tone: "info" };
+  }
   return null;
 }
 
@@ -457,6 +465,14 @@ export function stepStatusPill(step: StepStatusInput): { label: string; tone: St
 export function stepDisplayStatusLabel(step: StepStatusInput): string {
   const interview = interviewStepStatus(step);
   if (interview) return interview.label;
+  // BUG-367: list badge matches modal ("Signed · awaiting review") when detail says signed.
+  if (
+    step.displayStatus === "submitted" &&
+    step.detail &&
+    /signed/i.test(step.detail)
+  ) {
+    return "Signed";
+  }
   const variant = staffStepVariantForLibraryId(step.stepType);
   if (!isDecisionVariant(variant)) {
     // Staff reject stores `failed`, which maps to `blocked`.

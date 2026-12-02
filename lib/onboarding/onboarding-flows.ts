@@ -714,6 +714,7 @@ export async function updateOnboardingFlow(
     name?: string;
     status?: OnboardingFlowStatus;
     libraryId?: string | null;
+    employmentType?: "W2" | "1099" | "RNR" | null;
     builderDraft?: SerializableWorkflowState;
     updatedBy: string;
     expectedUpdatedAt?: string;
@@ -738,6 +739,10 @@ export async function updateOnboardingFlow(
   if (input.name !== undefined) patch.name = input.name.trim();
   if (input.status !== undefined) patch.status = input.status;
   if (input.libraryId !== undefined) patch.library_id = input.libraryId;
+  // BUG-377: allow Staffing workflows to set RnR / W2 / 1099 employment type.
+  if (input.employmentType !== undefined) {
+    patch.employment_type = input.employmentType;
+  }
   const publishing = input.status === "published";
   const nextDraft = input.builderDraft ?? (publishing
     ? (await getOnboardingFlowById(supabase, tenantId, flowId, { includePendingDraft: true }))?.builderDraft

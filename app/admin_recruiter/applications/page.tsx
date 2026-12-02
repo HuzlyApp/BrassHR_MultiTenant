@@ -2572,8 +2572,18 @@ export default function JobApplicationsPage() {
       const nextStatus = String(payload.application?.status ?? toOption.systemKey ?? "custom");
       const nextStatusId = String(payload.application?.statusId ?? toOption.id);
       const nextStatusName = String(payload.application?.statusName ?? toOption.name);
-      setRows((current) =>
-        current.map((row) =>
+      const viewingArchivedTab =
+        statusOptions.find((option) => option.id === activeTab)?.systemKey === "archived" ||
+        activeTab === "archived";
+      setRows((current) => {
+        // BUG-198: drop archived rows from All/active tabs immediately.
+        if (toOption.systemKey === "archived" && !viewingArchivedTab) {
+          return current.filter((row) => row.id !== applicationId);
+        }
+        if (wasArchived && toOption.systemKey !== "archived" && viewingArchivedTab) {
+          return current.filter((row) => row.id !== applicationId);
+        }
+        return current.map((row) =>
           row.id === applicationId
             ? {
                 ...row,
@@ -2589,8 +2599,8 @@ export default function JobApplicationsPage() {
                 },
               }
             : row
-        )
-      );
+        );
+      });
       setPendingStatusChange(null);
       setStatusChangeNote("");
       if (toOption.systemKey === "archived") {
