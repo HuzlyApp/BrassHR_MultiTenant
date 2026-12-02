@@ -857,10 +857,19 @@ export async function applyStaffWorkflowStepAction(
     skipConfiguredCompletionEmail?: boolean;
     agreedPayRate?: string | null;
     agreedStartDate?: string | null;
+    /** Vendor + Passed/Failed/Waived for Background Check / Drug / OIG before complete. */
+    complianceEvidence?: {
+      status: "passed" | "failed" | "waived" | "not_required";
+      vendorName: string;
+      externalRef?: string | null;
+      resultSummary?: string | null;
+      notes?: string | null;
+    } | null;
   }
 ): Promise<StaffStepActionResult> {
   const { workerId, tenantId, action } = params;
   const note = params.note?.trim() || null;
+  let complianceJobRequisitionId: string | null = null;
   if (action === "reject" && !note) {
     return { ok: false, status: 400, code: "NOTE_REQUIRED", error: "Add a note explaining why this step is rejected." };
   }
@@ -917,20 +926,48 @@ export async function applyStaffWorkflowStepAction(
   }
   // BUG-351: compliance / interview steps need evidence before Mark as complete.
   if (action === "complete") {
-    const { loadStepCheckResult, stepCheckKind } = await import("@/lib/onboarding/step-check-results");
+    const {
+      hasRequiredComplianceEvidence,
+      loadStepCheckResult,
+      stepCheckKind,
+      upsertComplianceCheckEvidence,
+    } = await import("@/lib/onboarding/step-check-results");
     const checkKind = stepCheckKind(ctx.mapped.stepType);
     if (checkKind === "compliance") {
+      if (params.complianceEvidence) {
+        const actorName = await resolveActorName(supabase, params.actor);
+        let jobRequisitionId: string | null = null;
+        if (ctx.applicationId) {
+          const { data: appRow } = await supabase
+            .from("job_applications")
+            .select("job_requisition_id")
+            .eq("id", ctx.applicationId)
+            .eq("tenant_id", tenantId)
+            .maybeSingle();
+          jobRequisitionId = asText(appRow?.job_requisition_id);
+        }
+        const saved = await upsertComplianceCheckEvidence(supabase, {
+          tenantId,
+          workerId,
+          stepRecordId: String(ctx.record.id),
+          workflowInstanceId: String(ctx.record.workflow_instance_id),
+          stepType: ctx.mapped.stepType,
+          applicationId: ctx.applicationId,
+          jobRequisitionId,
+          evidence: params.complianceEvidence,
+          actor: { ...params.actor, displayName: actorName },
+        });
+        if (!saved.ok) {
+          return { ok: false, status: 400, code: "COMPLIANCE_EVIDENCE_REQUIRED", error: saved.error };
+        }
+        complianceJobRequisitionId = jobRequisitionId;
+      }
       const check = await loadStepCheckResult(supabase, {
         tenantId,
         stepRecordId: String(ctx.record.id),
         stepType: ctx.mapped.stepType,
       });
-      const status = String(check?.status ?? "").trim().toLowerCase();
-      const hasResult = ["passed", "failed", "waived", "not_required"].includes(status);
-      const hasVendorOrNotes = Boolean(
-        check?.vendorName?.trim() || check?.resultSummary?.trim() || check?.notes?.trim()
-      );
-      if (!check || !hasResult || !hasVendorOrNotes) {
+      if (!hasRequiredComplianceEvidence(check)) {
         return {
           ok: false,
           status: 400,
@@ -1217,6 +1254,23 @@ export async function applyStaffWorkflowStepAction(
         }
       }
     }
+  }
+
+  // Step-status sync trigger maps completed → passed and can wipe Failed/Waived; re-apply evidence.
+  if (action === "complete" && params.complianceEvidence) {
+    const { upsertComplianceCheckEvidence } = await import("@/lib/onboarding/step-check-results");
+    const actorName = await resolveActorName(supabase, params.actor);
+    await upsertComplianceCheckEvidence(supabase, {
+      tenantId,
+      workerId,
+      stepRecordId: String(ctx.record.id),
+      workflowInstanceId: String(ctx.record.workflow_instance_id),
+      stepType: ctx.mapped.stepType,
+      applicationId: ctx.applicationId,
+      jobRequisitionId: complianceJobRequisitionId,
+      evidence: params.complianceEvidence,
+      actor: { ...params.actor, displayName: actorName },
+    });
   }
 
   // When a recruiter/staff step is completed and the next unlocked step is
