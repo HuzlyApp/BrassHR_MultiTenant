@@ -15,9 +15,14 @@ describe("notification validation", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Enable quiet hours" }));
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "08:00" } });
     fireEvent.change(screen.getByLabelText("To"), { target: { value: "08:00" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("different start and end times");
+    expect(screen.getByLabelText("From")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("To")).toHaveAttribute("aria-describedby", "quiet-hours-error");
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     expect(mocks.error).toHaveBeenCalledWith("Quiet hours must have different start and end times.");
     expect(localStorage.getItem(NOTIFICATION_SETTINGS_STORAGE_KEY)).toBeNull();
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "09:00" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
   it("allows overnight quiet hours", async () => {
     render(<NotificationsSettingsPanel />);

@@ -149,6 +149,7 @@ export default function NotificationsSettingsPanel() {
   const [draft, setDraft] = useState<NotificationSettingsState>(defaults);
   const [baseline, setBaseline] = useState<NotificationSettingsState>(defaults);
   const [saving, setSaving] = useState(false);
+  const quietHoursInvalid = draft.quietHoursEnabled && draft.quietHoursFrom === draft.quietHoursTo;
 
   useEffect(() => {
     const stored = loadStoredSettings();
@@ -207,7 +208,7 @@ export default function NotificationsSettingsPanel() {
   };
 
   const handleSave = async () => {
-    if (draft.quietHoursEnabled && draft.quietHoursFrom === draft.quietHoursTo) {
+    if (quietHoursInvalid) {
       toast.error("Quiet hours must have different start and end times.");
       return;
     }
@@ -391,6 +392,8 @@ export default function NotificationsSettingsPanel() {
                 <span className="mb-1.5 block text-xs font-medium text-[#374151]">From</span>
                 <select
                   value={draft.quietHoursFrom}
+                  aria-invalid={quietHoursInvalid}
+                  aria-describedby={quietHoursInvalid ? "quiet-hours-error" : undefined}
                   disabled={saving || !draft.quietHoursEnabled}
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, quietHoursFrom: e.target.value }))
@@ -408,6 +411,8 @@ export default function NotificationsSettingsPanel() {
                 <span className="mb-1.5 block text-xs font-medium text-[#374151]">To</span>
                 <select
                   value={draft.quietHoursTo}
+                  aria-invalid={quietHoursInvalid}
+                  aria-describedby={quietHoursInvalid ? "quiet-hours-error" : undefined}
                   disabled={saving || !draft.quietHoursEnabled}
                   onChange={(e) =>
                     setDraft((prev) => ({ ...prev, quietHoursTo: e.target.value }))
@@ -422,6 +427,7 @@ export default function NotificationsSettingsPanel() {
                 </select>
               </label>
             </div>
+            {quietHoursInvalid && <p id="quiet-hours-error" role="alert" className="mt-3 text-sm text-red-600">Quiet hours must have different start and end times.</p>}
             <p className="mt-3 text-xs leading-[15px] text-[#6B7280]">
               You will still receive critical notifications (e.g. security alerts).
             </p>
