@@ -12,7 +12,7 @@ vi.mock("./WorkerProfileSkillAssessmentPanel", () => ({ WorkerProfileSkillAssess
 import { AdminWorkerProfileClient } from "./AdminWorkerProfileClient";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); mocks.params.delete("tab"); });
 function setup() {
-  mocks.detail.mockResolvedValue({ ok: true, payload: { worker: { id: "candidate-a", first_name: "Ana", last_name: "Cruz", status: "active", status_label: "Active" } } });
+  mocks.detail.mockResolvedValue({ ok: true, payload: { worker: { id: "candidate-a", first_name: "Ana", last_name: "Cruz", status: "active", status_label: "Active", hourly_rate: "58" } } });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes("employment-workers") ? {
     workers: [{ assignment_start_date: "04/07/2027", assignment_end_date: "10/06/2027", pay_rate: "$58-$60/hr", bill_rate: "$80/hr", facilities: ["Clinic A"] }],
   } : { profile: {}, workSummary: { totalShifts: 4 }, scheduledShifts: [{ id: "shift-a", title: "Nurse shift", workDate: "2026-11-20", startTime: "08:00", endTime: "17:00" }] } })));
@@ -29,7 +29,8 @@ describe("worker profile employment details", () => {
     setup();
     expect(await screen.findByText("04/07/2027")).toBeInTheDocument();
     expect(screen.getByText("10/06/2027")).toBeInTheDocument();
-    expect(screen.getByText("$58-$60/hr")).toBeInTheDocument();
+    expect(screen.getByText("$58 · Hourly")).toBeInTheDocument();
+    expect(screen.queryByText("$58-$60/hr")).not.toBeInTheDocument();
     expect(screen.getByText("$80/hr")).toBeInTheDocument();
     expect(screen.getByText("Clinic A")).toBeInTheDocument();
   });

@@ -15,7 +15,8 @@ vi.mock("@supabase/supabase-js", () => ({createClient: () => ({from: () => {
   const query = {select: () => query, eq: () => query, maybeSingle: async () => ({data: {id: workerId, tenant_id: "tenant-a", user_id: "candidate-a"}, error: null})};
   return query;
 }})}));
-vi.mock("@/lib/admin/staff-document-upload", () => ({
+vi.mock("@/lib/admin/staff-document-upload", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/admin/staff-document-upload")>(),
   resolveDocumentField: () => "document_url", sanitizeFileName: (name: string) => name,
   saveStaffLegacyDocumentUpload: mocks.legacy, saveStaffRequiredDocumentUpload: mocks.required,
   saveStaffProfessionDocumentUpload: mocks.profession, saveStaffProfessionDocumentMeta: mocks.meta,

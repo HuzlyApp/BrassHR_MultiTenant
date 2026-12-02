@@ -32,6 +32,7 @@ describe("applicant email link redemption", () => {
       const record: typeof records[number] = { table, filters: [] }; records.push(record);
       const chain = { select: () => chain,
         eq: (...args: unknown[]) => { record.filters.push(args); return chain; },
+        is: (...args: unknown[]) => { record.filters.push(args); return chain; },
         update: (value: unknown) => { record.update = value; return chain; },
         maybeSingle: async () => ({ data: membership, error: null }),
         then: (resolve: (value: unknown) => unknown) => Promise.resolve({ error: null }).then(resolve) };
@@ -46,6 +47,7 @@ describe("applicant email link redemption", () => {
     expect(mocks.find).toHaveBeenCalledWith(expect.anything(), "person@example.com", "tenant-a");
     for (const record of records) expect(record.filters).toContainEqual(["tenant_id", "tenant-a"]);
     expect(records.find((r) => r.table === "job_applications")?.update).toEqual({ applicant_auth_user_id: "auth-a" });
+    expect(records.find((r) => r.table === "applicant_continuation_links")?.filters).toEqual(expect.arrayContaining([["revoked_at", null], ["completed_at", null]]));
     expect(mocks.update).not.toHaveBeenCalled();
   });
   it("sets the invite recipient's password and marks password login as ready", async () => {

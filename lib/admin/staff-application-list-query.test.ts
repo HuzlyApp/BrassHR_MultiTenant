@@ -13,7 +13,7 @@ const options = [
 ];
 
 describe("tabCountsFromBuckets", () => {
-  it("sums status ids and keeps all as the bucket total", () => {
+  it("keeps archived status counts separate from the active total", () => {
     const counts = tabCountsFromBuckets(
       [
         { statusId: "new-id", systemKey: "new", status: "new", pipeline: "new", count: 4 },
@@ -34,7 +34,7 @@ describe("tabCountsFromBuckets", () => {
       ],
       options
     );
-    expect(counts.all).toBe(11);
+    expect(counts.all).toBe(10);
     expect(counts["new-id"]).toBe(4);
     expect(counts["reviewing-id"]).toBe(6);
     expect(counts["archived-id"]).toBe(1);
