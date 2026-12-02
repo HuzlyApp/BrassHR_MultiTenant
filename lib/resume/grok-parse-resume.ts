@@ -15,6 +15,8 @@ import {
 import { createTimer, logResumeTiming } from "@/lib/resume/timing"
 
 export const GROK_RESUME_MODEL = "grok-4.3"
+/** Applicant resume parse — 15s was too short and surfaced "Request timed out." with empty fields. */
+export const GROK_RESUME_DEFAULT_TIMEOUT_MS = 45_000
 
 let client: OpenAI | null = null
 
@@ -23,11 +25,51 @@ function getGrokClient(): OpenAI {
     client = new OpenAI({
       apiKey: process.env.XAI_API_KEY,
       baseURL: "https://api.x.ai/v1",
-      timeout: 15000,
+      timeout: GROK_RESUME_DEFAULT_TIMEOUT_MS,
       maxRetries: 0,
     })
   }
   return client
+}
+
+function emptyNormalizedResume(): NormalizedParsedResume {
+  return {
+    first_name: "",
+    last_name: "",
+    email: "",
+    phone: "",
+    address1: "",
+    address2: "",
+    city: "",
+    state: "",
+    zip: "",
+    job_role: "",
+    summary: "",
+    skills: [],
+    experience: [],
+    education: [],
+  }
+}
+
+function finalizeParsedResume(
+  fullText: string,
+  parsed: NormalizedParsedResume,
+  opts?: ResumeFieldExtractOptions,
+): NormalizedParsedResume {
+  let normalized = sanitizeParsedIdentityFields(normalizeParsedResume(parsed), fullText, opts)
+  if (!normalized.city.trim() || !normalized.state.trim()) {
+    const fromText = extractLocationFromResumeText(fullText)
+    normalized = sanitizeParsedIdentityFields(
+      {
+        ...normalized,
+        city: normalized.city.trim() || fromText.city,
+        state: normalized.state.trim() || fromText.state,
+      },
+      fullText,
+      opts,
+    )
+  }
+  return normalized
 }
 
 function mergeParsedFields(
@@ -126,39 +168,52 @@ export async function grokParseResume(
   })
 
   const timer = createTimer()
-  const completion = await getGrokClient().chat.completions.create({
-    model: GROK_RESUME_MODEL,
-    // Extraction does not need reasoning; legacy aliases now enable it by default.
-    reasoning_effort: "none",
-    messages: [
-      { role: "system", content: buildSystemPrompt(preExtracted) },
-      { role: "user", content: grokSnippet },
-    ],
-  }, { timeout: opts?.timeoutMs ?? 15000, maxRetries: 0 })
-  const aiParseMs = timer.elapsedMs()
+  const timeoutMs = opts?.timeoutMs ?? GROK_RESUME_DEFAULT_TIMEOUT_MS
+  let completion: Awaited<ReturnType<OpenAI["chat"]["completions"]["create"]>>
+  try {
+    completion = await getGrokClient().chat.completions.create(
+      {
+        model: GROK_RESUME_MODEL,
+        // Extraction does not need reasoning; legacy aliases now enable it by default.
+        reasoning_effort: "none",
+        messages: [
+          { role: "system", content: buildSystemPrompt(preExtracted) },
+          { role: "user", content: grokSnippet },
+        ],
+      },
+      { timeout: timeoutMs, maxRetries: 0 },
+    )
+  } catch (err) {
+    const aiParseMs = timer.elapsedMs()
+    const message = err instanceof Error ? err.message : String(err)
+    logResumeTiming("process-resume", "grok-fallback-preextract", {
+      aiParseMs,
+      parseError: message.slice(0, 200),
+    })
+    // Keep profile-review usable when the model times out — regex already extracted contact fields.
+    return {
+      normalized: finalizeParsedResume(
+        fullText,
+        mergeParsedFields(preExtracted, emptyNormalizedResume()),
+        opts,
+      ),
+      grokSnippet,
+      grokSnippetReduced,
+      aiParseMs,
+      preExtracted,
+    }
+  }
 
-  const result = completion.choices?.[0]?.message?.content || ""
+  const aiParseMs = timer.elapsedMs()
+  const result =
+    "choices" in completion ? completion.choices?.[0]?.message?.content || "" : ""
   const extracted = extractJsonObjectFromModelText(result)
   const fromGrok = normalizeParsedResume(extracted ?? {})
-  let normalized = sanitizeParsedIdentityFields(
-    normalizeParsedResume(mergeParsedFields(preExtracted, fromGrok)),
+  const normalized = finalizeParsedResume(
     fullText,
+    mergeParsedFields(preExtracted, fromGrok),
     opts,
   )
-
-  // PDF/Grok often miss header location even when city/state are in the text.
-  if (!normalized.city.trim() || !normalized.state.trim()) {
-    const fromText = extractLocationFromResumeText(fullText)
-    normalized = sanitizeParsedIdentityFields(
-      {
-        ...normalized,
-        city: normalized.city.trim() || fromText.city,
-        state: normalized.state.trim() || fromText.state,
-      },
-      fullText,
-      opts,
-    )
-  }
 
   logResumeTiming("process-resume", "grok-response", { aiParseMs })
 

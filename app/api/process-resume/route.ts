@@ -12,6 +12,9 @@ import { runResumeParseJob } from "@/lib/resume/run-resume-parse-job"
 import { createTimer, logResumeTiming } from "@/lib/resume/timing"
 import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit"
 
+/** Allow Grok parse + quality gate without Vercel cutting off mid-request. */
+export const maxDuration = 120
+
 type ProcessResumeBody = {
   text?: string
   resumeId?: string
