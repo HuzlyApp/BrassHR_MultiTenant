@@ -58,6 +58,7 @@ import {
   readOfferDecision,
 } from "@/lib/onboarding/offer-acceptance";
 import { notifyRecruiterOnAgreementStepCompletion } from "@/lib/onboarding/notify-recruiter-on-agreement-step";
+import { wasApplicationOfferSent } from "@/lib/onboarding/offer-delivery";
 
 export const runtime = "nodejs";
 
@@ -337,6 +338,16 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
 
     const existingStatus = existingRow?.status as OnboardingStepStatus | undefined;
+    if (status === "completed" && readOfferDecision(body.data, status)?.decision === "accepted" && existingStatus !== "completed" && isOfferAcceptanceStep({
+      stepKey: stepRow?.step_key ?? body.stepKey,
+      stepType: stepRow?.step_type,
+      title: stepRow?.title,
+      metadata: stepRow?.metadata,
+    }) && (!applicationId || !(await wasApplicationOfferSent(supabase, {
+      tenantId: ctx.tenantId, workerId: ctx.workerId, applicationId,
+    })))) {
+      return NextResponse.json({ error: "Your offer has not been sent yet. Please contact your recruiter.", code: "OFFER_NOT_SENT" }, { status: 409 });
+    }
     const terminalStatuses: OnboardingStepStatus[] = ["completed", "skipped"];
     const downgradeStatuses: OnboardingStepStatus[] = ["pending", "in_progress"];
     if (
