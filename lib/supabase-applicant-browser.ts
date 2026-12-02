@@ -31,8 +31,10 @@ export function getApplicantSupabaseClient(): SupabaseClient {
     }
     applicantClient = createClient(url, key, {
       auth: {
+        // Isolated from staff `supabaseBrowser` via storageKey. Must persist so a
+        // refresh does not mint a new anonymous user that 409s against brass_applicant_access.
         storageKey: APPLICANT_AUTH_STORAGE_KEY,
-        persistSession: false,
+        persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
       },
