@@ -1423,6 +1423,10 @@ export async function loadCandidateWorkflowStepInspection(
           },
         ],
       };
+      // BUG-367: surface Signed on tracker list while awaiting recruiter verify.
+      if (isSigned && mapped.displayStatus === "submitted") {
+        mapped.detail = "Signed — awaiting recruiter review";
+      }
     }
   }
 

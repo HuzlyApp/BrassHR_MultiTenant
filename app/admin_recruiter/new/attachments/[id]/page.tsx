@@ -470,7 +470,12 @@ export default function NewApplicantAttachmentsFilledPage() {
         phase: idx >= 0 ? existing[idx].phase : "pre_hire",
         step_title: values.name,
         is_required: values.isRequired,
-        document_kind: values.documentKind === "resume" ? null : values.documentKind,
+        document_kind:
+          values.documentKind === "license" ||
+          values.documentKind === "certificate" ||
+          values.documentKind === "other"
+            ? values.documentKind
+            : null,
         has_expiration: values.hasExpiration,
         issued_date: values.hasExpiration ? values.issuedDate || null : null,
         expiry_date: values.hasExpiration ? values.expiryDate || null : null,

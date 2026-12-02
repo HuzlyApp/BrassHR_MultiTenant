@@ -220,7 +220,11 @@ export default function TenantOnboardingWorkflowBuilder({
     savedTemplates: WorkflowTemplateListItem[];
   }>({ presets: [], savedTemplates: [] });
   const [editingTemplate, setEditingTemplate] = useState<EditingTemplate | null>(null);
-  const [editingFlow, setEditingFlow] = useState<{ id: string; updatedAt: string | null } | null>(
+  const [editingFlow, setEditingFlow] = useState<{
+    id: string;
+    updatedAt: string | null;
+    employmentType?: "W2" | "1099" | "RNR" | null;
+  } | null>(
     null
   );
   const [flowLoadError, setFlowLoadError] = useState<string | null>(null);
@@ -396,7 +400,16 @@ export default function TenantOnboardingWorkflowBuilder({
           stepLibraryRef.current
         );
 
-        setEditingFlow({ id: flow.id, updatedAt: flow.updatedAt });
+        setEditingFlow({
+          id: flow.id,
+          updatedAt: flow.updatedAt,
+          employmentType:
+            flow.employmentType === "W2" ||
+            flow.employmentType === "1099" ||
+            flow.employmentType === "RNR"
+              ? flow.employmentType
+              : null,
+        });
         setEditingTemplate(null);
         setTemplateUpdatedAt(null);
         setFlowProfessionName(flow.professionName?.trim() || null);
@@ -788,6 +801,14 @@ export default function TenantOnboardingWorkflowBuilder({
             saveTemplate: options.template === true,
             templateName: flowTitleRef.current,
           };
+          // BUG-377: persist employment type (W2 / 1099 / RNR) with flow saves.
+          if (
+            flowEmploymentType === "W2" ||
+            flowEmploymentType === "1099" ||
+            flowEmploymentType === "RNR"
+          ) {
+            patchBody.employmentType = flowEmploymentType;
+          }
           if (options.publish === true) {
             patchBody.publish = true;
           }
@@ -967,7 +988,7 @@ export default function TenantOnboardingWorkflowBuilder({
         }
       }
     },
-    [editingFlow, editingTemplate, flowIdFromUrl, flowViewOnly, loadTemplateLists, persistNewTemplate, persistTemplateUpdate, queryClient, data?.payload, data?.stepLibrary, stepLibrary, tenantId]
+    [editingFlow, editingTemplate, flowEmploymentType, flowIdFromUrl, flowViewOnly, loadTemplateLists, persistNewTemplate, persistTemplateUpdate, queryClient, data?.payload, data?.stepLibrary, stepLibrary, tenantId]
   );
 
   const handlePreview = useCallback(
@@ -1400,6 +1421,53 @@ export default function TenantOnboardingWorkflowBuilder({
         savingPublish={savingPublish}
         statusSuffix={statusSuffix || undefined}
         metaLabel={flowMetaLabel}
+        employmentType={
+          flowEmploymentType === "W2" ||
+          flowEmploymentType === "1099" ||
+          flowEmploymentType === "RNR"
+            ? flowEmploymentType
+            : null
+        }
+        onEmploymentTypeChange={
+          editingFlow && !isViewOnly
+            ? (value) => {
+                setFlowEmploymentType(value);
+                void (async () => {
+                  if (!editingFlow?.id || !editingFlow.updatedAt) return;
+                  const res = await fetch(`/api/admin/onboarding-flows/${editingFlow.id}`, {
+                    ...(await staffFetchInit({ "Content-Type": "application/json" })),
+                    method: "PATCH",
+                    body: JSON.stringify({
+                      expectedUpdatedAt: editingFlow.updatedAt,
+                      employmentType: value,
+                    }),
+                  });
+                  const payload = (await res.json().catch(() => ({}))) as {
+                    flow?: { updatedAt?: string; employmentType?: string | null };
+                    error?: string;
+                  };
+                  if (!res.ok) {
+                    toast.error(payload.error || "Could not update employment type");
+                    return;
+                  }
+                  if (payload.flow?.updatedAt) {
+                    setEditingFlow((current) =>
+                      current
+                        ? {
+                            ...current,
+                            updatedAt: payload.flow!.updatedAt!,
+                            employmentType:
+                              (payload.flow?.employmentType as "W2" | "1099" | "RNR" | null) ??
+                              value,
+                          }
+                        : current
+                    );
+                  }
+                  toast.success(`Employment type set to ${value}`);
+                })();
+              }
+            : undefined
+        }
         onSaveTemplate={handleSaveTemplateFromHeader}
         onPreview={handlePreviewFromHeader}
         onPublish={handlePublishFromHeader}

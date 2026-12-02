@@ -332,8 +332,9 @@ export function JobFormStepRequisition({
   onUiChange: (patch: Partial<JobFormUiState>) => void;
   onServiceAreaBlockedChange?: (blocked: boolean, message: string | null) => void;
 }) {
+  // Staffing edition: include RNR (stored as Contract) so RnR jobs can be created (BUG-315).
   const requisitionEmploymentTypes = employmentTypes.filter(
-    (type) => type === "W2" || type === "1099"
+    (type) => type === "W2" || type === "1099" || type === "Contract"
   );
   const employmentLabels = requisitionEmploymentTypes.map((type) => employmentTypeLabel(type));
   const deadlineBounds = applicationDeadlineBounds();

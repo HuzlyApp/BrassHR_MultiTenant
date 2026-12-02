@@ -29,13 +29,15 @@ export function tabCountsFromBuckets(
   for (const bucket of buckets) {
     const n = Number(bucket.count) || 0;
     if (n <= 0) continue;
-    counts.all += n;
 
     const statusId = String(bucket.statusId ?? "").trim();
     const archived =
       bucket.systemKey === "archived" ||
       String(bucket.status ?? "").trim().toLowerCase() === "archived" ||
       bucket.pipeline === "archived";
+
+    // BUG-198: All / Total exclude archived; they live on the Archived tab only.
+    if (!archived) counts.all += n;
 
     if (statusId && statusId in counts) {
       counts[statusId] += n;

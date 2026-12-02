@@ -1143,7 +1143,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   ui={ui}
                   fieldErrors={fieldErrors}
                   professions={professionChoices}
-                  employmentTypes={options?.employmentTypes ?? ["W2", "1099"]}
+                  employmentTypes={options?.employmentTypes ?? ["W2", "1099", "Contract"]}
                   onJobChange={updateJob}
                   onUiChange={updateUi}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}

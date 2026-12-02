@@ -877,7 +877,16 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
                 />
                 <WorkplaceRow label="Assignment End Date" value={employment?.assignment_end_date || "—"} />
                 <WorkplaceRow label="Bill Rate" value={employment?.bill_rate || "—"} />
-                <WorkplaceRow label="Pay rate" value={employment?.pay_rate || formatPayRate(worker.hourly_rate)} />
+                <WorkplaceRow
+                  label="Pay rate"
+                  value={
+                    // BUG-372: never show the job posting range as agreed pay.
+                    formatPayRate(worker.hourly_rate) ||
+                    (employment?.pay_rate && !/[-–—]/.test(String(employment.pay_rate))
+                      ? employment.pay_rate
+                      : "—")
+                  }
+                />
               </dl>
             </section>
           </div>

@@ -175,7 +175,35 @@ export function useWorkflowBuilderHeaderChrome() {
             ) : null}
           </>
         )}
-        {config.metaLabel ? (
+        {config.onEmploymentTypeChange && !config.viewOnly ? (
+          <label className="inline-flex shrink-0 items-center gap-1">
+            <span className="sr-only">Employment type</span>
+            <select
+              value={config.employmentType === "W2" || config.employmentType === "1099" || config.employmentType === "RNR" ? config.employmentType : ""}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next === "W2" || next === "1099" || next === "RNR") {
+                  config.onEmploymentTypeChange?.(next);
+                }
+              }}
+              className="max-w-[min(160px,28vw)] truncate rounded-full px-2.5 py-0.5 text-xs font-semibold outline-none max-[999px]:max-w-[24vw] max-[999px]:px-1.5 max-[999px]:text-[10px]"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--brand-primary) 14%, white)",
+                color: "var(--brand-primary)",
+                border: "1px solid color-mix(in srgb, var(--brand-primary) 28%, white)",
+              }}
+              aria-label="Workflow employment type"
+              title={config.metaLabel || "Employment type"}
+            >
+              <option value="" disabled>
+                Type
+              </option>
+              <option value="W2">W2</option>
+              <option value="1099">1099</option>
+              <option value="RNR">RNR</option>
+            </select>
+          </label>
+        ) : config.metaLabel ? (
           <span
             className="inline-flex max-w-[min(280px,32vw)] shrink-0 truncate rounded-full px-2.5 py-0.5 text-xs font-semibold max-[999px]:max-w-[24vw] max-[999px]:px-1.5 max-[999px]:text-[10px]"
             style={{

@@ -781,7 +781,7 @@ function WorkflowBuilderInner({
           </div>
 
           <div
-            className="flex shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain border-t bg-white px-3 py-2 max-[999px]:flex-nowrap min-[1000px]:flex-wrap min-[1000px]:justify-between min-[1000px]:gap-x-3 min-[1000px]:gap-y-2 min-[1000px]:overflow-visible min-[1000px]:px-4 min-[1000px]:py-3"
+            className="flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain border-t bg-white px-3 py-2 max-[999px]:flex-nowrap max-[999px]:[-webkit-overflow-scrolling:touch] min-[1000px]:flex-wrap min-[1000px]:justify-between min-[1000px]:gap-x-3 min-[1000px]:gap-y-2 min-[1000px]:overflow-visible min-[1000px]:px-4 min-[1000px]:py-3"
             style={{ borderColor: "#d0d5dd" }}
           >
             <div className="flex shrink-0 items-center gap-1 min-[1000px]:flex-wrap min-[1000px]:gap-2">

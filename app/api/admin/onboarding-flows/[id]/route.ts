@@ -78,6 +78,7 @@ type PatchBody = {
   name?: string;
   status?: OnboardingFlowStatus;
   libraryId?: string | null;
+  employmentType?: "W2" | "1099" | "RNR" | null;
   builderDraft?: SerializableWorkflowState;
   publish?: boolean;
   saveTemplate?: boolean;
@@ -146,10 +147,18 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       }
     }
 
+    const employmentType =
+      body.employmentType === "W2" || body.employmentType === "1099" || body.employmentType === "RNR"
+        ? body.employmentType
+        : body.employmentType === null
+          ? null
+          : undefined;
+
     const flow = await updateOnboardingFlow(supabase as OnboardingDbClient, tenantId, id, {
       name: body.name,
       status,
       libraryId: nextLibraryId,
+      employmentType,
       builderDraft,
       updatedBy: auth.userId,
       expectedUpdatedAt: body.expectedUpdatedAt,
