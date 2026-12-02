@@ -3,11 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import NotificationsSettingsPanel from "./NotificationsSettingsPanel";
 import DepartmentsPanel from "./DepartmentsPanel";
-import { NOTIFICATION_SETTINGS_STORAGE_KEY } from "@/lib/notifications/settings-catalog";
+import { createDefaultNotificationSettings } from "@/lib/notifications/settings-catalog";
 const mocks = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock("react-hot-toast", () => ({ default: mocks }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); });
+vi.mock("@/lib/staff-auth-headers", () => ({ staffFetchInit: async (headers: HeadersInit) => ({ headers }) }));
+beforeEach(() => {
+  localStorage.clear(); vi.clearAllMocks();
+  vi.stubGlobal("fetch", vi.fn(async (_url, options) => ({ ok: true, json: async () => ({ settings: options?.body ? JSON.parse(options.body) : createDefaultNotificationSettings() }) })));
+});
 describe("notification validation", () => {
   it("rejects equal quiet-hour boundaries without saving", async () => {
     render(<NotificationsSettingsPanel />);
@@ -20,7 +24,7 @@ describe("notification validation", () => {
     expect(screen.getByLabelText("To")).toHaveAttribute("aria-describedby", "quiet-hours-error");
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     expect(mocks.error).toHaveBeenCalledWith("Quiet hours must have different start and end times.");
-    expect(localStorage.getItem(NOTIFICATION_SETTINGS_STORAGE_KEY)).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === "PUT")).toHaveLength(0);
     fireEvent.change(screen.getByLabelText("To"), { target: { value: "09:00" } });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -30,7 +34,8 @@ describe("notification validation", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Enable quiet hours" }));
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Notification preferences saved"));
-    expect(JSON.parse(localStorage.getItem(NOTIFICATION_SETTINGS_STORAGE_KEY)!)).toMatchObject({ quietHoursEnabled: true, quietHoursFrom: "22:00", quietHoursTo: "07:00" });
+    const save = vi.mocked(fetch).mock.calls.find(([, options]) => options?.method === "PUT");
+    expect(JSON.parse(save![1]!.body as string)).toMatchObject({ quietHoursEnabled: true, quietHoursFrom: "22:00", quietHoursTo: "07:00" });
   });
 });
 describe("department deletion", () => {

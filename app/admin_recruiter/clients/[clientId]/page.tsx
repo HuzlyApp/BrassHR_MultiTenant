@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 import { parseContactPersonFromAbout } from "@/lib/facilities/address";
 import { notFoundMessage } from "@/lib/ui/not-found-message";
+import ClientMessages from "../ClientMessages";
 
 type Client = { id: string; company_name: string; address: string | null; city: string | null; state: string | null; zip_code: string | null; archived_at: string | null };
 type Facility = { id: string; name: string; address: string | null; phone: string | null; about: string | null; archived_at: string | null };
@@ -80,6 +81,7 @@ export default function ClientDetailPage() {
           {facility.phone ? <a className="underline" href={`tel:${facility.phone}`}>{facility.phone}</a> : null}
         </li>)}</ul> : <p className="mt-3 text-sm text-slate-500">No facilities linked to this client.</p>}
       </section>
+      <ClientMessages clientId={clientId} />
     </> : !error ? <p role="alert" className="text-sm text-red-700">{notFoundMessage("Client")}</p> : null}
   </div>;
 }

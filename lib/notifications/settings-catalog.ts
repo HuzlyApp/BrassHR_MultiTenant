@@ -114,6 +114,7 @@ export type NotificationSettingsState = {
   inApp: NotificationChannelPrefs;
   push: NotificationChannelPrefs;
   emailDigest: boolean;
+  digestFrequency: "daily" | "weekly";
   pushEnabled: boolean;
   desktopPush: boolean;
   quietHoursEnabled: boolean;
@@ -151,6 +152,7 @@ export function createDefaultNotificationSettings(): NotificationSettingsState {
       events: defaultEvents(true),
     },
     emailDigest: true,
+    digestFrequency: "daily",
     pushEnabled: true,
     desktopPush: true,
     quietHoursEnabled: false,

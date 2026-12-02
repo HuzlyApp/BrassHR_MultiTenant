@@ -29,6 +29,7 @@ import { useMarkConversationRead } from "@/lib/messaging/hooks/use-mark-conversa
 import { useQueryClient } from "@tanstack/react-query";
 import { StaffProfileAvatar } from "@/app/admin_recruiter/components/StaffProfileAvatar";
 import AdminHeaderSearch from "@/app/admin_recruiter/components/AdminHeaderSearch";
+import { useDesktopNotifications } from "@/lib/notifications/use-desktop-notifications";
 
 type ConversationItem = StaffConversation;
 
@@ -66,6 +67,7 @@ export function AdminRecruiterHeader({
     displayName: headerDisplayName,
     roleLabel: headerRoleLabel,
     userId: headerUserId,
+    tenantId: headerTenantId,
     isLoading: headerDataLoading,
     isError: headerDataError,
     error: headerDataErrorObj,
@@ -80,6 +82,7 @@ export function AdminRecruiterHeader({
     isLoading: conversationsLoading,
     refetch: refetchConversations,
   } = useStaffConversations();
+  useDesktopNotifications(headerUserId, headerTenantId ?? null);
   const router = useRouter();
   const pathname = usePathname();
   const [showNotifications, setShowNotifications] = useState(false);

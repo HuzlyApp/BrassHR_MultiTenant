@@ -287,6 +287,8 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
         .from("notifications")
         .select("id, title, body, sent_at, is_read")
         .eq("user_id", userId)
+        .eq("tenant_id", tenantId)
+        .eq("in_app_enabled", true)
         .order("sent_at", { ascending: false })
         .limit(6),
       supabase
