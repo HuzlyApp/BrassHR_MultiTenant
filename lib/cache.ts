@@ -122,9 +122,12 @@ async function createNodeRedisAdapter(url: string): Promise<CacheAdapter> {
   const connectMs = getRedisTimeoutMs();
   const client = createClient({
     url,
+    // Redis 5 / older Windows builds reject RESP3 HELLO; stay on RESP2.
+    RESP: 2,
     socket: {
       connectTimeout: connectMs,
-      reconnectStrategy: (retries) => (retries > 2 ? false : Math.min(retries * 200, 1000)),
+      // Avoid connection storms when Redis Cloud hits max clients.
+      reconnectStrategy: false,
     },
   });
   client.on("error", (error) => logCache("redis-error", error));
