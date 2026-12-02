@@ -105,6 +105,28 @@ describe("runResumeParseJob", () => {
     expect(supabase.row.parse_error).toBeTruthy()
   })
 
+  it("recovers contact fields when Grok throws a timeout", async () => {
+    grokParseResumeMock.mockRejectedValue(new Error("Request timed out."))
+
+    const supabase = createSupabaseMock({
+      id: "resume-timeout",
+      parsing_status: "processing",
+      original_file_name: "Jane_Doe.pdf",
+    })
+    const result = await runResumeParseJob({
+      supabase: supabase as never,
+      resumeId: "resume-timeout",
+      text: "Jane Doe\njane.timeout@example.com\n(303) 555-0199\nDenver, CO 80202",
+    })
+
+    expect(result.parsedJson?.email).toBe("jane.timeout@example.com")
+    expect(supabase.row.parsed_json).toMatchObject({ email: "jane.timeout@example.com" })
+    expect(result.parsingStatus === "completed" || result.parsingStatus === "failed").toBe(true)
+    if (result.parsingStatus === "failed") {
+      expect(result.parseError).toMatch(/took too long|filled what we could/i)
+    }
+  })
+
   it("strips NUL bytes before writing extracted_text and parsed_data", async () => {
     grokParseResumeMock.mockResolvedValue({
       normalized: {

@@ -8,7 +8,7 @@ describe("grokParseResume", () => {
     const result = await grokParseResume("Jane Doe\njane@example.com\nSummary\nExperienced ICU nurse.\nSkills\nICU, First aid\nEducation\nUniversity");
     expect(result.normalized.summary).toBe("Experienced ICU nurse.");
     expect(result.normalized.skills).toEqual(["ICU", "First aid"]);
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({model: "grok-4.3", reasoning_effort: "none"}), {timeout: 15000, maxRetries: 0});
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({model: "grok-4.3", reasoning_effort: "none"}), {timeout: 45000, maxRetries: 0});
   });
 
   beforeEach(() => {
@@ -69,4 +69,13 @@ it("bounds interactive parsing without retrying the provider", async () => {
   __setGrokClientForTests({ chat: { completions: { create } } } as never);
   await grokParseResume("Jane Doe\njane@example.com", { timeoutMs: 8000 });
   expect(create).toHaveBeenCalledWith(expect.any(Object), { timeout: 8000, maxRetries: 0 });
+});
+
+it("falls back to pre-extracted fields when Grok times out", async () => {
+  const create = vi.fn().mockRejectedValue(new Error("Request timed out."));
+  __setGrokClientForTests({ chat: { completions: { create } } } as never);
+  const result = await grokParseResume("Jane Doe\njane@example.com\n(404) 555-0100");
+  expect(result.normalized.email).toBe("jane@example.com");
+  expect(result.normalized.first_name).toBe("Jane");
+  expect(result.normalized.last_name).toBe("Doe");
 });

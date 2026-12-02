@@ -457,7 +457,8 @@ function Step1ReviewContent() {
   const { resetVerification: resetAddressVerification } = addressAutocomplete
   const [verifiedAddress, setVerifiedAddress] = useState<AddressValidationResult | null>(null)
 
-  // Load parsed resume data from localStorage or background Grok parse.
+  // Load parsed resume data from background Grok parse or localStorage.
+  // Prefer poll results so a late/completed parse always overwrites a stale empty draft.
   useEffect(() => {
     const applyParsed = (parsed: Record<string, unknown>) => {
       setForm((prev) => mergeStep1FromParsed(prev, parsed, urlJobTitle))
@@ -465,18 +466,17 @@ function Step1ReviewContent() {
       resetAddressVerification()
     }
 
-    const saved = localStorage.getItem("parsedResume")
-    if (saved) {
-      try {
-        applyParsed(JSON.parse(saved) as Record<string, unknown>)
-      } catch (e) {
-        console.error("Failed to parse resume data", e)
-      }
+    if (parsePoll.parsedResume) {
+      applyParsed(parsePoll.parsedResume)
       return
     }
 
-    if (parsePoll.parsedResume) {
-      applyParsed(parsePoll.parsedResume)
+    const saved = localStorage.getItem("parsedResume")
+    if (!saved) return
+    try {
+      applyParsed(JSON.parse(saved) as Record<string, unknown>)
+    } catch (e) {
+      console.error("Failed to parse resume data", e)
     }
   }, [urlJobTitle, parsePoll.parsedResume, resetAddressVerification])
 
@@ -1056,8 +1056,12 @@ function Step1ReviewContent() {
                 role="alert"
                 className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
               >
-                {parsePoll.parseError || RESUME_PARSE_FAILED_USER_MESSAGE} You can still enter your
-                details manually below.
+                {(() => {
+                  const message = parsePoll.parseError || RESUME_PARSE_FAILED_USER_MESSAGE
+                  return /manually|review and complete|filled what we could/i.test(message)
+                    ? message
+                    : `${message} You can still enter your details manually below.`
+                })()}
               </div>
             ) : null}
 
