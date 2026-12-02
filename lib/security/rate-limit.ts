@@ -152,10 +152,13 @@ async function createNodeRedisStore(url: string): Promise<RateLimitStore> {
   const { createClient } = await import("redis");
   const client = createClient({
     url,
+    // Redis 5 / older Windows builds reject RESP3 HELLO; stay on RESP2.
+    RESP: 2,
     socket: {
       connectTimeout: RATE_LIMIT_TIMEOUT_MS,
-      reconnectStrategy: (retries) =>
-        retries > 5 ? false : Math.min(retries * 200, 1000),
+      // Fail fast: retries against a saturated Redis Cloud instance
+      // ("max number of clients reached") only make login 503s worse.
+      reconnectStrategy: false,
     },
   });
   client.on("error", () => {});
