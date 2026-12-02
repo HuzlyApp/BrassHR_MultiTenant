@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { useHireJourneyTheme } from "@/app/admin_recruiter/components/hire-stage/HireJourneyTheme";
 import { hireJourneyThemeCssVars } from "@/lib/tenant/hire-journey-theme";
@@ -794,21 +795,25 @@ export default function CandidateWorkflowStepModal({
       setPendingAction(null);
       setPendingOnBehalf(false);
       setPendingVerify(false);
-      if (action === "complete") {
-        onOpenChange(false);
-        await onStepUpdated?.();
-        return;
-      }
       const resultNotice =
         action === "reject" && variant === "default" && inspection && !inspection.step.required
           ? { tone: "success" as const, message: "Step rejected. It's optional, so it doesn't block the candidate's next stage." }
           : staffActionResultMessage(action, json.email ?? null, variant);
       const statusName = json.applicationStatus?.statusName;
-      setNotice(
-        statusName
-          ? { ...resultNotice, message: `${resultNotice.message} Progress status updated to "${statusName}".` }
-          : resultNotice
-      );
+      const noticeWithStatus = statusName
+        ? { ...resultNotice, message: `${resultNotice.message} Progress status updated to "${statusName}".` }
+        : resultNotice;
+      if (action === "complete") {
+        if (noticeWithStatus.tone === "warning") {
+          toast.error(noticeWithStatus.message);
+        } else {
+          toast.success(noticeWithStatus.message);
+        }
+        onOpenChange(false);
+        await onStepUpdated?.();
+        return;
+      }
+      setNotice(noticeWithStatus);
       await onStepUpdated?.();
       if (onStepUpdated) setActiveInspectionOverride(null);
     } catch (err) {
@@ -827,7 +832,8 @@ export default function CandidateWorkflowStepModal({
       return;
     }
     void submitAction(
-      { note: "", notifyCandidate: false },
+      // Auto-notify: server emails only when the next unlocked step is candidate-owned.
+      { note: "", notifyCandidate: true },
       { action: "complete", onBehalf: flags.onBehalf, verify: flags.verify }
     );
   }

@@ -155,7 +155,7 @@ export default function WorkflowStepStaffActionModal({
 }) {
   const branding = useTenantBranding();
   const [note, setNote] = useState("");
-  const [notifyCandidate, setNotifyCandidate] = useState(false);
+  const [notifyCandidate, setNotifyCandidate] = useState(true);
   const [agreedPayRate, setAgreedPayRate] = useState("");
   const [agreedStartDate, setAgreedStartDate] = useState("");
 
@@ -173,7 +173,8 @@ export default function WorkflowStepStaffActionModal({
   useEffect(() => {
     if (!action) return;
     setNote("");
-    setNotifyCandidate(false);
+    // Default on: completing a recruiter step should email when the next step is the candidate's.
+    setNotifyCandidate(true);
     setAgreedPayRate("");
     setAgreedStartDate("");
   }, [action]);
