@@ -133,10 +133,6 @@ export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: bool
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (mode === "view" && selected) applyRecord(selected);
-  }, [selectedId, selected, mode, applyRecord]);
-
   const startCreate = () => {
     if (!canEdit) return;
     if (dirty && !window.confirm("Discard unsaved policy changes?")) return;
@@ -153,6 +149,9 @@ export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: bool
   const selectDocument = (id: string) => {
     if (id === selectedId && mode === "view") return;
     if (dirty && !window.confirm("Discard unsaved policy changes?")) return;
+    const nextDocument = documents.find((item) => item.id === id);
+    if (!nextDocument) return;
+    applyRecord(nextDocument);
     setMode("view");
     setSelectedId(id);
   };

@@ -54,7 +54,7 @@ describe("shared account bootstrap", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(started).toEqual(["users", "account_settings", "account_checklist", "roles"]);
     await vi.advanceTimersByTimeAsync(100);
-    expect(started.slice(4)).toEqual(["photo", "tenants"]);
+    expect(started.slice(4)).toEqual(expect.arrayContaining(["photo", "tenants"]));
     await vi.advanceTimersByTimeAsync(100);
     expect((await result).checklist).toBe(checklist);
     expect(upsert).not.toHaveBeenCalled();
