@@ -1126,6 +1126,17 @@ export function JobFormStepMspDetails({
   );
 }
 
+function PayRateReviewWarning({ job }: { job: JobRequisitionInput }) {
+  const needsReview = [job.payRateMin, job.payRateMax].some(
+    (rate) => typeof rate === "number" && (rate === 0 || rate > 1_000_000)
+  );
+  return needsReview ? (
+    <p role="status" className="text-sm text-amber-800">
+      Please review this pay rate before publishing: zero or unusually high amounts may be incorrect.
+    </p>
+  ) : null;
+}
+
 export function JobFormStepCompensation({
   job,
   ui,
@@ -1144,9 +1155,6 @@ export function JobFormStepCompensation({
   const isMspRnr = isMspRecruitAndRelease(job);
   const hoursShowBy = ui.hoursShowBy || "Fixed Hours";
   const showFixedHours = hoursShowBy === "Fixed Hours";
-  const payReviewWarning = [job.payRateMin, job.payRateMax].some((rate) =>
-    typeof rate === "number" && (rate === 0 || rate > 1_000_000)
-  ) ? <p role="status" className="text-sm text-amber-800">Please review this pay rate before publishing: zero or unusually high amounts may be incorrect.</p> : null;
 
   const benefitOptions = [
     ...JOB_FORM_BENEFIT_OPTIONS,
@@ -1207,7 +1215,7 @@ export function JobFormStepCompensation({
 
     return (
       <div className="space-y-8">
-        {payReviewWarning}
+        <PayRateReviewWarning job={job} />
         <section className={JOB_FORM_FIELDS_CLASS}>
           <div
             className={`grid gap-4 min-[700px]:items-end ${
@@ -1613,7 +1621,7 @@ export function JobFormStepCompensation({
 
   return (
     <div className="space-y-8">
-        {payReviewWarning}
+        <PayRateReviewWarning job={job} />
       <section className={JOB_FORM_FIELDS_CLASS}>
         <div>
           <label className={JOB_FORM_LABEL_CLASS}>Compensation</label>
@@ -2622,6 +2630,7 @@ export function JobFormStepReview({
           onEdit={() => onEditField("expectedHours")}
         />
       ) : null}
+      <PayRateReviewWarning job={job} />
       <ReviewRow
         label="Screening Questions"
         value={screeningQuestionsValue}

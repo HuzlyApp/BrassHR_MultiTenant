@@ -1,8 +1,9 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { JobFormStepCompensation } from "./JobFormSteps";
+import { JobFormStepCompensation, JobFormStepReview } from "./JobFormSteps";
 import { defaultJobFormUiState } from "./job-form-shared";
+import type { JobRequisitionInput } from "@/lib/jobs/types";
 
 describe("job compensation feedback", () => {
   it("shows negative minimum and maximum errors beside their inputs", () => {
@@ -13,5 +14,19 @@ describe("job compensation feedback", () => {
   it.each([0, 99999999])("warns before publishing suspicious pay %s without silently changing it", (payRateMin) => {
     render(<JobFormStepCompensation job={{ sourceType: "Internal", professionId: "profession-a", employmentType: "W2", payRateMin }} ui={defaultJobFormUiState()} fieldErrors={{}} onJobChange={vi.fn()} onUiChange={vi.fn()} />);
     expect(screen.getByRole("status")).toHaveTextContent("review this pay rate before publishing");
+  });
+  it.each([
+    { payRateMin: 0, payRateMax: 0 },
+    { payRateMin: 9999999, payRateMax: 99999999 },
+    { payRateMin: 40, payRateMax: 99999999 },
+  ])("keeps the warning when advancing to Review for %j", (rates) => {
+    const job: JobRequisitionInput = { sourceType: "Internal", professionId: "profession-a", employmentType: "W2", ...rates };
+    const ui = { ...defaultJobFormUiState(), showPayBy: "Range" };
+    const view = render(<JobFormStepCompensation job={job} ui={ui} fieldErrors={{}} onJobChange={vi.fn()} onUiChange={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("review this pay rate before publishing");
+    view.rerender(<JobFormStepReview job={job} ui={ui} professionName="Nursing" onEditField={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("review this pay rate before publishing");
+    view.rerender(<JobFormStepReview job={{ ...job, payRateMin: 40, payRateMax: 50 }} ui={ui} professionName="Nursing" onEditField={vi.fn()} />);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });
