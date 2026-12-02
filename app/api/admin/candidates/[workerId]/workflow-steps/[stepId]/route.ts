@@ -26,6 +26,16 @@ const actionBodySchema = z.object({
   verifyCandidateSubmission: z.boolean().optional(),
   agreedPayRate: z.string().trim().max(32).optional(),
   agreedStartDate: z.string().trim().max(32).optional(),
+  complianceEvidence: z
+    .object({
+      status: z.enum(["passed", "failed", "waived", "not_required"]),
+      vendorName: z.string().trim().min(1).max(200),
+      externalRef: z.string().trim().max(200).optional().nullable(),
+      resultSummary: z.string().trim().max(2000).optional().nullable(),
+      notes: z.string().trim().max(2000).optional().nullable(),
+    })
+    .optional()
+    .nullable(),
 });
 
 /** Staff email asking the candidate to complete one of their own steps. */
@@ -142,6 +152,7 @@ export async function POST(req: Request, context: CandidateStepRouteContext) {
       onBehalfOfCandidate: body.onBehalfOfCandidate === true,
       agreedPayRate: body.agreedPayRate ?? null,
       agreedStartDate: body.agreedStartDate ?? null,
+      complianceEvidence: body.complianceEvidence ?? null,
     });
     if (!result.ok) {
       return NextResponse.json(

@@ -69,6 +69,10 @@ import { hireStageLabelForStep } from "@/lib/onboarding/hire-stage-groups";
 import { isPreHireStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
 import { isWelcomeEmailWorkflowStep } from "@/lib/onboarding/welcome-email-step";
 import { isPayAndStartDateWorkflowStep } from "@/lib/onboarding/pay-and-start-date-step";
+import {
+  hasRequiredComplianceEvidence,
+  stepCheckKind,
+} from "@/lib/onboarding/step-check-results";
 
 const KIND_ICONS: Record<WorkflowStepInspectionKind, LucideIcon> = {
   job_application: BriefcaseBusiness,
@@ -442,6 +446,9 @@ export default function CandidateWorkflowStepModal({
   const [notice, setNotice] = useState<{ tone: "success" | "warning"; message: string } | null>(null);
   const [resyncing, setResyncing] = useState(false);
   const [resyncNotice, setResyncNotice] = useState<{ tone: "success" | "warning"; message: string } | null>(null);
+  const [complianceVendor, setComplianceVendor] = useState("");
+  const [complianceStatus, setComplianceStatus] = useState<"" | "passed" | "failed" | "waived">("");
+  const [complianceRef, setComplianceRef] = useState("");
 
   useEffect(() => {
     setActiveInspectionOverride(null);
@@ -453,6 +460,15 @@ export default function CandidateWorkflowStepModal({
     setActionError(null);
     setNotice(null);
     setResyncNotice(null);
+    const check = initialInspection?.checkResult;
+    const status = String(check?.status ?? "").trim().toLowerCase();
+    setComplianceVendor(check?.vendorName?.trim() ?? "");
+    setComplianceRef(check?.externalRef?.trim() ?? "");
+    setComplianceStatus(
+      status === "passed" || status === "failed" || status === "waived" ? status : ""
+    );
+    // Only reset when the open step changes — not on every inspection object identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once per step open
   }, [stepId, open]);
 
   async function handleResyncFirma() {
@@ -524,6 +540,21 @@ export default function CandidateWorkflowStepModal({
         snapshotStepId: currentInspection.step.snapshotStepId,
       })
   );
+  const captureComplianceEvidence = Boolean(
+    currentInspection &&
+      stepCheckKind(currentInspection.step.stepType) === "compliance" &&
+      !hasRequiredComplianceEvidence(currentInspection.checkResult)
+  );
+  const complianceFormValid =
+    complianceVendor.trim().length > 0 &&
+    (complianceStatus === "passed" || complianceStatus === "failed" || complianceStatus === "waived");
+  const complianceEvidenceFromForm = complianceFormValid
+    ? {
+        status: complianceStatus as "passed" | "failed" | "waived",
+        vendorName: complianceVendor.trim(),
+        externalRef: complianceRef.trim() || null,
+      }
+    : null;
   const enrollmentNotReady = currentInspection?.enrollment?.decision === "not_ready";
   const statusLabel = !currentInspection
     ? ""
@@ -758,6 +789,11 @@ export default function CandidateWorkflowStepModal({
       notifyCandidate: boolean;
       agreedPayRate?: string;
       agreedStartDate?: string;
+      complianceEvidence?: {
+        status: "passed" | "failed" | "waived" | "not_required";
+        vendorName: string;
+        externalRef?: string | null;
+      };
     },
     direct?: { action: StaffStepAction; onBehalf: boolean; verify: boolean }
   ) {
@@ -783,6 +819,7 @@ export default function CandidateWorkflowStepModal({
             ...(verify ? { verifyCandidateSubmission: true } : {}),
             ...(input.agreedPayRate ? { agreedPayRate: input.agreedPayRate } : {}),
             ...(input.agreedStartDate ? { agreedStartDate: input.agreedStartDate } : {}),
+            ...(input.complianceEvidence ? { complianceEvidence: input.complianceEvidence } : {}),
           }),
         }
       );
@@ -829,6 +866,17 @@ export default function CandidateWorkflowStepModal({
       setPendingOnBehalf(flags.onBehalf);
       setPendingVerify(flags.verify);
       setPendingAction("complete");
+      return;
+    }
+    if (captureComplianceEvidence && !flags.verify) {
+      if (complianceEvidenceFromForm) {
+        void submitAction(
+          { note: "", notifyCandidate: true, complianceEvidence: complianceEvidenceFromForm },
+          { action: "complete", onBehalf: flags.onBehalf, verify: flags.verify }
+        );
+        return;
+      }
+      setActionError("Enter a vendor and result in the Compliance check section, then mark complete.");
       return;
     }
     void submitAction(
@@ -1017,30 +1065,99 @@ export default function CandidateWorkflowStepModal({
                   </Section>
                 ) : null}
 
-                {inspection.checkResult ? (
+                {inspection.checkResult ||
+                stepCheckKind(inspection.step.stepType) === "compliance" ? (
                   <Section
-                    title={inspection.checkResult.kind === "facility" ? "Facility approval" : "Compliance check"}
+                    title={
+                      inspection.checkResult?.kind === "facility"
+                        ? "Facility approval"
+                        : "Compliance check"
+                    }
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-slate-900">{inspection.checkResult.typeLabel}</p>
+                      <p className="text-sm font-medium text-slate-900">
+                        {inspection.checkResult?.typeLabel ?? "Background check"}
+                      </p>
                       <StatusBadge
-                        tone={inspection.checkResult.tone}
-                        label={inspection.checkResult.statusLabel}
+                        tone={
+                          complianceStatus === "passed"
+                            ? "success"
+                            : complianceStatus === "failed"
+                              ? "danger"
+                              : inspection.checkResult?.tone ?? "neutral"
+                        }
+                        label={
+                          complianceStatus === "passed"
+                            ? "Passed"
+                            : complianceStatus === "failed"
+                              ? "Failed"
+                              : complianceStatus === "waived"
+                                ? "Waived"
+                                : inspection.checkResult?.statusLabel ?? "Not Started"
+                        }
                       />
                     </div>
-                    <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {inspection.checkResult.kind === "facility" ? (
+                    {inspection.checkResult?.kind === "facility" ? (
+                      <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <Meta label="Facility" value={inspection.checkResult.facilityName} />
-                      ) : (
-                        <>
-                          <Meta label="Vendor" value={inspection.checkResult.vendorName} />
-                          <Meta label="Reference" value={inspection.checkResult.externalRef} />
-                        </>
-                      )}
-                      <Meta label="Result date" value={formatDateTime(inspection.checkResult.completedAt)} />
-                      <Meta label="Recorded by" value={inspection.checkResult.completedByName} />
-                    </dl>
-                    {inspection.checkResult.resultSummary ? (
+                        <Meta label="Result date" value={formatDateTime(inspection.checkResult.completedAt)} />
+                        <Meta label="Recorded by" value={inspection.checkResult.completedByName} />
+                      </dl>
+                    ) : captureComplianceEvidence && canAct ? (
+                      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <label className="block text-sm font-medium text-slate-700">
+                          Vendor <span className="text-red-600">*</span>
+                          <input
+                            type="text"
+                            value={complianceVendor}
+                            onChange={(event) => setComplianceVendor(event.target.value)}
+                            disabled={submitting}
+                            placeholder="e.g. Checkr, Sterling"
+                            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                          />
+                        </label>
+                        <label className="block text-sm font-medium text-slate-700">
+                          Result <span className="text-red-600">*</span>
+                          <select
+                            value={complianceStatus}
+                            onChange={(event) =>
+                              setComplianceStatus(
+                                event.target.value as "" | "passed" | "failed" | "waived"
+                              )
+                            }
+                            disabled={submitting}
+                            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                          >
+                            <option value="">Select result</option>
+                            <option value="passed">Passed</option>
+                            <option value="failed">Failed</option>
+                            <option value="waived">Waived</option>
+                          </select>
+                        </label>
+                        <label className="block text-sm font-medium text-slate-700">
+                          Reference (optional)
+                          <input
+                            type="text"
+                            value={complianceRef}
+                            onChange={(event) => setComplianceRef(event.target.value)}
+                            disabled={submitting}
+                            placeholder="Order or report ID"
+                            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                          />
+                        </label>
+                      </div>
+                    ) : (
+                      <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <Meta label="Vendor" value={inspection.checkResult?.vendorName} />
+                        <Meta label="Reference" value={inspection.checkResult?.externalRef} />
+                        <Meta
+                          label="Result date"
+                          value={formatDateTime(inspection.checkResult?.completedAt)}
+                        />
+                        <Meta label="Recorded by" value={inspection.checkResult?.completedByName} />
+                      </dl>
+                    )}
+                    {inspection.checkResult?.resultSummary && !captureComplianceEvidence ? (
                       <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">
                         {inspection.checkResult.resultSummary}
                       </p>

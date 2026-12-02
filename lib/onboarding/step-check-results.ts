@@ -90,6 +90,33 @@ export function toStepCheckResult(kind: StepCheckKind, row: Record<string, unkno
   };
 }
 
+export function complianceCheckTypeForStep(stepType: string | null | undefined): string | null {
+  return COMPLIANCE_STEP_TYPES[normalizeLibraryId(stepType)] ?? null;
+}
+
+export const COMPLIANCE_RESULT_STATUSES = ["passed", "failed", "waived", "not_required"] as const;
+export type ComplianceResultStatus = (typeof COMPLIANCE_RESULT_STATUSES)[number];
+
+export type ComplianceEvidenceInput = {
+  status: ComplianceResultStatus;
+  vendorName: string;
+  externalRef?: string | null;
+  resultSummary?: string | null;
+  notes?: string | null;
+};
+
+export function hasRequiredComplianceEvidence(
+  check: Pick<StepCheckResult, "status" | "vendorName" | "resultSummary" | "notes"> | null | undefined
+): boolean {
+  if (!check) return false;
+  const status = String(check.status ?? "").trim().toLowerCase();
+  const hasResult = (COMPLIANCE_RESULT_STATUSES as readonly string[]).includes(status);
+  const hasVendorOrNotes = Boolean(
+    check.vendorName?.trim() || check.resultSummary?.trim() || check.notes?.trim()
+  );
+  return hasResult && hasVendorOrNotes;
+}
+
 export async function loadStepCheckResult(
   supabase: SupabaseClient,
   params: { tenantId: string; stepRecordId: string; stepType: string | null | undefined }
@@ -117,4 +144,68 @@ export async function loadStepCheckResult(
     throw error;
   }
   return data ? toStepCheckResult(kind, data as Record<string, unknown>) : null;
+}
+
+/** Persist vendor + result for a compliance step before Mark as complete. */
+export async function upsertComplianceCheckEvidence(
+  supabase: SupabaseClient,
+  params: {
+    tenantId: string;
+    workerId: string;
+    stepRecordId: string;
+    workflowInstanceId: string;
+    stepType: string | null | undefined;
+    applicationId?: string | null;
+    jobRequisitionId?: string | null;
+    evidence: ComplianceEvidenceInput;
+    actor: { userId: string | null; email: string | null; displayName?: string | null };
+  }
+): Promise<{ ok: true; result: StepCheckResult } | { ok: false; error: string }> {
+  const checkType = complianceCheckTypeForStep(params.stepType) ?? "other";
+  const vendorName = params.evidence.vendorName.trim();
+  if (!vendorName) return { ok: false, error: "Enter the vendor that ran this compliance check." };
+  if (!(COMPLIANCE_RESULT_STATUSES as readonly string[]).includes(params.evidence.status)) {
+    return { ok: false, error: "Choose a result: Passed, Failed, or Waived." };
+  }
+
+  const now = new Date().toISOString();
+  const completedByName =
+    params.actor.displayName?.trim() ||
+    params.actor.email?.trim() ||
+    null;
+  const patch = {
+    tenant_id: params.tenantId,
+    worker_id: params.workerId,
+    application_id: params.applicationId ?? null,
+    job_requisition_id: params.jobRequisitionId ?? null,
+    workflow_instance_id: params.workflowInstanceId,
+    step_record_id: params.stepRecordId,
+    check_type: checkType,
+    status: params.evidence.status,
+    vendor_name: vendorName,
+    external_ref: params.evidence.externalRef?.trim() || null,
+    result_summary: params.evidence.resultSummary?.trim() || null,
+    notes: params.evidence.notes?.trim() || null,
+    completed_at: now,
+    completed_by: params.actor.userId,
+    completed_by_name: completedByName,
+    updated_at: now,
+  };
+
+  const { data, error } = await supabase
+    .from("compliance_checks")
+    .upsert(patch, { onConflict: "step_record_id" })
+    .select(
+      "check_type, status, vendor_name, external_ref, result_summary, notes, completed_at, completed_by_name, updated_at"
+    )
+    .single();
+
+  if (error) {
+    if (/does not exist|schema cache/i.test(error.message)) {
+      return { ok: false, error: "Compliance checks are not available in this environment yet." };
+    }
+    return { ok: false, error: error.message || "Could not save the compliance result." };
+  }
+
+  return { ok: true, result: toStepCheckResult("compliance", data as Record<string, unknown>) };
 }
