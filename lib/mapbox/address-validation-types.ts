@@ -43,7 +43,7 @@ export type AddressQueryParts = {
 }
 
 export const ADDRESS_INVALID_MESSAGE =
-  "We couldn't verify this address. Please enter a valid address or location."
+  "We couldn't verify this address with the map. You can still continue with the address you entered."
 
 export const ADDRESS_AMBIGUOUS_MESSAGE =
   "This address matches multiple locations. Please select the correct one."

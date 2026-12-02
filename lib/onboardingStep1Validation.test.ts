@@ -26,13 +26,13 @@ describe("validateStep1Form address verification", () => {
     expect(validateStep1Form(completeForm, { addressVerified: true })).toBeNull()
   })
 
-  it("blocks save when addressVerified is false", () => {
+  it("optionally hard-blocks when addressVerified is false", () => {
     const issue = validateStep1Form(completeForm, { addressVerified: false })
     expect(issue?.code).toBe("ADDRESS")
     expect(issue?.message).toBe(STEP1_ADDRESS_NOT_VERIFIED_MESSAGE)
   })
 
-  it("skips address check when addressVerified is omitted", () => {
+  it("allows manual addresses when addressVerified is omitted (profile review)", () => {
     expect(validateStep1Form(completeForm)).toBeNull()
   })
 

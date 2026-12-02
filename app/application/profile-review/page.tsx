@@ -39,7 +39,7 @@ import {
 import { PERSON_NAME_MAX_LENGTH, validatePersonName } from "@/lib/person-name"
 import ValidatedAddressField from "@/app/components/onboarding/ValidatedAddressField"
 // import OnboardingCheckbox from "@/app/components/OnboardingCheckbox"
-import { buildAddressQuery, shouldValidateAddressQuery } from "@/lib/mapbox/address-validation"
+import { buildAddressQuery } from "@/lib/mapbox/address-validation"
 import { useAddressValidation } from "@/lib/mapbox/use-address-validation"
 import type { AddressValidationResult } from "@/lib/mapbox/address-validation-types"
 import AutosaveStatus from "@/app/components/AutosaveStatus"
@@ -512,15 +512,10 @@ function Step1ReviewContent() {
   }, [form.phone])
 
   const addressQuery = useMemo(() => buildAddressQuery(addressParts), [addressParts])
-  const needsAddressVerification = shouldValidateAddressQuery(addressQuery)
 
-  const step1Issue = useMemo(
-    () =>
-      validateStep1Form(form, {
-        addressVerified: !needsAddressVerification || addressValidation.isAddressVerified,
-      }),
-    [form, needsAddressVerification, addressValidation.isAddressVerified],
-  )
+  // Mapbox verification is advisory: applicants may continue with a manually entered
+  // address when the map cannot verify (common when resume had no street address).
+  const step1Issue = useMemo(() => validateStep1Form(form), [form])
 
   const validationBannerText = useMemo(() => {
     if (!step1Issue) return null
@@ -604,11 +599,7 @@ function Step1ReviewContent() {
 
     const applicantId = getScopedApplicantId() || ""
     if (!applicantId) return false
-    if (
-      validateStep1Form(form, {
-        addressVerified: !needsAddressVerification || addressValidation.isAddressVerified,
-      })
-    ) {
+    if (validateStep1Form(form)) {
       return false
     }
 
@@ -707,12 +698,7 @@ function Step1ReviewContent() {
       }),
     )
     return true
-  }, [
-    form,
-    needsAddressVerification,
-    addressValidation.isAddressVerified,
-    addressValidationPayload,
-  ])
+  }, [form, addressValidationPayload])
 
   useEffect(() => {
     if (loading) return
@@ -720,13 +706,7 @@ function Step1ReviewContent() {
     const t = window.setTimeout(() => {
       void (async () => {
         const applicantId = getScopedApplicantId() || ""
-        if (
-          !applicantId ||
-          autosaveEmailBlockedRef.current ||
-          validateStep1Form(form, {
-            addressVerified: !needsAddressVerification || addressValidation.isAddressVerified,
-          })
-        ) {
+        if (!applicantId || autosaveEmailBlockedRef.current || validateStep1Form(form)) {
           return
         }
         setAutosaveState("saving")
@@ -740,22 +720,14 @@ function Step1ReviewContent() {
       })()
     }, 700)
     return () => window.clearTimeout(t)
-  }, [
-    form,
-    loading,
-    persistResumeDraft,
-    needsAddressVerification,
-    addressValidation.isAddressVerified,
-  ])
+  }, [form, loading, persistResumeDraft])
 
   const handleSaveAndContinue = async () => {
     autosaveEmailBlockedRef.current = false
     setFieldConflict(null)
     setGenericError(null)
     setSubmitAttempted(true)
-    const step1Err = validateStep1Form(form, {
-      addressVerified: !needsAddressVerification || addressValidation.isAddressVerified,
-    })
+    const step1Err = validateStep1Form(form)
     if (step1Err) {
       return
     }
