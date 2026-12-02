@@ -1,3 +1,8 @@
+import {
+  formatWorkerProfileEducationSummary,
+  type WorkerProfileEducationItem,
+} from "@/lib/admin/worker-profile-education";
+
 export type CandidateProfileSectionId = "education" | "experience" | "skills" | "facilities";
 
 export const PROFILE_YEARS_EXPERIENCE_ANCHOR_ID = "profile-years-experience";
@@ -50,60 +55,33 @@ export type ProfileEducationLine = {
 };
 
 export function buildProfileEducationLines(input: {
-  profile_license?: {
-    license_type?: string;
-    license_type_label?: string;
-    license_number?: string | null;
-    expires_at?: string | null;
-    status?: string | null;
-  } | null;
-  nursing_licenses?: Array<{
-    license_type?: string | null;
-    license_type_key?: string | null;
-    state?: string | null;
-    expires_at?: string | null;
-  }>;
-  requirements?: {
-    resume_path?: string | null;
-    resume_url?: string | null;
-  } | null;
   education?: {
-    resume_available?: boolean;
-  };
-  formatDate: (iso: string | null | undefined) => string;
+    items?: Array<Partial<WorkerProfileEducationItem> | Record<string, unknown>>;
+  } | null;
 }): ProfileEducationLine[] {
+  const items = Array.isArray(input.education?.items) ? input.education.items : [];
   const lines: ProfileEducationLine[] = [];
-  const license = input.profile_license;
 
-  if (license?.license_type_label?.trim() || license?.license_type?.trim()) {
+  for (const [index, raw] of items.entries()) {
+    if (!raw || typeof raw !== "object") continue;
+    const item: WorkerProfileEducationItem = {
+      institution: typeof raw.institution === "string" ? raw.institution.trim() : "",
+      degree: typeof raw.degree === "string" ? raw.degree.trim() : "",
+      field: typeof raw.field === "string" && raw.field.trim() ? raw.field.trim() : null,
+      start_date:
+        typeof raw.start_date === "string" && raw.start_date.trim()
+          ? raw.start_date.trim()
+          : null,
+      end_date:
+        typeof raw.end_date === "string" && raw.end_date.trim() ? raw.end_date.trim() : null,
+      gpa: typeof raw.gpa === "string" && raw.gpa.trim() ? raw.gpa.trim() : null,
+    };
+    const summary = formatWorkerProfileEducationSummary(item);
+    if (!summary) continue;
     lines.push({
-      label: "License",
-      value: (license.license_type_label || license.license_type || "").trim(),
+      label: items.length > 1 ? `Education ${index + 1}` : "Education",
+      value: summary,
     });
-  }
-
-  if (license?.license_number?.trim()) {
-    lines.push({ label: "License #", value: license.license_number.trim() });
-  }
-
-  if (license?.expires_at) {
-    lines.push({ label: "Expires", value: input.formatDate(license.expires_at) });
-  }
-
-  const nursing = input.nursing_licenses?.[0];
-  if (!lines.some((line) => line.label === "License") && nursing?.license_type?.trim()) {
-    lines.push({ label: "License", value: nursing.license_type.trim() });
-  }
-
-  if (nursing?.state?.trim()) {
-    lines.push({ label: "State", value: nursing.state.trim() });
-  }
-
-  const resumeUrl = input.requirements?.resume_url?.trim();
-  if (resumeUrl) {
-    lines.push({ label: "Resume", value: "View resume", href: resumeUrl });
-  } else if (input.education?.resume_available || input.requirements?.resume_path?.trim()) {
-    lines.push({ label: "Resume", value: "On file" });
   }
 
   return lines;

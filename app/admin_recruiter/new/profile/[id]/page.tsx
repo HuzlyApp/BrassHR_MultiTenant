@@ -17,6 +17,7 @@ import CandidateDetailLoader from "../../../components/CandidateDetailLoader";
 // import ProfileSubTabs from "../../../components/ProfileSubTabs";
 import AssignFacilityModal from "../../../components/AssignFacilityModal";
 import AddWorkerSkillModal from "../../../components/AddWorkerSkillModal";
+import UpdateEducationModal from "../../../components/UpdateEducationModal";
 import { CandidateApplicationStatusControl, CandidateStatusHistoryPanel } from "../../../components/CandidateApplicationStatusControl";
 import CandidateNotesPanel from "../../../components/CandidateNotesPanel";
 import CandidateDetailEditableField from "../../../components/CandidateDetailEditableField";
@@ -177,7 +178,14 @@ type ProfilePayload = {
   education?: {
     source: string;
     resume_available: boolean;
-    items: Array<Record<string, unknown>>;
+    items: Array<{
+      institution?: string;
+      degree?: string;
+      field?: string | null;
+      start_date?: string | null;
+      end_date?: string | null;
+      gpa?: string | null;
+    }>;
   };
   experience?: {
     years: number | null;
@@ -340,6 +348,7 @@ export default function NewApplicantProfilePage() {
   const [citiesLoading, setCitiesLoading] = useState(false);
   const [showAssignFacilityModal, setShowAssignFacilityModal] = useState(false);
   const [showAddSkillModal, setShowAddSkillModal] = useState(false);
+  const [showUpdateEducationModal, setShowUpdateEducationModal] = useState(false);
   const [unassignedFacilityCount, setUnassignedFacilityCount] = useState(0);
   const [showPostHireOnboardingSteps, setShowPostHireOnboardingSteps] = useState(false);
 
@@ -739,7 +748,6 @@ export default function NewApplicantProfilePage() {
 
   const profileSectionLinks = useMemo(
     () => ({
-      education: candidateProfileSectionHref("education", id, isWorkerRoute),
       experience: candidateProfileSectionHref("experience", id, isWorkerRoute),
       facilities: candidateProfileSectionHref("facilities", id, isWorkerRoute),
     }),
@@ -749,13 +757,9 @@ export default function NewApplicantProfilePage() {
   const educationSummaryLines = useMemo(
     () =>
       buildProfileEducationLines({
-        profile_license: data?.profile_license,
-        nursing_licenses: data?.nursing_licenses,
-        requirements: data?.requirements ?? undefined,
         education: data?.education,
-        formatDate,
       }),
-    [data?.profile_license, data?.nursing_licenses, data?.requirements, data?.education]
+    [data?.education]
   );
 
   const experienceRoleLabels = useMemo(() => {
@@ -988,6 +992,15 @@ export default function NewApplicantProfilePage() {
                 workerId={applicantId}
                 onClose={() => setShowAddSkillModal(false)}
                 onAdded={reloadProfile}
+              />
+            ) : null}
+            {applicantId ? (
+              <UpdateEducationModal
+                open={showUpdateEducationModal}
+                workerId={applicantId}
+                initialItems={data?.education?.items}
+                onClose={() => setShowUpdateEducationModal(false)}
+                onSaved={reloadProfile}
               />
             ) : null}
 
@@ -1274,10 +1287,14 @@ export default function NewApplicantProfilePage() {
                   <div className={PROFILE_CARD_CLASS}>
                       <div className={PROFILE_CARD_HEADER_CLASS}>
                         <h2 className={PROFILE_CARD_TITLE_CLASS}>Education</h2>
-                        <ProfileSectionNavLink
-                          href={profileSectionLinks.education}
-                          ariaLabel="Open resume and education"
-                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowUpdateEducationModal(true)}
+                          className={PROFILE_ADD_LINK_CLASS}
+                          aria-label="Update education"
+                        >
+                          Update Education
+                        </button>
                       </div>
                       <div className="px-5 pb-5 pt-4">
                       {educationSummaryLines.length > 0 ? (
@@ -1285,18 +1302,7 @@ export default function NewApplicantProfilePage() {
                           {educationSummaryLines.map((line) => (
                             <div key={`${line.label}-${line.value}`} className="break-words text-xs text-gray-600">
                               <span className="font-medium text-[#374151]">{line.label}: </span>
-                              {line.href ? (
-                                <a
-                                  href={line.href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-[color:var(--brand-primary)] underline"
-                                >
-                                  {line.value}
-                                </a>
-                              ) : (
-                                line.value
-                              )}
+                              {line.value}
                             </div>
                           ))}
                         </div>
