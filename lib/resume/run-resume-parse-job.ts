@@ -251,7 +251,9 @@ export async function runResumeParseJob(params: {
     )
     const parseError = timedOut
       ? GROK_TIMEOUT_USER_MESSAGE
-      : quality.message ?? rawMessage
+      : !quality.ok
+        ? quality.message
+        : rawMessage
 
     if (quality.ok) {
       await supabase

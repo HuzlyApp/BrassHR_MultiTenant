@@ -1,10 +1,17 @@
 "use client";
 
 import { Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { LogIn } from "lucide-react";
 import { TenantBrandingProvider } from "@/app/components/tenant/TenantBrandingContext";
 import OnboardingConfigProvider from "@/app/components/onboarding/OnboardingConfigProvider";
 import type { TenantBranding } from "@/lib/tenant/tenant-branding";
-import { brandingFallbackForSlug, isTenantApplicantPortalSlug } from "@/lib/tenant/tenant-branding";
+import {
+  brandingFallbackForSlug,
+  brandingShellGradient,
+  brandingToCssVars,
+  isTenantApplicantPortalSlug,
+  tenantApplicantPanelLogoUrl,
+} from "@/lib/tenant/tenant-branding";
 import { applyBrandingHead } from "@/lib/tenant/apply-branding-head";
 import { DRAFT_PREVIEW_APPLICANT_ID, isOnboardingDraftPreview } from "@/lib/onboarding/is-draft-preview";
 import { persistOnboardingSlugCookie } from "@/lib/tenant/client-onboarding-slug";
@@ -91,6 +98,131 @@ function readApplicantIdOrPreview(): string {
     return DRAFT_PREVIEW_APPLICANT_ID;
   }
   return getScopedApplicantId() || "";
+}
+
+function ApplicantSessionGateModal({
+  branding,
+  ownership,
+  error,
+  signInHref,
+  ownerEmail,
+  offerRestart,
+  onRestartError,
+}: {
+  branding: TenantBranding;
+  ownership: boolean;
+  error: string;
+  signInHref?: string;
+  ownerEmail?: string | null;
+  offerRestart: boolean;
+  onRestartError: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [restartError, setRestartError] = useState<string | null>(null);
+  const logoUrl = tenantApplicantPanelLogoUrl(branding);
+  const companyName = branding.companyName?.trim() || "BrassHR";
+  const title = ownership
+    ? "Sign in to continue this application"
+    : "Could not start onboarding session";
+  const shellStyle = {
+    ...brandingToCssVars(branding),
+    background: brandingShellGradient(branding),
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex min-h-screen items-center justify-center p-4 sm:p-6"
+      style={shellStyle}
+    >
+      <div className="absolute inset-0 bg-slate-950/35 backdrop-blur-[2px]" aria-hidden />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="applicant-session-gate-title"
+        aria-describedby="applicant-session-gate-desc"
+        className="relative z-10 w-full max-w-[440px] overflow-hidden rounded-2xl border border-white/70 bg-white shadow-[0_24px_64px_rgba(15,23,42,0.28)]"
+      >
+        <div
+          className="h-1.5 w-full"
+          style={{ background: "var(--brand-primary, #012352)" }}
+          aria-hidden
+        />
+
+        <div className="px-6 pb-6 pt-7 sm:px-8 sm:pb-8 sm:pt-8">
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl}
+              alt={companyName}
+              className="mb-5 h-9 w-auto max-w-[160px] object-contain"
+            />
+          ) : (
+            <p className="mb-5 text-sm font-semibold tracking-wide text-slate-500">{companyName}</p>
+          )}
+
+          <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[color:var(--brand-primary,#012352)]/10 text-[color:var(--brand-primary,#012352)]">
+            <LogIn className="h-5 w-5" aria-hidden />
+          </div>
+
+          <h1
+            id="applicant-session-gate-title"
+            className="text-xl font-semibold leading-snug tracking-tight text-slate-900 sm:text-[22px]"
+          >
+            {title}
+          </h1>
+          <p
+            id="applicant-session-gate-desc"
+            className="mt-2 text-sm leading-relaxed text-slate-600"
+          >
+            {error}
+          </p>
+
+          {ownership && signInHref ? (
+            <a
+              href={signInHref}
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[color:var(--brand-primary,#012352)] px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-primary,#012352)] focus-visible:ring-offset-2"
+            >
+              <LogIn className="h-4 w-4 shrink-0" aria-hidden />
+              Sign in{ownerEmail ? ` as ${ownerEmail}` : ""}
+            </a>
+          ) : (
+            <p className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
+              In Supabase Dashboard, enable Anonymous Sign-In (Authentication → Providers). Then
+              refresh this page.
+            </p>
+          )}
+
+          {offerRestart ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                setRestartError(null);
+                void restartPublicApplyAsSomeoneElse().catch((err) => {
+                  setBusy(false);
+                  const message =
+                    err instanceof Error ? err.message : "Could not reset the application. Please try again.";
+                  setRestartError(message);
+                  onRestartError(message);
+                });
+              }}
+              className="mt-4 w-full text-center text-sm font-semibold text-[color:var(--brand-primary,#012352)] underline-offset-2 transition hover:underline disabled:opacity-60"
+            >
+              {busy ? "Starting new application…" : "Different person? Start a new application"}
+            </button>
+          ) : null}
+
+          {restartError ? (
+            <p role="alert" className="mt-3 text-center text-xs text-red-600">
+              {restartError}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -213,33 +345,20 @@ export default function ApplicationOnboardingBootstrap({ children }: { children:
   ]);
 
   if (error) {
-    const ownership = sessionErrorMeta?.reason === "application_ownership" || sessionErrorMeta?.reason === "sign_in_required";
+    const ownership =
+      sessionErrorMeta?.reason === "application_ownership" ||
+      sessionErrorMeta?.reason === "sign_in_required";
     return (
       <TenantBrandingProvider branding={brand}>
-        <div className="mx-auto max-w-lg p-8 text-center text-sm text-red-700">
-          <p className="font-medium">
-            {ownership ? "Sign in to continue this application" : "Could not start onboarding session"}
-          </p>
-          <p className="mt-2 text-gray-700">{error}</p>
-          {ownership && sessionErrorMeta?.signInHref ? (
-            <a
-              href={sessionErrorMeta.signInHref}
-              className="mt-4 inline-flex rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-            >
-              Sign in{sessionErrorMeta.ownerEmail ? ` as ${sessionErrorMeta.ownerEmail}` : ""}
-            </a>
-          ) : (
-            <p className="mt-4 text-xs text-gray-500">
-              In Supabase Dashboard, enable Anonymous Sign-In (Authentication → Providers). Then refresh
-              this page.
-            </p>
-          )}
-          {sessionErrorMeta?.reason === "sign_in_required" ? (
-            <button type="button" className="mt-4 block text-sm font-semibold underline" onClick={() => { void restartPublicApplyAsSomeoneElse().catch((err) => setError(err instanceof Error ? err.message : "Please try again.")); }}>
-              Different person? Start a new application
-            </button>
-          ) : null}
-        </div>
+        <ApplicantSessionGateModal
+          branding={brand}
+          ownership={ownership}
+          error={error}
+          signInHref={sessionErrorMeta?.signInHref}
+          ownerEmail={sessionErrorMeta?.ownerEmail}
+          offerRestart={sessionErrorMeta?.reason === "sign_in_required"}
+          onRestartError={(message) => setError(message)}
+        />
       </TenantBrandingProvider>
     );
   }
