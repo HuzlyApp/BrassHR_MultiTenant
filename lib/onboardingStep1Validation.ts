@@ -8,7 +8,7 @@ export const STEP1_INCOMPLETE_MESSAGE =
   "Please complete all required fields before proceeding."
 
 export const STEP1_ADDRESS_NOT_VERIFIED_MESSAGE =
-  "We couldn't verify this address. Please enter a valid address or location."
+  "We couldn't verify this address with the map. You can still continue with the address you entered."
 
 export type Step1FormFields = {
   firstName: string
@@ -81,7 +81,10 @@ export type Step1ValidationIssue = {
 }
 
 export type Step1ValidationOptions = {
-  /** When false, address must be verified via Mapbox before continuing. */
+  /**
+   * Optional hard gate used by callers that still require Mapbox confirmation.
+   * Profile review allows manual addresses: omit this or pass true when city/state/ZIP are filled.
+   */
   addressVerified?: boolean
 }
 
