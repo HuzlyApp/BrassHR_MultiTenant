@@ -337,6 +337,7 @@ describe("importExistingCandidatesToWorkspace", () => {
       })
     ).rejects.toMatchObject({
       code: "LOCATION_NOT_ENABLED",
+      reasonCode: "platform_hold",
       status: 422,
     });
     expect(inserted).toHaveLength(0);

@@ -67,7 +67,8 @@ export class CandidateImportError extends Error {
       | "JOB_NOT_PUBLISHED"
       | "JOB_UNAVAILABLE"
       | "LOCATION_NOT_ENABLED",
-    public readonly status: number
+    public readonly status: number,
+    public readonly reasonCode?: string
   ) {
     super(message);
     this.name = "CandidateImportError";
@@ -1164,7 +1165,8 @@ export async function importExistingCandidatesToWorkspace(
     throw new CandidateImportError(
       serviceAreaMessage("attach_blocked"),
       "LOCATION_NOT_ENABLED",
-      422
+      422,
+      attachDecision.reasonCode
     );
   }
   if (!jobRow.workflow_id) {
