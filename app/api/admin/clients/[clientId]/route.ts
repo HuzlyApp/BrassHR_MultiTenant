@@ -43,6 +43,16 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ clien
     const name = typeof body.companyName === "string" ? body.companyName.trim() : "";
     const nameError = validateClientCompanyName(name);
     if (nameError) return NextResponse.json({ error: nameError }, { status: 400 });
+    const { data: duplicate, error: duplicateError } = await scope.db
+      .from("clients")
+      .select("id")
+      .eq("tenant_id", scope.tenantId)
+      .neq("id", scope.clientId)
+      .ilike("company_name", name.replace(/[\\%_]/g, "\\$&"))
+      .limit(1)
+      .maybeSingle();
+    if (duplicateError) return NextResponse.json({ error: "Could not check the company name. Try again." }, { status: 500 });
+    if (duplicate) return NextResponse.json({ error: "A client with this company name already exists. Open the existing client or choose a different name." }, { status: 409 });
     patch.company_name = name;
   } else return NextResponse.json({ error: "Choose edit, archive or restore." }, { status: 400 });
   let update = scope.db.from("clients").update(patch).eq("tenant_id", scope.tenantId).eq("id", scope.clientId).eq("company_name", body.expectedCompanyName);

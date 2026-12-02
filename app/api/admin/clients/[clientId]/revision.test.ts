@@ -5,15 +5,15 @@ const state = vi.hoisted(() => ({ name: "Original", archived: null as string | n
 vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => ({ userId: "staff-a" }) }));
 vi.mock("@/lib/jobs/tenant", () => ({ resolveStaffTenantId: async () => "tenant-a" }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ from: () => {
-  let patch: { company_name?: string; archived_at?: string | null } = {}; let matches = true;
+  let patch: { company_name?: string; archived_at?: string | null } = {}; let matches = true; let mutation = false;
   const chain: object = new Proxy({}, { get: (_, key) => key === "then" ? (resolve: (value: unknown) => void) => {
-    if (matches) { state.name = patch.company_name ?? state.name; if ("archived_at" in patch) state.archived = patch.archived_at!; state.mutations++; }
-    return resolve({ data: matches ? { company_name: state.name } : null, error: null });
+    if (mutation && matches) { state.name = patch.company_name ?? state.name; if ("archived_at" in patch) state.archived = patch.archived_at!; state.mutations++; }
+    return resolve({ data: mutation && matches ? { company_name: state.name } : null, error: null });
   } : (...args: unknown[]) => {
     state.filters.push([key, ...args]);
-    if (key === "update") patch = args[0] as typeof patch;
-    if (args[0] === "company_name") matches = matches && args[1] === state.name;
-    if (args[0] === "archived_at") matches = matches && args[1] === state.archived;
+    if (key === "update") { patch = args[0] as typeof patch; mutation = true; }
+    if (key === "eq" && args[0] === "company_name") matches = matches && args[1] === state.name;
+    if ((key === "eq" || key === "is") && args[0] === "archived_at") matches = matches && args[1] === state.archived;
     return chain;
   } }); return chain;
 } }) }));
