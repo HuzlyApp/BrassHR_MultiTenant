@@ -1347,6 +1347,7 @@ export async function PATCH(req: NextRequest) {
       field?: string
       value?: unknown
       referenceIndex?: number
+      expectedUpdatedAt?: string
     }
 
     const idCheck = parseRequiredUuid(body.workerId?.trim() ?? "", "workerId")
@@ -1365,7 +1366,7 @@ export async function PATCH(req: NextRequest) {
 
     const { data: worker, error: workerErr } = await supabase
       .from("worker")
-      .select("id, user_id, tenant_id, email")
+      .select("id, user_id, tenant_id, email, updated_at")
       .eq("id", workerId)
       .maybeSingle()
 
@@ -1379,6 +1380,48 @@ export async function PATCH(req: NextRequest) {
     }
 
     const tenantId = String(worker.tenant_id)
+    const expectedUpdatedAt =
+      typeof body.expectedUpdatedAt === "string" ? body.expectedUpdatedAt.trim() : ""
+    if (expectedUpdatedAt) {
+      const currentUpdatedAt =
+        worker.updated_at != null ? new Date(String(worker.updated_at)).toISOString() : ""
+      if (
+        currentUpdatedAt &&
+        Number.isFinite(Date.parse(expectedUpdatedAt)) &&
+        Date.parse(currentUpdatedAt) !== Date.parse(expectedUpdatedAt)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "This profile changed in another tab. Reload before saving to keep the latest changes.",
+          },
+          { status: 409 }
+        )
+      }
+    }
+
+    try {
+      const { getApplicationStatusSummaryForWorker } = await import(
+        "@/lib/jobs/application-statuses/attach-worker-application-status"
+      )
+      const { isArchivedApplicationStatus } = await import("@/lib/jobs/application-status")
+      const appSummary = await getApplicationStatusSummaryForWorker(supabase, {
+        tenantId,
+        workerId,
+      })
+      if (appSummary && isArchivedApplicationStatus(appSummary.systemKey, appSummary.systemKey)) {
+        return NextResponse.json(
+          {
+            error:
+              "This application is archived. Reload the profile — edits from a stale tab are not saved.",
+          },
+          { status: 409 }
+        )
+      }
+    } catch (archiveCheckErr) {
+      console.warn("[admin/worker-profile] archive guard", archiveCheckErr)
+    }
+
     const field = typeof body.field === "string" ? body.field.trim() : ""
 
     if (field === "reference") {
@@ -1551,7 +1594,7 @@ export async function PATCH(req: NextRequest) {
       if (!parsed.ok) {
         return NextResponse.json({ error: parsed.error }, { status: 400 })
       }
-      const { error: updateError } = await supabase
+      let cityUpdate = supabase
         .from("worker")
         .update({
           city: parsed.city,
@@ -1560,7 +1603,18 @@ export async function PATCH(req: NextRequest) {
         })
         .eq("id", workerId)
         .eq("tenant_id", tenantId)
+      if (expectedUpdatedAt) cityUpdate = cityUpdate.eq("updated_at", expectedUpdatedAt)
+      const { data: cityUpdated, error: updateError } = await cityUpdate.select("id").maybeSingle()
       if (updateError) throw updateError
+      if (!cityUpdated?.id) {
+        return NextResponse.json(
+          {
+            error:
+              "This profile changed in another tab. Reload before saving to keep the latest changes.",
+          },
+          { status: 409 }
+        )
+      }
       await syncApplicantProfileFromWorkerField({
         supabase,
         tenantId,
@@ -1603,12 +1657,12 @@ export async function PATCH(req: NextRequest) {
       normalized.dbValue
     )
 
-    const { data: updated, error: updateErr } = await supabase
+    let fieldUpdate = supabase
       .from("worker")
       .update(updatePayload as never)
       .eq("id", workerId)
-      .select("id")
-      .maybeSingle()
+    if (expectedUpdatedAt) fieldUpdate = fieldUpdate.eq("updated_at", expectedUpdatedAt)
+    const { data: updated, error: updateErr } = await fieldUpdate.select("id").maybeSingle()
 
     if (updateErr) {
       if (isMissingColumnErr(updateErr)) {
@@ -1623,6 +1677,15 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (!updated?.id) {
+      if (expectedUpdatedAt) {
+        return NextResponse.json(
+          {
+            error:
+              "This profile changed in another tab. Reload before saving to keep the latest changes.",
+          },
+          { status: 409 }
+        )
+      }
       return NextResponse.json({ error: "Update failed" }, { status: 500 })
     }
 

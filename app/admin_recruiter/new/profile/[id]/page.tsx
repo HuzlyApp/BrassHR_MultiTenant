@@ -373,6 +373,10 @@ export default function NewApplicantProfilePage() {
     }
   }
 
+  function profileExpectedUpdatedAt(): string | undefined {
+    return data?.worker?.updated_at?.trim() || undefined;
+  }
+
   async function saveWorkerField(field: string, value: string) {
     if (!applicantId) return;
     setFieldSaving(true);
@@ -380,7 +384,12 @@ export default function NewApplicantProfilePage() {
       const res = await fetch("/api/admin/worker-profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workerId: applicantId, field, value }),
+        body: JSON.stringify({
+          workerId: applicantId,
+          field,
+          value,
+          expectedUpdatedAt: profileExpectedUpdatedAt(),
+        }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -405,7 +414,12 @@ export default function NewApplicantProfilePage() {
       const res = await fetch("/api/admin/worker-profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workerId: applicantId, field: "pay_rate", value }),
+        body: JSON.stringify({
+          workerId: applicantId,
+          field: "pay_rate",
+          value,
+          expectedUpdatedAt: profileExpectedUpdatedAt(),
+        }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -434,6 +448,7 @@ export default function NewApplicantProfilePage() {
           field: "reference",
           referenceIndex,
           value,
+          expectedUpdatedAt: profileExpectedUpdatedAt(),
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
@@ -603,6 +618,7 @@ export default function NewApplicantProfilePage() {
           workerId: applicantId,
           field: "city_with_state",
           value: { city, state: stateCode },
+          expectedUpdatedAt: profileExpectedUpdatedAt(),
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };

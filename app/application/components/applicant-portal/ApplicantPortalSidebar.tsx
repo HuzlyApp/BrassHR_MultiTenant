@@ -24,6 +24,7 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { applicationPath } from "@/lib/tenant/with-tenant";
 import { withTenant } from "@/lib/tenant/with-tenant";
 import { isRemoteOrBlobImageSrc, normalizeBrandingImageSrc } from "@/lib/tenant/tenant-branding";
+import { clearApplicantDeviceIdentity } from "@/lib/onboarding/restart-public-apply-session";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { WorkerPortalUserAvatar } from "./WorkerPortalUserAvatar";
@@ -571,6 +572,7 @@ export function ApplicantPortalSidebar({
           <button
             type="button"
             onClick={async () => {
+              await clearApplicantDeviceIdentity().catch(() => undefined);
               await supabaseBrowser.auth.signOut();
               const signInPath = candidatePortal ? "/candidate-signin" : "/worker-signin";
               const loginHref = withTenant(signInPath, tenantQuery ?? branding.slug);

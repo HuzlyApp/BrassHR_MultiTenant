@@ -350,6 +350,10 @@ export function CandidateAccountPanel() {
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(payload.error || "Could not deactivate account.");
+      const { clearApplicantDeviceIdentity } = await import(
+        "@/lib/onboarding/restart-public-apply-session"
+      );
+      await clearApplicantDeviceIdentity().catch(() => undefined);
       await supabaseBrowser.auth.signOut();
       const tenant = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tenant") ?? branding?.slug : branding?.slug;
       router.replace(withTenant("/candidate-signin", tenant));

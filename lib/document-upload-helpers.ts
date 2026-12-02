@@ -1,3 +1,21 @@
+/** In-app ceiling for staff/portal/onboarding required-document uploads (Dan / BUG-458). */
+export const DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+/** Server-resolved max bytes; defaults to 4 MB when env is unset. */
+export function resolveMaxRequiredFileUploadBytes(): number {
+  const raw =
+    typeof process !== "undefined" ? process.env?.MAX_REQUIRED_FILE_UPLOAD_BYTES : undefined;
+  const parsed = raw != null && String(raw).trim() !== "" ? Number(raw) : NaN;
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES;
+}
+
+export function maxRequiredFileUploadLabel(bytes = DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES): string {
+  const mb = bytes / (1024 * 1024);
+  const rounded = mb >= 10 || Number.isInteger(mb) ? String(Math.round(mb)) : mb.toFixed(1);
+  return `${rounded} MB`;
+}
+
 /** Path or URL pathname for extension checks (query/hash on full URLs breaks /\.jpg$/). */
 export function pathOrUrlForExtension(pathOrUrl: string): string {
   const t = pathOrUrl.trim()

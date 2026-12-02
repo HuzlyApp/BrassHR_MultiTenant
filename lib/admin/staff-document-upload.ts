@@ -1,14 +1,22 @@
 import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isAcceptedDocumentFileType, validateDocumentUploadBytes } from "@/lib/document-upload-helpers";
+import {
+  isAcceptedDocumentFileType,
+  maxRequiredFileUploadLabel,
+  resolveMaxRequiredFileUploadBytes,
+  validateDocumentUploadBytes,
+} from "@/lib/document-upload-helpers";
 import {
   countWorkerProfessionDocumentFiles,
   MAX_PROFESSION_DOCUMENT_FILES,
 } from "@/lib/professions/profession-documents";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
 
-const MAX_DOC_BYTES = Number(process.env.MAX_REQUIRED_FILE_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_DOC_BYTES = resolveMaxRequiredFileUploadBytes();
+const MAX_DOC_LABEL = maxRequiredFileUploadLabel(MAX_DOC_BYTES);
+const TOO_LARGE_MESSAGE = `File is too large (max ${MAX_DOC_LABEL}).`;
+
 export const STAFF_ALLOWED_DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
 export type LegacyDocColumn =
@@ -22,6 +30,17 @@ export type LegacyDocColumn =
   | "document_url"
   | "agreement_w2_url"
   | "agreement_i9_url";
+
+export function isSensitiveLegacyDocColumn(column: LegacyDocColumn): boolean {
+  return (
+    column === "ssn_url" ||
+    column === "ssn_back_url" ||
+    column === "drivers_license_url" ||
+    column === "drivers_license_back_url" ||
+    column === "agreement_i9_url" ||
+    column === "agreement_w2_url"
+  );
+}
 
 const DOCUMENT_FIELD_ALIASES: Record<string, LegacyDocColumn> = {
   authorization: "document_url",
@@ -137,7 +156,7 @@ export async function saveStaffLegacyDocumentUpload(
   }
 ): Promise<StaffUploadResult> {
   const { tenantId, workerId, column, file } = input;
-  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: "File is too large" };
+  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: TOO_LARGE_MESSAGE };
   if (!isAcceptedDocumentFileType(file, STAFF_ALLOWED_DOC_TYPES)) {
     return { ok: false, status: 400, error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." };
   }
@@ -197,7 +216,7 @@ export async function saveStaffRequiredDocumentUpload(
   }
 ): Promise<StaffUploadResult> {
   const { tenantId, workerId, requiredDocumentId, file } = input;
-  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: "File is too large" };
+  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: TOO_LARGE_MESSAGE };
   if (!isAcceptedDocumentFileType(file, STAFF_ALLOWED_DOC_TYPES)) {
     return { ok: false, status: 400, error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." };
   }
@@ -403,7 +422,7 @@ export async function saveStaffProfessionDocumentUpload(
   }
 ): Promise<StaffUploadResult> {
   const { tenantId, workerId, professionDocumentId, file } = input;
-  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: "File is too large" };
+  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: TOO_LARGE_MESSAGE };
   if (!isAcceptedDocumentFileType(file, STAFF_ALLOWED_DOC_TYPES)) {
     return { ok: false, status: 400, error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." };
   }

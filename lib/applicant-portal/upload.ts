@@ -1,11 +1,16 @@
 import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS, privateDocumentUrlTtl } from "@/lib/supabase/resolve-storage-accessible-url";
-import { validateDocumentUploadBytes } from "@/lib/document-upload-helpers";
+import {
+  maxRequiredFileUploadLabel,
+  resolveMaxRequiredFileUploadBytes,
+  validateDocumentUploadBytes,
+} from "@/lib/document-upload-helpers";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
 
-const MAX_UPLOAD_BYTES = Number(process.env.MAX_REQUIRED_FILE_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_UPLOAD_BYTES = resolveMaxRequiredFileUploadBytes();
+const MAX_UPLOAD_LABEL = maxRequiredFileUploadLabel(MAX_UPLOAD_BYTES);
 const ALLOWED_UPLOAD_MIME = new Set([
   "application/pdf",
   "image/jpeg",
@@ -21,7 +26,7 @@ export function sanitizePortalFileName(name: string): string {
 export function validatePortalUploadFile(file: File): string | null {
   if (file.size === 0) return "File is empty.";
   if (!/\.(pdf|jpe?g|png|webp)$/i.test(file.name)) return "File type not allowed. Upload PDF or image files.";
-  if (file.size > MAX_UPLOAD_BYTES) return "File is too large (max 10 MB).";
+  if (file.size > MAX_UPLOAD_BYTES) return `File is too large (max ${MAX_UPLOAD_LABEL}).`;
   const mime = (file.type || "").toLowerCase();
   if (mime && !ALLOWED_UPLOAD_MIME.has(mime)) {
     return "File type not allowed. Upload PDF or image files.";

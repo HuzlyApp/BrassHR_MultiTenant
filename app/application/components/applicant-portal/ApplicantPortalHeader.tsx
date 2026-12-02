@@ -298,6 +298,10 @@ export function ApplicantPortalHeader({
         method: "DELETE",
         cache: "no-store",
       }).catch(() => undefined);
+      const { clearApplicantDeviceIdentity } = await import(
+        "@/lib/onboarding/restart-public-apply-session"
+      );
+      await clearApplicantDeviceIdentity().catch(() => undefined);
       await supabaseBrowser.auth.signOut();
       const tenant = tenantQuery ?? null;
       const signInPath = candidatePortal ? "/candidate-signin" : "/worker-signin";

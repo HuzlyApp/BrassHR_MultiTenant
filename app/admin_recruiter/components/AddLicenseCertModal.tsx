@@ -547,7 +547,7 @@ export default function AddLicenseCertModal({
                     Browse files
                   </span>
                   <p className="mt-4 text-xs leading-4 text-[#6B7280]">
-                    PDF, PNG, JPG, WebP · Max 10 MB
+                    PDF, PNG, JPG, WebP · Max 4 MB
                   </p>
                   {mode === "edit" && existingFile?.name ? (
                     <p className="mt-2 text-xs leading-4 text-[#6B7280]">

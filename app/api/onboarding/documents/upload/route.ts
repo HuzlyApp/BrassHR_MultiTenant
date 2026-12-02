@@ -11,6 +11,8 @@ import {
 import {
   coerceAcceptedFileTypes,
   isAcceptedDocumentFileType,
+  maxRequiredFileUploadLabel,
+  resolveMaxRequiredFileUploadBytes,
 } from "@/lib/document-upload-helpers";
 import { isDraftPreviewApplicantId } from "@/lib/onboarding/is-draft-preview";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
@@ -138,8 +140,12 @@ async function saveProfessionDocumentUpload(input: {
       { status: 400 }
     );
   }
-  if (input.file.size > 10 * 1024 * 1024) {
-    return NextResponse.json({ error: "File exceeds 10MB limit" }, { status: 400 });
+  const maxBytes = resolveMaxRequiredFileUploadBytes();
+  if (input.file.size > maxBytes) {
+    return NextResponse.json(
+      { error: `File is too large (max ${maxRequiredFileUploadLabel(maxBytes)}).` },
+      { status: 400 }
+    );
   }
 
   const { validateCredentialDates } = await import("@/lib/professions/catalog");
@@ -361,7 +367,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const maxMb = Number(reqDoc.max_file_size_mb) || 10;
+    const configuredMaxMb = Number(reqDoc.max_file_size_mb);
+    const platformMaxBytes = resolveMaxRequiredFileUploadBytes();
+    const platformMaxMb = Math.max(1, Math.round(platformMaxBytes / (1024 * 1024)));
+    const maxMb =
+      Number.isFinite(configuredMaxMb) && configuredMaxMb > 0
+        ? Math.min(configuredMaxMb, platformMaxMb)
+        : platformMaxMb;
     const maxBytes = maxMb * 1024 * 1024;
     if (file.size > maxBytes) {
       return NextResponse.json({ error: `File exceeds ${maxMb}MB limit` }, { status: 400 });

@@ -868,7 +868,9 @@ export default function JobApplicationsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [candidateSearchQuery, setCandidateSearchQuery] = useState("");
+  const [debouncedCandidateSearchQuery, setDebouncedCandidateSearchQuery] = useState("");
   const [keywordQuery, setKeywordQuery] = useState("");
+  const APPLICATIONS_SEARCH_DEBOUNCE_MS = 300;
   const [roleFilter, setRoleFilter] = useState("");
   const [clientFilter, setClientFilter] = useState("");
   const [matchFilter, setMatchFilter] = useState("");
@@ -980,6 +982,7 @@ export default function JobApplicationsPage() {
     setLocationFilter("");
     setPage(1);
     setCandidateSearchQuery("");
+    setDebouncedCandidateSearchQuery("");
     setListingStatusFilter("");
     setListingJobFilter("");
     setListingStageFilter("");
@@ -1003,6 +1006,13 @@ export default function JobApplicationsPage() {
     }
     setJob((current) => (current?.id === jobId ? current : null));
   }, [jobId]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedCandidateSearchQuery(candidateSearchQuery.trim());
+    }, APPLICATIONS_SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [candidateSearchQuery]);
 
   useEffect(() => {
     const tabParam = searchParams.get("tab")?.trim() || "all";
@@ -1172,8 +1182,8 @@ export default function JobApplicationsPage() {
       if (matchScoreFilter) params.set("matchScore", matchScoreFilter);
       if (skillsFilter.length) params.set("skills", skillsFilter.join(","));
       if (tab !== "all") params.set("tab", tab);
-      if (candidateSearchQuery.trim()) {
-        params.set("q", candidateSearchQuery.trim());
+      if (debouncedCandidateSearchQuery.trim()) {
+        params.set("q", debouncedCandidateSearchQuery.trim());
       } else if (keywordQuery.trim()) {
         params.set("q", keywordQuery.trim());
       }
@@ -1243,7 +1253,7 @@ export default function JobApplicationsPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, activeTab, statusOptions, candidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort, roleFilter, clientFilter, matchFilter, ownerFilter, keywordQuery]);
+  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, activeTab, statusOptions, debouncedCandidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort, roleFilter, clientFilter, matchFilter, ownerFilter, keywordQuery]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1370,11 +1380,11 @@ export default function JobApplicationsPage() {
   useEffect(() => {
     setPage(1);
     // pageSize is reset together with setPage in onPageSizeChange (BUG-168).
-  }, [activeTab, locationFilter, jobId, candidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, highlightMultiJobApplicants, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, skillsFilter]);
+  }, [activeTab, locationFilter, jobId, debouncedCandidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, highlightMultiJobApplicants, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, skillsFilter]);
 
   useEffect(() => {
     setJobsPopover(null);
-  }, [page, jobId, candidateSearchQuery]);
+  }, [page, jobId, debouncedCandidateSearchQuery]);
 
   useEffect(() => {
     setSelectedIds(new Set());
@@ -1786,6 +1796,7 @@ export default function JobApplicationsPage() {
   const handleResetApplicationsSearch = useCallback(() => {
     handleSaveEditFilters({ ...EMPTY_APPLICATIONS_EXTENDED_FILTERS });
     setCandidateSearchQuery("");
+    setDebouncedCandidateSearchQuery("");
     setKeywordQuery("");
     setRoleFilter("");
     setHighlightMultiJobApplicants(false);
@@ -2187,7 +2198,7 @@ export default function JobApplicationsPage() {
     if (skillsFilter.length) params.set("skills", skillsFilter.join(","));
     const tab = resolveApplicationTabParam(String(activeTab), statusOptions);
     if (tab !== "all") params.set("tab", tab);
-    if (candidateSearchQuery.trim()) params.set("q", candidateSearchQuery.trim());
+    if (debouncedCandidateSearchQuery.trim()) params.set("q", debouncedCandidateSearchQuery.trim());
     if (locationFilter) params.set("location", locationFilter);
     if (listingStatusFilter) params.set("statusId", listingStatusFilter);
     if (listingJobFilter) params.set("listingJobId", listingJobFilter);
