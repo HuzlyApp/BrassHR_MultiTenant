@@ -73,9 +73,10 @@ function normalizeEmploymentType(value: unknown): EmploymentType | null {
 
 function normalizeStatus(value: unknown): "draft" | "open" {
   const raw = asString(value)?.toLowerCase();
-  if (!raw || raw === "draft") return "draft";
+  if (!raw) return "open";
+  if (raw === "draft") return "draft";
   if (raw === "open" || raw === "published") return "open";
-  return "draft";
+  throw new JobValidationError("status must be draft, open, or published", {}, "VALIDATION_ERROR");
 }
 
 async function resolveInboundActorUserId(
@@ -321,6 +322,7 @@ export async function createInboundJob(
   }
 ): Promise<InboundJobSummary> {
   const mapped = mapBodyToJobInput(input.body);
+  let existingDraftId: string | undefined;
 
   if (mapped.externalReqId) {
     const existing = await findJobByExternalReqId(
@@ -350,7 +352,8 @@ export async function createInboundJob(
           "CONFLICT"
         );
       }
-      return { ...existing, created: false };
+      if (existing.status === "draft" && mapped.status === "open") existingDraftId = existing.id;
+      else return { ...existing, created: false };
     }
   }
 
@@ -369,6 +372,7 @@ export async function createInboundJob(
     {
       publish: mapped.status === "open",
       enforceServiceArea: true,
+      ...(existingDraftId ? { jobId: existingDraftId } : {}),
     }
   );
 
@@ -405,7 +409,7 @@ export async function createInboundJob(
       (job.external_requisition_id ? String(job.external_requisition_id) : null),
     title: String(job.public_title ?? job.title ?? mapped.input.publicTitle ?? ""),
     status: String(job.status ?? mapped.status),
-    created: true,
+    created: !existingDraftId,
   };
 }
 
