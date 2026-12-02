@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isOfferAcceptanceStep } from "@/lib/onboarding/offer-acceptance";
+import { recordOfferDelivery } from "@/lib/onboarding/offer-delivery";
 import { isApplicationFrozen, APPLICATION_FROZEN_MESSAGE } from "@/lib/onboarding/application-freeze";
 import { writeActivityLog } from "@/lib/audit/activity-log";
 import {
@@ -323,6 +325,10 @@ export async function sendCandidateStepEmail(
       nextStepLink: emailCtx.applicantContinuationLink,
     },
   });
+
+  if (ctx.applicationId && isOfferAcceptanceStep({ stepType: recordStepType, stepKey: emailStep.step_key, title: emailStep.title, metadata: emailStep.metadata })) {
+    await recordOfferDelivery(supabase, { tenantId, workerId, applicationId: ctx.applicationId }, result.sent);
+  }
 
   void notifyCandidateStepReadyInPortal(supabase, {
     tenantId,
