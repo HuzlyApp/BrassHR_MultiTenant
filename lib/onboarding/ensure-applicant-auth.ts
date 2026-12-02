@@ -70,6 +70,7 @@ async function bootstrapApplicantSession(
 
   const { data: sessionData } = await supabase.auth.getSession();
   let uid = sessionData.session?.user?.id ?? null;
+  let mintedAnonymousSession = false;
 
   if (!uid) {
     if (typeof auth.signInAnonymously !== "function") {
@@ -87,17 +88,34 @@ async function bootstrapApplicantSession(
     if (!uid) {
       return { error: "Anonymous sign-in succeeded but returned no user id." };
     }
+    mintedAnonymousSession = true;
   }
 
   if (typeof window !== "undefined") {
     const { data: current } = await supabase.auth.getSession();
     const token = current.session?.access_token;
     if (!token) return { error: "Applicant session expired. Please refresh." };
-    const response = await fetch("/api/onboarding/session", {
+    const sessionBody = JSON.stringify({
+      tenantSlug: readUrlApplicationContext().tenantSlug,
+      jobToken: readUrlApplicationContext().jobToken || undefined,
+    });
+    let response = await fetch("/api/onboarding/session", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ tenantSlug: readUrlApplicationContext().tenantSlug, jobToken: readUrlApplicationContext().jobToken || undefined }),
+      body: sessionBody,
     });
+    // Stale httpOnly cookie from a prior visit + freshly minted anon user → adopt this session.
+    if (!response.ok && mintedAnonymousSession) {
+      const conflict = await response.json().catch(() => ({})) as { reason?: string };
+      if (conflict.reason === "application_session_conflict" || response.status === 409) {
+        await fetch("/api/onboarding/session", { method: "DELETE" }).catch(() => null);
+        response = await fetch("/api/onboarding/session", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: sessionBody,
+        });
+      }
+    }
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
       return { error: payload.error || "Could not verify applicant session. Please refresh.", reason: payload.reason, signInHref: candidateSignInHref({ tenant: readUrlApplicationContext().tenantSlug || null }) };

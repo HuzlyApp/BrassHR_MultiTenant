@@ -102,31 +102,64 @@ function readApplicantIdOrPreview(): string {
 
 function ApplicantSessionGateModal({
   branding,
-  ownership,
+  reason,
   error,
   signInHref,
   ownerEmail,
-  offerRestart,
   onRestartError,
 }: {
   branding: TenantBranding;
-  ownership: boolean;
+  reason?: string;
   error: string;
   signInHref?: string;
   ownerEmail?: string | null;
-  offerRestart: boolean;
   onRestartError: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
   const logoUrl = tenantApplicantPanelLogoUrl(branding);
   const companyName = branding.companyName?.trim() || "BrassHR";
-  const title = ownership
+  const needsSignIn =
+    reason === "application_ownership" || reason === "sign_in_required";
+  const isSessionConflict = reason === "application_session_conflict";
+  const anonymousDisabled = /anonymous sign-in is not available/i.test(error);
+  const title = needsSignIn
     ? "Sign in to continue this application"
-    : "Could not start onboarding session";
+    : isSessionConflict
+      ? "Application already open"
+      : "Could not start onboarding session";
   const shellStyle = {
     ...brandingToCssVars(branding),
     background: brandingShellGradient(branding),
+  };
+
+  const startFresh = () => {
+    setBusy(true);
+    setRestartError(null);
+    void restartPublicApplyAsSomeoneElse().catch((err) => {
+      setBusy(false);
+      const message =
+        err instanceof Error ? err.message : "Could not reset the application. Please try again.";
+      setRestartError(message);
+      onRestartError(message);
+    });
+  };
+
+  const continueInThisTab = () => {
+    setBusy(true);
+    setRestartError(null);
+    void (async () => {
+      try {
+        const reset = await fetch("/api/onboarding/session", { method: "DELETE" });
+        if (!reset.ok) throw new Error("Could not clear the previous application session.");
+        window.location.reload();
+      } catch (err) {
+        setBusy(false);
+        const message =
+          err instanceof Error ? err.message : "Could not continue in this tab. Please try again.";
+        setRestartError(message);
+      }
+    })();
   };
 
   return (
@@ -178,7 +211,7 @@ function ApplicantSessionGateModal({
             {error}
           </p>
 
-          {ownership && signInHref ? (
+          {needsSignIn && signInHref ? (
             <a
               href={signInHref}
               className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[color:var(--brand-primary,#012352)] px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-primary,#012352)] focus-visible:ring-offset-2"
@@ -186,28 +219,31 @@ function ApplicantSessionGateModal({
               <LogIn className="h-4 w-4 shrink-0" aria-hidden />
               Sign in{ownerEmail ? ` as ${ownerEmail}` : ""}
             </a>
-          ) : (
+          ) : null}
+
+          {isSessionConflict ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={continueInThisTab}
+              className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[color:var(--brand-primary,#012352)] px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95 disabled:opacity-60"
+            >
+              {busy ? "Continuing…" : "Continue in this tab"}
+            </button>
+          ) : null}
+
+          {anonymousDisabled ? (
             <p className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
               In Supabase Dashboard, enable Anonymous Sign-In (Authentication → Providers). Then
               refresh this page.
             </p>
-          )}
+          ) : null}
 
-          {offerRestart ? (
+          {needsSignIn || isSessionConflict ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => {
-                setBusy(true);
-                setRestartError(null);
-                void restartPublicApplyAsSomeoneElse().catch((err) => {
-                  setBusy(false);
-                  const message =
-                    err instanceof Error ? err.message : "Could not reset the application. Please try again.";
-                  setRestartError(message);
-                  onRestartError(message);
-                });
-              }}
+              onClick={startFresh}
               className="mt-4 w-full text-center text-sm font-semibold text-[color:var(--brand-primary,#012352)] underline-offset-2 transition hover:underline disabled:opacity-60"
             >
               {busy ? "Starting new application…" : "Different person? Start a new application"}
@@ -345,18 +381,14 @@ export default function ApplicationOnboardingBootstrap({ children }: { children:
   ]);
 
   if (error) {
-    const ownership =
-      sessionErrorMeta?.reason === "application_ownership" ||
-      sessionErrorMeta?.reason === "sign_in_required";
     return (
       <TenantBrandingProvider branding={brand}>
         <ApplicantSessionGateModal
           branding={brand}
-          ownership={ownership}
+          reason={sessionErrorMeta?.reason}
           error={error}
           signInHref={sessionErrorMeta?.signInHref}
           ownerEmail={sessionErrorMeta?.ownerEmail}
-          offerRestart={sessionErrorMeta?.reason === "sign_in_required"}
           onRestartError={(message) => setError(message)}
         />
       </TenantBrandingProvider>
