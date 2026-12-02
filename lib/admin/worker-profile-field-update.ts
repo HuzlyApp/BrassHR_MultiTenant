@@ -267,3 +267,18 @@ export function normalizeLicenseExpiresValue(
 
   return { ok: false, error: "Use MM/DD/YYYY format." }
 }
+
+export function normalizeCityWithStateValue(
+  raw: unknown
+): { ok: true; city: string; state: string } | { ok: false; error: string } {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {}
+  const cityCheck = normalizeWorkerFieldValue("city", obj.city)
+  if (!cityCheck.ok) return cityCheck
+  const stateCheck = normalizeWorkerFieldValue("state", obj.state)
+  if (!stateCheck.ok) return stateCheck
+  return {
+    ok: true,
+    city: String(cityCheck.dbValue),
+    state: String(stateCheck.dbValue),
+  }
+}

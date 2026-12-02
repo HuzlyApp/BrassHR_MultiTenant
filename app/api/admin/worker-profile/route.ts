@@ -6,6 +6,7 @@ import { createClient } from "@supabase/supabase-js"
 import {
   buildWorkerUpdatePayload,
   isWorkerProfileFieldKey,
+  normalizeCityWithStateValue,
   normalizeLicenseExpiresValue,
   normalizeLicenseTypeValue,
   normalizeReferenceFieldValue,
@@ -1279,6 +1280,7 @@ export async function PATCH(req: NextRequest) {
       field?: string
       value?: unknown
       referenceIndex?: number
+      expectedUpdatedAt?: string
     }
 
     const idCheck = parseRequiredUuid(body.workerId?.trim() ?? "", "workerId")
@@ -1297,7 +1299,7 @@ export async function PATCH(req: NextRequest) {
 
     const { data: worker, error: workerErr } = await supabase
       .from("worker")
-      .select("id, user_id, tenant_id, email")
+      .select("id, user_id, tenant_id, email, updated_at")
       .eq("id", workerId)
       .maybeSingle()
 
@@ -1311,6 +1313,27 @@ export async function PATCH(req: NextRequest) {
     }
 
     const tenantId = String(worker.tenant_id)
+    const expectedUpdatedAt =
+      typeof body.expectedUpdatedAt === "string" ? body.expectedUpdatedAt.trim() : ""
+    if (body.expectedUpdatedAt !== undefined && (!expectedUpdatedAt || !Number.isFinite(Date.parse(expectedUpdatedAt)))) {
+      return NextResponse.json({ error: "Invalid profile revision. Reload before saving." }, { status: 400 })
+    }
+    if (expectedUpdatedAt) {
+      const currentUpdatedAt = worker.updated_at == null ? "" : String(worker.updated_at)
+      if (
+        currentUpdatedAt &&
+        Date.parse(currentUpdatedAt) !== Date.parse(expectedUpdatedAt)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "This profile changed in another tab. Reload before saving to keep the latest changes.",
+          },
+          { status: 409 }
+        )
+      }
+    }
+
     const field = typeof body.field === "string" ? body.field.trim() : ""
 
     if (field === "reference") {
@@ -1367,7 +1390,7 @@ export async function PATCH(req: NextRequest) {
 
       let updated: { id?: string } | null = null
       let updateErr: unknown = null
-      ;({ data: updated, error: updateErr } = await supabase
+      let payUpdate = supabase
         .from("worker")
         .update({
           hourly_rate: amountParsed.value,
@@ -1375,20 +1398,22 @@ export async function PATCH(req: NextRequest) {
           updated_at: new Date().toISOString(),
         } as never)
         .eq("id", workerId)
-        .select("id")
-        .maybeSingle())
+        .eq("tenant_id", tenantId)
+      if (expectedUpdatedAt) payUpdate = payUpdate.eq("updated_at", expectedUpdatedAt)
+      ;({ data: updated, error: updateErr } = await payUpdate.select("id").maybeSingle())
 
       // Older DBs may not have pay_rate_period yet — still save the amount.
       if (updateErr && isMissingColumnErr(updateErr)) {
-        ;({ data: updated, error: updateErr } = await supabase
+        let legacyPayUpdate = supabase
           .from("worker")
           .update({
             hourly_rate: amountParsed.value,
             updated_at: new Date().toISOString(),
           } as never)
           .eq("id", workerId)
-          .select("id")
-          .maybeSingle())
+          .eq("tenant_id", tenantId)
+        if (expectedUpdatedAt) legacyPayUpdate = legacyPayUpdate.eq("updated_at", expectedUpdatedAt)
+        ;({ data: updated, error: updateErr } = await legacyPayUpdate.select("id").maybeSingle())
       }
 
       if (updateErr) {
@@ -1405,6 +1430,7 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ error: message }, { status: 500 })
       }
       if (!updated?.id) {
+        if (expectedUpdatedAt) return NextResponse.json({ error: "This profile changed in another tab. Reload before saving." }, { status: 409 })
         return NextResponse.json({ error: "Update failed" }, { status: 500 })
       }
 
@@ -1478,6 +1504,49 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ ok: true, license: saved })
     }
 
+    if (field === "city_with_state") {
+      const parsed = normalizeCityWithStateValue(body.value)
+      if (!parsed.ok) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 })
+      }
+      let cityUpdate = supabase
+        .from("worker")
+        .update({
+          city: parsed.city,
+          state: parsed.state,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+      if (expectedUpdatedAt) cityUpdate = cityUpdate.eq("updated_at", expectedUpdatedAt)
+      const { data: cityUpdated, error: updateError } = await cityUpdate.select("id").maybeSingle()
+      if (updateError) throw updateError
+      if (!cityUpdated?.id) {
+        return NextResponse.json(
+          {
+            error:
+              "This profile changed in another tab. Reload before saving to keep the latest changes.",
+          },
+          { status: 409 }
+        )
+      }
+      await syncApplicantProfileFromWorkerField({
+        supabase,
+        tenantId,
+        workerId,
+        field: "city",
+        dbValue: parsed.city,
+      }).catch(() => undefined)
+      await syncApplicantProfileFromWorkerField({
+        supabase,
+        tenantId,
+        workerId,
+        field: "state",
+        dbValue: parsed.state,
+      }).catch(() => undefined)
+      return NextResponse.json({ ok: true, field: "city_with_state", workerId })
+    }
+
     if (!isWorkerProfileFieldKey(field)) {
       return NextResponse.json({ error: "Invalid field" }, { status: 400 })
     }
@@ -1503,12 +1572,13 @@ export async function PATCH(req: NextRequest) {
       normalized.dbValue
     )
 
-    const { data: updated, error: updateErr } = await supabase
+    let fieldUpdate = supabase
       .from("worker")
       .update(updatePayload as never)
       .eq("id", workerId)
-      .select("id")
-      .maybeSingle()
+      .eq("tenant_id", tenantId)
+    if (expectedUpdatedAt) fieldUpdate = fieldUpdate.eq("updated_at", expectedUpdatedAt)
+    const { data: updated, error: updateErr } = await fieldUpdate.select("id").maybeSingle()
 
     if (updateErr) {
       if (isMissingColumnErr(updateErr)) {
@@ -1523,6 +1593,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (!updated?.id) {
+      if (expectedUpdatedAt) return NextResponse.json({error: "This profile changed in another tab. Reload before saving."}, {status: 409})
       return NextResponse.json({ error: "Update failed" }, { status: 500 })
     }
 
