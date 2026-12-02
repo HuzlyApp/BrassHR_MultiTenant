@@ -4,7 +4,7 @@ import { applicantAuthHeaders } from "@/lib/onboarding/applicant-auth-headers"
 import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes"
 import { candidateSignInHref } from "@/lib/auth/worker-sign-in"
 import { supabaseBrowser } from "@/lib/supabase-browser"
-import { getStateCodeFromName } from "@/lib/us-state-names"
+import { getStateCodeFromName, getStateNameFromCode } from "@/lib/us-state-names"
 import {
   DRAFT_PREVIEW_APPLICANT_ID,
   isOnboardingDraftPreview,
@@ -37,11 +37,14 @@ import {
   validateStep1Form,
 } from "@/lib/onboardingStep1Validation"
 import { PERSON_NAME_MAX_LENGTH, validatePersonName } from "@/lib/person-name"
-import ValidatedAddressField from "@/app/components/onboarding/ValidatedAddressField"
+import AddressAutocompleteField from "@/app/components/signup/AddressAutocompleteField"
 // import OnboardingCheckbox from "@/app/components/OnboardingCheckbox"
-import { buildAddressQuery } from "@/lib/mapbox/address-validation"
-import { useAddressValidation } from "@/lib/mapbox/use-address-validation"
-import type { AddressValidationResult } from "@/lib/mapbox/address-validation-types"
+import { validationResultFromSuggestion } from "@/lib/mapbox/address-validation"
+import { useAddressAutocomplete } from "@/lib/mapbox/use-address-autocomplete"
+import type {
+  AddressSuggestion,
+  AddressValidationResult,
+} from "@/lib/mapbox/address-validation-types"
 import AutosaveStatus from "@/app/components/AutosaveStatus"
 import { resolveClientOnboardingTenantSlug } from "@/lib/tenant/client-onboarding-slug"
 import { getScopedApplicantId } from "@/lib/tenant/scoped-storage"
@@ -103,6 +106,14 @@ function mergeStep1FromParsed(
   }
 }
 
+function normalizeProfileState(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ""
+  const code = getStateCodeFromName(trimmed)
+  if (!code) return trimmed
+  return getStateNameFromCode(code) ?? trimmed
+}
+
 function step1FormFromParsedRecord(
   parsed: Record<string, unknown>,
   urlJobTitle: string,
@@ -120,7 +131,7 @@ function step1FormFromParsedRecord(
     address1,
     address2: sameAsAddress1 ? address1 : address2,
     city: String(parsed.city || parsed.City || "").trim(),
-    state: String(parsed.state || parsed.State || "").trim(),
+    state: normalizeProfileState(String(parsed.state || parsed.State || "")),
     zipCode: String(parsed.zipCode || parsed.zip || "")
       .replace(/\D/g, "")
       .slice(0, 5),
@@ -436,39 +447,22 @@ function Step1ReviewContent() {
     onboarding?.updateStepStatus,
   ])
 
-  const addressParts = useMemo(
-    () => ({
-      address1: form.address1,
-      address2: form.sameAsAddress1 ? "" : form.address2,
-      city: form.city,
-      state: form.state,
-      zipCode: form.zipCode,
-    }),
-    [form.address1, form.address2, form.sameAsAddress1, form.city, form.state, form.zipCode],
-  )
-
-  const addressValidation = useAddressValidation(addressParts, {
-    debounceMs: 450,
-    validateOnMount: true,
+  // Street-only search so resume city/state never blocks Mapbox suggestions while typing.
+  // Selecting a suggestion still auto-fills city, state, and ZIP below.
+  const addressAutocomplete = useAddressAutocomplete(form.address1, {
+    city: "",
+    state: "",
+    zipCode: "",
   })
+  const { resetVerification: resetAddressVerification } = addressAutocomplete
+  const [verifiedAddress, setVerifiedAddress] = useState<AddressValidationResult | null>(null)
 
   // Load parsed resume data from localStorage or background Grok parse.
   useEffect(() => {
     const applyParsed = (parsed: Record<string, unknown>) => {
-      setForm((prev) => {
-        const merged = mergeStep1FromParsed(prev, parsed, urlJobTitle)
-        const parsedAddressQuery = buildAddressQuery({
-          address1: merged.address1,
-          address2: merged.sameAsAddress1 ? "" : merged.address2,
-          city: merged.city,
-          state: merged.state,
-          zipCode: merged.zipCode,
-        })
-        if (parsedAddressQuery.trim()) {
-          addressValidation.captureOriginalParsedAddress(parsedAddressQuery)
-        }
-        return merged
-      })
+      setForm((prev) => mergeStep1FromParsed(prev, parsed, urlJobTitle))
+      setVerifiedAddress(null)
+      resetAddressVerification()
     }
 
     const saved = localStorage.getItem("parsedResume")
@@ -484,7 +478,7 @@ function Step1ReviewContent() {
     if (parsePoll.parsedResume) {
       applyParsed(parsePoll.parsedResume)
     }
-  }, [urlJobTitle, parsePoll.parsedResume])
+  }, [urlJobTitle, parsePoll.parsedResume, resetAddressVerification])
 
   useEffect(() => {
     if (!urlJobTitle) return
@@ -511,10 +505,7 @@ function Step1ReviewContent() {
     return isValidStep1Phone(form.phone) ? null : "Enter a valid 10-digit US phone number."
   }, [form.phone])
 
-  const addressQuery = useMemo(() => buildAddressQuery(addressParts), [addressParts])
-
-  // Mapbox verification is advisory: applicants may continue with a manually entered
-  // address when the map cannot verify (common when resume had no street address).
+  // Mapbox suggestions help fill the address; verification is advisory and not required to continue.
   const step1Issue = useMemo(() => validateStep1Form(form), [form])
 
   const validationBannerText = useMemo(() => {
@@ -540,7 +531,8 @@ function Step1ReviewContent() {
       key === "state" ||
       key === "zipCode"
     ) {
-      addressValidation.resetUserConfirmation()
+      setVerifiedAddress(null)
+      resetAddressVerification()
     }
     if (key === "zipCode" && typeof value === "string") {
       setForm((prev) => ({ ...prev, zipCode: value.replace(/\D/g, "").slice(0, 5) }))
@@ -569,10 +561,14 @@ function Step1ReviewContent() {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
-  const handleSelectAddressSuggestion = (
-    suggestion: import("@/lib/mapbox/address-validation-types").AddressSuggestion,
-  ) => {
-    const { components } = addressValidation.confirmSuggestion(suggestion)
+  const handleSelectAddressSuggestion = (suggestion: AddressSuggestion) => {
+    const components = addressAutocomplete.selectSuggestion(suggestion)
+    const stateName = components.state
+      ? getStateNameFromCode(components.state) ?? normalizeProfileState(components.state)
+      : ""
+    setVerifiedAddress(
+      validationResultFromSuggestion(form.address1 || suggestion.components.address1, suggestion)
+    )
     setForm((prev) => ({
       ...prev,
       address1: components.address1 || prev.address1,
@@ -580,15 +576,14 @@ function Step1ReviewContent() {
         ? components.address1 || prev.address1
         : components.address2 || prev.address2,
       city: components.city || prev.city,
-      state: components.state || prev.state,
+      state: stateName || prev.state,
       zipCode: components.zipCode || prev.zipCode,
     }))
   }
 
   const addressValidationPayload = useCallback((): AddressValidationResult | null => {
-    const v = addressValidation.validationResult
-    return v?.isValid ? v : null
-  }, [addressValidation.validationResult])
+    return verifiedAddress?.isValid ? verifiedAddress : null
+  }, [verifiedAddress])
 
   const persistResumeDraft = useCallback(async (): Promise<boolean> => {
     if (autosaveEmailBlockedRef.current) return false
@@ -1091,20 +1086,23 @@ function Step1ReviewContent() {
                 />
               </div>
 
-              {/* Address 1 — Mapbox verified */}
-              <ValidatedAddressField
+              {/* Address 1 — Mapbox street autocomplete (suggestions while typing) */}
+              <AddressAutocompleteField
+                variant="onboarding"
                 label="Address 1"
                 required
-                hint="Street Address, P.O Box"
+                helperText="Street Address, P.O Box"
                 value={form.address1}
-                query={addressQuery}
-                uiState={addressValidation.uiState}
-                validationResult={addressValidation.validationResult}
-                isValidating={addressValidation.isValidating}
                 onChange={(value) => handleChange("address1", value)}
                 onSelectSuggestion={handleSelectAddressSuggestion}
-                className={`w-full px-4 h-[56px] border border-gray-200 rounded-md text-[#1e293b] text-sm bg-white pr-10 ${focusBorderClass}`}
-                placeholder="1234 Main St, Apt 4B"
+                suggestions={addressAutocomplete.suggestions}
+                isLoading={addressAutocomplete.isLoading}
+                isOpen={addressAutocomplete.isOpen}
+                onFocus={addressAutocomplete.openSuggestions}
+                onCloseSuggestions={addressAutocomplete.closeSuggestions}
+                isVerified={addressAutocomplete.isAddressVerified}
+                searchError={addressAutocomplete.searchError}
+                placeholder="Start typing your street address"
               />
 
               {/* Address 2 (optional) */}
