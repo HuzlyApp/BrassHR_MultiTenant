@@ -16,6 +16,8 @@ import CandidateDocumentsFilesTable, {
   type DocumentsFileRow,
 } from "../../../components/CandidateDocumentsFilesTable";
 import AddDocumentModal, {
+  isSensitiveDocumentFormKind,
+  sensitiveDocumentFieldAlias,
   type DocumentFormValues,
 } from "../../../components/AddDocumentModal";
 import { BulkDeleteConfirmModal } from "../../../components/BulkDeleteConfirmModal";
@@ -536,13 +538,17 @@ export default function NewApplicantAttachmentsFilledPage() {
     setAddModalError(null);
     setUploadError(null);
     try {
-      // Resume is a worker attachment, not a profession document kind.
-      if (values.documentKind === "resume") {
+      // Resume / identity docs are worker attachments, not profession document kinds.
+      if (values.documentKind === "resume" || isSensitiveDocumentFormKind(values.documentKind)) {
         const fd = new FormData();
         fd.append("file", values.file);
         fd.append("workerId", applicantId);
-        fd.append("documentTitle", values.name.trim() || "Resume");
-        fd.append("attachmentKind", "resume");
+        fd.append("documentTitle", values.name.trim() || values.documentKind);
+        if (values.documentKind === "resume") {
+          fd.append("attachmentKind", "resume");
+        } else {
+          fd.append("documentField", sensitiveDocumentFieldAlias(values.documentKind));
+        }
 
         const uploadRes = await fetch("/api/admin/worker-attachment-upload", {
           method: "POST",
@@ -553,8 +559,10 @@ export default function NewApplicantAttachmentsFilledPage() {
 
         setAddModalOpen(false);
         setAddingDocument(false);
-        toast.success("Resume uploaded");
-        applyOptimisticResumeUpload(values.file);
+        toast.success(
+          values.documentKind === "resume" ? "Resume uploaded" : `"${values.name}" uploaded`
+        );
+        if (values.documentKind === "resume") applyOptimisticResumeUpload(values.file);
         invalidateStaffDetailCache(workerProfileApiUrl(applicantId));
         await fetchApplicant(true);
         return;
@@ -566,13 +574,23 @@ export default function NewApplicantAttachmentsFilledPage() {
       }
 
       const currentDocs = selectedProfession?.documents ?? [];
-      const response = await fetch("/api/admin/profession-documents", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          professionId,
-          workerId: applicantId,
-          documents: [
+      const existingSameName = currentDocs.find(
+        (document) => document.name.trim().toLowerCase() === values.name.trim().toLowerCase()
+      );
+      const documentsPayload = existingSameName
+        ? currentDocs.map((document) => ({
+            ...(document.id ? { id: document.id } : {}),
+            name: document.name,
+            documentKind:
+              document.id === existingSameName.id
+                ? (values.documentKind as ProfessionDocumentKind)
+                : document.documentKind,
+            isRequired:
+              document.id === existingSameName.id ? values.isRequired : document.isRequired,
+            hasExpiration:
+              document.id === existingSameName.id ? values.hasExpiration : document.hasExpiration,
+          }))
+        : [
             ...currentDocs.map((document) => ({
               ...(document.id ? { id: document.id } : {}),
               name: document.name,
@@ -582,11 +600,19 @@ export default function NewApplicantAttachmentsFilledPage() {
             })),
             {
               name: values.name,
-              documentKind: values.documentKind,
+              documentKind: values.documentKind as ProfessionDocumentKind,
               isRequired: values.isRequired,
               hasExpiration: values.hasExpiration,
             },
-          ],
+          ];
+
+      const response = await fetch("/api/admin/profession-documents", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          professionId,
+          workerId: applicantId,
+          documents: documentsPayload,
         }),
       });
       const payload = (await response.json()) as {
@@ -595,6 +621,9 @@ export default function NewApplicantAttachmentsFilledPage() {
         professionId?: string;
       };
       if (!response.ok) throw new Error(payload.error || "Could not save document settings");
+
+      const createdNewSlot = !existingSameName;
+      const effectiveProfessionId = payload.professionId || professionId;
 
       if (payload.professionId) {
         setProfessionId(payload.professionId);
@@ -654,7 +683,27 @@ export default function NewApplicantAttachmentsFilledPage() {
         body: fd,
       });
       const uploadJson = (await uploadRes.json().catch(() => ({}))) as { error?: string };
-      if (!uploadRes.ok) throw new Error(uploadJson.error || "Upload failed");
+      if (!uploadRes.ok) {
+        if (createdNewSlot) {
+          await fetch("/api/admin/profession-documents", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              professionId: effectiveProfessionId,
+              workerId: applicantId,
+              documents: currentDocs.map((document) => ({
+                ...(document.id ? { id: document.id } : {}),
+                name: document.name,
+                documentKind: document.documentKind,
+                isRequired: document.isRequired,
+                hasExpiration: document.hasExpiration,
+              })),
+            }),
+          }).catch(() => undefined);
+          await loadSettings().catch(() => undefined);
+        }
+        throw new Error(uploadJson.error || "Upload failed");
+      }
 
       setAddModalOpen(false);
       setAddingDocument(false);

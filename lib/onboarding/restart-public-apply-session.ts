@@ -20,15 +20,17 @@ const ONBOARDING_LOCAL_KEYS = [
 ] as const;
 
 /**
- * Clears the anonymous applicant session and restarts public apply for the current job.
- * Preserves tenant and job_token; drops applicationId so continue links still work on reload.
+ * Ends device-local applicant identity (cookie + scoped storage + onboarding keys).
+ * Used by "Not you?" and candidate/worker portal sign-out (BUG-464).
  */
-export async function restartPublicApplyAsSomeoneElse(): Promise<void> {
+export async function clearApplicantDeviceIdentity(options?: {
+  requireSuccess?: boolean;
+}): Promise<void> {
   if (typeof window === "undefined") return;
-  if (isOnboardingDraftPreview(window.location.search)) return;
-
-  const reset = await fetch("/api/onboarding/session", { method: "DELETE" });
-  if (!reset.ok) throw new Error("Could not end the previous applicant session. Please try again.");
+  const reset = await fetch("/api/onboarding/session", { method: "DELETE" }).catch(() => null);
+  if (options?.requireSuccess && (!reset || !reset.ok)) {
+    throw new Error("Could not end the previous applicant session. Please try again.");
+  }
   await getApplicantSupabaseClient().auth.signOut({ scope: "local" }).catch(() => undefined);
   clearScopedApplicantId();
   try {
@@ -38,6 +40,17 @@ export async function restartPublicApplyAsSomeoneElse(): Promise<void> {
   } catch {
     /* ignore storage errors */
   }
+}
+
+/**
+ * Clears the anonymous applicant session and restarts public apply for the current job.
+ * Preserves tenant and job_token; drops applicationId so continue links still work on reload.
+ */
+export async function restartPublicApplyAsSomeoneElse(): Promise<void> {
+  if (typeof window === "undefined") return;
+  if (isOnboardingDraftPreview(window.location.search)) return;
+
+  await clearApplicantDeviceIdentity({ requireSuccess: true });
 
   const params = new URLSearchParams(window.location.search);
   params.delete("applicationId");

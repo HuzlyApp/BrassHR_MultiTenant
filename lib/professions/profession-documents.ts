@@ -14,24 +14,30 @@ const PROFESSION_DOCUMENT_KIND_LABELS: Record<ProfessionDocumentKind, string> = 
   other: "Other",
 };
 
-/** Unified Documents table type tags (License / Certification / Resume / Other). */
+/** Unified Documents table type tags (License / Certification / Resume / identity / Other). */
 export function unifiedDocumentTypeLabel(
-  kind: ProfessionDocumentKind | "resume" | null | undefined
+  kind: ProfessionDocumentKind | "resume" | "ssn_card" | "drivers_license" | "i9" | null | undefined
 ): string {
   if (kind === "resume") return "Resume";
   if (kind === "license") return "License";
   if (kind === "certificate") return "Certification";
+  if (kind === "ssn_card") return "SSN card";
+  if (kind === "drivers_license") return "Driver's license";
+  if (kind === "i9") return "I-9";
   return "Other";
 }
 
-/** Applicant Documents tab sort: Resume → License → Certification → Other. */
+/** Applicant Documents tab sort: Resume → License → Certification → identity → Other. */
 export function unifiedDocumentTypeSortOrder(
-  kind: ProfessionDocumentKind | "resume" | null | undefined
+  kind: ProfessionDocumentKind | "resume" | "ssn_card" | "drivers_license" | "i9" | null | undefined
 ): number {
   if (kind === "resume") return 0;
   if (kind === "license") return 1;
   if (kind === "certificate") return 2;
-  return 3;
+  if (kind === "ssn_card") return 3;
+  if (kind === "drivers_license") return 4;
+  if (kind === "i9") return 5;
+  return 6;
 }
 
 export function isProfessionDocumentKind(value: unknown): value is ProfessionDocumentKind {

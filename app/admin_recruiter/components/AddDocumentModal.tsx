@@ -6,16 +6,39 @@ import { Check, X } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import BrandedUploadIcon from "@/app/components/BrandedUploadIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
-import { isPdfFile } from "@/lib/document-upload-helpers";
+import {
+  defaultDocumentNameForKind,
+  isSensitiveDocumentFormKind,
+} from "@/lib/admin/sensitive-document-kinds";
+import {
+  DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES,
+  isPdfFile,
+  maxRequiredFileUploadLabel,
+} from "@/lib/document-upload-helpers";
 import { unifiedDocumentTypeLabel } from "@/lib/professions/profession-documents";
 
+export {
+  isSensitiveDocumentFormKind,
+  sensitiveDocumentFieldAlias,
+} from "@/lib/admin/sensitive-document-kinds";
+
 /** Types shown in Add Document (Documents tab). */
-export type DocumentFormKind = "license" | "certificate" | "resume" | "other";
+export type DocumentFormKind =
+  | "license"
+  | "certificate"
+  | "resume"
+  | "ssn_card"
+  | "drivers_license"
+  | "i9"
+  | "other";
 
 const DOCUMENT_FORM_KINDS: readonly DocumentFormKind[] = [
   "license",
   "certificate",
   "resume",
+  "ssn_card",
+  "drivers_license",
+  "i9",
   "other",
 ];
 
@@ -137,6 +160,23 @@ export default function AddDocumentModal({
   }
 
   function setFile(file: File | null) {
+    if (file && file.size === 0) {
+      setFieldError("File is empty.");
+      patch({ file: null });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    if (
+      file &&
+      values.documentKind !== "resume" &&
+      file.size > DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES
+    ) {
+      setFieldError(`File is too large (max ${maxRequiredFileUploadLabel()}).`);
+      patch({ file: null });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    setFieldError(null);
     patch({ file });
     if (!file && fileInputRef.current) fileInputRef.current.value = "";
   }
@@ -162,17 +202,30 @@ export default function AddDocumentModal({
   }
 
   function handleSubmit() {
-    if (!professionValue.trim()) {
+    const needsProfession =
+      values.documentKind !== "resume" && !isSensitiveDocumentFormKind(values.documentKind);
+    if (needsProfession && !professionValue.trim()) {
       setFieldError("Select a profession before saving.");
       return;
     }
-    const name = values.name.trim();
+    const name = values.name.trim() || defaultDocumentNameForKind(values.documentKind);
     if (!name) {
       setFieldError("Document name is required.");
       return;
     }
     if (!values.file) {
       setFieldError("Choose a file to upload.");
+      return;
+    }
+    if (values.file.size === 0) {
+      setFieldError("File is empty.");
+      return;
+    }
+    if (
+      values.documentKind !== "resume" &&
+      values.file.size > DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES
+    ) {
+      setFieldError(`File is too large (max ${maxRequiredFileUploadLabel()}).`);
       return;
     }
     if (values.hasExpiration) {
@@ -293,9 +346,22 @@ export default function AddDocumentModal({
             <span className="text-sm font-medium text-[#374151]">Type</span>
             <select
               value={values.documentKind}
-              onChange={(event) =>
-                patch({ documentKind: event.target.value as DocumentFormKind })
-              }
+              onChange={(event) => {
+                const documentKind = event.target.value as DocumentFormKind;
+                const defaultName = defaultDocumentNameForKind(documentKind);
+                patch({
+                  documentKind,
+                  name:
+                    !values.name.trim() ||
+                    values.name.trim() === defaultDocumentNameForKind(values.documentKind)
+                      ? defaultName || values.name
+                      : values.name,
+                  hasExpiration:
+                    isSensitiveDocumentFormKind(documentKind) || documentKind === "resume"
+                      ? false
+                      : values.hasExpiration,
+                });
+              }}
               className={SELECT_CLASS}
               style={{ backgroundImage: SELECT_CHEVRON }}
             >
@@ -438,7 +504,9 @@ export default function AddDocumentModal({
                     </label>
                   </p>
                   <p className="text-xs text-[#94A3B8]">
-                    {values.documentKind === "resume" ? "PDF, DOCX — Max 5 MB" : "PDF, PNG, JPG, WebP — Max 10 MB"}
+                    {values.documentKind === "resume"
+                      ? "PDF, DOCX — Max 5 MB"
+                      : `PDF, PNG, JPG, WebP — Max ${maxRequiredFileUploadLabel()}`}
                   </p>
                 </div>
               )}

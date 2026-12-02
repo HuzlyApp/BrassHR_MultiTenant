@@ -7,10 +7,13 @@ import {
   type AgreementSectionId,
 } from "@/lib/admin/document-review";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
-import { isAcceptedDocumentFileType } from "@/lib/document-upload-helpers";
+import {
+  isAcceptedDocumentFileType,
+  resolveMaxRequiredFileUploadBytes,
+} from "@/lib/document-upload-helpers";
 
 const ALLOWED_DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
-const MAX_DOC_BYTES = Number(process.env.MAX_REQUIRED_FILE_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_DOC_BYTES = resolveMaxRequiredFileUploadBytes();
 
 function sanitizeFileName(name: string): string {
   return name.replace(/[/\\?%*:|"<>]/g, "_").slice(0, 200);

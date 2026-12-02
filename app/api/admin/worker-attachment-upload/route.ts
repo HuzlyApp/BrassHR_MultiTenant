@@ -4,8 +4,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
 import { requireApiSession } from "@/lib/auth/api-session"
 import { isStaffRole } from "@/lib/auth/app-role"
-import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access"
+import { canAccessWorkerRecord, canAccessWorkerSensitiveData } from "@/lib/auth/worker-record-access"
 import {
+  isSensitiveLegacyDocColumn,
   resolveDocumentField,
   sanitizeFileName,
   saveStaffLegacyDocumentUpload,
@@ -190,6 +191,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           { error: "Missing requiredDocumentId or documentField" },
           { status: 400 }
+        )
+      }
+      if (isSensitiveLegacyDocColumn(directDocumentField) && !canAccessWorkerSensitiveData(auth)) {
+        return NextResponse.json(
+          { error: "Only an administrator or HR can upload identity documents." },
+          { status: 403 }
         )
       }
       return auditedUploadResponse(

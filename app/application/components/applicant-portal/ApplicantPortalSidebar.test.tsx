@@ -33,6 +33,10 @@ vi.mock("@/lib/supabase-browser", () => ({
   },
 }));
 
+vi.mock("@/lib/onboarding/restart-public-apply-session", () => ({
+  clearApplicantDeviceIdentity: vi.fn().mockResolvedValue(undefined),
+}));
+
 describe("ApplicantPortalSidebar Sign-out", () => {
   beforeEach(() => {
     vi.clearAllMocks();
