@@ -10,6 +10,12 @@ import {
 } from "@/lib/onboarding/candidate-checkbox-steps";
 
 describe("candidate checkbox steps", () => {
+  it.each(["I-9 Section 2", "I-9 Section 10", "I-9 Section 11", "Unrelated Section 1"])("does not turn %s into employee Section 1", title => {
+    expect(isI9CheckboxStep({ title })).toBe(false);
+  });
+  it("recognizes a database step_type without a display title", () => {
+    expect(isI9CheckboxStep({ step_type: "i-9-section-1" })).toBe(true);
+  });
   it("matches Direct Deposit and HCM & Payroll Setup by library id or title", () => {
     expect(isDirectDepositCheckboxStep({ metadata: { workflow_step_id: "direct-deposit-setup" } })).toBe(true);
     expect(isDirectDepositCheckboxStep({ title: "Direct Deposit" })).toBe(true);

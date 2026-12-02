@@ -1,4 +1,5 @@
 import type { Node } from "@xyflow/react";
+import { isI9CheckboxStep } from "@/lib/onboarding/candidate-checkbox-steps";
 import type {
   WorkflowCanvasNodeData,
   WorkflowNodeData,
@@ -249,6 +250,7 @@ export function resolveStepPreviewKind(
 }
 
 export function previewAudienceLabel(owner: string, libraryId: string, kind: StepPreviewKind): string {
+  if (isI9CheckboxStep({ stepType: libraryId })) return "Candidate Preview";
   const value = owner.trim().toLowerCase();
   if (value.includes("facility")) return "Facility Preview";
   if (value.includes("manager")) return "Manager Preview";

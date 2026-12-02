@@ -61,24 +61,21 @@ export function isI9CheckboxStep(
     | (CheckboxStepLike & {
         stepKey?: string | null;
         stepType?: string | null;
+        step_type?: string | null;
         snapshotStepId?: string | null;
       })
     | null
     | undefined
 ): boolean {
   if (!step) return false;
-  const id = libraryId(step);
-  const blob = `${step.stepKey ?? ""} ${step.step_key ?? ""} ${step.stepType ?? ""} ${step.snapshotStepId ?? ""} ${id} ${step.title ?? ""}`
-    .trim()
-    .toLowerCase();
-  return (
-    id === "i9-section-1" ||
-    id === "i9-right-to-work-verification" ||
-    blob.includes("i9-section-1") ||
-    blob.includes("i9-right-to-work") ||
-    blob.includes("i-9 section 1") ||
-    blob.includes("i9 section 1")
-  );
+  const identifiers = [step.stepKey, step.step_key, step.stepType, step.step_type,
+    step.snapshotStepId, libraryId(step), step.metadata?.stepId, step.title];
+  return identifiers.some((value) => {
+    if (typeof value !== "string") return false;
+    const normalized = value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return /\bi9 right to work\b/.test(normalized) ||
+      (/\bi ?9\b/.test(normalized) && /\bsection 1\b/.test(normalized));
+  });
 }
 
 function workflowSettings(step: CheckboxStepLike): Record<string, unknown> {
