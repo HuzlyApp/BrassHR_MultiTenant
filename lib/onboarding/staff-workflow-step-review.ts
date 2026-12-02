@@ -9,6 +9,7 @@ import {
   contextToTemplateVariables,
 } from "@/lib/email/applicant-email-context";
 import { sendStepReadyEmail } from "@/lib/onboarding/step-ready-email";
+import { notifyCandidateStepReadyInPortal } from "@/lib/onboarding/notify-candidate-step-ready";
 import { sendConfiguredStepCompletionEmail, readStepEmailTemplateKey } from "@/lib/onboarding/step-completion-email";
 import {
   notifyHrFinalApprovalCompleted,
@@ -599,6 +600,16 @@ async function notifyCandidateNextStep(
     if (!ctx) {
       return { sent: false, skipped: true, reason: "NO_APPLICANT_EMAIL", nextStepTitle };
     }
+
+    // Portal bell + notifications page (non-fatal if it fails).
+    void notifyCandidateStepReadyInPortal(supabase, {
+      tenantId: params.tenantId,
+      workerId: params.workerId,
+      nextStepTitle,
+      jobTitle,
+      link: ctx.applicantContinuationPath,
+      phase: activePhase,
+    });
 
     const result = await sendStepReadyEmail(supabase, {
       phase: activePhase,
