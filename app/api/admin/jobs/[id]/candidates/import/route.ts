@@ -115,6 +115,7 @@ export async function POST(
         {
           error: error.message,
           code: error.code,
+          reasonCode: error.reasonCode,
           messageKey: "location_not_enabled",
           field: "work_state",
         },
