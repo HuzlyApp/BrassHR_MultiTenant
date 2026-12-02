@@ -12,13 +12,21 @@ vi.mock("./WorkerProfileSkillAssessmentPanel", () => ({ WorkerProfileSkillAssess
 import { AdminWorkerProfileClient } from "./AdminWorkerProfileClient";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); mocks.params.delete("tab"); });
 function setup() {
-  mocks.detail.mockResolvedValue({ ok: true, payload: { worker: { id: "candidate-a", first_name: "Ana", last_name: "Cruz", status: "active", status_label: "Active" } } });
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes("employment-workers") ? {
+  mocks.detail.mockImplementation(async (url: string) => ({ ok: true, payload: url.includes("employment-workers") ? {
     workers: [{ assignment_start_date: "04/07/2027", assignment_end_date: "10/06/2027", pay_rate: "$58-$60/hr", bill_rate: "$80/hr", facilities: ["Clinic A"] }],
-  } : { profile: {}, workSummary: { totalShifts: 4 }, scheduledShifts: [{ id: "shift-a", title: "Nurse shift", workDate: "2026-11-20", startTime: "08:00", endTime: "17:00" }] } })));
+  } : url.includes("worker-account-overview") ? { profile: {}, workSummary: { totalShifts: 4 }, scheduledShifts: [{ id: "shift-a", title: "Nurse shift", workDate: "2026-11-20", startTime: "08:00", endTime: "17:00" }] } : {worker: { id: "candidate-a", first_name: "Ana", last_name: "Cruz", status: "active", status_label: "Active", hourly_rate: "58" }} }));
   render(<AdminWorkerProfileClient workerId="candidate-a" />);
 }
 describe("worker profile employment details", () => {
+  it("surfaces a timed-out overview instead of waiting indefinitely on the profile spinner", async () => {
+    mocks.detail.mockImplementation(async (url: string) => {
+      if (url.includes("worker-account-overview")) throw new Error("This request took too long. Please try again.");
+      return {ok: true, payload: url.includes("employment-workers") ? {workers: []} : {worker: {id: "candidate-a"}}};
+    });
+    render(<AdminWorkerProfileClient workerId="candidate-a" />);
+    expect(await screen.findByText("This request took too long. Please try again.")).toBeInTheDocument();
+    expect(screen.queryByRole("status", {name: "Loading worker profile"})).not.toBeInTheDocument();
+  });
   it("shows an immediate accessible skeleton while profile reads are pending", () => {
     mocks.detail.mockImplementationOnce(() => new Promise(() => {}));
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));

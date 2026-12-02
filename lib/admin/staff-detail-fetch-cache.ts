@@ -88,7 +88,10 @@ export async function fetchStaffDetailJson<T>(
     });
     const load = async (): Promise<CacheEntry<T>> => {
       const response = await fetch(url, { cache: "no-store", credentials: "include", signal: controller.signal });
-      const payload = (await response.json().catch(() => ({}))) as T;
+      const payload = (await response.json().catch(() => {
+        if (response.ok) throw new Error("Could not read the server response. Please try again.");
+        return {};
+      })) as T;
       return { expiresAt: Date.now() + ttlMs, ok: response.ok, status: response.status, payload };
     };
     try { return await Promise.race([load(), timeout]); }
