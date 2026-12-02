@@ -5,7 +5,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PanelLeftClose, X } from "lucide-react";
 import { SidebarSubmenuToggleIcon } from "@/app/components/sidebar/SidebarSubmenuToggleIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
@@ -260,7 +260,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   };
 
   const profileName = getAccountDisplayName(profile, user);
-  const headerQuery = useQuery<AdminHeaderDataPayload>({ queryKey: ADMIN_HEADER_DATA_QUERY_KEY, enabled: false });
+  const headerQuery = useQuery<AdminHeaderDataPayload>({ queryKey: ADMIN_HEADER_DATA_QUERY_KEY, queryFn: skipToken });
   const profileRole = user?.id && headerQuery.data?.userId === user.id
     ? headerQuery.data?.roleLabel || "Role unavailable"
     : "Loading role…";

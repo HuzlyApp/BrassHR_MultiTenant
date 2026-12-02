@@ -115,7 +115,8 @@ export async function POST(req: NextRequest) {
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
 
     if (
-      (action === "unpublish" ||
+      (action === "cancel" ||
+        action === "unpublish" ||
         action === "close" ||
         action === "archive" ||
         action === "unarchive" ||
@@ -129,6 +130,11 @@ export async function POST(req: NextRequest) {
     }
 
     const hasJobPayload = rawRecord.job != null && typeof rawRecord.job === "object";
+    if (action === "cancel") {
+      if (rawRecord.reason !== undefined && (typeof rawRecord.reason !== "string" || rawRecord.reason.length > 500)) return NextResponse.json({ error: "Cancellation reason must be at most 500 characters." }, { status: 400 });
+      const result = await transitionJobStatus(supabase, tenantId, auth.userId, jobId, "closed", { cancellationReason: typeof rawRecord.reason === "string" ? rawRecord.reason : "Canceled by staff" });
+      return NextResponse.json({ job: result });
+    }
 
     // List-page republish: action=publish + jobId, no job body.
     // Create/edit "Save and Publish": action=publish + job body (+ optional jobId).
