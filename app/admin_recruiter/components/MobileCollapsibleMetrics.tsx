@@ -19,8 +19,11 @@ type MobileCollapsibleMetricsProps = {
 };
 
 /**
- * Mobile (&lt; sm): show the first metric card only; "View more" reveals the rest
- * (and optional expandedContent). `sm+`: always show every card + expandedContent.
+ * Summary metric cards + optional expanded content behind View more / View less.
+ *
+ * - Mobile (&lt; sm): first card only; View more reveals remaining cards + expandedContent.
+ * - Desktop (sm+): all summary cards always visible; when expandedContent is set,
+ *   it stays collapsed until View more (same single control — no duplicate buttons).
  */
 export function MobileCollapsibleMetrics({
   children,
@@ -31,7 +34,9 @@ export function MobileCollapsibleMetrics({
   const [expanded, setExpanded] = useState(false);
   const items = Children.toArray(children).filter(Boolean) as ReactElement[];
   const hasExtra = expandedContent != null && expandedContent !== false;
-  const canCollapse = items.length > 1 || hasExtra;
+  const canCollapseMobile = items.length > 1 || hasExtra;
+  const canCollapseDesktop = hasExtra;
+  const canCollapse = canCollapseMobile || canCollapseDesktop;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-3" aria-label={ariaLabel}>
@@ -40,7 +45,7 @@ export function MobileCollapsibleMetrics({
           <div
             key={child.key ?? index}
             className={
-              index === 0 || expanded || !canCollapse
+              index === 0 || expanded || !canCollapseMobile
                 ? "min-w-0"
                 : "min-w-0 max-sm:hidden"
             }
@@ -51,13 +56,13 @@ export function MobileCollapsibleMetrics({
       </div>
 
       {hasExtra ? (
-        <div className={expanded || !canCollapse ? "min-w-0" : "min-w-0 max-sm:hidden"}>
-          {expandedContent}
-        </div>
+        <div className={expanded ? "min-w-0" : "hidden"}>{expandedContent}</div>
       ) : null}
 
       {canCollapse ? (
-        <div className="flex justify-end sm:hidden">
+        <div
+          className={`flex justify-end ${canCollapseDesktop ? "" : "sm:hidden"}`}
+        >
           <button
             type="button"
             onClick={() => setExpanded((value) => !value)}
