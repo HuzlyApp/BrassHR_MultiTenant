@@ -447,12 +447,11 @@ function Step1ReviewContent() {
     onboarding?.updateStepStatus,
   ])
 
-  // Street-only search so resume city/state never blocks Mapbox suggestions while typing.
-  // Selecting a suggestion still auto-fills city, state, and ZIP below.
+  // Bias Mapbox toward selected city/state when present; select still autofills locality/ZIP.
   const addressAutocomplete = useAddressAutocomplete(form.address1, {
-    city: "",
-    state: "",
-    zipCode: "",
+    city: form.city,
+    state: form.state,
+    zipCode: form.zipCode,
   })
   const { resetVerification: resetAddressVerification } = addressAutocomplete
   const [verifiedAddress, setVerifiedAddress] = useState<AddressValidationResult | null>(null)

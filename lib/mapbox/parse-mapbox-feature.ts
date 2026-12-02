@@ -24,6 +24,18 @@ export function isStreetAddressFeature(feature: MapboxGeocodeFeature): boolean {
     Boolean(feature.address?.trim() && feature.text?.trim())
 }
 
+/**
+ * Autocomplete while typing often returns street-name matches before a house number exists.
+ * Accept those so 3+ character searches still show selectable suggestions.
+ */
+export function isAutocompleteAddressFeature(feature: MapboxGeocodeFeature): boolean {
+  if (feature.place_type?.length && !feature.place_type.includes("address")) return false
+  const streetName = feature.text?.trim() ?? ""
+  if (!streetName) return false
+  // Prefer numbered addresses when Mapbox provides them; otherwise keep street-name hits.
+  return true
+}
+
 function contextText(
   context: MapboxGeocodeFeature["context"],
   prefix: string
