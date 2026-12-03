@@ -55,7 +55,8 @@ function formatActorName(user: {
 
 export async function resolveActivityActorNames<T extends Record<string, unknown>>(
   db: SupabaseClient,
-  rows: T[]
+  rows: T[],
+  tenantId: string
 ): Promise<Array<T & { actor_name?: string | null }>> {
   const actorIds = Array.from(
     new Set(
@@ -68,6 +69,7 @@ export async function resolveActivityActorNames<T extends Record<string, unknown
   const { data: users } = await db
     .from("users")
     .select("id, first_name, last_name, email")
+    .eq("tenant_id", tenantId)
     .in("id", actorIds);
   const byId = new Map<string, string>();
   for (const user of (users ?? []) as Array<{
@@ -126,6 +128,6 @@ export async function loadWorkerActivity(db: SupabaseClient, tenantId: string, w
   ];
   data.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   const unique = dedupeNoteCreatedActivityRows(data).slice(0, 50);
-  const withActors = await resolveActivityActorNames(db, unique);
+  const withActors = await resolveActivityActorNames(db, unique, tenantId);
   return { data: withActors, error: modern.error && legacy.error ? modern.error : null };
 }

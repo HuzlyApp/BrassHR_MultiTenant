@@ -122,6 +122,7 @@ export async function POST(req: NextRequest) {
           metadata: {
             document_id: requiredDocumentId,
             document_field: documentFieldRaw || null,
+            document_title: documentTitle || null,
             attachment_kind: attachmentKind || "document",
             file_name: file?.name ? sanitizeFileName(file.name) : null,
             size_bytes: file?.size ?? null,

@@ -33,6 +33,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { documentAccessLink } from "@/lib/admin/document-access-link";
 import type { OnboardingStepType } from "@/lib/onboarding/types";
 
 type WorkerProfile = {
@@ -435,6 +436,8 @@ export default function NewApplicantAttachmentsFilledPage() {
         return {
           ...mapped,
           key: attachmentRowKey(mapped, index),
+          url: documentAccessLink(applicantId, mapped, mapped.files[0] ?? { id: mapped.submittedDocumentId || mapped.id, url: mapped.url }),
+          files: mapped.files.map(file => ({ ...file, url: documentAccessLink(applicantId, mapped, file) })),
         };
       })
       .sort((a, b) => {
@@ -446,7 +449,7 @@ export default function NewApplicantAttachmentsFilledPage() {
         if (byType !== 0) return byType;
         return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
       });
-  }, [profile, selectedProfession]);
+  }, [applicantId, profile, selectedProfession]);
 
   useEffect(() => {
     setDateDrafts((current) => {

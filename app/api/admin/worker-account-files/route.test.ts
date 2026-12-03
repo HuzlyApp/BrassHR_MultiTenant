@@ -1,0 +1,81 @@
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { GET } from "./route";
+
+const workerId = "11111111-1111-4111-8111-111111111111";
+const mocks = vi.hoisted(() => ({ audit: vi.fn(), sign: vi.fn(), allowed: true, sensitive: true, locked: false, found: true, fileFound: true, filters: [] as unknown[], sources: [] as string[] }));
+vi.mock("@/lib/audit/activity-log", () => ({ writeActivityLog: mocks.audit }));
+vi.mock("@/lib/auth/api-session", () => ({ requireApiSession: async () => ({ role: "Admin", userId: "carl", authUser: { id: "carl" } }) }));
+vi.mock("@/lib/auth/app-role", () => ({ isStaffRole: () => true }));
+vi.mock("@/lib/auth/worker-record-access", () => ({ canAccessWorkerRecord: async () => mocks.allowed, canAccessWorkerSensitiveData: () => mocks.sensitive }));
+vi.mock("@/lib/email-templates/resolve-effective-tenant", () => ({ resolveEffectiveAdminTenantId: async () => "tenant-a" }));
+vi.mock("@/lib/onboarding/application-document-access", () => ({ isApplicationDocumentAccessLocked: async () => mocks.locked }));
+vi.mock("@/lib/supabase-env", () => ({ getSupabaseUrl: () => "https://qa.invalid" }));
+vi.mock("@/lib/supabase/resolve-storage-accessible-url", () => ({ resolveStorageAccessibleUrl: mocks.sign }));
+vi.mock("@/lib/applicant-portal/upload", () => ({ createSignedPortalFileUrl: mocks.sign }));
+vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ from: (table: string) => {
+  mocks.sources.push(table);
+  const query = {
+    select: () => query, order: () => query, limit: () => query,
+    eq: (column: string, value: unknown) => { mocks.filters.push([table, column, value]); return query; },
+    is: () => query,
+    maybeSingle: async () => ({ error: null, data: table === "worker"
+      ? mocks.found ? { id: workerId, tenant_id: "tenant-a", user_id: "candidate" } : null
+      : table === "job_applications" ? null
+      : mocks.fileFound ? { storage_path: "private/path.pdf", file_url: "private/path.pdf", original_file_name: "resume-A.pdf", document_url: "private/path.pdf", resume_path: "private/path.pdf" } : null }),
+  };
+  return query;
+} }) }));
+
+beforeEach(() => {
+  vi.clearAllMocks(); vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "mock-only");
+  Object.assign(mocks, { allowed: true, sensitive: true, locked: false, found: true, fileFound: true, filters: [], sources: [] });
+  mocks.sign.mockResolvedValue("https://storage.invalid/signed?token=secret");
+});
+afterEach(() => vi.unstubAllEnvs());
+const request = (source: string, extra: Record<string, string> = {}) => GET(new NextRequest(`https://qa.invalid/api/admin/worker-account-files?${new URLSearchParams({ workerId, source, id: source === "legacy" ? "document_url" : "document-id", ...extra })}`));
+
+describe("BUG-410 authorized document access auditing", () => {
+  it.each(["profession", "required", "resume", "legacy", "credential", "license", "portal"])("audits a successful %s access with tenant, actor and document identity", async source => {
+    const response = await request(source);
+    expect(response.status).toBe(200);
+    expect(mocks.audit).toHaveBeenCalledOnce();
+    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ actorUserId: "carl", tenantId: "tenant-a", entityId: workerId, action: "worker.document.download_link", metadata: expect.objectContaining({ source, document_id: source === "legacy" ? "document_url" : "document-id" }) }));
+    expect(JSON.stringify(mocks.audit.mock.calls)).not.toContain("secret");
+    for (const table of mocks.sources.filter(table => table !== "job_applications")) {
+      expect(mocks.filters).toContainEqual([table, "tenant_id", "tenant-a"]);
+      if (table !== "worker") expect(mocks.filters).toContainEqual([table, "worker_id", workerId]);
+    }
+  });
+  it("records a preview only when requested and redirects without caching the private link", async () => {
+    const response = await request("profession", { action: "view", redirect: "true" });
+    expect(response.status).toBe(307);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "worker.document.view", metadata: expect.objectContaining({ file_name: "resume-A.pdf" }) }));
+  });
+  it.each(["allowed", "sensitive", "found", "fileFound"] as const)("does not audit or sign rejected access (%s)", async flag => {
+    mocks[flag] = false;
+    expect((await request("profession")).status).toBe(flag === "found" || flag === "fileFound" ? 404 : 403);
+    expect(mocks.sign).not.toHaveBeenCalled();
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+  it("does not sign or audit documents from a closed application", async () => {
+    mocks.locked = true;
+    expect((await request("profession")).status).toBe(403);
+    expect(mocks.sign).not.toHaveBeenCalled(); expect(mocks.audit).not.toHaveBeenCalled();
+  });
+  it("rejects arbitrary legacy column names", async () => {
+    expect((await request("legacy", { id: "tenant_id" })).status).toBe(400);
+    expect(mocks.sign).not.toHaveBeenCalled(); expect(mocks.audit).not.toHaveBeenCalled();
+  });
+  it("rejects unsupported actions", async () => {
+    expect((await request("profession", { action: "delete" })).status).toBe(400);
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+  it("does not create a successful access entry when link generation fails", async () => {
+    mocks.sign.mockResolvedValue(null);
+    expect((await request("profession")).status).toBe(500);
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+});

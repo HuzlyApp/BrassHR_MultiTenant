@@ -18,6 +18,10 @@ export async function GET(req: NextRequest) {
     const workerIdRaw = req.nextUrl.searchParams.get("workerId")?.trim() || "";
     const source = req.nextUrl.searchParams.get("source")?.trim() ?? "";
     const id = req.nextUrl.searchParams.get("id")?.trim() ?? "";
+    const action = req.nextUrl.searchParams.get("action") ?? "download";
+    if (action !== "view" && action !== "download") {
+      return NextResponse.json({ error: "Invalid document action." }, { status: 400 });
+    }
 
     if (!workerIdRaw) {
       return NextResponse.json({ error: "Missing workerId" }, { status: 400 });
@@ -96,27 +100,54 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const auditDownload = (docMeta?: { fileName?: string | null; documentTitle?: string | null }) =>
-      writeActivityLog({
-        actorUserId: auth.userId,
-        tenantId,
-        action: "worker.document.download_link",
-        entityType: "worker",
-        entityId: workerId,
-        metadata: {
-          source,
-          document_id: id,
-          ...(docMeta?.fileName ? { file_name: docMeta.fileName } : {}),
-          ...(docMeta?.documentTitle ? { document_title: docMeta.documentTitle } : {}),
-          expires_in: 120,
-        },
-        request: req,
-      });
-    let storagePath: string | null = null;
+    let fileName: string | null = null;
     let documentTitle: string | null = null;
-    let documentFileName: string | null = null;
+    const fileResponse = async (accessibleUrl: string) => {
+      await writeActivityLog({
+        actorUserId: auth.userId, tenantId,
+        action: action === "view" ? "worker.document.view" : "worker.document.download_link",
+        entityType: "worker", entityId: workerId,
+        metadata: { source, document_id: id, document_title: documentTitle, file_name: fileName, expires_in: 120 }, request: req,
+      });
+      const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
+      return req.nextUrl.searchParams.get("redirect") === "true"
+        ? NextResponse.redirect(new URL(accessibleUrl, req.url), { status: 307, headers })
+        : NextResponse.json({ url: accessibleUrl }, { headers });
+    };
+    let storagePath: string | null = null;
 
-    if (source === "credential") {
+    if (source === "profession") {
+      const { data, error } = await supabase.from("worker_profession_document_uploads")
+        .select("file_url, original_file_name")
+        .eq("id", id).eq("worker_id", workerId).eq("tenant_id", tenantId).maybeSingle();
+      if (error) throw error;
+      storagePath = data?.file_url?.trim() || null;
+      fileName = data?.original_file_name?.trim() || null;
+    } else if (source === "legacy") {
+      const columns = ["nursing_license_url", "tb_test_url", "cpr_certification_url", "ssn_url", "ssn_back_url", "drivers_license_url", "drivers_license_back_url", "document_url", "agreement_w2_url", "agreement_i9_url"];
+      if (!columns.includes(id)) return NextResponse.json({ error: "Invalid document field." }, { status: 400 });
+      const { data, error } = await supabase.from("worker_documents").select(columns.join(","))
+        .eq("worker_id", workerId).eq("tenant_id", tenantId).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw error;
+      const value = (data as Record<string, unknown> | null)?.[id];
+      storagePath = typeof value === "string" ? value.trim() || null : null;
+    } else if (source === "resume") {
+      let query = supabase.from("worker_resumes").select("storage_path, file_url, original_file_name")
+        .eq("worker_id", workerId).eq("tenant_id", tenantId).is("deleted_at", null)
+        .order("uploaded_at", { ascending: false }).limit(1);
+      if (applicationIdFromQuery) query = query.eq("job_application_id", applicationIdFromQuery);
+      const { data, error } = await query.maybeSingle();
+      if (error) throw error;
+      storagePath = data?.storage_path?.trim() || data?.file_url?.trim() || null;
+      fileName = data?.original_file_name?.trim() || null;
+      if (!storagePath) {
+        const { data: requirements, error: requirementsError } = await supabase.from("worker_requirements")
+          .select("resume_path").eq("worker_id", workerId).eq("tenant_id", tenantId)
+          .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+        if (requirementsError) throw requirementsError;
+        storagePath = requirements?.resume_path?.trim() || null;
+      }
+    } else if (source === "credential") {
       const { data, error } = await supabase
         .from("worker_credentials")
         .select("storage_path, document_url, credential_type, document_name")
@@ -129,10 +160,7 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.document_url as string | null)?.trim() ||
         null;
-      documentTitle =
-        ((data as { document_name?: string | null; credential_type?: string | null } | null)?.document_name ??
-          (data as { credential_type?: string | null } | null)?.credential_type ??
-          null)?.trim() || null;
+      documentTitle = data?.document_name?.trim() || data?.credential_type?.trim() || null;
     } else if (source === "license") {
       const { data, error } = await supabase
         .from("worker_license_records")
@@ -146,7 +174,7 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.file_url as string | null)?.trim() ||
         null;
-      documentTitle = ((data as { license_type?: string | null } | null)?.license_type ?? null)?.trim() || null;
+      documentTitle = data?.license_type?.trim() || null;
     } else if (source === "portal") {
       const { data, error } = await supabase
         .from("worker_portal_documents")
@@ -160,30 +188,19 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.file_url as string | null)?.trim() ||
         null;
-      documentTitle = ((data as { document_name?: string | null } | null)?.document_name ?? null)?.trim() || null;
-      documentFileName = ((data as { file_name?: string | null } | null)?.file_name ?? null)?.trim() || null;
+      documentTitle = data?.document_name?.trim() || null;
+      fileName = data?.file_name?.trim() || null;
     } else if (source === "required") {
       const { data, error } = await supabase
         .from("worker_submitted_documents")
-        .select("file_url, file_name")
+        .select("file_url, original_file_name")
         .eq("id", id)
         .eq("worker_id", workerId)
         .eq("tenant_id", tenantId)
         .maybeSingle();
       if (error) throw error;
-      const fileUrl = (data?.file_url as string | null)?.trim() || null;
-      if (!fileUrl) {
-        return NextResponse.json({ error: "Document file not found." }, { status: 404 });
-      }
-      const accessibleUrl = await resolveStorageAccessibleUrl(supabase, fileUrl);
-      if (!accessibleUrl) {
-        return NextResponse.json({ error: "Could not create download link." }, { status: 500 });
-      }
-      const fallbackName = fileUrl.split("?")[0]?.split("/").pop()?.trim() || null;
-      await auditDownload({
-        fileName: ((data as { file_name?: string | null } | null)?.file_name ?? fallbackName)?.trim() || null,
-      });
-      return NextResponse.json({ url: accessibleUrl }, { headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" } });
+      storagePath = (data?.file_url as string | null)?.trim() || null;
+      fileName = data?.original_file_name?.trim() || null;
     } else {
       return NextResponse.json({ error: "Invalid document source." }, { status: 400 });
     }
@@ -192,6 +209,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Document file not found." }, { status: 404 });
     }
 
+    if (!fileName) {
+      try { fileName = decodeURIComponent(new URL(storagePath, "https://stored.invalid").pathname.split("/").pop() || ""); } catch { fileName = null; }
+    }
     const accessibleUrl =
       (await resolveStorageAccessibleUrl(supabase, storagePath)) ??
       (await createSignedPortalFileUrl(supabase, storagePath));
@@ -200,10 +220,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Could not create download link." }, { status: 500 });
     }
 
-    const resolvedFileName =
-      documentFileName || storagePath.split("?")[0]?.split("/").pop()?.trim() || null;
-    await auditDownload({ fileName: resolvedFileName, documentTitle });
-      return NextResponse.json({ url: accessibleUrl }, { headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" } });
+    return fileResponse(accessibleUrl);
   } catch (err) {
     console.error("[admin/worker-account-files:get]", err);
     return NextResponse.json(

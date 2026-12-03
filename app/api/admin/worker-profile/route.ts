@@ -680,7 +680,7 @@ export async function GET(req: NextRequest) {
     }
 
     const { data: activityRows } = activityResult
-    const activityWithActors = await resolveActivityActorNames(supabase, (activityRows ?? []) as Record<string, unknown>[])
+    const activityWithActors = await resolveActivityActorNames(supabase, (activityRows ?? []) as Record<string, unknown>[], selectedTenantId)
     const activityLogs = activityWithActors.map((row) => ({
       id: row.id ?? null,
       action: asTrimmedString(row.action),

@@ -27,7 +27,7 @@ import {
   ordinalCallAttempt,
   type WorkerCallLog,
 } from "@/lib/admin/worker-call-logs";
-import { humanizeActivityAction, collapseRepeatedProfileViews } from "@/lib/admin/humanize-activity-action";
+import { humanizeActivityAction, collapseRepeatedProfileViews, formatActivityDetailSummary } from "@/lib/admin/humanize-activity-action";
 import {
   Briefcase,
   Calendar,
@@ -63,6 +63,8 @@ type WorkerProfileResponse = {
   activity_history?: Array<{
     id: string | null;
     action: string | null;
+    details?: Record<string, unknown> | null;
+    actor_name?: string | null;
     created_at: string | null;
   }>;
 };
@@ -531,6 +533,10 @@ export default function NewApplicantActivitiesPage() {
                                   <p className="text-sm font-medium text-(--brand-primary)">
                                     {humanizeActivityAction(entry.action)}
                                   </p>
+                                  {entry.actor_name ? <p className="text-xs text-[#475569]">By {entry.actor_name}</p> : null}
+                                  {formatActivityDetailSummary(entry.action, entry.details) ? (
+                                    <p className="text-xs text-[#475569]">{formatActivityDetailSummary(entry.action, entry.details)}</p>
+                                  ) : null}
                                   <p className="text-xs text-[#6B7280]">
                                     {entry.created_at
                                       ? new Date(entry.created_at).toLocaleString("en-US", { timeZone: "America/New_York" })
