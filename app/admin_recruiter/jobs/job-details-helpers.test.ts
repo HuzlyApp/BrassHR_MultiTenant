@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { formatJobDetailsPay, formatJobDetailsPostedDate, type JobDetailsRow } from "./job-details-helpers";
 const job = (fields: Partial<JobDetailsRow>) => ({ ...fields }) as JobDetailsRow;
 describe("job summary", () => {
+  it("preserves the original publication date after closing a job", () => {
+    expect(formatJobDetailsPostedDate(job({ status: "closed", published_at: "2026-11-02T12:00:00Z", updated_at: "2026-12-03T12:00:00Z" }))).toBe("November 2, 2026");
+  });
   it.each([["hourly", "hour"], ["per hour", "hour"], ["weekly", "week"], ["annually", "year"]])("uses correct wording for %s", (period, label) => {
     expect(formatJobDetailsPay(job({ pay_rate: 25, pay_rate_period: period }))).toBe(`$25 per ${label}`);
   });
