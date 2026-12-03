@@ -153,6 +153,7 @@ export type FieldErrors = Partial<
     | "workflowId"
     | "name"
     | "email"
+    | "phone"
     | "status"
     | "assignee"
     | "tags"
