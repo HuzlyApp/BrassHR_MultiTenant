@@ -378,11 +378,12 @@ const CANDIDATE_SCREEN_BY_KIND: Partial<Record<WorkflowStepInspectionKind, strin
   form: "answers it on this step's screen",
 };
 
-/** Candidate-owned step with nothing submitted yet: who does it and where; staff can still Mark as complete. */
+/** Candidate-owned step with nothing submitted yet: who does it, where, and available staff actions. */
 export function candidateWaitingMessage(
   kind: WorkflowStepInspectionKind,
   status: OnboardingStepStatus,
-  screenTitle?: string | null
+  screenTitle?: string | null,
+  staffCanComplete = true
 ): string {
   const where = screenTitle
     ? `completes it on the ${screenTitle} screen`
@@ -391,7 +392,10 @@ export function candidateWaitingMessage(
     status === "in_progress"
       ? "The candidate has opened this step but hasn't finished it yet."
       : "Waiting for the candidate.";
-  return `${progress} This is a candidate step: the candidate ${where} in their application portal once they reach it, and their response will appear here when they submit it. Use Send Email to remind them, or Mark as complete to complete it on their behalf.`;
+  const action = staffCanComplete
+    ? "Use Send Email to remind them, or Mark as complete to complete it on their behalf."
+    : "Use Send Email to remind them. The candidate must complete this step themselves.";
+  return `${progress} This is a candidate step: the candidate ${where} in their application portal once they reach it, and their response will appear here when they submit it. ${action}`;
 }
 
 /** Candidate upload step with nothing submitted yet: staff can also upload the files themselves. */
@@ -1607,7 +1611,8 @@ export async function loadCandidateWorkflowStepInspection(
   ) {
     emptyState = documentUploads.canUpload
       ? candidateUploadWaitingMessage(mapped.status)
-      : candidateWaitingMessage(kind, mapped.status, hasPostHireScreen ? mapped.title : null);
+      : candidateWaitingMessage(kind, mapped.status, hasPostHireScreen ? mapped.title : null,
+          !i9CheckboxStep && kind !== "offer" && kind !== "assessment" && kind !== "agreement");
   } else if (!progress && documents.length === 0 && mapped.status === "pending") {
     emptyState = "No submission received for this step.";
   } else if (mapped.status === "completed" && documents.length === 0 && !form && !assessment && !agreement) {

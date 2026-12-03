@@ -15,6 +15,12 @@ import {
 } from "@/lib/onboarding/assigned-workflow-steps";
 
 describe("candidate step waiting copy", () => {
+  it.each(["generic", "assessment", "offer", "agreement"] as const)("does not suggest overriding candidate-required %s steps (BUG-368, BUG-357)", kind => {
+    const message = candidateWaitingMessage(kind, "pending", "I-9 Section 1", false);
+    expect(message).toContain("candidate must complete this step themselves");
+    expect(message).not.toContain("Mark as complete");
+    expect(message).not.toContain("on their behalf");
+  });
   it("mentions the portal once for generic steps", () => {
     const message = candidateWaitingMessage("generic", "pending");
     expect(message.match(/application portal/g)).toHaveLength(1);
