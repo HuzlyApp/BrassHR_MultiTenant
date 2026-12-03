@@ -1,6 +1,11 @@
 "use client";
 
-import { validateClientCompanyName, validateClientZipCode } from "@/lib/clients/validation";
+import {
+  firstClientLocationError,
+  validateClientCompanyName,
+  validateClientLocationFields,
+  type ClientLocationFieldErrors,
+} from "@/lib/clients/validation";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -72,6 +77,7 @@ export default function ClientsPage() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [locationFieldErrors, setLocationFieldErrors] = useState<ClientLocationFieldErrors>({});
   const [newCompanyName, setNewCompanyName] = useState("");
   const [newContactPerson, setNewContactPerson] = useState("");
   const [newStreetAddress, setNewStreetAddress] = useState("");
@@ -206,6 +212,8 @@ export default function ClientsPage() {
     setNewState("");
     setNewZipCode("");
     setCityOptions([]);
+    setCreateError(null);
+    setLocationFieldErrors({});
   }
 
   useEffect(() => {
@@ -307,10 +315,21 @@ export default function ClientsPage() {
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
     const nameError = validateClientCompanyName(newCompanyName);
-    if (nameError) { setCreateError(nameError); return; }
-    const zipError = validateClientZipCode(newZipCode);
-    if (zipError) { setCreateError(zipError); return; }
+    if (nameError) {
+      setCreateError(nameError);
+      setLocationFieldErrors({});
+      return;
+    }
+    const stateForValidation = displayStateValue || newState;
+    const nextLocationErrors = validateClientLocationFields(newCity, stateForValidation, newZipCode);
+    const locationError = firstClientLocationError(nextLocationErrors);
+    if (locationError) {
+      setLocationFieldErrors(nextLocationErrors);
+      setCreateError(locationError);
+      return;
+    }
     setCreateError(null);
+    setLocationFieldErrors({});
 
     setSaving(true);
     try {
@@ -329,7 +348,13 @@ export default function ClientsPage() {
       });
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
+        const err = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          field?: keyof ClientLocationFieldErrors;
+        };
+        if (err.field) {
+          setLocationFieldErrors({ [err.field]: err.error || "Invalid location." });
+        }
         throw new Error(err.error || "Failed to create client.");
       }
 
@@ -731,6 +756,12 @@ export default function ClientsPage() {
                   onChange={(value) => {
                     setNewState(value);
                     setNewCity("");
+                    setLocationFieldErrors((current) => ({
+                      ...current,
+                      state: undefined,
+                      city: undefined,
+                      zipCode: undefined,
+                    }));
                   }}
                   placeholder={
                     locationLoading
@@ -742,13 +773,21 @@ export default function ClientsPage() {
                   searchPlaceholder="Type to search states"
                   options={effectiveStateOptions}
                   emptyMessage="No states found. Try another search."
+                  error={locationFieldErrors.state}
                 />
                 <SearchableSelectField
                   label="City"
                   disabled={!displayStateValue || stateOptionsUnavailable || cityOptionsUnavailable}
                   loading={citiesLoading}
                   value={newCity}
-                  onChange={setNewCity}
+                  onChange={(value) => {
+                    setNewCity(value);
+                    setLocationFieldErrors((current) => ({
+                      ...current,
+                      city: undefined,
+                      zipCode: undefined,
+                    }));
+                  }}
                   placeholder={
                     stateOptionsUnavailable || cityOptionsUnavailable
                       ? "No cities found"
@@ -761,6 +800,7 @@ export default function ClientsPage() {
                   searchPlaceholder="Type to search cities"
                   options={effectiveCityOptions}
                   emptyMessage="No cities found. Try another search."
+                  error={locationFieldErrors.city}
                 />
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#334155]">Zip Code</label>
@@ -768,9 +808,18 @@ export default function ClientsPage() {
                     type="text"
                     placeholder="10001"
                     value={newZipCode}
-                    onChange={(e) => setNewZipCode(e.target.value)}
-                    className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary,#BC8B41)]"
+                    onChange={(e) => {
+                      setNewZipCode(e.target.value.replace(/[^\d-]/g, "").slice(0, 10));
+                      setLocationFieldErrors((current) => ({ ...current, zipCode: undefined }));
+                    }}
+                    aria-invalid={Boolean(locationFieldErrors.zipCode)}
+                    className={`h-10 w-full rounded-lg border px-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary,#BC8B41)] ${
+                      locationFieldErrors.zipCode ? "border-rose-400" : "border-[#CBD5E1]"
+                    }`}
                   />
+                  {locationFieldErrors.zipCode ? (
+                    <p className="mt-1 text-xs text-rose-600">{locationFieldErrors.zipCode}</p>
+                  ) : null}
                 </div>
               </div>
 
