@@ -123,7 +123,7 @@ export async function runResumeParseJob(params: {
     aiParseMs = grok.aiParseMs
 
     const qualityTimer = createTimer()
-    const quality = evaluateResumeParseQuality(grok.normalized)
+    const quality = evaluateResumeParseQuality(grok.normalized, { requireCompleteProfile: false })
     const qualityMs = qualityTimer.elapsedMs()
 
     logResumeTiming("resume-parse-job", "quality-gate", {
@@ -240,7 +240,7 @@ export async function runResumeParseJob(params: {
       safeText,
       fileOpts,
     )
-    const quality = evaluateResumeParseQuality(recovered)
+    const quality = evaluateResumeParseQuality(recovered, { requireCompleteProfile: false })
     const parsedJson = sanitizePostgresJson(normalizedResumeToStoredJson(recovered))
     const hasAnyField = Boolean(
       recovered.first_name ||
