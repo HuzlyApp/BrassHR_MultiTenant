@@ -6,6 +6,8 @@ const findOnboardingStepForFirmaSession = vi.fn();
 const stepUsesFirmaSigning = vi.fn();
 const resolveWorkerByApplicantId = vi.fn();
 const resolveOrEnsureWorkerForApplicant = vi.fn();
+const loadTenantOnboardingConfig = vi.fn();
+const loadApplicantConfigForExistingApplication = vi.fn();
 
 vi.mock("@/lib/onboarding/resolve-worker-context", () => ({
   resolveTenantIdBySlug: (...args: unknown[]) => resolveTenantIdBySlug(...args),
@@ -21,7 +23,12 @@ vi.mock("@/lib/onboarding/load-applicant-draft-config", () => ({
 }));
 
 vi.mock("@/lib/onboarding/load-tenant-config", () => ({
-  loadTenantOnboardingConfig: vi.fn(),
+  loadTenantOnboardingConfig: (...args: unknown[]) => loadTenantOnboardingConfig(...args),
+}));
+
+vi.mock("@/lib/onboarding/load-config-for-job-workflow", () => ({
+  loadApplicantConfigForExistingApplication: (...args: unknown[]) =>
+    loadApplicantConfigForExistingApplication(...args),
 }));
 
 vi.mock("@/lib/onboarding/firma-step-settings", () => ({
@@ -39,6 +46,37 @@ describe("resolveFirmaOnboardingContext", () => {
     stepUsesFirmaSigning.mockReset();
     resolveWorkerByApplicantId.mockReset();
     resolveOrEnsureWorkerForApplicant.mockReset();
+    loadTenantOnboardingConfig.mockReset();
+    loadApplicantConfigForExistingApplication.mockReset();
+  });
+
+  it("prefers the job-assigned workflow step when applicationId is provided (BUG-362)", async () => {
+    resolveWorkerByApplicantId.mockResolvedValue({ workerId: "worker-1", tenantId: "tenant-1" });
+    loadApplicantConfigForExistingApplication.mockResolvedValue({
+      config: { steps: [{ id: "job-step", step_key: "agreement-signature", title: "1099 Agreement" }] },
+    });
+    findOnboardingStepForFirmaSession.mockResolvedValue({
+      id: "job-step",
+      step_key: "agreement-signature",
+      title: "1099 Agreement",
+    });
+    stepUsesFirmaSigning.mockReturnValue(true);
+
+    const { resolveFirmaOnboardingContext } = await import("./resolve-firma-onboarding-context");
+    const result = await resolveFirmaOnboardingContext({
+      supabase: {} as never,
+      applicantId: "user-1",
+      stepKey: "agreement-signature",
+      applicationId: "app-1099",
+    });
+
+    expect(result).toMatchObject({ ok: true, workerId: "worker-1", tenantId: "tenant-1" });
+    expect(loadApplicantConfigForExistingApplication).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ applicationId: "app-1099", workerId: "worker-1", tenantId: "tenant-1" })
+    );
+    expect(loadTenantOnboardingConfig).not.toHaveBeenCalled();
+    expect(result.ok && result.step.title).toBe("1099 Agreement");
   });
 
   it("uses draft preview path for ?preview=draft even with a leftover live applicant id (BUG-131)", async () => {

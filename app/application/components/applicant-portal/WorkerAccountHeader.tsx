@@ -71,6 +71,14 @@ export function WorkerAccountHeader({
   const isComplete = completionPercent >= 100;
   const progressBarColor =
     completionPercent >= 100 ? "#00B546" : completionPercent >= 50 ? "#F59E0B" : "#EF4444";
+  const onboardingPercent =
+    profile.onboardingCompletionPercent != null
+      ? Math.min(100, Math.max(0, profile.onboardingCompletionPercent))
+      : null;
+  const onboardingStepsLabel =
+    profile.onboardingCompletedSteps != null && profile.onboardingTotalSteps != null
+      ? `${profile.onboardingCompletedSteps} of ${profile.onboardingTotalSteps} steps`
+      : null;
 
   return (
     <section className={`${WORKER_SCHEDULE_CARD_CLASS} px-4 py-5 sm:px-6 sm:py-6`}>
@@ -184,34 +192,68 @@ export function WorkerAccountHeader({
           </dl>
         </div>
 
-        {/* Profile completion */}
+        {/* Completion metrics (BUG-369: clearly labelled as different from admin Onboarding %) */}
         <div className="flex min-w-0 flex-1 flex-col border-t border-[#E5E7EB] pt-6 xl:border-t-0 xl:pl-8 xl:pt-0">
-          <div className="flex h-full flex-col rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-4 sm:p-5">
-            <p className="text-sm font-semibold text-[#111827]">Profile Details Completion</p>
-            <p className="mt-1 text-xs text-[#6B7280]">
-              Personal details, documents and skills. This is separate from your application’s onboarding progress.
-            </p>
-            <p className="mt-1 text-sm text-[#6B7280]">
-              {isComplete ? "100% Complete" : `${completionPercent}% Complete`}
-            </p>
-            <div
-              className="mt-4 h-2 overflow-hidden rounded-full bg-[#E5E7EB]"
-              role="progressbar"
-              aria-valuenow={completionPercent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Profile details completion, separate from onboarding progress"
-            >
+          <div className="flex h-full flex-col gap-4 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] p-4 sm:p-5">
+            <div>
+              <p className="text-sm font-semibold text-[#111827]">Profile Details Completion</p>
+              <p className="mt-1 text-xs text-[#6B7280]">
+                Personal details, documents, and skills. Not the same metric as Onboarding workflow
+                progress on the admin worker profile.
+              </p>
+              <p className="mt-1 text-sm text-[#6B7280]">
+                {isComplete ? "100% Complete" : `${completionPercent}% Complete`}
+              </p>
               <div
-                className="h-full rounded-full transition-[width] duration-300"
-                style={{ width: `${completionPercent}%`, backgroundColor: progressBarColor }}
-              />
+                className="mt-4 h-2 overflow-hidden rounded-full bg-[#E5E7EB]"
+                role="progressbar"
+                aria-valuenow={completionPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Profile details completion, separate from onboarding workflow progress"
+              >
+                <div
+                  className="h-full rounded-full transition-[width] duration-300"
+                  style={{ width: `${completionPercent}%`, backgroundColor: progressBarColor }}
+                />
+              </div>
+              {!readOnly ? (
+                <Link href={tabHref("personal")} className={`mt-5 inline-flex ${WORKER_BTN_LINK}`}>
+                  {isComplete ? "Update Profile" : "Complete Profile"}
+                </Link>
+              ) : null}
             </div>
-            {!readOnly ? (
-              <Link href={tabHref("personal")} className={`mt-5 ${WORKER_BTN_LINK}`}>
-                {isComplete ? "Update Profile" : "Complete Profile"}
-              </Link>
-            ) : null}
+
+            <div className="border-t border-[#E5E7EB] pt-4">
+              <p className="text-sm font-semibold text-[#111827]">Onboarding Workflow Progress</p>
+              <p className="mt-1 text-xs text-[#6B7280]">
+                Hire and workflow steps completed. Matches the Onboarding percent on the admin
+                worker profile.
+              </p>
+              {onboardingPercent != null ? (
+                <>
+                  <p className="mt-1 text-sm text-[#6B7280]">
+                    {onboardingPercent}% Complete
+                    {onboardingStepsLabel ? ` · ${onboardingStepsLabel}` : ""}
+                  </p>
+                  <div
+                    className="mt-3 h-2 overflow-hidden rounded-full bg-[#E5E7EB]"
+                    role="progressbar"
+                    aria-valuenow={onboardingPercent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Onboarding workflow progress, same metric as admin Onboarding"
+                  >
+                    <div
+                      className="h-full rounded-full bg-[#2563EB] transition-[width] duration-300"
+                      style={{ width: `${onboardingPercent}%` }}
+                    />
+                  </div>
+                </>
+              ) : (
+                <p className="mt-1 text-sm text-[#6B7280]">No assigned onboarding workflow yet.</p>
+              )}
+            </div>
           </div>
         </div>
       </div>

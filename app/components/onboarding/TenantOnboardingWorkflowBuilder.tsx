@@ -439,6 +439,12 @@ export default function TenantOnboardingWorkflowBuilder({
     };
   }, [flowIdFromUrl, flowViewOnly, tenantId]);
 
+  // BUG-466: entering View must invalidate in-flight editor autosaves so draft canvas can't overwrite published View.
+  useEffect(() => {
+    if (!flowViewOnly) return;
+    saveGenerationRef.current += 1;
+  }, [flowViewOnly, flowIdFromUrl]);
+
   useEffect(() => {
     const prev = prevPathnameRef.current;
     prevPathnameRef.current = pathname;

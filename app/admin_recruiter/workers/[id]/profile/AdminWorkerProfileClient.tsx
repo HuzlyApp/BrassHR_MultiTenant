@@ -435,9 +435,18 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
     const submitted = profile?.onboardingSubmission?.submittedAt;
     if (submitted) return `Completed ${formatDate(submitted, { month: "short", day: "numeric" })}`;
     const pct = profile?.onboardingCompletion?.percent;
-    if (pct != null) return `${pct}% complete`;
+    const completed = profile?.onboardingCompletion?.completedSteps;
+    const total = profile?.onboardingCompletion?.totalSteps;
+    if (pct != null) {
+      if (completed != null && total != null && total > 0) {
+        return `Workflow progress: ${pct}% complete (${completed} of ${total} steps)`;
+      }
+      return `Workflow progress: ${pct}% complete`;
+    }
     return "Not started";
   }, [profile?.onboardingSubmission, profile?.onboardingCompletion]);
+
+  const profileDetailsPercent = overview?.profile?.profileCompletionPercent ?? null;
 
   const missingOnboardingWorkflow = useMemo(() => {
     if (!employment) return false;
@@ -785,6 +794,18 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
               </div>
               <div className="px-4 py-4 space-y-2">
                 <p className="text-sm font-medium text-[#374151]">{onboardingLabel}</p>
+                <p className="text-xs leading-5 text-[#6B7280]">
+                  Hire and workflow steps only. Separate from Profile Details Completion
+                  {profileDetailsPercent != null
+                    ? ` (${profileDetailsPercent}% on the worker portal)`
+                    : " on the worker portal"}
+                  .
+                </p>
+                {profileDetailsPercent != null ? (
+                  <p className="text-xs font-medium text-[#374151]">
+                    Profile Details Completion: {profileDetailsPercent}%
+                  </p>
+                ) : null}
                 {missingOnboardingWorkflow ? (
                   <p className="text-xs leading-5 text-amber-800">
                     {EMPLOYMENT_WORKER_ONBOARDING_GATE_MESSAGE}

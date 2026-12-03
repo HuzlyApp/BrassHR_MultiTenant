@@ -1079,6 +1079,32 @@ export function shouldCompleteOnboardingStepFromFirmaStatus(
   return isFirmaSigningComplete(firmaStatus);
 }
 
+/**
+ * BUG-362: never treat Finish on a 0-field template as a completed signature.
+ * Create already refuses empty templates; this blocks stale sessions from completing.
+ */
+export async function assertFirmaTemplateHasSigningFields(input: {
+  firmaTemplateId: string | null | undefined;
+  workspaceId: string;
+}): Promise<void> {
+  const firmaTemplateId = input.firmaTemplateId?.trim() || "";
+  if (!firmaTemplateId) {
+    throw new FirmaOnboardingSigningError(
+      "This signature template is missing. Ask your recruiter to configure and publish the correct document.",
+      "TEMPLATE_HAS_NO_FIELDS",
+      409
+    );
+  }
+  const fields = await listFirmaTemplateFields(firmaTemplateId, input.workspaceId);
+  if (fields.length === 0) {
+    throw new FirmaOnboardingSigningError(
+      "This signature template has no signing fields. Ask your recruiter to configure and publish the correct document.",
+      "TEMPLATE_HAS_NO_FIELDS",
+      409
+    );
+  }
+}
+
 /** Poll Firma for signing status without a persisted worker session (draft preview). */
 export async function syncFirmaSigningStatusByRequestId(input: {
   signingRequestId: string;

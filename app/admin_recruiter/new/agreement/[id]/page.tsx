@@ -36,6 +36,7 @@ type WorkerProfile = {
   last_name: string | null;
   email?: string | null;
   job_role: string | null;
+  employment_type?: string | null;
   status_label?: string;
   profile_photo_url?: string | null;
 };
@@ -244,7 +245,16 @@ export default function NewApplicantAgreementPage() {
   const candidateRole = applicant?.job_role || "N/A";
 
   const sections = useMemo(
-    () => (profile ? buildWorkerAgreementSections(profile, agreements) : []),
+    () =>
+      profile
+        ? buildWorkerAgreementSections(
+            {
+              ...profile,
+              employmentType: profile.worker?.employment_type ?? null,
+            },
+            agreements
+          )
+        : [],
     [profile, agreements]
   );
 

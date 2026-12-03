@@ -75,6 +75,7 @@ export async function enrichTenantConfigFromPublishedFlow(
   tenantId: string,
   config: TenantOnboardingConfig
 ): Promise<TenantOnboardingConfig> {
+  // Prefer the newest published flow, but only use its published canvas (never pending_builder_draft).
   const { data: flowRow, error } = await supabase
     .from("onboarding_flows")
     .select("builder_draft")
@@ -87,11 +88,20 @@ export async function enrichTenantConfigFromPublishedFlow(
   if (error) throw error;
 
   const draftRaw = flowRow?.builder_draft;
-  if (!isSerializableWorkflowState(draftRaw) || !draftRaw.nodes.length) {
+  if (!draftRaw || typeof draftRaw !== "object") return config;
+  // BUG-362/466: only published top-level nodes; ignore pending_builder_draft.
+  const publishedNodes = Array.isArray((draftRaw as { nodes?: unknown }).nodes)
+    ? ((draftRaw as { nodes: unknown[] }).nodes)
+    : [];
+  const publishedEdges = Array.isArray((draftRaw as { edges?: unknown }).edges)
+    ? ((draftRaw as { edges: unknown[] }).edges)
+    : [];
+  const draftPublished = { nodes: publishedNodes, edges: publishedEdges };
+  if (!isSerializableWorkflowState(draftPublished) || !draftPublished.nodes.length) {
     return config;
   }
 
-  const nodes = draftRaw.nodes;
+  const nodes = draftPublished.nodes;
   let changed = false;
 
   const steps = config.steps.map((step) => {
