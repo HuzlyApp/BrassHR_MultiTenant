@@ -140,7 +140,7 @@ export async function GET(req: NextRequest) {
     const [{ data: timeOffData, error: timeOffError }, { data: facilityData, error: facilityError }, scheduledTimeOff] =
       await Promise.all([
         timeOffQuery,
-        supabase.from("facility").select("id, name").eq("tenant_id", scope.tenantId).order("name", { ascending: true }),
+        supabase.from("facility").select("id, name").eq("tenant_id", scope.tenantId).is("archived_at", null).order("name", { ascending: true }),
         loadScheduledTimeOff(supabase, scope.tenantId, startCheck.value, endCheck.value,
           UUID_RE.test(facilityFilter) ? facilityFilter : undefined,
           isOffType(offTypeFilter) ? offTypeFilter : undefined),
