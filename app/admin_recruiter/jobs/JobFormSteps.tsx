@@ -586,6 +586,8 @@ export function JobFormStepRequisition({
                   onUiChange({ numberOfPositions: next });
                 }}
                 aria-label="Number of Positions"
+                aria-describedby="number-of-positions-limit"
+                onFocus={(event) => event.target.select()}
               />
               <div className="flex shrink-0 border-l border-[#CBD5E1]">
                 <button
@@ -610,6 +612,9 @@ export function JobFormStepRequisition({
                 </button>
               </div>
             </div>
+            <p id="number-of-positions-limit" className="mt-1 text-xs text-[#64748B]">
+              Enter 1–{JOB_FORM_MAX_NUMBER_OF_POSITIONS} positions. Decimals are rounded down; values outside this range are adjusted to the limit.
+            </p>
           </div>
           <div>
             <label className={JOB_FORM_LABEL_CLASS} htmlFor="years-experience">

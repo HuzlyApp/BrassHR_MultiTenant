@@ -1,9 +1,25 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { JobFormStepCompensation, JobFormStepReview } from "./JobFormSteps";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { JobFormStepCompensation, JobFormStepRequisition, JobFormStepReview } from "./JobFormSteps";
 import { defaultJobFormUiState } from "./job-form-shared";
 import type { JobRequisitionInput } from "@/lib/jobs/types";
+
+it("explains position limits, selects the old value, and bounds typed values", () => {
+  const onUiChange = vi.fn();
+  render(<JobFormStepRequisition job={{ sourceType: "Internal", professionId: "profession-a", employmentType: "W2" }} ui={defaultJobFormUiState()} fieldErrors={{}} professions={[]} employmentTypes={["W2"]} onJobChange={vi.fn()} onUiChange={onUiChange} />);
+  const input = screen.getByLabelText("Number of Positions") as HTMLInputElement;
+  const select = vi.spyOn(input, "select");
+  fireEvent.focus(input);
+  expect(select).toHaveBeenCalledOnce();
+  expect(input).toHaveAccessibleDescription("Enter 1–999 positions. Decimals are rounded down; values outside this range are adjusted to the limit.");
+  fireEvent.change(input, { target: { value: "2.5" } });
+  expect(onUiChange).toHaveBeenLastCalledWith({ numberOfPositions: 2 });
+  fireEvent.change(input, { target: { value: "999999999" } });
+  expect(onUiChange).toHaveBeenLastCalledWith({ numberOfPositions: 999 });
+  fireEvent.change(input, { target: { value: "-1" } });
+  expect(onUiChange).toHaveBeenLastCalledWith({ numberOfPositions: 1 });
+});
 
 describe("job compensation feedback", () => {
   it.each([
