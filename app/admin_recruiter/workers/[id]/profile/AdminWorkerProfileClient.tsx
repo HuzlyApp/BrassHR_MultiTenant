@@ -32,7 +32,6 @@ import {
   isWorkerFigmaProfileTabId,
   WORKER_FIGMA_PROFILE_TABS,
   workerFigmaProfileTabHref,
-  workerProfileHasSkillAssessmentStep,
   type WorkerFigmaProfileTabId,
 } from "../../worker-profile-tabs";
 import { WorkerProfileActivityPanel } from "./WorkerProfileActivityPanel";
@@ -446,34 +445,13 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
     return (profile?.onboardingCompletion?.totalSteps ?? 0) === 0;
   }, [employment, profile?.onboardingCompletion?.totalSteps]);
 
-  const showSkillAssessmentTab = useMemo(
-    () =>
-      workerProfileHasSkillAssessmentStep({
-        skillAssessmentTotal: profile?.skillAssessments?.total,
-        onboardingSteps: profile?.onboardingSteps,
-      }),
-    [profile?.skillAssessments?.total, profile?.onboardingSteps]
-  );
-
-  const visibleTabs = useMemo(
-    () =>
-      WORKER_FIGMA_PROFILE_TABS.filter(
-        (tab) => tab.id !== "skill_assessment" || showSkillAssessmentTab
-      ),
-    [showSkillAssessmentTab]
-  );
+  // BUG-067: always show Skill Assessment on worker profile (like candidate), with dynamic results/empty state.
+  const visibleTabs = WORKER_FIGMA_PROFILE_TABS;
 
   const activeTab: WorkerFigmaProfileTabId = useMemo(() => {
     if (!isWorkerFigmaProfileTabId(tabParam)) return "profile";
-    if (tabParam === "skill_assessment" && !showSkillAssessmentTab) return "profile";
     return tabParam;
-  }, [tabParam, showSkillAssessmentTab]);
-
-  useEffect(() => {
-    if (tabParam === "skill_assessment" && profile && !showSkillAssessmentTab) {
-      router.replace(`/admin_recruiter/workers/${encodeURIComponent(workerId)}/profile`);
-    }
-  }, [tabParam, profile, showSkillAssessmentTab, router, workerId]);
+  }, [tabParam]);
 
   function handleDownloadProfile() {
     if (!worker) return;
@@ -889,7 +867,7 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
 
       {activeTab === "files" ? <WorkerProfileFilesPanel workerId={workerId} /> : null}
 
-      {activeTab === "skill_assessment" && showSkillAssessmentTab ? (
+      {activeTab === "skill_assessment" ? (
         <WorkerProfileSkillAssessmentPanel workerId={workerId} workerName={displayName} />
       ) : null}
 

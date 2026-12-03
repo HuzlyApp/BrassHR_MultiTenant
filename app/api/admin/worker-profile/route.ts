@@ -721,7 +721,7 @@ export async function GET(req: NextRequest) {
     }
     const mergedActivityRows = dedupeNoteCreatedActivityRows(
       [...((activityRows ?? []) as Record<string, unknown>[]), ...jobApplicationActivityRows]
-        .map((row) => ({
+        .map((row): Record<string, unknown> & { action?: string | null; details?: Record<string, unknown> | null; metadata?: Record<string, unknown> | null } => ({
           ...row,
           // Normalize so note_id dedupe works for both activity_log.metadata and activity_logs.details.
           details:

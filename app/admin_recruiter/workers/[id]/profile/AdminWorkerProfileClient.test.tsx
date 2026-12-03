@@ -47,4 +47,12 @@ describe("worker profile employment details", () => {
     expect(await screen.findByText("Scheduled shifts")).toBeInTheDocument();
     expect(screen.getByText("Nurse shift")).toBeInTheDocument();
   });
+  it("always shows the Skill Assessment tab even when the worker has no assessments (BUG-067)", async () => {
+    setup();
+    expect(await screen.findByRole("link", { name: "Skill Assessment" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Skill Assessment" })).toHaveAttribute(
+      "href",
+      "/admin_recruiter/workers/candidate-a/profile?tab=skill_assessment"
+    );
+  });
 });
