@@ -869,7 +869,7 @@ function WorkflowBuilderInner({
                 Preview
               </button>
               ) : null}
-              {!readOnly ? (
+              {!readOnly && publishStatusLabel !== "Published" ? (
               <button
                 type="button"
                 onClick={() => onPublish?.(currentState)}
