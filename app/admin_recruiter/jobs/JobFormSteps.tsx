@@ -1155,6 +1155,8 @@ export function JobFormStepCompensation({
   const isMspRnr = isMspRecruitAndRelease(job);
   const hoursShowBy = ui.hoursShowBy || "Fixed Hours";
   const showFixedHours = hoursShowBy === "Fixed Hours";
+  const hoursError = fieldErrors.hoursPerWeek ||
+    (job.hoursPerWeek != null && job.hoursPerWeek < 0 ? "Hours per week cannot be negative." : undefined);
 
   const benefitOptions = [
     ...JOB_FORM_BENEFIT_OPTIONS,
@@ -1419,6 +1421,8 @@ export function JobFormStepCompensation({
                   </label>
                   <input
                     id="rnr-hours-per-week"
+                    aria-invalid={Boolean(hoursError)}
+                    aria-describedby={hoursError ? "rnr-hours-per-week-error" : undefined}
                     type="number"
                     min="0"
                     step="1"
@@ -1431,6 +1435,7 @@ export function JobFormStepCompensation({
                       )
                     }
                   />
+                  {hoursError ? <p id="rnr-hours-per-week-error" role="alert" className="mt-1 text-sm text-rose-600">{hoursError}</p> : null}
                 </div>
                 <span className="hidden pb-2 text-sm text-[#64748B] min-[700px]:block">
                   Hours per week
@@ -1860,6 +1865,8 @@ export function JobFormStepCompensation({
                 </label>
                 <input
                   id="hours-per-week"
+                  aria-invalid={Boolean(hoursError)}
+                  aria-describedby={hoursError ? "hours-per-week-error" : undefined}
                   type="number"
                   min="0"
                   step="1"
@@ -1872,6 +1879,7 @@ export function JobFormStepCompensation({
                     )
                   }
                 />
+                {hoursError ? <p id="hours-per-week-error" role="alert" className="mt-1 text-sm text-rose-600">{hoursError}</p> : null}
               </div>
               <span className="hidden pb-2 text-sm text-[#64748B] min-[700px]:block">
                 Hours per week

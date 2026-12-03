@@ -6,6 +6,22 @@ import { defaultJobFormUiState } from "./job-form-shared";
 import type { JobRequisitionInput } from "@/lib/jobs/types";
 
 describe("job compensation feedback", () => {
+  it.each([
+    { sourceType: "Internal" as const },
+    { sourceType: "MSP" as const, placementType: "Recruit_and_Release" as const },
+  ])("shows and clears negative hours feedback for $sourceType", (source) => {
+    const job: JobRequisitionInput = { ...source, employmentType: "W2", hoursPerWeek: -1 };
+    const props = { ui: defaultJobFormUiState(), onJobChange: vi.fn(), onUiChange: vi.fn() };
+    const view = render(<JobFormStepCompensation {...props} job={job} fieldErrors={{}} />);
+    const hours = screen.getByLabelText("Fixed at");
+    expect(hours).toHaveAttribute("aria-invalid", "true");
+    expect(hours).toHaveAccessibleDescription("Hours per week cannot be negative.");
+    view.rerender(<JobFormStepCompensation {...props} job={{ ...job, hoursPerWeek: 40 }} fieldErrors={{}} />);
+    expect(hours).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByText("Hours per week cannot be negative.")).not.toBeInTheDocument();
+    view.rerender(<JobFormStepCompensation {...props} job={job} fieldErrors={{ hoursPerWeek: "Enter valid expected hours." }} />);
+    expect(hours).toHaveAccessibleDescription("Enter valid expected hours.");
+  });
   it("shows negative minimum and maximum errors beside their inputs", () => {
     render(<JobFormStepCompensation job={{ sourceType: "Internal", professionId: "profession-a", employmentType: "W2", payRateMin: -5, payRateMax: -1 }} ui={{ ...defaultJobFormUiState(), showPayBy: "Range" }} fieldErrors={{ payRateMin: "Pay rate cannot be negative.", payRateMax: "Maximum pay rate cannot be negative." }} onJobChange={vi.fn()} onUiChange={vi.fn()} />);
     expect(screen.getByText("Pay rate cannot be negative.")).toBeInTheDocument();
