@@ -45,6 +45,7 @@ export default function ApplyWorkLocationClient({
   const [relocate, setRelocate] = useState<RelocateChoice | "">(remoteJob ? "remote" : "");
   const [waitlistEmail, setWaitlistEmail] = useState("");
   const [waitlistSent, setWaitlistSent] = useState(false);
+  const [continuing, setContinuing] = useState(false);
 
   const {
     stateOptions,
@@ -92,7 +93,7 @@ export default function ApplyWorkLocationClient({
   });
 
   const submitDisabled =
-    !city.trim() || !selectedStateCode || !relocate || preview.loading || !preview.allowed;
+    continuing || !city.trim() || !selectedStateCode || !relocate || preview.loading || !preview.allowed;
 
   const shellStyle = useMemo(
     () =>
@@ -111,6 +112,7 @@ export default function ApplyWorkLocationClient({
   async function onContinue() {
     if (submitDisabled || !location) return;
     writeStoredApplyLocation(tenantSlug, jobToken, location);
+    setContinuing(true);
     router.push(continueHref);
   }
 
@@ -281,10 +283,12 @@ export default function ApplyWorkLocationClient({
             className="inline-flex h-11 w-full items-center justify-center rounded-lg px-4 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
             style={{ backgroundColor: "var(--brand-primary)" }}
             disabled={submitDisabled}
+            aria-busy={continuing}
             onClick={() => void onContinue()}
           >
-            {preview.loading ? "Checking…" : "Continue"}
+            {continuing ? "Opening application…" : preview.loading ? "Checking…" : "Submit location and continue"}
           </button>
+          {continuing ? <p role="status" className="mt-2 text-center text-sm text-slate-600">Loading the next application step. Please wait…</p> : null}
         </footer>
       </section>
     </main>
