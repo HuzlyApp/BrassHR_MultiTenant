@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { loadWorkerActivity } from "./load-worker-activity";
+import { dedupeNoteCreatedActivityRows, loadWorkerActivity } from "./load-worker-activity";
+
+describe("BUG-517 note activity dedupe", () => {
+  it("keeps one Note Created row when the same note appears from worker and job_application merges", () => {
+    const rows = dedupeNoteCreatedActivityRows([
+      {
+        id: "modern",
+        action: "note.created",
+        details: { note_id: "note-1", snippet: "Hello" },
+        created_at: "2026-12-03T11:40:51Z",
+      },
+      {
+        id: "legacy-app",
+        action: "note.created",
+        details: { note_id: "note-1", snippet: "Hello" },
+        created_at: "2026-12-03T11:40:51Z",
+      },
+      {
+        id: "other",
+        action: "note.created",
+        details: { note_id: "note-2", snippet: "Other" },
+        created_at: "2026-12-03T11:41:00Z",
+      },
+    ]);
+    expect(rows.map((row) => row.id)).toEqual(["modern", "other"]);
+  });
+});
+
 describe("BUG-444 workflow audit visibility", () => {
   it("resolves document actors from both audit schemas within the current tenant", async () => {
     const calls: unknown[] = [];
@@ -11,9 +38,8 @@ describe("BUG-444 workflow audit visibility", () => {
       return chain;
     } };
     const result = await loadWorkerActivity(db as never, "tenant-a", "worker-a");
-    expect(result.data[0].details).toMatchObject({ file_name: "resume.pdf", actor_user_id: "staff-a", actor_name: "Carl QA" });
-    expect(result.data[1].details).toMatchObject({ file_name: "id.pdf", actor_user_id: "former-user" });
-    expect(result.data[1].details).not.toHaveProperty("actor_name");
+    expect(result.data[0]).toMatchObject({ details: { file_name: "resume.pdf" }, actor_user_id: "staff-a", actor_name: "Carl QA" });
+    expect(result.data[1]).toMatchObject({ details: { file_name: "id.pdf" }, actor_user_id: "former-user", actor_name: null });
     expect(calls).toContainEqual(["users", "eq", "tenant_id", "tenant-a"]);
   });
   it("shows one created event per note while preserving different notes and note edits", async () => {
@@ -41,5 +67,44 @@ describe("BUG-444 workflow audit visibility", () => {
     expect(result.data[0].details).toMatchObject({ on_behalf_of_candidate: true });
     for (const table of ["activity_log", "activity_logs"]) expect(calls).toContainEqual([table, "eq", "tenant_id", "tenant-a"]);
     expect(calls).toContainEqual(["activity_log", "or", "entity_id.eq.worker-a,metadata->>worker_id.eq.worker-a"]);
+  });
+
+  it("resolves staff actor names for document view and upload events (BUG-410)", async () => {
+    const db = {
+      from: (table: string) => {
+        const data =
+          table === "activity_log"
+            ? [
+                {
+                  id: "doc-view-1",
+                  action: "worker.document.view",
+                  entity_type: "worker",
+                  entity_id: "worker-a",
+                  actor_user_id: "recruiter-1",
+                  metadata: { file_name: "Resume.pdf" },
+                  created_at: "2026-02-02",
+                },
+              ]
+            : table === "users"
+              ? [{ id: "recruiter-1", first_name: "Alex", last_name: "Morgan", email: "alex@example.com" }]
+              : [];
+        const chain: object = new Proxy(
+          {},
+          {
+            get: (_, key) =>
+              key === "then"
+                ? (resolve: (value: unknown) => void) => resolve({ data, error: null })
+                : () => chain,
+          }
+        );
+        return chain;
+      },
+    };
+    const result = await loadWorkerActivity(db as never, "tenant-a", "worker-a");
+    expect(result.data[0]).toMatchObject({
+      id: "doc-view-1",
+      action: "worker.document.view",
+      actor_name: "Alex Morgan",
+    });
   });
 });

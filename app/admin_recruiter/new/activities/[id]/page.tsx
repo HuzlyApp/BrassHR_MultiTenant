@@ -20,14 +20,19 @@ import BrandedHistoryIcon from "../../../components/BrandedHistoryIcon";
 import BrandedPhoneIcon from "../../../components/BrandedPhoneIcon";
 import InterviewsPageClient from "../../../calendar/components/InterviewsPageClient";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
-import { dispatchCandidatePipelineRefresh } from "@/lib/admin/candidate-pipeline-events";
+import {
+  CANDIDATE_PIPELINE_REFRESH_EVENT,
+  dispatchCandidatePipelineRefresh,
+  type CandidatePipelineRefreshDetail,
+} from "@/lib/admin/candidate-pipeline-events";
+import { activityNoteSnippet } from "@/lib/admin/load-worker-activity";
 import {
   callLogOutcomeLabel,
   formatCallDuration,
   ordinalCallAttempt,
   type WorkerCallLog,
 } from "@/lib/admin/worker-call-logs";
-import { humanizeActivityAction, collapseRepeatedProfileViews } from "@/lib/admin/humanize-activity-action";
+import { humanizeActivityAction, collapseRepeatedProfileViews, formatActivityDetailSummary } from "@/lib/admin/humanize-activity-action";
 import {
   Briefcase,
   Calendar,
@@ -64,7 +69,9 @@ type WorkerProfileResponse = {
     id: string | null;
     action: string | null;
     details?: Record<string, unknown> | null;
+    actor_name?: string | null;
     created_at: string | null;
+    details?: Record<string, unknown> | null;
   }>;
 };
 
@@ -103,30 +110,49 @@ export default function NewApplicantActivitiesPage() {
   const branding = useTenantBranding();
   const companyName = branding.companyName?.trim() || "Company";
 
-  useEffect(() => {
-    async function fetchApplicant() {
-      if (!applicantId) return;
+  const reloadProfile = useCallback(async (options?: { silent?: boolean }) => {
+    if (!applicantId) return;
+    if (!options?.silent) {
       setLoading(true);
       setLoadError(null);
-      try {
-        const result = await fetchStaffDetailJson<WorkerProfileResponse & { error?: string }>(
-          workerProfileApiUrl(applicantId)
-        );
-        if (!result.ok) {
-          throw new Error(result.payload.error || `Failed to load profile (${result.status})`);
-        }
-        setProfile(result.payload);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        console.error("Failed to fetch applicant for activities:", msg, e);
+    }
+    try {
+      const result = await fetchStaffDetailJson<WorkerProfileResponse & { error?: string }>(
+        workerProfileApiUrl(applicantId),
+        { bust: true }
+      );
+      if (!result.ok) {
+        throw new Error(result.payload.error || `Failed to load profile (${result.status})`);
+      }
+      setProfile(result.payload);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("Failed to fetch applicant for activities:", msg, e);
+      if (!options?.silent) {
         setLoadError(msg);
         setProfile(null);
-      } finally {
-        setLoading(false);
       }
+    } finally {
+      if (!options?.silent) setLoading(false);
     }
-    void fetchApplicant();
   }, [applicantId]);
+
+  useEffect(() => {
+    void reloadProfile();
+  }, [reloadProfile]);
+
+  useEffect(() => {
+    if (!applicantId) return;
+    function handlePipelineRefresh(event: Event) {
+      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;
+      if (detail?.workerId !== applicantId) return;
+      void reloadProfile({ silent: true });
+    }
+    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);
+    return () => {
+      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);
+    };
+  }, [applicantId, reloadProfile]);
 
   const applicant = profile?.worker ?? null;
 
@@ -520,7 +546,9 @@ export default function NewApplicantActivitiesPage() {
                           </div>
                         ) : (
                           <div className="space-y-0">
-                            {activityHistory.map((entry, idx) => (
+                            {activityHistory.map((entry, idx) => {
+                              const noteSnippet = activityNoteSnippet(entry.details);
+                              return (
                               <div
                                 key={entry.id ?? `history-${idx}`}
                                 className={`flex items-start gap-3 py-3 ${
@@ -530,8 +558,15 @@ export default function NewApplicantActivitiesPage() {
                                 <BrandedHistoryIcon className="mt-0.5 h-5 w-5 shrink-0" />
                                 <div className="min-w-0">
                                   <p className="text-sm font-medium text-(--brand-primary)">
-                                    {humanizeActivityAction(entry.action, entry.details)}
+                                    {humanizeActivityAction(entry.action)}
                                   </p>
+                                  {entry.actor_name ? <p className="text-xs text-[#475569]">By {entry.actor_name}</p> : null}
+                                  {formatActivityDetailSummary(entry.action, entry.details) ? (
+                                    <p className="text-xs text-[#475569]">{formatActivityDetailSummary(entry.action, entry.details)}</p>
+                                  ) : null}
+                                  {noteSnippet ? (
+                                    <p className="mt-0.5 text-xs text-[#334155]">{noteSnippet}</p>
+                                  ) : null}
                                   <p className="text-xs text-[#6B7280]">
                                     {entry.created_at
                                       ? new Date(entry.created_at).toLocaleString("en-US", { timeZone: "America/New_York" })
@@ -539,7 +574,8 @@ export default function NewApplicantActivitiesPage() {
                                   </p>
                                 </div>
                               </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )
                       ) : callLogsLoading ? (

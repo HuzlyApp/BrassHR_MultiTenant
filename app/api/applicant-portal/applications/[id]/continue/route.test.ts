@@ -18,6 +18,21 @@ it("opens only the signed-in candidate's selected tenant application without sen
   expect(mocks.link).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({workerId: "worker-a", tenantId: "tenant-a", applicationId: id, markSent: false}));
   expect(response.headers.get("Cache-Control")).toBe("no-store");
 });
+it("BUG-348 navigates directly to the resolved application step URL instead of /application/continue", async () => {
+  mocks.link.mockResolvedValueOnce({
+    url: "https://qa.invalid/application/continue?token=mock",
+    target: {
+      path: `/application/authorizations-documents?tenant=zippy&applicationId=${id}&job_token=job-tok&resume=1`,
+      stepKey: "authorizations_2",
+      stepType: "document_upload",
+    },
+  });
+  const response = await request();
+  expect(response.status).toBe(200);
+  await expect(response.json()).resolves.toEqual({
+    url: `https://qa.invalid/application/authorizations-documents?tenant=zippy&applicationId=${id}&job_token=job-tok&resume=1`,
+  });
+});
 it("does not generate a continuation link for another candidate's application", async () => {
   mocks.row.data = null; expect((await request()).status).toBe(404); expect(mocks.link).not.toHaveBeenCalled();
 });

@@ -1,5 +1,6 @@
 "use client";
 import { dispatchCandidatePipelineRefresh } from "@/lib/admin/candidate-pipeline-events";
+import { invalidateStaffDetailCache } from "@/lib/admin/staff-detail-fetch-cache";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -137,6 +138,7 @@ export default function CandidateNotesPanel({
       }
 
       closeModal();
+      invalidateStaffDetailCache(workerId);
       dispatchCandidatePipelineRefresh(workerId);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to save note");
@@ -164,6 +166,7 @@ export default function CandidateNotesPanel({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not delete note");
       setNotes((current) => current.filter((item) => item.id !== note.id));
+      invalidateStaffDetailCache(workerId);
       dispatchCandidatePipelineRefresh(workerId);
     } catch (error) { setActionError(error instanceof Error ? error.message : "Could not delete note"); }
     finally { setSaving(false); }

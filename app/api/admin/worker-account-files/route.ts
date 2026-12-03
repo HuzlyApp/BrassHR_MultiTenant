@@ -101,12 +101,13 @@ export async function GET(req: NextRequest) {
     }
 
     let fileName: string | null = null;
+    let documentTitle: string | null = null;
     const fileResponse = async (accessibleUrl: string) => {
       await writeActivityLog({
         actorUserId: auth.userId, tenantId,
         action: action === "view" ? "worker.document.view" : "worker.document.download_link",
         entityType: "worker", entityId: workerId,
-        metadata: { source, document_id: id, file_name: fileName, expires_in: 120 }, request: req,
+        metadata: { source, document_id: id, document_title: documentTitle, file_name: fileName, expires_in: 120 }, request: req,
       });
       const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
       return req.nextUrl.searchParams.get("redirect") === "true"
@@ -149,7 +150,7 @@ export async function GET(req: NextRequest) {
     } else if (source === "credential") {
       const { data, error } = await supabase
         .from("worker_credentials")
-        .select("storage_path, document_url")
+        .select("storage_path, document_url, credential_type, document_name")
         .eq("id", id)
         .eq("worker_id", workerId)
         .eq("tenant_id", tenantId)
@@ -159,10 +160,11 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.document_url as string | null)?.trim() ||
         null;
+      documentTitle = data?.document_name?.trim() || data?.credential_type?.trim() || null;
     } else if (source === "license") {
       const { data, error } = await supabase
         .from("worker_license_records")
-        .select("storage_path, file_url")
+        .select("storage_path, file_url, license_type")
         .eq("id", id)
         .eq("worker_id", workerId)
         .eq("tenant_id", tenantId)
@@ -172,10 +174,11 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.file_url as string | null)?.trim() ||
         null;
+      documentTitle = data?.license_type?.trim() || null;
     } else if (source === "portal") {
       const { data, error } = await supabase
         .from("worker_portal_documents")
-        .select("storage_path, file_url")
+        .select("storage_path, file_url, document_name, file_name")
         .eq("id", id)
         .eq("worker_id", workerId)
         .eq("tenant_id", tenantId)
@@ -185,6 +188,8 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.file_url as string | null)?.trim() ||
         null;
+      documentTitle = data?.document_name?.trim() || null;
+      fileName = data?.file_name?.trim() || null;
     } else if (source === "required") {
       const { data, error } = await supabase
         .from("worker_submitted_documents")
@@ -194,16 +199,8 @@ export async function GET(req: NextRequest) {
         .eq("tenant_id", tenantId)
         .maybeSingle();
       if (error) throw error;
-      const fileUrl = (data?.file_url as string | null)?.trim() || null;
+      storagePath = (data?.file_url as string | null)?.trim() || null;
       fileName = data?.original_file_name?.trim() || null;
-      if (!fileUrl) {
-        return NextResponse.json({ error: "Document file not found." }, { status: 404 });
-      }
-      const accessibleUrl = await resolveStorageAccessibleUrl(supabase, fileUrl);
-      if (!accessibleUrl) {
-        return NextResponse.json({ error: "Could not create download link." }, { status: 500 });
-      }
-      return fileResponse(accessibleUrl);
     } else {
       return NextResponse.json({ error: "Invalid document source." }, { status: 400 });
     }

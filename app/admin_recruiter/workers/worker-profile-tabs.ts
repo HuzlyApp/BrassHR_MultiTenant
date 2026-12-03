@@ -45,13 +45,10 @@ export function workerFigmaProfileTabHref(workerId: string, tab: WorkerFigmaProf
   }
 }
 
-export function workerProfileHasSkillAssessmentStep(args: {
+/** @deprecated Tab is always shown on worker profile; kept for older call sites. */
+export function workerProfileHasSkillAssessmentStep(_args?: {
   skillAssessmentTotal?: number | null;
   onboardingSteps?: Array<{ id?: string; label?: string; step_key?: string; step_type?: string }>;
 }): boolean {
-  if ((args.skillAssessmentTotal ?? 0) > 0) return true;
-  return (args.onboardingSteps ?? []).some((step) => {
-    const key = `${step.id ?? ""} ${step.label ?? ""} ${step.step_key ?? ""} ${step.step_type ?? ""}`.toLowerCase();
-    return key.includes("skill_assessment") || key.includes("skill assessment");
-  });
+  return true;
 }

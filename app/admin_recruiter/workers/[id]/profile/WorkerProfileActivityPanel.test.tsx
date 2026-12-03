@@ -7,9 +7,10 @@ describe("WorkerProfileActivityPanel", () => {
   it("shows document filenames and audit actors in the history entry", () => {
     render(<WorkerProfileActivityPanel workerName="Candidate" photoUrl={null} logs={[{
       id: "doc-event", action: "worker.document.uploaded", created_at: new Date().toISOString(),
-      details: { file_name: "resume-A.pdf", actor_name: "Carl" },
+      details: { file_name: "resume-A.pdf" }, actor_name: "Carl",
     }]} />);
-    expect(screen.getByText("Uploaded document · resume-A.pdf · By Carl")).toBeTruthy();
+    expect(screen.getByText("Uploaded document · resume-A.pdf")).toBeTruthy();
+    expect(screen.getByText("Carl")).toBeTruthy();
   });
   it("renders dynamic activity rows with date and time", () => {
     const now = new Date();

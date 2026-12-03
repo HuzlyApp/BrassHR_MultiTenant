@@ -5,6 +5,7 @@ import { CalendarDays, ChevronDown, Clock } from "lucide-react";
 import {
   collapseRepeatedProfileViews,
   humanizeActivityAction,
+  formatActivityDetailSummary,
 } from "@/lib/admin/humanize-activity-action";
 import {
   DEFAULT_PROFILE_ACTIVITY_RANGE,
@@ -21,6 +22,7 @@ export type WorkerActivityLogRow = {
   action: string | null;
   created_at: string | null;
   details: Record<string, unknown> | null;
+  actor_name?: string | null;
 };
 
 type ActivityItem = {
@@ -28,6 +30,7 @@ type ActivityItem = {
   at: string;
   title: string;
   detail: string;
+  actor: string | null;
 };
 
 const CARD_CLASS = "overflow-hidden rounded-xl border border-[#E5E7EB] bg-white";
@@ -77,8 +80,8 @@ function mapActivityLogs(logs: WorkerActivityLogRow[]): ActivityItem[] {
   return collapsed
     .filter((row) => Boolean(row.created_at))
     .map((row) => {
-      const title = humanizeActivityAction(row.action, row.details);
-      const detail = activityDetail(row.details);
+      const title = humanizeActivityAction(row.action);
+      const detail = formatActivityDetailSummary(row.action, row.details) || activityDetail(row.details);
       const showDetail =
         Boolean(detail) &&
         !GENERIC_DETAILS.has(detail.toLowerCase()) &&
@@ -88,6 +91,7 @@ function mapActivityLogs(logs: WorkerActivityLogRow[]): ActivityItem[] {
         at: String(row.created_at),
         title,
         detail: showDetail ? detail : "",
+        actor: row.actor_name?.trim() || null,
       };
     });
 }
@@ -224,7 +228,7 @@ export function WorkerProfileActivityPanel({
                 <ActivityAvatar name={workerName} photoUrl={photoUrl} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold leading-5 text-[#111827]">
-                    {workerName}
+                    {item.actor || (item.title.includes("document") ? "Actor unavailable" : workerName)}
                   </p>
                   <p className="mt-0.5 truncate text-sm leading-5 text-[#64748B]" title={description}>
                     {description}

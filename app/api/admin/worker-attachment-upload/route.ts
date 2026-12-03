@@ -120,7 +120,14 @@ export async function POST(req: NextRequest) {
         await writeActivityLog({
           tenantId, actorUserId: auth.userId, entityType: "worker", entityId: workerId,
           action: metaOnly ? "worker.document.details_updated" : "worker.document.uploaded",
-          metadata: { document_id: requiredDocumentId, document_field: documentFieldRaw || null, document_title: documentTitle || null, file_name: file?.name ?? null, attachment_kind: attachmentKind || "document", size_bytes: file?.size ?? null },
+          metadata: {
+            document_id: requiredDocumentId,
+            document_field: documentFieldRaw || null,
+            document_title: documentTitle || null,
+            attachment_kind: attachmentKind || "document",
+            file_name: file?.name ? sanitizeFileName(file.name) : null,
+            size_bytes: file?.size ?? null,
+          },
           request: req,
         })
       }
