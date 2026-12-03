@@ -16,7 +16,17 @@ vi.mock("@/lib/applicant-portal/upload", () => ({ createSignedPortalFileUrl: moc
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ from: (table: string) => {
   mocks.sources.push(table);
   const query = {
-    select: () => query, order: () => query, limit: () => query,
+    select: (columns: string) => {
+      const schema: Record<string, string[]> = {
+        worker_credentials: ["storage_path", "document_url", "license_name", "original_file_name"],
+        worker_portal_documents: ["storage_path", "file_url", "title", "original_file_name"],
+        worker_submitted_documents: ["file_url", "original_file_name"],
+      };
+      if (schema[table]) for (const column of columns.split(",").map(column => column.trim())) {
+        if (!schema[table].includes(column)) throw new Error(`Column does not exist: ${table}.${column}`);
+      }
+      return query;
+    }, order: () => query, limit: () => query,
     eq: (column: string, value: unknown) => { mocks.filters.push([table, column, value]); return query; },
     is: () => query,
     maybeSingle: async () => ({ error: null, data: table === "worker"
