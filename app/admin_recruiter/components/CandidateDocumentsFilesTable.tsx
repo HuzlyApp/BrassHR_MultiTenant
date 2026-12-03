@@ -273,7 +273,7 @@ function DocumentMobileCard({
 
   return (
     <article className="box-border w-full min-w-0 max-w-full rounded-xl border border-[#E5E7EB] bg-white p-3.5">
-      <div className="flex w-full min-w-0 items-start justify-between gap-3">
+      <div className="flex w-full min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <DocTypeTag label={documentType} />
@@ -310,7 +310,7 @@ function DocumentMobileCard({
             <button
               type="button"
               onClick={() => window.open(documentPreviewLink(primaryUrl), "_blank", "noopener,noreferrer")}
-              className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-[color:var(--brand-primary)] hover:underline"
+              className="min-w-0 flex-1 break-all text-left text-sm font-semibold text-[color:var(--brand-primary)] hover:underline"
             >
               {displayFilename}
             </button>

@@ -243,7 +243,8 @@ export default function DetailedTabs({
       {/* <CandidatePipelineStepper steps={pipelineSteps ?? undefined} applicantId={applicantId} className="mb-6" /> */}
 
       <nav className="w-full min-w-0" aria-label="Applicant sections">
-        <div className="candidate-detail-tabs-scroll overflow-x-auto">
+        <p className="mb-1 text-xs text-[#64748B] lg:hidden">Scroll horizontally for more applicant sections.</p>
+        <div className="candidate-detail-tabs-scroll overflow-x-auto" role="region" aria-label="Scrollable applicant sections" tabIndex={0}>
           <div className="flex w-max min-w-full flex-nowrap items-end gap-1">
             {tabs.map((tab) => {
               const isActive = activeTab != null && tab === activeTab;

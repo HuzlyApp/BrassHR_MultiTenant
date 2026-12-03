@@ -16,6 +16,11 @@ beforeEach(() => { mocks.canEdit = true; });
 const offer = { id: "offer-step", title: "Offer Acceptance", stepType: "offer-acceptance", status: "pending" };
 
 describe("candidate offer entry points", () => {
+  it("keeps the full name and job title readable instead of ellipsizing on narrow screens (BUG-148)", () => {
+    render(<DetailedCandidateHeader name="Alexandra Candidate Long Name" role="Registered Nurse Critical Care and Emergency Department" workerId="worker-a" />);
+    expect(screen.getByText("Alexandra Candidate Long Name")).toHaveClass("break-words");
+    expect(screen.getByText("Registered Nurse Critical Care and Emergency Department")).toHaveClass("break-words");
+  });
   it.each(["Offer", "Send Offer"])("%s opens the assigned offer for review without sending an email", async action => {
     const fetcher = vi.fn(async (url: string) => Response.json(url.endsWith("workflow-phases")
       ? { preHire: { steps: [offer] } } : { kind: "offer", step: offer }));

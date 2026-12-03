@@ -457,7 +457,7 @@ export default function ImportCandidatesModal({
             </button>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain">
             {preview ? (
               <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
                 <div className="mb-4 flex items-start justify-between gap-3">
@@ -912,7 +912,7 @@ export default function ImportCandidatesModal({
           </div>
 
           {!preview ? (
-            <div className="flex flex-col gap-3 border-t border-[#E5E7EB] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="flex shrink-0 flex-col gap-3 border-t border-[#E5E7EB] px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
               <p className="text-sm text-[#64748B]">
                 {payload
                   ? `Showing ${rangeStart}–${rangeEnd} of ${payload.total} candidates${
@@ -920,7 +920,7 @@ export default function ImportCandidatesModal({
                     }`
                   : "Searching…"}
               </p>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                 {pageCount > 1 ? (
                   <>
                     <button

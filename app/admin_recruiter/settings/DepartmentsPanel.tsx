@@ -476,7 +476,8 @@ export default function DepartmentsPanel() {
         <div className="h-64 rounded-2xl bg-[#E5E7EB] motion-safe:animate-pulse" />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-sm">
-          <div className="overflow-x-auto">
+          <p className="px-5 pt-3 text-xs text-[#64748B] lg:hidden">Scroll horizontally to view all department details and actions.</p>
+          <div role="region" aria-label="Department details and actions" tabIndex={0} className="min-w-0 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
             <table className="w-full min-w-[960px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#EEF2F6] bg-[#F8FAFC]">

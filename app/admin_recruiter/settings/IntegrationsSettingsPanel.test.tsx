@@ -8,6 +8,15 @@ vi.mock("./IntegrationsApiDocs", () => ({ default: () => null }));
 vi.mock("./integration-icons", () => ({ IntegrationBrandIcon: () => null }));
 
 describe("integration connection truthfulness", () => {
+  it("wraps all category labels rather than clipping a single scrolling row (BUG-148)", () => {
+    render(<Panel />);
+    const tabs = screen.getByRole("tablist", {name: "Integration categories"});
+    expect(tabs).toHaveClass("flex-wrap");
+    for (const tab of within(tabs).getAllByRole("tab")) {
+      expect(tab).toHaveClass("whitespace-normal", "max-w-full");
+      expect(tab).not.toHaveClass("whitespace-nowrap");
+    }
+  });
   it("does not show seeded providers as connected or offer a simulated connection", () => {
     render(<Panel />);
     expect(screen.getByText(/0 of \d+ connected/)).toBeInTheDocument();
