@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 import { parseContactPersonFromAbout } from "@/lib/facilities/address";
+import { detailLoadError } from "@/lib/ui/not-found-message";
 import ClientMessages from "../ClientMessages";
 
 type Client = { id: string; company_name: string; address: string | null; city: string | null; state: string | null; zip_code: string | null; archived_at: string | null };
@@ -29,7 +30,7 @@ export default function ClientDetailPage() {
     try {
       const response = await fetch(`/api/admin/clients/${encodeURIComponent(clientId)}`, { cache: "no-store" });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Could not load client.");
+      if (!response.ok) throw new Error(detailLoadError("Client", response.status, payload.error));
       setClient(payload.client); setFacilities(payload.facilities ?? []); setName(payload.client.company_name);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not load client."); }
     finally { setLoading(false); }

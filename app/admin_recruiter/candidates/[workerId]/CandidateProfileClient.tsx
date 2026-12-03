@@ -17,6 +17,7 @@ import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client";
 import { applicationCurrentStageMeta } from "@/lib/jobs/application-status";
 import { profileMatchRingColor } from "@/lib/jobs/match-analysis/display";
 import { workTypeLabel } from "@/lib/admin/candidate-profile-view";
+import { detailLoadError } from "@/lib/ui/not-found-message";
 import { GroupedFilterOptions } from "@/app/admin_recruiter/components/GroupedStatusMenu";
 import type {
   CandidateProfileActivity,
@@ -505,10 +506,10 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const { ok, payload } = await fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(
+      const { ok, status, payload } = await fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(
         candidateProfileApiUrl(id)
       );
-      if (!ok) throw new Error(payload.error || "Failed to load candidate profile");
+      if (!ok) throw new Error(detailLoadError("Candidate", status, payload.error));
       setProfile(payload);
       loadedWorkerIdRef.current = id;
     } catch (err) {

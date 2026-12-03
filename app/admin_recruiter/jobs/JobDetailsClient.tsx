@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { detailLoadError } from "@/lib/ui/not-found-message";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -229,13 +230,13 @@ export default function JobDetailsClient({ jobId }: Props) {
       setError("");
     }
     try {
-      const { ok, payload: jobPayload } = await fetchStaffDetailJson<{
+      const { ok, status, payload: jobPayload } = await fetchStaffDetailJson<{
         job?: JobDetailsRow;
         publicJobPath?: string;
         pipelineSummary?: JobPipelineSummary;
         error?: string;
       }>(jobDetailsApiUrl(jobId), { bust: silent });
-      if (!ok) throw new Error(jobPayload.error || "Failed to load job");
+      if (!ok) throw new Error(detailLoadError("Job", status, jobPayload.error));
       setJob(jobPayload.job as JobDetailsRow);
       setPublicJobPath(
         typeof jobPayload.publicJobPath === "string" ? jobPayload.publicJobPath : null
