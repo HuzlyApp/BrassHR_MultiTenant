@@ -11,6 +11,14 @@ vi.mock("./ApplicantPortalProvider", () => ({
 }));
 
 afterEach(() => vi.unstubAllGlobals());
+it.each([null, "application-a"])("counts only resumes actually attached to the application, binding=%s", async (binding) => {
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({
+    resumes: [{ id: "resume-a", originalFileName: "Profile resume.pdf", fileSizeLabel: "1 KB", uploadedAtLabel: "Recently", jobApplicationId: binding }],
+    applications: [{ id: "application-a", resume: { id: "resume-a", jobApplicationId: binding } }],
+  }) })));
+  render(<CandidateResumesClient />);
+  expect(await screen.findByText(new RegExp(`Used on ${binding ? "1 Application" : "0 Applications"}`))).toBeInTheDocument();
+});
 
 it("uploads a resume when the candidate has no applications", async () => {
   const fetchMock = vi.fn(async (_url: unknown, options?: RequestInit) => ({
