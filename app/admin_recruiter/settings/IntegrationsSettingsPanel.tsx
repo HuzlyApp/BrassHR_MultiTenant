@@ -559,7 +559,7 @@ export default function IntegrationsSettingsPanel() {
       </div>
 
       <div
-        className="mb-6 flex flex-nowrap items-stretch gap-5 overflow-x-auto border-b border-[#E5E7EB] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        className="mb-6 flex flex-nowrap items-stretch gap-5 overflow-x-auto overscroll-x-contain border-b border-[#E5E7EB] max-md:[scrollbar-width:thin] md:[scrollbar-width:none] md:[-ms-overflow-style:none] md:[&::-webkit-scrollbar]:hidden"
         role="tablist"
         aria-label="Integration categories"
       >

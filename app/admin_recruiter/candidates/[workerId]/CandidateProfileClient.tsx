@@ -841,117 +841,244 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
                   : "No applications match these filters."}
               </p>
             ) : (
-              <div className="overflow-x-auto overscroll-x-contain">
-                <table className="min-w-[960px] w-full text-left">
-                  <thead>
-                    <tr className="border-b border-[#E5E7EB] text-sm font-medium text-[#64748B]">
-                      <th className="px-5 py-3 font-medium">Job Title</th>
-                      <th className="px-4 py-3 font-medium">Work Type</th>
-                      <th className="px-4 py-3 font-medium">Application Date</th>
-                      <th className="px-4 py-3 font-medium">Current Stage</th>
-                      <th className="px-4 py-3 font-medium">Status</th>
-                      <th className="px-4 py-3 font-medium">Resume</th>
-                      <th className="px-5 py-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredApplications.map((row) => {
-                      const applied = formatProfileApplicationDate(row.appliedAt);
-                      const stage = applicationCurrentStageMeta(row.status, row.statusName);
-                      return (
-                        <tr key={row.id} className="border-b border-[#F1F5F9] last:border-b-0">
-                          <td className="px-5 py-4 align-top">
-                            <div className="min-w-0">
+              <>
+                {/* BUG-148: stacked cards below 768px; desktop/web table unchanged at md+ */}
+                <div className="flex flex-col gap-3 p-4 md:hidden">
+                  {filteredApplications.map((row) => {
+                    const applied = formatProfileApplicationDate(row.appliedAt);
+                    const stage = applicationCurrentStageMeta(row.status, row.statusName);
+                    return (
+                      <article
+                        key={row.id}
+                        className="w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-white p-4"
+                      >
+                        <Link
+                          href={applicationReviewHref(row.id, row.jobRequisitionId)}
+                          className="block break-words text-sm font-semibold text-[color:var(--brand-primary)] hover:underline"
+                        >
+                          {row.jobTitle}
+                        </Link>
+                        <p className="mt-0.5 break-words text-xs text-[#64748B]">{row.companyName}</p>
+                        <dl className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                          <div className="min-w-0">
+                            <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">
+                              Work Type
+                            </dt>
+                            <dd className="mt-0.5">
+                              {row.workType ? (
+                                <span
+                                  className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${workTypeBadgeClass(row.workType)}`}
+                                >
+                                  {workTypeLabel(row.workType)}
+                                </span>
+                              ) : (
+                                <span className="text-[#94A3B8]">—</span>
+                              )}
+                            </dd>
+                          </div>
+                          <div className="min-w-0">
+                            <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">
+                              Application Date
+                            </dt>
+                            <dd className="mt-0.5 text-[#0F172A]">
+                              {applied.relative}
+                              {applied.absolute && applied.absolute !== applied.relative ? (
+                                <span className="mt-0.5 block text-xs text-[#64748B]">
+                                  {applied.absolute}
+                                </span>
+                              ) : null}
+                            </dd>
+                          </div>
+                          <div className="min-w-0 sm:col-span-2">
+                            <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">
+                              Current Stage
+                            </dt>
+                            <dd className="mt-1">
+                              <CurrentStageCell
+                                label={stage.label}
+                                note={row.statusNote?.trim() || stage.subtitle}
+                                progress={stage.progress}
+                                barColor={stage.barColor}
+                              />
+                            </dd>
+                          </div>
+                          <div className="min-w-0">
+                            <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">
+                              Status
+                            </dt>
+                            <dd className="mt-0.5">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${profileStatusPillClass(row.status)}`}
+                                style={
+                                  row.statusColor
+                                    ? {
+                                        backgroundColor: `color-mix(in srgb, ${row.statusColor} 16%, white)`,
+                                        color: row.statusColor,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                {row.statusName}
+                              </span>
+                            </dd>
+                          </div>
+                          <div className="min-w-0">
+                            <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">
+                              Resume
+                            </dt>
+                            <dd className="mt-0.5">
+                              {row.resume ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void openResume(row.id, row.resume!)}
+                                  className="flex min-w-0 cursor-pointer items-start gap-2 text-left"
+                                >
+                                  <BrandedFileTypeIcon
+                                    type={resumeIconType(row.resume.fileName, row.resume.fileType)}
+                                    className="mt-0.5 h-8 w-8 shrink-0"
+                                  />
+                                  <span className="min-w-0">
+                                    <span className="block break-words text-sm font-medium text-[color:var(--brand-primary)]">
+                                      {row.resume.fileName}
+                                    </span>
+                                    <span className="mt-0.5 block text-xs text-[#64748B]">
+                                      {row.resume.fileSizeLabel}
+                                    </span>
+                                  </span>
+                                </button>
+                              ) : (
+                                <span className="text-[#94A3B8]">—</span>
+                              )}
+                            </dd>
+                          </div>
+                        </dl>
+                        <Link
+                          href={applicationReviewHref(row.id, row.jobRequisitionId)}
+                          className="mt-3 inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-[color:var(--brand-primary)] hover:underline"
+                        >
+                          View Details
+                          <ChevronRight className="h-4 w-4" />
+                        </Link>
+                      </article>
+                    );
+                  })}
+                </div>
+                <div className="hidden overflow-x-auto overscroll-x-contain md:block">
+                  <table className="min-w-[960px] w-full text-left">
+                    <thead>
+                      <tr className="border-b border-[#E5E7EB] text-sm font-medium text-[#64748B]">
+                        <th className="px-5 py-3 font-medium">Job Title</th>
+                        <th className="px-4 py-3 font-medium">Work Type</th>
+                        <th className="px-4 py-3 font-medium">Application Date</th>
+                        <th className="px-4 py-3 font-medium">Current Stage</th>
+                        <th className="px-4 py-3 font-medium">Status</th>
+                        <th className="px-4 py-3 font-medium">Resume</th>
+                        <th className="px-5 py-3 font-medium">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredApplications.map((row) => {
+                        const applied = formatProfileApplicationDate(row.appliedAt);
+                        const stage = applicationCurrentStageMeta(row.status, row.statusName);
+                        return (
+                          <tr key={row.id} className="border-b border-[#F1F5F9] last:border-b-0">
+                            <td className="px-5 py-4 align-top">
+                              <div className="min-w-0">
+                                <Link
+                                  href={applicationReviewHref(row.id, row.jobRequisitionId)}
+                                  className="block truncate text-sm font-semibold leading-5 text-[color:var(--brand-primary)] hover:underline"
+                                >
+                                  {row.jobTitle}
+                                </Link>
+                                <p className="mt-0.5 truncate text-xs leading-4 text-[#64748B]">
+                                  {row.companyName}
+                                </p>
+                              </div>
+                            </td>
+                            <td className="px-4 py-4 align-top">
+                              {row.workType ? (
+                                <span
+                                  className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${workTypeBadgeClass(row.workType)}`}
+                                >
+                                  {workTypeLabel(row.workType)}
+                                </span>
+                              ) : (
+                                <span className="text-sm text-[#94A3B8]">—</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-4 align-top">
+                              <p className="text-sm font-medium leading-5 text-[#0F172A]">
+                                {applied.relative}
+                              </p>
+                              {applied.absolute && applied.absolute !== applied.relative ? (
+                                <p className="mt-0.5 text-xs leading-4 text-[#64748B]">
+                                  {applied.absolute}
+                                </p>
+                              ) : null}
+                            </td>
+                            <td className="min-w-[160px] max-w-[220px] px-4 py-4 align-top">
+                              <CurrentStageCell
+                                label={stage.label}
+                                note={row.statusNote?.trim() || stage.subtitle}
+                                progress={stage.progress}
+                                barColor={stage.barColor}
+                              />
+                            </td>
+                            <td className="px-4 py-4 align-top">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${profileStatusPillClass(row.status)}`}
+                                style={
+                                  row.statusColor
+                                    ? {
+                                        backgroundColor: `color-mix(in srgb, ${row.statusColor} 16%, white)`,
+                                        color: row.statusColor,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                {row.statusName}
+                              </span>
+                            </td>
+                            <td className="px-4 py-4 align-top">
+                              {row.resume ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void openResume(row.id, row.resume!)}
+                                  className="flex min-w-0 cursor-pointer items-start gap-2 text-left"
+                                >
+                                  <BrandedFileTypeIcon
+                                    type={resumeIconType(row.resume.fileName, row.resume.fileType)}
+                                    className="mt-0.5 h-8 w-8 shrink-0"
+                                  />
+                                  <span className="min-w-0">
+                                    <span className="block truncate text-sm font-medium leading-5 text-[color:var(--brand-primary)]">
+                                      {row.resume.fileName}
+                                    </span>
+                                    <span className="mt-0.5 block text-xs leading-4 text-[#64748B]">
+                                      {row.resume.fileSizeLabel}
+                                    </span>
+                                  </span>
+                                </button>
+                              ) : (
+                                <span className="text-sm text-[#94A3B8]">—</span>
+                              )}
+                            </td>
+                            <td className="px-5 py-4 align-top">
                               <Link
                                 href={applicationReviewHref(row.id, row.jobRequisitionId)}
-                                className="block truncate text-sm font-semibold leading-5 text-[color:var(--brand-primary)] hover:underline"
+                                className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-[color:var(--brand-primary)] hover:underline"
                               >
-                                {row.jobTitle}
+                                View Details
+                                <ChevronRight className="h-4 w-4" />
                               </Link>
-                              <p className="mt-0.5 truncate text-xs leading-4 text-[#64748B]">
-                                {row.companyName}
-                              </p>
-                            </div>
-                          </td>
-                          <td className="px-4 py-4 align-top">
-                            {row.workType ? (
-                              <span
-                                className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${workTypeBadgeClass(row.workType)}`}
-                              >
-                                {workTypeLabel(row.workType)}
-                              </span>
-                            ) : (
-                              <span className="text-sm text-[#94A3B8]">—</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-4 align-top">
-                            <p className="text-sm font-medium leading-5 text-[#0F172A]">{applied.relative}</p>
-                            {applied.absolute && applied.absolute !== applied.relative ? (
-                              <p className="mt-0.5 text-xs leading-4 text-[#64748B]">{applied.absolute}</p>
-                            ) : null}
-                          </td>
-                          <td className="min-w-[160px] max-w-[220px] px-4 py-4 align-top">
-                            <CurrentStageCell
-                              label={stage.label}
-                              note={row.statusNote?.trim() || stage.subtitle}
-                              progress={stage.progress}
-                              barColor={stage.barColor}
-                            />
-                          </td>
-                          <td className="px-4 py-4 align-top">
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${profileStatusPillClass(row.status)}`}
-                              style={
-                                row.statusColor
-                                  ? {
-                                      backgroundColor: `color-mix(in srgb, ${row.statusColor} 16%, white)`,
-                                      color: row.statusColor,
-                                    }
-                                  : undefined
-                              }
-                            >
-                              {row.statusName}
-                            </span>
-                          </td>
-                          <td className="px-4 py-4 align-top">
-                            {row.resume ? (
-                              <button
-                                type="button"
-                                onClick={() => void openResume(row.id, row.resume!)}
-                                className="flex min-w-0 cursor-pointer items-start gap-2 text-left"
-                              >
-                                <BrandedFileTypeIcon
-                                  type={resumeIconType(row.resume.fileName, row.resume.fileType)}
-                                  className="mt-0.5 h-8 w-8 shrink-0"
-                                />
-                                <span className="min-w-0">
-                                  <span className="block truncate text-sm font-medium leading-5 text-[color:var(--brand-primary)]">
-                                    {row.resume.fileName}
-                                  </span>
-                                  <span className="mt-0.5 block text-xs leading-4 text-[#64748B]">
-                                    {row.resume.fileSizeLabel}
-                                  </span>
-                                </span>
-                              </button>
-                            ) : (
-                              <span className="text-sm text-[#94A3B8]">—</span>
-                            )}
-                          </td>
-                          <td className="px-5 py-4 align-top">
-                            <Link
-                              href={applicationReviewHref(row.id, row.jobRequisitionId)}
-                              className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-[color:var(--brand-primary)] hover:underline"
-                            >
-                              View Details
-                              <ChevronRight className="h-4 w-4" />
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 

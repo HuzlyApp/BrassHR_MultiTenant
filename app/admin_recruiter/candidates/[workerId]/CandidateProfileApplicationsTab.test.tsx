@@ -7,9 +7,20 @@ const application: CandidateProfileApplication = { id: "application-a", jobRequi
 describe("candidate applications", () => {
   it("renders an existing application with its job-specific review link", () => {
     render(<CandidateProfileApplicationsTab applications={[application]} onScheduleInterview={vi.fn()} />);
-    const link = screen.getByRole("link", { name: "Nurse position" });
-    expect(link.getAttribute("href")).toContain("application-a");
-    expect(link.getAttribute("href")).toContain("jobId=job-a");
+    // Card + table both render (CSS toggles by breakpoint); desktop table markup stays intact.
+    const links = screen.getAllByRole("link", { name: "Nurse position" });
+    expect(links.length).toBeGreaterThanOrEqual(1);
+    expect(links[0].getAttribute("href")).toContain("application-a");
+    expect(links[0].getAttribute("href")).toContain("jobId=job-a");
     expect(screen.queryByText("This candidate has not applied to any jobs yet.")).not.toBeInTheDocument();
+  });
+
+  it("keeps desktop table classes and tablet card stack for BUG-148", () => {
+    const { container } = render(
+      <CandidateProfileApplicationsTab applications={[application]} onScheduleInterview={vi.fn()} />
+    );
+    expect(container.querySelector(".md\\:hidden")).toBeTruthy();
+    expect(container.querySelector(".hidden.md\\:block")).toBeTruthy();
+    expect(container.querySelector("table.min-w-\\[1100px\\]")).toBeTruthy();
   });
 });
