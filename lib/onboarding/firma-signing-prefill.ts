@@ -75,6 +75,7 @@ function asAmount(value: unknown): number | null {
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
+/** Single agreed pay rate only — never leak a job posting range onto an agreement. */
 export function formatFirmaSigningPayRate(job: {
   pay_rate?: unknown;
   pay_rate_min?: unknown;
@@ -83,9 +84,11 @@ export function formatFirmaSigningPayRate(job: {
 }): string | null {
   const min = asAmount(job.pay_rate_min);
   const max = asAmount(job.pay_rate_max);
-  const single = asAmount(job.pay_rate) ?? asAmount(job.hourly_rate);
-  if (min && max && min !== max) return `${money(min)} – ${money(max)}`;
-  if (min ?? max ?? single) return money((min ?? max ?? single) as number);
+  const single =
+    asAmount(job.hourly_rate) ??
+    asAmount(job.pay_rate) ??
+    (min && max && min === max ? min : null);
+  if (single != null) return money(single);
   return null;
 }
 
@@ -458,9 +461,11 @@ export async function resolveFirmaSigningPrefillValues(
     clean(workerRow?.reports_to) ??
     clean(workerRow?.manager_name);
 
-  const payRate =
-    jobContext.payRate ??
-    (workerRow?.hourly_rate != null ? formatFirmaSigningPayRate({ hourly_rate: workerRow.hourly_rate }) : null);
+  const agreedPayRate =
+    workerRow?.hourly_rate != null
+      ? formatFirmaSigningPayRate({ hourly_rate: workerRow.hourly_rate })
+      : null;
+  const payRate = agreedPayRate ?? jobContext.payRate;
 
   return {
     ...address,

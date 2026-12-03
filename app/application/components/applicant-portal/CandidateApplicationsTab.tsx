@@ -94,7 +94,7 @@ function applicationStatusBadge(row: WorkerJobApplicationListItem): { label: str
 }
 
 function formatPay(row: WorkerJobApplicationListItem): string {
-  return row.agreedPayRate?.trim() || row.billRate?.trim() || "—";
+  return row.agreedPayRate?.trim() || "—";
 }
 
 function formatShortDate(iso: string | null | undefined): string {
