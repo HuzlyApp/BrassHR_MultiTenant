@@ -15,6 +15,8 @@ type BuilderWorkflowHeaderSlotsProps = {
   savingPublish?: boolean;
   statusSuffix?: string;
   metaLabel?: string;
+  employmentType?: "W2" | "1099" | "RNR" | null;
+  onEmploymentTypeChange?: (value: "W2" | "1099" | "RNR") => void;
   onSaveTemplate: () => void;
   onPreview: () => void;
   onPublish: () => void;
@@ -32,6 +34,8 @@ export default function BuilderWorkflowHeaderSlots({
   savingPublish = false,
   statusSuffix,
   metaLabel,
+  employmentType = null,
+  onEmploymentTypeChange,
   onSaveTemplate,
   onPreview,
   onPublish,
@@ -76,12 +80,16 @@ export default function BuilderWorkflowHeaderSlots({
       savingPublish,
       statusSuffix,
       metaLabel,
+      employmentType,
+      onEmploymentTypeChange,
     });
   }, [
     editableTitle,
+    employmentType,
     isDraft,
     isEditingTemplate,
     metaLabel,
+    onEmploymentTypeChange,
     savingPublish,
     savingTemplate,
     setHeaderConfig,

@@ -29,6 +29,9 @@ export type WorkflowBuilderHeaderConfig = {
   statusSuffix?: string;
   /** Profession / employment meta for the open workflow, e.g. "IT Support · W2". */
   metaLabel?: string;
+  /** Editable employment type for Staffing workflows (BUG-377). */
+  employmentType?: "W2" | "1099" | "RNR" | null;
+  onEmploymentTypeChange?: (value: "W2" | "1099" | "RNR") => void;
 };
 
 type WorkflowDashboardHeaderContextValue = {
@@ -67,7 +70,8 @@ function headerConfigEqual(
     a.savingTemplate === b.savingTemplate &&
     a.savingPublish === b.savingPublish &&
     a.statusSuffix === b.statusSuffix &&
-    a.metaLabel === b.metaLabel
+    a.metaLabel === b.metaLabel &&
+    a.employmentType === b.employmentType
   );
 }
 
