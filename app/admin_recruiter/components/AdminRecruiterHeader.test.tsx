@@ -4,11 +4,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AdminRecruiterHeader } from "./AdminRecruiterHeader";
 const state = vi.hoisted(() => ({
+  pathname: "/admin_recruiter/dashboard",
   push: vi.fn(),
   account: { user: null as { id: string } | null, profile: null as { first_name: string; role: string } | null, organization: null, loading: true },
   header: { userId: null as string | null, roleLabel: null as string | null, notifications: [], unreadNotifications: 0, isLoading: true },
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin_recruiter/dashboard", useRouter: () => ({ push: state.push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => state.pathname, useRouter: () => ({ push: state.push }) }));
 vi.mock("@/app/admin_recruiter/hooks/useAccountData", () => ({ useAccountData: () => state.account }));
 vi.mock("@/app/components/tenant/TenantBrandingContext", () => ({ useTenantBranding: () => ({}) }));
 vi.mock("./GodAdminTenantSwitcher", () => ({ default: () => null }));
@@ -18,6 +19,12 @@ vi.mock("@/lib/messaging/hooks/use-staff-conversations", () => ({ useStaffConver
 vi.mock("@/lib/messaging/hooks/use-mark-conversation-read", () => ({ useMarkConversationRead: () => ({}) }));
 vi.mock("@/lib/messaging/useApplicantConversationsRealtime", () => ({ useApplicantConversationsRealtime: () => undefined }));
 describe("shared recruiter header loading", () => {
+  it.each(["/admin_recruiter/new/profile/candidate-a", "/admin_recruiter/workers/worker-a/profile"])("leaves the single Back control to the profile on %s", (path) => {
+    state.pathname = path;
+    render(<QueryClientProvider client={new QueryClient()}><AdminRecruiterHeader /></QueryClientProvider>);
+    expect(screen.queryByRole("button", { name: "Go back" })).not.toBeInTheDocument();
+    state.pathname = "/admin_recruiter/dashboard";
+  });
   beforeEach(() => {
     Object.assign(state.account, { user: null, profile: null, loading: true });
     Object.assign(state.header, { userId: null, roleLabel: null, isLoading: true });

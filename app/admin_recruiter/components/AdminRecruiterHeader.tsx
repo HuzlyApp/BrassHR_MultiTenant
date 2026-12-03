@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import {
   isCandidateDetailPage,
+  parseCandidateDetailRoute,
   navigateCandidateDetailBack,
 } from "./candidate-detail-navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -256,9 +257,9 @@ export function AdminRecruiterHeader({
   /** Profile label should not stay on Loading… when only notifications fail. */
   const profileNameLoading = accountLoading && !displayName;
   const path = pathname ?? "";
-  const isDocumentTemplateEditorPage =
-    /^\/admin_recruiter\/template-builder\/(?:new|[^/]+)$/.test(path);
-  const showBackButton = isCandidateDetailPage(path) || isDocumentTemplateEditorPage;
+  const isDocumentTemplateEditorPage = /^\/admin_recruiter\/template-builder\/(?:new|[^/]+)$/.test(path);
+  const hasProfileBack = Boolean(parseCandidateDetailRoute(path)) || /^\/admin_recruiter\/workers\/[^/]+\/profile\/?$/.test(path);
+  const showBackButton = (isCandidateDetailPage(path) && !hasProfileBack) || isDocumentTemplateEditorPage;
 
   const handleBackClick = useCallback(() => {
     if (isDocumentTemplateEditorPage) {
