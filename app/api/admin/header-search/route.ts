@@ -10,6 +10,7 @@ export const runtime = "nodejs";
 
 type WorkerRow = {
   id: string;
+  candidate_id?: string | null;
   first_name: string | null;
   last_name: string | null;
   email: string | null;
@@ -62,19 +63,27 @@ export async function GET(req: NextRequest) {
     const quoted = `"%${safe}%"`;
     const tenantId = scope.tenantId;
 
-    const [peopleRes, jobsRes] = await Promise.all([
+    const personFilter = [
+      `first_name.ilike.${quoted}`,
+      `last_name.ilike.${quoted}`,
+      `email.ilike.${quoted}`,
+      `job_role.ilike.${quoted}`,
+    ].join(",");
+
+    const [candidatesRes, workersRes, jobsRes] = await Promise.all([
       supabase
-        .from("workers")
+        .from("worker")
         .select("id, first_name, last_name, email, job_role, status")
         .eq("tenant_id", tenantId)
-        .or(
-          [
-            `first_name.ilike.${quoted}`,
-            `last_name.ilike.${quoted}`,
-            `email.ilike.${quoted}`,
-            `job_role.ilike.${quoted}`,
-          ].join(",")
-        )
+        .or(personFilter)
+        .order("created_at", { ascending: false })
+        .limit(6),
+      supabase
+        .from("workers")
+        .select("id, candidate_id, first_name, last_name, email, job_role, status")
+        .eq("tenant_id", tenantId)
+        .not("candidate_id", "is", null)
+        .or(personFilter)
         .order("created_at", { ascending: false })
         .limit(6),
       supabase
@@ -92,21 +101,59 @@ export async function GET(req: NextRequest) {
         .limit(5),
     ]);
 
-    if (peopleRes.error) throw peopleRes.error;
+    if (candidatesRes.error) throw candidatesRes.error;
+    if (workersRes.error) throw workersRes.error;
     if (jobsRes.error) throw jobsRes.error;
 
-    const people: AdminHeaderSearchItem[] = ((peopleRes.data ?? []) as WorkerRow[]).map((row) => {
-      const name = personName(row);
+    const candidateRows = (candidatesRes.data ?? []) as WorkerRow[];
+    const employmentRows = (workersRes.data ?? []) as WorkerRow[];
+    const candidateIdSet = new Set(candidateRows.map((row) => row.id));
+    const missingCandidateIds = Array.from(
+      new Set(
+        employmentRows
+          .map((row) => row.candidate_id?.trim() ?? "")
+          .filter((id) => Boolean(id) && !candidateIdSet.has(id))
+      )
+    );
+    if (missingCandidateIds.length > 0) {
+      const { data: verifiedCandidates, error: verifyErr } = await supabase
+        .from("worker")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .in("id", missingCandidateIds);
+      if (verifyErr) throw verifyErr;
+      for (const row of (verifiedCandidates ?? []) as Array<{ id: string }>) {
+        candidateIdSet.add(row.id);
+      }
+    }
+
+    const peopleById = new Map<string, AdminHeaderSearchItem>();
+    for (const row of employmentRows) {
+      const profileId = row.candidate_id?.trim() ?? "";
+      if (!profileId || !candidateIdSet.has(profileId) || peopleById.has(profileId)) continue;
       const role = row.job_role?.trim();
       const status = row.status?.trim();
-      return {
+      peopleById.set(profileId, {
+        id: `person:${profileId}`,
+        label: personName(row),
+        description: [role, status].filter(Boolean).join(" · ") || "Candidate / worker",
+        href: candidateProfileHref(profileId),
+        kind: "person",
+      });
+    }
+    for (const row of candidateRows) {
+      if (peopleById.has(row.id)) continue;
+      const role = row.job_role?.trim();
+      const status = row.status?.trim();
+      peopleById.set(row.id, {
         id: `person:${row.id}`,
-        label: name,
+        label: personName(row),
         description: [role, status].filter(Boolean).join(" · ") || "Candidate / worker",
         href: candidateProfileHref(row.id),
-        kind: "person" as const,
-      };
-    });
+        kind: "person",
+      });
+    }
+    const people = Array.from(peopleById.values()).slice(0, 6);
 
     const jobs: AdminHeaderSearchItem[] = ((jobsRes.data ?? []) as JobRow[]).map((row) => {
       const title = jobTitle(row);

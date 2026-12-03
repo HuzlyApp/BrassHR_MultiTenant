@@ -50,6 +50,7 @@ export type PublicBoardJob = {
   published_at: string | null;
   updated_at?: string | null;
   workflow_id?: string | null;
+  can_apply?: boolean | null;
   professions: PublicJobRelation;
   specialties: PublicJobRelation;
 };
@@ -384,7 +385,7 @@ export function jobRelevanceScore(
   }
 
   // Without keywords, still rank "better" postings above sparse ones so Relevant ≠ Recent.
-  if (job.workflow_id) score += 10;
+  if (typeof job.can_apply === "boolean" ? job.can_apply : Boolean(job.workflow_id)) score += 10;
   if (job.pay_rate_min != null || job.pay_rate_max != null || job.pay_rate != null) score += 6;
   if (description.length > 280) score += 5;
   else if (description.length > 80) score += 2;
@@ -579,11 +580,12 @@ export function formatPublicJobDescriptionHtml(
 
 export function selectedJobApplyHref(
   tenantSlug: string,
-  job: Pick<PublicBoardJob, "public_job_token" | "workflow_id"> | null
+  job: Pick<PublicBoardJob, "public_job_token" | "workflow_id" | "can_apply"> | null
 ): string | null {
   if (!job) return null;
   const token = normalizeJobToken(job.public_job_token);
-  if (!token || !job.workflow_id) return null;
+  const canApply = typeof job.can_apply === "boolean" ? job.can_apply : Boolean(job.workflow_id);
+  if (!token || !canApply) return null;
   return buildApplyPath(tenantSlug, token);
 }
 

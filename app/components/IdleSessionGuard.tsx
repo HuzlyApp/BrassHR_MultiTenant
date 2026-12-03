@@ -1,7 +1,7 @@
 "use client";
 
 import { isGodAdminUser } from "@/lib/auth/god-admin";
-import { isStaffRole, parseAppRole } from "@/lib/auth/app-role";
+import { isPortalRole, isStaffRole, parseAppRole } from "@/lib/auth/app-role";
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
@@ -53,6 +53,7 @@ export default function IdleSessionGuard() {
   const signingOutRef = useRef(false);
   const trackedRef = useRef(false);
   const staffRef = useRef(false);
+  const lastTrackedUserIdRef = useRef<string | null>(null);
   const pathnameRef = useRef(pathname);
   useEffect(() => { pathnameRef.current = pathname; }, [pathname]);
 
@@ -64,7 +65,25 @@ export default function IdleSessionGuard() {
       if (!(path.startsWith("/admin_recruiter") || path.startsWith("/godadmin") || path.startsWith("/braas-hr"))) return;
       try {
         const response = await fetch("/api/auth/session-activity", { method: touch ? "POST" : "GET", cache: "no-store" });
-        if (response.status === 401 && trackedRef.current) await signOutForIdle();
+        if (response.status === 401 && trackedRef.current) {
+          const currentSession = await getBrowserSession().catch(() => null);
+          const currentRole = parseAppRole(currentSession?.user?.app_metadata?.role);
+          const replacedByPortalUser = Boolean(
+            currentSession?.user &&
+              currentSession.user.is_anonymous !== true &&
+              !isStaffRole(currentRole || "") &&
+              !isGodAdminUser(currentSession.user) &&
+              isPortalRole(currentRole)
+          );
+          if (replacedByPortalUser) {
+            if (!cancelled) {
+              trackedRef.current = false;
+              router.replace(idleLogoutRedirectPath(pathnameRef.current, "session_replaced"));
+            }
+            return;
+          }
+          await signOutForIdle();
+        }
       } catch { /* Server access still fails closed while connectivity recovers. */ }
     };
 
@@ -144,16 +163,24 @@ export default function IdleSessionGuard() {
     } = supabaseBrowser.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
         trackedRef.current = false;
+        lastTrackedUserIdRef.current = null;
         clearActivityCookie();
         return;
       }
 
       staffRef.current = Boolean(session?.user && (isStaffRole(parseAppRole(session.user.app_metadata?.role) || "") || isGodAdminUser(session.user)));
       const tracked = isTrackedSessionUser(session?.user);
+      const nextUserId = session?.user?.id ?? null;
+      const userChanged = Boolean(nextUserId && lastTrackedUserIdRef.current && lastTrackedUserIdRef.current !== nextUserId);
+      lastTrackedUserIdRef.current = nextUserId;
       trackedRef.current = tracked;
       if (!tracked) return;
 
       if (staffRef.current) { void checkStaff(false); return; }
+      if (event === "SIGNED_IN" && userChanged) {
+        touchActivity(true);
+        return;
+      }
       if (event === "SIGNED_IN" || event === "INITIAL_SESSION") {
         if (!staffRef.current && isIdleSessionExpired(readActivityCookie())) {
           void signOutForIdle();

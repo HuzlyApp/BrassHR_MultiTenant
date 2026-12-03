@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Bot, X } from "lucide-react";
 import type { ApplicantMessage } from "./types";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { getPortalAuthAccessToken } from "@/lib/supabase-applicant-browser";
 import ChatEmojiPicker from "@/app/components/ChatEmojiPicker";
 import ChatImagePreviewModal from "@/app/components/ChatImagePreviewModal";
 import { ChatAttachmentOptionsRow } from "@/app/application/components/applicant-portal/ChatAttachmentOptionsRow";
@@ -108,8 +108,7 @@ export function ApplicantMessagesPanel({
       message.attachment_url ??
       `/api/applicant-portal/messages/attachment?messageId=${encodeURIComponent(message.id)}`;
     const fileName = message.attachment_name ?? "attachment";
-    const { data } = await supabaseBrowser.auth.getSession();
-    const token = data.session?.access_token;
+    const token = await getPortalAuthAccessToken();
     if (!token) throw new Error("You need to sign in again.");
 
     const response = await fetch(downloadUrl, {
@@ -404,8 +403,7 @@ function AuthenticatedChatImage({ message }: { message: ApplicantMessage }) {
         const downloadUrl =
           message.attachment_url ??
           `/api/applicant-portal/messages/attachment?messageId=${encodeURIComponent(message.id)}`;
-        const { data } = await supabaseBrowser.auth.getSession();
-        const token = data.session?.access_token;
+        const token = await getPortalAuthAccessToken();
         if (!token) return;
 
         const response = await fetch(downloadUrl, {

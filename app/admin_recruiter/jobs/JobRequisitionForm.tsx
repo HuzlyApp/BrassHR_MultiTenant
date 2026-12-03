@@ -181,7 +181,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   useLayoutEffect(() => {
     if (!draftHydrated || jobId) return;
     const urlStep = jobFormStepFromUrl();
-    if (!urlStep || urlStep === "setup") return;
+    if (!urlStep || urlStep === "setup" || urlStep === "requisition" || urlStep === "msp-details") return;
     if (hasMeaningfulJobDraft(job)) return;
     restoreStep("setup");
     const url = new URL(window.location.href);

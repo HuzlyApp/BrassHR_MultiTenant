@@ -23,7 +23,7 @@ import {
   validatePasswordUpdate,
 } from "@/lib/account/password-update";
 import { EASTERN_TIME_LABEL, EASTERN_TIME_ZONE } from "@/lib/datetime/eastern";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { getActivePortalAuthClient, signOutPortalAuth } from "@/lib/supabase-applicant-browser";
 import { withTenant } from "@/lib/tenant/with-tenant";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
@@ -161,7 +161,8 @@ export function CandidateAccountPanel() {
     let cancelled = false;
     void (async () => {
       try {
-        const factors = await listAuthenticatorFactors(supabaseBrowser);
+        const portalClient = await getActivePortalAuthClient();
+        const factors = await listAuthenticatorFactors(portalClient);
         if (cancelled) return;
         setVerified(factors.find((factor) => factor.status === "verified") ?? null);
       } catch (err) {
@@ -180,7 +181,7 @@ export function CandidateAccountPanel() {
       const id = pendingFactorId.current;
       pendingFactorId.current = null;
       if (!id) return;
-      void cancelAuthenticatorEnrollment(supabaseBrowser, id).catch(() => undefined);
+      void getActivePortalAuthClient().then((portalClient) => cancelAuthenticatorEnrollment(portalClient, id)).catch(() => undefined);
     };
   }, []);
 
@@ -237,7 +238,8 @@ export function CandidateAccountPanel() {
     }
     setPasswordBusy(true);
     try {
-      await updateAuthUserPassword(supabaseBrowser, newPassword);
+      const portalClient = await getActivePortalAuthClient();
+      await updateAuthUserPassword(portalClient, newPassword);
       const headers = await authHeaders();
       if (headers) {
         await fetch("/api/applicant-portal/user-settings", {
@@ -269,7 +271,8 @@ export function CandidateAccountPanel() {
     setMfaError(null);
     try {
       const issuer = authenticatorIssuer(branding.companyName || "ZipStaff");
-      const enrollment = await enrollAuthenticator(supabaseBrowser, issuer);
+      const portalClient = await getActivePortalAuthClient();
+      const enrollment = await enrollAuthenticator(portalClient, issuer);
       pendingFactorId.current = enrollment.factorId;
       setFactorId(enrollment.factorId);
       setQrSrc(enrollment.qrSrc);
@@ -288,9 +291,10 @@ export function CandidateAccountPanel() {
     setMfaBusy(true);
     setMfaError(null);
     try {
-      await verifyAuthenticatorCode(supabaseBrowser, factorId, code);
+      const portalClient = await getActivePortalAuthClient();
+      await verifyAuthenticatorCode(portalClient, factorId, code);
       pendingFactorId.current = null;
-      const factors = await listAuthenticatorFactors(supabaseBrowser);
+      const factors = await listAuthenticatorFactors(portalClient);
       setVerified(factors.find((factor) => factor.status === "verified") ?? null);
       setEnrolling(false);
       setFactorId(null);
@@ -309,7 +313,10 @@ export function CandidateAccountPanel() {
     const id = factorId ?? pendingFactorId.current;
     setMfaBusy(true);
     try {
-      if (id) await cancelAuthenticatorEnrollment(supabaseBrowser, id);
+      if (id) {
+        const portalClient = await getActivePortalAuthClient();
+        await cancelAuthenticatorEnrollment(portalClient, id);
+      }
     } catch {
       /* ignore */
     } finally {
@@ -328,7 +335,8 @@ export function CandidateAccountPanel() {
     setMfaBusy(true);
     setMfaError(null);
     try {
-      await removeAuthenticator(supabaseBrowser, verified.id);
+      const portalClient = await getActivePortalAuthClient();
+      await removeAuthenticator(portalClient, verified.id);
       setVerified(null);
       toast.success("Two-factor authentication turned off.");
     } catch (err) {
@@ -354,7 +362,7 @@ export function CandidateAccountPanel() {
         "@/lib/onboarding/restart-public-apply-session"
       );
       await clearApplicantDeviceIdentity().catch(() => undefined);
-      await supabaseBrowser.auth.signOut();
+      await signOutPortalAuth();
       const tenant = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tenant") ?? branding?.slug : branding?.slug;
       router.replace(withTenant("/candidate-signin", tenant));
     } catch (err) {

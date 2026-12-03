@@ -12,7 +12,7 @@ import { CreateSupportTicketModal } from "@/app/application/components/applicant
 import type { ApplicantMessage } from "./types";
 import type { ApplicantPortalMessaging } from "./ApplicantPortalProvider";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { getPortalAuthAccessToken } from "@/lib/supabase-applicant-browser";
 
 const CHAT_ATTACH_ICON = "/icons/chat-icons/attach_file.svg";
 const CHAT_SEND_ICON = "/icons/chat-icons/send.svg";
@@ -124,8 +124,7 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
       message.attachment_url ??
       `/api/applicant-portal/messages/attachment?messageId=${encodeURIComponent(message.id)}`;
     const fileName = message.attachment_name ?? "attachment";
-    const { data } = await supabaseBrowser.auth.getSession();
-    const token = data.session?.access_token;
+    const token = await getPortalAuthAccessToken();
     if (!token) throw new Error("You need to sign in again.");
 
     const response = await fetch(downloadUrl, {
@@ -432,8 +431,7 @@ function AuthenticatedChatImage({ message }: { message: ApplicantMessage }) {
         const downloadUrl =
           message.attachment_url ??
           `/api/applicant-portal/messages/attachment?messageId=${encodeURIComponent(message.id)}`;
-        const { data } = await supabaseBrowser.auth.getSession();
-        const token = data.session?.access_token;
+        const token = await getPortalAuthAccessToken();
         if (!token) return;
 
         const response = await fetch(downloadUrl, {

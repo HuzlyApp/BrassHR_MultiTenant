@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   resolveCandidateStepRequest,
@@ -153,6 +153,7 @@ export async function POST(req: Request, context: CandidateStepRouteContext) {
       agreedPayRate: body.agreedPayRate ?? null,
       agreedStartDate: body.agreedStartDate ?? null,
       complianceEvidence: body.complianceEvidence ?? null,
+      scheduleBackgroundTask: (task) => after(task),
     });
     if (!result.ok) {
       return NextResponse.json(

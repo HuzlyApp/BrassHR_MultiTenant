@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import SidebarNavIcon from "@/app/admin_recruiter/components/SidebarNavIcon";
 import { HeaderIconCountBadge } from "@/app/components/HeaderIconCountBadge";
 import { applicationPath, withTenant } from "@/lib/tenant/with-tenant";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { signOutPortalAuth } from "@/lib/supabase-applicant-browser";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { WorkerPortalUserAvatar } from "./WorkerPortalUserAvatar";
 import {
@@ -302,7 +302,7 @@ export function ApplicantPortalHeader({
         "@/lib/onboarding/restart-public-apply-session"
       );
       await clearApplicantDeviceIdentity().catch(() => undefined);
-      await supabaseBrowser.auth.signOut();
+      await signOutPortalAuth();
       const tenant = tenantQuery ?? null;
       const signInPath = candidatePortal ? "/candidate-signin" : "/worker-signin";
       router.replace(withTenant(signInPath, tenant));

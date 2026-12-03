@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertApprovedFacilityWorker, createFacility, unassignWorkerFromFacility, validateFacilityFormInput } from "./facility-service";
+import { verifyFacilityPostalCityMatch } from "./postal-verification";
 import { FacilityValidationError } from "./errors";
 import type { FacilityFormInput } from "./types";
 vi.mock("@/lib/service-area/db", () => ({ assertTenantCanOperate: vi.fn(), evaluateServiceAreaWithDb: vi.fn(async () => ({ allowed: true })) }));
@@ -102,5 +103,51 @@ describe("facility names and phone validation", () => {
   });
   it.each(["123", "abc", "21355501981234567890"])("rejects malformed phone %s", phone => {
     expect(validateFacilityFormInput({ ...valid, phone })).toBeTruthy();
+  });
+});
+
+describe("facility city/state/ZIP consistency (BUG-521)", () => {
+  it("rejects out-of-state ZIP codes like Austin, TX with NYC ZIP 10001", () => {
+    const err = validateFacilityFormInput({ ...valid, city: "Austin", state: "Texas", zipCode: "10001" });
+    expect(err).toContain("10001");
+    expect(err).toContain("Texas");
+  });
+
+  it("rejects invalid US state names", () => {
+    expect(validateFacilityFormInput({ ...valid, state: "Atlantis" })).toBe("Select a valid US state.");
+  });
+
+  it("rejects same-state city vs ZIP mismatch via Mapbox verification when configured", async () => {
+    const previous = process.env.MAPBOX_ACCESS_TOKEN;
+    process.env.MAPBOX_ACCESS_TOKEN = "pk.test";
+    const mockFetch = vi.fn(async (url: string) => {
+      const isPostcode = decodeURIComponent(url).includes("78701.json");
+      return {
+        ok: true,
+        json: async () => ({
+          features: [
+            isPostcode
+              ? {
+                  center: [-97.74, 30.27],
+                  context: [
+                    { id: "place.1", text: "Austin" },
+                    { id: "region.1", short_code: "US-TX" },
+                  ],
+                }
+              : { center: [-96.8, 32.78] },
+          ],
+        }),
+      } as Response;
+    });
+    try {
+      const err = await verifyFacilityPostalCityMatch(
+        { city: "Dallas", state: "TX", zipCode: "78701" },
+        mockFetch as unknown as typeof fetch
+      );
+      expect(err).toEqual({ field: "city", error: "Dallas, TX does not match ZIP code 78701." });
+    } finally {
+      if (previous === undefined) delete process.env.MAPBOX_ACCESS_TOKEN;
+      else process.env.MAPBOX_ACCESS_TOKEN = previous;
+    }
   });
 });

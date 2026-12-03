@@ -1,22 +1,123 @@
 "use client";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { isPortalRole } from "@/lib/auth/app-role";
+import { isPortalRole, parseAppRole } from "@/lib/auth/app-role";
+import { supabaseBrowser } from "@/lib/supabase-browser";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase-env";
 
 /** Separate from recruiter/admin `supabaseBrowser` so applicant preview never replaces staff login. */
 const APPLICANT_AUTH_STORAGE_KEY = "brasshr-applicant-auth";
+/** Isolated authenticated candidate/worker portal storage so portal logins never overwrite staff cookies. */
+const PORTAL_AUTH_STORAGE_KEY = "brasshr-portal-auth";
 
 let applicantClient: SupabaseClient | undefined;
 let portalClient: SupabaseClient | undefined;
+let dedicatedPortalAuthClient: SupabaseClient | undefined;
+
+function hasPortalRoleUser(user: { is_anonymous?: boolean; app_metadata?: Record<string, unknown> } | null | undefined): boolean {
+  if (!user || user.is_anonymous) return false;
+  return isPortalRole(parseAppRole(user.app_metadata?.role));
+}
 
 /** Use a verified candidate/worker login without replacing a staff session. */
 export function setAuthenticatedApplicantClient(client: SupabaseClient) {
   if (portalClient === client) return;
   portalClient = client;
   client.auth.onAuthStateChange((_event, session) => {
-    if (!session || session.user.is_anonymous || !isPortalRole(session.user.app_metadata?.role)) portalClient = undefined;
+    if (!session || !hasPortalRoleUser(session.user)) portalClient = undefined;
   });
+}
+
+/** Dedicated isolated auth client for candidate/worker portal sign-in (localStorage-backed, never touches staff cookies). */
+export function getPortalAuthClient(): SupabaseClient {
+  if (!dedicatedPortalAuthClient) {
+    const url = getSupabaseUrl();
+    const key = getSupabaseAnonKey();
+    if (!url || !key) {
+      return supabaseBrowser;
+    }
+    dedicatedPortalAuthClient = createClient(url, key, {
+      auth: {
+        storageKey: PORTAL_AUTH_STORAGE_KEY,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    });
+    setAuthenticatedApplicantClient(dedicatedPortalAuthClient);
+  }
+  return dedicatedPortalAuthClient;
+}
+
+/** Resolve which auth client currently holds a candidate/worker portal session (preferring isolated portal storage). */
+export async function getActivePortalAuthClient(): Promise<SupabaseClient> {
+  const isolated = getPortalAuthClient();
+  try {
+    const { data } = await isolated.auth.getSession();
+    if (data.session?.access_token && hasPortalRoleUser(data.session.user)) {
+      return isolated;
+    }
+  } catch {
+    /* check fallback */
+  }
+  if (isolated !== supabaseBrowser) {
+    try {
+      const { data } = await supabaseBrowser.auth.getSession();
+      if (data.session?.access_token && hasPortalRoleUser(data.session.user)) {
+        return supabaseBrowser;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return isolated;
+}
+
+/** Read and optionally refresh the active candidate/worker access token without reading staff admin tokens. */
+export async function getPortalAuthAccessToken(options?: {
+  refreshIfExpiring?: boolean;
+}): Promise<string | null> {
+  try {
+    const client = await getActivePortalAuthClient();
+    const { data: sessionData } = await client.auth.getSession();
+    if (sessionData.session?.user && !hasPortalRoleUser(sessionData.session.user) && client === supabaseBrowser) {
+      return null;
+    }
+    let token = sessionData.session?.access_token ?? null;
+    const expiresAtMs = (sessionData.session?.expires_at ?? 0) * 1000;
+    if (
+      options?.refreshIfExpiring &&
+      (!token || (expiresAtMs > 0 && expiresAtMs - Date.now() < 60_000))
+    ) {
+      const { data: refreshedData } = await client.auth.refreshSession();
+      token = refreshedData.session?.access_token ?? token;
+    }
+    return token;
+  } catch {
+    return null;
+  }
+}
+
+/** Sign out only the portal session; never clear an active staff/admin session in the shared cookie jar. */
+export async function signOutPortalAuth(): Promise<void> {
+  const isolated = getPortalAuthClient();
+  if (isolated === supabaseBrowser) {
+    await supabaseBrowser.auth.signOut();
+    return;
+  }
+  try {
+    await isolated.auth.signOut({ scope: "local" });
+  } catch {
+    /* ignore */
+  }
+  try {
+    const { data } = await supabaseBrowser.auth.getSession();
+    if (hasPortalRoleUser(data.session?.user)) {
+      await supabaseBrowser.auth.signOut({ scope: "local" });
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 export function getApplicantSupabaseClient(): SupabaseClient {

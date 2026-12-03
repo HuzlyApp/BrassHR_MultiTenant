@@ -24,7 +24,9 @@ import {
   formatDateOnlyUtc,
   isJobRequisitionOpen,
   normalizeJobToken,
+  publicJobDisplayTitle,
 } from "@/lib/jobs/public-application-routing";
+import { decodePublicDescriptionEntities } from "@/lib/jobs/generate-job-description/sanitize-html";
 import {
   buildPublicJobsKeywordOrFilters,
   buildPublicJobsLocationOrFilter,
@@ -1559,6 +1561,86 @@ export async function listInternalJobs(
   });
 }
 
+type PublicJobSourceRow = {
+  id?: string | null;
+  tenant_id?: string | null;
+  status?: string | null;
+  public_job_token?: string | null;
+  public_title?: string | null;
+  source_job_title?: string | null;
+  source_type?: string | null;
+  placement_type?: string | null;
+  eor_type?: string | null;
+  msp_name?: string | null;
+  public_description?: string | null;
+  location?: string | null;
+  location_type?: string | null;
+  schedule?: string | null;
+  shift_type?: string | null;
+  hours_per_week?: number | null;
+  employment_type?: string | null;
+  pay_rate_min?: number | null;
+  pay_rate_max?: number | null;
+  pay_rate?: number | null;
+  pay_rate_period?: string | null;
+  rate_unit?: string | null;
+  show_pay_by?: string | null;
+  compensation_type?: string | null;
+  currency?: string | null;
+  qualifications?: string | null;
+  responsibilities?: string | null;
+  benefits?: string | null;
+  application_deadline?: string | null;
+  published_at?: string | null;
+  updated_at?: string | null;
+  profession_id?: string | null;
+  specialty_id?: string | null;
+  workflow_id?: string | null;
+  professions?: unknown;
+  specialties?: unknown;
+};
+
+/**
+ * Shape public job payloads without internal IDs (id, tenant_id, workflow_id,
+ * profession_id, specialty_id) or MSP-private fields (source_type, eor_type,
+ * placement_type, msp_name, source_job_title), while resolving public display title
+ * and decoding HTML entities in public_description.
+ */
+export function serializePublicJobRecord(
+  row: PublicJobSourceRow,
+  options?: { includeStatus?: boolean }
+) {
+  return {
+    public_job_token: row.public_job_token ?? "",
+    public_title: publicJobDisplayTitle(row),
+    public_description: decodePublicDescriptionEntities(String(row.public_description ?? "")),
+    location: row.location ?? null,
+    location_type: row.location_type ?? null,
+    schedule: row.schedule ?? null,
+    shift_type: row.shift_type ?? null,
+    hours_per_week: row.hours_per_week ?? null,
+    employment_type: row.employment_type ?? "",
+    pay_rate_min: row.pay_rate_min ?? null,
+    pay_rate_max: row.pay_rate_max ?? null,
+    pay_rate: row.pay_rate ?? null,
+    pay_rate_period: row.pay_rate_period ?? null,
+    rate_unit: row.rate_unit ?? null,
+    show_pay_by: row.show_pay_by ?? null,
+    compensation_type: row.compensation_type ?? null,
+    currency: row.currency ?? null,
+    qualifications: row.qualifications ?? null,
+    responsibilities: row.responsibilities ?? null,
+    benefits: row.benefits ?? null,
+    application_deadline: row.application_deadline ?? null,
+    published_at: row.published_at ?? null,
+    updated_at: row.updated_at ?? null,
+    can_apply: Boolean(row.workflow_id),
+    professions: row.professions ?? null,
+    specialties: row.specialties ?? null,
+    ...(options?.includeStatus && row.status !== undefined ? { status: row.status } : {}),
+  };
+}
+
 export async function listPublicJobs(
   supabase: DbClient,
   tenantId: string,
@@ -1611,9 +1693,11 @@ export async function listPublicJobs(
 
   const { data, error, count } = await query;
   if (error) throw error;
-  const jobs = (data ?? []).filter((job) =>
-    Boolean(normalizeJobToken(job.public_job_token ? String(job.public_job_token) : null))
-  );
+  const jobs = (data ?? [])
+    .filter((job) =>
+      Boolean(normalizeJobToken(job.public_job_token ? String(job.public_job_token) : null))
+    )
+    .map((job) => serializePublicJobRecord(job as PublicJobSourceRow));
   return { jobs, total: count ?? jobs.length, page, pageSize };
 }
 
@@ -1639,7 +1723,7 @@ export async function getPublishedJobByToken(
   if (!data) return null;
   const accepting = PUBLIC_ACCEPTING_JOB_STATUS_QUERY.includes(data.status as "open" | "published") && isJobRequisitionOpen(data);
   if (!accepting && (!options?.includeUnavailable || !data.published_at)) return null;
-  return data;
+  return serializePublicJobRecord(data as PublicJobSourceRow, { includeStatus: true });
 }
 
 type StartApplicationInput = {

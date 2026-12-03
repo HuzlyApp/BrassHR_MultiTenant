@@ -393,6 +393,12 @@ function LoginPageContent() {
         code: "UNKNOWN",
         field: null,
       });
+    } else if (q === "session_replaced") {
+      setAuthError({
+        error: "Your session ended because another account signed in from another tab in this browser. Please sign in again.",
+        code: "UNKNOWN",
+        field: null,
+      });
     }
   }, [searchParams]);
 
