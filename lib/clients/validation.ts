@@ -1,4 +1,5 @@
 const CLIENT_ZIP_PATTERN = /^\d{5}(?:-\d{4})?$/;
+export const CLIENT_COMPANY_NAME_CONFLICT_MESSAGE = "A client with this company name already exists. Open the existing client or choose a different name.";
 
 /** Optional client ZIP — when provided, mirror facility ZIP rules (5-digit or ZIP+4). */
 export function validateClientZipCode(raw: string | null | undefined): string | null {

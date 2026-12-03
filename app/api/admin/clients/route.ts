@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { validateClientCompanyName, validateClientZipCode } from "@/lib/clients/validation";
+import { CLIENT_COMPANY_NAME_CONFLICT_MESSAGE, validateClientCompanyName, validateClientZipCode } from "@/lib/clients/validation";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { parseContactPersonFromAbout } from "@/lib/facilities/address";
@@ -321,7 +321,7 @@ export async function POST(req: NextRequest) {
       .limit(1)
       .maybeSingle();
     if (duplicateError) throw duplicateError;
-    if (duplicate) return NextResponse.json({ error: "A client with this company name already exists. Open the existing client or choose a different name." }, { status: 409 });
+    if (duplicate) return NextResponse.json({ error: CLIENT_COMPANY_NAME_CONFLICT_MESSAGE }, { status: 409 });
 
     const { data: created, error } = await supabase
       .from("clients")
@@ -345,6 +345,9 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
+      if (error.code === "23505" && error.message === CLIENT_COMPANY_NAME_CONFLICT_MESSAGE) {
+        return NextResponse.json({ error: CLIENT_COMPANY_NAME_CONFLICT_MESSAGE }, { status: 409 });
+      }
       console.error("[admin/clients POST] DB error:", error);
       throw error;
     }

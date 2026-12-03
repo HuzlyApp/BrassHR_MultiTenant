@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { validateClientCompanyName } from "@/lib/clients/validation";
+import { CLIENT_COMPANY_NAME_CONFLICT_MESSAGE, validateClientCompanyName } from "@/lib/clients/validation";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -52,12 +52,15 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ clien
       .limit(1)
       .maybeSingle();
     if (duplicateError) return NextResponse.json({ error: "Could not check the company name. Try again." }, { status: 500 });
-    if (duplicate) return NextResponse.json({ error: "A client with this company name already exists. Open the existing client or choose a different name." }, { status: 409 });
+    if (duplicate) return NextResponse.json({ error: CLIENT_COMPANY_NAME_CONFLICT_MESSAGE }, { status: 409 });
     patch.company_name = name;
   } else return NextResponse.json({ error: "Choose edit, archive or restore." }, { status: 400 });
   let update = scope.db.from("clients").update(patch).eq("tenant_id", scope.tenantId).eq("id", scope.clientId).eq("company_name", body.expectedCompanyName);
   update = body.expectedArchivedAt === null ? update.is("archived_at", null) : update.eq("archived_at", body.expectedArchivedAt);
   const { data, error } = await update.select("id, company_name, archived_at").maybeSingle();
+  if (error?.code === "23505" && error.message === CLIENT_COMPANY_NAME_CONFLICT_MESSAGE) {
+    return NextResponse.json({ error: CLIENT_COMPANY_NAME_CONFLICT_MESSAGE }, { status: 409 });
+  }
   if (error) return NextResponse.json({ error: "Could not update client." }, { status: 500 });
   if (!data) return NextResponse.json({ error: "This client changed in another tab. Reload before saving to keep the latest changes." }, { status: 409 });
   return NextResponse.json({ client: data });
