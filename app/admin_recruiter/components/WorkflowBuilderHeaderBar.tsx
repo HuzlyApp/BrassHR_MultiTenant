@@ -176,7 +176,7 @@ export function useWorkflowBuilderHeaderChrome() {
           </>
         )}
         {config.onEmploymentTypeChange && !config.viewOnly ? (
-          <label className="inline-flex shrink-0 items-center gap-1">
+          <div className="inline-flex shrink-0 items-center gap-1">
             <span className="sr-only">Employment type</span>
             <select
               value={config.employmentType === "W2" || config.employmentType === "1099" || config.employmentType === "RNR" ? config.employmentType : ""}
@@ -202,7 +202,13 @@ export function useWorkflowBuilderHeaderChrome() {
               <option value="1099">1099</option>
               <option value="RNR">RNR</option>
             </select>
-          </label>
+            <details className="relative">
+              <summary aria-label="Employment type help" className="cursor-pointer rounded-full px-1.5 text-xs text-[#475467]">?</summary>
+              <p role="note" className="absolute right-0 top-full z-50 mt-2 w-64 max-w-[70vw] rounded-lg border border-[#D0D5DD] bg-white p-3 text-xs font-normal text-[#344054] shadow-lg">
+                For EOR placements, choose the worker&apos;s W2 or 1099 payroll type here and use that same type in the workflow mapping. EOR is selected as the job&apos;s placement model. Choose RNR for Recruit and Release jobs.
+              </p>
+            </details>
+          </div>
         ) : config.metaLabel ? (
           <span
             className="inline-flex max-w-[min(280px,32vw)] shrink-0 truncate rounded-full px-2.5 py-0.5 text-xs font-semibold max-[999px]:max-w-[24vw] max-[999px]:px-1.5 max-[999px]:text-[10px]"
