@@ -9,6 +9,7 @@ import { applicationCurrentStageMeta } from "@/lib/jobs/application-status";
 import { applicationPath } from "@/lib/tenant/with-tenant";
 
 type SavedResume = { id: string; originalFileName: string; parsingStatus: string };
+type ApplicationSummary = { fields: Array<{ label: string; value: string | null }>; references: Array<{ id: string; name: string; email: string | null; phone: string | null }>; answers: Array<{ id: string; title: string; fields: Array<{ label: string; value: string }> }> };
 
 export function CandidateApplicationDetail({ applicationId, tenant }: { applicationId: string; tenant: string | null }) {
   const { sessionReady, authHeaders } = useApplicantPortal();
@@ -21,6 +22,24 @@ export function CandidateApplicationDetail({ applicationId, tenant }: { applicat
   const [resumeId, setResumeId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [openingTasks, setOpeningTasks] = useState(false);
+  const [summary, setSummary] = useState<ApplicationSummary | null>(null);
+  const [summaryError, setSummaryError] = useState("");
+
+  useEffect(() => {
+    if (!sessionReady) return;
+    let active = true;
+    void (async () => {
+      try {
+        const headers = await authHeaders();
+        if (!headers) throw new Error("Sign in to view application information.");
+        const response = await fetch(`/api/applicant-portal/applications/${encodeURIComponent(applicationId)}/summary`, { headers, cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Could not load application information.");
+        if (active) { setSummary(payload.summary || null); setSummaryError(""); }
+      } catch (error) { if (active) setSummaryError(error instanceof Error ? error.message : "Could not load application information."); }
+    })();
+    return () => { active = false; };
+  }, [applicationId, authHeaders, sessionReady]);
 
   async function openTasks() {
     setOpeningTasks(true);
@@ -127,6 +146,17 @@ export function CandidateApplicationDetail({ applicationId, tenant }: { applicat
             {application.resume ? <button type="button" onClick={() => void openResume()} className="mt-2 text-sm underline">{application.resume.fileName}</button> : <p className="mt-2 text-sm">No resume attached.</p>}
             <p className="mt-2 text-sm text-[#64748B]">Upload an updated resume or choose one from your Resumes page. This change applies to this job only.</p>
           </div>
+          <section aria-label="Read-only application information" className="space-y-4 rounded-lg border border-[#E5E7EB] p-4">
+            <h3 className="font-semibold">Application information</h3>
+            <p className="text-sm text-[#64748B]">Your saved profile and references are shown read-only. Profile changes are reflected here.</p>
+            {summaryError ? <p role="alert">{summaryError}</p> : !summary ? <p role="status">Loading application information…</p> : <>
+              <dl className="grid gap-3 sm:grid-cols-2">{summary.fields.map(field => <div key={field.label}><dt className="text-sm text-[#64748B]">{field.label}</dt><dd className="break-words">{field.value || "Not provided"}</dd></div>)}</dl>
+              <h4 className="font-medium">References</h4>
+              {summary.references.length ? <ul className="space-y-2">{summary.references.map(reference => <li key={reference.id} className="rounded border p-3"><p>{reference.name || "Reference"}</p><p className="break-words text-sm">{[reference.email, reference.phone].filter(Boolean).join(" · ") || "Contact not provided"}</p></li>)}</ul> : <p className="text-sm">No references provided.</p>}
+              <h4 className="font-medium">Recorded application answers</h4>
+              {(summary.answers || []).length ? summary.answers.map(step => <section key={step.id}><h5 className="text-sm font-medium">{step.title}</h5><dl className="space-y-2">{step.fields.map(field => <div key={field.label}><dt className="text-sm text-[#64748B]">{field.label}</dt><dd className="break-words">{field.value || "Not provided"}</dd></div>)}</dl></section>) : <p className="text-sm">No additional answers were recorded for this application.</p>}
+            </>}
+          </section>
           <form onSubmit={(event) => void updateResume(event)} className="space-y-4">
             <fieldset disabled={busy} className="space-y-4 disabled:opacity-60">
               <label className="block text-sm font-medium">Upload a replacement resume
