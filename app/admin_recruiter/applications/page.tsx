@@ -1820,6 +1820,17 @@ export default function JobApplicationsPage() {
     setSelectedIds(new Set());
   }, []);
 
+  /** Search button flushes debounce so pagination/total use the typed query immediately. */
+  const handleCommitApplicantSearch = useCallback(() => {
+    const nextApplicant = candidateSearchQuery.trim();
+    const nextKeyword = keywordQuery.trim();
+    setCandidateSearchQuery(nextApplicant);
+    setDebouncedCandidateSearchQuery(nextApplicant);
+    setKeywordQuery(nextKeyword);
+    setPage(1);
+    setSelectedIds(new Set());
+  }, [candidateSearchQuery, keywordQuery]);
+
   const statusTabs = useMemo(() => {
     const pipeline = jobScopedStatusOptions.filter((option) => option.systemKey !== "archived");
     const archivedTab = statusOptions.find((option) => option.systemKey === "archived");
@@ -1929,8 +1940,11 @@ export default function JobApplicationsPage() {
 
   const tabCounts = useMemo(() => {
     if (listMeta.paged) {
+      const fromBuckets = tabCountsFromBuckets(listMeta.buckets, statusOptions);
       return {
-        ...tabCountsFromBuckets(listMeta.buckets, statusOptions),
+        ...fromBuckets,
+        // Keep All badge aligned with unique-applicant pagination total.
+        all: listMeta.total,
         [ANALYZED_APPLICANTS_TAB]: listMeta.analyzedCount,
       };
     }
@@ -1955,14 +1969,15 @@ export default function JobApplicationsPage() {
       if (byKey) counts[byKey.id] += 1;
     }
     return counts;
-  }, [rows, statusOptions, listMeta.paged, listMeta.buckets, listMeta.analyzedCount]);
+  }, [rows, statusOptions, listMeta.paged, listMeta.buckets, listMeta.analyzedCount, listMeta.total]);
 
+  // Keyword/applicant search are server-paged via `q`. Only keep filters that still
+  // narrow the current page in the browser so we don't trust listMeta.total blindly.
   const hasClientFilters = Boolean(
     (roleFilter && roleFilter !== "All" && roleFilter !== "All Roles" && roleFilter !== "All IT") ||
     (clientFilter && clientFilter !== "All") ||
     (matchFilter && matchFilter !== "All") ||
-    (ownerFilter && ownerFilter !== "All" && ownerFilter !== "All Recruiters") ||
-    keywordQuery.trim()
+    (ownerFilter && ownerFilter !== "All" && ownerFilter !== "All Recruiters")
   );
 
   const baseFilteredRows = useMemo(() => {
@@ -2082,8 +2097,8 @@ export default function JobApplicationsPage() {
       }
     }
 
-    // Keywords search
-    if (keywordQuery.trim()) {
+    // Keywords are sent as `q` on the paged API; only re-filter locally on unpaged loads.
+    if (!listMeta.paged && keywordQuery.trim()) {
       const kw = keywordQuery.toLowerCase().trim();
       next = next.filter((row) => matchesApplicationListSearch(row, kw));
     }
@@ -2122,7 +2137,7 @@ export default function JobApplicationsPage() {
     ? Number(tabCounts[archivedStatusOption.id] ?? 0)
     : null;
 
-  // BUG-198: All tab must not include archived (server p_tab=all still returns them).
+  // BUG-198: All tab must not include archived (server should exclude them; keep a client guard).
   const pagedActiveRows = useMemo(() => {
     const grouped = groupApplicantRows(rows);
     if (resolvedActiveTab === "all") {
@@ -2131,17 +2146,20 @@ export default function JobApplicationsPage() {
     return grouped;
   }, [rows, resolvedActiveTab, statusOptions]);
 
-  const resultTotal = (listMeta.paged && !hasClientFilters)
-    ? resolvedActiveTab === "all"
-      ? Number(tabCounts.all ?? Math.max(0, listMeta.total - (archivedApplicantsCount ?? 0)))
-      : listMeta.total
-    : uniqueFilteredRows.length;
+  // Prefer the unique-applicant RPC total. If the loaded page is empty after a search
+  // or filter, never keep a stale unfiltered total (avoids "1-0 of 344").
+  const resultTotal = (() => {
+    if (listMeta.paged && !hasClientFilters) {
+      if (!loading && rows.length === 0) return 0;
+      return Math.max(0, Number(listMeta.total) || 0);
+    }
+    return uniqueFilteredRows.length;
+  })();
   const totalPages = Math.max(1, Math.ceil(resultTotal / pageSize));
   const currentPage = Math.min(page, totalPages);
   useEffect(() => {
     if (!loading && page > totalPages) setPage(totalPages);
   }, [loading, page, totalPages]);
-  const pageStart = resultTotal === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const displayRows = useMemo(() => {
     if (listMeta.paged && !hasClientFilters) {
       return pagedActiveRows;
@@ -2155,9 +2173,14 @@ export default function JobApplicationsPage() {
     currentPage,
     pageSize,
   ]);
-  const pageEnd = resultTotal === 0
-    ? 0
-    : Math.min(resultTotal, pageStart + displayRows.length - 1);
+  const pageStart =
+    resultTotal === 0 || displayRows.length === 0
+      ? 0
+      : (currentPage - 1) * pageSize + 1;
+  const pageEnd =
+    resultTotal === 0 || displayRows.length === 0
+      ? 0
+      : Math.min(resultTotal, pageStart + displayRows.length - 1);
 
   const displayTotal = resultTotal;
   // Keep a flat id list for selection helpers that still expect ApplicationRow[].
@@ -2320,6 +2343,14 @@ export default function JobApplicationsPage() {
       const deletedIds = new Set<string>(
         Array.isArray(payload.deletedIds) ? payload.deletedIds.map(String) : []
       );
+      const deletedCount =
+        typeof payload.count === "number" ? payload.count : deletedIds.size;
+      // Keep table + footer in sync immediately; refresh refills up to pageSize.
+      setRows((current) => current.filter((row) => !deletedIds.has(row.id)));
+      setListMeta((current) => ({
+        ...current,
+        total: Math.max(0, Number(current.total) - deletedCount),
+      }));
       setLoading(true);
       setMetricsLoading(true);
       setPage(1);
@@ -2331,8 +2362,6 @@ export default function JobApplicationsPage() {
       });
       setPendingDeleteIds([]);
       setDeleteConfirmOpen(false);
-      const deletedCount =
-        typeof payload.count === "number" ? payload.count : deletedIds.size;
       toast.success(
         `Deleted ${deletedCount} candidate${deletedCount === 1 ? "" : "s"}`,
         { duration: ACTION_TOAST_DURATION_MS }
@@ -3661,7 +3690,7 @@ export default function JobApplicationsPage() {
         onApplicantQueryChange={setCandidateSearchQuery}
         keywordQuery={keywordQuery}
         onKeywordQueryChange={setKeywordQuery}
-        onSearch={() => setPage(1)}
+        onSearch={handleCommitApplicantSearch}
         onResetSearch={handleResetApplicantKeywordSearch}
         onViewArchivedApplicants={openArchivedApplicantsView}
         viewingArchivedApplicants={viewingArchivedApplicants}
@@ -3882,7 +3911,9 @@ export default function JobApplicationsPage() {
               {loading || page > totalPages ? "Refreshing applicants…" : <>
               Showing{" "}
               <span className="font-semibold text-[#0F172A]">
-                {resultTotal === 0 ? "0" : `${pageStart}–${pageEnd}`}
+                {resultTotal === 0 || displayRows.length === 0
+                  ? "0"
+                  : `${pageStart}–${pageEnd}`}
               </span>{" "}
               of <span className="font-semibold text-[#0F172A]">{displayTotal}</span> results
               </>}
