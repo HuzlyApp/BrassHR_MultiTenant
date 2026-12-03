@@ -126,6 +126,9 @@ describe("permission catalog", () => {
   });
 
   it("lets the longer scheduling prefix win over interviews", () => {
+    expect(classifyProtectedPath("/admin_recruiter")).toMatchObject({ resourceKey: "dashboard", alwaysGranted: true });
+    expect(classifyProtectedPath("/admin_recruiter/")).toMatchObject({ resourceKey: "dashboard", alwaysGranted: true });
+    expect(classifyProtectedPath("/admin_recruiter/does-not-exist")).toEqual({ kind: "unmapped" });
     expect(classifyProtectedPath("/admin_recruiter/calendar")).toMatchObject({ resourceKey: "hiring" });
     expect(classifyProtectedPath("/admin_recruiter/calendar/shifts")).toMatchObject({
       resourceKey: "scheduling",
