@@ -1,4 +1,4 @@
-import { dedupeNoteCreatedActivityRows, loadWorkerActivity } from "@/lib/admin/load-worker-activity"
+import { dedupeNoteCreatedActivityRows, loadWorkerActivity, resolveActivityActorNames } from "@/lib/admin/load-worker-activity"
 import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
@@ -712,12 +712,15 @@ export async function GET(req: NextRequest) {
     if (jobApplicationIds.length > 0) {
       const { data: applicationActivity } = await supabase
         .from("activity_logs")
-        .select("id, action, entity_type, entity_id, details, created_at")
+        .select("id, action, entity_type, entity_id, user_id, details, created_at")
         .eq("entity_type", "job_application")
         .in("entity_id", jobApplicationIds)
         .order("created_at", { ascending: false })
         .limit(50)
-      jobApplicationActivityRows = (applicationActivity ?? []) as Record<string, unknown>[]
+      jobApplicationActivityRows = (applicationActivity ?? []).map((row) => ({
+        ...row,
+        actor_user_id: (row as { user_id?: unknown }).user_id ?? null,
+      })) as Record<string, unknown>[]
     }
     const mergedActivityRows = dedupeNoteCreatedActivityRows(
       [...((activityRows ?? []) as Record<string, unknown>[]), ...jobApplicationActivityRows]
@@ -735,12 +738,14 @@ export async function GET(req: NextRequest) {
           return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0)
         })
     ).slice(0, 50)
-    const activityLogs = mergedActivityRows.map((row) => ({
+    const activityWithActors = await resolveActivityActorNames(supabase, mergedActivityRows)
+    const activityLogs = activityWithActors.map((row) => ({
       id: row.id ?? null,
       action: asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
       entity_id: row.entity_id ?? null,
       details: row.details ?? null,
+      actor_name: (row as { actor_name?: string | null }).actor_name ?? null,
       created_at: asTrimmedString(row.created_at),
     }))
 
@@ -1497,6 +1502,23 @@ export async function PATCH(req: NextRequest) {
         payload?.period == null ? "Hourly" : String(payload.period)
       )
 
+      const { data: existingPayRow } = await supabase
+        .from("worker")
+        .select("hourly_rate, pay_rate_period")
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle()
+      const previousRate =
+        existingPayRow && (existingPayRow as { hourly_rate?: unknown }).hourly_rate != null
+          ? Number((existingPayRow as { hourly_rate?: unknown }).hourly_rate)
+          : null
+      const previousPeriod =
+        existingPayRow && (existingPayRow as { pay_rate_period?: unknown }).pay_rate_period
+          ? normalizeWorkerPayRatePeriod(
+              String((existingPayRow as { pay_rate_period?: unknown }).pay_rate_period)
+            )
+          : null
+
       let updated: { id?: string } | null = null
       let updateErr: unknown = null
       let payUpdate = supabase
@@ -1559,6 +1581,9 @@ export async function PATCH(req: NextRequest) {
         metadata: {
           route: "PATCH /api/admin/worker-profile",
           field: "pay_rate",
+          previous_rate: Number.isFinite(previousRate) ? previousRate : null,
+          previous_period: previousPeriod,
+          new_rate: Number(amountParsed.value),
           period,
         },
         request: req,

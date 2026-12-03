@@ -5,6 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   resumeApplicationId: "22222222-2222-4222-8222-222222222222",
   downloads: [] as string[],
+  audits: [] as Array<Record<string, unknown>>,
+}));
+
+vi.mock("@/lib/audit/activity-log", () => ({
+  writeActivityLog: vi.fn(async (entry: Record<string, unknown>) => {
+    state.audits.push(entry);
+  }),
 }));
 
 vi.mock("@/lib/auth/api-session", () => ({
@@ -119,6 +126,7 @@ describe("GET /api/admin/worker-resume-preview", () => {
   beforeEach(() => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
     state.downloads = [];
+    state.audits = [];
     state.resumeApplicationId = APPLICATION_ID;
   });
 
@@ -152,6 +160,18 @@ describe("GET /api/admin/worker-resume-preview", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("application/pdf");
     expect(state.downloads).toEqual(["workers/jordan-lee.pdf"]);
+    expect(state.audits).toContainEqual(
+      expect.objectContaining({
+        actorUserId: "staff-1",
+        action: "worker.document.view",
+        entityId: WORKER_ID,
+        metadata: expect.objectContaining({
+          resume_id: RESUME_ID,
+          document_type: "resume",
+          file_name: expect.stringContaining("Jordan_Lee"),
+        }),
+      })
+    );
   });
 
   it("falls back to the worker's latest resume when this application has none of its own", async () => {

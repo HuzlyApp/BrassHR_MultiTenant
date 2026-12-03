@@ -2,6 +2,7 @@ import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
 import { writeActivityLog } from "@/lib/audit/activity-log"
+import { loadWorkerActivity } from "@/lib/admin/load-worker-activity"
 import { requireApiSession } from "@/lib/auth/api-session"
 import { isStaffRole } from "@/lib/auth/app-role"
 import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access"
@@ -495,18 +496,21 @@ export async function GET(req: NextRequest) {
       pipelineSectionComplete("final", pipelineRowsByKey),
     ]
 
-    const { data: activityRows } = await supabase
-      .from("activity_logs")
-      .select("*")
-      .eq("entity_id", workerId)
-      .order("created_at", { ascending: false })
-      .limit(10)
-    const activityHistory = ((activityRows ?? []) as Record<string, unknown>[]).map((row) => ({
+    const activityHistoryResult = checklistTenantId
+      ? await loadWorkerActivity(supabase, checklistTenantId, workerId)
+      : await supabase
+          .from("activity_logs")
+          .select("id, action, entity_type, entity_id, user_id, details, created_at")
+          .eq("entity_id", workerId)
+          .order("created_at", { ascending: false })
+          .limit(20)
+    const activityHistory = ((activityHistoryResult.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
       id: row.id != null ? String(row.id) : null,
       action: asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
       entity_id: row.entity_id != null ? String(row.entity_id) : null,
       details: row.details ?? null,
+      actor_name: asTrimmedString(row.actor_name) || null,
       created_at: asTrimmedString(row.created_at) || null,
     }))
 
