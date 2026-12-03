@@ -9,7 +9,7 @@ import {
   dispatchCandidatePipelineRefresh,
   type CandidatePipelineRefreshDetail,
 } from "@/lib/admin/candidate-pipeline-events";
-import { useCandidateDetailChromeActive } from "../../../components/CandidateDetailChrome";
+import { useCandidateDetailChrome, useCandidateDetailChromeActive } from "../../../components/CandidateDetailChrome";
 import CandidateCommunicationDialog from "../../../components/CandidateCommunicationDialog";
 import DetailedCandidateHeader from "../../../components/DetailedCandidateHeader";
 import DetailedTabs from "../../../components/DetailedTabs";
@@ -330,6 +330,7 @@ export default function NewApplicantProfilePage() {
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
   const chromeActive = useCandidateDetailChromeActive();
+  const detailChrome = useCandidateDetailChrome();
 
   const isWorkerRoute = pathname?.startsWith("/admin_recruiter/workers/") ?? false;
   const base = "/admin_recruiter/new";
@@ -366,6 +367,7 @@ export default function NewApplicantProfilePage() {
     );
     if (!ok) throw new Error(json.error || "Failed to reload profile");
     setData(json);
+    detailChrome?.refresh();
   }
 
   async function reloadFacilityMeta() {
@@ -1132,8 +1134,8 @@ export default function NewApplicantProfilePage() {
                             workerId={applicantId}
                             fallbackStatus={w?.status_label}
                             actionLabel={/closed|rejected|disapproved|archived/i.test(w?.status_label || w?.status || "") ? "Reactivate" : undefined}
-                            onStatusChanged={() => {
-                              dispatchCandidatePipelineRefresh(applicantId);
+                            onStatusChanged={(status) => {
+                              dispatchCandidatePipelineRefresh(applicantId, status);
                               void reloadProfile().catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Could not refresh the candidate."));
                             }}
                           />
