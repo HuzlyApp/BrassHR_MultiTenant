@@ -143,8 +143,46 @@
 }
 
 /* Mobile collapsed rail — center icons in the sidebar */
+@media (max-width: 499px) {
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) .admin-recruiter-fixed-content-bar {
+    left: 0;
+  }
+}
+
 .admin-recruiter-sidebar-mobile-rail .admin-recruiter-sidebar-nav {
   scrollbar-gutter: auto;
+}
+
+/*
+ * Fixed bottom action bars — pin to the content column on phone/tablet
+ * (not under the icon rail). Desktop stays full-bleed (left: 0) to preserve web UI.
+ */
+.admin-recruiter-fixed-content-bar {
+  left: 0;
+  right: 0;
+}
+
+@media (max-width: 999px) {
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) .admin-recruiter-fixed-content-bar {
+    left: var(--admin-sidebar-collapsed-width, 80px);
+  }
+}
+
+@media (max-width: 499px) {
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) .admin-recruiter-fixed-content-bar {
+    left: 0;
+  }
+}
+
+@media (max-width: 429px) {
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) .admin-recruiter-fixed-content-bar {
+    left: 0;
+  }
 }
 
 .admin-recruiter-sidebar-mobile-rail .admin-recruiter-sidebar-active-indicator {
@@ -281,15 +319,20 @@
   background-color: #94a3b8;
 }
 
-/* Candidate detail tabs — keep horizontal swipe, hide default scrollbar */
+/* Candidate detail tabs — keep the scroll affordance visible at narrow widths. */
 .candidate-detail-tabs-scroll {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
   -webkit-overflow-scrolling: touch;
 }
 
 .candidate-detail-tabs-scroll::-webkit-scrollbar {
-  display: none;
+  height: 4px;
+}
+
+.candidate-detail-tabs-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
 }
 
 /* Active rail — flush to nav edge, beside scrollbar gutter. */

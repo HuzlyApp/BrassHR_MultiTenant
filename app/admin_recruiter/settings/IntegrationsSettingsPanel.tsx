@@ -550,7 +550,7 @@ export default function IntegrationsSettingsPanel() {
       </div>
 
       <div
-        className="mb-6 flex flex-nowrap items-stretch gap-5 overflow-x-auto border-b border-[#E5E7EB] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        className="mb-6 flex flex-wrap items-stretch gap-x-5 gap-y-2 border-b border-[#E5E7EB]"
         role="tablist"
         aria-label="Integration categories"
       >
@@ -563,7 +563,7 @@ export default function IntegrationsSettingsPanel() {
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative shrink-0 pb-3 text-sm font-medium whitespace-nowrap transition-colors ${
+              className={`relative max-w-full whitespace-normal break-words pb-3 text-left text-sm font-medium transition-colors ${
                 active ? "text-[#012352]" : "text-[#64748B] hover:text-[#0F172A]"
               }`}
             >

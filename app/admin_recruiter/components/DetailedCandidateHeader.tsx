@@ -260,26 +260,28 @@ export default function DetailedCandidateHeader({
                     {resolvedNameHref ? (
                       <Link
                         href={resolvedNameHref}
-                        className="block truncate text-xl font-semibold leading-7 text-[#012352] underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+                        className="block break-words text-xl font-semibold leading-7 text-[#012352] underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none max-[599px]:text-[15px] max-[599px]:leading-5"
                         title="View applicant profile"
                       >
                         {displayName}
                       </Link>
                     ) : (
-                      <h1 className="truncate text-xl font-semibold leading-7 text-[#012352]">
+                      <h1 className="break-words text-xl font-semibold leading-7 text-[#012352] max-[599px]:text-[15px] max-[599px]:leading-5">
                         {displayName}
                       </h1>
                     )}
                     {resolvedRoleHref ? (
                       <Link
                         href={resolvedRoleHref}
-                        className="mt-0.5 block truncate text-sm font-medium text-[#001A46] underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+                        className="mt-0.5 block break-words text-sm font-medium text-[#001A46] underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none max-[599px]:text-xs"
                         title="View job details"
                       >
                         {displayRole}
                       </Link>
                     ) : (
-                      <p className="mt-0.5 truncate text-sm text-[#6B7280]">{displayRole}</p>
+                      <p className="mt-0.5 break-words text-sm text-[#6B7280] max-[599px]:text-xs">
+                        {displayRole}
+                      </p>
                     )}
                   </div>
                   <span className="inline-flex rounded bg-[#EFF6FF] px-2.5 py-1 text-xs font-medium text-[#1D4ED8]">
@@ -289,7 +291,7 @@ export default function DetailedCandidateHeader({
                 <div className="space-y-1.5 text-sm text-[#374151]">
                   <div className="flex items-center gap-2">
                     <Mail className="size-[18px] shrink-0 text-[color:var(--brand-primary)]" aria-hidden />
-                    <span className="truncate">{displayEmail}</span>
+                    <span className="min-w-0 break-all">{displayEmail}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Phone className="size-[18px] shrink-0 text-[color:var(--brand-primary)]" aria-hidden />
@@ -297,7 +299,7 @@ export default function DetailedCandidateHeader({
                   </div>
                   <div className="flex items-center gap-2">
                     <MapPin className="size-[18px] shrink-0 text-[color:var(--brand-primary)]" aria-hidden />
-                    <span className="truncate">{displayLocation}</span>
+                    <span className="min-w-0 break-words">{displayLocation}</span>
                   </div>
                 </div>
               </div>
@@ -310,7 +312,7 @@ export default function DetailedCandidateHeader({
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[#6B7280]">Current Status</span>
                 {displayStatus && displayStatus !== "—" ? (
-                  <span className="inline-flex rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-xs font-medium text-[#166534]">
+                  <span className="inline-flex max-w-[60%] whitespace-normal break-words rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-xs font-medium text-[#166534]">
                     {displayStatus}
                   </span>
                 ) : (

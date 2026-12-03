@@ -410,7 +410,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
     const showMobileClose = options?.showMobileClose ?? false;
 
     return (
-    <div className="flex h-full flex-col overflow-hidden bg-white">
+    <div className={`flex h-full min-h-0 flex-col bg-white ${showMobileClose ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"}`}>
       <div
         className={`admin-recruiter-sidebar-brand shrink-0 ${
           isMobileRail
@@ -483,7 +483,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
 
       <nav
         ref={navRef}
-        className={`admin-recruiter-sidebar-nav flex-1 overflow-y-auto overflow-x-hidden ${
+        className={`admin-recruiter-sidebar-nav ${showMobileClose ? "shrink-0" : "min-h-0 flex-1 overflow-y-auto"} overflow-x-hidden ${
           isMobileRail
             ? "flex flex-col items-center py-2 px-0"
             : isCollapsed
@@ -872,7 +872,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
       </aside>
 
       <aside
-        className={`admin-recruiter-sidebar admin-recruiter-sidebar-mobile-rail fixed inset-y-0 left-0 z-40 h-screen overflow-hidden border-r border-[#ECF1F9] admin-recruiter-chrome-border-r bg-white min-[1000px]:hidden ${sidebarHoverClass} ${
+        className={`admin-recruiter-sidebar admin-recruiter-sidebar-mobile-rail fixed inset-y-0 left-0 z-40 h-dvh overflow-hidden border-r border-[#ECF1F9] admin-recruiter-chrome-border-r bg-white max-[499px]:!hidden min-[1000px]:hidden ${sidebarHoverClass} ${
           isMobileOpen ? "hidden" : "block"
         }`}
         data-collapsed="true"
@@ -881,7 +881,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
         {renderSidebarContent(true, { isMobileRail: true })}
       </aside>
 
-      <div
+      {isMobileOpen ? <div
         className={`fixed inset-0 z-50 bg-black/30 transition-opacity min-[1000px]:hidden ${
           isMobileOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
@@ -905,7 +905,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
         >
           {renderSidebarContent(false, { showMobileClose: true })}
         </aside>
-      </div>
+      </div> : null}
 
       {/* Settings mini-sidebar overlay (labels) — opened from the gray rail toggle */}
       <div
