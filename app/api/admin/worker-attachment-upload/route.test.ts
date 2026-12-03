@@ -3,9 +3,12 @@ import { NextRequest } from "next/server";
 import { POST } from "./route";
 
 const mocks = vi.hoisted(() => ({
-  audit: vi.fn(), legacy: vi.fn(), required: vi.fn(), profession: vi.fn(), meta: vi.fn(), access: vi.fn(),
+  audit: vi.fn(), legacy: vi.fn(), required: vi.fn(), profession: vi.fn(), newProfession: vi.fn(), link: vi.fn(), meta: vi.fn(), access: vi.fn(),
 }));
 vi.mock("@/lib/audit/activity-log", () => ({writeActivityLog: mocks.audit}));
+vi.mock("@/lib/professions/profession-documents", async original => ({
+  ...await original<typeof import("@/lib/professions/profession-documents")>(), linkWorkerProfession: mocks.link,
+}));
 vi.mock("@/lib/security/rate-limit", () => ({enforceRateLimit: async () => null, getClientIp: () => "test"}));
 vi.mock("@/lib/auth/api-session", () => ({requireApiSession: async () => ({role: "Admin", userId: "staff-a"})}));
 vi.mock("@/lib/auth/app-role", () => ({isStaffRole: () => true}));
@@ -20,11 +23,13 @@ vi.mock("@/lib/admin/staff-document-upload", async (importOriginal) => ({
   resolveDocumentField: () => "document_url", sanitizeFileName: (name: string) => name,
   saveStaffLegacyDocumentUpload: mocks.legacy, saveStaffRequiredDocumentUpload: mocks.required,
   saveStaffProfessionDocumentUpload: mocks.profession, saveStaffProfessionDocumentMeta: mocks.meta,
+  saveStaffNewProfessionDocumentUpload: mocks.newProfession,
 }));
 const workerId = "11111111-1111-4111-8111-111111111111";
 beforeEach(() => {
   vi.resetAllMocks(); vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "mock-only"); mocks.access.mockResolvedValue(true);
   for (const save of [mocks.legacy, mocks.required, mocks.profession, mocks.meta]) save.mockResolvedValue({ok: true, path: "private-path", bucket: "private"});
+  mocks.newProfession.mockResolvedValue({ok: true, path: "private-path", bucket: "private", professionDocumentId: "field-new"});
 });
 afterEach(() => vi.unstubAllEnvs());
 async function request(kind: "legacy" | "required" | "profession" | "meta") {
@@ -36,6 +41,26 @@ async function request(kind: "legacy" | "required" | "profession" | "meta") {
   return POST(new NextRequest("https://qa.invalid/api/admin/worker-attachment-upload", {method: "POST", body: form}));
 }
 describe("BUG-410 staff document audit", () => {
+  it("BUG-457 creates and uploads through one authorized request and audits its exact field", async () => {
+    const form = new FormData();
+    form.set("workerId", workerId);
+    form.set("professionId", workerId);
+    form.set("attachmentKind", "new_profession_document");
+    form.set("documentKind", "certificate");
+    form.set("documentTitle", "QA certificate");
+    form.set("file", new File(["mock upload"], "test.pdf", {type: "application/pdf"}));
+    const response = await POST(new NextRequest("https://qa.invalid/api/admin/worker-attachment-upload", {method: "POST", body: form}));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({professionDocumentId: "field-new"});
+    expect(mocks.newProfession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      tenantId: "tenant-a", workerId, professionId: workerId,
+      document: expect.objectContaining({name: "QA certificate", documentKind: "certificate"}),
+    }));
+    expect(mocks.link).toHaveBeenCalledOnce();
+    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({metadata: expect.objectContaining({document_id: "field-new"})}));
+    expect(mocks.legacy).not.toHaveBeenCalled();
+    expect(mocks.required).not.toHaveBeenCalled();
+  });
   it.each(["legacy", "required", "profession", "meta"] as const)("records one authorized successful %s operation", async (kind) => {
     expect((await request(kind)).status).toBe(200);
     expect(mocks.audit).toHaveBeenCalledOnce();

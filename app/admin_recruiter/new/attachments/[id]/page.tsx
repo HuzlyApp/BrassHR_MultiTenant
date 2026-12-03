@@ -581,142 +581,27 @@ export default function NewApplicantAttachmentsFilledPage() {
         return;
       }
 
-      const currentDocs = selectedProfession?.documents ?? [];
-      const existingSameName = currentDocs.find(
-        (document) => document.name.trim().toLowerCase() === values.name.trim().toLowerCase()
-      );
-      const documentsPayload = existingSameName
-        ? currentDocs.map((document) => ({
-            ...(document.id ? { id: document.id } : {}),
-            name: document.name,
-            documentKind:
-              document.id === existingSameName.id
-                ? (values.documentKind as ProfessionDocumentKind)
-                : document.documentKind,
-            isRequired:
-              document.id === existingSameName.id ? values.isRequired : document.isRequired,
-            hasExpiration:
-              document.id === existingSameName.id ? values.hasExpiration : document.hasExpiration,
-          }))
-        : [
-            ...currentDocs.map((document) => ({
-              ...(document.id ? { id: document.id } : {}),
-              name: document.name,
-              documentKind: document.documentKind,
-              isRequired: document.isRequired,
-              hasExpiration: document.hasExpiration,
-            })),
-            {
-              name: values.name,
-              documentKind: values.documentKind as ProfessionDocumentKind,
-              isRequired: values.isRequired,
-              hasExpiration: values.hasExpiration,
-            },
-          ];
-
-      const response = await fetch("/api/admin/profession-documents", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          professionId,
-          workerId: applicantId,
-          documents: documentsPayload,
-        }),
-      });
-      const payload = (await response.json()) as {
-        error?: string;
-        documents?: SettingsDocument[];
-        professionId?: string;
-      };
-      if (!response.ok) throw new Error(payload.error || "Could not save document settings");
-
-      const createdNewSlot = !existingSameName;
-      const effectiveProfessionId = payload.professionId || professionId;
-
-      if (payload.professionId) {
-        setProfessionId(payload.professionId);
-        setSettings((current) =>
-          current
-            ? {
-                ...current,
-                savedProfessionId: payload.professionId ?? current.savedProfessionId,
-                professions: current.professions.map((profession) =>
-                  profession.id === (payload.professionId || professionId)
-                    ? { ...profession, documents: payload.documents ?? profession.documents }
-                    : profession
-                ),
-              }
-            : current
-        );
-      } else if (payload.documents) {
-        setSettings((current) =>
-          current
-            ? {
-                ...current,
-                professions: current.professions.map((profession) =>
-                  profession.id === professionId
-                    ? { ...profession, documents: payload.documents ?? profession.documents }
-                    : profession
-                ),
-              }
-            : current
-        );
-      }
-
-      const savedDocs = payload.documents ?? [];
-      const match =
-        savedDocs.find(
-          (document) =>
-            document.name.trim().toLowerCase() === values.name.trim().toLowerCase() &&
-            document.documentKind === values.documentKind
-        ) ?? null;
-      if (!match?.id) {
-        throw new Error("Document was saved but could not be uploaded yet. Try Upload on the new row.");
-      }
-
       const fd = new FormData();
       fd.append("file", values.file);
       fd.append("workerId", applicantId);
+      fd.append("attachmentKind", "new_profession_document");
+      fd.append("professionId", professionId);
       fd.append("documentTitle", values.name);
-      fd.append("requiredDocumentId", match.id);
-      if (values.hasExpiration && values.issuedDate) {
-        fd.append("issuedDate", values.issuedDate);
-      }
-      if (values.hasExpiration && values.expiryDate) {
-        fd.append("expiryDate", values.expiryDate);
-      }
-
-      const uploadRes = await fetch("/api/admin/worker-attachment-upload", {
-        method: "POST",
-        body: fd,
-      });
-      const uploadJson = (await uploadRes.json().catch(() => ({}))) as { error?: string };
-      if (!uploadRes.ok) {
-        if (createdNewSlot) {
-          await fetch("/api/admin/profession-documents", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              professionId: effectiveProfessionId,
-              workerId: applicantId,
-              documents: currentDocs.map((document) => ({
-                ...(document.id ? { id: document.id } : {}),
-                name: document.name,
-                documentKind: document.documentKind,
-                isRequired: document.isRequired,
-                hasExpiration: document.hasExpiration,
-              })),
-            }),
-          }).catch(() => undefined);
-          await loadSettings().catch(() => undefined);
-        }
-        throw new Error(uploadJson.error || "Upload failed");
-      }
+      fd.append("documentKind", values.documentKind);
+      fd.append("isRequired", String(values.isRequired));
+      fd.append("hasExpiration", String(values.hasExpiration));
+      if (values.hasExpiration && values.issuedDate) fd.append("issuedDate", values.issuedDate);
+      if (values.hasExpiration && values.expiryDate) fd.append("expiryDate", values.expiryDate);
+      const uploadRes = await fetch("/api/admin/worker-attachment-upload", { method: "POST", body: fd });
+      const uploadJson = (await uploadRes.json().catch(() => ({}))) as {
+        error?: string; professionDocumentId?: string;
+      };
+      if (!uploadRes.ok) throw new Error(uploadJson.error || "Upload failed");
 
       setAddModalOpen(false);
       setAddingDocument(false);
       toast.success(`"${values.name}" added`);
-      applyOptimisticDocumentUpload(match.id, values);
+      if (uploadJson.professionDocumentId) applyOptimisticDocumentUpload(uploadJson.professionDocumentId, values);
       invalidateStaffDetailCache(workerProfileApiUrl(applicantId));
       await Promise.all([fetchApplicant(true), loadSettings()]);
     } catch (error) {
