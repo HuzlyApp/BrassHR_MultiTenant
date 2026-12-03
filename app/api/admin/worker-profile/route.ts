@@ -1,4 +1,4 @@
-import { loadWorkerActivity } from "@/lib/admin/load-worker-activity"
+import { dedupeNoteCreatedActivityRows, loadWorkerActivity } from "@/lib/admin/load-worker-activity"
 import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
@@ -719,13 +719,22 @@ export async function GET(req: NextRequest) {
         .limit(50)
       jobApplicationActivityRows = (applicationActivity ?? []) as Record<string, unknown>[]
     }
-    const mergedActivityRows = [...((activityRows ?? []) as Record<string, unknown>[]), ...jobApplicationActivityRows]
-      .sort((a, b) => {
-        const aTime = Date.parse(String(a.created_at ?? ""))
-        const bTime = Date.parse(String(b.created_at ?? ""))
-        return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0)
-      })
-      .slice(0, 50)
+    const mergedActivityRows = dedupeNoteCreatedActivityRows(
+      [...((activityRows ?? []) as Record<string, unknown>[]), ...jobApplicationActivityRows]
+        .map((row) => ({
+          ...row,
+          // Normalize so note_id dedupe works for both activity_log.metadata and activity_logs.details.
+          details:
+            (row.details as Record<string, unknown> | null | undefined) ??
+            (row.metadata as Record<string, unknown> | null | undefined) ??
+            null,
+        }))
+        .sort((a, b) => {
+          const aTime = Date.parse(String(a.created_at ?? ""))
+          const bTime = Date.parse(String(b.created_at ?? ""))
+          return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0)
+        })
+    ).slice(0, 50)
     const activityLogs = mergedActivityRows.map((row) => ({
       id: row.id ?? null,
       action: asTrimmedString(row.action),

@@ -1131,7 +1131,7 @@ function PayRateReviewWarning({ job }: { job: JobRequisitionInput }) {
     (rate) => typeof rate === "number" && (rate === 0 || rate > 1_000_000)
   );
   return needsReview ? (
-    <p role="status" className="text-sm text-amber-800">
+    <p role="alert" className="text-sm font-medium text-rose-600">
       Please review this pay rate before publishing: zero or unusually high amounts may be incorrect.
     </p>
   ) : null;
@@ -1215,7 +1215,6 @@ export function JobFormStepCompensation({
 
     return (
       <div className="space-y-8">
-        <PayRateReviewWarning job={job} />
         <section className={JOB_FORM_FIELDS_CLASS}>
           <div
             className={`grid gap-4 min-[700px]:items-end ${
@@ -1341,6 +1340,10 @@ export function JobFormStepCompensation({
                 ))}
               </select>
             </div>
+          </div>
+
+          <div className="mt-3">
+            <PayRateReviewWarning job={job} />
           </div>
 
           <div className="mt-4 grid gap-4 min-[700px]:grid-cols-2">
@@ -1621,7 +1624,6 @@ export function JobFormStepCompensation({
 
   return (
     <div className="space-y-8">
-        <PayRateReviewWarning job={job} />
       <section className={JOB_FORM_FIELDS_CLASS}>
         <div>
           <label className={JOB_FORM_LABEL_CLASS}>Compensation</label>
@@ -1779,6 +1781,10 @@ export function JobFormStepCompensation({
             </select>
           </div>
           */}
+        </div>
+
+        <div className="mt-3">
+          <PayRateReviewWarning job={job} />
         </div>
 
         <div className="mt-4 grid gap-4 min-[700px]:grid-cols-2">
