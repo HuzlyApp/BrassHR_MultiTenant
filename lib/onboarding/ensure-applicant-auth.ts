@@ -5,8 +5,12 @@ import { resolveTenantSlugForClient } from "@/lib/tenant/resolve-tenant-context"
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getBrowserSession } from "@/lib/auth/browser-session";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { isPortalRole } from "@/lib/auth/app-role";
-import { setAuthenticatedApplicantClient, getApplicantSupabaseClient } from "@/lib/supabase-applicant-browser";
+import { isPortalRole, parseAppRole } from "@/lib/auth/app-role";
+import {
+  getActivePortalAuthClient,
+  getApplicantSupabaseClient,
+  setAuthenticatedApplicantClient,
+} from "@/lib/supabase-applicant-browser";
 import {
   DRAFT_PREVIEW_APPLICANT_ID,
   isOnboardingDraftPreview,
@@ -56,9 +60,22 @@ async function bootstrapApplicantSession(
     return { applicantId: DRAFT_PREVIEW_APPLICANT_ID };
   }
 
-  const portalSession = await getBrowserSession();
-  if (portalSession && !portalSession.user.is_anonymous && isPortalRole(portalSession.user.app_metadata?.role)) {
-    setAuthenticatedApplicantClient(supabaseBrowser);
+  const portalClientCandidate = await getActivePortalAuthClient();
+  const { data: activePortalData } = await portalClientCandidate.auth.getSession().catch(() => ({
+    data: { session: null },
+  }));
+  const activePortalSession = activePortalData.session;
+  if (
+    activePortalSession &&
+    !activePortalSession.user.is_anonymous &&
+    isPortalRole(parseAppRole(activePortalSession.user.app_metadata?.role))
+  ) {
+    setAuthenticatedApplicantClient(portalClientCandidate);
+  } else {
+    const portalSession = await getBrowserSession();
+    if (portalSession && !portalSession.user.is_anonymous && isPortalRole(portalSession.user.app_metadata?.role)) {
+      setAuthenticatedApplicantClient(supabaseBrowser);
+    }
   }
   const supabase = getApplicantSupabaseClient();
   const auth = supabase.auth as typeof supabase.auth & {

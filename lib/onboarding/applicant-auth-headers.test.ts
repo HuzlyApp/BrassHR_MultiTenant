@@ -3,12 +3,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setScopedApplicantId = vi.fn();
 const getSession = vi.fn();
+const getPortalSession = vi.fn();
+const setAuthenticatedApplicantClient = vi.fn();
 
 vi.mock("@/lib/tenant/scoped-storage", () => ({
   setScopedApplicantId: (...args: unknown[]) => setScopedApplicantId(...args),
 }));
 
 vi.mock("@/lib/supabase-applicant-browser", () => ({
+  getActivePortalAuthClient: async () => ({
+    auth: {
+      getSession: (...args: unknown[]) => getPortalSession(...args),
+    },
+  }),
+  setAuthenticatedApplicantClient: (...args: unknown[]) =>
+    setAuthenticatedApplicantClient(...args),
   getApplicantSupabaseClient: () => ({
     auth: {
       getSession: (...args: unknown[]) => getSession(...args),
@@ -21,6 +30,9 @@ describe("applicantAuthHeaders", () => {
     vi.resetModules();
     setScopedApplicantId.mockReset();
     getSession.mockReset();
+    getPortalSession.mockReset();
+    setAuthenticatedApplicantClient.mockReset();
+    getPortalSession.mockResolvedValue({ data: { session: null } });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
   });
 

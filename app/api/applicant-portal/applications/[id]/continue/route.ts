@@ -21,7 +21,10 @@ export async function POST(req: NextRequest, context: {params: Promise<{id: stri
       origin: req.nextUrl.origin, tenantSlug: readApplicantPortalTenantSlugFromRequest(req), markSent: false,
     });
     if (!link) return NextResponse.json({error: "Required tasks are unavailable."}, {status: 404});
-    return NextResponse.json({url: link.url}, {headers: {"Cache-Control": "no-store"}});
+    const directUrl = link.target?.path
+      ? new URL(link.target.path, req.nextUrl.origin).toString()
+      : link.url;
+    return NextResponse.json({url: directUrl}, {headers: {"Cache-Control": "no-store"}});
   } catch (error) {
     console.error("[applicant-portal/continue]", error);
     return NextResponse.json({error: "Could not open required tasks. Please try again."}, {status: 500});

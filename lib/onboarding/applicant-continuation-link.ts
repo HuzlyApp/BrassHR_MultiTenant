@@ -127,6 +127,10 @@ export async function resolveApplicantContinuationTarget(
     workerFacing: true,
   });
   if (jobToken) {
+    const {
+      loadApplicantConfigForExistingApplication,
+      loadApplicantConfigForJobToken,
+    } = await import("@/lib/onboarding/load-config-for-job-workflow");
     try {
       const jobConfig = await loadApplicantConfigForJobToken(
         supabase,
@@ -135,7 +139,18 @@ export async function resolveApplicantContinuationTarget(
       );
       config = jobConfig.config;
     } catch {
-      // Keep tenant published config when the job token is stale.
+      if (params.applicationId) {
+        const existingConfig = await loadApplicantConfigForExistingApplication(supabase, {
+          tenantId: params.tenantId,
+          tenantSlug: params.tenantSlug ?? null,
+          workerId: params.workerId,
+          applicationId: params.applicationId,
+        }).catch(() => null);
+        if (existingConfig?.config) {
+          config = existingConfig.config;
+        }
+      }
+      // Keep tenant published config when the job token is stale and no job workflow exists.
     }
   }
   config = config ? applyApplicantConfigFilters(config, { activePhase }) : config;
