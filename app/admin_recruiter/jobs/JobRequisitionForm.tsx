@@ -899,17 +899,19 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         setJob(nextJob);
         setUi(jobFormUiFromJob(nextJob));
       } else {
-        setJob((current) => ({
+        // No reference: always start blank. Do not keep a prior session/reference title
+        // that may still be sitting in draft state after leaving create and returning.
+        setJob({
           ...initialJob,
           sourceType: nextSourceType,
           placementType: nextPlacementType,
-          publicTitle: current.publicTitle,
+          publicTitle: "",
           employmentType: mspSourcedByClient
             ? nextPlacementType === "Recruit_and_EOR"
               ? ("" as JobRequisitionInput["employmentType"])
               : ("Contract" as JobRequisitionInput["employmentType"])
             : ("" as JobRequisitionInput["employmentType"]),
-        }));
+        });
         setUi(
           nextPlacementType === "Recruit_and_Release"
             ? {
@@ -920,6 +922,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
               }
             : defaultJobFormUiState()
         );
+        setScreeningQuestions([]);
       }
 
       setStep(mspSourcedByClient ? "msp-details" : "requisition");
@@ -1131,7 +1134,20 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                 jobs={referenceJobOptions}
                 jobsLoading={referenceJobsLoading}
                 selectedReferenceJobId={referenceJobId}
-                onSelectReferenceJob={setReferenceJobId}
+                onSelectReferenceJob={(id) => {
+                  setReferenceJobId(id);
+                  if (!id) {
+                    // Clearing the picker must drop prefilled reference fields (BUG-524 sticky title).
+                    setJob((current) => ({
+                      ...initialJob,
+                      sourceType: current.sourceType,
+                      placementType: current.placementType,
+                      employmentType: current.employmentType,
+                    }));
+                    setUi(defaultJobFormUiState());
+                    setScreeningQuestions([]);
+                  }
+                }}
                 fieldErrors={fieldErrors}
               />
             ) : null}

@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CLIENT_COMPANY_NAME_CONFLICT_MESSAGE, validateClientCompanyName, validateClientZipCode } from "@/lib/clients/validation";
+import {
+  CLIENT_COMPANY_NAME_CONFLICT_MESSAGE,
+  firstClientLocationError,
+  validateClientCompanyName,
+  validateClientLocationFields,
+} from "@/lib/clients/validation";
+import { verifyFacilityPostalCityMatch } from "@/lib/facilities/postal-verification";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { parseContactPersonFromAbout } from "@/lib/facilities/address";
@@ -308,8 +314,27 @@ export async function POST(req: NextRequest) {
       body.zipCode != null || body.zip_code != null
         ? String(body.zipCode ?? body.zip_code ?? "").trim()
         : "";
-    const zipError = validateClientZipCode(zipRaw || null);
-    if (zipError) return NextResponse.json({ error: zipError }, { status: 400 });
+    const cityRaw = body.city != null ? String(body.city).trim() : "";
+    const stateRaw = body.state != null ? String(body.state).trim() : "";
+    const locationErrors = validateClientLocationFields(cityRaw, stateRaw, zipRaw || null);
+    const locationError = firstClientLocationError(locationErrors);
+    if (locationError) {
+      const field = locationErrors.zipCode ? "zipCode" : locationErrors.state ? "state" : "city";
+      return NextResponse.json({ error: locationError, field }, { status: 400 });
+    }
+    if (cityRaw && stateRaw && zipRaw) {
+      const postalMismatch = await verifyFacilityPostalCityMatch({
+        city: cityRaw,
+        state: stateRaw,
+        zipCode: zipRaw,
+      });
+      if (postalMismatch) {
+        return NextResponse.json(
+          { error: postalMismatch.error, field: postalMismatch.field },
+          { status: 400 }
+        );
+      }
+    }
 
     const contactPerson = String(body.contactPerson ?? body.contact_person ?? "").trim();
 
