@@ -23,7 +23,13 @@ vi.mock("./WorkflowChangeConfirmModal", () => ({ WorkflowChangeConfirmModal: () 
 vi.mock("./JobFormSteps", () => ({
   JobFormFooter: (props: { onSaveDraft: () => void; onNext: () => void; saving: boolean }) => <><button disabled={props.saving} onClick={props.onSaveDraft}>Save draft</button><button onClick={props.onNext}>Continue to Review</button></>,
   JobFormStepCompensation: () => null, JobFormStepDescription: () => null,
-  JobFormStepMspDetails: () => null, JobFormStepRequisition: () => <div>Job requisition</div>,
+  JobFormStepMspDetails: () => null,
+  JobFormStepRequisition: (props: { job?: { publicTitle?: string } }) => (
+    <div>
+      Job requisition
+      <span data-testid="job-title">{props.job?.publicTitle ?? ""}</span>
+    </div>
+  ),
   JobFormStepReview: () => <div>Job review</div>, JobFormWorkflowBanner: (props: {workflowName?:string;onOverrideWorkflow:(id:string)=>void}) => <div>{props.workflowName}<button onClick={()=>props.onOverrideWorkflow("manual-flow")}>Override workflow</button></div>,
 }));
 import JobRequisitionForm from "./JobRequisitionForm";
@@ -146,4 +152,32 @@ it("continues from Setup to Requisition for a blank Internal job without bouncin
   await screen.findByText("Job requisition");
   expect(screen.queryByText(/unsaved progress was not found/i)).not.toBeInTheDocument();
   expect(new URLSearchParams(window.location.search).get("step")).toBe("requisition");
+});
+
+it("does not keep a prior reference job title when continuing Setup with no reference (BUG-524)", async () => {
+  writeJobRequisitionFormDraft({
+    jobId: null,
+    step: "setup",
+    job: {
+      sourceType: "Internal",
+      publicTitle: "QA-TEST Roundten November Edited",
+      publicDescription: "Stale from last reference",
+      employmentType: "W2",
+      location: "Austin, TX",
+    },
+    ui: defaultJobFormUiState(),
+    mspSourcedByClient: false,
+    mspPlacementType: null,
+    referenceJobId: null,
+    assignmentMode: "automatic",
+    overrideWorkflowId: null,
+    termsAccepted: false,
+    screeningQuestions: [],
+    confirmRoutingChange: false,
+  });
+  render(<JobRequisitionForm />);
+  await screen.findByText("Job setup");
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await screen.findByText("Job requisition");
+  expect(screen.getByTestId("job-title")).toHaveTextContent("");
 });
