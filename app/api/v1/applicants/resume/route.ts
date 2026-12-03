@@ -1,6 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { after, NextRequest, NextResponse } from "next/server";
 import { auditInboundApiCall, requireInboundApiAuth } from "@/lib/integrations/auth";
-import { uploadInboundApplicantResume } from "@/lib/integrations/applicants";
+import {
+  preflightInboundResumeUpload,
+  raceInboundResumeUpload,
+  uploadInboundApplicantResume,
+} from "@/lib/integrations/applicants";
 import { integrationError } from "@/lib/integrations/http";
 import { JobValidationError } from "@/lib/jobs/types";
 import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
@@ -86,19 +91,110 @@ export async function POST(req: NextRequest) {
     return integrationError(413, "PAYLOAD_TOO_LARGE", "Resume exceeds the 5 MB limit");
   }
 
+  const jobId = String(form.get("job_id") ?? "").trim() || null;
+  const externalReqId = String(form.get("external_req_id") ?? "").trim() || null;
+  const source = String(form.get("source") ?? "").trim() || null;
+  const workCity = String(form.get("work_city") ?? "").trim() || null;
+  const workState = String(form.get("work_state") ?? "").trim() || null;
+  const willRelocate =
+    String(form.get("will_relocate") ?? "").trim().toLowerCase() === "true" ||
+    String(form.get("will_relocate") ?? "").trim() === "1";
+
   try {
-    const result = await uploadInboundApplicantResume(auth.supabase, {
+    // BUG-509: fail-fast job/eligibility before buffering/parsing.
+    const preflight = await preflightInboundResumeUpload(auth.supabase, {
       tenantId: auth.tenantId,
       actorUserId: auth.createdByUserId,
-      file,
-      jobId: String(form.get("job_id") ?? "").trim() || null,
-      externalReqId: String(form.get("external_req_id") ?? "").trim() || null,
-      source: String(form.get("source") ?? "").trim() || null,
-      workCity: String(form.get("work_city") ?? "").trim() || null,
-      workState: String(form.get("work_state") ?? "").trim() || null,
-      willRelocate:
-        String(form.get("will_relocate") ?? "").trim().toLowerCase() === "true" ||
-        String(form.get("will_relocate") ?? "").trim() === "1",
+      jobId,
+      externalReqId,
+      workCity,
+      workState,
+      willRelocate,
+    });
+
+    // Buffer once so background continuation cannot depend on a drained request body.
+    const bufferedFile = new File([await file.arrayBuffer()], file.name, {
+      type: file.type || "application/octet-stream",
+    });
+
+    const uploadPromise = uploadInboundApplicantResume(auth.supabase, {
+      tenantId: auth.tenantId,
+      actorUserId: auth.createdByUserId,
+      file: bufferedFile,
+      jobId,
+      externalReqId,
+      source,
+      workCity,
+      workState,
+      willRelocate,
+      preflight,
+    });
+
+    const outcome = await raceInboundResumeUpload(uploadPromise, {
+      linkedJobId: preflight.linkedJobId,
+      requestId: randomUUID(),
+    });
+
+    if (outcome.status === "completed") {
+      auditInboundApiCall({
+        req,
+        auth,
+        action: "inbound_api.applicants.resume",
+        entityType: "applicant",
+        entityId: outcome.result.applicant_id,
+        outcome: "success",
+        metadata: {
+          created: outcome.result.created,
+          linked_job_id: outcome.result.linked_job_id,
+          application_id: outcome.result.application_id,
+          mode: "sync",
+        },
+      });
+
+      return NextResponse.json(outcome.result, {
+        status: outcome.result.created ? 201 : 200,
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
+
+    // Slow parse/create: accept within the SLA and finish after the response (BUG-509).
+    after(async () => {
+      try {
+        const result = await outcome.continuation;
+        auditInboundApiCall({
+          req,
+          auth,
+          action: "inbound_api.applicants.resume",
+          entityType: "applicant",
+          entityId: result.applicant_id,
+          outcome: "success",
+          metadata: {
+            created: result.created,
+            linked_job_id: result.linked_job_id,
+            application_id: result.application_id,
+            mode: "async",
+            request_id: outcome.accepted.request_id,
+          },
+        });
+      } catch (error) {
+        auditInboundApiCall({
+          req,
+          auth,
+          action: "inbound_api.applicants.resume",
+          entityType: "applicant",
+          outcome: "failure",
+          metadata: {
+            mode: "async",
+            request_id: outcome.accepted.request_id,
+            message: error instanceof Error ? error.message : "unknown",
+            code: error instanceof JobValidationError ? error.code : null,
+          },
+        });
+        console.error("[api/v1/applicants/resume] background processing failed", {
+          request_id: outcome.accepted.request_id,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
     });
 
     auditInboundApiCall({
@@ -106,16 +202,18 @@ export async function POST(req: NextRequest) {
       auth,
       action: "inbound_api.applicants.resume",
       entityType: "applicant",
-      entityId: result.applicant_id,
       outcome: "success",
       metadata: {
-        created: result.created,
-        linked_job_id: result.linked_job_id,
-        application_id: result.application_id,
+        mode: "accepted",
+        request_id: outcome.accepted.request_id,
+        linked_job_id: outcome.accepted.linked_job_id,
       },
     });
 
-    return NextResponse.json(result, { status: result.created ? 201 : 200 });
+    return NextResponse.json(outcome.accepted, {
+      status: 202,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     auditInboundApiCall({
       req,

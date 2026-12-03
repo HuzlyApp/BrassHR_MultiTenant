@@ -10,7 +10,15 @@ import { GET as searchApplicant } from "@/app/api/v1/applicants/search/route";
 import { POST as uploadResume } from "@/app/api/v1/applicants/resume/route";
 vi.mock("./auth", () => ({ requireInboundApiAuth: vi.fn(), auditInboundApiCall: vi.fn() }));
 vi.mock("./jobs", () => ({ createInboundJob: vi.fn(), searchInboundJob: vi.fn() }));
-vi.mock("./applicants", () => ({ searchInboundApplicant: vi.fn(), uploadInboundApplicantResume: vi.fn() }));
+vi.mock("./applicants", () => ({
+  searchInboundApplicant: vi.fn(),
+  uploadInboundApplicantResume: vi.fn(),
+  preflightInboundResumeUpload: vi.fn(async () => ({ linkedJobId: null, workLocation: null })),
+  raceInboundResumeUpload: vi.fn(async (upload: Promise<unknown>) => ({
+    status: "completed",
+    result: await upload,
+  })),
+}));
 const auth = { tenantId: "tenant-a", createdByUserId: "user-a", supabase: {} };
 beforeEach(() => {
   vi.resetAllMocks();
