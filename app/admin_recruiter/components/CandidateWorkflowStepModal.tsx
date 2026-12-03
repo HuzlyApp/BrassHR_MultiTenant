@@ -637,6 +637,7 @@ export default function CandidateWorkflowStepModal({
     [inspection?.documents, slotDocumentIds]
   );
   const ownership = workflowStepOwnershipCopy({
+    completedOnBehalf: currentInspection?.completedOnBehalf,
     kind: currentInspection?.kind,
     staffCanAct: Boolean(staffAction?.allowed),
     displayStatus: currentInspection?.step.displayStatus,
