@@ -1,14 +1,36 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import WorkflowBuilder from "./WorkflowBuilder";
 vi.mock("@xyflow/react", async () => {
   const { useState } = await import("react");
   return { ReactFlowProvider: ({ children }: { children: React.ReactNode }) => children, useNodesState: (initial: unknown[]) => [...useState(initial), vi.fn()], useEdgesState: (initial: unknown[]) => [...useState(initial), vi.fn()] };
 });
 vi.mock("./StepsCanvas", () => ({ default: () => null }));
-vi.mock("./StepsLibrary", () => ({ default: () => null }));
-vi.mock("./StepsSettingsPanel", () => ({ default: () => null }));
+vi.mock("./StepsLibrary", () => ({ default: ({compactMode, panelOpen}: {compactMode: boolean; panelOpen: boolean}) => <div data-testid="library" data-compact={compactMode} data-open={panelOpen} /> }));
+vi.mock("./StepsSettingsPanel", () => ({ default: ({compactMode, panelOpen}: {compactMode: boolean; panelOpen: boolean}) => <div data-testid="settings" data-compact={compactMode} data-open={panelOpen} /> }));
+afterEach(() => vi.restoreAllMocks());
+
+it.each([390, 768, 1280])("keeps panels accessible without covering the canvas at %spx (BUG-465)", width => {
+  const compact = width <= 999;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    matches: query.includes("999px") && compact, media: query,
+    addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(),
+    dispatchEvent: vi.fn(), onchange: null,
+  }));
+  render(<WorkflowBuilder title="Responsive workflow" stepLibrary={[]} initialNodes={[]} initialEdges={[]} />);
+  expect(screen.getByTestId("library")).toHaveAttribute("data-compact", String(compact));
+  expect(screen.getByTestId("library")).toHaveAttribute("data-open", String(!compact));
+  expect(screen.getByTestId("settings")).toHaveAttribute("data-open", String(!compact));
+  if (!compact) return;
+  fireEvent.click(screen.getByRole("button", {name: "Steps", exact: true}));
+  expect(screen.getByTestId("library")).toHaveAttribute("data-open", "true");
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", {name: "Settings", exact: true}));
+  expect(screen.getByTestId("library")).toHaveAttribute("data-open", "false");
+  expect(screen.getByTestId("settings")).toHaveAttribute("data-open", "true");
+  fireEvent.click(screen.getByRole("button", {name: "Close panels"}));
+  expect(screen.getByTestId("settings")).toHaveAttribute("data-open", "false");
+});
 describe("workflow publish display", () => {
   it("uses the saved publish status in the last-updated label", () => {
     render(<WorkflowBuilder title="Test workflow" stepLibrary={[]} initialNodes={[]} initialEdges={[]} publishStatusLabel="Published" lastUpdated={{ author: "Admin", minutesAgo: 0 }} />);
