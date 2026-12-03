@@ -1,4 +1,5 @@
 import { FacilityValidationError } from "@/lib/facilities/errors";
+import { verifyFacilityPostalCityMatch } from "@/lib/facilities/postal-verification";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFacilitiesForTenant } from "@/lib/facilities/facility-management-service";
@@ -60,6 +61,13 @@ export async function POST(req: NextRequest) {
     if (validationError) {
       return NextResponse.json({ error: validationError }, { status: 400 });
     }
+    const postalMismatch = await verifyFacilityPostalCityMatch(input);
+    if (postalMismatch && !postalMismatch.unverified) {
+      return NextResponse.json(
+        { error: postalMismatch.error, field: postalMismatch.field },
+        { status: 400 }
+      );
+    }
 
     const workerIdRaw = body.workerId?.trim() || "";
     const shouldAssign = body.assignToWorker !== false;
@@ -89,6 +97,7 @@ export async function POST(req: NextRequest) {
         facility: created.facility,
         assigned: created.assigned,
         assignmentId: created.assignmentId ?? null,
+        addressWarning: postalMismatch?.unverified ? postalMismatch.error : undefined,
       });
     }
 
@@ -117,6 +126,7 @@ export async function POST(req: NextRequest) {
       facility: created.facility,
       assigned: false,
       assignmentId: null,
+      addressWarning: postalMismatch?.unverified ? postalMismatch.error : undefined,
     });
   } catch (err) {
     console.error("[admin/facilities POST]", err);

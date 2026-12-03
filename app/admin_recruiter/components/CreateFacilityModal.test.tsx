@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import CreateFacilityModal from "./CreateFacilityModal";
-const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock("react-hot-toast", () => ({ default: mocks.toast }));
 const clientId = "69ac7187-6320-4ff8-8c17-46b68da46413";
 vi.mock("@/lib/mapbox/use-address-autocomplete", () => ({ useAddressAutocomplete: () => ({ suggestions: [] }) }));
 vi.mock("@/app/components/signup/AddressAutocompleteField", () => ({ default: ({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) => <input aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} /> }));
@@ -21,6 +22,15 @@ async function fill(zip: string) {
   fireEvent.change(screen.getByLabelText(/ZIP/), { target: { value: zip } });
 }
 describe("facility client and ZIP", () => {
+  it("flags an address that the server could not verify (BUG-521)", async () => {
+    const warning = "City and ZIP could not be verified. Confirm the facility address before using it.";
+    mocks.fetch.mockResolvedValue({ok: true, json: async () => ({clients: [{id: clientId, name: "Client One"}], facility: {id: "facility"}, addressWarning: warning})});
+    render(<CreateFacilityModal open initialClientId={clientId} onClose={vi.fn()} onSuccess={vi.fn()} />);
+    await screen.findByRole("option", {name: "Client One"});
+    await fill("27601");
+    fireEvent.click(screen.getByRole("button", {name: "Create Facility"}));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(warning, expect.objectContaining({duration: 10000})));
+  });
   it("requires choosing a tenant client", async () => {
     render(<CreateFacilityModal open onClose={vi.fn()} onSuccess={vi.fn()} />);
     await screen.findByRole("option", { name: "Client One" });
