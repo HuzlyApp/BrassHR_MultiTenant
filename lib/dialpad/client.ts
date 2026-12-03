@@ -101,6 +101,7 @@ async function dialpadError(response: Response): Promise<DialpadError> {
 }
 
 export async function listDialpadUsers(apiKey: string): Promise<DialpadCaller[]> {
+  const signal = AbortSignal.timeout(8_000);
   const callers: DialpadCaller[] = [];
   let cursor = "";
 
@@ -110,6 +111,7 @@ export async function listDialpadUsers(apiKey: string): Promise<DialpadCaller[]>
     const response = await fetch(
       url,
       dialpadFetchInit({
+        signal,
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${apiKey}`,
@@ -187,6 +189,7 @@ export function parseDialpadCall(value: unknown): DialpadCallLog | null {
 }
 
 export async function listDialpadCalls(apiKey: string, startedAfterMs: number): Promise<DialpadCallLog[]> {
+  const signal = AbortSignal.timeout(8_000);
   const calls: DialpadCallLog[] = [];
   let cursor = "";
 
@@ -197,6 +200,7 @@ export async function listDialpadCalls(apiKey: string, startedAfterMs: number): 
     const response = await fetch(
       url,
       dialpadFetchInit({
+        signal,
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${apiKey}`,
