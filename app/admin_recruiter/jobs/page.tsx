@@ -1,5 +1,6 @@
 "use client";
 
+import { BulkDataImport } from "@/app/admin_recruiter/components/BulkDataImport";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -1849,6 +1850,7 @@ export default function AdminRecruiterJobsPage() {
   if (!showListing) {
     return (
       <div className="box-border w-full min-w-0 max-w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-8" style={brandStyle}>
+      {canEditJobs ? <BulkDataImport kind="jobs" onSuccess={() => { invalidateJobsListCache(); void load("refresh"); }} /> : null}
         {error ? (
           <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>
         ) : null}
@@ -1964,6 +1966,7 @@ export default function AdminRecruiterJobsPage() {
 
   return (
     <div className="box-border w-full min-w-0 max-w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-8" style={brandStyle}>
+      {canEditJobs ? <BulkDataImport kind="jobs" onSuccess={() => { invalidateJobsListCache(); void load("refresh"); }} /> : null}
       <div className="mb-8">
         <JobsBreadcrumb page="jobs" />
         <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>

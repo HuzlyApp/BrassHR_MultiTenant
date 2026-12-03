@@ -37,7 +37,7 @@ it.each(["headers", "body"])("ends a job-location stall at %s and enables upload
     return { ok: true, json: async () => ({ qualityOk: true, parsed: { firstName: "Jane", lastName: "Doe", email: "jane@clinic.org", phone: "(919) 555-0183" } }) };
   });
   const { container } = render(<AddCandidateModal open jobId="job-a" jobLocation="Dallas, TX" onClose={vi.fn()} />);
-  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [files()[0]] } });
+  fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [files()[0]] } });
   expect(await screen.findByText("Could not load the job location. Confirm the work state and city below.")).toBeInTheDocument();
   expect(locationSignal?.aborted).toBe(true);
   expect(deadlines).toHaveBeenCalledWith(15000);
@@ -72,7 +72,7 @@ describe("single-resume import", () => {
       ? {job:{location:"Dallas, TX"}}
       : {qualityOk:true,parsed:{firstName:"Jane",lastName:"Doe",email:"jane@clinic.org",phone:"(919) 555-0183",city:"Austin",state:"TX",location:"Austin, TX",address1:"123 QA Street",address2:"",zip:"78701",skills:["ICU"]}}}));
     const {container}=render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
-    fireEvent.change(container.querySelector('input[type="file"]')!,{target:{files:[files()[0]]}});
+    fireEvent.change(screen.getByLabelText("Upload a single resume"),{target:{files:[files()[0]]}});
     expect(await screen.findByText("Candidate location from resume: Austin, TX")).toBeInTheDocument();
     expect(screen.getByText(/Candidate street\/postal address from resume: 123 QA Street, 78701/)).toBeInTheDocument();
     expect(screen.getByRole("button",{name:"Dallas"})).toBeInTheDocument();
@@ -90,7 +90,7 @@ describe("single-resume import", () => {
       : { parsed: { firstName: "Jane", lastName: "Doe", email: "jane@example.com" } } }));
     const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
     const file = new File([new Uint8Array(5 * 1024 * 1024)], "one.pdf", { type: "application/pdf" });
-    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [file] } });
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/add-candidate-from-resume/parse", expect.anything()));
     const call = mocks.fetch.mock.calls.find(([url]) => url.endsWith("/parse"));
     const form = call![1].body as FormData;
@@ -100,13 +100,13 @@ describe("single-resume import", () => {
   it("rejects a resume over 5 MB without a network request", () => {
     const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
     const file = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "one.pdf", { type: "application/pdf" });
-    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [file] } });
     expect(screen.getByText("Max file size is 5 MB.")).toBeInTheDocument();
     expect(mocks.fetch.mock.calls.some(([url]) => url.startsWith("/api/admin/add-candidate-from-resume"))).toBe(false);
   });
   it("keeps Upload disabled when the parser supplies no required identity", async () => {
     const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
-    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [files()[0]] } });
+    fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [files()[0]] } });
     await screen.findByPlaceholderText("First name");
     expect(screen.getByRole("button", { name: "Upload", exact: true })).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent("First name is required");
@@ -114,7 +114,7 @@ describe("single-resume import", () => {
   it("shows parsed resume sections and the candidate's own location for review", async () => {
     mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ parsed: { firstName: "Jane", lastName: "Doe", email: "jane@example.com", phone: "", location: "Austin, TX", summary: "Registered nurse.", skills: ["ICU"], experience: [{ company: "Clinic", position: "RN", start_date: "2021", end_date: null, description: "Patient care" }], education: [{ institution: "University", degree: "BSN" }] } }) });
     const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
-    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [files()[0]] } });
+    fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [files()[0]] } });
     expect(await screen.findByText("Candidate location from resume: Austin, TX")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Parsed resume details"));
     expect(screen.getByText("Registered nurse.")).toBeVisible();
@@ -123,7 +123,7 @@ describe("single-resume import", () => {
   });
   it("explains the specific name error blocking upload", async () => {
     const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
-    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [files()[0]] } });
+    fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [files()[0]] } });
     const firstName = await screen.findByPlaceholderText("First name");
     fireEvent.change(firstName, { target: { value: "Test" } });
     fireEvent.change(screen.getByPlaceholderText("Last name"), { target: { value: "Applicant2" } });
@@ -139,7 +139,7 @@ describe("single-resume import", () => {
   });
   it("accepts a single file and prevents multi-file picker selection", async () => {
     const { container } = render(<AddCandidateModal open onClose={vi.fn()} />);
-    const input = container.querySelector('input[type="file"]')!;
+    const input = screen.getByLabelText("Upload a single resume");
     expect(input).not.toHaveAttribute("multiple");
     fireEvent.change(input, { target: { files: [files()[0]] } });
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/add-candidate-from-resume/parse", expect.objectContaining({ method: "POST" })));
@@ -149,7 +149,7 @@ describe("single-resume import", () => {
 it("shows the review warning when AI parsing falls back to extracted identity", async () => {
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ qualityOk: false, warning: "AI parsing is temporarily unavailable. Review the extracted fields.", parsed: { firstName: "Jane", lastName: "Doe", email: "jane@example.com" } }) });
   const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
-  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [files()[0]] } });
+  fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [files()[0]] } });
   expect(await screen.findByText(/AI parsing is temporarily unavailable/)).toBeInTheDocument();
   expect(screen.getByPlaceholderText("First name")).toHaveValue("Jane");
 });
@@ -164,7 +164,7 @@ it("submits the original nonempty resume with manual identity after parsing fail
   });
   const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} onSuccess={onSuccess} />);
   const resume = files()[0];
-  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [resume] } });
+  fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [resume] } });
   await screen.findByText("PARSE FAILED");
   for (const [placeholder, value] of [["First name", "Jane"], ["Last name", "Doe"], ["Email", "jane@clinic.org"], ["Phone", "(919) 555-0183"]]) {
     fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
