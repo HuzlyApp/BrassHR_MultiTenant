@@ -371,6 +371,12 @@ export default function IntegrationsApiDocs() {
 
         <p className="font-medium text-[#111827]">Common optional fields</p>
         <p>
+          Omitting status creates a draft, even when all publishing fields are provided.
+          Use status draft to save explicitly, or status open or published to publish.
+          Retrying an existing draft without status leaves it in draft; send status open
+          with the required publishing fields to publish that same job.
+        </p>
+        <p>
           Publishing with status open or published also requires description, profession,
           industry_key, shift_type (for example Full-time), and compensation_type or
           rate_unit (for example hourly), plus a non-negative pay_rate. The tenant must

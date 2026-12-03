@@ -73,7 +73,7 @@ function normalizeEmploymentType(value: unknown): EmploymentType | null {
 
 function normalizeStatus(value: unknown): "draft" | "open" {
   const raw = asString(value)?.toLowerCase();
-  if (!raw) return "open";
+  if (!raw) return "draft";
   if (raw === "draft") return "draft";
   if (raw === "open" || raw === "published") return "open";
   throw new JobValidationError("status must be draft, open, or published", {}, "VALIDATION_ERROR");
