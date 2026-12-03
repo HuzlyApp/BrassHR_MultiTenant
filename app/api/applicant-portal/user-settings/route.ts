@@ -331,6 +331,8 @@ export async function PATCH(req: NextRequest) {
     }
     if (preferredName && isPersonNameTooLong(preferredName)) {
       fieldErrors.preferredName = personNameTooLongMessage("Preferred name");
+    } else if (/<\/?[a-z][^>]*>/i.test(preferredName)) {
+      fieldErrors.preferredName = "Preferred name must be plain text without HTML tags.";
     }
     const phoneDigits = normalizePhoneInput(phoneRaw);
     if (!phoneDigits) fieldErrors.phone = "Phone number is required.";
