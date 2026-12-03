@@ -1,4 +1,8 @@
 import { loadWorkerActivity } from "@/lib/admin/load-worker-activity";
+import {
+  formatActivityDetailSummary,
+  humanizeActivityAction,
+} from "@/lib/admin/humanize-activity-action";
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -217,8 +221,10 @@ export async function loadCandidateProfile(
 
   const activity: CandidateProfileActivity[] = (activityRows as Array<Record<string, unknown>>).map(
     (row) => {
-      const title = humanizeAction(asText(row.action) || "Activity");
-      const detail = asDetail(row.details);
+      const action = asText(row.action) || "Activity";
+      const title = humanizeActivityAction(action);
+      const formattedDetail = formatActivityDetailSummary(action, row.details);
+      const detail = formattedDetail || asDetail(row.details);
       const entityType = asText(row.entity_type);
       const showDetail =
         Boolean(detail) &&
@@ -229,6 +235,7 @@ export async function loadCandidateProfile(
         at: asText(row.created_at),
         title,
         detail: showDetail ? detail : entityType && !GENERIC_ACTIVITY_DETAILS.has(entityType.toLowerCase()) ? entityType : "",
+        actorName: asText(row.actor_name) || null,
       };
     }
   );

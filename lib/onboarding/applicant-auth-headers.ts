@@ -1,4 +1,9 @@
-import { getApplicantSupabaseClient } from "@/lib/supabase-applicant-browser";
+import { isPortalRole, parseAppRole } from "@/lib/auth/app-role";
+import {
+  getActivePortalAuthClient,
+  getApplicantSupabaseClient,
+  setAuthenticatedApplicantClient,
+} from "@/lib/supabase-applicant-browser";
 import {
   DRAFT_PREVIEW_APPLICANT_ID,
   isOnboardingDraftPreview,
@@ -21,6 +26,17 @@ export async function applicantAuthHeaders(extra?: Record<string, string>): Prom
 
   let applicantId: string | null = null;
   try {
+    const activePortal = await getActivePortalAuthClient();
+    const { data: portalData } = await activePortal.auth.getSession().catch(() => ({
+      data: { session: null },
+    }));
+    if (
+      portalData.session &&
+      !portalData.session.user.is_anonymous &&
+      isPortalRole(parseAppRole(portalData.session.user.app_metadata?.role))
+    ) {
+      setAuthenticatedApplicantClient(activePortal);
+    }
     const supabase = getApplicantSupabaseClient();
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;

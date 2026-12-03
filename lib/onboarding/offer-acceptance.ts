@@ -92,20 +92,22 @@ function money(amount: number): string {
 }
 
 /** "$56.00 – $58.00 / hour" from the requisition pay columns; null when no pay is set. */
+/** Agreed single pay rate with unit; never leaks a job posting pay range onto the offer. */
 export function formatOfferCompensation(job: JobRow): string | null {
   const min = asAmount(job.pay_rate_min);
   const max = asAmount(job.pay_rate_max);
-  const single = asAmount(job.pay_rate);
+  const single =
+    asAmount(job.hourly_rate) ??
+    asAmount(job.pay_rate) ??
+    (min && max && min === max ? min : null);
+  if (single == null) return null;
   const unit = (asText(job.rate_unit) ?? asText(job.pay_rate_period) ?? asText(job.compensation_type))
     ?.toLowerCase()
     .replace(/^hourly$/, "hour")
     .replace(/^weekly$/, "week")
     .replace(/^monthly$/, "month")
     .replace(/^(annual|annually|yearly|salary)$/, "year");
-  let amount: string | null = null;
-  if (min && max && min !== max) amount = `${money(min)} – ${money(max)}`;
-  else if (min ?? max ?? single) amount = money((min ?? max ?? single) as number);
-  if (!amount) return null;
+  const amount = money(single);
   return unit ? `${amount} / ${unit}` : amount;
 }
 
@@ -141,23 +143,48 @@ export async function loadOfferDetailsForApplication(
 ): Promise<OfferDetails | null> {
   let query = supabase
     .from("job_applications")
-    .select("job_requisition_id")
+    .select("job_requisition_id, worker_id")
     .eq("tenant_id", params.tenantId)
     .eq("id", params.applicationId);
   if (params.workerId) query = query.eq("worker_id", params.workerId);
   const { data: application, error } = await query.maybeSingle();
   if (error) throw error;
-  const jobId = asText((application as { job_requisition_id?: string } | null)?.job_requisition_id);
+  const typedApp = application as { job_requisition_id?: string | null; worker_id?: string | null } | null;
+  const jobId = asText(typedApp?.job_requisition_id);
   if (!jobId) return null;
 
-  const { data: job, error: jobError } = await supabase
-    .from("job_requisitions")
-    .select(OFFER_JOB_COLUMNS)
-    .eq("tenant_id", params.tenantId)
-    .eq("id", jobId)
-    .maybeSingle();
-  if (jobError) throw jobError;
-  return job ? offerDetailsFromJob(job as JobRow) : null;
+  const targetWorkerId = asText(params.workerId) ?? asText(typedApp?.worker_id);
+  const [jobRes, workerRes] = await Promise.all([
+    supabase
+      .from("job_requisitions")
+      .select(OFFER_JOB_COLUMNS)
+      .eq("tenant_id", params.tenantId)
+      .eq("id", jobId)
+      .maybeSingle(),
+    targetWorkerId
+      ? supabase
+          .from("worker")
+          .select("hourly_rate, pay_rate_period")
+          .eq("tenant_id", params.tenantId)
+          .eq("id", targetWorkerId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (jobRes.error) throw jobRes.error;
+  const job = jobRes.data as JobRow | null;
+  if (!job) return null;
+  const workerRow = workerRes.error
+    ? null
+    : (workerRes.data as { hourly_rate?: unknown; pay_rate_period?: unknown } | null);
+  return offerDetailsFromJob(
+    workerRow?.hourly_rate != null
+      ? {
+          ...job,
+          hourly_rate: workerRow.hourly_rate,
+          pay_rate_period: workerRow.pay_rate_period ?? job.pay_rate_period,
+        }
+      : job
+  );
 }
 
 /** The candidate's Accept / Decline, read from the step progress data. */

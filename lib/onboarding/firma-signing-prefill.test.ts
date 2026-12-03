@@ -52,13 +52,21 @@ describe("firma signing prefill helpers", () => {
     expect(built.fullAddress).toBe("Austin, TX 78701");
   });
 
-  it("formats pay rate and frequency from job columns", () => {
+  it("formats single pay rate and suppresses job posting pay ranges on signing agreements (BUG-372)", () => {
     expect(
       formatFirmaSigningPayRate({
         pay_rate_min: 56,
         pay_rate_max: 58,
       })
-    ).toBe("$56.00 – $58.00");
+    ).toBeNull();
+    expect(
+      formatFirmaSigningPayRate({
+        hourly_rate: 60,
+        pay_rate_min: 56,
+        pay_rate_max: 58,
+      })
+    ).toBe("$60.00");
+    expect(formatFirmaSigningPayRate({ pay_rate_min: 56, pay_rate_max: 56 })).toBe("$56.00");
     expect(formatFirmaSigningPayFrequency({ pay_rate_period: "Hour" })).toBe("Hourly");
     expect(formatFirmaSigningPayFrequency({ compensation_type: "Annually" })).toBe("Annually");
   });

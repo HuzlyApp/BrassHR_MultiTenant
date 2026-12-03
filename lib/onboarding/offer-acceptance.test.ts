@@ -24,15 +24,19 @@ describe("offer acceptance", () => {
     expect(isOfferAcceptanceStep({ stepKey: "authorizations_2", title: "Agreement eSign" })).toBe(false);
   });
 
-  it("formats a pay range with its unit", () => {
+  it("formats only a single agreed pay rate and hides job posting pay ranges (BUG-372)", () => {
     expect(
       formatOfferCompensation({ pay_rate: "56.00", pay_rate_min: "56.00", pay_rate_max: "58.00", rate_unit: "Hour" })
-    ).toBe("$56.00 – $58.00 / hour");
+    ).toBe("$56.00 / hour");
+    expect(
+      formatOfferCompensation({ hourly_rate: "62.50", pay_rate_min: "56.00", pay_rate_max: "58.00", rate_unit: "Hour" })
+    ).toBe("$62.50 / hour");
     expect(formatOfferCompensation({ pay_rate: 90000, pay_rate_period: "Annually" })).toBe("$90,000.00 / year");
+    expect(formatOfferCompensation({ pay_rate_min: "56.00", pay_rate_max: "58.00", rate_unit: "Hour" })).toBeNull();
     expect(formatOfferCompensation({ pay_rate: null })).toBeNull();
   });
 
-  it("builds the candidate-facing offer from the requisition", () => {
+  it("builds the candidate-facing offer from the requisition without leaking posting ranges", () => {
     expect(
       offerDetailsFromJob({
         title: "Senior SAP PM Consultant",
@@ -53,9 +57,18 @@ describe("offer acceptance", () => {
       location: "Troy Hills, New Jersey",
       employmentType: "W2",
       schedule: "Full-time",
-      compensation: "$56.00 – $58.00 / hour",
+      compensation: null,
       startDate: "2026-09-29",
     });
+    expect(
+      offerDetailsFromJob({
+        title: "Senior SAP PM Consultant",
+        hourly_rate: "57.00",
+        pay_rate_min: "56.00",
+        pay_rate_max: "58.00",
+        pay_rate_period: "Hourly",
+      }).compensation
+    ).toBe("$57.00 / hour");
   });
 
   it("reads the candidate's decision from step progress", () => {

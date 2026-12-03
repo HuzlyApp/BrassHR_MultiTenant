@@ -75,17 +75,49 @@ async function assertResumeBelongsToApplication(
   }
 }
 
+export type AdminJobApplicationResumeView = {
+  url: string;
+  workerId: string;
+  fileName: string | null;
+};
+
+export async function getAdminJobApplicationResumeView(
+  supabase: SupabaseClient,
+  tenantId: string,
+  applicationId: string,
+  resumeId: string
+): Promise<AdminJobApplicationResumeView | null> {
+  const context = await resolveApplicationResumeContext(supabase, tenantId, applicationId);
+  if (!context) return null;
+
+  await assertResumeBelongsToApplication(supabase, context, resumeId);
+  const [url, resumeRow] = await Promise.all([
+    getWorkerResumeFileUrl(supabase, context.workerId, resumeId),
+    supabase
+      .from("worker_resumes")
+      .select("original_file_name, file_name")
+      .eq("id", resumeId)
+      .eq("worker_id", context.workerId)
+      .maybeSingle(),
+  ]);
+  if (!url) return null;
+  const fileName =
+    String(
+      (resumeRow.data as { original_file_name?: unknown; file_name?: unknown } | null)?.original_file_name ??
+        (resumeRow.data as { file_name?: unknown } | null)?.file_name ??
+        ""
+    ).trim() || null;
+  return { url, workerId: context.workerId, fileName };
+}
+
 export async function getAdminJobApplicationResumeViewUrl(
   supabase: SupabaseClient,
   tenantId: string,
   applicationId: string,
   resumeId: string
 ): Promise<string | null> {
-  const context = await resolveApplicationResumeContext(supabase, tenantId, applicationId);
-  if (!context) return null;
-
-  await assertResumeBelongsToApplication(supabase, context, resumeId);
-  return getWorkerResumeFileUrl(supabase, context.workerId, resumeId);
+  const view = await getAdminJobApplicationResumeView(supabase, tenantId, applicationId, resumeId);
+  return view?.url ?? null;
 }
 
 export async function deleteAdminJobApplicationResume(

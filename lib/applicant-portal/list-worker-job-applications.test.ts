@@ -88,4 +88,45 @@ describe("candidate profile resume button", () => {
     expect(href).toContain(`applicationId=${OTHER_APPLICATION}`);
     expect(href).not.toContain(`applicationId=${THIS_APPLICATION}`);
   });
+
+  it("uses only the candidate's single agreed rate and hides job posting pay ranges (BUG-372)", async () => {
+    const dbFor = (workerRate: number | null, jobFields: Record<string, unknown>) => ({
+      from(table: string) {
+        if (table === "job_applications") {
+          return chain([
+            {
+              id: THIS_APPLICATION,
+              job_requisition_id: "job-1",
+              status: "new",
+              created_at: "2026-10-01T00:00:00.000Z",
+              job_requisitions: { public_title: "RN", ...jobFields },
+              tenants: { name: "Zipstaff" },
+            },
+          ]);
+        }
+        if (table === "worker") {
+          const b = chain(null);
+          b.maybeSingle = async () => ({
+            data: { first_name: "Jordan", last_name: "Lee", hourly_rate: workerRate, pay_rate_period: "Hourly" },
+            error: null,
+          });
+          return b;
+        }
+        return chain([]);
+      },
+    });
+
+    const withoutAgreed = await listWorkerJobApplications(
+      dbFor(null, { pay_rate_min: 25, pay_rate_max: 35 }) as never,
+      { workerId: WORKER_ID, tenantId: TENANT_ID }
+    );
+    expect(withoutAgreed[0]?.jobPostingPayRate).toBe("$25-$35/hr");
+    expect(withoutAgreed[0]?.agreedPayRate).toBeNull();
+
+    const withAgreed = await listWorkerJobApplications(
+      dbFor(31.5, { pay_rate_min: 25, pay_rate_max: 35 }) as never,
+      { workerId: WORKER_ID, tenantId: TENANT_ID }
+    );
+    expect(withAgreed[0]?.agreedPayRate).toBe("$31.5/hr");
+  });
 });

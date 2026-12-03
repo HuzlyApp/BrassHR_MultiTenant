@@ -1202,6 +1202,20 @@ export async function applyStaffWorkflowStepAction(
     const payParsed = normalizeWorkerPayRateAmount(params.agreedPayRate);
     const startDate = String(params.agreedStartDate ?? "").trim().slice(0, 10);
     if (payParsed.ok) {
+      const { data: existingWorkerPay } = await supabase
+        .from("worker")
+        .select("hourly_rate, pay_rate_period")
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      const previousRate =
+        existingWorkerPay && (existingWorkerPay as { hourly_rate?: unknown }).hourly_rate != null
+          ? Number((existingWorkerPay as { hourly_rate?: unknown }).hourly_rate)
+          : null;
+      const previousPeriod =
+        existingWorkerPay && (existingWorkerPay as { pay_rate_period?: unknown }).pay_rate_period
+          ? String((existingWorkerPay as { pay_rate_period?: unknown }).pay_rate_period)
+          : null;
       await supabase
         .from("worker")
         .update({
@@ -1211,6 +1225,25 @@ export async function applyStaffWorkflowStepAction(
         })
         .eq("id", workerId)
         .eq("tenant_id", tenantId);
+      await writeActivityLog({
+        tenantId,
+        actorUserId: params.actor.userId ?? null,
+        entityType: "worker",
+        entityId: workerId,
+        action: "worker.profile.pay_rate_update",
+        metadata: {
+          worker_id: workerId,
+          application_id: ctx.applicationId,
+          field: "pay_rate",
+          previous_rate: Number.isFinite(previousRate) ? previousRate : null,
+          previous_period: previousPeriod,
+          new_rate: Number(payParsed.value),
+          period: "Hourly",
+          agreed_start_date: startDate || null,
+          step_title: ctx.mapped.title,
+        },
+        request: params.request,
+      });
       if (ctx.applicationId) {
         const { data: appRow } = await supabase
           .from("job_applications")

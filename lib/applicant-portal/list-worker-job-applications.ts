@@ -167,12 +167,19 @@ function formatJobPostingPayRange(job: JobRequisitionJoin | null): string | null
   return null;
 }
 
-/** Agreed pay is a single rate — never the job posting range. */
-function formatAgreedPayRate(job: JobRequisitionJoin | null): string | null {
+/** Agreed pay is a single rate — never the job posting range or min fallback. */
+function formatAgreedPayRate(
+  worker: { hourly_rate?: number | string | null; pay_rate_period?: string | null } | null | undefined,
+  job: JobRequisitionJoin | null
+): string | null {
+  const workerRate = asFiniteNumber(worker?.hourly_rate);
+  if (workerRate != null && workerRate > 0) {
+    return formatHourlyRateLabel(workerRate);
+  }
   const min = asFiniteNumber(job?.pay_rate_min);
   const max = asFiniteNumber(job?.pay_rate_max);
-  if (min != null && max != null && min !== max) return null;
-  return formatJobPostingPayRange(job);
+  if (min != null && max != null && min === max) return formatHourlyRateLabel(min);
+  return null;
 }
 
 export async function listWorkerJobApplications(
@@ -220,7 +227,7 @@ export async function listWorkerJobApplications(
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from("worker")
-      .select("first_name, last_name")
+      .select("first_name, last_name, hourly_rate, pay_rate_period")
       .eq("id", input.workerId)
       .eq("tenant_id", input.tenantId)
       .maybeSingle(),
@@ -328,7 +335,7 @@ export async function listWorkerJobApplications(
       location: job?.location?.trim() || "",
       billRate: formatHourlyRateLabel(job?.bill_rate),
       jobPostingPayRate: formatJobPostingPayRange(job),
-      agreedPayRate: formatAgreedPayRate(job),
+      agreedPayRate: formatAgreedPayRate(workerResult.data as { hourly_rate?: number | string | null; pay_rate_period?: string | null } | null, job),
       jobStatus: job?.status?.trim() || null,
       appliedAt: String(row.submitted_at || row.created_at || ""),
       referenceSource: normalizeApplicationReferenceSource(row.source),
