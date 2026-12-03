@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { resolvePublicTenant } from "@/lib/jobs/tenant";
+import { resolvePublicTenant, serializePublicTenant } from "@/lib/jobs/tenant";
+
+it("keeps internal tenant identifiers and future private fields out of public responses (BUG-522)", () => {
+  const tenant = {
+    id: "internal-tenant-id", slug: "acme", name: "Acme", category: "Staffing" as const,
+    private_settings: { secret: "must stay server-side" },
+  };
+  expect(serializePublicTenant(tenant)).toEqual({ slug: "acme", name: "Acme", category: "Staffing" });
+  expect(tenant.id).toBe("internal-tenant-id");
+});
 
 describe("resolvePublicTenant", () => {
   it("reads the stored category for the matched tenant", async () => {

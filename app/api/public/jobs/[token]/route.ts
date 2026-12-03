@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPublishedJobByToken } from "@/lib/jobs/service";
-import { resolvePublicTenant } from "@/lib/jobs/tenant";
+import { resolvePublicTenant, serializePublicTenant } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export async function GET(
@@ -16,7 +16,7 @@ export async function GET(
     const { token } = await context.params;
     const job = await getPublishedJobByToken(supabase, tenant.id, token);
     if (!job) return NextResponse.json({ error: "Job not found or unavailable" }, { status: 404 });
-    return NextResponse.json({ job, tenant });
+    return NextResponse.json({ job, tenant: serializePublicTenant(tenant) });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to load job" },
