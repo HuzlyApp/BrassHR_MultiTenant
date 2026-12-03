@@ -13,7 +13,9 @@ describe("job compensation feedback", () => {
   });
   it.each([0, 99999999])("warns before publishing suspicious pay %s without silently changing it", (payRateMin) => {
     render(<JobFormStepCompensation job={{ sourceType: "Internal", professionId: "profession-a", employmentType: "W2", payRateMin }} ui={defaultJobFormUiState()} fieldErrors={{}} onJobChange={vi.fn()} onUiChange={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("review this pay rate before publishing");
+    const warning = screen.getByRole("alert");
+    expect(warning).toHaveTextContent("review this pay rate before publishing");
+    expect(warning.className).toMatch(/text-rose-600/);
   });
   it.each([
     { payRateMin: 0, payRateMax: 0 },
@@ -23,10 +25,10 @@ describe("job compensation feedback", () => {
     const job: JobRequisitionInput = { sourceType: "Internal", professionId: "profession-a", employmentType: "W2", ...rates };
     const ui = { ...defaultJobFormUiState(), showPayBy: "Range" };
     const view = render(<JobFormStepCompensation job={job} ui={ui} fieldErrors={{}} onJobChange={vi.fn()} onUiChange={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("review this pay rate before publishing");
+    expect(screen.getByRole("alert")).toHaveTextContent("review this pay rate before publishing");
     view.rerender(<JobFormStepReview job={job} ui={ui} professionName="Nursing" onEditField={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("review this pay rate before publishing");
+    expect(screen.getByRole("alert")).toHaveTextContent("review this pay rate before publishing");
     view.rerender(<JobFormStepReview job={{ ...job, payRateMin: 40, payRateMax: 50 }} ui={ui} professionName="Nursing" onEditField={vi.fn()} />);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { loadWorkerActivity } from "./load-worker-activity";
+import { dedupeNoteCreatedActivityRows, loadWorkerActivity } from "./load-worker-activity";
+
+describe("BUG-517 note activity dedupe", () => {
+  it("keeps one Note Created row when the same note appears from worker and job_application merges", () => {
+    const rows = dedupeNoteCreatedActivityRows([
+      {
+        id: "modern",
+        action: "note.created",
+        details: { note_id: "note-1", snippet: "Hello" },
+        created_at: "2026-12-03T11:40:51Z",
+      },
+      {
+        id: "legacy-app",
+        action: "note.created",
+        details: { note_id: "note-1", snippet: "Hello" },
+        created_at: "2026-12-03T11:40:51Z",
+      },
+      {
+        id: "other",
+        action: "note.created",
+        details: { note_id: "note-2", snippet: "Other" },
+        created_at: "2026-12-03T11:41:00Z",
+      },
+    ]);
+    expect(rows.map((row) => row.id)).toEqual(["modern", "other"]);
+  });
+});
+
 describe("BUG-444 workflow audit visibility", () => {
   it("shows one created event per note while preserving different notes and note edits", async () => {
     const rows = [
