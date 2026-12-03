@@ -38,7 +38,7 @@ import { WorkerProfileActivityPanel } from "./WorkerProfileActivityPanel";
 import { WorkerProfileFilesPanel } from "./WorkerProfileFilesPanel";
 import { WorkerProfileSkillAssessmentPanel } from "./WorkerProfileSkillAssessmentPanel";
 import { formatShiftRange } from "@/lib/scheduling/employee-schedule";
-import { notFoundMessage } from "@/lib/ui/not-found-message";
+import { detailLoadError, notFoundMessage } from "@/lib/ui/not-found-message";
 import {
   EMPLOYMENT_WORKER_ONBOARDING_GATE_MESSAGE,
   employmentWorkerMissingOnboardingWorkflow,
@@ -338,7 +338,7 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
     ]);
 
     if (!profileRes.ok) {
-      throw new Error(profileRes.payload.error || "Could not load worker profile.");
+      throw new Error(detailLoadError("Worker", profileRes.status, profileRes.payload.error));
     }
     setProfile(profileRes.payload);
     setEmployment(employmentRow);
