@@ -7,7 +7,7 @@ import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
 vi.mock("next/navigation", () => ({usePathname: () => "/admin_recruiter/home", useRouter: () => ({push: vi.fn(), prefetch: vi.fn()})}));
 vi.mock("@/app/components/tenant/TenantBrandingContext", () => ({useTenantBranding: () => defaultTenantBranding()}));
 vi.mock("@/app/admin_recruiter/hooks/useAccountData", () => ({useAccountData: () => ({user: null, profile: null, organization: null})}));
-vi.mock("@/lib/admin/hooks/use-admin-header-data", () => ({useAdminHeaderData: () => ({userId: null, roleLabel: null})}));
+vi.mock("@/lib/admin/hooks/use-admin-header-data", () => ({ADMIN_HEADER_DATA_QUERY_KEY: ["admin-header-data"], useAdminHeaderData: () => ({userId: null, roleLabel: null})}));
 vi.mock("@/lib/admin/hooks/use-effective-branding", () => ({useEffectiveBranding: () => ({viewer: null})}));
 vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({useStaffModuleAccess: () => ({viewKeySet: new Set(["*"]), edition: "staffing"}), clearStaffAccessCache: vi.fn()}));
 vi.mock("./SidebarNavIcon", () => ({default: () => null}));
