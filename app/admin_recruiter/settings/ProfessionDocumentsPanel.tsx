@@ -588,7 +588,7 @@ export default function ProfessionDocumentsPanel({
     if (!options?.silent) setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/admin/profession-documents");
+      const response = await fetch("/api/admin/profession-documents", { cache: "no-store" });
       const payload = (await response.json()) as CatalogPayload;
       if (!response.ok) throw new Error(payload.error || "Could not load documents");
       applyPayload(payload);
@@ -1117,8 +1117,7 @@ export default function ProfessionDocumentsPanel({
       setConfirmRemove(false);
       toast.success("Profession added");
       await load({ silent: true });
-      if (createdId) router.push(professionDetailHref(createdId));
-      else setExpandedByIndustry((current) => ({ ...current, [body.industryKey]: true }));
+      setExpandedByIndustry((current) => ({ ...current, [body.industryKey]: true }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not add profession");
     } finally {
@@ -1230,13 +1229,10 @@ export default function ProfessionDocumentsPanel({
       setCustomProfessionIndustryKey(null);
       toast.success("Profession added");
       await load({ silent: true });
-      if (createdId) router.push(professionDetailHref(createdId));
-      else {
-        setExpandedByIndustry((current) => ({
-          ...current,
-          [industryKeyForCreate]: true,
-        }));
-      }
+      setExpandedByIndustry((current) => ({
+        ...current,
+        [industryKeyForCreate]: true,
+      }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not add profession");
     } finally {
