@@ -1446,7 +1446,8 @@ export async function PATCH(req: NextRequest) {
                 typeof (updateErr as { message?: unknown }).message === "string"
               ? (updateErr as { message: string }).message
               : "Could not save pay rate"
-        return NextResponse.json({ error: message }, { status: 500 })
+        const locked = message.includes("Agreed pay is locked for a sent or accepted offer");
+        return NextResponse.json({ error: message, ...(locked ? { code: "OFFER_PAY_LOCKED" } : {}) }, { status: locked ? 409 : 500 })
       }
       if (!updated?.id) {
         if (expectedUpdatedAt) return NextResponse.json({ error: "This profile changed in another tab. Reload before saving." }, { status: 409 })

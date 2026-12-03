@@ -674,6 +674,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
     console.error("[onboarding/progress/step]", err);
-    return NextResponse.json({ error: formatApiError(err) }, { status: 500 });
+    const message = formatApiError(err);
+    const agreedPayMissing = message.includes("A single agreed pay rate is required before accepting this offer");
+    return NextResponse.json({ error: message, ...(agreedPayMissing ? {code: "AGREED_PAY_REQUIRED"} : {}) }, { status: agreedPayMissing ? 409 : 500 });
   }
 }
