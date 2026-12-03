@@ -292,6 +292,7 @@ export default function CreateFacilityModal({
         facility?: FacilityListItem & { id?: string };
         assigned?: boolean;
         message?: string;
+        addressWarning?: string;
       };
 
       if (res.status === 409 && json.duplicate && json.facility) {
@@ -314,6 +315,7 @@ export default function CreateFacilityModal({
           ? "Facility created and assigned successfully."
           : "Facility created successfully."
       );
+      if (json.addressWarning) toast(json.addressWarning, { icon: "⚠️", duration: 10000 });
       onSuccess({ assigned: Boolean(json.assigned), facilityId: json.facility?.id });
       onClose();
     } catch (error) {

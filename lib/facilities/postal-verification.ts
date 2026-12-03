@@ -5,7 +5,12 @@ type GeocodeFeature = {
   context?: Array<{ id?: string; text?: string; short_code?: string }>;
 };
 
-export type PostalCityMatchError = { field: "city" | "zipCode"; error: string };
+export type PostalCityMatchError = { field: "city" | "zipCode"; error: string; unverified?: true };
+
+const unverifiedAddress: PostalCityMatchError = {
+  field: "zipCode", unverified: true,
+  error: "City and ZIP could not be verified. Confirm the facility address before using it.",
+};
 
 const MAX_CITY_ZIP_DISTANCE_KM = 75;
 
@@ -51,14 +56,14 @@ async function fetchFirstFeature(
 
 /**
  * Best-effort Mapbox postcode verification for same-state city/ZIP mismatches (e.g. Dallas, TX + 78701).
- * Fails open when Mapbox is unconfigured or unavailable so offline/mocked environments remain unaffected.
+ * Unavailable verification is reported separately from a confirmed mismatch.
  */
 export async function verifyFacilityPostalCityMatch(
   input: { city: string; state: string; zipCode: string },
   fetchFn?: typeof fetch
 ): Promise<PostalCityMatchError | null> {
   const token = getMapboxToken();
-  if (!token || (process.env.VITEST === "true" && !fetchFn)) return null;
+  if (!token || (process.env.VITEST === "true" && !fetchFn)) return unverifiedAddress;
   const stateCode = getStateCodeFromName(input.state);
   const zip5 = input.zipCode.trim().slice(0, 5);
   const city = input.city.trim();
@@ -70,7 +75,7 @@ export async function verifyFacilityPostalCityMatch(
       fetchFirstFeature(zip5, "postcode", token, httpFetch),
       fetchFirstFeature(`${city}, ${stateCode}`, "place,locality", token, httpFetch),
     ]);
-    if (!zipFeature) return null;
+    if (!zipFeature) return unverifiedAddress;
 
     const regionCode = zipFeature.context
       ?.find((c) => c.id?.startsWith("region"))
@@ -94,9 +99,10 @@ export async function verifyFacilityPostalCityMatch(
       if (distanceKm > MAX_CITY_ZIP_DISTANCE_KM) {
         return { field: "city", error: `${city}, ${stateCode} does not match ZIP code ${zip5}.` };
       }
+      return null;
     }
-    return null;
+    return unverifiedAddress;
   } catch {
-    return null;
+    return unverifiedAddress;
   }
 }

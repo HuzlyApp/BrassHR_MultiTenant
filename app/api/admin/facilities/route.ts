@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: validationError }, { status: 400 });
     }
     const postalMismatch = await verifyFacilityPostalCityMatch(input);
-    if (postalMismatch) {
+    if (postalMismatch && !postalMismatch.unverified) {
       return NextResponse.json(
         { error: postalMismatch.error, field: postalMismatch.field },
         { status: 400 }
@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
         facility: created.facility,
         assigned: created.assigned,
         assignmentId: created.assignmentId ?? null,
+        addressWarning: postalMismatch?.unverified ? postalMismatch.error : undefined,
       });
     }
 
@@ -125,6 +126,7 @@ export async function POST(req: NextRequest) {
       facility: created.facility,
       assigned: false,
       assignmentId: null,
+      addressWarning: postalMismatch?.unverified ? postalMismatch.error : undefined,
     });
   } catch (err) {
     console.error("[admin/facilities POST]", err);

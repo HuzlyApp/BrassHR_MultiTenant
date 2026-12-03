@@ -328,7 +328,7 @@ export async function POST(req: NextRequest) {
         state: stateRaw,
         zipCode: zipRaw,
       });
-      if (postalMismatch) {
+      if (postalMismatch && !postalMismatch.unverified) {
         return NextResponse.json(
           { error: postalMismatch.error, field: postalMismatch.field },
           { status: 400 }
