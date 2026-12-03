@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import toast from "react-hot-toast";
 import { useParams, usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCandidateDetailChromeActive } from "../../../components/CandidateDetailChrome";
@@ -9,6 +10,7 @@ import DetailedTabs from "../../../components/DetailedTabs";
 import CandidateDetailLoader from "../../../components/CandidateDetailLoader";
 import {
   fetchStaffDetailJson,
+  invalidateStaffDetailCache,
   workerProfileApiUrl,
 } from "@/lib/admin/staff-detail-fetch-cache";
 import CandidateDocumentsFilesTable, {
@@ -536,7 +538,6 @@ export default function NewApplicantAttachmentsFilledPage() {
       setAddModalOpen(false);
       setAddingDocument(false);
       toast.success(`"${values.name}" added`);
-      if (uploadJson.professionDocumentId) applyOptimisticDocumentUpload(uploadJson.professionDocumentId, values);
       invalidateStaffDetailCache(workerProfileApiUrl(applicantId));
       await Promise.all([fetchApplicant(true), loadSettings()]);
     } catch (error) {
