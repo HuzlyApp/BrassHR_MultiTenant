@@ -71,7 +71,6 @@ type WorkerProfileResponse = {
     details?: Record<string, unknown> | null;
     actor_name?: string | null;
     created_at: string | null;
-    details?: Record<string, unknown> | null;
   }>;
 };
 
