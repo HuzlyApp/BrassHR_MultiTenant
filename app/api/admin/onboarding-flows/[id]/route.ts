@@ -38,7 +38,7 @@ async function resolveTenantId(
   });
 }
 
-export async function GET(_req: NextRequest, context: RouteContext) {
+export async function GET(req: NextRequest, context: RouteContext) {
   const auth = await requireStaffApiSession();
   if (auth instanceof NextResponse) return auth;
   const forbidden = requireWorkflowAdmin(auth);
@@ -60,7 +60,9 @@ export async function GET(_req: NextRequest, context: RouteContext) {
       );
     }
 
-    const flow = await getOnboardingFlowById(supabase as OnboardingDbClient, tenantId, id, { includePendingDraft: true });
+    const flow = await getOnboardingFlowById(supabase as OnboardingDbClient, tenantId, id, {
+      includePendingDraft: req.nextUrl.searchParams.get("includePendingDraft") === "true",
+    });
     if (!flow) {
       return NextResponse.json({ error: "Flow not found" }, { status: 404 });
     }
