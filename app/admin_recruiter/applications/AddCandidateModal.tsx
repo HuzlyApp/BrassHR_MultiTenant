@@ -15,6 +15,7 @@ import type {
   AdminResumeParsePreview,
 } from "@/app/api/admin/add-candidate-from-resume/parse/route";
 import BrandedUploadIcon from "@/app/components/BrandedUploadIcon";
+import { BulkDataImport } from "@/app/admin_recruiter/components/BulkDataImport";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import SuccessModal from "@/app/components/SuccessModal";
 import ErrorModal from "@/app/components/ErrorModal";
@@ -256,6 +257,7 @@ export default function AddCandidateModal({
   const [fileError, setFileError] = useState<string | null>(null);
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [bulkImportBusy, setBulkImportBusy] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [errorOpen, setErrorOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -640,7 +642,7 @@ export default function AddCandidateModal({
   }, [open, resetForm]);
 
   function handleClose() {
-    if (uploading || importOpen) return;
+    if (uploading || bulkImportBusy || importOpen) return;
     resetForm();
     onClose();
   }
@@ -880,7 +882,7 @@ export default function AddCandidateModal({
         : workLocationPreview.loading ? "Checking the assignment location…"
         : !workLocationPreview.allowed ? workLocationPreview.message || SERVICE_AREA_COPY.location_not_enabled
         : null);
-  const canUpload = !uploadBlockedReason;
+  const canUpload = !uploadBlockedReason && !bulkImportBusy;
 
   useEffect(() => {
     if (!open || !showIdentityFields || workLocationPreview.loading) return;
@@ -945,7 +947,7 @@ export default function AddCandidateModal({
               <button
                 type="button"
                 onClick={handleClose}
-                disabled={uploading}
+                disabled={uploading || bulkImportBusy}
                 className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#101828] text-white transition hover:brightness-110 disabled:opacity-60"
                 aria-label="Close"
               >
@@ -963,7 +965,7 @@ export default function AddCandidateModal({
                     label="Select a job"
                     required
                     dense
-                    disabled={uploading}
+                    disabled={uploading || bulkImportBusy}
                     value={selectedJobLabel}
                     onChange={(label) => {
                       setSelectedJobId(jobPicker.idByLabel.get(label) ?? "");
@@ -983,8 +985,9 @@ export default function AddCandidateModal({
                 </p>
               ) : null}
               <p className="mb-4 text-sm text-[#64748B]">
-                Upload one résumé at a time or import existing candidates from your talent database.
+                Review one résumé below, bulk import resumes or CSV, or import existing candidates from your talent database.
               </p>
+              <BulkDataImport kind="candidates" jobId={effectiveJobId} onSuccess={onSuccess} onBusyChange={setBulkImportBusy} />
 
               <button
                 type="button"
@@ -1083,10 +1086,11 @@ export default function AddCandidateModal({
                     <input
                       ref={fileInputRef}
                       id="add-candidate-resume-file"
+                      aria-label="Upload a single resume"
                       type="file"
                       accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                       className="sr-only"
-                      disabled={uploading}
+                      disabled={uploading || bulkImportBusy}
                       onChange={(event) => {
                         selectResumeFiles(event.target.files);
                       }}
@@ -1104,7 +1108,7 @@ export default function AddCandidateModal({
                         placeholder="Resume title"
                         value={resumeTitle}
                         onChange={(event) => setResumeTitle(event.target.value)}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                       />
                     </div>
                     <div>
@@ -1121,7 +1125,7 @@ export default function AddCandidateModal({
                           setPasteError(null);
                           if (parseState !== "idle") resetParse();
                         }}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                       />
                     </div>
                     <div className="flex items-center gap-3">
@@ -1193,7 +1197,7 @@ export default function AddCandidateModal({
                           setFirstName("");
                           setLastName("");
                         }}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                       >
                         Clear extracted names
                       </button>
@@ -1210,7 +1214,7 @@ export default function AddCandidateModal({
                         placeholder="First name"
                         value={firstName}
                         onChange={(event) => setFirstName(event.target.value)}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                         autoComplete="given-name"
                         aria-invalid={Boolean(firstNameError)}
                         aria-describedby={firstNameError ? "add-candidate-first-name-error" : undefined}
@@ -1231,7 +1235,7 @@ export default function AddCandidateModal({
                         placeholder="Last name"
                         value={lastName}
                         onChange={(event) => setLastName(event.target.value)}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                         autoComplete="family-name"
                         aria-invalid={Boolean(lastNameError)}
                         aria-describedby={lastNameError ? "add-candidate-last-name-error" : undefined}
@@ -1253,7 +1257,7 @@ export default function AddCandidateModal({
                         type="email"
                         value={email}
                         onChange={(event) => setEmail(event.target.value)}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                         autoComplete="email"
                       />
                     </div>
@@ -1268,7 +1272,7 @@ export default function AddCandidateModal({
                         type="tel"
                         value={phone}
                         onChange={(event) => setPhone(event.target.value)}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                         autoComplete="tel"
                         aria-invalid={Boolean(phone && validateAddCandidateField("phone", { phone }))}
                       />
@@ -1349,7 +1353,7 @@ export default function AddCandidateModal({
                           type="checkbox"
                           checked={relocateToJobSite}
                           onChange={(event) => setRelocateToJobSite(event.target.checked)}
-                          disabled={uploading}
+                          disabled={uploading || bulkImportBusy}
                           className="peer h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-[5px] border border-[#CBD5E1] bg-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--brand-secondary)_28%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
                           style={
                             relocateToJobSite
@@ -1379,7 +1383,7 @@ export default function AddCandidateModal({
               <button
                 type="button"
                 onClick={handleClose}
-                disabled={uploading}
+                disabled={uploading || bulkImportBusy}
                 className="inline-flex h-10 min-w-[100px] items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-5 text-sm font-medium text-[#334155] transition hover:bg-[#F8FAFC] disabled:opacity-60"
               >
                 Close
