@@ -3,6 +3,7 @@ import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFacilitiesForTenant } from "@/lib/facilities/facility-management-service";
 import { createFacility, validateFacilityFormInput } from "@/lib/facilities/facility-service";
+import { verifyFacilityPostalCityMatch } from "@/lib/facilities/postal-verification";
 import type { CreateFacilityResult, FacilityFormInput } from "@/lib/facilities/types";
 import { resolveWorkerContext } from "@/lib/facilities/worker-access";
 import { resolveStaffFacilityTenantContext } from "@/lib/facilities/staff-tenant-access";
@@ -59,6 +60,13 @@ export async function POST(req: NextRequest) {
     const validationError = validateFacilityFormInput(input);
     if (validationError) {
       return NextResponse.json({ error: validationError }, { status: 400 });
+    }
+    const postalMismatch = await verifyFacilityPostalCityMatch(input);
+    if (postalMismatch) {
+      return NextResponse.json(
+        { error: postalMismatch.error, field: postalMismatch.field },
+        { status: 400 }
+      );
     }
 
     const workerIdRaw = body.workerId?.trim() || "";

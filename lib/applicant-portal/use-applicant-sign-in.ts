@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { applicantPortalApiPath } from "@/lib/applicant-portal/client-tenant";
 import { portalHomePath } from "@/lib/auth/portal-rbac";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { getPortalAuthClient, setAuthenticatedApplicantClient } from "@/lib/supabase-applicant-browser";
 import { applicationPath } from "@/lib/tenant/with-tenant";
 
 type LookupResponse = {
@@ -99,7 +99,8 @@ export function useApplicantSignIn(
   }
 
   async function rejectWrongPortal(): Promise<string | null> {
-    const { data } = await supabaseBrowser.auth.getSession();
+    const portalClient = getPortalAuthClient();
+    const { data } = await portalClient.auth.getSession();
     const token = data.session?.access_token;
     const res = await fetch(applicantPortalApiPath("/api/applicant-portal/session", tenantSlug), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -110,11 +111,12 @@ export function useApplicantSignIn(
     const wrongCandidate = portal === "candidate" && role !== "candidate";
     const wrongWorker = portal === "worker" && role === "candidate";
     if (!res.ok || wrongCandidate || wrongWorker) {
-      await supabaseBrowser.auth.signOut();
+      await portalClient.auth.signOut({ scope: "local" }).catch(() => undefined);
       if (wrongCandidate) return "This email is a worker account. Use Worker sign in.";
       if (wrongWorker) return "This email is a candidate account. Use Candidate sign in.";
       return payload.error || unapprovedMessage;
     }
+    setAuthenticatedApplicantClient(portalClient);
     return null;
   }
 
@@ -128,7 +130,8 @@ export function useApplicantSignIn(
     setError(null);
     setLoading(true);
 
-    const { error: signInError } = await supabaseBrowser.auth.signInWithPassword({
+    const portalClient = getPortalAuthClient();
+    const { error: signInError } = await portalClient.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
     });

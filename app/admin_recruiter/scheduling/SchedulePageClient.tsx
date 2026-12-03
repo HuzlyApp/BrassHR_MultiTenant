@@ -797,22 +797,20 @@ export default function SchedulePageClient() {
       toast.error("Please enter a shift title / job role.");
       return;
     }
-    if (!editShiftWorkerId) {
-      toast.error("Select an employee for this shift.");
-      return;
-    }
     if (!editShiftDate) {
       toast.error("Please select a date for the shift.");
       return;
     }
 
-    const localConflict = findLoadedOverlap(
-      editShiftWorkerId,
-      editShiftDate,
-      editShiftStartTime,
-      editShiftEndTime,
-      selectedShift.id
-    );
+    const localConflict = editShiftWorkerId
+      ? findLoadedOverlap(
+          editShiftWorkerId,
+          editShiftDate,
+          editShiftStartTime,
+          editShiftEndTime,
+          selectedShift.id
+        )
+      : undefined;
     if (localConflict) {
       toast.error(
         formatEmployeeShiftOverlapMessage({
@@ -835,7 +833,7 @@ export default function SchedulePageClient() {
           title: editShiftTitle.trim(),
           facilityId: editShiftFacilityId || null,
           departmentId: editShiftDepartmentId || null,
-          workerId: editShiftWorkerId,
+          workerId: editShiftWorkerId || null,
           workDate: editShiftDate,
           startTime: editShiftStartTime,
           endTime: editShiftEndTime,

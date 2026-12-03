@@ -79,6 +79,8 @@ export type ApplicantsFilterBarProps = {
   keywordQuery: string;
   onKeywordQueryChange: (keywords: string) => void;
   onSearch: () => void;
+  /** Clears applicant/keyword search. Shown beside Search when either field has text. */
+  onResetSearch?: () => void;
   roleFilter: string;
   onRoleFilterChange: (role: string) => void;
   clientFilter: string;
@@ -91,6 +93,10 @@ export type ApplicantsFilterBarProps = {
   onHighlightMultiJobChange: (val: boolean) => void;
   onAddApplicant: () => void;
   onMatchToJob: () => void;
+  /** Opens the Archived Applicants list (status tab). */
+  onViewArchivedApplicants?: () => void;
+  viewingArchivedApplicants?: boolean;
+  archivedApplicantsCount?: number | null;
   onOpenAllFilters?: () => void;
   onEditColumns?: () => void;
   activeFilterCount?: number;
@@ -299,6 +305,7 @@ export function ApplicantsFilterBar({
   keywordQuery,
   onKeywordQueryChange,
   onSearch,
+  onResetSearch,
   roleFilter,
   onRoleFilterChange,
   clientFilter,
@@ -311,6 +318,9 @@ export function ApplicantsFilterBar({
   onHighlightMultiJobChange,
   onAddApplicant,
   onMatchToJob,
+  onViewArchivedApplicants,
+  viewingArchivedApplicants = false,
+  archivedApplicantsCount = null,
   onOpenAllFilters,
   onEditColumns,
   activeFilterCount = 0,
@@ -326,6 +336,7 @@ export function ApplicantsFilterBar({
   const primaryColor = branding.primaryHex || BRAAS_PRIMARY;
   const secondaryColor = branding.secondaryHex || BRAAS_SECONDARY || "#012352";
   const textOnPrimary = readableTextOnBrand(primaryColor);
+  const hasActiveSearch = Boolean(applicantQuery.trim() || keywordQuery.trim());
 
   const [openMenu, setOpenMenu] = useState<FilterMenuId | null>(null);
 
@@ -383,18 +394,30 @@ export function ApplicantsFilterBar({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={onSearch}
-            disabled={searching}
-            style={{
-              backgroundColor: primaryColor,
-              color: textOnPrimary,
-            }}
-            className="h-9 w-full shrink-0 rounded-lg px-4 text-xs font-semibold leading-4 shadow-sm transition hover:brightness-95 active:scale-[0.98] disabled:opacity-60 sm:h-8 sm:w-auto"
-          >
-            {searching ? "Searching…" : "Search"}
-          </button>
+          <div className="flex w-full shrink-0 flex-col gap-1.5 sm:w-auto sm:flex-row sm:items-center">
+            <button
+              type="button"
+              onClick={onSearch}
+              disabled={searching}
+              style={{
+                backgroundColor: primaryColor,
+                color: textOnPrimary,
+              }}
+              className="h-9 w-full shrink-0 rounded-lg px-4 text-xs font-semibold leading-4 shadow-sm transition hover:brightness-95 active:scale-[0.98] disabled:opacity-60 sm:h-8 sm:w-auto"
+            >
+              {searching ? "Searching…" : "Search"}
+            </button>
+            {hasActiveSearch && onResetSearch ? (
+              <button
+                type="button"
+                onClick={onResetSearch}
+                disabled={searching}
+                className="h-9 w-full shrink-0 rounded-lg border border-[#E5E7EB] bg-white px-4 text-xs font-semibold leading-4 text-[#334155] transition hover:bg-[#F8FAFC] active:scale-[0.98] disabled:opacity-60 sm:h-8 sm:w-auto"
+              >
+                Reset
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {/* Dropdown Filters — 2-col grid on phones; wrap row from sm+ */}
@@ -497,6 +520,32 @@ export function ApplicantsFilterBar({
         </div>
 
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
+          {onViewArchivedApplicants ? (
+            <button
+              type="button"
+              onClick={onViewArchivedApplicants}
+              aria-pressed={viewingArchivedApplicants}
+              className={`inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold leading-4 transition active:scale-[0.98] sm:h-8 sm:w-auto ${
+                viewingArchivedApplicants
+                  ? "border-[#0F2744] bg-[#0F2744] text-white hover:brightness-110"
+                  : "border-[#E5E7EB] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+              }`}
+            >
+              <span>Archived Applicants</span>
+              {typeof archivedApplicantsCount === "number" ? (
+                <span
+                  className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                    viewingArchivedApplicants
+                      ? "bg-white/20 text-white"
+                      : "bg-[#F1F5F9] text-[#334155]"
+                  }`}
+                >
+                  {archivedApplicantsCount}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={onAddApplicant}

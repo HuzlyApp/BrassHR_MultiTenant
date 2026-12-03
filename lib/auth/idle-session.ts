@@ -52,22 +52,26 @@ export function idleSessionCookieOptions(maxAgeSeconds: number = 400 * 24 * 60 *
 }
 
 /** Login / sign-in destinations after an idle logout. */
-export function idleLogoutRedirectPath(pathname: string): string {
+export function idleLogoutRedirectPath(
+  pathname: string,
+  reason: "idle" | "session_replaced" = "idle"
+): string {
+  const query = `?error=${reason}`;
   if (
     pathname.startsWith("/application/candidate") ||
     pathname.startsWith("/candidate-signin")
   ) {
-    return "/candidate-signin?error=idle";
+    return `/candidate-signin${query}`;
   }
   if (
     pathname.startsWith("/application") ||
     pathname === "/worker-onboarding" ||
     pathname.startsWith("/worker-signin")
   ) {
-    return "/worker-signin?error=idle";
+    return `/worker-signin${query}`;
   }
   if (pathname.startsWith("/godadmin")) {
-    return "/admin?error=idle";
+    return `/admin${query}`;
   }
-  return "/admin?error=idle";
+  return `/admin${query}`;
 }

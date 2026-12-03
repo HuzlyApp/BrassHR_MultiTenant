@@ -7,14 +7,23 @@ const mocks = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), success: vi.f
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: mocks.success, error: vi.fn() } }));
 vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useStaffModuleAccess: () => ({ canEdit: () => true, loading: false }) }));
-vi.mock("./JobFormStepSetup", () => ({ JobFormStepSetup: () => <div>Job setup</div> }));
+vi.mock("./JobFormStepSetup", () => ({
+  JobFormStepSetup: (props: { onMspSourcedByClientChange?: (value: boolean) => void }) => (
+    <div>
+      Job setup
+      <button type="button" onClick={() => props.onMspSourcedByClientChange?.(false)}>
+        MSP No
+      </button>
+    </div>
+  ),
+}));
 vi.mock("./JobPostPreviewModal", () => ({ JobPostPreviewModal: () => null }));
 vi.mock("./JobReviewEditModal", () => ({ JobReviewEditModal: () => null }));
 vi.mock("./WorkflowChangeConfirmModal", () => ({ WorkflowChangeConfirmModal: () => null }));
 vi.mock("./JobFormSteps", () => ({
   JobFormFooter: (props: { onSaveDraft: () => void; onNext: () => void; saving: boolean }) => <><button disabled={props.saving} onClick={props.onSaveDraft}>Save draft</button><button onClick={props.onNext}>Continue to Review</button></>,
   JobFormStepCompensation: () => null, JobFormStepDescription: () => null,
-  JobFormStepMspDetails: () => null, JobFormStepRequisition: () => null,
+  JobFormStepMspDetails: () => null, JobFormStepRequisition: () => <div>Job requisition</div>,
   JobFormStepReview: () => <div>Job review</div>, JobFormWorkflowBanner: (props: {workflowName?:string;onOverrideWorkflow:(id:string)=>void}) => <div>{props.workflowName}<button onClick={()=>props.onOverrideWorkflow("manual-flow")}>Override workflow</button></div>,
 }));
 import JobRequisitionForm from "./JobRequisitionForm";
@@ -127,4 +136,14 @@ it("displays 'Job saved successfully.' when saving a closed job from Review", as
   await screen.findByText("Job review");
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Job saved successfully."));
+});
+
+it("continues from Setup to Requisition for a blank Internal job without bouncing back (BUG-524)", async () => {
+  render(<JobRequisitionForm />);
+  expect(screen.getByText("Job setup")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "MSP No" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await screen.findByText("Job requisition");
+  expect(screen.queryByText(/unsaved progress was not found/i)).not.toBeInTheDocument();
+  expect(new URLSearchParams(window.location.search).get("step")).toBe("requisition");
 });

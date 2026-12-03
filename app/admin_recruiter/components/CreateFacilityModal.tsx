@@ -14,6 +14,7 @@ import {
   TextField,
 } from "../account/components/account-form-fields";
 import AccountCheckbox from "../account/components/AccountCheckbox";
+import { validateFacilityLocationFields } from "@/lib/facilities/address";
 import type { FacilityFormInput, FacilityListItem } from "@/lib/facilities/types";
 import { useAddressAutocomplete } from "@/lib/mapbox/use-address-autocomplete";
 import type { AddressSuggestion } from "@/lib/mapbox/address-validation-types";
@@ -251,10 +252,7 @@ export default function CreateFacilityModal({
     const nameError = validateClientCompanyName(form.name, "Facility name");
     if (nameError) nextErrors.name = nameError;
     if (!form.streetAddress.trim()) nextErrors.streetAddress = "Street address is required.";
-    if (!displayStateValue.trim()) nextErrors.state = "State is required.";
-    if (!form.city.trim()) nextErrors.city = "City is required.";
-    if (!form.zipCode.trim()) nextErrors.zipCode = "ZIP code is required.";
-    else if (!/^\d{5}(?:-\d{4})?$/.test(form.zipCode.trim())) nextErrors.zipCode = "Enter a valid 5-digit ZIP code or ZIP+4.";
+    Object.assign(nextErrors, validateFacilityLocationFields(form.city, displayStateValue, form.zipCode));
 
     const phoneError = phoneValidationMessage(form.phone ?? "", { required: false });
     if (phoneError) nextErrors.phone = phoneError;
@@ -289,6 +287,7 @@ export default function CreateFacilityModal({
 
       const json = (await res.json().catch(() => ({}))) as {
         error?: string;
+        field?: keyof FacilityFormInput;
         duplicate?: boolean;
         facility?: FacilityListItem & { id?: string };
         assigned?: boolean;
@@ -302,7 +301,11 @@ export default function CreateFacilityModal({
 
       if (!res.ok) {
         console.error("[CreateFacilityModal] create failed", json);
-        toast.error(readServiceAreaApiMessage(json, json.message || "Failed to create facility."));
+        const msg = readServiceAreaApiMessage(json, json.message || "Failed to create facility.");
+        if (json.field) {
+          setErrors((current) => ({ ...current, [json.field as keyof FacilityFormInput]: msg }));
+        }
+        toast.error(msg);
         return;
       }
 

@@ -4,27 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { applicantPortalApiPath } from "@/lib/applicant-portal/client-tenant";
 import { portalPageRedirect, isCandidatePortalPath } from "@/lib/auth/portal-rbac";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { getPortalAuthAccessToken } from "@/lib/supabase-applicant-browser";
 import { applicationPath, withTenant } from "@/lib/tenant/with-tenant";
 import type { ApplicantSession } from "@/app/application/components/applicant-portal/types";
 
 export function useApplicantPortalAuthHeaders() {
   return useCallback(async () => {
-    try {
-      const { data: sessionData } = await supabaseBrowser.auth.getSession();
-      let token = sessionData.session?.access_token ?? null;
-      const expiresAtMs = (sessionData.session?.expires_at ?? 0) * 1000;
-
-      // Refresh near-expiry sessions before issuing API calls that require bearer auth.
-      if (!token || (expiresAtMs > 0 && expiresAtMs - Date.now() < 60_000)) {
-        const { data: refreshedData } = await supabaseBrowser.auth.refreshSession();
-        token = refreshedData.session?.access_token ?? token;
-      }
-
-      return token ? { Authorization: `Bearer ${token}` } : null;
-    } catch {
-      return null;
-    }
+    const token = await getPortalAuthAccessToken({ refreshIfExpiring: true });
+    return token ? { Authorization: `Bearer ${token}` } : null;
   }, []);
 }
 

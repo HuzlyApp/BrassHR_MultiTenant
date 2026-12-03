@@ -123,3 +123,78 @@ it("requires an explicit confirmation for an end time on the following day", asy
   expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(0);
   window.confirm = previousConfirm;
 });
+
+it("saves edits to an open unassigned shift without requiring an employee (BUG-520)", async () => {
+  const today = easternDateString(new Date());
+  mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (options?.method === "PATCH") {
+      const body = JSON.parse(String(options.body ?? "{}"));
+      return {
+        ok: true,
+        json: async () => ({
+          shift: {
+            id: "open-1",
+            workerId: "",
+            workDate: body.workDate,
+            startTime: body.startTime,
+            endTime: body.endTime,
+            title: body.title,
+            facilityId: null,
+            facility: "No facility",
+            departmentId: null,
+            department: null,
+            ratePerHour: body.ratePerHour,
+            notes: body.notes,
+          },
+        }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () =>
+        url.includes("who-is-off")
+          ? { records: [] }
+          : url.includes("/facilities")
+          ? { facilities: [] }
+          : url.includes("/departments")
+          ? { departments: [] }
+          : {
+              employees: [{ id: "employee-a", name: "Test Worker", jobRole: "Nurse" }],
+              shifts: [
+                {
+                  id: "open-1",
+                  workerId: "",
+                  workDate: today,
+                  startTime: "08:00",
+                  endTime: "17:00",
+                  title: "Open coverage",
+                  facilityId: null,
+                  facility: "No facility",
+                  departmentId: null,
+                  department: null,
+                  ratePerHour: null,
+                  notes: null,
+                },
+              ],
+              meta: {},
+            },
+    };
+  });
+
+  render(<SchedulePageClient />);
+  fireEvent.click(await screen.findByText("Open coverage"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit Shift" }));
+  const titleInput = screen.getByDisplayValue("Open coverage");
+  fireEvent.change(titleInput, { target: { value: "Open ICU coverage" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+  await waitFor(() => {
+    const patchCall = mocks.fetch.mock.calls.find(([, options]) => options?.method === "PATCH");
+    expect(patchCall).toBeDefined();
+    expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({
+      id: "open-1",
+      title: "Open ICU coverage",
+      workerId: null,
+    });
+  });
+});
