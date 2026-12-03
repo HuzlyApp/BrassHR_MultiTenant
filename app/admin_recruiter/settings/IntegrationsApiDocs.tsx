@@ -575,6 +575,11 @@ export default function IntegrationsApiDocs() {
           <code className="rounded bg-[#F3F4F6] px-1 py-0.5">email</code> or{" "}
           <code className="rounded bg-[#F3F4F6] px-1 py-0.5">phone</code>.
         </p>
+        <p>
+          If multiple applicants share a phone number, the API returns 409 CONFLICT
+          instead of choosing one. Search by the applicant’s email to identify the
+          correct record. Phone matching ignores formatting and a leading US country code.
+        </p>
         <CodeBlock title="curl example" code={SAMPLE_SEARCH_APPLICANT_CURL} />
         <CodeBlock title="Example found response" code={SAMPLE_SEARCH_APPLICANT_RESPONSE} />
       </DocSection>

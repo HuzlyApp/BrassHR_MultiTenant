@@ -93,24 +93,32 @@ async function findProfileByEmailOrPhone(
       .select("id, worker_id, email, phone, first_name, last_name, created_at")
       .eq("tenant_id", tenantId)
       .ilike("phone", phonePattern)
-      .limit(50);
+      .limit(51);
     if (profilesError) throw profilesError;
-    const profileMatch = (profiles ?? []).find((row) => normalizePhone(row.phone) === normalizedPhone);
-    if (profileMatch) return {
-      id: String(profileMatch.id), workerId: profileMatch.worker_id ? String(profileMatch.worker_id) : null,
-      email: profileMatch.email, phone: profileMatch.phone, firstName: profileMatch.first_name,
-      lastName: profileMatch.last_name, createdAt: profileMatch.created_at,
-    };
+    const profileMatches = (profiles ?? []).filter((row) => normalizePhone(row.phone) === normalizedPhone);
     const { data: workers, error: workerError } = await supabase
       .from("worker")
       .select("id, email, phone, first_name, last_name, created_at")
       .eq("tenant_id", tenantId)
       .ilike("phone", phonePattern)
-      .limit(50);
+      .limit(51);
     if (workerError) throw workerError;
-    const match = (workers ?? []).find(
+    const workerMatches = (workers ?? []).filter(
       (row) => normalizePhone(String(row.phone ?? "")) === normalizedPhone
     );
+    const profileMatch = profileMatches[0];
+    if (profileMatches.length > 1 || workerMatches.length > 1 ||
+      (profiles?.length ?? 0) >= 51 || (workers?.length ?? 0) >= 51 ||
+      (profileMatch && workerMatches.some(row => String(row.id) !== String(profileMatch.worker_id ?? "")))) {
+      throw new JobValidationError("Multiple applicants may match this phone number. Search by email instead.",
+        { phone: "Use the applicant's email to identify the correct person." }, "CONFLICT");
+    }
+    if (profileMatch) return {
+      id: String(profileMatch.id), workerId: profileMatch.worker_id ? String(profileMatch.worker_id) : null,
+      email: profileMatch.email, phone: profileMatch.phone, firstName: profileMatch.first_name,
+      lastName: profileMatch.last_name, createdAt: profileMatch.created_at,
+    };
+    const match = workerMatches[0];
     if (match?.id) {
       const { data: profile, error: profileError } = await supabase
         .from("applicant_profiles")
