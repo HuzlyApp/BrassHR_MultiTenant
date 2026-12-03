@@ -9,9 +9,21 @@ vi.mock("@/lib/admin/staff-detail-fetch-cache", () => ({ fetchStaffDetailJson: m
 vi.mock("./DetailedCandidateHeader", () => ({ default: ({ statusLabel, phone, progressUpcoming, jobId }: { statusLabel: string; phone: string; progressUpcoming: number; jobId: string }) => <div>{statusLabel}<span>{phone}</span><span data-testid="upcoming">{progressUpcoming}</span><span data-testid="job-id">{jobId}</span></div> }));
 vi.mock("./DetailedTabs", () => ({ default: () => null }));
 vi.mock("./CandidateCommunicationDialog", () => ({ default: () => null }));
-import CandidateDetailChrome from "./CandidateDetailChrome";
+import CandidateDetailChrome, { useCandidateDetailChrome } from "./CandidateDetailChrome";
 afterEach(cleanup);
 describe("persistent candidate header", () => {
+  it("refreshes the persistent phone after the profile editor reloads saved data", async () => {
+    function Editor() {
+      const chrome = useCandidateDetailChrome();
+      return <button onClick={chrome?.refresh}>Saved profile</button>;
+    }
+    mocks.load.mockResolvedValueOnce({ ok: true, payload: { worker: { phone: "5125550114" } } });
+    render(<CandidateDetailChrome><Editor /></CandidateDetailChrome>);
+    await screen.findByText("(512) 555-0114");
+    mocks.load.mockResolvedValueOnce({ ok: true, payload: { worker: { phone: "5125550115" } } });
+    act(() => screen.getByRole("button", { name: "Saved profile" }).click());
+    await screen.findByText("(512) 555-0115");
+  });
   it("shows a saved status immediately while the background refresh is pending", async () => {
     mocks.load.mockResolvedValueOnce({ ok: true, payload: { worker: { first_name: "Ana", status_label: "In Process" } } });
     render(<CandidateDetailChrome>Profile</CandidateDetailChrome>);

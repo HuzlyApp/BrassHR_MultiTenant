@@ -22,10 +22,11 @@ describe("candidate reactivation and custom statuses", () => {
     const button = screen.getByRole("button", { name: "Reactivate" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
+    expect(screen.queryByRole("menuitem", { name: "Closed Application" })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Custom Reopened" }));
-    expect(screen.getByRole("dialog", { name: "Change Status" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Reactivate Application" })).toBeInTheDocument();
     expect(mocks.fetch.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Update Status" }));
+    fireEvent.click(screen.getByRole("dialog").querySelector("button:last-child")!);
     await waitFor(() => expect(changed).toHaveBeenCalledWith({ statusName: "Custom Reopened", statusId: "custom-status" }));
     expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/job-applications/application-a/status", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ statusId: "custom-status" }) }));
   });
