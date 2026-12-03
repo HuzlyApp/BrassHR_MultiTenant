@@ -591,6 +591,15 @@ function pendingFlowDraft(raw: unknown): SerializableWorkflowState | null {
   return isSerializableWorkflowState(pending) ? pending : null;
 }
 
+/** BUG-466: published readers must never hydrate pending_builder_draft as canvas state. */
+export function publishedBuilderDraft(raw: unknown): SerializableWorkflowState {
+  if (!raw || typeof raw !== "object") return { nodes: [], edges: [] };
+  const record = raw as Record<string, unknown>;
+  const nodes = Array.isArray(record.nodes) ? record.nodes : [];
+  const edges = Array.isArray(record.edges) ? record.edges : [];
+  return { nodes, edges } as SerializableWorkflowState;
+}
+
 /** Copy only configuration. Candidate instances, progress and mappings remain on the source. */
 export async function duplicateOnboardingFlow(supabase: OnboardingDbClient, tenantId: string, flowId: string, createdBy: string): Promise<OnboardingFlowDetail> {
   const source = await getOnboardingFlowById(supabase, tenantId, flowId);

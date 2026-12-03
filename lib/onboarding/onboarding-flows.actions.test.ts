@@ -29,6 +29,20 @@ describe("workflow configuration actions", () => {
     expect((await getOnboardingFlowById(client, "tenant-a", "flow-a"))?.builderDraft).toEqual(mocks.draft);
     expect((await getOnboardingFlowById(client, "tenant-a", "flow-a", {includePendingDraft: true}))?.builderDraft).toEqual(edited);
   });
+  it("strips pending_builder_draft from publishedBuilderDraft (BUG-466)", async () => {
+    const { publishedBuilderDraft } = await import("./onboarding-flows");
+    const edited = { nodes: [{ id: "edited-node" }], edges: [] };
+    expect(
+      publishedBuilderDraft({
+        nodes: [{ id: "published-node" }],
+        edges: [{ id: "e1", source: "a", target: "b" }],
+        pending_builder_draft: edited,
+      })
+    ).toEqual({
+      nodes: [{ id: "published-node" }],
+      edges: [{ id: "e1", source: "a", target: "b" }],
+    });
+  });
   it("publishes pending edits explicitly and removes the pending envelope", async () => {
     const edited = {nodes: [{id: "edited-node"}], edges: []};
     const {client, calls} = db(true, false, {...source, builder_draft: {...mocks.draft, pending_builder_draft: edited}});

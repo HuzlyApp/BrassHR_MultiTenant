@@ -49,6 +49,7 @@ export async function GET(req: NextRequest) {
       stepId: stepId || null,
       tenantSlug: tenantSlug || null,
       preferDraftConfig,
+      applicationId: applicationId || null,
     });
 
     if (!resolved.ok) {

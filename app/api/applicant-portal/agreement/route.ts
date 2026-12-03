@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
     const workerId = auth.applicant.id;
     const tenantId = auth.applicant.tenant_id;
 
-    const [firmaRes, docsRes, reviewsRes, submittedRes, requiredRes, agreementsRes] = await Promise.all([
+    const [firmaRes, docsRes, reviewsRes, submittedRes, requiredRes, agreementsRes, workerRes] = await Promise.all([
       auth.supabase
         .from("worker_firma_signing_sessions")
         .select("signing_request_id,firma_status,iframe_url,updated_at")
@@ -48,6 +48,12 @@ export async function GET(req: NextRequest) {
         .select("id, request_id, status, created_at")
         .eq("user_id", auth.user.id)
         .order("created_at", { ascending: false }),
+      auth.supabase
+        .from("worker")
+        .select("employment_type")
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle(),
     ]);
 
     if (firmaRes.error) throw firmaRes.error;
@@ -56,6 +62,7 @@ export async function GET(req: NextRequest) {
     if (submittedRes.error) throw submittedRes.error;
     if (requiredRes.error) throw requiredRes.error;
     if (agreementsRes.error) throw agreementsRes.error;
+    if (workerRes.error) throw workerRes.error;
 
     const docs = docsRes.data;
     const legacyDocumentReviews = Object.fromEntries(
@@ -168,6 +175,10 @@ export async function GET(req: NextRequest) {
         iframe_url: firmaSigning?.iframe_url ?? null,
         updated_at: firmaSigning?.updated_at ?? null,
       },
+      employmentType:
+        typeof workerRes.data?.employment_type === "string"
+          ? workerRes.data.employment_type
+          : null,
     };
 
     const agreements = (agreementsRes.data ?? []).map((row) => ({
