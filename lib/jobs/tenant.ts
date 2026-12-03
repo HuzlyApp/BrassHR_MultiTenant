@@ -12,6 +12,10 @@ export type ResolvedPublicTenant = {
   category: TenantCategory;
 };
 
+export function serializePublicTenant(tenant: ResolvedPublicTenant) {
+  return { slug: tenant.slug, name: tenant.name, category: tenant.category };
+}
+
 export async function resolveStaffTenantId(
   supabase: SupabaseClient,
   auth: StaffApiAuthContext

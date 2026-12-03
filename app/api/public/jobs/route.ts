@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { EMPLOYMENT_TYPES } from "@/lib/jobs/types";
 import { JOB_LOCATION_TYPES } from "@/lib/jobs/public-jobs-board";
 import { listPublicJobs } from "@/lib/jobs/service";
-import { resolvePublicTenant } from "@/lib/jobs/tenant";
+import { resolvePublicTenant, serializePublicTenant } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { resolveRequestTenantHost } from "@/lib/tenant/resolve-tenant-context";
 
@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       ...result,
-      tenant,
+      tenant: serializePublicTenant(tenant),
       filters: {
         // Only offer profession/specialty values that can return board results.
         professions: (professions.data ?? []).filter((item) => usedProfessionIds.has(String(item.id))),
