@@ -63,6 +63,11 @@ describe("BUG-410 authorized document access auditing", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "worker.document.view", metadata: expect.objectContaining({ file_name: "resume-A.pdf" }) }));
+    expect(mocks.sign).toHaveBeenCalledWith(expect.anything(), "private/path.pdf", { downloadFileName: null });
+  });
+  it("requests download disposition using the stored original filename", async () => {
+    expect((await request("profession", { redirect: "true" })).status).toBe(307);
+    expect(mocks.sign).toHaveBeenCalledWith(expect.anything(), "private/path.pdf", { downloadFileName: "resume-A.pdf" });
   });
   it.each(["allowed", "sensitive", "found", "fileFound"] as const)("does not audit or sign rejected access (%s)", async flag => {
     mocks[flag] = false;
