@@ -2,13 +2,13 @@ import { isApplicationDocumentAccessLocked } from "@/lib/onboarding/application-
 import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-effective-tenant";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { createSignedPortalFileUrl } from "@/lib/applicant-portal/upload";
+import { privateFileHeaders } from "@/lib/applicant-portal/private-file-headers";
 import { requireApiSession } from "@/lib/auth/api-session";
 import { isStaffRole } from "@/lib/auth/app-role";
 import { writeActivityLog } from "@/lib/audit/activity-log";
 import { canAccessWorkerRecord, canAccessWorkerSensitiveData } from "@/lib/auth/worker-record-access";
 import { getSupabaseUrl } from "@/lib/supabase-env";
-import { resolveStorageAccessibleUrl } from "@/lib/supabase/resolve-storage-accessible-url";
+import { resolveStorageFile } from "@/lib/supabase/resolve-storage-accessible-url";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
@@ -102,17 +102,14 @@ export async function GET(req: NextRequest) {
 
     let fileName: string | null = null;
     let documentTitle: string | null = null;
-    const fileResponse = async (accessibleUrl: string) => {
+    const fileResponse = async (blob: Blob, contentType: string | null, resolvedFileName: string) => {
       await writeActivityLog({
         actorUserId: auth.userId, tenantId,
         action: action === "view" ? "worker.document.view" : "worker.document.download_link",
         entityType: "worker", entityId: workerId,
         metadata: { source, document_id: id, document_title: documentTitle, file_name: fileName, expires_in: 120 }, request: req,
       });
-      const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
-      return req.nextUrl.searchParams.get("redirect") === "true"
-        ? NextResponse.redirect(new URL(accessibleUrl, req.url), { status: 307, headers })
-        : NextResponse.json({ url: accessibleUrl }, { headers });
+      return new NextResponse(blob, { headers: privateFileHeaders(fileName || resolvedFileName, contentType, action === "download") });
     };
     let storagePath: string | null = null;
 
@@ -213,17 +210,16 @@ export async function GET(req: NextRequest) {
     if (!fileName) {
       try { fileName = decodeURIComponent(new URL(storagePath, "https://stored.invalid").pathname.split("/").pop() || ""); } catch { fileName = null; }
     }
-    const accessibleUrl =
-      (await resolveStorageAccessibleUrl(supabase, storagePath, {
-        downloadFileName: action === "download" ? fileName : null,
-      })) ??
-      (await createSignedPortalFileUrl(supabase, storagePath));
-
-    if (!accessibleUrl) {
-      return NextResponse.json({ error: "Could not create download link." }, { status: 500 });
+    if (req.nextUrl.searchParams.get("redirect") !== "true") {
+      const fileUrl = new URL(req.url);
+      fileUrl.searchParams.set("redirect", "true");
+      return NextResponse.json({ url: fileUrl.pathname + fileUrl.search }, { headers: { "Cache-Control": "private, no-store" } });
     }
-
-    return fileResponse(accessibleUrl);
+    const resolved = await resolveStorageFile(supabase, storagePath, { downloadFileName: fileName });
+    if (!resolved || resolved.kind !== "blob") {
+      return NextResponse.json({ error: "Document file unavailable. Ask staff to re-upload the file if needed." }, { status: 404 });
+    }
+    return fileResponse(resolved.blob, resolved.contentType, resolved.fileName);
   } catch (err) {
     console.error("[admin/worker-account-files:get]", err);
     return NextResponse.json(

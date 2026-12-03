@@ -11,7 +11,7 @@ vi.mock("@/lib/auth/worker-record-access", () => ({ canAccessWorkerRecord: async
 vi.mock("@/lib/email-templates/resolve-effective-tenant", () => ({ resolveEffectiveAdminTenantId: async () => "tenant-a" }));
 vi.mock("@/lib/onboarding/application-document-access", () => ({ isApplicationDocumentAccessLocked: async () => mocks.locked }));
 vi.mock("@/lib/supabase-env", () => ({ getSupabaseUrl: () => "https://qa.invalid" }));
-vi.mock("@/lib/supabase/resolve-storage-accessible-url", () => ({ resolveStorageAccessibleUrl: mocks.sign }));
+vi.mock("@/lib/supabase/resolve-storage-accessible-url", () => ({ resolveStorageFile: mocks.sign }));
 vi.mock("@/lib/applicant-portal/upload", () => ({ createSignedPortalFileUrl: mocks.sign }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ from: (table: string) => {
   mocks.sources.push(table);
@@ -40,12 +40,29 @@ vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ from: (table: s
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "mock-only");
   Object.assign(mocks, { allowed: true, sensitive: true, locked: false, found: true, fileFound: true, filters: [], sources: [] });
-  mocks.sign.mockResolvedValue("https://storage.invalid/signed?token=secret");
+  mocks.sign.mockResolvedValue({ kind: "blob", blob: new Blob(["private content"], { type: "application/pdf" }), contentType: "application/pdf", fileName: "resume-A.pdf" });
 });
 afterEach(() => vi.unstubAllEnvs());
-const request = (source: string, extra: Record<string, string> = {}) => GET(new NextRequest(`https://qa.invalid/api/admin/worker-account-files?${new URLSearchParams({ workerId, source, id: source === "legacy" ? "document_url" : "document-id", ...extra })}`));
+const request = (source: string, extra: Record<string, string> = {}) => GET(new NextRequest(`https://qa.invalid/api/admin/worker-account-files?${new URLSearchParams({ workerId, source, redirect: "true", id: source === "legacy" ? "document_url" : "document-id", ...extra })}`));
 
 describe("BUG-410 authorized document access auditing", () => {
+  it("returns a revocable application link, then refuses that same link after deletion", async () => {
+    const response = await request("profession", { redirect: "false" });
+    const { url } = await response.json();
+    expect(url).toMatch(/^\/api\/admin\/worker-account-files\?/);
+    expect(url).not.toContain("token=");
+    const fileRequest = () => GET(new NextRequest(`https://qa.invalid${url}`));
+    expect((await fileRequest()).status).toBe(200);
+    mocks.fileFound = false;
+    expect((await fileRequest()).status).toBe(404);
+  });
+  it("sends privacy and download headers on the file bytes", async () => {
+    const response = await request("profession");
+    expect(await response.text()).toBe("private content");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="resume-A.pdf"/);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
   it.each(["profession", "required", "resume", "legacy", "credential", "license", "portal"])("audits a successful %s access with tenant, actor and document identity", async source => {
     const response = await request(source);
     expect(response.status).toBe(200);
@@ -59,14 +76,14 @@ describe("BUG-410 authorized document access auditing", () => {
   });
   it("records a preview only when requested and redirects without caching the private link", async () => {
     const response = await request("profession", { action: "view", redirect: "true" });
-    expect(response.status).toBe(307);
+    expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "worker.document.view", metadata: expect.objectContaining({ file_name: "resume-A.pdf" }) }));
-    expect(mocks.sign).toHaveBeenCalledWith(expect.anything(), "private/path.pdf", { downloadFileName: null });
+    expect(mocks.sign).toHaveBeenCalledWith(expect.anything(), "private/path.pdf", { downloadFileName: "resume-A.pdf" });
   });
   it("requests download disposition using the stored original filename", async () => {
-    expect((await request("profession", { redirect: "true" })).status).toBe(307);
+    expect((await request("profession", { redirect: "true" })).status).toBe(200);
     expect(mocks.sign).toHaveBeenCalledWith(expect.anything(), "private/path.pdf", { downloadFileName: "resume-A.pdf" });
   });
   it.each(["allowed", "sensitive", "found", "fileFound"] as const)("does not audit or sign rejected access (%s)", async flag => {
@@ -90,7 +107,7 @@ describe("BUG-410 authorized document access auditing", () => {
   });
   it("does not create a successful access entry when link generation fails", async () => {
     mocks.sign.mockResolvedValue(null);
-    expect((await request("profession")).status).toBe(500);
+    expect((await request("profession")).status).toBe(404);
     expect(mocks.audit).not.toHaveBeenCalled();
   });
 });
