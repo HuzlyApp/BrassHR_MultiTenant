@@ -308,6 +308,8 @@ export async function PATCH(req: NextRequest) {
     }
     if (preferredName && isPersonNameTooLong(preferredName)) {
       fieldErrors.preferredName = personNameTooLongMessage("Preferred name");
+    } else if (/<\/?[a-z][^>]*>/i.test(preferredName)) {
+      fieldErrors.preferredName = "Preferred name must be plain text without HTML tags.";
     }
     if (!email) fieldErrors.email = "Email is required.";
     else if (!EMAIL_RE.test(email)) fieldErrors.email = "Enter a valid email address.";
