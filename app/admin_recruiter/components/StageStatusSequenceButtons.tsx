@@ -13,6 +13,7 @@ import {
 import {
   composeStatusChangeNote,
   normalizeStageStatusLane,
+  resolveAlternatePreselectedStatusId,
   resolveConfiguredStageStatusLanes,
   resolveStageStatusLanes,
   selectWorkflowScopedLaneRows,
@@ -600,8 +601,9 @@ function StatusChangeDialog({
   const [note, setNote] = useState("");
   const actionLabel = lane === "closed" ? closedLabel : lane === "alternate" ? alternateLabel : "";
   const [selectedStatusId, setSelectedStatusId] = useState(() =>
-    statuses.find((status) => status.name.trim().toLowerCase() === actionLabel.trim().toLowerCase())?.id
-      ?? statuses[0]?.id ?? ""
+    lane === "alternate"
+      ? resolveAlternatePreselectedStatusId(statuses, actionLabel)
+      : statuses[0]?.id ?? ""
   );
   const isAlternate = lane === "alternate";
   const isClosed = lane === "closed";

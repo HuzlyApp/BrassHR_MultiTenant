@@ -38,6 +38,30 @@ describe("checkRateLimit", () => {
     ).rejects.toThrow("Shared rate limit unavailable");
   });
 
+  it("uses memory for failClosed auth limits in local development when Redis is down", async () => {
+    const previousEnv = process.env.NODE_ENV;
+    const previousFallback = process.env.RATE_LIMIT_MEMORY_FALLBACK;
+    process.env.NODE_ENV = "development";
+    // Non-redis URL without REDIS_TOKEN → store resolves null immediately (no TCP wait).
+    process.env.REDIS_URL = "https://example.invalid/redis";
+    delete process.env.RATE_LIMIT_MEMORY_FALLBACK;
+    try {
+      await expect(
+        checkRateLimit({
+          namespace: "auth-login-otp-local",
+          key: "127.0.0.1:dev@example.com",
+          limit: 5,
+          windowMs: 60_000,
+          failClosed: true,
+        })
+      ).resolves.toMatchObject({ allowed: true, store: "memory" });
+    } finally {
+      process.env.NODE_ENV = previousEnv;
+      if (previousFallback === undefined) delete process.env.RATE_LIMIT_MEMORY_FALLBACK;
+      else process.env.RATE_LIMIT_MEMORY_FALLBACK = previousFallback;
+    }
+  });
+
   it("allows requests under the limit", async () => {
     await expect(
       checkRateLimit({ namespace: "test", key: "user-a", limit: 2, windowMs: 60_000 })

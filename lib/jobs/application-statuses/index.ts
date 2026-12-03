@@ -104,11 +104,13 @@ export {
 export {
   STAGE_STATUS_LANES,
   defaultStageStatusLane,
+  isAlwaysAvailableFollowUpStatusName,
   isDefaultFollowUpStatusName,
   isStageStatusLane,
   normalizeStageStatusLane,
   applyStageButtonVisibility,
   normalizeStageButtonLabel,
+  resolveAlternatePreselectedStatusId,
   resolveStageButtonLabel,
   resolveConfiguredStageStatusLanes,
   resolveGroupStatusLanes,

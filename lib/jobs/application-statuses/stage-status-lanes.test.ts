@@ -5,6 +5,7 @@ import {
   normalizeStageButtonLabel,
   resolveStageActionButtonLabel,
   resolveStageButtonLabel,
+  resolveAlternatePreselectedStatusId,
   resolveConfiguredStageStatusLanes,
   resolveGroupStatusLanes,
   resolveStageStatusLanes,
@@ -94,7 +95,7 @@ describe("sequenceOrderedStatuses", () => {
 });
 
 describe("resolveConfiguredStageStatusLanes", () => {
-  it("keeps an empty alternate or closing category empty", () => {
+  it("keeps closing empty and still exposes shared Follow-up Needed on alternate (BUG-117)", () => {
     const lanes = resolveConfiguredStageStatusLanes(statuses, [
       { statusId: "applied", lane: "happy_path", sortOrder: 0 },
       { statusId: "screen", lane: "happy_path", sortOrder: 1 },
@@ -103,8 +104,49 @@ describe("resolveConfiguredStageStatusLanes", () => {
       "New / Applied",
       "Screening Complete",
     ]);
-    expect(lanes.alternate).toEqual([]);
+    expect(lanes.alternate.map((status) => status.name)).toEqual(["Follow-up Needed"]);
     expect(lanes.closed).toEqual([]);
+  });
+
+  it("keeps configured Process Application and still adds Follow-up Needed (BUG-117)", () => {
+    const withProcess = [
+      ...statuses,
+      { id: "process", name: "Process Application", sortOrder: 0, groupId: "g-start", groupSortOrder: 0, groupSystemKey: "start" },
+    ];
+    const lanes = resolveConfiguredStageStatusLanes(withProcess, [
+      { statusId: "process", lane: "alternate", sortOrder: 0 },
+    ]);
+    expect(lanes.alternate.map((status) => status.name)).toEqual([
+      "Process Application",
+      "Follow-up Needed",
+    ]);
+  });
+});
+
+describe("resolveAlternatePreselectedStatusId", () => {
+  it("prefers Follow-up Needed over Process Application when the button label does not match (BUG-117)", () => {
+    expect(
+      resolveAlternatePreselectedStatusId(
+        [
+          { id: "process", name: "Process Application" },
+          { id: "qa", name: "QA-TEST-Status Roundten" },
+          { id: "followup", name: "Follow-up Needed" },
+        ],
+        "Follow Up needed test"
+      )
+    ).toBe("followup");
+  });
+
+  it("uses an exact button-name match when that status is present", () => {
+    expect(
+      resolveAlternatePreselectedStatusId(
+        [
+          { id: "process", name: "Process Application" },
+          { id: "custom", name: "Follow Up needed test" },
+        ],
+        "Follow Up needed test"
+      )
+    ).toBe("custom");
   });
 });
 
