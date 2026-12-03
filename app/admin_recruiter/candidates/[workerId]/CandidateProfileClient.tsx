@@ -238,15 +238,17 @@ function ProfileActivityFeed({
         <ul>
           {filtered.map((item) => {
             const description = item.detail?.trim() ? `${item.title} · ${item.detail}` : item.title;
+            const resolvedActor = item.actorName?.trim() || actorName;
+            const avatarPhoto = item.actorName?.trim() ? null : photoUrl;
             return (
               <li
                 key={item.id}
                 className="flex items-center gap-3 border-b border-[#EEF2F6] px-4 py-3.5 last:border-b-0 sm:gap-4 sm:px-5"
               >
-                <ActivityAvatar name={actorName} photoUrl={photoUrl} />
+                <ActivityAvatar name={resolvedActor} photoUrl={avatarPhoto} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold leading-5 text-[color:var(--brand-secondary)]">
-                    {actorName}
+                    {resolvedActor}
                   </p>
                   <p className="mt-0.5 truncate text-sm leading-5 text-[#64748B]" title={description}>
                     {description}

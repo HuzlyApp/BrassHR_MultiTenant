@@ -89,6 +89,7 @@ export type CandidateProfileActivity = {
   at: string;
   title: string;
   detail: string;
+  actorName?: string | null;
 };
 
 export type CandidateMatchSummary = {

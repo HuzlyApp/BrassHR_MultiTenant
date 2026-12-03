@@ -27,4 +27,43 @@ describe("BUG-444 workflow audit visibility", () => {
     for (const table of ["activity_log", "activity_logs"]) expect(calls).toContainEqual([table, "eq", "tenant_id", "tenant-a"]);
     expect(calls).toContainEqual(["activity_log", "or", "entity_id.eq.worker-a,metadata->>worker_id.eq.worker-a"]);
   });
+
+  it("resolves staff actor names for document view and upload events (BUG-410)", async () => {
+    const db = {
+      from: (table: string) => {
+        const data =
+          table === "activity_log"
+            ? [
+                {
+                  id: "doc-view-1",
+                  action: "worker.document.view",
+                  entity_type: "worker",
+                  entity_id: "worker-a",
+                  actor_user_id: "recruiter-1",
+                  metadata: { file_name: "Resume.pdf" },
+                  created_at: "2026-02-02",
+                },
+              ]
+            : table === "users"
+              ? [{ id: "recruiter-1", first_name: "Alex", last_name: "Morgan", email: "alex@example.com" }]
+              : [];
+        const chain: object = new Proxy(
+          {},
+          {
+            get: (_, key) =>
+              key === "then"
+                ? (resolve: (value: unknown) => void) => resolve({ data, error: null })
+                : () => chain,
+          }
+        );
+        return chain;
+      },
+    };
+    const result = await loadWorkerActivity(db as never, "tenant-a", "worker-a");
+    expect(result.data[0]).toMatchObject({
+      id: "doc-view-1",
+      action: "worker.document.view",
+      actor_name: "Alex Morgan",
+    });
+  });
 });

@@ -1,6 +1,7 @@
 import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import { randomUUID } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
+import { writeActivityLog } from "@/lib/audit/activity-log";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { extractResumeTextFromUpload } from "@/lib/jobs/match-analysis/extract-resume-text";
@@ -327,6 +328,24 @@ export async function POST(
         .eq("tenant_id", tenantId)
         .eq("id", profileId);
       if (profileError) throw profileError;
+    }
+
+    if (workerId) {
+      await writeActivityLog({
+        tenantId,
+        actorUserId: auth.devBypass ? null : auth.userId,
+        action: replacedResumeId ? "worker.document.replaced" : "worker.document.uploaded",
+        entityType: "worker",
+        entityId: workerId,
+        metadata: {
+          worker_id: workerId,
+          application_id: applicationId,
+          resume_id: savedResumeId || null,
+          file_name: safeName,
+          document_type: "resume",
+        },
+        request: req,
+      });
     }
 
     if (keepUnreadableUpload) {

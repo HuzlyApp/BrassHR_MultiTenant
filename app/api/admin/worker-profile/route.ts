@@ -1,4 +1,4 @@
-import { loadWorkerActivity } from "@/lib/admin/load-worker-activity"
+import { loadWorkerActivity, resolveActivityActorNames } from "@/lib/admin/load-worker-activity"
 import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
@@ -680,12 +680,14 @@ export async function GET(req: NextRequest) {
     }
 
     const { data: activityRows } = activityResult
-    const activityLogs = ((activityRows ?? []) as Record<string, unknown>[]).map((row) => ({
+    const activityWithActors = await resolveActivityActorNames(supabase, (activityRows ?? []) as Record<string, unknown>[])
+    const activityLogs = activityWithActors.map((row) => ({
       id: row.id ?? null,
       action: asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
       entity_id: row.entity_id ?? null,
       details: row.details ?? null,
+      actor_name: (row as { actor_name?: string | null }).actor_name ?? null,
       created_at: asTrimmedString(row.created_at),
     }))
 
@@ -1388,6 +1390,23 @@ export async function PATCH(req: NextRequest) {
         payload?.period == null ? "Hourly" : String(payload.period)
       )
 
+      const { data: existingPayRow } = await supabase
+        .from("worker")
+        .select("hourly_rate, pay_rate_period")
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle()
+      const previousRate =
+        existingPayRow && (existingPayRow as { hourly_rate?: unknown }).hourly_rate != null
+          ? Number((existingPayRow as { hourly_rate?: unknown }).hourly_rate)
+          : null
+      const previousPeriod =
+        existingPayRow && (existingPayRow as { pay_rate_period?: unknown }).pay_rate_period
+          ? normalizeWorkerPayRatePeriod(
+              String((existingPayRow as { pay_rate_period?: unknown }).pay_rate_period)
+            )
+          : null
+
       let updated: { id?: string } | null = null
       let updateErr: unknown = null
       let payUpdate = supabase
@@ -1450,6 +1469,9 @@ export async function PATCH(req: NextRequest) {
         metadata: {
           route: "PATCH /api/admin/worker-profile",
           field: "pay_rate",
+          previous_rate: Number.isFinite(previousRate) ? previousRate : null,
+          previous_period: previousPeriod,
+          new_rate: Number(amountParsed.value),
           period,
         },
         request: req,

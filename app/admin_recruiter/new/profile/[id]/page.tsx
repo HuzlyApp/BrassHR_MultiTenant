@@ -37,7 +37,11 @@ import {
   isPlaceholderZip,
   referenceIsMissing,
 } from "@/lib/admin/worker-profile-field-display";
-import { humanizeActivityAction } from "@/lib/admin/humanize-activity-action";
+import {
+  formatActivityDetailSummary,
+  humanizeActivityAction,
+} from "@/lib/admin/humanize-activity-action";
+import { activityNoteSnippet } from "@/lib/admin/load-worker-activity";
 import {
   buildProfileEducationLines,
   candidateProfileSectionHref,
@@ -145,6 +149,7 @@ type ProfilePayload = {
     entity_type: string | null;
     entity_id: string | null;
     details: Record<string, unknown> | null;
+    actor_name?: string | null;
     created_at: string | null;
   }>;
   requirements: {
@@ -1229,22 +1234,38 @@ export default function NewApplicantProfilePage() {
                       {(data?.activity_history ?? []).length === 0 ? (
                         <div className="py-3 text-xs text-[#6B7280]">No activity history found.</div>
                       ) : (
-                        (data?.activity_history ?? []).slice(0, 6).map((entry, idx) => (
+                        (data?.activity_history ?? []).slice(0, 6).map((entry, idx) => {
+                          const detailText =
+                            formatActivityDetailSummary(entry.action, entry.details) ||
+                            activityNoteSnippet(entry.details);
+                          const actorLabel = entry.actor_name?.trim() || null;
+                          return (
                           <div
                             key={entry.id ?? `history-${idx}`}
                             className={`flex items-start gap-3 py-2.5 ${idx < (data?.activity_history ?? []).slice(0, 6).length - 1 ? "border-b border-[#E5E7EB]" : ""}`}
                           >
                             <BrandedHistoryIcon className="mt-0.5 h-6 w-6 shrink-0" />
-                            <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                              <div className="text-sm font-medium leading-5 text-[#012352]">
-                                {humanizeActivityAction(entry.action)}
+                            <div className="flex min-w-0 flex-1 flex-col gap-y-1">
+                              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                <div className="text-sm font-medium leading-5 text-[#012352]">
+                                  {humanizeActivityAction(entry.action)}
+                                  {actorLabel ? (
+                                    <span className="ml-2 text-xs font-normal text-[#6B7280]">
+                                      by {actorLabel}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="text-[10px] leading-[15px] text-[#6B7280]">
+                                  {formatRelative(entry.created_at)} • {formatDateTimeLabel(entry.created_at)}
+                                </div>
                               </div>
-                              <div className="text-[10px] leading-[15px] text-[#6B7280]">
-                                {formatRelative(entry.created_at)} • {formatDateTimeLabel(entry.created_at)}
-                              </div>
+                              {detailText ? (
+                                <div className="text-xs leading-4 text-[#475569]">{detailText}</div>
+                              ) : null}
                             </div>
                           </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                     </div>

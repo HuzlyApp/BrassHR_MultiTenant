@@ -33,6 +33,15 @@ export function humanizeActivityAction(action: string | null | undefined): strin
     "worker.resume.view": "Viewed resume",
     "worker.resume.upload": "Uploaded resume",
     "worker.attachments.view": "Viewed attachments",
+    "worker.document.uploaded": "Uploaded document",
+    "worker.document.replaced": "Replaced document",
+    "worker.document.details_updated": "Updated document details",
+    "worker.document.download_link": "Downloaded document",
+    "worker.document.view": "Viewed document",
+    "worker.document.viewed": "Viewed document",
+    "worker.document.preview": "Viewed document",
+    "workflow_step.staff_complete": "Completed workflow step",
+    "workflow_step.staff_complete_on_behalf": "Completed step on candidate's behalf",
     "worker.pre_hire.view": "Viewed pre-hire",
     "worker.post_hire.view": "Viewed post-hire",
     "worker.hire_journey.view": "Viewed hire journey",
@@ -75,4 +84,63 @@ export function humanizeActivityAction(action: string | null | undefined): strin
     .replace(/[._]+/g, " ")
     .replace(/\b\w/g, (ch) => ch.toUpperCase())
     .trim();
+}
+
+function cleanText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : value != null && typeof value !== "object" ? String(value).trim() : "";
+}
+
+function formatMoneyAmount(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  const formatted = Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
+  return `$${formatted}`;
+}
+
+function formatPeriodSuffix(period: unknown): string {
+  const normalized = cleanText(period).toLowerCase();
+  if (!normalized || normalized.startsWith("hour")) return "/hr";
+  if (normalized.startsWith("week")) return "/wk";
+  if (normalized.startsWith("month")) return "/mo";
+  if (normalized.startsWith("annual") || normalized.startsWith("year") || normalized === "salary") return "/yr";
+  return `/${normalized}`;
+}
+
+/** Formats structured audit metadata (document filenames, pay-rate changes, snippets) into concise display text. */
+export function formatActivityDetailSummary(
+  action: string | null | undefined,
+  details: unknown
+): string {
+  if (typeof details === "string") return details.trim();
+  if (!details || typeof details !== "object" || Array.isArray(details)) return "";
+  const record = details as Record<string, unknown>;
+
+  if (record.previous_rate != null || record.new_rate != null || record.field === "pay_rate") {
+    const prevAmt = formatMoneyAmount(record.previous_rate);
+    const nextAmt = formatMoneyAmount(record.new_rate);
+    const prevUnit = formatPeriodSuffix(record.previous_period ?? record.period);
+    const nextUnit = formatPeriodSuffix(record.period);
+    if (prevAmt && nextAmt) return `${prevAmt}${prevUnit} → ${nextAmt}${nextUnit}`;
+    if (nextAmt) return `${nextAmt}${nextUnit}`;
+  }
+
+  const parts: string[] = [];
+  const documentName =
+    cleanText(record.file_name) ||
+    cleanText(record.document_title) ||
+    cleanText(record.document_name);
+  const documentType = cleanText(record.document_type) || cleanText(record.attachment_kind) || cleanText(record.source);
+  const stepTitle = cleanText(record.step_title);
+
+  if (documentName) parts.push(documentName);
+  else if (documentType && String(action ?? "").includes("document")) {
+    parts.push(documentType.replace(/[_-]+/g, " "));
+  }
+  if (stepTitle && !documentName) parts.push(stepTitle);
+
+  const snippet = cleanText(record.snippet) || cleanText(record.message) || cleanText(record.note) || cleanText(record.summary);
+  if (snippet && !parts.includes(snippet)) parts.push(snippet);
+
+  return parts.join(" · ");
 }

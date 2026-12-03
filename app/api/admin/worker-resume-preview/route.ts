@@ -11,12 +11,9 @@ import {
   getLatestWorkerResumeStoragePath,
   syncWorkerPrimaryResumePath,
 } from "@/lib/onboarding/sync-worker-primary-resume-path";
-import {
-  buildDocxResumePreviewHtml,
-  DOCX_PREVIEW_HTML_HEADERS,
-  wordResumePreviewFallbackHtml,
-} from "@/lib/resume/docx-to-preview-html";
+import { buildDocxResumePreviewHtml, DOCX_PREVIEW_HTML_HEADERS, wordResumePreviewFallbackHtml } from "@/lib/resume/docx-to-preview-html";
 import { resolveResumeFileType } from "@/lib/resume/validate-resume-upload";
+import { writeActivityLog } from "@/lib/audit/activity-log";
 
 export const runtime = "nodejs";
 
@@ -59,7 +56,7 @@ export async function GET(req: NextRequest) {
 
     const { data: worker, error: workerErr } = await supabase
       .from("worker")
-      .select("id, user_id, first_name, last_name")
+      .select("id, user_id, tenant_id, first_name, last_name")
       .eq("id", workerId)
       .maybeSingle();
     if (workerErr) throw workerErr;
@@ -175,10 +172,32 @@ export async function GET(req: NextRequest) {
     const arrayBuffer = await blob.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     const fileType = resolveResumeFileType({ name: originalName, type: blob.type });
+    const workerTenantId =
+      (worker as { tenant_id?: unknown }).tenant_id != null &&
+      String((worker as { tenant_id?: unknown }).tenant_id).trim() !== ""
+        ? String((worker as { tenant_id?: unknown }).tenant_id).trim()
+        : null;
+    const recordResumeView = () =>
+      writeActivityLog({
+        tenantId: workerTenantId,
+        actorUserId: auth.devBypass ? null : auth.userId,
+        action: "worker.document.view",
+        entityType: "worker",
+        entityId: workerId,
+        metadata: {
+          worker_id: workerId,
+          application_id: applicationId || null,
+          resume_id: resumeIdCheck?.ok ? resumeIdCheck.value : null,
+          file_name: fileName,
+          document_type: "resume",
+        },
+        request: req,
+      });
 
     if (fileType === "docx") {
       try {
         const html = await buildDocxResumePreviewHtml(buffer);
+        await recordResumeView();
         return new NextResponse(html, { status: 200, headers: DOCX_PREVIEW_HTML_HEADERS });
       } catch (err) {
         console.error("[admin/worker-resume-preview] docx preview", err);
@@ -204,6 +223,8 @@ export async function GET(req: NextRequest) {
       fileType === "pdf" ||
       (buffer.length >= 4 && buffer.subarray(0, 4).toString("latin1") === "%PDF");
     const contentType = looksLikePdf ? "application/pdf" : blob.type || "application/octet-stream";
+
+    await recordResumeView();
 
     return new NextResponse(buffer, {
       status: 200,

@@ -6,7 +6,10 @@ import DetailedCandidateHeader from "../../../components/DetailedCandidateHeader
 import DetailedTabs from "../../../components/DetailedTabs";
 import CandidateDetailLoader from "../../../components/CandidateDetailLoader";
 import BrandedHistoryIcon from "../../../components/BrandedHistoryIcon";
-import { humanizeActivityAction } from "@/lib/admin/humanize-activity-action";
+import {
+  formatActivityDetailSummary,
+  humanizeActivityAction,
+} from "@/lib/admin/humanize-activity-action";
 
 type ProfilePayload = {
   worker?: {
@@ -24,6 +27,8 @@ type ProfilePayload = {
   activity_history?: Array<{
     id?: string | null;
     action?: string | null;
+    details?: Record<string, unknown> | null;
+    actor_name?: string | null;
     created_at?: string | null;
   }>;
   error?: string;
@@ -33,6 +38,8 @@ type ChecklistPayload = {
   activity_history?: Array<{
     id?: string | null;
     action?: string | null;
+    details?: Record<string, unknown> | null;
+    actor_name?: string | null;
     created_at?: string | null;
   }>;
   error?: string;
@@ -41,6 +48,8 @@ type ChecklistPayload = {
 type HistoryItem = {
   id: string;
   action: string;
+  detail: string;
+  actor: string | null;
   ago: string;
   date: string;
   time: string;
@@ -98,6 +107,8 @@ function buildHistoryItems(
       return {
         id: entry.id ?? `activity-${index}`,
         action: humanizeActivityAction(entry.action),
+        detail: formatActivityDetailSummary(entry.action, entry.details),
+        actor: entry.actor_name?.trim() || null,
         ago: formatRelative(at),
         date: dateLine,
         time: timeLine,
@@ -133,6 +144,8 @@ function buildHistoryItems(
     return {
       id: row.id,
       action: row.action,
+      detail: "",
+      actor: null,
       ago: formatRelative(row.at),
       date: dateLine,
       time: timeLine,
@@ -245,7 +258,19 @@ export default function NewApplicantHistoryPage() {
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <BrandedHistoryIcon className="h-[30px] w-[30px] shrink-0" />
-                        <div className="min-w-0 break-words text-sm text-[#4B5563] sm:truncate">{item.action}</div>
+                        <div className="min-w-0">
+                          <div className="break-words text-sm text-[#4B5563]">
+                            <span>{item.action}</span>
+                            {item.actor ? (
+                              <span className="ml-2 text-xs text-[#6B7280]">by {item.actor}</span>
+                            ) : null}
+                          </div>
+                          {item.detail ? (
+                            <div className="mt-0.5 break-words text-xs text-[#6B7280]">
+                              {item.detail}
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
                       <div className="shrink-0 pl-[42px] text-xs text-[#6B7280] sm:pl-0">
                         {item.ago} <span>•</span> {item.date} <span>•</span> {item.time}
