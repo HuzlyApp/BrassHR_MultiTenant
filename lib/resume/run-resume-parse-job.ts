@@ -1,15 +1,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import {
   evaluateResumeParseQuality,
+  normalizeParsedResume,
   normalizedResumeToStoredJson,
   type StoredParsedResume,
   RESUME_PARSE_FAILED_USER_MESSAGE,
 } from "@/lib/resumeParseQuality"
 import { grokParseResume } from "@/lib/resume/grok-parse-resume"
+import {
+  preExtractResumeFields,
+  sanitizeParsedIdentityFields,
+} from "@/lib/resume/normalize-resume-text"
 import { sanitizePostgresJson, stripNullBytes } from "@/lib/resume/sanitize-postgres-text"
 import { createTimer, logResumeTiming } from "@/lib/resume/timing"
 import { sendResumeContinuationEmail } from "@/lib/onboarding/send-resume-continuation-email"
 import { buildWorkerResumeFileName } from "@/lib/resume/worker-resume-file-name"
+
+const GROK_TIMEOUT_USER_MESSAGE =
+  "Resume parsing took too long. We filled what we could from your file — please review and complete any missing fields."
 
 export type ResumeParseJobResult = {
   parsingStatus: "completed" | "failed"
@@ -115,7 +123,7 @@ export async function runResumeParseJob(params: {
     aiParseMs = grok.aiParseMs
 
     const qualityTimer = createTimer()
-    const quality = evaluateResumeParseQuality(grok.normalized)
+    const quality = evaluateResumeParseQuality(grok.normalized, { requireCompleteProfile: false })
     const qualityMs = qualityTimer.elapsedMs()
 
     logResumeTiming("resume-parse-job", "quality-gate", {
@@ -221,14 +229,71 @@ export async function runResumeParseJob(params: {
       qualityPassed: false,
     }
   } catch (e: unknown) {
-    const parseError = e instanceof Error ? e.message : "Resume parsing failed"
+    const rawMessage = e instanceof Error ? e.message : "Resume parsing failed"
+    const timedOut = /timed out|timeout/i.test(rawMessage)
     const completedAt = new Date().toISOString()
+    const fileOpts = { fileName: originalFileName }
+
+    // Last-resort: autofill contact fields from regex so profile-review is not blank.
+    const recovered = sanitizeParsedIdentityFields(
+      normalizeParsedResume(preExtractResumeFields(safeText, fileOpts)),
+      safeText,
+      fileOpts,
+    )
+    const quality = evaluateResumeParseQuality(recovered, { requireCompleteProfile: false })
+    const parsedJson = sanitizePostgresJson(normalizedResumeToStoredJson(recovered))
+    const hasAnyField = Boolean(
+      recovered.first_name ||
+        recovered.last_name ||
+        recovered.email ||
+        recovered.phone ||
+        recovered.address1,
+    )
+    const parseError = timedOut
+      ? GROK_TIMEOUT_USER_MESSAGE
+      : !quality.ok
+        ? quality.message
+        : rawMessage
+
+    if (quality.ok) {
+      await supabase
+        .from("worker_resumes")
+        .update({
+          parsing_status: "completed",
+          parse_status: "completed",
+          parsed_json: parsedJson,
+          parsed_data: sanitizePostgresJson({ text: safeText, pre_extracted: recovered }),
+          extracted_text: safeText,
+          parse_error: null,
+          parse_completed_at: completedAt,
+          parsed_at: completedAt,
+          ai_parse_ms: aiParseMs || null,
+        })
+        .eq("id", resumeId)
+
+      logResumeTiming("resume-parse-job", "error-recovered-preextract", {
+        resumeId,
+        totalMs: jobTimer.elapsedMs(),
+        parseError: rawMessage.slice(0, 200),
+      })
+
+      return {
+        parsingStatus: "completed",
+        parsedJson,
+        parseError: null,
+        aiParseMs,
+        qualityPassed: true,
+      }
+    }
 
     await supabase
       .from("worker_resumes")
       .update({
         parsing_status: "failed",
         parse_status: "failed",
+        parsed_json: hasAnyField ? parsedJson : null,
+        parsed_data: sanitizePostgresJson({ text: safeText, pre_extracted: recovered }),
+        extracted_text: safeText,
         parse_error: parseError,
         parse_completed_at: completedAt,
         ai_parse_ms: aiParseMs || null,
@@ -238,12 +303,13 @@ export async function runResumeParseJob(params: {
     logResumeTiming("resume-parse-job", "error", {
       resumeId,
       totalMs: jobTimer.elapsedMs(),
-      parseError,
+      parseError: rawMessage.slice(0, 200),
+      recoveredFields: hasAnyField,
     })
 
     return {
       parsingStatus: "failed",
-      parsedJson: null,
+      parsedJson: hasAnyField ? parsedJson : null,
       parseError,
       aiParseMs,
       qualityPassed: false,

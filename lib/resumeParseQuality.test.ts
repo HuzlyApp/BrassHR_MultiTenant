@@ -3,7 +3,21 @@ import {
   hasAdminCandidateIdentity,
   normalizeParsedResume,
   sanitizeResumeEmail,
+  evaluateResumeParseQuality,
 } from "@/lib/resumeParseQuality"
+
+describe("BUG-514 extraction and profile completeness", () => {
+  const compact = { first_name: "Jane", last_name: "Doe", email: "jane@qa.test", phone: "912-555-0183", summary: "RN", skills: ["Care"] }
+  it("accepts extracted identity without inventing an address, while retaining strict profile checks", () => {
+    const extracted = evaluateResumeParseQuality(compact, { requireCompleteProfile: false })
+    expect(extracted.ok).toBe(true)
+    if (extracted.ok) expect(extracted.normalized.address1).toBe("")
+    expect(evaluateResumeParseQuality(compact).ok).toBe(false)
+  })
+  it.each(["first_name", "last_name", "email"])("still rejects missing %s during extraction", field => {
+    expect(evaluateResumeParseQuality({ ...compact, [field]: "" }, { requireCompleteProfile: false }).ok).toBe(false)
+  })
+})
 
 describe("sanitizeResumeEmail", () => {
   it("does not store a misplaced postal code in the candidate city field", () => {

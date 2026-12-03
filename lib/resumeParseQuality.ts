@@ -163,10 +163,13 @@ export type ResumeParseQualityResult =
     }
 
 /**
- * Fail if first/last/email missing, if no address signal, or if strictly more than half
- * of the nine tracked fields are empty.
+ * Identity is always required. Complete-profile checks also require an address signal
+ * and at least half of the tracked fields; background extraction can defer those to review.
  */
-export function evaluateResumeParseQuality(raw: unknown): ResumeParseQualityResult {
+export function evaluateResumeParseQuality(
+  raw: unknown,
+  options?: { requireCompleteProfile?: boolean }
+): ResumeParseQualityResult {
   const normalized = normalizeParsedResume(raw)
   const missingFieldLabels: string[] = []
 
@@ -182,6 +185,9 @@ export function evaluateResumeParseQuality(raw: unknown): ResumeParseQualityResu
       missingFieldLabels,
     }
   }
+
+  // An extracted resume can omit profile fields that the applicant completes during review.
+  if (options?.requireCompleteProfile === false) return { ok: true, normalized }
 
   if (!hasAddressSignal(normalized)) {
     return {
