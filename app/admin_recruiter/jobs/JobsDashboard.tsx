@@ -328,6 +328,7 @@ export function JobsDashboard({
       </h1>
 
       <div className="flex w-full min-w-0 flex-col gap-5">
+        <p className="text-xs text-[#64748B]">Total Applicants counts unique people with applications, including closed applications. Candidates also includes profiles without an application.</p>
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {summaryCards.map((card) => (
             <JobsKpiCard key={card.label} {...card} />
