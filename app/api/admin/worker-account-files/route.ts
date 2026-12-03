@@ -150,7 +150,7 @@ export async function GET(req: NextRequest) {
     } else if (source === "credential") {
       const { data, error } = await supabase
         .from("worker_credentials")
-        .select("storage_path, document_url, credential_type, document_name")
+        .select("storage_path, document_url, license_name, original_file_name")
         .eq("id", id)
         .eq("worker_id", workerId)
         .eq("tenant_id", tenantId)
@@ -160,7 +160,8 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.document_url as string | null)?.trim() ||
         null;
-      documentTitle = data?.document_name?.trim() || data?.credential_type?.trim() || null;
+      documentTitle = data?.license_name?.trim() || null;
+      fileName = data?.original_file_name?.trim() || null;
     } else if (source === "license") {
       const { data, error } = await supabase
         .from("worker_license_records")
@@ -178,7 +179,7 @@ export async function GET(req: NextRequest) {
     } else if (source === "portal") {
       const { data, error } = await supabase
         .from("worker_portal_documents")
-        .select("storage_path, file_url, document_name, file_name")
+        .select("storage_path, file_url, title, original_file_name")
         .eq("id", id)
         .eq("worker_id", workerId)
         .eq("tenant_id", tenantId)
@@ -188,8 +189,8 @@ export async function GET(req: NextRequest) {
         (data?.storage_path as string | null)?.trim() ||
         (data?.file_url as string | null)?.trim() ||
         null;
-      documentTitle = data?.document_name?.trim() || null;
-      fileName = data?.file_name?.trim() || null;
+      documentTitle = data?.title?.trim() || null;
+      fileName = data?.original_file_name?.trim() || null;
     } else if (source === "required") {
       const { data, error } = await supabase
         .from("worker_submitted_documents")
