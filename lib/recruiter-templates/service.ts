@@ -902,6 +902,19 @@ export async function publishRecruiterTemplate(
       throw new RecruiterTemplateError("FIRMA_ERROR", "Signature template was not created", 502);
     }
 
+    const signingFields = await listFirmaTemplateFields(
+      firmaTemplateId,
+      await resolveFirmaWorkspace(supabase, tenantId)
+    );
+    if (!signingFields.some(field => field.required && field.assigned_to_user_id &&
+      ["signature", "initial", "initials"].includes(String(field.type).toLowerCase()))) {
+      throw new RecruiterTemplateError(
+        "PUBLISH_BLOCKED",
+        "Add a required signature or initials field assigned to a signer before publishing.",
+        409
+      );
+    }
+
     const { error: updateError } = await supabase
       .from("recruiter_templates")
       .update({

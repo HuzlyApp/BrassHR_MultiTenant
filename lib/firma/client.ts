@@ -286,24 +286,27 @@ export async function listFirmaTemplateUsers(
   id: string,
   workspaceId: string
 ): Promise<FirmaTemplateUser[]> {
-  const result = await firmaRequest<FirmaTemplateUser[] | { users?: FirmaTemplateUser[] }>(
+  const result = await firmaRequest<FirmaTemplateUser[] | { users?: FirmaTemplateUser[]; results?: FirmaTemplateUser[] }>(
     `/templates/${id}/users`,
     { workspaceId }
   );
   if (Array.isArray(result)) return result;
-  return result.users ?? [];
+  return result.results ?? result.users ?? [];
 }
 
 export async function listFirmaTemplateFields(
   id: string,
   workspaceId: string
 ): Promise<FirmaTemplateField[]> {
-  const result = await firmaRequest<FirmaTemplateField[] | { fields?: FirmaTemplateField[] }>(
+  const result = await firmaRequest<FirmaTemplateField[] | { fields?: FirmaTemplateField[]; results?: FirmaTemplateField[] }>(
     `/templates/${id}/fields`,
     { workspaceId }
   );
-  if (Array.isArray(result)) return result;
-  return result.fields ?? [];
+  const fields = Array.isArray(result) ? result : result.results ?? result.fields ?? [];
+  return fields.map(field => ({
+    ...field,
+    assigned_to_user_id: field.assigned_to_user_id ?? field.recipient_id ?? null,
+  }));
 }
 
 export function normalizeFirmaTemplateJwt(value: unknown): string {

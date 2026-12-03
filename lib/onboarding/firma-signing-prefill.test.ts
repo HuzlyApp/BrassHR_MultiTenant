@@ -138,6 +138,7 @@ describe("firma signing prefill helpers", () => {
         { variable_name: "ssn4", app_data_source: "ssn_last_four" },
         { variable_name: "pay", app_data_source: "pay_rate" },
         { variable_name: "unused", app_data_source: "recruiter_name" },
+        { variable_name: "signature", app_data_source: "candidate_name", field_type: "signature" },
       ],
       {
         firstName: "Jane",
@@ -176,6 +177,7 @@ describe("firma signing prefill helpers", () => {
       ])
     );
     expect(overrides.find((row) => row.variable_name === "unused")).toBeUndefined();
+    expect(overrides.find((row) => row.variable_name === "signature")).toBeUndefined();
   });
 
   it("resolves job title from job_applications → job_requisitions", async () => {

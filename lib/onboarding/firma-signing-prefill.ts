@@ -37,6 +37,7 @@ export type FirmaSigningTemplateFieldMapping = {
   variable_name: string;
   app_data_source: AppDataSource | string;
   firma_field_id?: string | null;
+  field_type?: string | null;
 };
 
 export const EMPTY_FIRMA_SIGNING_PREFILL: FirmaSigningPrefillValues = {
@@ -608,6 +609,7 @@ export function buildFirmaFieldPrefillOverrides(
 ): Array<Record<string, unknown>> {
   const overrides: Array<Record<string, unknown>> = [];
   for (const field of fields) {
+    if (["signature", "initial", "initials", "approval_signature"].includes(String(field.field_type).toLowerCase())) continue;
     const variableName = clean(field.variable_name);
     if (!variableName) continue;
     const value = valueForAppDataSource(String(field.app_data_source ?? ""), input);
@@ -629,7 +631,7 @@ export async function loadFirmaSigningTemplateFieldMappings(
   try {
     const { data, error } = await supabase
       .from("recruiter_template_fields")
-      .select("variable_name, app_data_source, firma_field_id")
+      .select("variable_name, app_data_source, firma_field_id, field_type")
       .eq("template_id", recruiterTemplateId)
       .order("sort_order", { ascending: true });
     if (error || !data) return [];
