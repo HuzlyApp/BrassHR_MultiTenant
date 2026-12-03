@@ -129,3 +129,21 @@ it("retries a failed load and never offers to overwrite with defaults", async ()
     await screen.findByRole("switch", { name: "Email Digest" }),
   ).toHaveAttribute("aria-checked", "true");
 });
+
+it("blocks equal quiet hours before saving and saves after correcting the time", async () => {
+  saved.quietHoursEnabled = true;
+  saved.quietHoursFrom = "22:00";
+  saved.quietHoursTo = "07:00";
+  render(<NotificationsSettingsPanel />);
+  const from = await screen.findByLabelText("From");
+  fireEvent.change(from, { target: { value: "07:00" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("different start and end times");
+  expect(from).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByRole("button", { name: "Save Changes" })).toBeDisabled();
+  expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
+  fireEvent.change(from, { target: { value: "21:00" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  expect(saved).toMatchObject({ quietHoursEnabled: true, quietHoursFrom: "21:00", quietHoursTo: "07:00" });
+});

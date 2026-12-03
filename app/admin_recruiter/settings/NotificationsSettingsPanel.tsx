@@ -448,7 +448,7 @@ export default function NotificationsSettingsPanel() {
             <button
               type="button"
               onClick={() => void handleSave()}
-              disabled={saving || !isDirty}
+              disabled={saving || !isDirty || quietHoursInvalid}
               className="inline-flex h-10 items-center justify-center rounded-lg px-5 text-sm font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
               style={{ backgroundColor: "var(--brand-primary)" }}
             >
