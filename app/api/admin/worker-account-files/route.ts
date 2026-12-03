@@ -214,7 +214,9 @@ export async function GET(req: NextRequest) {
       try { fileName = decodeURIComponent(new URL(storagePath, "https://stored.invalid").pathname.split("/").pop() || ""); } catch { fileName = null; }
     }
     const accessibleUrl =
-      (await resolveStorageAccessibleUrl(supabase, storagePath)) ??
+      (await resolveStorageAccessibleUrl(supabase, storagePath, {
+        downloadFileName: action === "download" ? fileName : null,
+      })) ??
       (await createSignedPortalFileUrl(supabase, storagePath));
 
     if (!accessibleUrl) {
