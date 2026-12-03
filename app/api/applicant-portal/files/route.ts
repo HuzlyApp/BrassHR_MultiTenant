@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireApprovedApplicant } from "@/lib/applicant-portal/request";
 import { resolveStorageFile } from "@/lib/supabase/resolve-storage-accessible-url";
 import { isApplicationDocumentAccessLocked } from "@/lib/onboarding/application-document-access";
+import { privateFileHeaders } from "@/lib/applicant-portal/private-file-headers";
 
 export const runtime = "nodejs";
 
@@ -44,6 +45,7 @@ export async function GET(req: NextRequest) {
         .select("storage_path, document_url, original_file_name")
         .eq("id", id)
         .eq("worker_id", auth.applicant.id)
+        .eq("tenant_id", auth.applicant.tenant_id)
         .maybeSingle();
       if (error) throw error;
       storagePath =
@@ -57,6 +59,7 @@ export async function GET(req: NextRequest) {
         .select("storage_path, file_url")
         .eq("id", id)
         .eq("worker_id", auth.applicant.id)
+        .eq("tenant_id", auth.applicant.tenant_id)
         .maybeSingle();
       if (error) throw error;
       storagePath =
@@ -69,6 +72,7 @@ export async function GET(req: NextRequest) {
         .select("storage_path, file_url, original_file_name")
         .eq("id", id)
         .eq("worker_id", auth.applicant.id)
+        .eq("tenant_id", auth.applicant.tenant_id)
         .maybeSingle();
       if (error) throw error;
       storagePath =
@@ -82,6 +86,7 @@ export async function GET(req: NextRequest) {
         .select("file_url, original_file_name")
         .eq("id", id)
         .eq("worker_id", auth.applicant.id)
+        .eq("tenant_id", auth.applicant.tenant_id)
         .maybeSingle();
       if (error) throw error;
       storagePath = (data?.file_url as string | null)?.trim() || null;
@@ -115,17 +120,14 @@ export async function GET(req: NextRequest) {
       }
       return new NextResponse(upstream.body, {
         headers: {
-          "Content-Type": upstream.headers.get("content-type") ?? "application/octet-stream",
-          "Cache-Control": "no-store",
+          ...privateFileHeaders(downloadFileName || "document", upstream.headers.get("content-type")),
         },
       });
     }
 
     return new NextResponse(resolved.blob, {
       headers: {
-        "Content-Type": resolved.contentType ?? "application/octet-stream",
-        "Content-Disposition": `inline; filename="${resolved.fileName.replace(/"/g, "'")}"`,
-        "Cache-Control": "no-store",
+        ...privateFileHeaders(resolved.fileName, resolved.contentType),
       },
     });
   } catch (err) {
