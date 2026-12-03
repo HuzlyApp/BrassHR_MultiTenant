@@ -17,6 +17,19 @@ beforeEach(() => {
   vi.mocked(requireInboundApiAuth).mockResolvedValue(auth as never);
 });
 describe("inbound route security", () => {
+  it("BUG-519 returns an actionable 409 for ambiguous phone searches", async () => {
+    vi.mocked(searchInboundApplicant).mockRejectedValue(new JobValidationError("Multiple applicants may match this phone number. Search by email instead.", {phone:"Use email"}, "CONFLICT"));
+    const response = await searchApplicant(new NextRequest("https://qa.test/api/v1/applicants/search?phone=9195550183"));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatchObject({code:"CONFLICT",message:expect.stringContaining("Search by email")});
+  });
+  it("BUG-519 preserves the same conflict when resume identity matching is ambiguous", async () => {
+    vi.mocked(uploadInboundApplicantResume).mockRejectedValue(new JobValidationError("Multiple applicants may match this phone number. Search by email instead.", {phone:"Use email"}, "CONFLICT"));
+    const form = new FormData(); form.append("file",new File(["synthetic"],"qa.pdf",{type:"application/pdf"}));
+    const response = await uploadResume(new NextRequest("https://qa.test/api/v1/applicants/resume",{method:"POST",body:form}));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("CONFLICT");
+  });
   it("names invalid fields using the public request names", async () => {
     vi.mocked(createInboundJob).mockRejectedValue(new JobValidationError("Validation failed", {
       employmentType: "Invalid value", externalRequisitionId: "Required", sourceJobTitle: "Required", suggestedPayRate: "Invalid value",

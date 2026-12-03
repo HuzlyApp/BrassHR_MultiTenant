@@ -57,6 +57,7 @@ export async function GET(req: NextRequest) {
       },
     });
     if (error instanceof JobValidationError) {
+      if (error.code === "CONFLICT") return integrationError(409, "CONFLICT", error.message);
       return integrationError(400, "VALIDATION_ERROR", error.message);
     }
     console.error("[api/v1/applicants/search]", error);

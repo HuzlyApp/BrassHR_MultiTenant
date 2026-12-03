@@ -14,6 +14,9 @@ function mapResumeError(error: unknown): NextResponse {
       field,
       message: String(message),
     }));
+    if (error.code === "CONFLICT") {
+      return integrationError(409, "CONFLICT", error.message, details);
+    }
     if (error.code === "PAYLOAD_TOO_LARGE") {
       return integrationError(413, "PAYLOAD_TOO_LARGE", error.message, details);
     }
