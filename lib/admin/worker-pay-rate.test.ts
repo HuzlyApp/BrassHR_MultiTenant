@@ -6,6 +6,9 @@ import {
 } from "./worker-pay-rate";
 
 describe("worker pay rate helpers", () => {
+  it.each(["25-35", "$25-$35/hr", "-25", "25/hr", "NaN", "Infinity"])("BUG-372 does not invent an agreed rate from %s", value => {
+    expect(formatWorkerPayRateDisplay(value,"Hourly")).toBe("—");
+  });
   it("normalizes period labels", () => {
     expect(normalizeWorkerPayRatePeriod("hourly")).toBe("Hourly");
     expect(normalizeWorkerPayRatePeriod("WEEKLY")).toBe("Weekly");
