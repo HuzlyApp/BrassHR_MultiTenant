@@ -18,7 +18,9 @@ describe("application work location", () => {
     expect(screen.queryByText(/Will you work on-site/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Work state"), { target: { value: "Texas" } });
     fireEvent.change(screen.getByLabelText("Work city"), { target: { value: "Austin" } });
-    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit location and continue/ }));
+    expect(screen.getByRole("button", { name: "Opening application…" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading the next application step");
     expect(mocks.store).toHaveBeenCalledWith("acme", "token-a", expect.objectContaining({ city: "Austin", state: "TX", locationType: "remote", relocateToJobSite: false }));
     expect(mocks.push).toHaveBeenCalledWith("/next");
   });
@@ -29,6 +31,6 @@ describe("application work location", () => {
     render(<ApplyWorkLocationClient {...props} jobLocationType="Remote" />);
     fireEvent.change(screen.getByLabelText("Work state"), { target: { value: "Texas" } });
     fireEvent.change(screen.getByLabelText("Work city"), { target: { value: "Austin" } });
-    expect(screen.getByRole("button", { name: /Continue/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Submit location and continue/ })).toBeDisabled();
   });
 });
