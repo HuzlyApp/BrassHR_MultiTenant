@@ -184,6 +184,14 @@ async function firmaRequest<T>(path: string, options: FirmaRequestOptions = {}):
     } catch (err) {
       lastError = err;
       if (err instanceof FirmaError) {
+        // Company keys can list workspaces yet cannot read that workspace's templates or requests.
+        if (!apiKeyOverride && workspaceId && includeWorkspaceScope &&
+          (err.code === "NOT_FOUND" || err.code === "AUTH_ERROR")) {
+          const scopedKey = await resolveFirmaWorkspaceApiKey(workspaceId);
+          if (scopedKey !== apiKey) {
+            return firmaRequest<T>(path, { ...options, apiKey: scopedKey });
+          }
+        }
         if (err.code === "RATE_LIMIT" && attempt < retries) {
           await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
           continue;
