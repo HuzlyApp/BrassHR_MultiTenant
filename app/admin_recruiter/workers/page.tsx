@@ -117,9 +117,7 @@ function mapApiWorkerToRow(w: Partial<EmploymentWorkerRecord> & { department_id?
     }) ?? "—";
 
   // Dynamic pay rate resolution
-  const dynamicPayRate =
-    w.pay_rate ||
-    (snapshot.pay_rate ? `$${snapshot.pay_rate}/hr` : "—");
+  const dynamicPayRate = w.pay_rate || "—";
 
   // Dynamic client resolution
   const dynamicClient = employmentWorkerClientName({ organization: w.client, snapshotClient: typeof snapshot.client_name === "string" ? snapshot.client_name : null });

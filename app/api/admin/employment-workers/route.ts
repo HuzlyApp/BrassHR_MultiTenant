@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { formatWorkerPayRateDisplay } from "@/lib/admin/worker-pay-rate";
 import { resolveWorkerProfilePhotoUrl } from "@/lib/applicant-portal/worker-profile-photo";
 import {
   employmentWorkerTabLabel,
@@ -51,7 +52,7 @@ type WorkerListRow = {
 
 type CandidateDirectoryProfile = {
   job_role?: string | null;
-  id: string; hourly_rate?: number | string | null; experience_years?: number | null;
+  id: string; hourly_rate?: number | string | null; pay_rate_period?: string | null; experience_years?: number | null;
   department_id?: string | null; specialty?: string | null; profession?: string | null;
 };
 type DirectoryJob = {
@@ -205,7 +206,7 @@ export async function GET(req: NextRequest) {
       const { data: candidateRows } = await supabase
         .from("worker")
         .select(
-          "id, hourly_rate, experience_years, created_at, status, job_role, city, state, department_id"
+          "id, hourly_rate, pay_rate_period, experience_years, created_at, status, job_role, city, state, department_id"
         )
         .eq("tenant_id", tenantId)
         .in("id", candidateIds);
@@ -380,22 +381,7 @@ export async function GET(req: NextRequest) {
         const organization = Array.isArray(facility?.clients) ? facility.clients[0] : facility?.clients;
         const client = employmentWorkerClientName({ organization: organization?.tenant_id === row.tenant_id ? organization.company_name : null, mspClient: jobReq?.msp_client, snapshotClient: typeof snapshot.client_name === "string" ? snapshot.client_name : null });
 
-        // Dynamic Pay Rate:
-        let payRate: string | null = null;
-        if (candidate?.hourly_rate != null && candidate.hourly_rate !== "") {
-          payRate = `$${Number(candidate.hourly_rate)}/hr`;
-        } else if (jobReq?.pay_rate_min != null && jobReq?.pay_rate_max != null) {
-          payRate =
-            jobReq.pay_rate_min === jobReq.pay_rate_max
-              ? `$${jobReq.pay_rate_min}/hr`
-              : `$${jobReq.pay_rate_min}-$${jobReq.pay_rate_max}/hr`;
-        } else if (jobReq?.pay_rate_min != null) {
-          payRate = `$${jobReq.pay_rate_min}/hr`;
-        } else if (snapshot.pay_rate != null && snapshot.pay_rate !== "") {
-          payRate = `$${snapshot.pay_rate}/hr`;
-        } else {
-          payRate = "—";
-        }
+        const payRate = formatWorkerPayRateDisplay(candidate?.hourly_rate, candidate?.pay_rate_period);
 
         // Dynamic Assignment Start Date:
         const rawStartDate =

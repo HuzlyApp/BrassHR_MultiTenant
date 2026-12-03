@@ -31,11 +31,9 @@ export function formatWorkerPayRateDisplay(
   amount: string | number | null | undefined,
   period: string | null | undefined
 ): string {
-  if (amount == null) return "—";
-  const cleaned = String(amount).replace(/[^0-9.]/g, "");
-  if (!cleaned) return "—";
-  const n = Number(cleaned);
-  if (!Number.isFinite(n) || n < 0) return "—";
+  const parsed = normalizeWorkerPayRateAmount(amount);
+  if (!parsed.ok) return "—";
+  const n = Number(parsed.value);
   const formatted = Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
   return `$ ${formatted} ${payRatePeriodSuffix(period)}`;
 }
