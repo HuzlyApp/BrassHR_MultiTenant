@@ -30,4 +30,40 @@ describe("custom stage status action", () => {
     await waitFor(() => expect(changed).toHaveBeenCalledWith({ statusId: "follow", statusName: "Follow Up needed test" }));
     expect(request).toHaveBeenCalledWith("/api/admin/job-applications/application-a/status", expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"statusId":"follow"') }));
   });
+
+  it("injects Follow-up Needed and preselects it when Alternate only has Process Application (BUG-117)", async () => {
+    mocks.detail.mockImplementation(async (url: string) => ({
+      ok: true,
+      payload: url.includes("stage-assignments")
+        ? {
+            buttonLabels: { alternateLabel: "Follow Up needed test" },
+            assignments: [],
+            lanes: [{ stageName: "Intake", statusId: "process", lane: "alternate", sortOrder: 0 }],
+            reasonCodes: [{ stageName: "Intake", code: "Call later", lane: "alternate" }],
+            notes: [],
+          }
+        : {
+            statuses: [
+              { id: "process", name: "Process Application" },
+              { id: "qa", name: "QA-TEST-Status Roundten" },
+              { id: "followup", name: "Follow-up Needed" },
+            ],
+          },
+    }));
+    vi.stubGlobal("fetch", vi.fn());
+    render(
+      <StageStatusSequenceButtons
+        applicationId="application-a"
+        stageName="Intake"
+        knownApplication={{ status_id: "new" }}
+      />
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Follow Up needed test" }));
+    const statusSelect = screen.getByRole("combobox", { name: "Status", exact: true });
+    expect(statusSelect).toHaveValue("followup");
+    expect(Array.from(statusSelect.querySelectorAll("option")).map((option) => option.textContent)).toEqual([
+      "Process Application",
+      "Follow-up Needed",
+    ]);
+  });
 });
