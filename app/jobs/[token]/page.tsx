@@ -127,7 +127,7 @@ export default async function PublicJobDetailPage({
 
   const applyUrl = `/apply?tenant=${encodeURIComponent(tenant.slug)}&job_token=${encodeURIComponent(String(job.public_job_token))}`;
   const acceptingApplications = isOpenJobRequisitionStatus(job.status) && isJobRequisitionOpen(job);
-  const canApply = acceptingApplications && Boolean(job.workflow_id);
+  const canApply = acceptingApplications && Boolean(job.can_apply);
   const employmentType = job.employment_type?.trim() || "";
   const jobType = String((job as { shift_type?: string | null }).shift_type ?? "").trim();
   const workplaceType = String(job.location_type ?? "").trim() || String(job.schedule ?? "").trim();
@@ -211,7 +211,6 @@ export default async function PublicJobDetailPage({
             <p className={`mt-2 ${JOB_POSTING_METADATA_CLASS}`}>Payroll type: {employmentType}</p>
           ) : null}
           {jobType ? <p className={`mt-2 ${JOB_POSTING_METADATA_CLASS}`}>Job type: {jobType}</p> : null}
-          {job.source_type === "MSP" && job.placement_type === "Recruit_and_Release" ? <p className={`mt-2 ${JOB_POSTING_METADATA_CLASS}`}>Employer of record: {job.msp_name?.trim() || "MSP"} (MSP)</p> : null}
           {payRate ? (
             <p className="mt-3 text-sm text-slate-700">
               <span className="font-medium text-slate-500">Pay Rate :</span>{" "}

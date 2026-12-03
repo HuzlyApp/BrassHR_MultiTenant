@@ -6,6 +6,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { clearStaffListSessionCache } from "@/lib/lists/staff-list-session-cache";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { isStaffRole, parseAppRole } from "@/lib/auth/app-role";
+import { isGodAdminUser } from "@/lib/auth/god-admin";
 import { getBrowserSession, isAuthLockContentionError } from "@/lib/auth/browser-session";
 import { idleLogoutRedirectPath } from "@/lib/auth/idle-session";
 import {
@@ -98,6 +100,13 @@ export default function AuthSessionSync() {
       const previousUserId = lastUserIdRef.current;
       lastUserIdRef.current = result.userId;
       if (previousUserId && result.userId && previousUserId !== result.userId) {
+        const isStaffPath = path.startsWith("/admin_recruiter") || path.startsWith("/godadmin") || path.startsWith("/braas-hr");
+        const nextRole = parseAppRole(session?.user?.app_metadata?.role);
+        const nextIsStaff = Boolean(session?.user && (isStaffRole(nextRole || "") || isGodAdminUser(session.user)));
+        if (isStaffPath && !nextIsStaff) {
+          router.replace(idleLogoutRedirectPath(path, "session_replaced"));
+          return;
+        }
         clearStaffListSessionCache();
         queryClient.clear();
       }

@@ -11,6 +11,7 @@ import {
   parseContactPersonFromAbout,
   parseFacilityTypeFromAbout,
   parseMailingAddressFromAbout,
+  validateFacilityLocationFields,
 } from "./address";
 import type {
   CreateFacilityResult,
@@ -462,11 +463,8 @@ export function validateFacilityFormInput(input: FacilityFormInput): string | nu
   const phoneError = phoneValidationMessage(input.phone ?? "", { required: false });
   if (phoneError) return phoneError;
   if (!input.streetAddress?.trim()) return "Street address is required.";
-  if (!input.city?.trim()) return "City is required.";
-  if (!input.state?.trim()) return "State is required.";
-  if (!input.zipCode?.trim()) return "ZIP code is required.";
-  if (!/^\d{5}(?:-\d{4})?$/.test(input.zipCode.trim())) return "Enter a valid 5-digit ZIP code or ZIP+4.";
-  return null;
+  const locationErrors = validateFacilityLocationFields(input.city, input.state, input.zipCode);
+  return locationErrors.city ?? locationErrors.state ?? locationErrors.zipCode ?? null;
 }
 
 /** Cancel facility assignments while retaining their audit history and the shifts themselves. */

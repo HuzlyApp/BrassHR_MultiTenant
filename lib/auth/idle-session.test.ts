@@ -67,5 +67,8 @@ describe("idleLogoutRedirectPath", () => {
   it("sends staff to admin login", () => {
     expect(idleLogoutRedirectPath("/admin_recruiter/dashboard")).toBe("/admin?error=idle");
     expect(idleLogoutRedirectPath("/godadmin/tenants")).toBe("/admin?error=idle");
+    expect(idleLogoutRedirectPath("/admin_recruiter/dashboard", "session_replaced")).toBe(
+      "/admin?error=session_replaced"
+    );
   });
 });

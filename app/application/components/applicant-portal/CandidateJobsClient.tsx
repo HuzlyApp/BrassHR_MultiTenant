@@ -424,13 +424,16 @@ export function CandidateJobsClient() {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  const applicationByJobId = useMemo(() => {
-    const map = new Map<string, WorkerJobApplicationListItem>();
+  const { applicationByJobId, applicationByToken } = useMemo(() => {
+    const byId = new Map<string, WorkerJobApplicationListItem>();
+    const byToken = new Map<string, WorkerJobApplicationListItem>();
     for (const app of applications) {
-      const key = app.jobRequisitionId.trim();
-      if (key && !map.has(key)) map.set(key, app);
+      const idKey = app.jobRequisitionId.trim();
+      if (idKey && !byId.has(idKey)) byId.set(idKey, app);
+      const tokenKey = app.jobPublicToken?.trim() ?? "";
+      if (tokenKey && !byToken.has(tokenKey)) byToken.set(tokenKey, app);
     }
-    return map;
+    return { applicationByJobId: byId, applicationByToken: byToken };
   }, [applications]);
 
   const rows = useMemo<WorkerJobRow[]>(() => {
@@ -438,7 +441,10 @@ export function CandidateJobsClient() {
       .map((job) => {
         const token = normalizeJobToken(job.public_job_token) || "";
         const jobId = String(job.id ?? "").trim();
-        const application = jobId ? applicationByJobId.get(jobId) ?? null : null;
+        const application =
+          (token ? applicationByToken.get(token) : undefined) ??
+          (jobId ? applicationByJobId.get(jobId) : undefined) ??
+          null;
         return {
           job,
           token,
@@ -454,7 +460,7 @@ export function CandidateJobsClient() {
         };
       })
       .filter((row) => Boolean(row.token));
-  }, [applicationByJobId, jobs]);
+  }, [applicationByJobId, applicationByToken, jobs]);
 
   function openApplyModal(row: WorkerJobRow) {
     if (row.applied) return;

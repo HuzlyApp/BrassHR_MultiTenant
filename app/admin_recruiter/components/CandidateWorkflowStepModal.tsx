@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import { fetchWithTimeout } from "@/lib/http/fetch-with-timeout";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { useHireJourneyTheme } from "@/app/admin_recruiter/components/hire-stage/HireJourneyTheme";
 import { hireJourneyThemeCssVars } from "@/lib/tenant/hire-journey-theme";
@@ -756,7 +757,7 @@ export default function CandidateWorkflowStepModal({
     setSendingEmail(true);
     setNotice(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `/api/admin/candidates/${encodeURIComponent(workerId)}/workflow-steps/${encodeURIComponent(stepId)}`,
         {
           method: "POST",
@@ -804,7 +805,7 @@ export default function CandidateWorkflowStepModal({
     setSubmitting(true);
     setActionError(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `/api/admin/candidates/${encodeURIComponent(workerId)}/workflow-steps/${encodeURIComponent(stepId)}`,
         {
           method: "POST",
@@ -821,6 +822,10 @@ export default function CandidateWorkflowStepModal({
             ...(input.agreedStartDate ? { agreedStartDate: input.agreedStartDate } : {}),
             ...(input.complianceEvidence ? { complianceEvidence: input.complianceEvidence } : {}),
           }),
+        },
+        {
+          timeoutMessage:
+            "Saving took too long and timed out. Reload the page to check whether the step updated, then try again.",
         }
       );
       const json = (await res.json().catch(() => ({}))) as {

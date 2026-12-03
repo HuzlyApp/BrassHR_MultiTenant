@@ -21,6 +21,7 @@ import {
   type PreHireStageLaneHint,
 } from "@/lib/jobs/application-statuses/resolve-pre-hire-stage";
 import { isPreHireStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
+import { ArchiveApplicantConfirmModal } from "@/app/admin_recruiter/applications/ArchiveApplicantConfirmModal";
 import { ApplicantsFilterBar } from "@/app/admin_recruiter/applications/ApplicantsFilterBar";
 import { applicantGroupKey, groupApplicantRows } from "@/app/admin_recruiter/applications/group-applicant-rows";
 import {
@@ -950,6 +951,9 @@ export default function JobApplicationsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
   const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+  const [pendingArchiveIds, setPendingArchiveIds] = useState<string[]>([]);
+  const [pendingArchiveLabel, setPendingArchiveLabel] = useState("this candidate");
   const [actionTargetRowId, setActionTargetRowId] = useState<string | null>(null);
   const [messageOpen, setMessageOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
@@ -1808,6 +1812,14 @@ export default function JobApplicationsPage() {
     setApplicationsRefreshNonce((value) => value + 1);
   }, [handleSaveEditFilters]);
 
+  const handleResetApplicantKeywordSearch = useCallback(() => {
+    setCandidateSearchQuery("");
+    setDebouncedCandidateSearchQuery("");
+    setKeywordQuery("");
+    setPage(1);
+    setSelectedIds(new Set());
+  }, []);
+
   const statusTabs = useMemo(() => {
     const pipeline = jobScopedStatusOptions.filter((option) => option.systemKey !== "archived");
     const archivedTab = statusOptions.find((option) => option.systemKey === "archived");
@@ -2099,8 +2111,30 @@ export default function JobApplicationsPage() {
     () => groupApplicantRows(filteredRows),
     [filteredRows]
   );
+  const archivedStatusOption = useMemo(
+    () => statusOptions.find((option) => option.systemKey === "archived") ?? null,
+    [statusOptions]
+  );
+  const viewingArchivedApplicants = Boolean(
+    archivedStatusOption && resolvedActiveTab === archivedStatusOption.id
+  );
+  const archivedApplicantsCount = archivedStatusOption
+    ? Number(tabCounts[archivedStatusOption.id] ?? 0)
+    : null;
+
+  // BUG-198: All tab must not include archived (server p_tab=all still returns them).
+  const pagedActiveRows = useMemo(() => {
+    const grouped = groupApplicantRows(rows);
+    if (resolvedActiveTab === "all") {
+      return grouped.filter((row) => !isRowArchived(row, statusOptions));
+    }
+    return grouped;
+  }, [rows, resolvedActiveTab, statusOptions]);
+
   const resultTotal = (listMeta.paged && !hasClientFilters)
-    ? listMeta.total
+    ? resolvedActiveTab === "all"
+      ? Number(tabCounts.all ?? Math.max(0, listMeta.total - (archivedApplicantsCount ?? 0)))
+      : listMeta.total
     : uniqueFilteredRows.length;
   const totalPages = Math.max(1, Math.ceil(resultTotal / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -2110,13 +2144,13 @@ export default function JobApplicationsPage() {
   const pageStart = resultTotal === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const displayRows = useMemo(() => {
     if (listMeta.paged && !hasClientFilters) {
-      return groupApplicantRows(rows);
+      return pagedActiveRows;
     }
     return uniqueFilteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   }, [
     listMeta.paged,
     hasClientFilters,
-    rows,
+    pagedActiveRows,
     uniqueFilteredRows,
     currentPage,
     pageSize,
@@ -2334,8 +2368,30 @@ export default function JobApplicationsPage() {
     setDeleteConfirmOpen(true);
   }
 
-  async function handleBulkArchiveSelected() {
-    const ids = [...selectedIds];
+  function beginBulkArchiveSelected() {
+    const ids = [...selectedIds].filter((id) => {
+      const row = rows.find((item) => item.id === id);
+      return row && !isRowArchived(row, statusOptions);
+    });
+    if (archiveBusy || ids.length === 0) {
+      toast.success("No candidates needed archiving");
+      return;
+    }
+    const archivedOption = statusOptions.find((option) => option.systemKey === "archived");
+    if (!archivedOption) {
+      toast.error("Archived status is not configured for this organization.");
+      return;
+    }
+    setPendingArchiveIds(ids);
+    setPendingArchiveLabel(
+      ids.length === 1
+        ? applicantName(findApplicationRow(ids[0]!) ?? ({} as ApplicationRow)).trim() || "this candidate"
+        : `${ids.length} candidates`
+    );
+    setArchiveConfirmOpen(true);
+  }
+
+  async function handleBulkArchiveSelected(ids: string[]) {
     if (archiveBusy || ids.length === 0) return;
     const archivedOption = statusOptions.find((option) => option.systemKey === "archived");
     if (!archivedOption) {
@@ -2365,6 +2421,8 @@ export default function JobApplicationsPage() {
       }
     } finally {
       setArchiveBusy(false);
+      setArchiveConfirmOpen(false);
+      setPendingArchiveIds([]);
     }
   }
 
@@ -2517,10 +2575,59 @@ export default function JobApplicationsPage() {
       return;
     }
     const label = applicantName(row).trim() || "this candidate";
-    if (!window.confirm(`Archive ${label}? They will move to the Archived list.`)) return;
-    void applyApplicationStatus(applicationId, archivedOption, "Archived from candidates list", {
-      switchToArchivedTab: true,
-    });
+    setPendingArchiveIds([applicationId]);
+    setPendingArchiveLabel(label);
+    setArchiveConfirmOpen(true);
+  }
+
+  async function confirmPendingArchive() {
+    const ids = pendingArchiveIds;
+    if (ids.length === 0) {
+      setArchiveConfirmOpen(false);
+      return;
+    }
+    if (ids.length > 1) {
+      await handleBulkArchiveSelected(ids);
+      return;
+    }
+    const archivedOption = statusOptions.find((option) => option.systemKey === "archived");
+    if (!archivedOption) {
+      toast.error("Archived status is not configured for this organization.");
+      setArchiveConfirmOpen(false);
+      setPendingArchiveIds([]);
+      return;
+    }
+    setArchiveBusy(true);
+    try {
+      await applyApplicationStatus(ids[0]!, archivedOption, "Archived from candidates list", {
+        switchToArchivedTab: false,
+      });
+    } finally {
+      setArchiveBusy(false);
+      setArchiveConfirmOpen(false);
+      setPendingArchiveIds([]);
+    }
+  }
+
+  function openArchivedApplicantsView() {
+    const archivedOption = statusOptions.find((option) => option.systemKey === "archived");
+    if (!archivedOption) {
+      toast.error("Archived status is not configured for this organization.");
+      return;
+    }
+    if (resolvedActiveTab === archivedOption.id) {
+      setActiveTab("all");
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("tab");
+      router.replace(`${pathname}?${params.toString()}`);
+      setPage(1);
+      return;
+    }
+    setActiveTab(archivedOption.id);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", archivedOption.id);
+    router.replace(`${pathname}?${params.toString()}`);
+    setPage(1);
   }
 
   function beginUnarchiveCandidate(applicationId: string) {
@@ -3555,6 +3662,10 @@ export default function JobApplicationsPage() {
         keywordQuery={keywordQuery}
         onKeywordQueryChange={setKeywordQuery}
         onSearch={() => setPage(1)}
+        onResetSearch={handleResetApplicantKeywordSearch}
+        onViewArchivedApplicants={openArchivedApplicantsView}
+        viewingArchivedApplicants={viewingArchivedApplicants}
+        archivedApplicantsCount={archivedApplicantsCount}
         roleFilter={roleFilter}
         onRoleFilterChange={(role) => {
           setRoleFilter(role);
@@ -3604,7 +3715,7 @@ export default function JobApplicationsPage() {
           archiveBusy={archiveBusy}
           deleteBusy={deleteBusy}
           analyzeBusy={bulkAnalyzeBusy}
-          onArchive={() => void handleBulkArchiveSelected()}
+          onArchive={() => beginBulkArchiveSelected()}
           onDelete={() => {
             setPendingDeleteIds([]);
             setDeleteError(null);
@@ -4034,6 +4145,19 @@ export default function JobApplicationsPage() {
           setHistoryEntries([]);
           setHistoryError(null);
         }}
+      />
+
+      <ArchiveApplicantConfirmModal
+        open={archiveConfirmOpen}
+        busy={archiveBusy}
+        subjectLabel={pendingArchiveLabel}
+        count={pendingArchiveIds.length || 1}
+        onCancel={() => {
+          if (archiveBusy) return;
+          setArchiveConfirmOpen(false);
+          setPendingArchiveIds([]);
+        }}
+        onConfirm={() => void confirmPendingArchive()}
       />
 
       <BulkDeleteConfirmModal

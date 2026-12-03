@@ -865,6 +865,8 @@ export async function applyStaffWorkflowStepAction(
       resultSummary?: string | null;
       notes?: string | null;
     } | null;
+    /** Route handlers pass Next after() so slow email/notification side-effects never block Saving. */
+    scheduleBackgroundTask?: (task: () => Promise<void>) => void;
   }
 ): Promise<StaffStepActionResult> {
   const { workerId, tenantId, action } = params;
@@ -1181,37 +1183,9 @@ export async function applyStaffWorkflowStepAction(
   const configuredTemplateKey = readStepEmailTemplateKey(ctx.record.settings);
   const welcomeAlreadySent =
     params.skipConfiguredCompletionEmail === true && configuredTemplateKey === "welcome";
-  if (action === "complete" && currentStatus !== "completed" && !welcomeAlreadySent) {
-    await sendConfiguredStepCompletionEmail(supabase, {
-      tenantId,
-      workerId,
-      origin: params.origin,
-      settings: ctx.record.settings,
-      stepTitle: ctx.mapped.title,
-      stepId: String(ctx.record.id),
-      request: params.request,
-    });
-  }
 
-  if (
-    nextStatus === "completed" &&
-    ctx.applicationId
-  ) {
+  if (nextStatus === "completed" && ctx.applicationId) {
     try {
-      if (action === "complete" && currentStatus !== "completed") {
-        await notifyHrFinalApprovalCompleted(supabase, {
-          tenantId,
-          workerId,
-          origin: params.origin,
-          configuredTemplateKey,
-          step: {
-            snapshotStepId: ctx.mapped.snapshotStepId,
-            stepKey: ctx.mapped.stepKey,
-            stepType: ctx.mapped.stepType,
-            title: ctx.mapped.title,
-          },
-        });
-      }
       await unlockPostHireWhenRequiredComplete(supabase, {
         tenantId,
         workerId,
@@ -1273,26 +1247,72 @@ export async function applyStaffWorkflowStepAction(
     });
   }
 
-  // When a recruiter/staff step is completed and the next unlocked step is
-  // candidate-owned (pre-hire or post-hire), email the candidate a continuation link.
-  // notifyCandidateNextStep no-ops if the next step is still internal or nothing unlocked.
-  const email =
-    action === "complete" && params.notifyCandidate !== false
-      ? await notifyCandidateNextStep(supabase, {
+  const runNotificationSideEffects = async (): Promise<StaffStepEmailResult | null> => {
+    if (action === "complete" && currentStatus !== "completed" && !welcomeAlreadySent) {
+      await sendConfiguredStepCompletionEmail(supabase, {
+        tenantId,
+        workerId,
+        origin: params.origin,
+        settings: ctx.record.settings,
+        stepTitle: ctx.mapped.title,
+        stepId: String(ctx.record.id),
+        request: params.request,
+      });
+    }
+
+    if (nextStatus === "completed" && ctx.applicationId && action === "complete" && currentStatus !== "completed") {
+      try {
+        await notifyHrFinalApprovalCompleted(supabase, {
           tenantId,
           workerId,
-          applicationId: ctx.applicationId,
           origin: params.origin,
-          progressId,
-          tenantConfig: ctx.config,
-          completedStepId: tenantStepId ?? String(ctx.record.id),
-          completedStepTitle: ctx.mapped.title,
-          instanceId: String(ctx.instance.id),
-          completedRecordId: String(ctx.record.id),
-          completedPosition: typeof ctx.record.position === "number" ? ctx.record.position : 0,
-        })
-      : null;
+          configuredTemplateKey,
+          step: {
+            snapshotStepId: ctx.mapped.snapshotStepId,
+            stepKey: ctx.mapped.stepKey,
+            stepType: ctx.mapped.stepType,
+            title: ctx.mapped.title,
+          },
+        });
+      } catch (hrNotifyError) {
+        console.error("[staff-workflow-step-review] HR final approval notify failed", hrNotifyError);
+      }
+    }
 
+    if (action === "complete" && params.notifyCandidate !== false) {
+      return await notifyCandidateNextStep(supabase, {
+        tenantId,
+        workerId,
+        applicationId: ctx.applicationId,
+        origin: params.origin,
+        progressId,
+        tenantConfig: ctx.config,
+        completedStepId: tenantStepId ?? String(ctx.record.id),
+        completedStepTitle: ctx.mapped.title,
+        instanceId: String(ctx.instance.id),
+        completedRecordId: String(ctx.record.id),
+        completedPosition: typeof ctx.record.position === "number" ? ctx.record.position : 0,
+      });
+    }
+    return null;
+  };
+
+  if (params.scheduleBackgroundTask) {
+    params.scheduleBackgroundTask(async () => {
+      try {
+        await runNotificationSideEffects();
+      } catch (bgError) {
+        console.error("[staff-workflow-step-review] background notifications failed", bgError);
+      }
+    });
+    const email: StaffStepEmailResult | null =
+      action === "complete" && params.notifyCandidate !== false
+        ? { sent: false, skipped: false, queued: true }
+        : null;
+    return { ok: true, status: nextStatus, review, email, applicationStatus };
+  }
+
+  const email = await runNotificationSideEffects();
   return { ok: true, status: nextStatus, review, email, applicationStatus };
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import CandidateWorkflowStepModal from "./CandidateWorkflowStepModal";
 import type { WorkflowStepInspection } from "@/lib/onboarding/candidate-workflow-step-inspection";
 import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
@@ -48,4 +48,32 @@ describe("workflow completion busy feedback", () => {
     expect(screen.getByRole("link", { name: "Download", exact: true })).toHaveAttribute("href", "https://example.com/download-license");
   });
 
+  it("recovers from a stalled step completion request instead of staying stuck on Saving (BUG-443)", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn((_url: unknown, init?: RequestInit) => {
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        });
+      });
+      vi.stubGlobal("fetch", fetch);
+      render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={inspection} workerId="worker-a" />);
+      fireEvent.click(screen.getByRole("button", { name: "Mark as complete" }));
+      expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(18_500);
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      vi.useRealTimers();
+      expect(screen.getByText(/Saving took too long and timed out/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mark as complete" })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

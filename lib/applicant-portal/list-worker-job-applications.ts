@@ -20,6 +20,7 @@ export type WorkerJobApplicationResume = {
 export type WorkerJobApplicationListItem = {
   id: string;
   jobRequisitionId: string;
+  jobPublicToken?: string | null;
   jobTitle: string;
   companyName: string;
   clientName: string;
@@ -49,6 +50,7 @@ export type WorkerJobApplicationListItem = {
 };
 
 type JobRequisitionJoin = {
+  public_job_token?: string | null;
   public_title?: string | null;
   source_job_title?: string | null;
   source_type?: string | null;
@@ -200,7 +202,7 @@ export async function listWorkerJobApplications(
           "ai_match_display_category",
           "ai_analysis",
           "application_statuses(name, system_key, color, application_status_groups(name, description, sort_order))",
-          "job_requisitions(public_title, source_job_title, source_type, employment_type, facility, facility_name, location, status, msp_client, msp_client_name, bill_rate, pay_rate_min, pay_rate_max)",
+          "job_requisitions(public_job_token, public_title, source_job_title, source_type, employment_type, facility, facility_name, location, status, msp_client, msp_client_name, bill_rate, pay_rate_min, pay_rate_max)",
           "tenants:tenant_id(name)",
         ].join(", ")
       )
@@ -317,6 +319,7 @@ export async function listWorkerJobApplications(
     return {
       id: applicationId,
       jobRequisitionId: String(row.job_requisition_id ?? "").trim(),
+      jobPublicToken: job?.public_job_token?.trim() || null,
       jobTitle: job ? publicJobDisplayTitle(job) || "Untitled job" : "Untitled job",
       companyName: companyNameFromJob(job, tenantName),
       clientName: clientNameFromJob(job),

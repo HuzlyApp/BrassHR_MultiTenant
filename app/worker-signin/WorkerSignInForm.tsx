@@ -272,8 +272,11 @@ export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" 
       : candidateSignInHref({ tenant: tenantSlug });
 
   useEffect(() => {
-    if (searchParams.get("error") === "idle") {
+    const err = searchParams.get("error");
+    if (err === "idle") {
       setError("You were signed out after 2 hours of inactivity. Please sign in again.");
+    } else if (err === "session_replaced") {
+      setError("Your session ended because another account signed in from another tab in this browser. Please sign in again.");
     }
   }, [searchParams, setError]);
 
