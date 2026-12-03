@@ -5,6 +5,7 @@ import { createSignedPortalFileUrl } from "@/lib/applicant-portal/upload";
 import { computeWorkerProfileCompletionPercent } from "@/lib/applicant-portal/worker-profile-completion";
 import { normalizeApplicationStatus } from "@/lib/jobs/application-status";
 import { publicJobDisplayTitle } from "@/lib/jobs/public-application-routing";
+import { mapDynamicAdminOnboardingProgress } from "@/lib/onboarding/map-dynamic-admin-progress";
 import { isPlacementAcceptedStatus } from "@/lib/onboarding/workflow-phase";
 import { loadWorkerProfileSkills } from "@/lib/worker-profile-skills";
 import { loadWorkerProfileSchedule } from "@/lib/scheduling/employee-schedule-service";
@@ -231,7 +232,12 @@ function serializeProfile(
   employmentWorker: EmploymentWorkerRow | null,
   profilePhotoUrl: string | null,
   profileCompletionPercent: number,
-  hiredJobs: WorkerAccountHiredJob[]
+  hiredJobs: WorkerAccountHiredJob[],
+  onboarding: {
+    completionPercent: number | null;
+    completedSteps: number | null;
+    totalSteps: number | null;
+  }
 ): WorkerAccountOverviewPayload["profile"] {
   const positions = toStringArray(worker.positions);
   const yearsExperience = worker.years_experience ?? worker.experience_years ?? null;
@@ -270,6 +276,9 @@ function serializeProfile(
     positions,
     yearsExperience,
     profileCompletionPercent,
+    onboardingCompletionPercent: onboarding.completionPercent,
+    onboardingCompletedSteps: onboarding.completedSteps,
+    onboardingTotalSteps: onboarding.totalSteps,
     profilePhotoUrl,
     hiredJobs,
   };
@@ -458,12 +467,36 @@ export async function loadWorkerAccountOverview(
     profileSkillCount: profileSkills.length,
   });
 
+  let onboardingCompletion: {
+    completionPercent: number | null;
+    completedSteps: number | null;
+    totalSteps: number | null;
+  } = {
+    completionPercent: null,
+    completedSteps: null,
+    totalSteps: null,
+  };
+  try {
+    // Same source as admin worker-profile Onboarding % (BUG-369 cross-label).
+    const progress = await mapDynamicAdminOnboardingProgress(supabase, worker.id, tenantId);
+    if (progress.totalSteps > 0) {
+      onboardingCompletion = {
+        completionPercent: progress.completionPercent,
+        completedSteps: progress.completedSteps,
+        totalSteps: progress.totalSteps,
+      };
+    }
+  } catch {
+    // Overview still loads when workflow progress is unavailable.
+  }
+
   const profile = serializeProfile(
     worker,
     employmentWorker,
     profilePhotoUrl,
     profileCompletionPercent,
-    hiredJobs
+    hiredJobs,
+    onboardingCompletion
   );
 
   const requiredMap = new Map(

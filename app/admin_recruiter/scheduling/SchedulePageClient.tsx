@@ -755,7 +755,8 @@ export default function SchedulePageClient() {
     setEditShiftTitle(shift.title);
     setEditShiftFacilityId(shift.facilityId ?? "");
     setEditShiftDepartmentId(shift.departmentId ?? "");
-    setEditShiftWorkerId(shift.workerId);
+    // BUG-520: keep open/unassigned shifts as "" so Employee stays optional on Save.
+    setEditShiftWorkerId(shift.workerId?.trim() || "");
     setEditShiftDate(shift.workDate.slice(0, 10));
     setEditShiftStartTime(toTimeInputValue(shift.startTime));
     setEditShiftEndTime(toTimeInputValue(shift.endTime));
@@ -793,18 +794,28 @@ export default function SchedulePageClient() {
   const handleUpdateShift = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedShift) return;
-    if (!editShiftTitle.trim()) {
-      toast.error("Please enter a shift title / job role.");
-      return;
-    }
-    if (!editShiftDate) {
-      toast.error("Please select a date for the shift.");
+
+    // BUG-520: open/unassigned shifts may omit employee; never require workerId here.
+    const input = {
+      title: editShiftTitle.trim(),
+      facilityId: editShiftFacilityId || null,
+      departmentId: editShiftDepartmentId || null,
+      workerId: editShiftWorkerId || null,
+      workDate: editShiftDate,
+      startTime: editShiftStartTime,
+      endTime: editShiftEndTime,
+      ratePerHour: editShiftRate ? Number(editShiftRate) : null,
+      notes: editShiftNotes.trim() || null,
+    };
+    const validation = parseEmployeeScheduleShiftInput(input);
+    if (!validation.ok) {
+      toast.error(validation.error);
       return;
     }
 
-    const localConflict = editShiftWorkerId
+    const localConflict = validation.value.workerId
       ? findLoadedOverlap(
-          editShiftWorkerId,
+          validation.value.workerId,
           editShiftDate,
           editShiftStartTime,
           editShiftEndTime,
@@ -830,15 +841,7 @@ export default function SchedulePageClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: selectedShift.id,
-          title: editShiftTitle.trim(),
-          facilityId: editShiftFacilityId || null,
-          departmentId: editShiftDepartmentId || null,
-          workerId: editShiftWorkerId || null,
-          workDate: editShiftDate,
-          startTime: editShiftStartTime,
-          endTime: editShiftEndTime,
-          ratePerHour: editShiftRate ? parseFloat(editShiftRate) : null,
-          notes: editShiftNotes.trim() || null,
+          ...input,
         }),
       });
 
@@ -1523,7 +1526,7 @@ export default function SchedulePageClient() {
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleUpdateShift} className="space-y-4 px-6 py-5">
+              <form noValidate onSubmit={handleUpdateShift} className="space-y-4 px-6 py-5">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#334155]">
                     Shift Title / Role <span className="text-rose-500">*</span>

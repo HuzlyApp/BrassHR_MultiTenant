@@ -40,7 +40,15 @@ export type WorkerAccountProfile = {
   hourlyRate: string | null;
   positions: string[];
   yearsExperience: number | null;
+  /** Personal details / documents / skills — not hire workflow steps. */
   profileCompletionPercent: number;
+  /**
+   * Hire/workflow step progress (same source as admin Onboarding %).
+   * Null when no assigned workflow or progress could not be loaded.
+   */
+  onboardingCompletionPercent: number | null;
+  onboardingCompletedSteps: number | null;
+  onboardingTotalSteps: number | null;
   profilePhotoUrl: string | null;
   hiredJobs: WorkerAccountHiredJob[];
 };

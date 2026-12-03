@@ -14,7 +14,14 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); mocks.params.delete("tab"); 
 function setup() {
   mocks.detail.mockImplementation(async (url: string) => ({ ok: true, payload: url.includes("employment-workers") ? {
     workers: [{ assignment_start_date: "04/07/2027", assignment_end_date: "10/06/2027", pay_rate: "$58-$60/hr", bill_rate: "$80/hr", facilities: ["Clinic A"] }],
-  } : url.includes("worker-account-overview") ? { profile: {}, workSummary: { totalShifts: 4 }, scheduledShifts: [{ id: "shift-a", title: "Nurse shift", workDate: "2026-11-20", startTime: "08:00", endTime: "17:00" }] } : {worker: { id: "candidate-a", first_name: "Ana", last_name: "Cruz", status: "active", status_label: "Active", hourly_rate: "58" }} }));
+  } : url.includes("worker-account-overview") ? {
+    profile: { profileCompletionPercent: 43 },
+    workSummary: { totalShifts: 4 },
+    scheduledShifts: [{ id: "shift-a", title: "Nurse shift", workDate: "2026-11-20", startTime: "08:00", endTime: "17:00" }],
+  } : {
+    worker: { id: "candidate-a", first_name: "Ana", last_name: "Cruz", status: "active", status_label: "Active", hourly_rate: "58" },
+    onboardingCompletion: { completedSteps: 13, totalSteps: 25, percent: 52 },
+  } }));
   render(<AdminWorkerProfileClient workerId="candidate-a" />);
 }
 describe("worker profile employment details", () => {
@@ -54,5 +61,16 @@ describe("worker profile employment details", () => {
       "href",
       "/admin_recruiter/workers/candidate-a/profile?tab=skill_assessment"
     );
+  });
+
+  it("cross-labels onboarding workflow % vs profile details % (BUG-369)", async () => {
+    setup();
+    expect(
+      await screen.findByText("Workflow progress: 52% complete (13 of 25 steps)")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Separate from Profile Details Completion \(43% on the worker portal\)/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText("Profile Details Completion: 43%")).toBeInTheDocument();
   });
 });

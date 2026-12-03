@@ -184,8 +184,12 @@ it("saves edits to an open unassigned shift without requiring an employee (BUG-5
   render(<SchedulePageClient />);
   fireEvent.click(await screen.findByText("Open coverage"));
   fireEvent.click(screen.getByRole("button", { name: "Edit Shift" }));
+  expect(screen.getByRole("combobox", { name: "Select employee" })).toHaveValue("");
   const titleInput = screen.getByDisplayValue("Open coverage");
   fireEvent.change(titleInput, { target: { value: "Open ICU coverage" } });
+  fireEvent.change(screen.getByPlaceholderText("Optional shift notes"), {
+    target: { value: "edited" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
   await waitFor(() => {
@@ -194,7 +198,9 @@ it("saves edits to an open unassigned shift without requiring an employee (BUG-5
     expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({
       id: "open-1",
       title: "Open ICU coverage",
+      notes: "edited",
       workerId: null,
     });
   });
+  expect(screen.queryByText(/Select an employee for this shift/i)).not.toBeInTheDocument();
 });

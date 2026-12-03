@@ -166,13 +166,22 @@ export async function loadTemplateBuilderDraft(
   return stepsToBuilderDraft(typedSteps, fallbackDraft);
 }
 
+/** Strip pending editor envelope so View/runtime never load unpublished step titles (BUG-466). */
+function publishedFallbackDraft(fallbackDraft: unknown): SerializableWorkflowState {
+  if (!fallbackDraft || typeof fallbackDraft !== "object") return { nodes: [], edges: [] };
+  const record = fallbackDraft as Record<string, unknown>;
+  const nodes = Array.isArray(record.nodes) ? record.nodes : [];
+  const edges = Array.isArray(record.edges) ? record.edges : [];
+  if (!isSerializableWorkflowState({ nodes, edges })) return { nodes: [], edges: [] };
+  return { nodes, edges } as SerializableWorkflowState;
+}
+
 function stepsToBuilderDraft(
   steps: OnboardingFlowStepRow[] | null,
   fallbackDraft: unknown
 ): SerializableWorkflowState {
   if (!steps?.length) {
-    if (isSerializableWorkflowState(fallbackDraft)) return fallbackDraft;
-    return { nodes: [], edges: [] };
+    return publishedFallbackDraft(fallbackDraft);
   }
 
   const typedSteps = steps;
