@@ -95,9 +95,43 @@ export function formatClockLabel(value: string): string {
   return `${hour12}:${minute} ${suffix}`;
 }
 
-export function formatShiftRange(startTime: string, endTime: string): string {
+function wallClockMinutesOfDay(value: string): number | null {
+  const clock = normalizeClock(value);
+  if (!clock) return null;
+  return clock.hour * 60 + clock.minute;
+}
+
+function formatDurationShort(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h`;
+  return `${mins}m`;
+}
+
+/**
+ * Formats a shift's start/end clock times for display. When `workDate` is
+ * provided and the shift crosses a DST transition, the actual elapsed time
+ * (computed via `shiftIntervalMinutes`) differs from the naive wall-clock
+ * delta, so we append a note (e.g. "(2h elapsed, DST)") to avoid showing a
+ * range like "1:00 AM - 4:00 AM" with no indication that only 2 hours
+ * actually passed (BUG-456).
+ */
+export function formatShiftRange(startTime: string, endTime: string, workDate?: string): string {
   const overnight = endTime.slice(0, 5) < startTime.slice(0, 5);
-  return `${formatClockLabel(startTime)} - ${formatClockLabel(endTime)}${overnight ? " (next day)" : ""}`;
+  const base = `${formatClockLabel(startTime)} - ${formatClockLabel(endTime)}${overnight ? " (next day)" : ""}`;
+  if (!workDate) return base;
+
+  const startMinutes = wallClockMinutesOfDay(startTime);
+  const endMinutes = wallClockMinutesOfDay(endTime);
+  const interval = shiftIntervalMinutes({ workDate, startTime, endTime });
+  if (startMinutes === null || endMinutes === null || !interval) return base;
+
+  const wallClockDelta = overnight ? endMinutes + 1440 - startMinutes : endMinutes - startMinutes;
+  const elapsedMinutes = interval.end - interval.start;
+  if (elapsedMinutes === wallClockDelta) return base;
+
+  return `${base} (${formatDurationShort(elapsedMinutes)} elapsed, DST)`;
 }
 
 export type ShiftTimeWindow = {
@@ -122,7 +156,7 @@ function normalizeClock(value: string): { hour: number; minute: number } | null 
   return { hour: Number(match[1]), minute: Number(match[2]) };
 }
 
-/** Absolute minutes from UTC epoch so overnight ranges compare correctly. */
+/** Absolute minutes from UTC epoch in Eastern Time so overnight ranges and DST compare correctly. */
 export function shiftIntervalMinutes(window: ShiftTimeWindow): { start: number; end: number } | null {
   if (!DATE_RE.test(window.workDate.trim())) return null;
   const startClock = normalizeClock(window.startTime);
@@ -130,10 +164,21 @@ export function shiftIntervalMinutes(window: ShiftTimeWindow): { start: number; 
   if (!startClock || !endClock) return null;
 
   const [year, month, day] = window.workDate.split("-").map(Number);
-  const start = Date.UTC(year, month - 1, day, startClock.hour, startClock.minute) / 60_000;
-  let end = Date.UTC(year, month - 1, day, endClock.hour, endClock.minute) / 60_000;
+  const startDate = easternWallClockToDate(year, month, day, startClock.hour, startClock.minute);
+  let endDate = easternWallClockToDate(year, month, day, endClock.hour, endClock.minute);
   // Overnight shifts store end_time earlier than start_time on the same work_date.
-  if (end <= start) end += 24 * 60;
+  if (endDate.getTime() <= startDate.getTime()) {
+    const nextDay = new Date(Date.UTC(year, month - 1, day + 1));
+    endDate = easternWallClockToDate(
+      nextDay.getUTCFullYear(),
+      nextDay.getUTCMonth() + 1,
+      nextDay.getUTCDate(),
+      endClock.hour,
+      endClock.minute
+    );
+  }
+  const start = Math.floor(startDate.getTime() / 60_000);
+  const end = Math.floor(endDate.getTime() / 60_000);
   return { start, end };
 }
 
@@ -162,7 +207,7 @@ export function formatEmployeeShiftOverlapMessage(conflict: {
   const title = conflict.title.trim() || "another shift";
   return (
     `This worker is already booked for "${title}" ` +
-    `(${formatShiftRange(conflict.startTime, conflict.endTime)}) on ${conflict.workDate}. ` +
+    `(${formatShiftRange(conflict.startTime, conflict.endTime, conflict.workDate)}) on ${conflict.workDate}. ` +
     `Choose a different time or worker.`
   );
 }
@@ -173,6 +218,7 @@ export function parseEmployeeScheduleShiftInput(
   const title = input.title?.trim() ?? "";
   if (!title) return { ok: false, error: "Shift title is required." };
   if (title.length > 120) return { ok: false, error: "Shift title must be 120 characters or fewer." };
+  if (/<\/?[a-z][^>]*>/i.test(title)) return { ok: false, error: "Shift title must be plain text without HTML tags." };
 
   const workerId = input.workerId?.trim() || null;
 
@@ -197,8 +243,13 @@ export function parseEmployeeScheduleShiftInput(
   }
 
   const notes = input.notes?.trim() || null;
-  if (notes && notes.length > 2000) {
-    return { ok: false, error: "Notes must be 2000 characters or fewer." };
+  if (notes) {
+    if (notes.length > 2000) {
+      return { ok: false, error: "Notes must be 2000 characters or fewer." };
+    }
+    if (/<\/?[a-z][^>]*>/i.test(notes)) {
+      return { ok: false, error: "Notes must be plain text without HTML tags." };
+    }
   }
 
   return {

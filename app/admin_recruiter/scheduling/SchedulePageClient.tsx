@@ -482,7 +482,7 @@ export default function SchedulePageClient() {
         entries.push({
           id: `shift-${shift.id}`,
           kind: "shift",
-          title: formatShiftRange(shift.startTime, shift.endTime),
+          title: formatShiftRange(shift.startTime, shift.endTime, shift.workDate),
           detail: workerName
             ? `${workerName} · ${shift.department || shift.title || "Working hours"}`
             : `Unassigned · ${shift.department || shift.title || "Working hours"}`,
@@ -847,7 +847,7 @@ export default function SchedulePageClient() {
         }} />
         Open shifts only
       </label>
-      <p role="status" className="mb-2 text-xs text-[#64748B]">{filteredShifts.length} shifts in this range · {filteredEmployees.length} employees · {scheduledHours.toLocaleString("en-US", { maximumFractionDigits: 2 })} scheduled hours</p>
+      <p role="status" className="mb-2 text-xs text-[#64748B]">{filteredShifts.length} shifts in this range · {filteredEmployees.length} employees · {scheduledHours.toLocaleString("en-US", { maximumFractionDigits: 2 })} scheduled hours (elapsed Eastern time, including daylight saving changes)</p>
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold leading-8 tracking-tight text-[#0F172A]">
@@ -1247,13 +1247,13 @@ export default function SchedulePageClient() {
                                         backgroundColor: theme.bg,
                                         border: `1px solid ${theme.border}`,
                                       }}
-                                      aria-label={`View shift ${formatShiftRange(shift.startTime, shift.endTime)}`}
+                                      aria-label={`View shift ${formatShiftRange(shift.startTime, shift.endTime, shift.workDate)}`}
                                     >
                                       <div
                                         className="font-semibold leading-tight"
                                         style={{ color: theme.text }}
                                       >
-                                        {formatShiftRange(shift.startTime, shift.endTime)}
+                                        {formatShiftRange(shift.startTime, shift.endTime, shift.workDate)}
                                       </div>
                                       <div className="mt-0.5 font-medium text-[#334155]">
                                         {shift.department || shift.title}
@@ -1315,7 +1315,7 @@ export default function SchedulePageClient() {
                     Time
                   </p>
                   <p className="mt-1 text-base font-semibold text-[#0F172A]">
-                    {formatShiftRange(selectedShift.startTime, selectedShift.endTime)}
+                    {formatShiftRange(selectedShift.startTime, selectedShift.endTime, selectedShift.workDate)}
                   </p>
                   <p className="mt-0.5 text-sm text-[#475569]">
                     {formatShiftDateLabel(selectedShift.workDate)}
