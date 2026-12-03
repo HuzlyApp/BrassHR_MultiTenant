@@ -1,4 +1,5 @@
-import { loadWorkerActivity, resolveActivityActorNames } from "@/lib/admin/load-worker-activity"
+import { dedupeNoteCreatedActivityRows, loadWorkerActivity, resolveActivityActorNames } from "@/lib/admin/load-worker-activity"
+import { collapseRepeatedProfileViews } from "@/lib/admin/humanize-activity-action"
 import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
@@ -481,6 +482,7 @@ export async function GET(req: NextRequest) {
       mapped,
       onboardingSubmissionResult,
       profilePhotoUrl,
+      jobApplicationsForActivityResult,
     ] = await Promise.all([
       supabase
         .from("worker_references")
@@ -547,6 +549,7 @@ export async function GET(req: NextRequest) {
           )
         : Promise.resolve(null),
       resolveWorkerProfilePhotoUrl(supabase, w.profile_photo),
+      supabase.from("job_applications").select("id, ai_analysis, created_at").eq("worker_id", workerId).eq("tenant_id", selectedTenantId).order("created_at", { ascending: false }).limit(5),
     ])
 
     const nursingLicenseUrl = nursingLicenseUrlResolved ?? storageNursingUrl
@@ -680,8 +683,41 @@ export async function GET(req: NextRequest) {
     }
 
     const { data: activityRows } = activityResult
-    const activityWithActors = await resolveActivityActorNames(supabase, (activityRows ?? []) as Record<string, unknown>[], selectedTenantId)
-    const activityLogs = activityWithActors.map((row) => ({
+    const jobApplicationIds = ((jobApplicationsForActivityResult.data ?? []) as { id?: string | null }[])
+      .map((row) => String(row.id ?? "").trim())
+      .filter((id) => id.length > 0)
+    let jobApplicationActivityRows: Record<string, unknown>[] = []
+    if (jobApplicationIds.length > 0) {
+      const { data: applicationActivity } = await supabase
+        .from("activity_logs")
+        .select("id, action, entity_type, entity_id, user_id, details, created_at")
+        .eq("entity_type", "job_application")
+        .in("entity_id", jobApplicationIds)
+        .order("created_at", { ascending: false })
+        .limit(50)
+      jobApplicationActivityRows = (applicationActivity ?? []).map((row) => ({
+        ...row,
+        actor_user_id: (row as { user_id?: unknown }).user_id ?? null,
+      })) as Record<string, unknown>[]
+    }
+    const mergedActivityRows = dedupeNoteCreatedActivityRows(
+      [...((activityRows ?? []) as Record<string, unknown>[]), ...jobApplicationActivityRows]
+        .map((row): Record<string, unknown> & { action?: string | null; details?: Record<string, unknown> | null; metadata?: Record<string, unknown> | null } => ({
+          ...row,
+          // Normalize so note_id dedupe works for both activity_log.metadata and activity_logs.details.
+          details:
+            (row.details as Record<string, unknown> | null | undefined) ??
+            (row.metadata as Record<string, unknown> | null | undefined) ??
+            null,
+        }))
+        .sort((a, b) => {
+          const aTime = Date.parse(String(a.created_at ?? ""))
+          const bTime = Date.parse(String(b.created_at ?? ""))
+          return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0)
+        })
+    ).slice(0, 50)
+    const activityWithActors = await resolveActivityActorNames(supabase, mergedActivityRows, selectedTenantId)
+    const activityLogs = collapseRepeatedProfileViews(activityWithActors.map((row) => ({
       id: row.id ?? null,
       action: asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
@@ -689,7 +725,8 @@ export async function GET(req: NextRequest) {
       details: row.details ?? null,
       actor_name: (row as { actor_name?: string | null }).actor_name ?? null,
       created_at: asTrimmedString(row.created_at),
-    }))
+      actor_user_id: asTrimmedString(row.actor_user_id),
+    })))
 
     const { data: noteRows, error: notesErr } = noteResult
     if (notesErr) {
