@@ -118,6 +118,21 @@ describe("prepareResumeCandidate", () => {
     expect(result.qualityOk).toBe(true);
     expect(grokParseResumeCachedMock).toHaveBeenCalledWith(expect.any(String), { fileName: null, timeoutMs: 8000 });
   });
+
+  it("skips Grok when preferLocalIdentity already has name and email (BUG-509)", async () => {
+    const result = await prepareResumeCandidate({
+      resumeText: READABLE_RESUME,
+      preferLocalIdentity: true,
+    });
+    expect(result.parsed).toMatchObject({
+      first_name: "Jordan",
+      last_name: "Lee",
+      email: "jordan.lee@clinic.org",
+    });
+    expect(result.qualityOk).toBe(true);
+    expect(grokParseResumeCachedMock).not.toHaveBeenCalled();
+  });
+
   it("keeps structured ATS sections through normalization and storage", async () => {
     grokParseResumeCachedMock.mockResolvedValue({ ...PARTIAL_PARSE, summary: "Experienced registered nurse.", skills: ["ICU"], experience: [{ company: "Clinic", position: "RN", start_date: "2021", end_date: null, location: null, description: "Patient care" }], education: [{ institution: "University", degree: "BSN", field: null, start_date: null, end_date: "2020", gpa: null }] });
     const result = await prepareResumeCandidate({ resumeText: READABLE_RESUME });

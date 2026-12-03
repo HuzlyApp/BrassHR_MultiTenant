@@ -283,6 +283,11 @@ export function resolveAdminCandidateIdentity(
 async function parseExtractedResumeText(
   extractedText: string,
   fileName?: string | null,
+  options?: {
+    aiTimeoutMs?: number;
+    /** Skip Grok when regex already has name+email (BUG-509 inbound latency). */
+    preferLocalIdentity?: boolean;
+  },
 ): Promise<{
   parsed: NormalizedParsedResume;
   qualityOk: boolean;
@@ -292,12 +297,23 @@ async function parseExtractedResumeText(
   const preExtracted = preExtractResumeFields(extractedText, { fileName });
   const fallback = normalizeParsedResume(preExtracted);
 
+  if (
+    options?.preferLocalIdentity &&
+    !contentError &&
+    hasAdminCandidateIdentity(fallback)
+  ) {
+    return { parsed: fallback, qualityOk: true, qualityMessage: null };
+  }
+
   let parsed = fallback;
   let aiUnavailable = false;
   if (!contentError) {
     try {
       parsed = normalizeParsedResume(
-        await grokParseResumeCached(extractedText, { fileName, timeoutMs: 8000 }),
+        await grokParseResumeCached(extractedText, {
+          fileName,
+          timeoutMs: options?.aiTimeoutMs ?? 8000,
+        }),
       );
     } catch (parseError) {
       console.error("[admin-add-candidate-from-resume] grok parse failed", parseError);
@@ -344,6 +360,8 @@ export async function prepareResumeCandidate(input: {
   resumeText?: string | null;
   resumeTitle?: string | null;
   reviewedResume?: NormalizedParsedResume | null;
+  aiTimeoutMs?: number;
+  preferLocalIdentity?: boolean;
 }): Promise<PreparedResumeCandidate> {
   let extractedText = "";
   let resumeBytes: Buffer | null = null;
@@ -408,7 +426,14 @@ export async function prepareResumeCandidate(input: {
 
   const { parsed, qualityOk, qualityMessage } = input.reviewedResume
     ? { parsed: normalizeParsedResume(input.reviewedResume), qualityOk: true, qualityMessage: null }
-    : await parseExtractedResumeText(extractedText, input.resumeFile?.size ? resumeFileName : null);
+    : await parseExtractedResumeText(
+        extractedText,
+        input.resumeFile?.size ? resumeFileName : null,
+        {
+          aiTimeoutMs: input.aiTimeoutMs,
+          preferLocalIdentity: input.preferLocalIdentity,
+        }
+      );
 
   return {
     extractedText,
