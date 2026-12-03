@@ -11,6 +11,7 @@ import { POST as uploadResume } from "@/app/api/v1/applicants/resume/route";
 vi.mock("./auth", () => ({ requireInboundApiAuth: vi.fn(), auditInboundApiCall: vi.fn() }));
 vi.mock("./jobs", () => ({ createInboundJob: vi.fn(), searchInboundJob: vi.fn() }));
 vi.mock("./applicants", () => ({
+  INBOUND_RESUME_SYNC_BUDGET_MS: 4500,
   searchInboundApplicant: vi.fn(),
   uploadInboundApplicantResume: vi.fn(),
   preflightInboundResumeUpload: vi.fn(async () => ({ linkedJobId: null, workLocation: null })),
