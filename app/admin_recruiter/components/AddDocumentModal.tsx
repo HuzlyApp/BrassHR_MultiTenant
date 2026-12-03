@@ -5,8 +5,14 @@ import { Check, X } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import BrandedUploadIcon from "@/app/components/BrandedUploadIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
-import { isPdfFile } from "@/lib/document-upload-helpers";
+import {
+  DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES,
+  isPdfFile,
+  isAcceptedDocumentFileType,
+  maxRequiredFileUploadLabel,
+} from "@/lib/document-upload-helpers";
 import { unifiedDocumentTypeLabel } from "@/lib/professions/profession-documents";
+import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
 
 /** Types shown in Add Document (Documents tab). */
 export type DocumentFormKind = "license" | "certificate" | "resume" | "other";
@@ -17,6 +23,18 @@ const DOCUMENT_FORM_KINDS: readonly DocumentFormKind[] = [
   "resume",
   "other",
 ];
+
+function documentFileError(file: File, kind: DocumentFormKind): string | null {
+  if (kind === "resume") return validateResumeUploadFile(file);
+  if (file.size === 0) return "File is empty.";
+  if (file.size > DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES) {
+    return `File is too large (max ${maxRequiredFileUploadLabel()}).`;
+  }
+  if (!isAcceptedDocumentFileType(file, ["pdf", "png", "jpg", "jpeg", "webp"])) {
+    return "File type not allowed. Upload a PNG, JPG, WebP, or PDF.";
+  }
+  return null;
+}
 
 export type DocumentFormValues = {
   name: string;
@@ -131,6 +149,14 @@ export default function AddDocumentModal({
   }
 
   function setFile(file: File | null) {
+    const error = file ? documentFileError(file, values.documentKind) : null;
+    if (error) {
+      setFieldError(error);
+      patch({ file: null });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    setFieldError(null);
     patch({ file });
     if (!file && fileInputRef.current) fileInputRef.current.value = "";
   }
@@ -167,6 +193,11 @@ export default function AddDocumentModal({
     }
     if (!values.file) {
       setFieldError("Choose a file to upload.");
+      return;
+    }
+    const uploadError = documentFileError(values.file, values.documentKind);
+    if (uploadError) {
+      setFieldError(uploadError);
       return;
     }
     if (values.hasExpiration) {
@@ -432,7 +463,7 @@ export default function AddDocumentModal({
                     </label>
                   </p>
                   <p className="text-xs text-[#94A3B8]">
-                    {values.documentKind === "resume" ? "PDF, DOCX — Max 5 MB" : "PDF, PNG, JPG, WebP — Max 10 MB"}
+                    {values.documentKind === "resume" ? "PDF, DOCX — Max 5 MB" : `PDF, PNG, JPG, WebP — Max ${maxRequiredFileUploadLabel()}`}
                   </p>
                 </div>
               )}

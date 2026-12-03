@@ -128,3 +128,11 @@ export function validateDocumentUploadBytes(name: string, bytes: Uint8Array): st
     : false;
   return valid ? null : "File contents do not match an allowed document type.";
 }
+/** Shared ceiling for staff and onboarding required-document uploads. */
+export const DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+export function maxRequiredFileUploadLabel(bytes = DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES): string {
+  const mb = bytes / (1024 * 1024);
+  return `${mb >= 10 || Number.isInteger(mb) ? Math.round(mb) : mb.toFixed(1)} MB`;
+}
+
