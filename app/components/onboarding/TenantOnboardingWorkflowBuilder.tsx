@@ -342,7 +342,7 @@ export default function TenantOnboardingWorkflowBuilder({
     async function loadFlow() {
       try {
         const res = await fetch(
-          `/api/admin/onboarding-flows/${flowIdFromUrl}`,
+          `/api/admin/onboarding-flows/${flowIdFromUrl}${flowViewOnly ? "" : "?includePendingDraft=true"}`,
           await staffFetchInit()
         );
         const payload = (await res.json()) as {
@@ -383,9 +383,9 @@ export default function TenantOnboardingWorkflowBuilder({
         setFlowTitle(flow.name);
         flowTitleRef.current = flow.name;
         savedFlowTitleRef.current = flow.name;
-        setPublishStatus(flow.status === "published" && !flow.hasPendingDraft ? "published" : "draft");
+        setPublishStatus(flow.status === "published" && (flowViewOnly || !flow.hasPendingDraft) ? "published" : "draft");
         setUpdatedAt(flow.updatedAt);
-        setActiveFlowKey(`${tenantId}:flow:${flow.id}`);
+        setActiveFlowKey(`${tenantId}:flow:${flow.id}:${flowViewOnly ? "published" : "draft"}`);
         skipNextChange.current = true;
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Failed to load flow");
@@ -396,7 +396,7 @@ export default function TenantOnboardingWorkflowBuilder({
     return () => {
       cancelled = true;
     };
-  }, [data, flowIdFromUrl, tenantId, stepLibrary]);
+  }, [data, flowIdFromUrl, flowViewOnly, tenantId, stepLibrary]);
 
   useEffect(() => {
     const prev = prevPathnameRef.current;
