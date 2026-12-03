@@ -11,6 +11,7 @@ import {
   saveStaffLegacyDocumentUpload,
   saveStaffProfessionDocumentMeta,
   saveStaffProfessionDocumentUpload,
+  saveStaffNewProfessionDocumentUpload,
   saveStaffRequiredDocumentUpload,
   type StaffUploadResult,
 } from "@/lib/admin/staff-document-upload"
@@ -20,6 +21,7 @@ import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets"
 import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit"
 import { parseRequiredUuid } from "@/lib/validation/uuid"
 import { writeActivityLog } from "@/lib/audit/activity-log"
+import { normalizeProfessionDocumentDrafts, linkWorkerProfession } from "@/lib/professions/profession-documents"
 
 export const runtime = "nodejs"
 
@@ -31,7 +33,8 @@ const ALLOWED_RESUME_MIME = new Set([
 
 function uploadResponse(result: StaffUploadResult) {
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
-  return NextResponse.json({ ok: true, path: result.path, bucket: result.bucket })
+  return NextResponse.json({ ok: true, path: result.path, bucket: result.bucket,
+    ...(result.professionDocumentId ? { professionDocumentId: result.professionDocumentId } : {}) })
 }
 
 export async function POST(req: NextRequest) {
@@ -120,7 +123,7 @@ export async function POST(req: NextRequest) {
           tenantId, actorUserId: auth.userId, entityType: "worker", entityId: workerId,
           action: metaOnly ? "worker.document.details_updated" : "worker.document.uploaded",
           metadata: {
-            document_id: requiredDocumentId,
+            document_id: requiredDocumentId || result.professionDocumentId || null,
             document_field: documentFieldRaw || null,
             document_title: documentTitle || null,
             attachment_kind: attachmentKind || "document",
@@ -154,6 +157,24 @@ export async function POST(req: NextRequest) {
 
     if (!file) {
       return NextResponse.json({ error: "No file uploaded" }, { status: 400 })
+    }
+
+    if (attachmentKind === "new_profession_document") {
+      const profession = parseRequiredUuid(String(formData.get("professionId") ?? ""), "professionId")
+      if (!profession.ok) return NextResponse.json({ error: profession.error }, { status: 400 })
+      const normalized = normalizeProfessionDocumentDrafts([{
+        name: documentTitle,
+        documentKind: formData.get("documentKind"),
+        isRequired: formData.get("isRequired") !== "false",
+        hasExpiration: formData.get("hasExpiration") === "true",
+      }])
+      if ("error" in normalized) return NextResponse.json({ error: normalized.error }, { status: 400 })
+      const saved = await saveStaffNewProfessionDocumentUpload(supabase, {
+        tenantId, workerId, actorUserId: auth.userId, file,
+        professionId: profession.value, document: normalized.documents[0], issuedDate, expiryDate,
+      })
+      if (saved.ok) await linkWorkerProfession(supabase, tenantId, workerId, profession.value)
+      return auditedUploadResponse(saved)
     }
 
     const isResume = attachmentKind === "resume" || (!requiredDocumentId && documentTitle.toLowerCase().includes("resume"))

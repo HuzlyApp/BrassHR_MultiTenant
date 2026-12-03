@@ -5,6 +5,8 @@ import { isAcceptedDocumentFileType, validateDocumentUploadBytes } from "@/lib/d
 import {
   countWorkerProfessionDocumentFiles,
   MAX_PROFESSION_DOCUMENT_FILES,
+  listProfessionDocuments,
+  type ProfessionUploadDraft,
 } from "@/lib/professions/profession-documents";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
 
@@ -34,7 +36,7 @@ const DOCUMENT_FIELD_ALIASES: Record<string, LegacyDocColumn> = {
 };
 
 export type StaffUploadResult =
-  | { ok: true; path: string; bucket: string }
+  | { ok: true; path: string; bucket: string; professionDocumentId?: string }
   | { ok: false; status: number; error: string };
 
 export function sanitizeFileName(name: string): string {
@@ -394,6 +396,8 @@ export async function saveStaffProfessionDocumentUpload(
     workerId: string;
     actorUserId: string;
     professionDocumentId: string;
+    /** Internal only: a new candidate field stays hidden until its first upload succeeds. */
+    pendingDocument?: boolean;
     file: File;
     issuedDate?: string | null;
     expiryDate?: string | null;
@@ -412,14 +416,17 @@ export async function saveStaffProfessionDocumentUpload(
   if (contentError) return { ok: false, status: 400, error: contentError };
   buffer = await sanitizeDocumentImage(file.name, buffer);
 
-  const { data, error } = await supabase
+  let documentQuery = supabase
     .from("tenant_profession_documents")
     .select("id, has_expiration")
     .eq("id", professionDocumentId)
     .eq("tenant_id", tenantId)
     .or(`worker_id.is.null,worker_id.eq.${workerId}`)
-    .eq("is_active", true)
-    .maybeSingle();
+    .eq("is_active", !input.pendingDocument);
+  if (input.pendingDocument) {
+    documentQuery = documentQuery.eq("worker_id", workerId).eq("created_by", input.actorUserId);
+  }
+  const { data, error } = await documentQuery.maybeSingle();
   if (error) throw error;
   if (!data) return { ok: false, status: 404, error: "Profession document not found" };
   const requiresDates = Boolean((data as { has_expiration?: boolean }).has_expiration);
@@ -526,4 +533,44 @@ export async function saveStaffProfessionDocumentUpload(
   }
 
   return { ok: true, path: objectPath, bucket: WORKER_REQUIRED_FILES_BUCKET };
+}
+
+/** Create a candidate field and upload together, without exposing an empty Requested slot. */
+export async function saveStaffNewProfessionDocumentUpload(
+  supabase: SupabaseClient,
+  input: Omit<Parameters<typeof saveStaffProfessionDocumentUpload>[1], "professionDocumentId" | "pendingDocument"> & {
+    professionId: string;
+    document: ProfessionUploadDraft;
+  }
+): Promise<StaffUploadResult> {
+  const { tenantId, workerId, professionId, document } = input;
+  const { data: profession, error: professionError } = await supabase.from("tenant_professions")
+    .select("id").eq("tenant_id", tenantId).eq("id", professionId).eq("is_active", true).maybeSingle();
+  if (professionError) throw professionError;
+  if (!profession) return { ok: false, status: 404, error: "Profession not found" };
+  const documents = (await listProfessionDocuments(supabase, tenantId, workerId)).get(professionId) ?? [];
+  const existing = documents.find(row => row.name.trim().toLowerCase() === document.name.trim().toLowerCase());
+  if (existing) {
+    const result = await saveStaffProfessionDocumentUpload(supabase, { ...input, professionDocumentId: existing.id });
+    return result.ok ? { ...result, professionDocumentId: existing.id } : result;
+  }
+  if (documents.length >= 40) return { ok: false, status: 400, error: "A profession can have at most 40 documents." };
+
+  const id = randomUUID();
+  const { error: insertError } = await supabase.from("tenant_profession_documents").insert({
+    id, tenant_id: tenantId, profession_id: professionId, worker_id: workerId, created_by: input.actorUserId,
+    name: document.name, document_kind: document.documentKind, is_required: document.isRequired,
+    has_expiration: document.hasExpiration, sort_order: (documents.length + 1) * 10, is_active: false,
+  });
+  if (insertError) throw insertError;
+  const result = await saveStaffProfessionDocumentUpload(supabase, {
+    ...input, professionDocumentId: id, pendingDocument: true,
+  });
+  if (!result.ok) return result;
+  // No client rollback: another tab's fields and successful uploads remain untouched.
+  const { error: activateError } = await supabase.from("tenant_profession_documents")
+    .update({ is_active: true }).eq("tenant_id", tenantId).eq("worker_id", workerId)
+    .eq("created_by", input.actorUserId).eq("id", id).eq("is_active", false);
+  if (activateError) throw activateError;
+  return { ...result, professionDocumentId: id };
 }
