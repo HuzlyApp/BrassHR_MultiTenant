@@ -1,5 +1,6 @@
 "use client";
 
+import { ApplicationMatchStatusBadge } from "./ApplicationMatchStatusBadge";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -3307,23 +3308,7 @@ export default function JobApplicationsPage() {
           score: row.ai_match_score,
           counts: row.ai_requirement_counts,
         });
-        if (!band) {
-          return <span className="text-xs text-[#94A3B8]">—</span>;
-        }
-        const matchText = band === "strong" ? "STRONG" : band === "low" ? "NOT MATCH" : "REVIEW";
-        const colorClass =
-          band === "strong"
-            ? "text-[#16A34A]"
-            : band === "review"
-              ? "text-[#2563EB]"
-              : "text-[#EA580C]";
-        return (
-          <div className="inline-flex justify-center">
-            <span className={`text-xs font-bold tracking-wider ${colorClass}`}>
-              {matchText}
-            </span>
-          </div>
-        );
+        return <ApplicationMatchStatusBadge band={band} deep={row.ai_match_stage === "deep" || row.ai_match_stage === "submission"} />;
       }
       case "dateApplied": {
         const d = new Date(row.submitted_at || row.created_at);
