@@ -216,6 +216,7 @@ export default function AdminHeaderSearch() {
             people?: AdminHeaderSearchItem[];
             jobs?: AdminHeaderSearchItem[];
           };
+          if (controller.signal.aborted) return;
           if (!res.ok) throw new Error("search failed");
           setRemotePeople(Array.isArray(payload.people) ? payload.people : []);
           setRemoteJobs(Array.isArray(payload.jobs) ? payload.jobs : []);
