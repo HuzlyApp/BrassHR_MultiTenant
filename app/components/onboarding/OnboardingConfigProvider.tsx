@@ -249,7 +249,9 @@ export default function OnboardingConfigProvider({ children }: { children: React
       }
 
       const jobToken = resolvedJobToken;
-      const aid = readApplicantId();
+      const auth = await applicantAuthHeaders();
+      if (requestId !== configFetchSeq.current) return;
+      const aid = auth.applicantId || readApplicantId();
       const configQuery = new URLSearchParams({ slug });
       if (jobToken) configQuery.set("job_token", jobToken);
       if (aid) configQuery.set("applicantId", aid);
@@ -258,7 +260,7 @@ export default function OnboardingConfigProvider({ children }: { children: React
 
       const configRes = await safeFetchJson<ConfigPayload>(
         `/api/onboarding/config?${configQuery}`,
-        { cache: "no-store" }
+        { cache: "no-store", headers: auth.headers }
       );
 
       if (requestId !== configFetchSeq.current) return;
