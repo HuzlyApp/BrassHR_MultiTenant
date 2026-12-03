@@ -83,7 +83,7 @@ export function CandidateResumesClient() {
         error?: string;
       };
       const appsPayload = (await appsRes.json().catch(() => ({}))) as {
-        applications?: Array<{ resume: { id: string } | null }>;
+        applications?: Array<{ id: string; resume: { id: string; jobApplicationId?: string | null } | null }>;
       };
       if (!resumeRes.ok) throw new Error(resumePayload.error || "Could not load resumes.");
       const nextResumes = resumePayload.resumes ?? [];
@@ -94,7 +94,7 @@ export function CandidateResumesClient() {
       const counts: Record<string, number> = {};
       for (const application of appsPayload.applications ?? []) {
         const id = application.resume?.id;
-        if (!id) continue;
+        if (!id || application.resume?.jobApplicationId !== application.id) continue;
         counts[id] = (counts[id] ?? 0) + 1;
       }
       setUsageByResume(counts);
