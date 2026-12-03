@@ -135,6 +135,18 @@ function redisConfigured(): boolean {
   return Boolean(url);
 }
 
+/**
+ * Local/dev login must not hard-fail with 503 when Redis is stopped
+ * (common on Windows after reboot). Production keeps fail-closed.
+ * Opt in with RATE_LIMIT_MEMORY_FALLBACK=1 outside development.
+ */
+function allowMemoryFallbackWhenRedisUnavailable(): boolean {
+  const flag = process.env.RATE_LIMIT_MEMORY_FALLBACK?.trim().toLowerCase();
+  if (flag === "1" || flag === "true" || flag === "yes") return true;
+  if (flag === "0" || flag === "false" || flag === "no") return false;
+  return process.env.NODE_ENV === "development";
+}
+
 async function createUpstashStore(url: string, token: string): Promise<RateLimitStore> {
   const redis = new UpstashRedis({ url, token });
   return {
@@ -264,9 +276,16 @@ export async function checkRateLimit(options: RateLimitOptions): Promise<RateLim
     }
   }
 
-  // Authentication limits must not become per-instance limits during an outage.
-  // Non-critical callers can explicitly retain the bounded memory fallback.
-  if (options.failClosed) throw new Error("Shared rate limit unavailable");
+  // Authentication limits must not become per-instance limits during a prod outage.
+  // Local/dev may keep working with the in-process memory store when Redis is down.
+  if (options.failClosed && !allowMemoryFallbackWhenRedisUnavailable()) {
+    throw new Error("Shared rate limit unavailable");
+  }
+  if (options.failClosed) {
+    console.warn(
+      `[rate-limit] redis unavailable; using memory fallback namespace=${options.namespace}`
+    );
+  }
 
   return memoryResult(key, options);
 }
