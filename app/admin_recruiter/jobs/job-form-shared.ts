@@ -201,6 +201,13 @@ export function jobFormJobTypesInclude(
 /** Select options for Number of Positions (Figma MSP Job Source Details). */
 export const JOB_FORM_NUMBER_OF_POSITION_OPTIONS = Array.from({ length: 20 }, (_, index) => index + 1);
 
+export const JOB_FORM_MAX_NUMBER_OF_POSITIONS = 999;
+
+export function clampJobFormNumberOfPositions(value: number): number {
+  const n = Math.trunc(Number.isFinite(value) ? value : 1);
+  return Math.min(JOB_FORM_MAX_NUMBER_OF_POSITIONS, Math.max(1, n));
+}
+
 export const JOB_FORM_SURFACE_CLASS =
   "rounded-lg border border-[#CBD5E1] bg-white text-sm text-[#334155]";
 
@@ -300,7 +307,7 @@ export function defaultJobFormUiState(): JobFormUiState {
 
 export function jobFormUiFromJob(job: JobRequisitionInput): JobFormUiState {
   const ui = defaultJobFormUiState();
-  ui.numberOfPositions = Math.max(1, Math.trunc(job.numberOfPositions ?? ui.numberOfPositions));
+  ui.numberOfPositions = clampJobFormNumberOfPositions(job.numberOfPositions ?? ui.numberOfPositions);
   ui.yearsOfExperience = (() => {
     const raw = job.yearsOfExperience?.trim() || "";
     if (raw === "10+ yrs" || raw === "10+ yr") return "10+";
@@ -576,7 +583,7 @@ export function applyUiToJob(job: JobRequisitionInput, ui: JobFormUiState): JobR
     schedule: ui.jobLocationType,
     jobLocationType: ui.jobLocationType,
     remoteAllowedStates: ui.remoteStatesScope === "all" ? [] : job.remoteAllowedStates ?? [],
-    numberOfPositions: Math.max(1, Math.trunc(ui.numberOfPositions || 1)),
+    numberOfPositions: clampJobFormNumberOfPositions(ui.numberOfPositions || 1),
     yearsOfExperience: ui.yearsOfExperience,
     additionalLocations: ui.additionalLocations
       .map((item) => item.trim())
