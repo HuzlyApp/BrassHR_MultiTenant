@@ -153,3 +153,30 @@ it("shows the review warning when AI parsing falls back to extracted identity", 
   expect(await screen.findByText(/AI parsing is temporarily unavailable/)).toBeInTheDocument();
   expect(screen.getByPlaceholderText("First name")).toHaveValue("Jane");
 });
+
+it("submits the original nonempty resume with manual identity after parsing fails", async () => {
+  mocks.states = [{ code: "TX", name: "Texas" }];
+  const onSuccess = vi.fn();
+  mocks.fetch.mockImplementation(async (url: string) => {
+    if (url.startsWith("/api/admin/jobs/")) return { ok: true, json: async () => ({ job: { location: "Dallas, TX" } }) };
+    if (url.endsWith("/parse")) return { ok: false, json: async () => ({ error: "Could not parse this resume", parsed: null }) };
+    return { ok: true, json: async () => ({ candidateName: "Jane Doe" }) };
+  });
+  const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} onSuccess={onSuccess} />);
+  const resume = files()[0];
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [resume] } });
+  await screen.findByText("PARSE FAILED");
+  for (const [placeholder, value] of [["First name", "Jane"], ["Last name", "Doe"], ["Email", "jane@clinic.org"], ["Phone", "(919) 555-0183"]]) {
+    fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
+  }
+  await waitFor(() => expect(screen.getByRole("button", { name: "Upload", exact: true })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Upload", exact: true }));
+  await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
+  const form = mocks.fetch.mock.calls.find(([url]) => url === "/api/admin/add-candidate-from-resume")![1].body as FormData;
+  expect(form.get("resume")).toBe(resume);
+  expect(form.get("firstName")).toBe("Jane");
+  expect(form.get("lastName")).toBe("Doe");
+  expect(form.get("email")).toBe("jane@clinic.org");
+  expect(form.get("workCity")).toBe("Dallas");
+  expect(form.get("reviewedResume")).toBeNull();
+});
