@@ -38,6 +38,41 @@ export type InboundResumeResult = {
   warnings?: string[];
 };
 
+/** Keep sync responses under the BUG-509 five-second SLA; otherwise accept with 202. */
+export const INBOUND_RESUME_SYNC_BUDGET_MS = 4_500;
+
+/** Inbound create prefers local identity and a short AI budget when Grok is required. */
+const INBOUND_RESUME_AI_TIMEOUT_MS = 3_500;
+
+export type InboundResumeWorkLocation = {
+  country: string;
+  city: string;
+  state: string;
+  postalCode: string | null;
+  locationType: "onsite";
+  relocateToJobSite: boolean;
+};
+
+export type InboundResumePreflight = {
+  linkedJobId: string | null;
+  workLocation: InboundResumeWorkLocation | null;
+};
+
+export type InboundResumeAccepted = {
+  status: "accepted";
+  request_id: string;
+  linked_job_id: string | null;
+  message: string;
+};
+
+export type InboundResumeBudgetOutcome =
+  | { status: "completed"; result: InboundResumeResult }
+  | {
+      status: "accepted";
+      accepted: InboundResumeAccepted;
+      continuation: Promise<InboundResumeResult>;
+    };
+
 export type InboundApplicantSummary = {
   applicant_id: string;
   email: string | null;
@@ -338,14 +373,7 @@ async function workLocationFromJobOrForm(
   workCity: string | null,
   workState: string | null,
   willRelocate: boolean
-): Promise<{
-  country: string;
-  city: string;
-  state: string;
-  postalCode: string | null;
-  locationType: "onsite";
-  relocateToJobSite: boolean;
-}> {
+): Promise<InboundResumeWorkLocation> {
   if (workCity && workState) {
     return {
       country: "US",
@@ -385,6 +413,91 @@ async function workLocationFromJobOrForm(
   };
 }
 
+export async function preflightInboundResumeUpload(
+  supabase: SupabaseClient,
+  input: {
+    tenantId: string;
+    actorUserId: string | null;
+    jobId?: string | null;
+    externalReqId?: string | null;
+    workCity?: string | null;
+    workState?: string | null;
+    willRelocate?: boolean;
+  }
+): Promise<InboundResumePreflight> {
+  const linkedJobId = await resolveJobId(
+    supabase,
+    input.tenantId,
+    input.jobId?.trim() || null,
+    input.externalReqId?.trim() || null
+  );
+  const workLocation = linkedJobId
+    ? await workLocationFromJobOrForm(
+        supabase,
+        input.tenantId,
+        linkedJobId,
+        input.workCity?.trim() || null,
+        input.workState?.trim() || null,
+        Boolean(input.willRelocate)
+      )
+    : null;
+  if (linkedJobId) {
+    await validateAdminJobApplication(
+      supabase,
+      {
+        tenantId: input.tenantId,
+        jobRequisitionId: linkedJobId,
+        workLocation,
+        createdByStaffUserId: input.actorUserId,
+      },
+      { preflight: true }
+    );
+  }
+  return { linkedJobId, workLocation };
+}
+
+/**
+ * Wait up to the sync budget for a completed create; otherwise accept for background work (BUG-509).
+ */
+export async function raceInboundResumeUpload(
+  upload: Promise<InboundResumeResult>,
+  opts: {
+    linkedJobId: string | null;
+    budgetMs?: number;
+    requestId?: string;
+  }
+): Promise<InboundResumeBudgetOutcome> {
+  const budgetMs = opts.budgetMs ?? INBOUND_RESUME_SYNC_BUDGET_MS;
+  const requestId = opts.requestId ?? randomUUID();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const raced = await Promise.race([
+      upload.then((result) => ({ kind: "done" as const, result })),
+      new Promise<{ kind: "timeout" }>((resolve) => {
+        timer = setTimeout(() => resolve({ kind: "timeout" }), budgetMs);
+      }),
+    ]);
+
+    if (raced.kind === "done") {
+      return { status: "completed", result: raced.result };
+    }
+
+    return {
+      status: "accepted",
+      accepted: {
+        status: "accepted",
+        request_id: requestId,
+        linked_job_id: opts.linkedJobId,
+        message: "Resume accepted for background processing",
+      },
+      continuation: upload,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function uploadInboundApplicantResume(
   supabase: SupabaseClient,
   input: {
@@ -397,6 +510,8 @@ export async function uploadInboundApplicantResume(
     workCity?: string | null;
     workState?: string | null;
     willRelocate?: boolean;
+    /** When provided (route already fail-fast checked), skips job resolution/eligibility. */
+    preflight?: InboundResumePreflight;
   }
 ): Promise<InboundResumeResult> {
   if (!input.file?.size) {
@@ -410,19 +525,25 @@ export async function uploadInboundApplicantResume(
     );
   }
 
-  const linkedJobId = await resolveJobId(
-    supabase, input.tenantId, input.jobId?.trim() || null, input.externalReqId?.trim() || null
-  );
-  const workLocation = linkedJobId ? await workLocationFromJobOrForm(
-    supabase, input.tenantId, linkedJobId, input.workCity?.trim() || null,
-    input.workState?.trim() || null, Boolean(input.willRelocate)
-  ) : null;
-  if (linkedJobId) await validateAdminJobApplication(supabase, {
-    tenantId: input.tenantId, jobRequisitionId: linkedJobId, workLocation,
-    createdByStaffUserId: input.actorUserId,
-  }, { preflight: true });
+  const preflight =
+    input.preflight ??
+    (await preflightInboundResumeUpload(supabase, {
+      tenantId: input.tenantId,
+      actorUserId: input.actorUserId,
+      jobId: input.jobId,
+      externalReqId: input.externalReqId,
+      workCity: input.workCity,
+      workState: input.workState,
+      willRelocate: input.willRelocate,
+    }));
+  const linkedJobId = preflight.linkedJobId;
+  const workLocation = preflight.workLocation;
 
-  const prepared = await prepareResumeCandidate({ resumeFile: input.file });
+  const prepared = await prepareResumeCandidate({
+    resumeFile: input.file,
+    preferLocalIdentity: true,
+    aiTimeoutMs: INBOUND_RESUME_AI_TIMEOUT_MS,
+  });
   const identity = resolveAdminCandidateIdentity(prepared.parsed, {});
   const warnings: string[] = [];
 
