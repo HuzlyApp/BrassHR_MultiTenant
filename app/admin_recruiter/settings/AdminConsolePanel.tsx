@@ -722,7 +722,7 @@ export default function AdminConsolePanel({
             <div className="h-10 animate-pulse rounded-lg bg-[#F8FAFC]" />
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="min-w-0 overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch] max-md:[scrollbar-width:thin]">
             <table className="min-w-[980px] w-full text-left">
               <thead>
                 <tr className="border-b border-[#E5E7EB] text-xs font-medium text-[#6B7280]">

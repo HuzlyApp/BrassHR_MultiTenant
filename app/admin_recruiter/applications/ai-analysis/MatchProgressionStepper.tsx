@@ -234,10 +234,13 @@ export function MatchProgressionStepper({
 
   return (
     <nav aria-label="AI match progression" className="w-full min-w-0">
-      {/* Mobile: horizontal row; active step centered in the viewport */}
+      {/*
+        BUG-148: keep the snap scroller through tablet (< lg / 1024px).
+        Desktop web track (lg+) is unchanged.
+      */}
       <div
         ref={mobileScrollerRef}
-        className="w-full min-w-0 overflow-x-auto overscroll-x-contain pb-1 [-ms-overflow-style:none] [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden"
+        className="w-full min-w-0 overflow-x-auto overscroll-x-contain pb-1 [-ms-overflow-style:none] [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
       >
         <ol className="flex w-max items-stretch gap-2 px-[max(0.75rem,calc((100%-min(17.5rem,78vw))/2))]">
           {MATCH_PROGRESSION_STEPS.map((step, index) => (
@@ -258,8 +261,8 @@ export function MatchProgressionStepper({
         </ol>
       </div>
 
-      {/* Tablet+: horizontal track with scroll only when needed */}
-      <div className="hidden w-full min-w-0 overflow-x-auto pb-1 md:block">
+      {/* Desktop web: horizontal track with scroll only when needed */}
+      <div className="hidden w-full min-w-0 overflow-x-auto pb-1 lg:block">
         <ol className="flex w-full min-w-0 items-stretch lg:min-w-0">
           {MATCH_PROGRESSION_STEPS.flatMap((step, index) => {
             const nodes = [

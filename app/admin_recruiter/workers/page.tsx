@@ -897,7 +897,35 @@ export default function WorkersPage() {
             )}
           </div>
         ) : (
-          <div className="-mx-px overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+          <>
+          {/* BUG-148: stacked cards below 768px; desktop/web list table unchanged at md+ */}
+          <div className="grid grid-cols-1 gap-3 p-3 md:hidden" aria-busy={loading}>
+            {loading ? (
+              Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="h-44 animate-pulse rounded-lg bg-slate-200" />
+              ))
+            ) : paginatedWorkers.length === 0 ? (
+              <div className="py-16 text-center text-sm text-[#64748B]">
+                {showArchived && workers.length === 0 ? "No archived workers yet." : "No workers found matching your filters."}
+              </div>
+            ) : (
+              paginatedWorkers.map((w) => (
+                <WorkerGridCard
+                  key={w.id}
+                  worker={w}
+                  selected={selectedIds.has(w.id)}
+                  onToggleSelect={() => toggleSelectRow(w.id)}
+                  onOpenActionsMenu={(worker, anchor) => {
+                    setActionsMenuState((prev) =>
+                      prev?.worker.id === worker.id ? null : { worker, anchor }
+                    );
+                  }}
+                  actionsMenuOpen={actionsMenuState?.worker.id === w.id}
+                />
+              ))
+            )}
+          </div>
+          <div className="hidden -mx-px overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch] md:block">
             <table aria-busy={loading} className="w-full min-w-[1020px] border-collapse text-left text-sm xl:min-w-full">
               <thead className="border-b border-[#E2E8F0] bg-white">
                 <tr>
@@ -1012,6 +1040,7 @@ export default function WorkersPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         {/* Bottom Pagination — Applicants-style mobile layout */}

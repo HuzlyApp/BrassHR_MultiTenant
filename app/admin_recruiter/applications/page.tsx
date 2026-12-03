@@ -3789,8 +3789,21 @@ export default function JobApplicationsPage() {
             )}
           </div>
         ) : (
-          /* List view: same web table on all devices — horizontal scroll on narrow screens */
-          <div className="-mx-px overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+          <>
+          {/* BUG-148: stacked cards below 768px; desktop/web list table unchanged at md+ */}
+          <div className="grid grid-cols-1 gap-3 p-3 md:hidden">
+            {displayRows.length === 0 ? (
+              <p className="px-2 py-16 text-center text-sm text-[#64748B]">
+                {highlightMultiJobApplicants
+                  ? "No applicants have applied to multiple jobs."
+                  : "No applicants match these filters."}
+                <button type="button" onClick={handleResetApplicationsSearch} className="mx-auto mt-3 block underline">Clear all filters</button>
+              </p>
+            ) : (
+              displayRows.map((row) => renderApplicantCard(row))
+            )}
+          </div>
+          <div className="hidden -mx-px overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch] md:block">
             <table className="min-w-[960px] w-full border-collapse text-left text-sm xl:min-w-full">
               <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
                 <tr>
@@ -3902,6 +3915,7 @@ export default function JobApplicationsPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         {/* Footer pagination — ellipsis pattern for large page counts (1 … 3 4 5 … N) */}
