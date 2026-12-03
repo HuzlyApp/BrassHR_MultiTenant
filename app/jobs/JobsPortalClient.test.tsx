@@ -115,12 +115,12 @@ async function renderBoard(search = "tenant=zipstaff", desktop = true) {
 }
 
 describe("JobsPortalClient", () => {
-  it("labels job type, payroll type and MSP employer separately on an R&R posting", async () => {
+  it("labels job type and payroll type while hiding MSP employer of record on public R&R postings (BUG-522)", async () => {
     mockJobsResponse({ jobs: [makeJob("rr-1", "MSP role", { source_type: "MSP", placement_type: "Recruit_and_Release", eor_type: "MSP", msp_name: "QA MSP", shift_type: "Full-time", employment_type: "Contract" })], total: 1 });
     await renderBoard("tenant=zipstaff&job=rr-1");
     expect(await screen.findByText("Job type: Full-time")).toBeInTheDocument();
     expect(screen.getByText("Payroll type: Contract")).toBeInTheDocument();
-    expect(screen.getByText("Employer of record: QA MSP (MSP)")).toBeInTheDocument();
+    expect(screen.queryByText(/Employer of record/i)).not.toBeInTheDocument();
   });
 
   beforeEach(() => {

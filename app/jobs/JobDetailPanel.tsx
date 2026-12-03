@@ -422,7 +422,6 @@ export function JobDetailPanel({
             <ul className={`mt-2 space-y-1 ${JOB_POSTING_BODY_CLASS}`}>
               {job.shift_type ? <li>Job type: {job.shift_type}</li> : null}
               {job.employment_type ? <li>Payroll type: {job.employment_type}</li> : null}
-              {job.source_type === "MSP" && job.placement_type === "Recruit_and_Release" ? <li>Employer of record: {job.msp_name?.trim() || "MSP"} (MSP)</li> : null}
               {workplace ? <li>Workplace: {workplace}</li> : null}
               {job.schedule ? <li>Schedule: {job.schedule}</li> : null}
               {job.application_deadline ? (
