@@ -16,7 +16,10 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
       if (table === "users") return state.profile ?? { data: { tenant_id: tenantId, role: "admin", is_active: state.active }, error: null };
       if (table === "permission_resources") {
         state.resourceRead = true;
-        return { data: [{ key: "hiring", page_prefixes: [], api_prefixes: ["/api/admin/jobs"], always_granted: false }], error: null };
+        return { data: [
+          { key: "hiring", page_prefixes: [], api_prefixes: ["/api/admin/jobs"], always_granted: false },
+          { key: "dashboard", page_prefixes: ["/admin_recruiter/home"], api_prefixes: [], always_granted: true },
+        ], error: null };
       }
       if (table === "staff_roles") return { data: [{ key: "admin", storage_key: "admin", aliases: [] }], error: null };
       if (table === "tenant_roles") return { data: [{ role_key: "admin" }], error: null };
@@ -39,6 +42,12 @@ const input = { user: { id: "staff-a", app_metadata: {}, user_metadata: {} } as 
 beforeEach(() => { state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; });
 
 describe("fresh staff authorization reads", () => {
+  it("authorizes the bare recruiter landing URL using dashboard grants while rejecting disabled staff", async () => {
+    const request = { ...input, pathname: "/admin_recruiter", method: "GET" };
+    expect(await authorizeStaffHttpAccess(request)).toEqual({ ok: true });
+    state.active = false;
+    expect(await authorizeStaffHttpAccess(request)).toMatchObject({ ok: false, status: 403 });
+  });
   it("loads resources while the independent profile read is pending", async () => {
     let release!: (value: unknown) => void;
     state.profile = new Promise(resolve => { release = resolve; });
