@@ -2,6 +2,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { initiateDialpadCall, listDialpadCalls, listDialpadUsers, parseDialpadCall, parseDialpadCaller } from "@/lib/dialpad/client";
 
 describe("Dialpad client", () => {
+  it("shares one eight-second deadline across pagination rather than restarting it per page", async () => {
+    const signals: AbortSignal[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    vi.stubGlobal("fetch", vi.fn(async (_url, init) => {
+      signals.push(init.signal);
+      return { ok: true, json: async () => ({ items: [], cursor: signals.length === 1 ? "next" : "" }) };
+    }));
+    await listDialpadUsers("test-key");
+    expect(signals).toHaveLength(2);
+    expect(signals[0]).toBe(signals[1]);
+    expect(timeout).toHaveBeenCalledWith(8_000);
+    timeout.mockRestore();
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
   });
