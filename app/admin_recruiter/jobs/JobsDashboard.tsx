@@ -17,7 +17,6 @@ import { JobsGridView, JOBS_GRID_INFINITE_PAGE_SIZE } from "./JobsGridView";
 import { JobsCardBulkSelectHeader } from "./JobsCardBulkSelectHeader";
 import { JobsBulkSelectionSnackbar } from "./JobsBulkSelectionSnackbar";
 import {
-  applicantCount,
   hiredApplicantCount,
   strongMatchCount,
   type JobListRow,
@@ -36,7 +35,7 @@ type KpiIcon = {
 type KpiCard = {
   id?: string;
   label: string;
-  value: number;
+  value: number | string;
   icon: KpiIcon;
   href: string;
   sortOrder?: number;
@@ -181,11 +180,12 @@ function isActiveJob(job: JobListRow): boolean {
   );
 }
 
-function buildSummaryCards(jobs: JobListRow[], _totalCandidateCount?: number | null): KpiCard[] {
+function buildSummaryCards(jobs: JobListRow[], totalCandidateCount?: number | null): KpiCard[] {
   const visible = jobs.filter(
     (job) => normalizeJobRequisitionStatus(String(job.status ?? "")) !== "archived"
   );
-  const totalCandidates = sumMetric(visible, applicantCount);
+  const totalCandidates = typeof totalCandidateCount === "number" && Number.isFinite(totalCandidateCount) && totalCandidateCount >= 0
+    ? totalCandidateCount : "—";
   const strongMatches = sumMetric(visible, strongMatchCount);
   const onboarded = sumMetric(visible, hiredApplicantCount);
 
