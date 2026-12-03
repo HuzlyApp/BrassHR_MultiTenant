@@ -14,6 +14,17 @@ const inspection = {
   candidateReview: { canComplete: true, canVerify: false, verified: false },
 } as unknown as WorkflowStepInspection;
 describe("workflow completion busy feedback", () => {
+  it("BUG-444 shows staff completion provenance instead of claiming a candidate submission", () => {
+    const completed = {...inspection, kind:"form", completedOnBehalf:true, completedBy:"Carl (Admin)",
+      step:{...inspection.step,status:"completed",displayStatus:"completed"},
+      candidateReview:{canComplete:false,canVerify:false,verified:true},
+      emptyState:"Completed by a recruiter on the candidate's behalf. No document was required.",
+    } as unknown as WorkflowStepInspection;
+    render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={completed} workerId="worker-a" />);
+    expect(screen.getByText("Completed by a recruiter on the candidate's behalf.")).toBeInTheDocument();
+    expect(screen.queryByText("Submitted by the candidate and verified by a recruiter.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Completed through candidate confirmation. No document was required.")).not.toBeInTheDocument();
+  });
   it("distinguishes a stored signed agreement from pending recruiter review", () => {
     const signedInspection = {...inspection, kind: "agreement", step: {...inspection.step, displayStatus: "submitted"}, agreement: {isSigned: true, signatureStatus: "Signed", firmaStatus: "signed", templateName: "Candidate agreement", documentName: "Signed agreement", previewUrl: "https://example.com/signed", downloadUrl: "https://example.com/signed", signedAt: "2026-11-20T10:00:00Z", sentAt: null, viewedAt: null}, candidateReview: {canVerify: true, verified: false, canComplete: false}} as unknown as WorkflowStepInspection;
     render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={signedInspection} workerId="worker-a" />);

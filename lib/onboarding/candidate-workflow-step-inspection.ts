@@ -213,6 +213,7 @@ export type WorkflowStepInspection = {
   completedAt: string | null;
   approvedOrRejectedAt: string | null;
   completedBy: string | null;
+  completedOnBehalf?: boolean;
   approvedOrRejectedBy: string | null;
   /** False for steps with no approve/reject review (e.g. résumé upload). */
   reviewable: boolean;
@@ -763,6 +764,7 @@ export async function loadCandidateWorkflowStepInspection(
   });
   const recordReview = readRecordStaffReview(record);
   const progressReview = readStaffStepReview(progressData);
+  const completedOnBehalf = !staffAction.allowed && progressReview?.decision === "complete";
   const staffReview =
     recordReview && progressReview
       ? Date.parse(progressReview.reviewedAt) > Date.parse(recordReview.reviewedAt)
@@ -1628,6 +1630,7 @@ export async function loadCandidateWorkflowStepInspection(
   const signatureStored = agreement?.isSigned === true;
   const canVerify =
     candidateStep &&
+    !completedOnBehalf &&
     mapped.status === "completed" &&
     !mapped.verifiedAt &&
     mapped.displayStatus === "submitted" &&
@@ -1677,6 +1680,9 @@ export async function loadCandidateWorkflowStepInspection(
   const completedByStaff = staffAction.allowed
     ? staffDecision?.decision === "complete"
     : progressReview?.decision === "complete";
+  if (completedOnBehalf && (emptyState === STEP_COMPLETED_WITHOUT_DOCUMENT_MESSAGE || emptyState === CANDIDATE_STEP_AWAITING_REVIEW_MESSAGE)) {
+    emptyState = "Completed by a recruiter on the candidate's behalf. No document was required.";
+  }
 
   return {
     ok: true,
@@ -1690,6 +1696,7 @@ export async function loadCandidateWorkflowStepInspection(
     startedAt: asText(progress?.created_at),
     submittedAt: asText(progress?.completed_at) ?? asText(progress?.updated_at),
     completedAt: mapped.completedAt,
+    completedOnBehalf,
     approvedOrRejectedAt: latestDoc?.approvedOrRejectedAt ?? staffDecision?.reviewedAt ?? null,
     completedBy:
       completedByStaff
