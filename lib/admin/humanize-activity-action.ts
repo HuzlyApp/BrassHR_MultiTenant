@@ -12,9 +12,16 @@ export function collapseRepeatedProfileViews<T extends { action: string | null; 
   });
 }
 
-export function humanizeActivityAction(action: string | null | undefined): string {
+export function humanizeActivityAction(action: string | null | undefined, details?: Record<string, unknown> | null): string {
   const raw = String(action ?? "").trim();
   if (!raw) return "Activity";
+
+  if (details && (raw.startsWith("worker.document.") || raw === "workflow_step.staff_document_upload")) {
+    const text = (key: string) => typeof details[key] === "string" ? (details[key] as string).trim() : "";
+    const document = [text("document_title"), text("file_name") || text("original_file_name")].filter(Boolean).join(" · ");
+    const actor = text("actor_name") || text("actor_user_id");
+    return [humanizeActivityAction(raw), document, actor ? `By ${actor}` : "Actor unavailable"].filter(Boolean).join(" · ");
+  }
 
   // Already human-readable prose.
   if (/\s/.test(raw) && !raw.includes(".")) return raw;
@@ -38,6 +45,7 @@ export function humanizeActivityAction(action: string | null | undefined): strin
     "worker.document.download_link": "Downloaded document",
     "worker.document.view": "Viewed document",
     "worker.document.preview": "Viewed document",
+    "workflow_step.staff_document_upload": "Uploaded document",
     "workflow_step.staff_complete": "Completed workflow step",
     "workflow_step.staff_complete_on_behalf": "Completed step on candidate's behalf",
     "worker.pre_hire.view": "Viewed pre-hire",

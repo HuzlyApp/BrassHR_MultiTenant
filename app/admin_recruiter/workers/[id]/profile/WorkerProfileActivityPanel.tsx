@@ -77,7 +77,7 @@ function mapActivityLogs(logs: WorkerActivityLogRow[]): ActivityItem[] {
   return collapsed
     .filter((row) => Boolean(row.created_at))
     .map((row) => {
-      const title = humanizeActivityAction(row.action);
+      const title = humanizeActivityAction(row.action, row.details);
       const detail = activityDetail(row.details);
       const showDetail =
         Boolean(detail) &&

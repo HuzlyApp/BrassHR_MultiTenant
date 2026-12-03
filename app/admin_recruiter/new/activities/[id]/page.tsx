@@ -63,6 +63,7 @@ type WorkerProfileResponse = {
   activity_history?: Array<{
     id: string | null;
     action: string | null;
+    details?: Record<string, unknown> | null;
     created_at: string | null;
   }>;
 };
@@ -529,7 +530,7 @@ export default function NewApplicantActivitiesPage() {
                                 <BrandedHistoryIcon className="mt-0.5 h-5 w-5 shrink-0" />
                                 <div className="min-w-0">
                                   <p className="text-sm font-medium text-(--brand-primary)">
-                                    {humanizeActivityAction(entry.action)}
+                                    {humanizeActivityAction(entry.action, entry.details)}
                                   </p>
                                   <p className="text-xs text-[#6B7280]">
                                     {entry.created_at

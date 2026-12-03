@@ -4,6 +4,13 @@ import { render, screen } from "@testing-library/react";
 import { WorkerProfileActivityPanel } from "./WorkerProfileActivityPanel";
 
 describe("WorkerProfileActivityPanel", () => {
+  it("shows document filenames and audit actors in the history entry", () => {
+    render(<WorkerProfileActivityPanel workerName="Candidate" photoUrl={null} logs={[{
+      id: "doc-event", action: "worker.document.uploaded", created_at: new Date().toISOString(),
+      details: { file_name: "resume-A.pdf", actor_name: "Carl" },
+    }]} />);
+    expect(screen.getByText("Uploaded document · resume-A.pdf · By Carl")).toBeTruthy();
+  });
   it("renders dynamic activity rows with date and time", () => {
     const now = new Date();
     const iso = new Date(now.getTime() - 60_000).toISOString();

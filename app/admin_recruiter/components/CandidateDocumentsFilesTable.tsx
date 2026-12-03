@@ -9,6 +9,7 @@ import type { ProfessionDocumentKind } from "@/lib/professions/profession-docume
 import { unifiedDocumentTypeLabel } from "@/lib/professions/profession-documents";
 import { isProfessionDocumentExpired } from "@/lib/onboarding/profession-step-uploads";
 import type { OnboardingStepType } from "@/lib/onboarding/types";
+import { documentPreviewLink } from "@/lib/admin/document-access-link";
 
 export type DocumentsFileRow = {
   key: string;
@@ -308,7 +309,7 @@ function DocumentMobileCard({
             />
             <button
               type="button"
-              onClick={() => window.open(primaryUrl, "_blank", "noopener,noreferrer")}
+              onClick={() => window.open(documentPreviewLink(primaryUrl), "_blank", "noopener,noreferrer")}
               className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-[color:var(--brand-primary)] hover:underline"
             >
               {displayFilename}
@@ -424,7 +425,7 @@ function DocumentRows({
                   <button
                     type="button"
                     onClick={() =>
-                      window.open(primaryUrl, "_blank", "noopener,noreferrer")
+                      window.open(documentPreviewLink(primaryUrl), "_blank", "noopener,noreferrer")
                     }
                     className="max-w-[240px] truncate text-left text-sm font-semibold text-[color:var(--brand-primary)] hover:underline"
                   >

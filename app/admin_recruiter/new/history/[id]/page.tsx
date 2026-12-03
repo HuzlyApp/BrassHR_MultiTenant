@@ -24,6 +24,7 @@ type ProfilePayload = {
   activity_history?: Array<{
     id?: string | null;
     action?: string | null;
+    details?: Record<string, unknown> | null;
     created_at?: string | null;
   }>;
   error?: string;
@@ -33,6 +34,7 @@ type ChecklistPayload = {
   activity_history?: Array<{
     id?: string | null;
     action?: string | null;
+    details?: Record<string, unknown> | null;
     created_at?: string | null;
   }>;
   error?: string;
@@ -97,7 +99,7 @@ function buildHistoryItems(
       const { dateLine, timeLine } = formatDateTimeParts(at);
       return {
         id: entry.id ?? `activity-${index}`,
-        action: humanizeActivityAction(entry.action),
+        action: humanizeActivityAction(entry.action, entry.details),
         ago: formatRelative(at),
         date: dateLine,
         time: timeLine,

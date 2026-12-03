@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { loadWorkerActivity } from "./load-worker-activity";
 describe("BUG-444 workflow audit visibility", () => {
+  it("resolves document actors from both audit schemas within the current tenant", async () => {
+    const calls: unknown[] = [];
+    const db = { from: (table: string) => {
+      const data = table === "users" ? [{ id: "staff-a", first_name: "Carl", last_name: "QA" }]
+        : table === "activity_log" ? [{ id: "modern", actor_user_id: "staff-a", action: "worker.document.uploaded", metadata: { file_name: "resume.pdf" }, created_at: "2026-02-02" }]
+        : [{ id: "legacy", user_id: "former-user", action: "worker.document.view", details: { file_name: "id.pdf" }, created_at: "2026-02-01" }];
+      const chain: object = new Proxy({}, { get: (_, key) => key === "then" ? (resolve: (value: unknown) => void) => resolve({ data, error: null }) : (...args: unknown[]) => { calls.push([table, key, ...args]); return chain; } });
+      return chain;
+    } };
+    const result = await loadWorkerActivity(db as never, "tenant-a", "worker-a");
+    expect(result.data[0].details).toMatchObject({ file_name: "resume.pdf", actor_user_id: "staff-a", actor_name: "Carl QA" });
+    expect(result.data[1].details).toMatchObject({ file_name: "id.pdf", actor_user_id: "former-user" });
+    expect(result.data[1].details).not.toHaveProperty("actor_name");
+    expect(calls).toContainEqual(["users", "eq", "tenant_id", "tenant-a"]);
+  });
   it("shows one created event per note while preserving different notes and note edits", async () => {
     const rows = [
       { id: "1", action: "note.created", metadata: { note_id: "same" }, created_at: "2026-02-01" },

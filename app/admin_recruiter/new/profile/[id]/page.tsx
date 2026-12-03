@@ -1270,7 +1270,7 @@ export default function NewApplicantProfilePage() {
                             <BrandedHistoryIcon className="mt-0.5 h-6 w-6 shrink-0" />
                             <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                               <div className="text-sm font-medium leading-5 text-[#012352]">
-                                {humanizeActivityAction(entry.action)}
+                                {humanizeActivityAction(entry.action, entry.details)}
                               </div>
                               <div className="text-[10px] leading-[15px] text-[#6B7280]">
                                 {formatRelative(entry.created_at)} • {formatDateTimeLabel(entry.created_at)}

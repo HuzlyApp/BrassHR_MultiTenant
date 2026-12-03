@@ -41,6 +41,7 @@ describe("BUG-410 staff document audit", () => {
     expect(mocks.audit).toHaveBeenCalledOnce();
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({tenantId: "tenant-a", actorUserId: "staff-a", entityId: workerId, action: kind === "meta" ? "worker.document.details_updated" : "worker.document.uploaded"}));
     expect(JSON.stringify(mocks.audit.mock.calls[0])).not.toContain("private-path");
+    if (kind !== "meta") expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ file_name: "test.pdf" }) }));
   });
   it("does not record a successful upload for rejected files", async () => {
     mocks.legacy.mockResolvedValue({ok: false, status: 400, error: "Invalid file"});
