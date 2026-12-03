@@ -40,6 +40,22 @@ const SAMPLE_CREATE_JOB_MSP_MINIMAL = `{
   "location": "Dallas, TX"
 }`;
 
+const SAMPLE_CREATE_JOB_MSP_OPEN = `{
+  "placement_type": "Recruit_and_Release",
+  "employment_type": "W2",
+  "title": "Registered Nurse - ICU",
+  "profession": "Nursing",
+  "external_req_id": "REQ-12345",
+  "location": "Dallas, TX",
+  "status": "open",
+  "industry_key": "healthcare",
+  "shift_type": "Full-time",
+  "compensation_type": "Hourly",
+  "pay_rate": 55,
+  "rate_unit": "hourly",
+  "description": "<p>Provide <strong>ICU</strong> nursing care.</p>"
+}`;
+
 const SAMPLE_CREATE_JOB_INTERNAL = `{
   "source_type": "Internal",
   "employment_type": "W2",
@@ -53,6 +69,14 @@ const SAMPLE_CREATE_JOB_INTERNAL = `{
   "pay_rate": 35,
   "rate_unit": "hourly",
   "description": "<p>Full-time <strong>accounting</strong> role.</p>"
+}`;
+
+const SAMPLE_CREATE_JOB_RESPONSE_DRAFT = `{
+  "id": "8f3c2a1b-....-....-....-............",
+  "external_req_id": "REQ-12345",
+  "title": "Registered Nurse - ICU",
+  "status": "draft",
+  "created": true
 }`;
 
 const SAMPLE_CREATE_JOB_RESPONSE = `{
@@ -116,11 +140,18 @@ const SAMPLE_CREATE_JOB_CURL = `curl -X POST "https://YOUR_DOMAIN/api/v1/jobs" \
   -H "Content-Type: application/json" \\
   -d '{
     "employment_type": "W2",
+    "placement_type": "Recruit_and_Release",
     "title": "Registered Nurse - ICU",
     "profession": "Nursing",
     "external_req_id": "REQ-12345",
     "location": "Dallas, TX",
-    "status": "open"
+    "status": "open",
+    "industry_key": "healthcare",
+    "shift_type": "Full-time",
+    "compensation_type": "Hourly",
+    "pay_rate": 55,
+    "rate_unit": "hourly",
+    "description": "<p>Provide <strong>ICU</strong> nursing care.</p>"
   }'`;
 
 const SAMPLE_SEARCH_JOB_CURL = `curl "https://YOUR_DOMAIN/api/v1/jobs/search?external_req_id=REQ-12345" \\
@@ -300,6 +331,31 @@ export default function IntegrationsApiDocs() {
           and HTTP 200. New jobs return HTTP 201.
         </p>
 
+        <p className="font-medium text-[#111827]">Draft vs open (publish)</p>
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>
+            Omit <code className="rounded bg-[#F3F4F6] px-1 py-0.5">status</code> or send{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "draft"</code> to create a{" "}
+            <strong className="font-medium text-[#111827]">draft</strong> with the minimal fields.
+          </li>
+          <li>
+            To <strong className="font-medium text-[#111827]">publish / open</strong> the job in the
+            same call, send <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "open"</code>{" "}
+            (or <code className="rounded bg-[#F3F4F6] px-1 py-0.5">published</code>) plus the publish
+            fields below.
+          </li>
+          <li>
+            You can also create a draft first, then POST again with the same{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">external_req_id</code> and{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "open"</code> plus publish
+            fields to open that draft.
+          </li>
+          <li>
+            Resume uploads only attach to <strong className="font-medium text-[#111827]">open</strong>{" "}
+            jobs.
+          </li>
+        </ul>
+
         <p className="font-medium text-[#111827]">Required fields</p>
         <FieldTable
           rows={[
@@ -341,7 +397,8 @@ export default function IntegrationsApiDocs() {
             {
               field: "status",
               required: "Optional",
-              notes: "draft (default) | open | published (maps to open)",
+              notes:
+                "draft (default when omitted) | open | published (maps to open). Use open/published only with the publish fields.",
             },
           ]}
         />
@@ -369,16 +426,25 @@ export default function IntegrationsApiDocs() {
           code={`"description": "<p>Provide <strong>ICU</strong> nursing care.</p><ul><li>BLS required</li></ul>"`}
         />
 
-        <p className="font-medium text-[#111827]">Common optional fields</p>
+        <p className="font-medium text-[#111827]">Fields required to publish (status open)</p>
         <p>
-          Publishing with status open or published also requires description, profession,
-          industry_key, shift_type (for example Full-time), and compensation_type or
-          rate_unit (for example hourly), plus a non-negative pay_rate. The tenant must
-          have a matching published workflow and an enabled work location. Remote jobs
-          use location_type Remote and remote_allowed_states (an array of state codes).
-          Draft jobs can be saved before publishing requirements are complete. Resume
-          uploads can attach candidates only after the job is open.
+          When <code className="rounded bg-[#F3F4F6] px-1 py-0.5">status</code> is{" "}
+          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">open</code> or{" "}
+          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">published</code>, also send:{" "}
+          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">description</code>,{" "}
+          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">profession</code>,{" "}
+          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">industry_key</code>,{" "}
+          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">shift_type</code> (for example Full-time),{" "}
+          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">compensation_type</code> or{" "}
+          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">rate_unit</code> (for example hourly), and
+          a non-negative <code className="rounded bg-[#F3F4F6] px-1 py-0.5">pay_rate</code>. The
+          tenant must have a matching published workflow and an enabled work location. Remote jobs
+          use <code className="rounded bg-[#F3F4F6] px-1 py-0.5">location_type</code> Remote and{" "}
+          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">remote_allowed_states</code> (an array of
+          state codes). Without these, create returns 400 validation instead of publishing.
         </p>
+
+        <p className="font-medium text-[#111827]">Common optional fields</p>
         <p>
           pay_rate and bill_rate accept finite, non-negative numbers. pay_rate is the
           agreed rate; pay_min and pay_max are not supported for setting it.
@@ -407,11 +473,13 @@ export default function IntegrationsApiDocs() {
           <code className="rounded bg-[#F3F4F6] px-1 py-0.5">internal_notes</code>
         </p>
 
-        <CodeBlock title="Test payload — MSP minimal" code={SAMPLE_CREATE_JOB_MSP_MINIMAL} />
-        <CodeBlock title="Test payload — MSP full" code={SAMPLE_CREATE_JOB_MSP} />
-        <CodeBlock title="Test payload — Internal" code={SAMPLE_CREATE_JOB_INTERNAL} />
-        <CodeBlock title="curl example" code={SAMPLE_CREATE_JOB_CURL} />
-        <CodeBlock title="Example success response" code={SAMPLE_CREATE_JOB_RESPONSE} />
+        <CodeBlock title="Test payload — MSP draft (minimal)" code={SAMPLE_CREATE_JOB_MSP_MINIMAL} />
+        <CodeBlock title="Test payload — MSP open / publish" code={SAMPLE_CREATE_JOB_MSP_OPEN} />
+        <CodeBlock title="Test payload — MSP full (open)" code={SAMPLE_CREATE_JOB_MSP} />
+        <CodeBlock title="Test payload — Internal (open)" code={SAMPLE_CREATE_JOB_INTERNAL} />
+        <CodeBlock title="curl example — create open job" code={SAMPLE_CREATE_JOB_CURL} />
+        <CodeBlock title="Example success response — draft" code={SAMPLE_CREATE_JOB_RESPONSE_DRAFT} />
+        <CodeBlock title="Example success response — open" code={SAMPLE_CREATE_JOB_RESPONSE} />
       </DocSection>
 
       <DocSection id="docs-search-job" title="4. Search a job — GET /api/v1/jobs/search">

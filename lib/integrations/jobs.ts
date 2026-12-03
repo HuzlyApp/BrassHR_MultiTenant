@@ -91,7 +91,8 @@ function normalizeLocationForCompare(value: string | null | undefined): string |
 
 function normalizeStatus(value: unknown): "draft" | "open" {
   const raw = asString(value)?.toLowerCase();
-  if (!raw) return "open";
+  // Omit status → draft. Publish only when callers send open/published (BUG-518).
+  if (!raw) return "draft";
   if (raw === "draft") return "draft";
   if (raw === "open" || raw === "published") return "open";
   throw new JobValidationError("status must be draft, open, or published", {}, "VALIDATION_ERROR");
