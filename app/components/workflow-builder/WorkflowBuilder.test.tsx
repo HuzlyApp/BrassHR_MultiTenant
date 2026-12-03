@@ -35,6 +35,7 @@ describe("workflow publish display", () => {
   it("uses the saved publish status in the last-updated label", () => {
     render(<WorkflowBuilder title="Test workflow" stepLibrary={[]} initialNodes={[]} initialEdges={[]} publishStatusLabel="Published" lastUpdated={{ author: "Admin", minutesAgo: 0 }} />);
     expect(screen.getByText(/Last updated/)).toHaveTextContent("Published");
+    expect(screen.queryByRole("button", { name: "Publish Workflow" })).not.toBeInTheDocument();
   });
 });
 
