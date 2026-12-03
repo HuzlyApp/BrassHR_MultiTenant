@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { JobValidationError } from "@/lib/jobs/types";
 
@@ -26,6 +26,7 @@ vi.mock("@/lib/integrations/auth", () => ({
 }));
 
 vi.mock("@/lib/integrations/applicants", () => ({
+  INBOUND_RESUME_SYNC_BUDGET_MS: 4500,
   preflightInboundResumeUpload: (...args: unknown[]) => preflightInboundResumeUpload(...args),
   uploadInboundApplicantResume: (...args: unknown[]) => uploadInboundApplicantResume(...args),
   raceInboundResumeUpload: (...args: unknown[]) => raceInboundResumeUpload(...args),
@@ -46,6 +47,7 @@ function resumeRequest(file = new File(["%PDF Jane"], "qa.pdf", { type: "applica
 }
 
 describe("POST /api/v1/applicants/resume (BUG-509)", () => {
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     vi.clearAllMocks();
     requireInboundApiAuth.mockResolvedValue(auth);
@@ -54,6 +56,23 @@ describe("POST /api/v1/applicants/resume (BUG-509)", () => {
       workLocation: null,
     });
     uploadInboundApplicantResume.mockReturnValue(new Promise(() => {}));
+  });
+
+  it.each([
+    [0, 0, 4500],
+    [500, 2000, 2000],
+    [4000, 1000, 0],
+  ])("counts auth %ims and preflight %ims against the response budget", async (authMs, preflightMs, remainingMs) => {
+    let now = 10000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    requireInboundApiAuth.mockImplementationOnce(async () => { now += authMs; return auth; });
+    preflightInboundResumeUpload.mockImplementationOnce(async () => {
+      now += preflightMs;
+      return { linkedJobId: "11111111-1111-4111-8111-111111111111", workLocation: null };
+    });
+    raceInboundResumeUpload.mockResolvedValue({ status: "completed", result: { created: false } });
+    expect((await POST(resumeRequest())).status).toBe(200);
+    expect(raceInboundResumeUpload).toHaveBeenCalledWith(expect.any(Promise), expect.objectContaining({ budgetMs: remainingMs }));
   });
 
   it("fails fast on unknown jobs before starting upload work", async () => {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { auditInboundApiCall, requireInboundApiAuth } from "@/lib/integrations/auth";
 import {
+  INBOUND_RESUME_SYNC_BUDGET_MS,
   preflightInboundResumeUpload,
   raceInboundResumeUpload,
   uploadInboundApplicantResume,
@@ -52,6 +53,7 @@ function mapResumeError(error: unknown): NextResponse {
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = performance.now();
   const auth = await requireInboundApiAuth(req, { kind: "write" });
   if (auth instanceof NextResponse) return auth;
 
@@ -131,6 +133,7 @@ export async function POST(req: NextRequest) {
     });
 
     const outcome = await raceInboundResumeUpload(uploadPromise, {
+      budgetMs: Math.max(0, INBOUND_RESUME_SYNC_BUDGET_MS - (performance.now() - startedAt)),
       linkedJobId: preflight.linkedJobId,
       requestId: randomUUID(),
     });
