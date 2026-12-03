@@ -13,9 +13,11 @@ import {
 import {
   DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES,
   isPdfFile,
+  isAcceptedDocumentFileType,
   maxRequiredFileUploadLabel,
 } from "@/lib/document-upload-helpers";
 import { unifiedDocumentTypeLabel } from "@/lib/professions/profession-documents";
+import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
 
 export {
   isSensitiveDocumentFormKind,
@@ -41,6 +43,18 @@ const DOCUMENT_FORM_KINDS: readonly DocumentFormKind[] = [
   "i9",
   "other",
 ];
+
+function documentFileError(file: File, kind: DocumentFormKind): string | null {
+  if (kind === "resume") return validateResumeUploadFile(file);
+  if (file.size === 0) return "File is empty.";
+  if (file.size > DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES) {
+    return `File is too large (max ${maxRequiredFileUploadLabel()}).`;
+  }
+  if (!isAcceptedDocumentFileType(file, ["pdf", "png", "jpg", "jpeg", "webp"])) {
+    return "File type not allowed. Upload a PNG, JPG, WebP, or PDF.";
+  }
+  return null;
+}
 
 export type DocumentFormValues = {
   name: string;
@@ -160,18 +174,9 @@ export default function AddDocumentModal({
   }
 
   function setFile(file: File | null) {
-    if (file && file.size === 0) {
-      setFieldError("File is empty.");
-      patch({ file: null });
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      return;
-    }
-    if (
-      file &&
-      values.documentKind !== "resume" &&
-      file.size > DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES
-    ) {
-      setFieldError(`File is too large (max ${maxRequiredFileUploadLabel()}).`);
+    const error = file ? documentFileError(file, values.documentKind) : null;
+    if (error) {
+      setFieldError(error);
       patch({ file: null });
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
@@ -217,15 +222,9 @@ export default function AddDocumentModal({
       setFieldError("Choose a file to upload.");
       return;
     }
-    if (values.file.size === 0) {
-      setFieldError("File is empty.");
-      return;
-    }
-    if (
-      values.documentKind !== "resume" &&
-      values.file.size > DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES
-    ) {
-      setFieldError(`File is too large (max ${maxRequiredFileUploadLabel()}).`);
+    const uploadError = documentFileError(values.file, values.documentKind);
+    if (uploadError) {
+      setFieldError(uploadError);
       return;
     }
     if (values.hasExpiration) {
