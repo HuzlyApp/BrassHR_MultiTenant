@@ -1,5 +1,6 @@
 import { isCandidateCheckboxStep, isI9CheckboxStep } from "@/lib/onboarding/candidate-checkbox-steps";
 import { isOfferAcceptanceStep } from "@/lib/onboarding/offer-acceptance";
+import { isFirmaSigningComplete } from "@/lib/onboarding/firma-step-settings";
 import { workflowStepIdToOnboardingType } from "@/lib/onboarding/workflow-step-mapping";
 import type { OnboardingStepStatus, TenantOnboardingStep } from "@/lib/onboarding/types";
 import { readStepLifecyclePhase } from "@/lib/onboarding/workflow-phase";
@@ -125,6 +126,7 @@ export type CandidateWorkflowAssignmentView = {
 };
 
 export type MappedAssignedStep = {
+  signatureSigned?: boolean;
   id: string;
   snapshotStepId: string;
   tenantStepId: string | null;
@@ -429,6 +431,7 @@ export function stepDecision(step: {
 }
 
 type StepStatusInput = {
+  signatureSigned?: boolean;
   displayStatus: WorkflowStepDisplayStatus;
   stepType?: string | null;
   interview?: InterviewStepSummary | null;
@@ -452,8 +455,7 @@ export function stepStatusPill(step: StepStatusInput): { label: string; tone: St
     return { label: "Rejected", tone: "danger" };
   }
   if (step.displayStatus === "submitted") {
-    // BUG-367: when Firma already signed, prefer Signed over generic Submitted.
-    if (step.detail && /signed/i.test(step.detail)) {
+    if (step.signatureSigned) {
       return { label: "Signed", tone: "success" };
     }
     return { label: "Submitted", tone: "info" };
@@ -465,11 +467,9 @@ export function stepStatusPill(step: StepStatusInput): { label: string; tone: St
 export function stepDisplayStatusLabel(step: StepStatusInput): string {
   const interview = interviewStepStatus(step);
   if (interview) return interview.label;
-  // BUG-367: list badge matches modal ("Signed · awaiting review") when detail says signed.
   if (
     step.displayStatus === "submitted" &&
-    step.detail &&
-    /signed/i.test(step.detail)
+    step.signatureSigned
   ) {
     return "Signed";
   }
@@ -810,6 +810,7 @@ export function mapAssignedStepRecords(params: {
     const verifiedAt = candidateOwned ? candidateStepVerifiedAt(record, progress) : null;
     return {
       id: record.id,
+      signatureSigned: isFirmaSigningComplete(progress?.data?.firma_status),
       snapshotStepId: record.snapshot_step_id,
       tenantStepId,
       title: record.title,

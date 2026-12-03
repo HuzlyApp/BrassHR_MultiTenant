@@ -51,7 +51,7 @@ function isStepDone(step: CandidateWorkflowStepView): boolean {
 function stepSubtitle(step: CandidateWorkflowStepView, done: boolean, hasPill: boolean): string {
   const prefix =
     step.displayStatus === "submitted"
-      ? "Submitted"
+      ? stepDisplayStatusLabel(step)
       : isReferenceVerificationStep(step)
         ? "Verified"
         : "Completed";

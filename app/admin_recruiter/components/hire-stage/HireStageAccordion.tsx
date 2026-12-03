@@ -317,7 +317,7 @@ export function HireStageAccordion({
                     ? formatCompletedOn(
                         step.completedAt,
                         step.displayStatus === "submitted"
-                          ? "Submitted"
+                          ? stepDisplayStatusLabel(step)
                           : isReferenceVerificationStep(step)
                             ? "Verified"
                             : "Completed"

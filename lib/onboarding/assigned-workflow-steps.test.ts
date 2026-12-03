@@ -34,6 +34,40 @@ function tenantStep(
   };
 }
 
+describe("BUG-367 signed agreement evidence", () => {
+  it.each(["signed", "completed", "sent", "viewed", "unsigned", null])("uses stored Firma status %s without treating signing as recruiter verification", firmaStatus => {
+    const [step] = mapAssignedStepRecords({
+      records: [{
+        id: "record-sign", snapshot_step_id: "signature-node",
+        title: "Authorization e-sign", step_type: "employee-agreement",
+        position: 1, status: "completed", settings: { completionOwner: "applicant" },
+      }],
+      tenantSteps: [tenantStep({
+        id: "tenant-sign", step_key: "authorization", title: "Authorization e-sign",
+        step_type: "authorization", metadata: {
+          workflow_node_id: "signature-node", workflow_step_id: "employee-agreement",
+          workflow_settings: { completionOwner: "applicant" },
+        },
+      })],
+      progressByStepId: new Map([["tenant-sign", {
+        onboarding_step_id: "tenant-sign", status: "completed",
+        completed_at: "2026-11-26T12:39:00Z", data: { firma_status: firmaStatus },
+      }]]),
+    });
+    const signed = firmaStatus === "signed" || firmaStatus === "completed";
+    expect(step.signatureSigned).toBe(signed);
+    expect(step.displayStatus).toBe("submitted");
+    expect(step.verifiedAt).toBeNull();
+    expect(stepDisplayStatusLabel(step)).toBe(signed ? "Signed" : "Submitted");
+    expect(stepStatusPill(step)?.label).toBe(signed ? "Signed" : "Submitted");
+  });
+  it("does not infer a signature from incidental display text", () => {
+    const step = { displayStatus: "submitted" as const, detail: "Document is unsigned" };
+    expect(stepStatusPill(step)?.label).toBe("Submitted");
+    expect(stepDisplayStatusLabel(step)).toBe("Submitted");
+  });
+});
+
 describe("stepDisplayStatusLabel", () => {
   it("labels reference verification by staff decision and never shows Not Started", () => {
     const stepType = "reference-verification";
