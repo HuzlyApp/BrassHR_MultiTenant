@@ -37,6 +37,7 @@ export type FirmaTemplateField = {
   variable_name?: string | null;
   required?: boolean;
   assigned_to_user_id?: string | null;
+  recipient_id?: string | null;
   page?: number;
 };
 
