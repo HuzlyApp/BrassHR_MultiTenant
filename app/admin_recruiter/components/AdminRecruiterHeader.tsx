@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import {
   isCandidateDetailPage,
+  parseCandidateDetailRoute,
   navigateCandidateDetailBack,
 } from "./candidate-detail-navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -269,7 +270,8 @@ export function AdminRecruiterHeader({
   // Document template editor pages (new/[id]) already render their own
   // folder-aware Back link in RecruiterTemplateBuilderForm — skip the global
   // header back button there to avoid showing two Back controls at once.
-  const showBackButton = isCandidateDetailPage(path);
+  const hasProfileBack = Boolean(parseCandidateDetailRoute(path)) || /^\/admin_recruiter\/workers\/[^/]+\/profile\/?$/.test(path);
+  const showBackButton = isCandidateDetailPage(path) && !hasProfileBack;
 
   const handleBackClick = useCallback(() => {
     navigateCandidateDetailBack(router, path);

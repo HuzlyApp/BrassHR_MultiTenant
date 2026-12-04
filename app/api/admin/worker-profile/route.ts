@@ -1,4 +1,5 @@
 import { dedupeNoteCreatedActivityRows, loadWorkerActivity, resolveActivityActorNames } from "@/lib/admin/load-worker-activity"
+import { collapseRepeatedProfileViews } from "@/lib/admin/humanize-activity-action"
 import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
@@ -740,7 +741,7 @@ export async function GET(req: NextRequest) {
         })
     ).slice(0, 50)
     const activityWithActors = await resolveActivityActorNames(supabase, mergedActivityRows, selectedTenantId)
-    const activityLogs = activityWithActors.map((row) => ({
+    const activityLogs = collapseRepeatedProfileViews(activityWithActors.map((row) => ({
       id: row.id ?? null,
       action: asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
@@ -748,7 +749,8 @@ export async function GET(req: NextRequest) {
       details: row.details ?? null,
       actor_name: (row as { actor_name?: string | null }).actor_name ?? null,
       created_at: asTrimmedString(row.created_at),
-    }))
+      actor_user_id: asTrimmedString(row.actor_user_id),
+    })))
 
     const { data: noteRows, error: notesErr } = noteResult
     if (notesErr) {

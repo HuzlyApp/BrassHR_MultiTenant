@@ -226,6 +226,7 @@ export default function TenantOnboardingWorkflowBuilder({
   const [editingTemplate, setEditingTemplate] = useState<EditingTemplate | null>(null);
   const [editingFlow, setEditingFlow] = useState<{
     id: string;
+    published?: boolean;
     updatedAt: string | null;
     employmentType?: "W2" | "1099" | "RNR" | null;
   } | null>(
@@ -409,6 +410,7 @@ export default function TenantOnboardingWorkflowBuilder({
         editingFlowUpdatedAtRef.current = flow.updatedAt;
         setEditingFlow({
           id: flow.id,
+          published: flow.status === "published",
           updatedAt: flow.updatedAt,
           employmentType:
             flow.employmentType === "W2" ||
@@ -858,8 +860,8 @@ export default function TenantOnboardingWorkflowBuilder({
             if (saved) {
               setEditingFlow((current) =>
                 current && current.id === saved.id
-                  ? { ...current, updatedAt: savedAt }
-                  : { id: saved.id, updatedAt: savedAt }
+                  ? { ...current, updatedAt: savedAt, published: saved.status === "published" }
+                  : { id: saved.id, updatedAt: savedAt, published: saved.status === "published" }
               );
             }
 
@@ -1376,6 +1378,7 @@ export default function TenantOnboardingWorkflowBuilder({
   }, [editingTemplate, templateUpdatedAt, tenantName, updatedAt, clockNow]);
 
   const statusSuffix = [
+    editingFlow?.published && publishStatus === "draft" ? "Published workflow · Unpublished changes" : null,
     savingTemplate ? "saving template…" : null,
     savingPublish ? "publishing…" : null,
     isFetching && !isLoading ? "refreshing…" : null,
@@ -1697,7 +1700,7 @@ export default function TenantOnboardingWorkflowBuilder({
           initialNodes={initialNodes}
           initialEdges={initialEdges}
           lastUpdated={lastUpdated}
-          publishStatusLabel={publishStatus === "published" ? "Published" : "Draft"}
+          publishStatusLabel={publishStatus === "published" ? "Published" : editingFlow?.published ? "Published · Unpublished changes" : "Draft"}
           toolbarData={toolbarData}
           editableTitle={!isViewOnly}
           titleCentered={isDashboard}
@@ -1720,7 +1723,7 @@ export default function TenantOnboardingWorkflowBuilder({
           onSaveAsTemplate={(state) => void persist(state, { template: true })}
           onPreview={handlePreview}
           onPublish={(state) => void persist(state, { publish: true })}
-          publishLabel={editingTemplate ? "Publish" : "Publish Workflow"}
+          publishLabel={editingTemplate ? "Publish" : editingFlow?.published ? "Publish Changes" : "Publish Workflow"}
         />
       </div>
 

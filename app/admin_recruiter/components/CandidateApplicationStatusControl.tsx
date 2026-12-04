@@ -372,6 +372,7 @@ export function CandidateApplicationStatusControl({
     actionLabel === "Reactivate" && closedStatusPattern.test(label)
       ? actionLabel
       : label;
+  const reactivating = buttonLabel === "Reactivate";
 
   function beginChange(option: StatusOption) {
     if (!ctx?.applicationId) {
@@ -488,7 +489,10 @@ export function CandidateApplicationStatusControl({
         {menuOpen && menuAnchor ? (
           <StatusOptionsMenu
             anchor={menuAnchor}
-            options={visibleOptions}
+            options={reactivating ? visibleOptions.filter((option) =>
+              option.id !== ctx?.statusId && !closedStatusPattern.test(option.name) &&
+              !/closed|rejected|disapproved|archived/i.test(option.systemKey ?? "")
+            ) : visibleOptions}
             currentStatusId={ctx?.statusId ?? null}
             emptyLabel={
               stageFilter
@@ -517,7 +521,7 @@ export function CandidateApplicationStatusControl({
               id="candidate-change-status-title"
               className="text-lg font-semibold text-[#0F172A]"
             >
-              Change Status
+              {reactivating ? "Reactivate Application" : "Change Status"}
             </h2>
             <p className="mt-1 text-sm text-[#64748B]">
               {label} → {pending.name}
@@ -550,7 +554,7 @@ export function CandidateApplicationStatusControl({
                 onClick={() => void confirmChange()}
                 className="h-10 rounded-xl bg-[#012352] px-4 text-sm font-semibold text-white disabled:opacity-50"
               >
-                {busy ? "Updating…" : "Update Status"}
+                {busy ? "Updating…" : reactivating ? "Reactivate" : "Update Status"}
               </button>
             </div>
           </div>

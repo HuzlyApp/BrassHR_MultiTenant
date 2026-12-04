@@ -82,6 +82,15 @@ describe("parseEmployeeScheduleShiftInput", () => {
 });
 
 describe("formatShiftRange", () => {
+  it.each([
+    ["2026-03-08", 120],
+    ["2027-03-08", 180],
+    ["2027-03-14", 120],
+    ["2027-11-07", 240],
+  ])("uses the actual Eastern DST transition on %s", (workDate, minutes) => {
+    const interval = shiftIntervalMinutes({ workDate, startTime: "01:00:00", endTime: "04:00:00" });
+    expect(interval!.end - interval!.start).toBe(minutes);
+  });
   it("renders the clock labels used on the week grid", () => {
     expect(formatShiftRange("08:00:00", "17:00:00")).toBe("8:00 AM - 5:00 PM");
     expect(formatShiftRange("22:00:00", "06:00:00")).toBe("10:00 PM - 6:00 AM (next day)");

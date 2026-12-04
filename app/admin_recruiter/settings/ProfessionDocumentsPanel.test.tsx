@@ -247,8 +247,9 @@ describe("ProfessionDocumentsPanel", () => {
       expect(lastCreateBody).toEqual({ name: "Solar Technician", industryKey: "healthcare" });
     });
     await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith("/admin_recruiter/settings/profession/custom-1");
+      expect(screen.getAllByRole("link", { name: "Solar Technician" }).length).toBeGreaterThan(0);
     });
+    expect(pushMock).not.toHaveBeenCalled();
 
     rerender(<ProfessionDocumentsPanel detailProfessionId="custom-1" />);
 
@@ -284,7 +285,7 @@ describe("ProfessionDocumentsPanel", () => {
       expect(lastCreateBody).toEqual({ catalogKey: "it_support", industryKey: "technology" });
     });
     await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith("/admin_recruiter/settings/profession/it-support");
+      expect(screen.getAllByRole("link", { name: "IT Support" }).length).toBeGreaterThan(0);
     });
   });
 

@@ -4,6 +4,7 @@ import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { JOB_APPLICATION_APPLICANT_EMBED } from "@/lib/jobs/application-applicant-display";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { isUuid } from "@/lib/validation/uuid";
+import { loadTenantConvertedWorkerIdentities } from "@/lib/admin/converted-worker-identities";
 
 export const runtime = "nodejs";
 
@@ -147,8 +148,10 @@ export async function GET(req: NextRequest) {
 
     // Newest application wins per unique applicant (matches list grouping).
     const newestByApplicant = new Map<string, MetricsRow>();
+    const converted = await loadTenantConvertedWorkerIdentities(supabase, tenantId);
     const now = Date.now();
     for (const row of rows) {
+      if (converted.candidateIds.has(String(row.worker_id ?? "")) || converted.sourceApplicationIds.has(String(row.id ?? ""))) continue;
       const key = applicantKey(row);
       const existing = newestByApplicant.get(key);
       if (!existing || appliedAtMs(row, now) >= appliedAtMs(existing, now)) {

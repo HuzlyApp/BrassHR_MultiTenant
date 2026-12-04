@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   eq: vi.fn(),
   range: vi.fn(),
+  convertedCandidateIds: [] as string[],
+  convertedApplicationIds: [] as string[],
 }));
+vi.mock("@/lib/admin/converted-worker-identities", () => ({ loadTenantConvertedWorkerIdentities: async () => ({ candidateIds: new Set(mocks.convertedCandidateIds), sourceApplicationIds: new Set(mocks.convertedApplicationIds) }) }));
 
 vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: mocks.auth }));
 vi.mock("@/lib/jobs/tenant", () => ({ resolveStaffTenantId: mocks.tenant }));
@@ -52,6 +55,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
 import { GET } from "./route";
 
 beforeEach(() => {
+  mocks.convertedCandidateIds = []; mocks.convertedApplicationIds = [];
   vi.clearAllMocks();
   mocks.auth.mockResolvedValue({ userId: "staff" });
   mocks.tenant.mockResolvedValue("tenant-a");
@@ -59,6 +63,13 @@ beforeEach(() => {
 });
 
 describe("applicant metric total", () => {
+  it.each(["candidate", "application"])("excludes converted %s identities from status-card counts just like the applicant list", async kind => {
+    if (kind === "candidate") mocks.convertedCandidateIds = ["worker-1"];
+    else mocks.convertedApplicationIds = ["app-1", "app-2"];
+    const response = await GET(new NextRequest("https://app.test/api/admin/job-applications/metrics"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).timeframes.all_time.review).toBe(0);
+  });
   it("uses the same unique-applicant total as the tenant-scoped table", async () => {
     const response = await GET(new NextRequest("https://app.test/api/admin/job-applications/metrics"));
     expect(response.status).toBe(200);

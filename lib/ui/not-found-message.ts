@@ -6,3 +6,7 @@
 export function notFoundMessage(entity: string): string {
   return `${entity} not found`;
 }
+
+export function detailLoadError(entity: string, status: number, message?: string | null): string {
+  return status === 400 || status === 404 ? notFoundMessage(entity) : message || `Could not load ${entity.toLowerCase()}`;
+}

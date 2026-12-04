@@ -879,7 +879,7 @@ export default function SchedulePageClient() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] px-4 py-6 md:px-8">
-      <p role="status" className="mb-3 text-center text-xs text-[#64748B] sm:text-left">{filteredShifts.length} shifts in this range · {filteredEmployees.length} employees · {scheduledHours.toLocaleString("en-US", { maximumFractionDigits: 2 })} scheduled hours</p>
+      <p role="status" className="mb-3 text-center text-xs text-[#64748B] sm:text-left">{filteredShifts.length} shifts in this range · {filteredEmployees.length} employees · {scheduledHours.toLocaleString("en-US", { maximumFractionDigits: 2 })} scheduled hours (elapsed Eastern time, including daylight saving changes)</p>
       <div className="mb-5 flex flex-col gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold leading-8 tracking-tight text-[#0F172A]">

@@ -14,6 +14,7 @@ function setup() {
   const fetchMock = vi.fn(async (_url: string, options?: RequestInit) => ({
     ok: true,
     json: async () => options?.method === "POST" ? { resumeId: "new-resume" } : {
+      summary: { fields: [{ label: "Name", value: "QA Candidate" }], references: [{ id: "ref-a", name: "QA Reference", email: "qa@example.invalid", phone: null }], answers: [{ id: "step-a", title: "Availability", fields: [{ label: "can relocate", value: "Yes" }] }] },
       applications: [{ id: "app-1", jobTitle: "Registered Nurse", companyName: "Clinic", status: "interviewing", statusName: "Interview Scheduled", statusNote: "Interview booked", resume: { id: "old-resume", fileName: "old.pdf" } }],
       resumes: [{ id: "saved-1", originalFileName: "saved.pdf", parsingStatus: "completed" }],
     },
@@ -22,6 +23,15 @@ function setup() {
   const view = render(<CandidateApplicationDetail applicationId="app-1" tenant="clinic" />);
   return { fetchMock, ...view };
 }
+
+it("shows saved application fields, references and recorded answers read-only", async () => {
+  const { fetchMock } = setup();
+  await screen.findByText("QA Candidate");
+  expect(screen.getByText("QA Reference")).toBeInTheDocument();
+  expect(screen.getByText("can relocate")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Read-only application information" }).querySelector("input, textarea, select")).toBeNull();
+  expect(fetchMock).toHaveBeenCalledWith("/api/applicant-portal/applications/app-1/summary", expect.objectContaining({ headers: { Authorization: "Bearer test" } }));
+});
 
 it("offers required tasks for the selected application and shows a retryable failure", async () => {
   const {fetchMock} = setup();
