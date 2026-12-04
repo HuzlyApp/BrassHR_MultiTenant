@@ -9,6 +9,7 @@ import {
   BRAAS_SECONDARY,
   brandingToCssVars,
 } from "@/lib/tenant/tenant-branding";
+import { SearchableFilterSelect } from "@/app/admin_recruiter/components/SearchableFilterSelect";
 
 export type WorkersExtendedFilterValues = {
   role: string;
@@ -297,23 +298,17 @@ export function EditWorkersFiltersModal({
               </ModalFilterField>
 
               {/* Location */}
-              <ModalFilterField label="Location">
-                <select
-                  value={draft.location}
-                  onChange={(e) => setField("location", e.target.value)}
-                  style={SELECT_CHEVRON}
-                  className={FIELD_SURFACE}
-                >
-                  <option value="">All Locations</option>
-                  {locationOptions
-                    .filter((l) => l !== "All")
-                    .map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
-                </select>
-              </ModalFilterField>
+              <SearchableFilterSelect
+                label="Location"
+                value={draft.location}
+                onChange={(v) => setField("location", v)}
+                placeholder="All Locations"
+                searchPlaceholder="Search locations…"
+                emptyMessage="No locations found"
+                options={locationOptions
+                  .filter((l) => l !== "All")
+                  .map((loc) => ({ value: loc, label: loc }))}
+              />
 
               {/* Department */}
               <ModalFilterField label="Department">

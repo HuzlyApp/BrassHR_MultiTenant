@@ -1094,13 +1094,17 @@ export default function JobApplicationsPage() {
 
   useEffect(() => {
     if (!jobMenuOpen) return;
+    function closeJobMenu() {
+      setJobMenuOpen(false);
+      setJobSearch("");
+    }
     function onPointerDown(event: MouseEvent) {
       if (!jobMenuRef.current?.contains(event.target as Node)) {
-        setJobMenuOpen(false);
+        closeJobMenu();
       }
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setJobMenuOpen(false);
+      if (event.key === "Escape") closeJobMenu();
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -1134,6 +1138,7 @@ export default function JobApplicationsPage() {
       setRows([]);
       setSelectedIds(new Set());
       setLocationFilter("");
+      setJobSearch("");
       setJobMenuOpen(false);
       setLoading(true);
 
@@ -1149,6 +1154,7 @@ export default function JobApplicationsPage() {
     setRows([]);
     setSelectedIds(new Set());
     setLocationFilter("");
+    setJobSearch("");
     setJobMenuOpen(false);
     setLoading(true);
 
@@ -1201,7 +1207,14 @@ export default function JobApplicationsPage() {
       } else if (keywordQuery.trim()) {
         params.set("q", keywordQuery.trim());
       }
-      if (roleFilter && roleFilter !== "All" && roleFilter !== "All Roles" && roleFilter !== "All IT") {
+      if (
+        roleFilter &&
+        roleFilter !== "All" &&
+        roleFilter !== "All jobs" &&
+        roleFilter !== "All Jobs" &&
+        roleFilter !== "All Roles" &&
+        roleFilter !== "All IT"
+      ) {
         const matchedJob = jobOptions.find(
           (j) => j.public_title?.trim().toLowerCase() === roleFilter.trim().toLowerCase()
         );
@@ -1666,6 +1679,7 @@ export default function JobApplicationsPage() {
 
   const dynamicRoleOptions = useMemo(() => {
     const set = new Set<string>();
+    // All created jobs from /api/admin/jobs (every status), then any titles on current rows.
     for (const job of jobOptions) {
       const title = job.public_title?.trim();
       if (title) set.add(title);
@@ -1675,7 +1689,7 @@ export default function JobApplicationsPage() {
       if (role && role !== "—" && role !== "-") set.add(role);
     }
     const sorted = Array.from(set).sort((a, b) => a.localeCompare(b));
-    return ["All", ...sorted];
+    return ["All jobs", ...sorted];
   }, [jobOptions, rows]);
 
   const dynamicClientOptions = useMemo(() => {
@@ -1984,7 +1998,12 @@ export default function JobApplicationsPage() {
   // Keyword/applicant search are server-paged via `q`. Only keep filters that still
   // narrow the current page in the browser so we don't trust listMeta.total blindly.
   const hasClientFilters = Boolean(
-    (roleFilter && roleFilter !== "All" && roleFilter !== "All Roles" && roleFilter !== "All IT") ||
+    (roleFilter &&
+      roleFilter !== "All" &&
+      roleFilter !== "All jobs" &&
+      roleFilter !== "All Jobs" &&
+      roleFilter !== "All Roles" &&
+      roleFilter !== "All IT") ||
     (clientFilter && clientFilter !== "All") ||
     (matchFilter && matchFilter !== "All") ||
     (ownerFilter && ownerFilter !== "All" && ownerFilter !== "All Recruiters")
@@ -2035,8 +2054,15 @@ export default function JobApplicationsPage() {
       }
     }
 
-    // Role filter
-    if (roleFilter && roleFilter !== "All" && roleFilter !== "All Roles" && roleFilter !== "All IT") {
+    // Role filter (job title — options come from all created jobs)
+    if (
+      roleFilter &&
+      roleFilter !== "All" &&
+      roleFilter !== "All jobs" &&
+      roleFilter !== "All Jobs" &&
+      roleFilter !== "All Roles" &&
+      roleFilter !== "All IT"
+    ) {
       const normRole = roleFilter.toLowerCase().trim();
       next = next.filter((row) => {
         const r = (row.job_role || String(one(row.job_requisitions).public_title ?? "")).toLowerCase().trim();
@@ -2361,15 +2387,15 @@ export default function JobApplicationsPage() {
         ...current,
         total: Math.max(0, Number(current.total) - deletedCount),
       }));
+      // Clear search so the list does not stay on an empty "No data found" filter.
+      setCandidateSearchQuery("");
+      setDebouncedCandidateSearchQuery("");
+      setKeywordQuery("");
       setLoading(true);
       setMetricsLoading(true);
       setPage(1);
       setApplicationsRefreshNonce((current) => current + 1);
-      setSelectedIds((current) => {
-        const next = new Set(current);
-        for (const id of deletedIds) next.delete(id);
-        return next;
-      });
+      setSelectedIds(new Set());
       setPendingDeleteIds([]);
       setDeleteConfirmOpen(false);
       toast.success(
@@ -3666,7 +3692,7 @@ export default function JobApplicationsPage() {
           </p>
         </div>
 
-        {/* Optional Job selector */}
+        {/* Header "All jobs" selector hidden on Applicants — use Role / Filters Jobs instead.
         {jobOptions.length > 0 && (
           <div className="relative w-full min-w-0 sm:w-auto" ref={jobMenuRef}>
             <button
@@ -3681,38 +3707,75 @@ export default function JobApplicationsPage() {
             </button>
             {jobMenuOpen && (
               <div
-                className="absolute left-0 right-0 z-40 mt-2 max-h-80 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-2 shadow-xl sm:left-auto sm:right-0 sm:w-72"
+                className="absolute left-0 right-0 z-40 mt-2 flex max-h-80 flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-xl sm:left-auto sm:right-0 sm:w-80"
                 role="listbox"
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    selectAllJobs();
-                    setJobMenuOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
-                >
-                  <span>All jobs</span>
-                  {!jobId && <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />}
-                </button>
-                {filteredJobOptions.map((opt) => (
+                <div className="sticky top-0 z-10 border-b border-[#E5E7EB] bg-white p-2">
+                  <div className="flex items-center gap-2">
+                    <label className="sr-only" htmlFor="applicants-job-dropdown-search">
+                      Search jobs
+                    </label>
+                    <input
+                      id="applicants-job-dropdown-search"
+                      type="search"
+                      value={jobSearch}
+                      onChange={(event) => setJobSearch(event.target.value)}
+                      placeholder="Search jobs…"
+                      autoFocus
+                      className="h-9 min-w-0 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          if (jobSearch.trim()) setJobSearch("");
+                          else setJobMenuOpen(false);
+                        }
+                      }}
+                    />
+                    {jobSearch.trim() ? (
+                      <button
+                        type="button"
+                        onClick={() => setJobSearch("")}
+                        className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#475569] transition hover:bg-[#F8FAFC]"
+                      >
+                        Reset
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="overflow-y-auto p-2">
                   <button
-                    key={opt.id}
                     type="button"
-                    onClick={() => {
-                      selectJob(opt);
-                      setJobMenuOpen(false);
-                    }}
+                    onClick={() => selectAllJobs()}
                     className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
                   >
-                    <span className="truncate">{opt.public_title || "Untitled job"}</span>
-                    {jobId === opt.id && <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />}
+                    <span>All jobs</span>
+                    {!jobId && <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />}
                   </button>
-                ))}
+                  {filteredJobOptions.length ? (
+                    filteredJobOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => selectJob(opt)}
+                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                      >
+                        <span className="truncate">{opt.public_title || "Untitled job"}</span>
+                        {jobId === opt.id && (
+                          <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />
+                        )}
+                      </button>
+                    ))
+                  ) : (
+                    <p className="px-3 py-6 text-center text-xs text-[#94A3B8]">
+                      No jobs match “{jobSearch.trim()}”.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
           </div>
         )}
+        */}
       </div>
 
       {/* 4 Metric Stat Cards matching Figma */}

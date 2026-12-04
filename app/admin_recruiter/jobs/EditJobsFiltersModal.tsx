@@ -7,6 +7,7 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 import { CANDIDATES_PAGE_SUBTITLE_STYLE } from "@/app/admin_recruiter/candidates/candidates-typography";
 import { FilterChipInput } from "@/app/admin_recruiter/components/FilterChipInput";
+import { SearchableFilterSelect } from "@/app/admin_recruiter/components/SearchableFilterSelect";
 import { employmentTypeDisplayLabel } from "@/lib/jobs/employment-type";
 import { parseSkillsFilterParam } from "@/lib/jobs/application-skills-filter";
 import { activeUserFacingIndustries } from "@/lib/ai-catalog/industry-catalog";
@@ -322,17 +323,15 @@ export function EditJobsFiltersModal({
                 ))}
               </ModalFilterField>
 
-              <ModalFilterField
+              <SearchableFilterSelect
                 label="Location"
                 value={draft.location}
                 onChange={(v) => setField("location", v)}
-              >
-                {options.locations.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </ModalFilterField>
+                placeholder="All Locations"
+                searchPlaceholder="Search locations…"
+                emptyMessage="No locations found"
+                options={options.locations.map((item) => ({ value: item, label: item }))}
+              />
 
               <ModalFilterField
                 label="Placement Type"

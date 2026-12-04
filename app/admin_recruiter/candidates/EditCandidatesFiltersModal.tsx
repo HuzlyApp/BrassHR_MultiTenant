@@ -9,6 +9,7 @@ import { CANDIDATES_PAGE_SUBTITLE_STYLE } from "./candidates-typography";
 import { MatchScoreRangeFilter } from "./MatchScoreRangeFilter";
 import { FilterChipInput } from "@/app/admin_recruiter/components/FilterChipInput";
 import { GroupedFilterOptions } from "@/app/admin_recruiter/components/GroupedStatusMenu";
+import { SearchableFilterSelect } from "@/app/admin_recruiter/components/SearchableFilterSelect";
 import { UNASSIGNED_ASSIGNEE_FILTER } from "@/lib/candidates/assignee-filter";
 
 export type CandidatesFilterValues = {
@@ -260,36 +261,33 @@ export function EditCandidatesFiltersModal({
                 <GroupedFilterOptions options={options.progressStatusOptions ?? []} />
               </ModalFilterField>
 
-              <ModalFilterField
+              <SearchableFilterSelect
                 label="Jobs"
                 value={draft.jobFilter}
                 onChange={(v) => setField("jobFilter", v)}
                 placeholder="All Jobs"
-              >
-                {(options.jobOptions ?? []).map((job) => (
-                  <option key={job} value={job}>
-                    {job}
-                  </option>
-                ))}
-              </ModalFilterField>
+                searchPlaceholder="Search jobs…"
+                emptyMessage="No jobs found"
+                options={(options.jobOptions ?? []).map((job) => ({ value: job, label: job }))}
+              />
 
               <MatchScoreRangeFilter
                 value={draft.matchScoreFilter}
                 onChange={(v) => setField("matchScoreFilter", v)}
               />
 
-              <ModalFilterField
+              <SearchableFilterSelect
                 label="Location"
                 value={draft.locationFilter}
                 onChange={(v) => setField("locationFilter", v)}
                 placeholder="All Locations"
-              >
-                {options.locationOptions.map((location) => (
-                  <option key={location} value={location}>
-                    {location}
-                  </option>
-                ))}
-              </ModalFilterField>
+                searchPlaceholder="Search locations…"
+                emptyMessage="No locations found"
+                options={options.locationOptions.map((location) => ({
+                  value: location,
+                  label: location,
+                }))}
+              />
 
               <ModalFilterField
                 label="Current Stage"
