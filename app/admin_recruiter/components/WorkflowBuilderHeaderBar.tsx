@@ -42,7 +42,7 @@ function SaveTemplateHeaderButton({
   );
 }
 
-function DraftPublishToggle({
+export function DraftPublishToggle({
   isDraft,
   savingPublish,
   disabled,
