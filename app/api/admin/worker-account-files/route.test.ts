@@ -46,6 +46,14 @@ afterEach(() => vi.unstubAllEnvs());
 const request = (source: string, extra: Record<string, string> = {}) => GET(new NextRequest(`https://qa.invalid/api/admin/worker-account-files?${new URLSearchParams({ workerId, source, redirect: "true", id: source === "legacy" ? "document_url" : "document-id", ...extra })}`));
 
 describe("BUG-410 authorized document access auditing", () => {
+  it("preserves an existing external legacy link after reauthorization without fetching it server-side", async () => {
+    mocks.sign.mockResolvedValue({ kind: "external", url: "https://legacy.example.invalid/document.pdf" });
+    const response = await request("legacy");
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://legacy.example.invalid/document.pdf");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(mocks.audit).toHaveBeenCalledOnce();
+  });
   it("returns a revocable application link, then refuses that same link after deletion", async () => {
     const response = await request("profession", { redirect: "false" });
     const { url } = await response.json();
