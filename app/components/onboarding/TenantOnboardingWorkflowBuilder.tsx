@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import BuilderWorkflowHeaderSlots from "@/app/admin_recruiter/components/BuilderWorkflowHeaderSlots";
 import { useOptionalWorkflowDashboardHeader } from "@/app/admin_recruiter/components/WorkflowDashboardHeaderContext";
 import SuccessModal from "@/app/components/SuccessModal";
+import { BlankSheetConfirmModal } from "@/app/components/workflow-builder/BlankSheetConfirmModal";
 import { WorkflowBuilder } from "@/app/components/workflow-builder";
 import type { StepCategory } from "@/app/components/workflow-builder";
 import type { WorkflowNodeData, WorkflowState } from "@/app/components/workflow-builder";
@@ -19,7 +20,6 @@ import type { WorkflowStepLibraryCategory } from "@/lib/onboarding/workflow-step
 import {
   hydrateCanvasFromBuilderDraft,
   hydrateCanvasFromFlowDraft,
-  hydrateDraftCanvas,
   hydratePublishedCanvas,
   selectBuilderCanvas,
 } from "@/lib/onboarding/select-builder-canvas";
@@ -34,18 +34,21 @@ import { resolveWorkflowPersistTarget } from "@/lib/onboarding/workflow-template
 import { isSerializableWorkflowState } from "@/lib/onboarding/workflow-builder-serialization";
 import {
   clearPendingWorkflowPaste,
-  isPendingWorkflowPaste,
+  readPendingWorkflowPasteTemplateId,
 } from "@/lib/onboarding/workflow-template-pending-paste";
 import { writeOnboardingPreview } from "@/lib/onboarding/onboarding-preview-storage";
 import { buildWorkflowTestUrl } from "@/lib/onboarding/workflow-test-session";
-import { PUBLISH_SUCCESS_MESSAGE } from "@/lib/onboarding/prepare-published-step-drafts";
+import {
+  builderDraftHasPublishableSteps,
+  EMPTY_WORKFLOW_PUBLISH_ERROR,
+  PUBLISH_SUCCESS_MESSAGE,
+} from "@/lib/onboarding/prepare-published-step-drafts";
 import { serializeWorkflowState } from "@/lib/onboarding/workflow-builder-serialization";
 import { staffAuthHeaders, staffFetchInit } from "@/lib/staff-auth-headers";
 import {
   OnboardingBuilderErrorPanel,
   OnboardingBuilderSaveErrorBanner,
 } from "@/app/components/onboarding/OnboardingBuilderErrorPanel";
-import CandidateDetailLoader from "@/app/admin_recruiter/components/CandidateDetailLoader";
 
 type BuilderPayload = {
   config?: TenantOnboardingConfig;
@@ -178,9 +181,17 @@ export default function TenantOnboardingWorkflowBuilder({
   const prevPathnameRef = useRef<string | null>(null);
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveGenerationRef = useRef(0);
+  const flowLoadGenerationRef = useRef(0);
+  const suppressFlowHydrateRef = useRef(false);
   const prevStepCountRef = useRef(0);
   const skipNextChange = useRef(true);
+  const dataRef = useRef<BuilderQueryData | undefined>(undefined);
+  const stepLibraryRef = useRef<StepCategory[]>([]);
   const latestStateRef = useRef<WorkflowState>({ nodes: [], edges: [] });
+  /** Always-current optimistic-lock token — updated even when a superseded autosave finishes. */
+  const editingFlowUpdatedAtRef = useRef<string | null>(null);
+  /** Serialize flow persists so overlapping autosaves cannot share one expectedUpdatedAt. */
+  const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
   const lastPersistOptionsRef = useRef<{ publish?: boolean; template?: boolean; silent?: boolean }>(
     {}
   );
@@ -197,6 +208,11 @@ export default function TenantOnboardingWorkflowBuilder({
   const [flowTitle, setFlowTitle] = useState("");
   const [publishStatus, setPublishStatus] = useState<"draft" | "published">("published");
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [clockNow, setClockNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [stepLibrary, setStepLibrary] = useState<StepCategory[]>([]);
   const [initialNodes, setInitialNodes] = useState<Node<WorkflowNodeData>[]>([]);
   const [initialEdges, setInitialEdges] = useState<Edge[]>([]);
@@ -208,12 +224,22 @@ export default function TenantOnboardingWorkflowBuilder({
     savedTemplates: WorkflowTemplateListItem[];
   }>({ presets: [], savedTemplates: [] });
   const [editingTemplate, setEditingTemplate] = useState<EditingTemplate | null>(null);
-  const [editingFlow, setEditingFlow] = useState<{ id: string; updatedAt: string | null } | null>(
+  const [editingFlow, setEditingFlow] = useState<{
+    id: string;
+    published?: boolean;
+    updatedAt: string | null;
+    employmentType?: "W2" | "1099" | "RNR" | null;
+  } | null>(
     null
   );
+  const [flowLoadError, setFlowLoadError] = useState<string | null>(null);
+  const [flowProfessionName, setFlowProfessionName] = useState<string | null>(null);
+  const [flowEmploymentType, setFlowEmploymentType] = useState<string | null>(null);
   const [templateUpdatedAt, setTemplateUpdatedAt] = useState<string | null>(null);
   const [pastingWorkflow, setPastingWorkflow] = useState(false);
   const [deletingWorkflow, setDeletingWorkflow] = useState(false);
+  const [blankSheetConfirmOpen, setBlankSheetConfirmOpen] = useState(false);
+  const [deleteWorkflowConfirmOpen, setDeleteWorkflowConfirmOpen] = useState(false);
   const [successModal, setSuccessModal] = useState<SuccessModalState>({
     open: false,
     title: "Success!",
@@ -319,18 +345,30 @@ export default function TenantOnboardingWorkflowBuilder({
     }
   }, [templateIdFromUrl, refetch]);
 
+  dataRef.current = data;
+  stepLibraryRef.current = stepLibrary;
+
   useEffect(() => {
     if (!flowIdFromUrl) {
+      editingFlowUpdatedAtRef.current = null;
       setEditingFlow(null);
+      setFlowProfessionName(null);
+      setFlowEmploymentType(null);
+      setFlowLoadError(null);
       return;
     }
     if (!tenantId) return;
+    editingFlowUpdatedAtRef.current = null;
+    setEditingFlow(null);
+    setFlowLoadError(null);
     let cancelled = false;
+    const loadGeneration = ++flowLoadGenerationRef.current;
 
     async function loadFlow() {
       try {
+        setFlowLoadError(null);
         const res = await fetch(
-          `/api/admin/onboarding-flows/${flowIdFromUrl}`,
+          `/api/admin/onboarding-flows/${flowIdFromUrl}${flowViewOnly ? "" : "?includePendingDraft=true"}`,
           await staffFetchInit()
         );
         const payload = (await res.json()) as {
@@ -339,15 +377,26 @@ export default function TenantOnboardingWorkflowBuilder({
             name: string;
             status: "draft" | "published" | "unpublished";
             builderDraft: unknown;
+            hasPendingDraft?: boolean;
             updatedAt: string;
+            professionName?: string | null;
+            employmentType?: string | null;
           };
           error?: string;
         };
-        if (!res.ok) throw new Error(payload.error || "Failed to load flow");
-        if (cancelled || !payload.flow) return;
+        if (!res.ok || !payload.flow) {
+          throw new Error(payload.error || "Workflow not found");
+        }
+        if (
+          cancelled ||
+          loadGeneration !== flowLoadGenerationRef.current ||
+          suppressFlowHydrateRef.current
+        ) {
+          return;
+        }
 
         const flow = payload.flow;
-        const builderPayload = data?.payload;
+        const builderPayload = dataRef.current?.payload;
         const { nodes, edges } = hydrateCanvasFromFlowDraft(
           flow.builderDraft,
           {
@@ -355,23 +404,41 @@ export default function TenantOnboardingWorkflowBuilder({
             publishStatus: builderPayload?.publishStatus,
             builderDraft: builderPayload?.builderDraft,
           },
-          stepLibrary
+          stepLibraryRef.current
         );
 
-        setEditingFlow({ id: flow.id, updatedAt: flow.updatedAt });
+        editingFlowUpdatedAtRef.current = flow.updatedAt;
+        setEditingFlow({
+          id: flow.id,
+          published: flow.status === "published",
+          updatedAt: flow.updatedAt,
+          employmentType:
+            flow.employmentType === "W2" ||
+            flow.employmentType === "1099" ||
+            flow.employmentType === "RNR"
+              ? flow.employmentType
+              : null,
+        });
         setEditingTemplate(null);
         setTemplateUpdatedAt(null);
+        setFlowProfessionName(flow.professionName?.trim() || null);
+        setFlowEmploymentType(flow.employmentType?.trim() || null);
         setInitialNodes(nodes);
         setInitialEdges(edges);
+        prevStepCountRef.current = nodes.filter((n) => n.type === "step").length;
         setFlowTitle(flow.name);
         flowTitleRef.current = flow.name;
         savedFlowTitleRef.current = flow.name;
-        setPublishStatus(flow.status === "published" ? "published" : "draft");
+        setPublishStatus(flow.status === "published" && (flowViewOnly || !flow.hasPendingDraft) ? "published" : "draft");
         setUpdatedAt(flow.updatedAt);
-        setActiveFlowKey(`${tenantId}:flow:${flow.id}`);
+        setActiveFlowKey(`${tenantId}:flow:${flow.id}:${flowViewOnly ? "published" : "draft"}`);
         skipNextChange.current = true;
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Failed to load flow");
+        if (!cancelled && loadGeneration === flowLoadGenerationRef.current) {
+          const msg = e instanceof Error ? e.message : "Workflow not found";
+          setFlowLoadError(msg);
+          toast.error(msg);
+        }
       }
     }
 
@@ -379,7 +446,13 @@ export default function TenantOnboardingWorkflowBuilder({
     return () => {
       cancelled = true;
     };
-  }, [data, flowIdFromUrl, tenantId, stepLibrary]);
+  }, [flowIdFromUrl, flowViewOnly, tenantId]);
+
+  // BUG-466: entering View must invalidate in-flight editor autosaves so draft canvas can't overwrite published View.
+  useEffect(() => {
+    if (!flowViewOnly) return;
+    saveGenerationRef.current += 1;
+  }, [flowViewOnly, flowIdFromUrl]);
 
   useEffect(() => {
     const prev = prevPathnameRef.current;
@@ -388,6 +461,7 @@ export default function TenantOnboardingWorkflowBuilder({
     const wasOnBuilder = prev?.includes("/onboarding-builder") ?? false;
     if (onBuilder && !wasOnBuilder && !templateIdFromUrl && !flowIdFromUrl) {
       setEditingTemplate(null);
+      editingFlowUpdatedAtRef.current = null;
       setEditingFlow(null);
       setTemplateUpdatedAt(null);
       setActiveFlowKey(null);
@@ -474,6 +548,10 @@ export default function TenantOnboardingWorkflowBuilder({
           employmentType: template.employmentType ?? null,
           updatedAt: template.updatedAt ?? null,
         });
+        editingFlowUpdatedAtRef.current = null;
+        setEditingFlow(null);
+        setFlowProfessionName(null);
+        setFlowEmploymentType(null);
         setTemplateUpdatedAt(template.updatedAt ?? null);
         setInitialNodes(nodes);
         setInitialEdges(edges);
@@ -678,234 +756,281 @@ export default function TenantOnboardingWorkflowBuilder({
         flowName?: string;
         saveGeneration?: number;
       }
-    ) => {
-      if (editingTemplate?.isViewOnly || flowViewOnly) return;
-      const saveGeneration = options.saveGeneration;
-      const effectiveFlowName = (options.flowName ?? flowTitleRef.current).trim();
-      if (!options.silent) {
-        if (options.template) setSavingTemplate(true);
-        else if (options.publish) setSavingPublish(true);
-      }
-      setLocalError(null);
-      lastPersistOptionsRef.current = options;
-      try {
-        const persistTarget = resolveWorkflowPersistTarget({
-          viewOnly: editingTemplate?.isViewOnly || flowViewOnly,
-          editingTemplate: editingTemplate
-            ? { id: editingTemplate.id, isReadOnly: editingTemplate.isReadOnly }
-            : null,
-          flowId: flowIdFromUrl,
-          options,
-        });
+    ): Promise<boolean> => {
+      if (editingTemplate?.isViewOnly || flowViewOnly) return false;
 
-        if (persistTarget.action === "noop") return;
-
-        if (
-          persistTarget.action === "fork-preset" ||
-          persistTarget.action === "create-saved-template"
-        ) {
-          await persistNewTemplate(state, {
-            silent: options.silent,
-            publish: persistTarget.publish,
-          });
-          return;
+      const runPersist = async (): Promise<boolean> => {
+        const saveGeneration = options.saveGeneration;
+        const generationAtStart = saveGenerationRef.current;
+        const effectiveFlowName = (options.flowName ?? flowTitleRef.current).trim();
+        if (!options.silent) {
+          if (options.template) setSavingTemplate(true);
+          else if (options.publish) setSavingPublish(true);
         }
+        setLocalError(null);
+        lastPersistOptionsRef.current = options;
+        try {
+          const persistTarget = resolveWorkflowPersistTarget({
+            viewOnly: editingTemplate?.isViewOnly || flowViewOnly,
+            editingTemplate: editingTemplate
+              ? { id: editingTemplate.id, isReadOnly: editingTemplate.isReadOnly }
+              : null,
+            flowId: flowIdFromUrl,
+            options,
+          });
 
-        if (persistTarget.action === "update-template") {
-          await persistTemplateUpdate(
-            state,
-            {
-              template: options.template,
+          if (persistTarget.action === "noop") return true;
+
+          if (
+            persistTarget.action === "fork-preset" ||
+            persistTarget.action === "create-saved-template"
+          ) {
+            await persistNewTemplate(state, {
               silent: options.silent,
               publish: persistTarget.publish,
-            },
-            persistTarget.templateId
-          );
-          return;
-        }
-
-        const builderDraft = serializeWorkflowState(state.nodes, state.edges);
-
-        const activeFlowId =
-          persistTarget.action === "update-flow" ? persistTarget.flowId : null;
-        if (activeFlowId) {
-          const patchBody: Record<string, unknown> = {
-            name: effectiveFlowName,
-            builderDraft,
-            saveTemplate: options.template === true,
-            templateName: flowTitleRef.current,
-          };
-          if (options.publish === true) {
-            patchBody.publish = true;
+            });
+            return true;
           }
 
-          const res = await fetch(`/api/admin/onboarding-flows/${activeFlowId}`, {
+          if (persistTarget.action === "update-template") {
+            await persistTemplateUpdate(
+              state,
+              {
+                template: options.template,
+                silent: options.silent,
+                publish: persistTarget.publish,
+              },
+              persistTarget.templateId
+            );
+            return true;
+          }
+
+          const builderDraft = serializeWorkflowState(state.nodes, state.edges);
+          if (options.publish === true && !builderDraftHasPublishableSteps(builderDraft)) {
+            throw new Error(EMPTY_WORKFLOW_PUBLISH_ERROR);
+          }
+
+          const activeFlowId =
+            persistTarget.action === "update-flow" ? persistTarget.flowId : null;
+          if (activeFlowId) {
+            const patchBody: Record<string, unknown> = {
+              // BUG-466: read revision from a ref so queued/overlapping autosaves never reuse a stale token.
+              expectedUpdatedAt: editingFlowUpdatedAtRef.current,
+              name: effectiveFlowName,
+              builderDraft,
+              saveTemplate: options.template === true,
+              templateName: flowTitleRef.current,
+            };
+            // BUG-377: persist employment type (W2 / 1099 / RNR) with flow saves.
+            if (
+              flowEmploymentType === "W2" ||
+              flowEmploymentType === "1099" ||
+              flowEmploymentType === "RNR"
+            ) {
+              patchBody.employmentType = flowEmploymentType;
+            }
+            if (options.publish === true) {
+              patchBody.publish = true;
+            }
+
+            const res = await fetch(`/api/admin/onboarding-flows/${activeFlowId}`, {
+              ...(await staffFetchInit({
+                "Content-Type": "application/json",
+              })),
+              method: "PATCH",
+              body: JSON.stringify(patchBody),
+            });
+            const payload = (await res.json()) as {
+              flow?: {
+                id: string;
+                name: string;
+                status: string;
+                updatedAt: string;
+                hasPendingDraft?: boolean;
+              };
+              error?: string;
+            };
+            if (!res.ok) throw new Error(payload.error || "Save failed");
+
+            const saved = payload.flow;
+            const savedAt = saved?.updatedAt ?? new Date().toISOString();
+            // Always advance the lock token — even for superseded generations — so the next
+            // queued save / Publish does not trip a false "changed in another tab" conflict.
+            editingFlowUpdatedAtRef.current = savedAt;
+            if (saved) {
+              setEditingFlow((current) =>
+                current && current.id === saved.id
+                  ? { ...current, updatedAt: savedAt, published: saved.status === "published" }
+                  : { id: saved.id, updatedAt: savedAt, published: saved.status === "published" }
+              );
+            }
+
+            // Ignore stale flow autosaves that finished after Blank sheet / a newer edit.
+            if (saveGeneration != null && saveGeneration !== saveGenerationRef.current) {
+              return true;
+            }
+
+            const savedName = saved?.name?.trim() || effectiveFlowName;
+            flowTitleRef.current = savedName;
+            savedFlowTitleRef.current = savedName;
+            setFlowTitle(savedName);
+            setUpdatedAt(savedAt);
+            if (saved) {
+              setPublishStatus(
+                saved.status === "published" && !saved.hasPendingDraft ? "published" : "draft"
+              );
+            }
+
+            const library = data?.stepLibrary ?? stepLibrary;
+            const savedCanvas = hydrateCanvasFromBuilderDraft(builderDraft, library, {
+              allowEmpty: true,
+              enforceResumeFirst: false,
+            });
+            setInitialNodes(savedCanvas.nodes);
+            setInitialEdges(savedCanvas.edges);
+            prevStepCountRef.current = savedCanvas.nodes.filter((n) => n.type === "step").length;
+            skipNextChange.current = true;
+
+            if (!options.silent) {
+              if (options.template) {
+                void loadTemplateLists();
+                setSuccessModal({
+                  open: true,
+                  title: "Success!",
+                  message: `Template "${flowTitleRef.current}" has been saved`,
+                  actionHref: "/admin_recruiter/dashboard/templates",
+                  actionLabel: "View templates",
+                });
+              } else if (options.publish) {
+                setSuccessModal({
+                  open: true,
+                  title: "Success!",
+                  message: PUBLISH_SUCCESS_MESSAGE,
+                });
+                void queryClient.invalidateQueries({ queryKey: BUILDER_QUERY_KEY });
+                void queryClient.invalidateQueries({ queryKey: FLOWS_QUERY_KEY });
+              } else {
+                toast.success("Draft saved");
+              }
+            }
+            return true;
+          }
+
+          const endpoint = options.publish
+            ? "/api/admin/onboarding-builder/publish"
+            : "/api/admin/onboarding-builder/save";
+          const res = await fetch(endpoint, {
             ...(await staffFetchInit({
               "Content-Type": "application/json",
             })),
-            method: "PATCH",
-            body: JSON.stringify(patchBody),
+            method: "POST",
+            body: JSON.stringify({
+              builderDraft,
+              flowName: effectiveFlowName,
+              publish: options.publish === true,
+            }),
           });
-          const payload = (await res.json()) as {
-            flow?: {
-              id: string;
-              name: string;
-              status: string;
-              updatedAt: string;
-            };
-            error?: string;
-          };
-          if (!res.ok) throw new Error(payload.error || "Save failed");
+          const payload = (await res.json()) as BuilderPayload;
+          if (!res.ok) {
+            throw new Error(payload.detail ?? payload.error ?? "Save failed");
+          }
 
-          const saved = payload.flow;
-          const savedAt = saved?.updatedAt ?? new Date().toISOString();
-          const savedName = saved?.name?.trim() || effectiveFlowName;
+          if (saveGeneration != null && saveGeneration !== saveGenerationRef.current) {
+            return true;
+          }
+
+          const savedAt = payload.builderUpdatedAt ?? null;
+
+          const savedName = payload.flowName?.trim() || effectiveFlowName;
           flowTitleRef.current = savedName;
           savedFlowTitleRef.current = savedName;
           setFlowTitle(savedName);
-          setUpdatedAt(savedAt);
-          if (saved) {
-            setEditingFlow({ id: saved.id, updatedAt: savedAt });
-            setPublishStatus(saved.status === "published" ? "published" : "draft");
+
+          const serializedDraft = builderDraft;
+          const library = data?.stepLibrary ?? stepLibrary;
+          const publishedCanvas = hydratePublishedCanvas(
+            {
+              ...data?.payload,
+              config: payload.config ?? data?.payload.config,
+              publishStatus: "published",
+            },
+            library
+          );
+          const draftCanvas = hydrateCanvasFromBuilderDraft(serializedDraft, library);
+
+          if (options.publish) {
+            setPublishStatus("published");
+            setUpdatedAt(savedAt);
+            const publishedVersion = payload.config?.version ?? 0;
+            setInitialNodes(publishedCanvas.nodes);
+            setInitialEdges(publishedCanvas.edges);
+            setActiveFlowKey(`${tenantId ?? "none"}:tenant-flow:v${publishedVersion}`);
+            lastAppliedPublishedVersionRef.current = publishedVersion;
+            skipNextChange.current = true;
+          } else if (payload.publishStatus) {
+            setPublishStatus(payload.publishStatus);
+            if (payload.builderUpdatedAt !== undefined) {
+              setUpdatedAt(payload.builderUpdatedAt ?? null);
+            }
+            setInitialNodes(draftCanvas.nodes);
+            setInitialEdges(draftCanvas.edges);
+            skipNextChange.current = true;
           }
 
-          const library = data?.stepLibrary ?? stepLibrary;
-          const savedCanvas = hydrateCanvasFromBuilderDraft(builderDraft, library, {
-            allowEmpty: true,
-            enforceResumeFirst: false,
-          });
-          setInitialNodes(savedCanvas.nodes);
-          setInitialEdges(savedCanvas.edges);
-          skipNextChange.current = true;
+          queryClient.setQueryData<BuilderQueryData>(BUILDER_QUERY_KEY, (current) =>
+            current
+              ? {
+                  ...current,
+                  initialNodes: options.publish ? publishedCanvas.nodes : draftCanvas.nodes,
+                  initialEdges: options.publish ? publishedCanvas.edges : draftCanvas.edges,
+                  payload: {
+                    ...current.payload,
+                    config: payload.config ?? current.payload.config,
+                    flowName: savedName,
+                    publishStatus: payload.publishStatus ?? current.payload.publishStatus,
+                    builderDraft: serializedDraft,
+                    builderUpdatedAt: savedAt,
+                  },
+                }
+              : current
+          );
 
           if (!options.silent) {
-            if (options.template) {
-              void loadTemplateLists();
-              setSuccessModal({
-                open: true,
-                title: "Success!",
-                message: `Template "${flowTitleRef.current}" has been saved`,
-                actionHref: "/admin_recruiter/dashboard/templates",
-                actionLabel: "View templates",
-              });
-            } else if (options.publish) {
+            if (options.publish) {
               setSuccessModal({
                 open: true,
                 title: "Success!",
                 message: PUBLISH_SUCCESS_MESSAGE,
               });
               void queryClient.invalidateQueries({ queryKey: BUILDER_QUERY_KEY });
-              void queryClient.invalidateQueries({ queryKey: FLOWS_QUERY_KEY });
             } else {
               toast.success("Draft saved");
             }
           }
-          return;
-        }
-
-        const endpoint = options.publish
-          ? "/api/admin/onboarding-builder/publish"
-          : "/api/admin/onboarding-builder/save";
-        const res = await fetch(endpoint, {
-          ...(await staffFetchInit({
-            "Content-Type": "application/json",
-          })),
-          method: "POST",
-          body: JSON.stringify({
-            builderDraft,
-            flowName: effectiveFlowName,
-            publish: options.publish === true,
-          }),
-        });
-        const payload = (await res.json()) as BuilderPayload;
-        if (!res.ok) {
-          throw new Error(payload.detail ?? payload.error ?? "Save failed");
-        }
-
-        if (saveGeneration != null && saveGeneration !== saveGenerationRef.current) {
-          return;
-        }
-
-        const savedAt = payload.builderUpdatedAt ?? null;
-
-        const savedName = payload.flowName?.trim() || effectiveFlowName;
-        flowTitleRef.current = savedName;
-        savedFlowTitleRef.current = savedName;
-        setFlowTitle(savedName);
-
-        const serializedDraft = builderDraft;
-        const library = data?.stepLibrary ?? stepLibrary;
-        const publishedCanvas = hydratePublishedCanvas(
-          {
-            ...data?.payload,
-            config: payload.config ?? data?.payload.config,
-            publishStatus: "published",
-          },
-          library
-        );
-        const draftCanvas = hydrateCanvasFromBuilderDraft(serializedDraft, library);
-
-        if (options.publish) {
-          setPublishStatus("published");
-          setUpdatedAt(savedAt);
-          const publishedVersion = payload.config?.version ?? 0;
-          setInitialNodes(publishedCanvas.nodes);
-          setInitialEdges(publishedCanvas.edges);
-          setActiveFlowKey(`${tenantId ?? "none"}:tenant-flow:v${publishedVersion}`);
-          lastAppliedPublishedVersionRef.current = publishedVersion;
-          skipNextChange.current = true;
-        } else if (payload.publishStatus) {
-          setPublishStatus(payload.publishStatus);
-          if (payload.builderUpdatedAt !== undefined) {
-            setUpdatedAt(payload.builderUpdatedAt ?? null);
+          return true;
+        } catch (e) {
+          const message = e instanceof Error ? e.message : "Save failed";
+          if (generationAtStart === saveGenerationRef.current) {
+            setLocalError(message);
+            if (!options.silent) toast.error(message);
           }
-          setInitialNodes(draftCanvas.nodes);
-          setInitialEdges(draftCanvas.edges);
-          skipNextChange.current = true;
-        }
-
-        queryClient.setQueryData<BuilderQueryData>(BUILDER_QUERY_KEY, (current) =>
-          current
-            ? {
-                ...current,
-                initialNodes: options.publish ? publishedCanvas.nodes : draftCanvas.nodes,
-                initialEdges: options.publish ? publishedCanvas.edges : draftCanvas.edges,
-                payload: {
-                  ...current.payload,
-                  config: payload.config ?? current.payload.config,
-                  flowName: savedName,
-                  publishStatus: payload.publishStatus ?? current.payload.publishStatus,
-                  builderDraft: serializedDraft,
-                  builderUpdatedAt: savedAt,
-                },
-              }
-            : current
-        );
-
-        if (!options.silent) {
-          if (options.publish) {
-            setSuccessModal({
-              open: true,
-              title: "Success!",
-              message: PUBLISH_SUCCESS_MESSAGE,
-            });
-            void queryClient.invalidateQueries({ queryKey: BUILDER_QUERY_KEY });
-          } else {
-            toast.success("Draft saved");
+          return false;
+        } finally {
+          if (!options.silent) {
+            if (options.template) setSavingTemplate(false);
+            else if (options.publish) setSavingPublish(false);
           }
         }
-      } catch (e) {
-        const message = e instanceof Error ? e.message : "Save failed";
-        setLocalError(message);
-        if (!options.silent) toast.error(message);
-      } finally {
-        if (!options.silent) {
-          if (options.template) setSavingTemplate(false);
-          else if (options.publish) setSavingPublish(false);
-        }
-      }
+      };
+
+      const queued = persistQueueRef.current.then(runPersist, runPersist);
+      persistQueueRef.current = queued.then(
+        () => undefined,
+        () => undefined
+      );
+      return queued;
     },
-    [editingFlow, editingTemplate, flowIdFromUrl, flowViewOnly, loadTemplateLists, persistNewTemplate, persistTemplateUpdate, queryClient, data?.payload, data?.stepLibrary, stepLibrary, tenantId]
+    [editingTemplate, flowEmploymentType, flowIdFromUrl, flowViewOnly, loadTemplateLists, persistNewTemplate, persistTemplateUpdate, queryClient, data?.payload, data?.stepLibrary, stepLibrary, tenantId]
   );
 
   const handlePreview = useCallback(
@@ -934,7 +1059,7 @@ export default function TenantOnboardingWorkflowBuilder({
       // Test workflow is draft/workflow-scoped — never open a live job application URL.
       const url = buildWorkflowTestUrl(config, tenantSlug);
       window.open(url, "_blank", "noopener,noreferrer");
-      toast.success("Test workflow opened in a new tab");
+      toast.success("Preview workflow opened in a new tab");
     },
     [data?.payload.config, tenantId, tenantSlug]
   );
@@ -942,38 +1067,73 @@ export default function TenantOnboardingWorkflowBuilder({
   const handlePasteWorkflow = useCallback(async () => {
     setPastingWorkflow(true);
     try {
+      // Paste only applies an explicitly copied template (Templates → Copy to workflow).
+      // It does NOT read the OS clipboard; without a pending copy, refuse to paste the
+      // leftover tenant builder_draft (often a prior W2 industry preset).
+      const pendingTemplateId = readPendingWorkflowPasteTemplateId();
+      if (!pendingTemplateId) {
+        toast.error("No copied workflow found. Copy a template from Templates first.");
+        return;
+      }
+
       const result = await refetch();
       const queryData = result.data;
       if (!queryData) throw new Error("Could not load workflow");
 
-      const { nodes, edges } = hydrateDraftCanvas(queryData.payload, queryData.stepLibrary);
+      const draft = queryData.payload.builderDraft;
+      if (!isSerializableWorkflowState(draft) || draft.nodes.length === 0) {
+        toast.error("No copied workflow found. Copy a template from Templates first.");
+        clearPendingWorkflowPaste();
+        return;
+      }
+
+      const { nodes, edges } = hydrateCanvasFromBuilderDraft(draft, queryData.stepLibrary, {
+        allowEmpty: true,
+        enforceResumeFirst: false,
+      });
       if (!nodes.length) {
-        toast.error("No copied workflow found. Copy a template first.");
+        toast.error("No copied workflow found. Copy a template from Templates first.");
+        clearPendingWorkflowPaste();
         return;
       }
 
       const updatedAt = queryData.payload.builderUpdatedAt ?? String(Date.now());
+      const pastedName =
+        queryData.payload.flowName?.trim() ||
+        draft.nodes.find((n) => typeof n.label === "string" && n.label.trim())?.label ||
+        "Copied template";
       setEditingTemplate(null);
       setTemplateUpdatedAt(null);
       setInitialNodes(nodes);
       setInitialEdges(edges);
+      prevStepCountRef.current = nodes.filter((n) => n.type === "step").length;
+      latestStateRef.current = { nodes, edges };
       setPublishStatus("draft");
       setUpdatedAt(updatedAt);
-      setActiveFlowKey(`${tenantId ?? "none"}:tenant-flow:paste:${Date.now()}`);
+      setActiveFlowKey(
+        `${tenantId ?? "none"}:${flowIdFromUrl ? `flow:${flowIdFromUrl}:` : ""}paste:${Date.now()}`
+      );
       skipNextChange.current = true;
       clearPendingWorkflowPaste();
-      toast.success("Workflow pasted on canvas");
+
+      if (flowIdFromUrl) {
+        const generation = ++saveGenerationRef.current;
+        void persist({ nodes, edges }, { silent: true, saveGeneration: generation });
+      }
+
+      toast.success(`Pasted “${pastedName}” onto canvas`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Paste failed");
     } finally {
       setPastingWorkflow(false);
     }
-  }, [refetch, tenantId]);
+  }, [flowIdFromUrl, persist, refetch, tenantId]);
 
   const handleDraftChange = useCallback(
     (state: WorkflowState) => {
       latestStateRef.current = state;
       if (editingTemplate?.isViewOnly || flowViewOnly) return;
+      setLocalError(null);
       if (skipNextChange.current) {
         skipNextChange.current = false;
         return;
@@ -1001,11 +1161,36 @@ export default function TenantOnboardingWorkflowBuilder({
     [editingTemplate?.isViewOnly, flowViewOnly, persist]
   );
 
-  const handleDeleteWorkflow = useCallback(async () => {
+  /** BUG-466: Save Step must flush immediately so customized titles land in pending_builder_draft. */
+  const handleSaveStep = useCallback(
+    async (state: WorkflowState): Promise<boolean> => {
+      latestStateRef.current = state;
+      if (editingTemplate?.isViewOnly || flowViewOnly) return false;
+      setLocalError(null);
+      setPublishStatus("draft");
+      if (autosaveTimer.current) {
+        clearTimeout(autosaveTimer.current);
+        autosaveTimer.current = null;
+      }
+      const generation = ++saveGenerationRef.current;
+      return persist(state, { silent: true, saveGeneration: generation });
+    },
+    [editingTemplate?.isViewOnly, flowViewOnly, persist]
+  );
+
+  const handleRequestDeleteWorkflow = useCallback(() => {
+    if (!flowIdFromUrl || editingTemplate?.isViewOnly || flowViewOnly || deletingWorkflow) return;
+    setDeleteWorkflowConfirmOpen(true);
+  }, [deletingWorkflow, editingTemplate?.isViewOnly, flowViewOnly, flowIdFromUrl]);
+
+  const handleCancelDeleteWorkflow = useCallback(() => {
+    if (deletingWorkflow) return;
+    setDeleteWorkflowConfirmOpen(false);
+  }, [deletingWorkflow]);
+
+  const handleConfirmDeleteWorkflow = useCallback(async () => {
     if (!flowIdFromUrl || editingTemplate?.isViewOnly || flowViewOnly || deletingWorkflow) return;
     const name = flowTitleRef.current.trim() || "this workflow";
-    const confirmed = window.confirm(`Delete "${name}"? This cannot be undone.`);
-    if (!confirmed) return;
 
     setDeletingWorkflow(true);
     try {
@@ -1016,6 +1201,7 @@ export default function TenantOnboardingWorkflowBuilder({
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(payload.error || "Failed to delete workflow");
+      setDeleteWorkflowConfirmOpen(false);
       toast.success(`Deleted ${name}`);
       void queryClient.invalidateQueries({ queryKey: FLOWS_QUERY_KEY });
       const flowsPath = pathname.includes("/onboarding-builder")
@@ -1036,14 +1222,22 @@ export default function TenantOnboardingWorkflowBuilder({
     router,
   ]);
 
+  const blankSheetConfirmMessage = flowIdFromUrl
+    ? "Are you sure you want to clear every step and start from a blank canvas? The empty workflow will be saved."
+    : "Are you sure you want to clear all steps from the canvas? This stays as draft only and is not saved yet.";
+
   const handleResetCanvas = useCallback(() => {
     if (editingTemplate?.isViewOnly || flowViewOnly) return;
-    const confirmed = window.confirm(
-      flowIdFromUrl
-        ? "Clear every step and start from a blank canvas? The empty workflow is saved."
-        : "Clear all steps from the canvas? This stays as draft only and is not saved yet."
-    );
-    if (!confirmed) return;
+    setBlankSheetConfirmOpen(true);
+  }, [editingTemplate?.isViewOnly, flowViewOnly]);
+
+  const handleCancelBlankSheet = useCallback(() => {
+    setBlankSheetConfirmOpen(false);
+  }, []);
+
+  const handleConfirmBlankSheet = useCallback(() => {
+    if (editingTemplate?.isViewOnly || flowViewOnly) return;
+    setBlankSheetConfirmOpen(false);
 
     if (autosaveTimer.current) {
       clearTimeout(autosaveTimer.current);
@@ -1051,18 +1245,32 @@ export default function TenantOnboardingWorkflowBuilder({
     }
 
     clearPendingWorkflowPaste();
+    // Invalidate in-flight autosaves and flow reloads so they cannot restore cleared steps.
+    const generation = ++saveGenerationRef.current;
+    flowLoadGenerationRef.current += 1;
+    suppressFlowHydrateRef.current = true;
     skipNextChange.current = true;
+    prevStepCountRef.current = 0;
     latestStateRef.current = { nodes: [], edges: [] };
     setInitialNodes([]);
     setInitialEdges([]);
+    setPublishStatus("draft");
     setActiveFlowKey(
       `${tenantId ?? "none"}:${flowIdFromUrl ? `flow:${flowIdFromUrl}:` : ""}blank:${Date.now()}`
     );
     if (flowIdFromUrl) {
-      void persist({ nodes: [], edges: [] }, { silent: true });
-      toast.success("Blank canvas saved. Add steps from the library.");
+      void (async () => {
+        try {
+          await persist({ nodes: [], edges: [] }, { silent: true, saveGeneration: generation });
+          toast.success("Blank canvas saved. Add steps from the library.");
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : "Could not save blank canvas");
+        } finally {
+          suppressFlowHydrateRef.current = false;
+        }
+      })();
     } else {
-      setPublishStatus("draft");
+      suppressFlowHydrateRef.current = false;
       toast.success("Canvas cleared — draft only, not saved");
     }
   }, [editingTemplate?.isViewOnly, flowViewOnly, flowIdFromUrl, persist, tenantId]);
@@ -1152,22 +1360,25 @@ export default function TenantOnboardingWorkflowBuilder({
     setDismissedLoadError(null);
   }, [loadError]);
   const isTemplateLoading = Boolean(templateIdFromUrl && tenantId && !editingTemplate);
-  const isFlowLoading = Boolean(flowIdFromUrl && tenantId && !editingFlow);
-  const isBuilderReady = activeFlowKey != null;
+  const isFlowCanvasPending = Boolean(
+    flowIdFromUrl && tenantId && !flowLoadError && (!editingFlow || editingFlow.id !== flowIdFromUrl)
+  );
+  const isBuilderReady = activeFlowKey != null && !flowLoadError;
   const isBuilderLoading =
-    !isBuilderReady && (isLoading || isFetching || isTemplateLoading || isFlowLoading);
+    !isBuilderReady && !flowLoadError && (isLoading || isFetching || isTemplateLoading || isFlowCanvasPending);
 
   const lastUpdated = useMemo(() => {
     const timestamp = editingTemplate ? templateUpdatedAt : updatedAt;
     if (!timestamp) return undefined;
     const minutesAgo = Math.max(
       0,
-      Math.floor((Date.now() - new Date(timestamp).getTime()) / 60000)
+      Math.floor((clockNow - new Date(timestamp).getTime()) / 60000)
     );
     return { author: tenantName || "You", minutesAgo };
-  }, [editingTemplate, templateUpdatedAt, tenantName, updatedAt]);
+  }, [editingTemplate, templateUpdatedAt, tenantName, updatedAt, clockNow]);
 
   const statusSuffix = [
+    editingFlow?.published && publishStatus === "draft" ? "Published workflow · Unpublished changes" : null,
     savingTemplate ? "saving template…" : null,
     savingPublish ? "publishing…" : null,
     isFetching && !isLoading ? "refreshing…" : null,
@@ -1175,11 +1386,25 @@ export default function TenantOnboardingWorkflowBuilder({
     .filter(Boolean)
     .join(" · ");
 
-  const dashboardShellClass = "flex min-h-0 flex-1 flex-col overflow-hidden";
+  const flowMetaLabel = useMemo(() => {
+    if (editingFlow || flowIdFromUrl) {
+      // Header criteria chip: "W2, IT Support" (employment + profession from create).
+      return [flowEmploymentType, flowProfessionName].filter(Boolean).join(", ") || undefined;
+    }
+    return editingTemplate?.employmentType || undefined;
+  }, [
+    editingFlow,
+    editingTemplate?.employmentType,
+    flowEmploymentType,
+    flowIdFromUrl,
+    flowProfessionName,
+  ]);
+
+  const dashboardShellClass = "flex h-full min-h-0 flex-1 flex-col overflow-hidden";
   const isDraft = publishStatus === "draft";
 
   const setUndoControlsRef = useRef(workflowHeader?.setUndoControls);
-  setUndoControlsRef.current = workflowHeader?.setUndoControls;
+  useEffect(() => { setUndoControlsRef.current = workflowHeader?.setUndoControls; }, [workflowHeader?.setUndoControls]);
 
   const registerUndoControls = useCallback(
     (
@@ -1208,10 +1433,16 @@ export default function TenantOnboardingWorkflowBuilder({
   }, [handlePreview]);
 
   const loadingState = (
-    <CandidateDetailLoader
-      label="Loading onboarding builder..."
-      className={isDashboard ? "min-h-0 flex-1 bg-transparent" : "min-h-[360px]"}
-    />
+    <div role="status" aria-label="Loading onboarding builder" className="min-h-[360px] w-full flex-1 space-y-6 p-4 sm:p-6">
+      <span className="text-sm text-slate-600">Loading onboarding builder…</span>
+      <div className="mx-auto flex max-w-sm animate-pulse flex-col items-center gap-4" aria-hidden="true">
+        <div className="h-20 w-full rounded-xl bg-slate-200" />
+        <div className="h-8 w-1 bg-slate-200" />
+        <div className="h-20 w-full rounded-xl bg-slate-200" />
+        <div className="h-8 w-1 bg-slate-200" />
+        <div className="h-20 w-full rounded-xl bg-slate-200" />
+      </div>
+    </div>
   );
 
   const handleRetryLoad = useCallback(() => {
@@ -1220,25 +1451,43 @@ export default function TenantOnboardingWorkflowBuilder({
 
   const handleRetrySave = useCallback(() => {
     setLocalError(null);
-    void persist(latestStateRef.current, lastPersistOptionsRef.current);
-  }, [persist]);
+    void (async () => {
+      // After a false/real revision conflict, refresh the lock token before retrying.
+      if (flowIdFromUrl) {
+        try {
+          const res = await fetch(
+            `/api/admin/onboarding-flows/${flowIdFromUrl}?includePendingDraft=true`,
+            await staffFetchInit()
+          );
+          const payload = (await res.json()) as { flow?: { id: string; updatedAt: string } };
+          if (res.ok && payload.flow?.updatedAt) {
+            editingFlowUpdatedAtRef.current = payload.flow.updatedAt;
+            setEditingFlow((current) =>
+              current && current.id === payload.flow!.id
+                ? { ...current, updatedAt: payload.flow!.updatedAt }
+                : current
+            );
+          }
+        } catch {
+          // Fall through and retry with the token we already have.
+        }
+      }
+      await persist(latestStateRef.current, lastPersistOptionsRef.current);
+    })();
+  }, [flowIdFromUrl, persist]);
 
   const loadErrorPanel = loadError ? (
     <OnboardingBuilderErrorPanel message={loadError} onRetry={handleRetryLoad} />
   ) : null;
 
-  const isViewOnly = editingTemplate?.isViewOnly === true || flowViewOnly;
+  const isViewOnly = editingTemplate?.isViewOnly === true || flowViewOnly || Boolean(flowLoadError);
 
+  // Keep Paste visible while editing; click still requires Templates → Copy to workflow
+  // (pending session flag) so leftover tenant drafts are not pasted as a fake clipboard.
   const canPasteWorkflow = useMemo(() => {
     if (editingTemplate || isViewOnly) return false;
-    if (isPendingWorkflowPaste()) return true;
-    const payload = data?.payload;
-    return (
-      payload?.publishStatus === "draft" &&
-      isSerializableWorkflowState(payload.builderDraft) &&
-      payload.builderDraft.nodes.length > 0
-    );
-  }, [data?.payload, editingTemplate, isViewOnly]);
+    return true;
+  }, [editingTemplate, isViewOnly]);
 
   const dashboardHeaderSlots =
     isDashboard && workflowHeader ? (
@@ -1253,6 +1502,55 @@ export default function TenantOnboardingWorkflowBuilder({
         savingTemplate={savingTemplate}
         savingPublish={savingPublish}
         statusSuffix={statusSuffix || undefined}
+        metaLabel={flowMetaLabel}
+        employmentType={
+          flowEmploymentType === "W2" ||
+          flowEmploymentType === "1099" ||
+          flowEmploymentType === "RNR"
+            ? flowEmploymentType
+            : null
+        }
+        onEmploymentTypeChange={
+          editingFlow && !isViewOnly
+            ? (value) => {
+                setFlowEmploymentType(value);
+                void (async () => {
+                  if (!editingFlow?.id || !editingFlowUpdatedAtRef.current) return;
+                  const res = await fetch(`/api/admin/onboarding-flows/${editingFlow.id}`, {
+                    ...(await staffFetchInit({ "Content-Type": "application/json" })),
+                    method: "PATCH",
+                    body: JSON.stringify({
+                      expectedUpdatedAt: editingFlowUpdatedAtRef.current,
+                      employmentType: value,
+                    }),
+                  });
+                  const payload = (await res.json().catch(() => ({}))) as {
+                    flow?: { updatedAt?: string; employmentType?: string | null };
+                    error?: string;
+                  };
+                  if (!res.ok) {
+                    toast.error(payload.error || "Could not update employment type");
+                    return;
+                  }
+                  if (payload.flow?.updatedAt) {
+                    editingFlowUpdatedAtRef.current = payload.flow.updatedAt;
+                    setEditingFlow((current) =>
+                      current
+                        ? {
+                            ...current,
+                            updatedAt: payload.flow!.updatedAt!,
+                            employmentType:
+                              (payload.flow?.employmentType as "W2" | "1099" | "RNR" | null) ??
+                              value,
+                          }
+                        : current
+                    );
+                  }
+                  toast.success(`Employment type set to ${value}`);
+                })();
+              }
+            : undefined
+        }
         onSaveTemplate={handleSaveTemplateFromHeader}
         onPreview={handlePreviewFromHeader}
         onPublish={handlePublishFromHeader}
@@ -1268,6 +1566,26 @@ export default function TenantOnboardingWorkflowBuilder({
     ) : (
       content
     );
+
+  if (flowLoadError) {
+    return wrapDashboard(
+      <div className="flex h-full min-h-[400px] flex-col items-center justify-center p-8 text-center">
+        <div className="max-w-md rounded-2xl border border-red-200 bg-red-50 p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-red-900">Workflow Not Found</h2>
+          <p className="mt-2 text-sm text-red-700">{flowLoadError}</p>
+          <div className="mt-4 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => router.push("/admin_recruiter/dashboard/workflows")}
+              className="rounded-lg bg-[#012352] px-4 py-2 text-sm font-medium text-white hover:bg-[#023374]"
+            >
+              Back to Workflows
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isBuilderLoading) {
     return wrapDashboard(loadingState);
@@ -1348,7 +1666,25 @@ export default function TenantOnboardingWorkflowBuilder({
         </div>
       ) : null}
 
-      <div className={isDashboard ? "min-h-0 flex-1" : undefined}>
+      <div className={`relative ${isDashboard ? "min-h-0 flex-1" : ""}`}>
+        {isFlowCanvasPending ? (
+          <div
+            className={`pointer-events-none absolute inset-0 z-10 flex flex-col gap-3 bg-[#ECF1F9]/90 p-6 ${
+              isDashboard ? "" : "min-h-[360px]"
+            }`}
+            aria-hidden
+          >
+            <div className="h-8 w-48 animate-pulse rounded-lg bg-slate-200/80" />
+            <div className="flex flex-1 gap-4">
+              <div className="h-full w-52 animate-pulse rounded-xl bg-slate-200/70" />
+              <div className="flex flex-1 flex-col gap-3">
+                <div className="h-24 w-64 animate-pulse rounded-xl bg-white/80 shadow-sm" />
+                <div className="h-24 w-72 animate-pulse rounded-xl bg-white/80 shadow-sm" />
+                <div className="h-24 w-56 animate-pulse rounded-xl bg-white/80 shadow-sm" />
+              </div>
+            </div>
+          </div>
+        ) : null}
         <WorkflowBuilder
           embedded={!isDashboard}
           fillParent={isDashboard}
@@ -1364,12 +1700,13 @@ export default function TenantOnboardingWorkflowBuilder({
           initialNodes={initialNodes}
           initialEdges={initialEdges}
           lastUpdated={lastUpdated}
-          publishStatusLabel={publishStatus === "published" ? "Published" : "Draft"}
+          publishStatusLabel={publishStatus === "published" ? "Published" : editingFlow?.published ? "Published · Unpublished changes" : "Draft"}
           toolbarData={toolbarData}
           editableTitle={!isViewOnly}
           titleCentered={isDashboard}
           onTitleChange={isViewOnly ? undefined : handleFlowTitleChange}
           onChange={handleDraftChange}
+          onSaveStep={isViewOnly ? undefined : handleSaveStep}
           readOnly={isViewOnly}
           canPasteWorkflow={canPasteWorkflow}
           pastingWorkflow={pastingWorkflow}
@@ -1377,7 +1714,7 @@ export default function TenantOnboardingWorkflowBuilder({
           onResetCanvas={!isViewOnly && !editingTemplate ? handleResetCanvas : undefined}
           onDeleteWorkflow={
             !isViewOnly && !editingTemplate && flowIdFromUrl
-              ? () => void handleDeleteWorkflow()
+              ? handleRequestDeleteWorkflow
               : undefined
           }
           deletingWorkflow={deletingWorkflow}
@@ -1386,9 +1723,27 @@ export default function TenantOnboardingWorkflowBuilder({
           onSaveAsTemplate={(state) => void persist(state, { template: true })}
           onPreview={handlePreview}
           onPublish={(state) => void persist(state, { publish: true })}
-          publishLabel={editingTemplate ? "Publish" : "Publish Workflow"}
+          publishLabel={editingTemplate ? "Publish" : editingFlow?.published ? "Publish Changes" : "Publish Workflow"}
         />
       </div>
+
+      <BlankSheetConfirmModal
+        open={blankSheetConfirmOpen}
+        title="Clear canvas?"
+        message={blankSheetConfirmMessage}
+        onNo={handleCancelBlankSheet}
+        onYes={handleConfirmBlankSheet}
+      />
+
+      <BlankSheetConfirmModal
+        open={deleteWorkflowConfirmOpen}
+        title="Delete workflow?"
+        message={`Are you sure you want to delete "${flowTitle.trim() || "this workflow"}"? This cannot be undone.`}
+        busy={deletingWorkflow}
+        destructive
+        onNo={handleCancelDeleteWorkflow}
+        onYes={() => void handleConfirmDeleteWorkflow()}
+      />
 
       <SuccessModal
         open={successModal.open}

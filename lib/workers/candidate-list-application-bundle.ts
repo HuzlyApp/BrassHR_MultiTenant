@@ -25,6 +25,7 @@ type BundleAppRow = {
   ai_match_category: string | null;
   ai_match_display_category: string | null;
   ai_match_stage?: string | null;
+  submitted_at?: string | null;
   updated_at?: string | null;
   created_at?: string | null;
   application_statuses:
@@ -38,6 +39,7 @@ type BundleAppRow = {
         source_type?: string | null;
         msp_name?: string | null;
         external_requisition_id?: string | null;
+        department?: string | null;
       }
     | {
         public_title: string | null;
@@ -45,6 +47,7 @@ type BundleAppRow = {
         source_type?: string | null;
         msp_name?: string | null;
         external_requisition_id?: string | null;
+        department?: string | null;
       }[]
     | null;
 };
@@ -100,16 +103,20 @@ function toStatusSummary(
   const status = one(row.application_statuses);
   const job = one(row.job_requisitions);
   const sourceJobId = job?.external_requisition_id?.trim() || "";
+  const jobRequisitionId = row.job_requisition_id?.trim() || "";
   return {
     applicationId: row.id,
     statusId: status?.id ?? row.status_id,
     statusName: status?.name ?? null,
     systemKey: status?.system_key ?? row.status,
     jobTitle: job?.public_title ?? null,
+    jobRequisitionId: jobRequisitionId || null,
     clientName: clientNameFromJob(job),
     sourceJobId: sourceJobId || null,
     sourceType: job?.source_type?.trim() || null,
     referenceSource: normalizeApplicationReferenceSource(row.source),
+    appliedAt: row.submitted_at?.trim() || row.created_at?.trim() || null,
+    departmentName: job?.department?.trim() || null,
     ambiguous,
   };
 }
@@ -164,10 +171,11 @@ export async function loadCandidateListApplicationBundle(
           "ai_match_category",
           "ai_match_display_category",
           "ai_match_stage",
+          "submitted_at",
           "updated_at",
           "created_at",
           "application_statuses(id, name, system_key)",
-          "job_requisitions(public_title, source_job_title, source_type, msp_name, external_requisition_id)",
+          "job_requisitions(public_title, source_job_title, source_type, msp_name, external_requisition_id, department)",
         ].join(", ")
       )
       .in("worker_id", chunk);

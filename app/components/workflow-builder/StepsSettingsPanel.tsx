@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, FileText, PanelRightClose } from "lucide-react";
 import type { Node } from "@xyflow/react";
 import {
@@ -14,7 +14,6 @@ import {
   WORKFLOW_DATE_PRIORITY_OPTIONS,
   WORKFLOW_PROVIDER_OPTIONS,
 } from "@/lib/onboarding/normalize-workflow-settings";
-import { isFirmaAttachableWorkflowStepId } from "@/lib/onboarding/firma-step-settings";
 import {
   COMPLETION_OWNER_OPTIONS,
   isInternalLibraryStepId,
@@ -164,7 +163,7 @@ export default function StepsSettingsPanel({
               aria-labelledby="step-panel-tab-preview"
               className="flex min-h-0 flex-1 flex-col"
             >
-              <StepPreviewPanel node={node} workflowState={workflowState} />
+              <StepPreviewPanel key={node.id} node={node} workflowState={workflowState} />
             </div>
           ) : null}
         </div>
@@ -195,7 +194,6 @@ function SettingsBody({
   const providerOptions = integrationEnabled
     ? [...WORKFLOW_PROVIDER_OPTIONS]
     : (["Manual", "Third-party API"] as const);
-  const showFirmaTemplatePicker = isFirmaAttachableWorkflowStepId(node.data.stepId);
   const checkboxConfirmationStep = isCandidateCheckboxStep({
     metadata: { workflow_step_id: node.data.stepId },
     title: node.data.label,
@@ -274,45 +272,45 @@ function SettingsBody({
             <span>{alienStageWarning}</span>
           </div>
         ) : null}
-        <TextField
+        <ControlledTextField
+          fieldKey={node.id}
           label="Step title"
           value={node.data.label}
           onChange={(v) => onUpdate(node.id, { label: v }, { skipHistory: true })}
           onCommit={(v) => onUpdate(node.id, { label: v })}
         />
-        <TextField
+        <ControlledTextField
+          fieldKey={`${node.id}:description`}
           label="Description"
           value={node.data.description ?? ""}
           onChange={(v) => onUpdate(node.id, { description: v }, { skipHistory: true })}
           onCommit={(v) => onUpdate(node.id, { description: v })}
         />
-        {showFirmaTemplatePicker ? (
-          <div
-            className="rounded-xl border p-3"
-            style={{ borderColor: "#BC8B41", backgroundColor: "rgba(188, 139, 65, 0.06)" }}
-            data-testid="firma-esign-settings"
-          >
-            <p className="mb-1 text-xs font-semibold" style={{ color: TEXT_PRIMARY }}>
-              E-Signature (Sign Document)
-            </p>
-            <p className="mb-3 text-[11px] leading-4" style={{ color: TEXT_SECONDARY }}>
-              {candidateScreenKind
-                ? "Attach a published signature template to have candidates sign it on this step's screen instead of the built-in form."
-                : "Attach a published signature template so applicants see Sign Document on Authorizations & Documents."}
-            </p>
-            <FirmaTemplateSelect
-              value={settings.firmaRecruiterTemplateId ?? ""}
-              templateName={settings.firmaRecruiterTemplateName}
-              disabled={readOnly}
-              onChange={({ id, name }) =>
-                patchSettings({
-                  firmaRecruiterTemplateId: id,
-                  firmaRecruiterTemplateName: name,
-                })
-              }
-            />
-          </div>
-        ) : null}
+        <div
+          className="rounded-xl border p-3"
+          style={{ borderColor: "#BC8B41", backgroundColor: "rgba(188, 139, 65, 0.06)" }}
+          data-testid="firma-esign-settings"
+        >
+          <p className="mb-1 text-xs font-semibold" style={{ color: TEXT_PRIMARY }}>
+            E-Signature (Sign Document)
+          </p>
+          <p className="mb-3 text-[11px] leading-4" style={{ color: TEXT_SECONDARY }}>
+            {candidateScreenKind
+              ? "Optional. Attach a published signature template to have candidates sign it on this step's screen instead of the built-in form. Leave blank to skip e-signature."
+              : "Optional. Attach a published signature template if applicants should sign a document on this step. Leave blank to skip e-signature."}
+          </p>
+          <FirmaTemplateSelect
+            value={settings.firmaRecruiterTemplateId ?? ""}
+            templateName={settings.firmaRecruiterTemplateName}
+            disabled={readOnly}
+            onChange={({ id, name }) =>
+              patchSettings({
+                firmaRecruiterTemplateId: id,
+                firmaRecruiterTemplateName: name,
+              })
+            }
+          />
+        </div>
         <div
           className="rounded-xl border p-3"
           style={{ borderColor: CARD_BORDER, backgroundColor: "rgba(255, 255, 255, 0.7)" }}
@@ -643,6 +641,65 @@ function TextField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={(e) => onCommit?.(e.target.value)}
+        className="h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none transition focus:border-[#BC8B41] focus:ring-2 focus:ring-[#BC8B41]/25"
+        style={{ borderColor: CARD_BORDER, color: TEXT_PRIMARY }}
+      />
+    </div>
+  );
+}
+
+function ControlledTextField({
+  fieldKey,
+  label,
+  value,
+  onChange,
+  onCommit,
+}: {
+  fieldKey: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  onCommit?: (v: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const dirtyRef = useRef(false);
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    setDraft(value);
+    dirtyRef.current = false;
+  }, [fieldKey]);
+
+  useEffect(() => {
+    if (dirtyRef.current || focusedRef.current) return;
+    setDraft(value);
+  }, [value]);
+
+  return (
+    <div>
+      <label
+        className="mb-1.5 block text-xs font-medium leading-4"
+        style={{ color: TEXT_SECONDARY }}
+      >
+        {label}
+      </label>
+      <input
+        type="text"
+        value={draft}
+        onChange={(e) => {
+          const next = e.target.value;
+          dirtyRef.current = true;
+          setDraft(next);
+          onChange(next);
+        }}
+        onFocus={() => {
+          focusedRef.current = true;
+        }}
+        onBlur={(e) => {
+          focusedRef.current = false;
+          dirtyRef.current = false;
+          onCommit?.(e.target.value);
+        }}
         className="h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none transition focus:border-[#BC8B41] focus:ring-2 focus:ring-[#BC8B41]/25"
         style={{ borderColor: CARD_BORDER, color: TEXT_PRIMARY }}
       />

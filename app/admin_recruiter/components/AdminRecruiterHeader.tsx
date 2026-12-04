@@ -6,16 +6,17 @@ import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import {
   isCandidateDetailPage,
+  parseCandidateDetailRoute,
   navigateCandidateDetailBack,
 } from "./candidate-detail-navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import GodAdminTenantSwitcher from "./GodAdminTenantSwitcher";
 import { useAccountData } from "@/app/admin_recruiter/hooks/useAccountData";
-import { accountRoleLabel, getAccountDisplayName } from "@/lib/account/display-name";
+import { getAccountDisplayName } from "@/lib/account/display-name";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { recruiterLogoutLoginHref } from "@/lib/auth/recruiter-sign-in";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
-import { BRAAS_PLATFORM_FAVICON } from "@/lib/tenant/tenant-branding";
+import { adminChromeLogoUrl, BRAAS_PLATFORM_FAVICON } from "@/lib/tenant/tenant-branding";
 import {
   formatMessageTime,
   type ApplicantMessageListRow,
@@ -28,7 +29,8 @@ import { useStaffConversations } from "@/lib/messaging/hooks/use-staff-conversat
 import { useMarkConversationRead } from "@/lib/messaging/hooks/use-mark-conversation-read";
 import { useQueryClient } from "@tanstack/react-query";
 import { StaffProfileAvatar } from "@/app/admin_recruiter/components/StaffProfileAvatar";
-import { isLimitedStaffConsoleRole } from "@/lib/admin/staff-directory-types";
+import AdminHeaderSearch from "@/app/admin_recruiter/components/AdminHeaderSearch";
+import { useDesktopNotifications } from "@/lib/notifications/use-desktop-notifications";
 
 type ConversationItem = StaffConversation;
 
@@ -41,7 +43,6 @@ type AdminRecruiterHeaderProps = {
 
 const DEFAULT_TENANT_LOGO = BRAAS_PLATFORM_FAVICON;
 const SIDEBAR_TOGGLE_ICON = "/icons/admin-recruiter/header/sidebar-toggle.svg";
-const HEADER_SEARCH_ICON = "/icons/admin-recruiter/header/search.svg";
 const HEADER_CHAT_ICON = "/icons/admin-recruiter/header/chat.svg";
 const HEADER_BELL_ICON = "/icons/admin-recruiter/header/bell.svg";
 const HEADER_HELP_SUPPORT_ICON = "/icons/admin-recruiter/help-support.svg";
@@ -65,6 +66,9 @@ export function AdminRecruiterHeader({
     notifications,
     unreadNotifications,
     displayName: headerDisplayName,
+    roleLabel: headerRoleLabel,
+    userId: headerUserId,
+    tenantId: headerTenantId,
     isLoading: headerDataLoading,
     isError: headerDataError,
     error: headerDataErrorObj,
@@ -79,13 +83,14 @@ export function AdminRecruiterHeader({
     isLoading: conversationsLoading,
     refetch: refetchConversations,
   } = useStaffConversations();
+  useDesktopNotifications(headerUserId, headerTenantId ?? null);
   const router = useRouter();
   const pathname = usePathname();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [tenantLogoSrc, setTenantLogoSrc] = useState(
-    branding.faviconUrl || branding.logoUrl || DEFAULT_TENANT_LOGO
+    adminChromeLogoUrl(branding) || DEFAULT_TENANT_LOGO
   );
   const messagesAreaRef = useRef<HTMLDivElement>(null);
   const profileAreaRef = useRef<HTMLDivElement>(null);
@@ -237,40 +242,51 @@ export function AdminRecruiterHeader({
   );
 
   useEffect(() => {
-    setTenantLogoSrc(branding.faviconUrl?.trim() || branding.logoUrl?.trim() || DEFAULT_TENANT_LOGO);
-  }, [branding.faviconUrl, branding.logoUrl]);
+    setTenantLogoSrc(adminChromeLogoUrl(branding) || DEFAULT_TENANT_LOGO);
+  }, [branding]);
 
   const accountName = getAccountDisplayName(profile, user);
+  const trustedHeader = Boolean(user?.id && headerUserId === user.id);
   const displayName = accountLoading
-    ? headerDisplayName?.trim() || null
+    ? trustedHeader ? headerDisplayName?.trim() || null : null
     : accountName;
-  const displayRole = accountRoleLabel(profile);
-  const isRecruiter = isLimitedStaffConsoleRole(profile?.role, profile?.is_admin);
+  const displayRole = (() => {
+    const fromHeader = headerRoleLabel?.trim() || null;
+    const fromProfile = profile?.role_label?.trim() || null;
+    if (trustedHeader) return fromHeader || "—";
+    if (headerUserId && user?.id && headerUserId !== user.id) {
+      if (fromProfile) return fromProfile;
+      return headerDataLoading && !headerDataError ? "Loading role…" : "Role unavailable";
+    }
+    if (fromHeader) return fromHeader;
+    if (fromProfile) return fromProfile;
+    if (headerDataLoading && !headerDataError) return "Loading role…";
+    return "Role unavailable";
+  })();
   const profilePhoto = profile?.avatar_url ?? null;
   /** Profile label should not stay on Loading… when only notifications fail. */
   const profileNameLoading = accountLoading && !displayName;
   const path = pathname ?? "";
-  const isDocumentTemplateEditorPage =
-    /^\/admin_recruiter\/template-builder\/(?:new|[^/]+)$/.test(path);
-  const showBackButton = isCandidateDetailPage(path) || isDocumentTemplateEditorPage;
+  // Document template editor pages (new/[id]) already render their own
+  // folder-aware Back link in RecruiterTemplateBuilderForm — skip the global
+  // header back button there to avoid showing two Back controls at once.
+  const hasProfileBack = Boolean(parseCandidateDetailRoute(path)) || /^\/admin_recruiter\/workers\/[^/]+\/profile\/?$/.test(path);
+  const showBackButton = isCandidateDetailPage(path) && !hasProfileBack;
 
   const handleBackClick = useCallback(() => {
-    if (isDocumentTemplateEditorPage) {
-      router.push("/admin_recruiter/template-builder");
-      return;
-    }
     navigateCandidateDetailBack(router, path);
-  }, [router, path, isDocumentTemplateEditorPage]);
+  }, [router, path]);
 
   return (
-    <header className="admin-recruiter-topbar sticky top-0 z-40 w-full bg-white max-[999px]:z-30">
-      <div className="flex h-full min-w-0 w-full items-center gap-2 px-3 sm:gap-3 sm:px-5 min-[1000px]:px-[30px] max-[999px]:pr-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2 min-[1000px]:-ml-1.5">
+    <header className="admin-recruiter-topbar sticky top-0 z-40 w-full overflow-visible bg-white max-[999px]:z-30">
+      <div className="flex h-full min-w-0 w-full items-center gap-1.5 px-2 sm:gap-3 sm:px-5 min-[1000px]:gap-3 min-[1000px]:px-[30px]">
+        {/* Left: menu / sidebar toggle — shrink on mobile so search+actions keep room */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2 min-[1000px]:-ml-1.5 min-[1000px]:min-w-0 min-[1000px]:flex-1">
           {onMenuClick ? (
             <button
               type="button"
               onClick={onMenuClick}
-              className="inline-flex h-8 w-8 items-center justify-center bg-transparent text-[#64748B] transition hover:text-[#0F3B76] min-[1000px]:hidden"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center bg-transparent text-[#64748B] transition hover:text-[#0F3B76] min-[1000px]:hidden"
               aria-label="Open navigation menu"
               aria-expanded={mobileNavOpen}
               title="Open menu"
@@ -290,7 +306,7 @@ export function AdminRecruiterHeader({
             <button
               type="button"
               onClick={onSidebarToggle}
-              className="hidden h-8 w-8 items-center justify-center bg-transparent text-[#64748B] transition hover:text-[#0F3B76] min-[1000px]:inline-flex"
+              className="hidden h-8 w-8 shrink-0 items-center justify-center bg-transparent text-[#64748B] transition hover:text-[#0F3B76] min-[1000px]:inline-flex"
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               title={sidebarCollapsed ? "Expand menu" : "Collapse menu"}
             >
@@ -309,7 +325,7 @@ export function AdminRecruiterHeader({
             <button
               type="button"
               onClick={handleBackClick}
-              className="inline-flex items-center gap-1 rounded-md bg-transparent px-1 py-1 transition hover:bg-slate-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-transparent px-1 py-1 transition hover:bg-slate-50"
               aria-label="Go back"
             >
               <ChevronLeft className="h-5 w-5 shrink-0 text-[#64748B]" aria-hidden />
@@ -318,23 +334,18 @@ export function AdminRecruiterHeader({
           ) : null}
         </div>
 
-        <div className="hidden min-w-0 flex-1 items-center justify-center gap-3 sm:flex">
-          <GodAdminTenantSwitcher />
-          <label className="hidden w-[317px] min-w-0 max-w-full cursor-text items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 transition focus-within:border-[color:var(--brand-primary)] md:flex">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={HEADER_SEARCH_ICON} alt="" width={20} height={20} className="size-5 shrink-0" aria-hidden />
-            <input
-              type="search"
-              placeholder="Search anything"
-              aria-label="Search anything"
-              className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[12px] leading-4 font-light text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:ring-0"
-            />
-          </label>
+        {/* Center: search takes remaining width on mobile; stays centered on desktop */}
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2 sm:gap-3">
+          <div className="hidden min-[900px]:block">
+            <GodAdminTenantSwitcher />
+          </div>
+          <AdminHeaderSearch />
         </div>
 
-        <div className="relative flex min-w-0 flex-1 justify-end">
-          <div className="flex items-center">
-            <div ref={messagesAreaRef} className="relative flex items-center gap-0.5">
+        {/* Right: actions stay fixed-size so they never overlap search */}
+        <div className="relative flex shrink-0 items-center justify-end min-[1000px]:min-w-0 min-[1000px]:flex-1">
+          <div className="flex items-center gap-0">
+            <div ref={messagesAreaRef} className="relative flex items-center gap-0 sm:gap-0.5">
               <button
                 type="button"
                 onClick={() => {
@@ -437,6 +448,8 @@ export function AdminRecruiterHeader({
                           type="button"
                           onClick={() => {
                             void markNotificationRead(notification.id);
+                            setShowNotifications(false);
+                            if (notification.link) router.push(notification.link);
                           }}
                           className={`block w-full border-b border-[#F1F5F9] px-4 py-3 text-left transition hover:bg-[#F8FAFC] ${
                             notification.is_read ? "opacity-70" : "bg-[#F8FAFC]"
@@ -513,6 +526,7 @@ export function AdminRecruiterHeader({
               ) : null}
             </div>
 
+            {/* Help is also in the profile menu — hide the icon on narrow phones to free space */}
             <Link
               href="/admin_recruiter/help-support"
               onClick={() => {
@@ -520,7 +534,7 @@ export function AdminRecruiterHeader({
                 setShowNotifications(false);
                 setShowProfileMenu(false);
               }}
-              className={`ml-0.5 ${HEADER_ICON_BUTTON_CLASS}`}
+              className={`ml-0.5 hidden min-[480px]:inline-flex ${HEADER_ICON_BUTTON_CLASS}`}
               aria-label="Help and support"
               title="Help and support"
             >
@@ -535,7 +549,7 @@ export function AdminRecruiterHeader({
               />
             </Link>
 
-            <div ref={profileAreaRef} className="relative ml-2 sm:ml-[14px]">
+            <div ref={profileAreaRef} className="relative ml-1.5 sm:ml-3 min-[1000px]:ml-5">
             <button
               type="button"
               onClick={() => {
@@ -543,23 +557,26 @@ export function AdminRecruiterHeader({
                 setShowMessages(false);
                 setShowNotifications(false);
               }}
-              className="flex max-w-full items-center gap-3 rounded-md bg-transparent transition hover:opacity-90"
+              className="flex max-w-full items-center gap-1.5 rounded-md bg-transparent transition hover:opacity-90 sm:gap-3"
               aria-label="Open profile menu"
               aria-expanded={showProfileMenu}
             >
             <span className="flex min-w-0 items-center gap-2">
-              <StaffProfileAvatar
-                name={displayName ?? "Account"}
-                photoUrl={profilePhoto}
-                size="sm"
-                className="text-[14px]!"
-              />
-              <span className="hidden min-w-0 flex-col text-left sm:flex">
+              {profileNameLoading ? <span role="status" aria-label="Loading profile" className="size-8 shrink-0 animate-pulse rounded-full bg-slate-200" /> : <span className="relative shrink-0">
+                <StaffProfileAvatar
+                  name={displayName ?? "Account"}
+                  photoUrl={profilePhoto}
+                  size="sm"
+                  className="text-[14px]!"
+                />
+                <span className="absolute right-0 bottom-0 size-1.5 rounded-full bg-[#6CE778]" aria-hidden />
+              </span>}
+              <span className="hidden min-w-0 flex-col text-left min-[640px]:flex">
                 <span className="-mb-[3px] max-w-[88px] truncate text-[14px] leading-5 font-semibold text-black md:max-w-[140px]">
-                  {profileNameLoading ? "Loading..." : displayName ?? "Account"}
+                  {profileNameLoading ? <span className="my-1 block h-3 w-20 animate-pulse rounded bg-slate-200" /> : displayName ?? "Account"}
                 </span>
-                <span className="max-w-[88px] truncate text-[10px] leading-[15px] font-light text-[#64748B] md:max-w-[140px]">
-                  {displayRole}
+                <span className="max-w-[88px] truncate text-[10px] leading-[15px] font-light text-[#6B7280] md:max-w-[140px]">
+                  {accountLoading ? <span className="mt-1 block h-2 w-12 animate-pulse rounded bg-slate-200" /> : displayRole}
                 </span>
               </span>
             </span>
@@ -569,13 +586,13 @@ export function AdminRecruiterHeader({
               alt=""
               width={6}
               height={3.5}
-              className="h-[3.5px] w-[6px] shrink-0"
+              className="hidden h-[3.5px] w-[6px] shrink-0 min-[640px]:block"
               aria-hidden
             />
             </button>
 
           {showProfileMenu ? (
-            <div className="absolute right-0 top-full z-50 mt-1 w-[220px] rounded-lg border border-[#d7e4e1] bg-white p-2 shadow-xl">
+            <div className="absolute right-0 top-full z-50 mt-1 w-[240px] rounded-lg border border-[#d7e4e1] bg-white p-2 shadow-xl">
               <div className="mb-1 flex items-center gap-2 px-2">
                 <img
                   src={tenantLogoSrc}
@@ -587,11 +604,45 @@ export function AdminRecruiterHeader({
               </div>
               <p className="px-2 py-1 text-xs font-semibold text-[#0F172A]">{displayName}</p>
               <p className="px-2 pb-2 text-[11px] text-[#64748B]">{displayRole}</p>
+              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                Personal Settings
+              </p>
               <Link
-                href={isRecruiter ? "/admin_recruiter/account/personal" : "/admin_recruiter/settings"}
+                href="/admin_recruiter/account/personal"
+                onClick={() => setShowProfileMenu(false)}
                 className="block rounded-md px-2 py-1 text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
               >
-                {isRecruiter ? "Profile" : "Settings"}
+                Profile
+              </Link>
+              <Link
+                href="/admin_recruiter/account/account-security"
+                onClick={() => setShowProfileMenu(false)}
+                className="block rounded-md px-2 py-1 text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
+              >
+                Account &amp; Settings
+              </Link>
+              {/* Hidden for now — restore when Notification / Call ship in Personal Settings.
+              <Link
+                href="/admin_recruiter/account/notifications"
+                onClick={() => setShowProfileMenu(false)}
+                className="block rounded-md px-2 py-1 text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
+              >
+                Notification
+              </Link>
+              <Link
+                href="/admin_recruiter/account/call"
+                onClick={() => setShowProfileMenu(false)}
+                className="block rounded-md px-2 py-1 text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
+              >
+                Call
+              </Link>
+              */}
+              <Link
+                href="/admin_recruiter/help-support"
+                onClick={() => setShowProfileMenu(false)}
+                className="block rounded-md px-2 py-1 text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
+              >
+                Help &amp; Support
               </Link>
               <button
                 type="button"

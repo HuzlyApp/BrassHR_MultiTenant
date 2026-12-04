@@ -1,3 +1,5 @@
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { randomUUID } from "node:crypto"
 import { after, NextResponse } from "next/server"
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
@@ -33,7 +35,7 @@ function finalizeExtractedResumeText(text: string): string {
 export const runtime = "nodejs"
 /** Background parse + Quick Match. The HTTP response returns before this elapses. */
 export const maxDuration = 120
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024)
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES
 const STORAGE_UPLOAD_TIMEOUT_MS = Number(process.env.RESUME_STORAGE_UPLOAD_TIMEOUT_MS ?? 45_000)
 const RESUME_DB_TIMEOUT_MS = Number(process.env.RESUME_DB_TIMEOUT_MS ?? 6_000)
 const WORKER_ENSURE_TIMEOUT_MS = Number(process.env.RESUME_WORKER_ENSURE_TIMEOUT_MS ?? 15_000)
@@ -131,10 +133,12 @@ async function extractText(buffer: Buffer, file: Pick<File, "name" | "type">): P
     )
   }
 
-  throw new Error("Only PDF, DOC, and DOCX resumes are supported")
+  throw new Error("Only PDF and DOCX resumes are supported")
 }
 
 export async function POST(req: Request) {
+  const accessDenied = await authorizeOnboardingRequest(req);
+  if (accessDenied) return accessDenied;
   const routeTimer = createTimer()
 
   const limited = await enforceRateLimit(req, {
@@ -179,7 +183,7 @@ export async function POST(req: Request) {
   const fileSizeBytes = file.size
 
   if (file.size > MAX_RESUME_BYTES) {
-    return NextResponse.json({ error: "Resume file is too large" }, { status: 400 })
+    return NextResponse.json({ error: "Resume file must be 5 MB or smaller" }, { status: 400 })
   }
   if (
     !ALLOWED_RESUME_MIME.has(mime) &&
@@ -187,7 +191,7 @@ export async function POST(req: Request) {
     !lowerName.endsWith(".docx") &&
     !lowerName.endsWith(".doc")
   ) {
-    return NextResponse.json({ error: "Only PDF, DOC, and DOCX resumes are supported" }, { status: 400 })
+    return NextResponse.json({ error: "Only PDF and DOCX resumes are supported" }, { status: 400 })
   }
 
   if (fileType === "doc" || lowerName.endsWith(".doc")) {
@@ -415,7 +419,9 @@ export async function POST(req: Request) {
       supabase.storage
         .from(WORKER_RESUMES_BUCKET)
         .upload(objectPath, buffer, {
-          contentType: file.type || "application/octet-stream",
+          contentType: fileType === "docx"
+            ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            : fileType === "pdf" ? "application/pdf" : file.type || "application/octet-stream",
           upsert: false,
         }),
       STORAGE_UPLOAD_TIMEOUT_MS,

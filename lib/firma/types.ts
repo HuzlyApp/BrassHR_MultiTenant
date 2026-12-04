@@ -37,6 +37,7 @@ export type FirmaTemplateField = {
   variable_name?: string | null;
   required?: boolean;
   assigned_to_user_id?: string | null;
+  recipient_id?: string | null;
   page?: number;
 };
 
@@ -86,4 +87,22 @@ export type FirmaWorkspaceAppearanceSettings = {
   color_canvas?: string | null;
   color_muted?: string | null;
   color_muted_fg?: string | null;
+};
+
+/** Workspace custom field definition used as a prefilledData key. */
+export type FirmaWorkspaceCustomField = {
+  id: string;
+  field_name: string;
+  field_label: string;
+  is_preset?: boolean;
+  preset_value?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type CreateFirmaWorkspaceCustomFieldInput = {
+  field_label: string;
+  field_name?: string;
+  is_preset?: boolean;
+  preset_value?: string;
 };

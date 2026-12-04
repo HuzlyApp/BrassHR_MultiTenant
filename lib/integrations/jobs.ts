@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeJobDescriptionInput } from "@/lib/jobs/generate-job-description/sanitize-html";
+import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
 import { saveJobRequisition } from "@/lib/jobs/service";
 import {
   EMPLOYMENT_TYPES,
@@ -14,6 +15,11 @@ import {
   type SourceType,
 } from "@/lib/jobs/types";
 import { JobValidationError } from "@/lib/jobs/types";
+import { jobRequisitionInputSchema, jobTitleValidationError } from "@/lib/jobs/validation";
+import { isUuid } from "@/lib/validation/uuid";
+import { validateInboundSearchText } from "@/lib/integrations/http";
+import { locationFromFreeText } from "@/lib/service-area/normalize";
+import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
 
 export type InboundCreateJobBody = Record<string, unknown>;
 
@@ -65,11 +71,31 @@ function normalizeEmploymentType(value: unknown): EmploymentType | null {
   return match ?? null;
 }
 
+/**
+ * Jobs are stored with their title trimmed and their location passed through
+ * `normalizeJobFormLocationForStorage` (e.g. "Austin, TX 78701" -> "Austin, Texas").
+ * An identical retry submits the raw, un-normalized values again, so comparing
+ * them against the already-normalized stored values byte-for-byte produced a
+ * false CONFLICT (BUG-505). Normalize both sides the same way before comparing.
+ */
+function normalizeTitleForCompare(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed.toLowerCase() : null;
+}
+
+function normalizeLocationForCompare(value: string | null | undefined): string | null {
+  if (!value?.trim()) return null;
+  const normalized = normalizeJobFormLocationForStorage(value).location ?? value.trim();
+  return normalized.toLowerCase();
+}
+
 function normalizeStatus(value: unknown): "draft" | "open" {
   const raw = asString(value)?.toLowerCase();
-  if (!raw || raw === "draft") return "draft";
+  // Omit status → draft. Publish only when callers send open/published (BUG-518).
+  if (!raw) return "draft";
+  if (raw === "draft") return "draft";
   if (raw === "open" || raw === "published") return "open";
-  return "draft";
+  throw new JobValidationError("status must be draft, open, or published", {}, "VALIDATION_ERROR");
 }
 
 async function resolveInboundActorUserId(
@@ -125,11 +151,27 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   jobSourceCode: string | null;
   externalReqId: string | null;
 } {
-  const sourceType = normalizeSourceType(body.source_type) ?? "MSP";
-  const placementType =
-    normalizePlacementType(body.placement_type) ??
-    (sourceType === "MSP" ? "Recruit_and_Release" : "Internal");
-  const employmentType = normalizeEmploymentType(body.employment_type);
+  const errors: FieldErrors = {};
+
+  const rawSourceType = asString(body.source_type);
+  const sourceType: "Internal" | "MSP" = (rawSourceType ? normalizeSourceType(rawSourceType) : "MSP") ?? "MSP";
+  if (rawSourceType && !normalizeSourceType(rawSourceType)) {
+    errors.sourceType = `Invalid source_type "${rawSourceType}". Allowed values: ${SOURCE_TYPES.join(", ")}`;
+  }
+
+  const rawPlacementType = asString(body.placement_type);
+  const normalizedPlacementType = rawPlacementType ? normalizePlacementType(rawPlacementType) : null;
+  if (rawPlacementType && !normalizedPlacementType) {
+    errors.placementType = `Invalid placement_type "${rawPlacementType}". Allowed values: ${PLACEMENT_TYPES.join(", ")}`;
+  }
+  const placementType = normalizedPlacementType ?? (sourceType === "MSP" ? null : "Internal");
+
+  const rawEmploymentType = asString(body.employment_type);
+  const employmentType = rawEmploymentType ? normalizeEmploymentType(rawEmploymentType) : null;
+  if (rawEmploymentType && !employmentType) {
+    errors.employmentType = `Invalid employment_type "${rawEmploymentType}". Allowed values: ${EMPLOYMENT_TYPES.join(", ")}`;
+  }
+
   const title =
     asString(body.title) ??
     asString(body.public_title) ??
@@ -138,18 +180,23 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   const externalReqId =
     asString(body.external_req_id) ?? asString(body.external_requisition_id);
   const location = asString(body.location);
+  if (location && !isRemoteJobLocationType(asString(body.location_type))) {
+    const parsed = locationFromFreeText(location);
+    if (!parsed.city || !parsed.state) {
+      errors.location = "Enter a work city and a valid US state.";
+    }
+  }
   const profession = asString(body.profession);
 
-  const errors: FieldErrors = {};
   if (sourceType === "MSP") {
-    if (!placementType) errors.placementType = "placement_type is required for MSP jobs";
-    if (!employmentType) errors.employmentType = "employment_type is required for MSP jobs";
+    if (!placementType && !errors.placementType) errors.placementType = "placement_type is required for MSP jobs";
+    if (!employmentType && !errors.employmentType) errors.employmentType = "employment_type is required for MSP jobs";
     if (!sourceJobTitle) errors.sourceJobTitle = "source_job_title or title is required";
     if (!profession) errors.profession = "profession is required for MSP jobs";
     if (!externalReqId) errors.externalRequisitionId = "external_req_id is required for MSP jobs";
     if (!location) errors.location = "location is required for MSP jobs";
   } else {
-    if (!employmentType) errors.employmentType = "employment_type is required";
+    if (!employmentType && !errors.employmentType) errors.employmentType = "employment_type is required";
     if (!title) errors.publicTitle = "title is required";
   }
 
@@ -160,11 +207,20 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   const payRate = asNumber(body.pay_rate);
   const billRate = asNumber(body.bill_rate);
   const numberOfPositions = asNumber(body.number_of_positions);
+  for (const [key, field] of [["pay_rate", "suggestedPayRate"], ["pay_min", "payRateMin"], ["pay_max", "payRateMax"], ["bill_rate", "billRate"], ["expected_hours", "hoursPerWeek"], ["number_of_positions", "numberOfPositions"]] as const) {
+    if (body[key] == null || body[key] === "") continue;
+    const value = asNumber(body[key]);
+    if (value == null || value < 0) errors[field] = `${key} must be a finite, non-negative number`;
+  }
+  const titleError = jobTitleValidationError(sourceJobTitle);
+  if (titleError) errors.sourceJobTitle = titleError;
+  if (Object.keys(errors).length) throw new JobValidationError("Validation failed", errors, "VALIDATION_ERROR");
 
   const input: JobRequisitionInput = {
     sourceType,
     placementType,
     employmentType: employmentType!,
+    eorType: body.eor_type === "MSP" ? "MSP" : body.eor_type === "Tenant" ? "Tenant" : null,
     publicTitle: asString(body.public_title) ?? title,
     sourceJobTitle,
     publicDescription: normalizeJobDescriptionInput(
@@ -179,12 +235,17 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
     location,
     jobLocationType: asString(body.location_type),
     profession,
+    industryKey: asString(body.industry_key),
+    shiftType: asString(body.shift_type),
+    compensationType: asString(body.compensation_type),
     specialtyId: null,
     billRate,
     payRateMin: payRate,
     payRateMax: payRate,
     suggestedPayRate: payRate,
     payRatePeriod: asString(body.rate_unit),
+    remoteAllowedStates: Array.isArray(body.remote_allowed_states)
+      ? body.remote_allowed_states.map(String) : null,
     numberOfPositions: numberOfPositions ?? 1,
     sourceJobUrl: asString(body.source_job_url),
     yearsOfExperience: asString(body.years_of_experience),
@@ -198,6 +259,13 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
       ? body.benefits.map((item) => String(item)).join("\n")
       : asString(body.benefits),
   };
+
+  const validated = jobRequisitionInputSchema.safeParse(input);
+  if (!validated.success) {
+    throw new JobValidationError("Validation failed", Object.fromEntries(
+      validated.error.issues.map((issue) => [issue.path.join("."), issue.message])
+    ), "VALIDATION_ERROR");
+  }
 
   return {
     input,
@@ -223,10 +291,11 @@ async function findJobByExternalReqId(
   supabase: SupabaseClient,
   tenantId: string,
   externalReqId: string
-): Promise<InboundJobSummary | null> {
+): Promise<(InboundJobSummary & { rawTitle?: string; location?: string | null }) | null> {
   const trimmed = externalReqId.trim();
+  validateInboundSearchText(trimmed, "external_req_id");
   const select =
-    "id, external_req_id, external_requisition_id, title, public_title, status, created_at";
+    "id, external_req_id, external_requisition_id, title, public_title, status, created_at, location";
 
   const byExternalReq = await supabase
     .from("job_requisitions")
@@ -237,7 +306,14 @@ async function findJobByExternalReqId(
     .limit(1)
     .maybeSingle();
   if (byExternalReq.error) throw byExternalReq.error;
-  if (byExternalReq.data) return toJobSummary(byExternalReq.data as Record<string, unknown>);
+  if (byExternalReq.data) {
+    const summary = toJobSummary(byExternalReq.data as Record<string, unknown>);
+    return {
+      ...summary,
+      rawTitle: String(byExternalReq.data.public_title ?? byExternalReq.data.title ?? ""),
+      location: byExternalReq.data.location ? String(byExternalReq.data.location) : null,
+    };
+  }
 
   const byExternalRequisition = await supabase
     .from("job_requisitions")
@@ -249,7 +325,12 @@ async function findJobByExternalReqId(
     .maybeSingle();
   if (byExternalRequisition.error) throw byExternalRequisition.error;
   if (!byExternalRequisition.data) return null;
-  return toJobSummary(byExternalRequisition.data as Record<string, unknown>);
+  const summary = toJobSummary(byExternalRequisition.data as Record<string, unknown>);
+  return {
+    ...summary,
+    rawTitle: String(byExternalRequisition.data.public_title ?? byExternalRequisition.data.title ?? ""),
+    location: byExternalRequisition.data.location ? String(byExternalRequisition.data.location) : null,
+  };
 }
 
 export async function createInboundJob(
@@ -261,6 +342,7 @@ export async function createInboundJob(
   }
 ): Promise<InboundJobSummary> {
   const mapped = mapBodyToJobInput(input.body);
+  let existingDraftId: string | undefined;
 
   if (mapped.externalReqId) {
     const existing = await findJobByExternalReqId(
@@ -269,7 +351,28 @@ export async function createInboundJob(
       mapped.externalReqId
     );
     if (existing) {
-      return { ...existing, created: false };
+      const incomingTitle = mapped.input.sourceType === "MSP"
+        ? mapped.input.sourceJobTitle ?? mapped.input.publicTitle
+        : mapped.input.publicTitle;
+      const titleChanged = Boolean(
+        incomingTitle &&
+          existing.rawTitle &&
+          normalizeTitleForCompare(incomingTitle) !== normalizeTitleForCompare(existing.rawTitle)
+      );
+      const locationChanged = Boolean(
+        mapped.input.location &&
+          existing.location &&
+          normalizeLocationForCompare(mapped.input.location) !== normalizeLocationForCompare(existing.location)
+      );
+      if (titleChanged || locationChanged) {
+        throw new JobValidationError(
+          `Job with external_req_id "${mapped.externalReqId}" already exists with different attributes.`,
+          { externalRequisitionId: `Job with external_req_id "${mapped.externalReqId}" already exists with different attributes` },
+          "CONFLICT"
+        );
+      }
+      if (existing.status === "draft" && mapped.status === "open") existingDraftId = existing.id;
+      else return { ...existing, created: false };
     }
   }
 
@@ -287,6 +390,8 @@ export async function createInboundJob(
     mapped.input,
     {
       publish: mapped.status === "open",
+      enforceServiceArea: true,
+      ...(existingDraftId ? { jobId: existingDraftId } : {}),
     }
   );
 
@@ -323,7 +428,7 @@ export async function createInboundJob(
       (job.external_requisition_id ? String(job.external_requisition_id) : null),
     title: String(job.public_title ?? job.title ?? mapped.input.publicTitle ?? ""),
     status: String(job.status ?? mapped.status),
-    created: true,
+    created: !existingDraftId,
   };
 }
 
@@ -342,9 +447,21 @@ export async function searchInboundJob(
     );
   }
 
-  const id = asString(params.get("id"));
-  const externalReqId = asString(params.get("external_req_id"));
-  const title = asString(params.get("title"));
+  const paramKey = keys[0]!;
+  const paramVal = asString(params.get(paramKey));
+  if (!paramVal) {
+    throw new JobValidationError(
+      `${paramKey} cannot be empty`,
+      {},
+      "VALIDATION_ERROR"
+    );
+  }
+
+  const id = paramKey === "id" ? paramVal : null;
+  validateInboundSearchText(paramVal, paramKey);
+  if (id && !isUuid(id)) throw new JobValidationError("id must be a valid UUID", {}, "VALIDATION_ERROR");
+  const externalReqId = paramKey === "external_req_id" ? paramVal : null;
+  const title = paramKey === "title" ? paramVal : null;
 
   const select =
     "id, external_req_id, external_requisition_id, title, public_title, status, created_at";

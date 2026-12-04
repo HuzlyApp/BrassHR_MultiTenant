@@ -1,3 +1,5 @@
+// Route behavior is tested with the separately tested ownership boundary authorized.
+vi.mock("@/lib/onboarding/request-access", () => ({ authorizeOnboardingRequest: vi.fn(async () => null) }));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const afterCallbacks = vi.hoisted(() => [] as Array<() => Promise<void> | void>);
@@ -65,6 +67,15 @@ describe("onboarding save-worker route", () => {
     resolveOnboardingTenantIdMock.mockResolvedValue({ ok: true, tenantId: "tenant-1" });
   });
 
+  it("stops before persistence when ownership verification fails", async () => {
+    const { authorizeOnboardingRequest } = await import("@/lib/onboarding/request-access");
+    const { NextResponse } = await import("next/server");
+    vi.mocked(authorizeOnboardingRequest).mockResolvedValueOnce(NextResponse.json({error:"Forbidden"},{status:403}));
+    const res = await saveWorker();
+    expect(res.status).toBe(403);
+    expect(persistWorkerRowMock).not.toHaveBeenCalled();
+  });
+
   afterEach(() => {
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   });
@@ -99,5 +110,16 @@ describe("onboarding save-worker route", () => {
     expect(await res.json()).toEqual({ ok: true, preview: true });
     expect(persistWorkerRowMock).not.toHaveBeenCalled();
     expect(afterCallbacks).toHaveLength(0);
+  });
+
+  it("does not persist when preview flag is set even with a live applicant id (BUG-130)", async () => {
+    const res = await saveWorker({
+      ...validBody,
+      applicantId: "real-applicant-auth-user",
+      draftPreview: true,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, preview: true });
+    expect(persistWorkerRowMock).not.toHaveBeenCalled();
   });
 });

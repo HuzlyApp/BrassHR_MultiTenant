@@ -75,6 +75,7 @@ import {
   type CandidateListSortState,
 } from "@/lib/admin/candidate-list-sort";
 import { useAdminHeaderData } from "@/lib/admin/hooks/use-admin-header-data";
+import { resolvedCandidateDepartment } from "@/lib/departments/resolve-department";
 import { usePageSelection } from "../hooks/usePageSelection";
 import { CandidateBulkSelectionBar } from "../components/CandidateBulkSelectionBar";
 import { ClaimCandidatesConfirmModal } from "../components/ClaimCandidatesConfirmModal";
@@ -130,8 +131,27 @@ type JobPickerOption = {
   clientName: string | null;
 };
 
+/**
+ * Prefer the progress/status application (aligned with applicationJobTitle)
+ * over an AI-match application that may belong to a different job (BUG-189).
+ */
 function resolveCandidateApplicationId(row: CandidateRow): string {
-  return (row.matchApplicationId ?? row.progressStatusApplicationId ?? "").trim();
+  return (row.progressStatusApplicationId ?? row.matchApplicationId ?? "").trim();
+}
+
+function resolveInterviewJobBinding(row: CandidateRow): {
+  applicationId?: string;
+  jobTitle?: string;
+} {
+  const applicationId = resolveCandidateApplicationId(row);
+  if (!applicationId) return {};
+  const fromAssignee = row.jobAssignees?.find(
+    (entry) => entry.applicationId === applicationId
+  )?.jobTitle?.trim();
+  return {
+    applicationId,
+    jobTitle: fromAssignee || row.applicationJobTitle?.trim() || undefined,
+  };
 }
 
 type WorkerProfile = {
@@ -174,6 +194,8 @@ type WorkerProfile = {
   application_job_titles_text?: string | null;
   application_search_text?: string | null;
   application_client_name?: string | null;
+  application_department?: string | null;
+  direct_department_name?: string | null;
   application_applied_jobs?: Array<{
     job_id?: string | null;
     title?: string | null;
@@ -474,6 +496,7 @@ export default function CandidatesPage() {
 
   const mapWorkerToRow = useCallback((item: WorkerProfile): CandidateRow => {
     const { email, phone } = resolveCandidateContact(item);
+    const department = resolvedCandidateDepartment(item);
     return {
       id: item.id,
       name: `${item.first_name || ""} ${item.last_name || ""}`.trim(),
@@ -484,6 +507,8 @@ export default function CandidatesPage() {
       applicationJobTitlesText: item.application_job_titles_text ?? null,
       applicationSearchText: item.application_search_text ?? null,
       applicationClientName: item.application_client_name ?? null,
+      department: department.name,
+      departmentSource: department.source,
       appliedJobs: Array.isArray(item.application_applied_jobs)
         ? item.application_applied_jobs
             .map((entry) => {
@@ -2060,11 +2085,6 @@ export default function CandidatesPage() {
           isAnalyzed={
             candidates.find((item) => item.id === rowActionsMenu.rowId)?.aiMatchStatus === "ANALYZED"
           }
-          hired={(() => {
-            const status = candidates.find((item) => item.id === rowActionsMenu.rowId)?.status ?? "";
-            const normalized = status.trim().toLowerCase().replace(/\s+/g, "_");
-            return normalized === "hired" || normalized === "converted";
-          })()}
           resumeUploading={Boolean(updateResumeApplicationId)}
           onClose={() => setRowActionsMenu(null)}
           onAnalyze={(mode) => {
@@ -2099,7 +2119,6 @@ export default function CandidatesPage() {
           }}
           onViewStatusHistory={() => toast("Status history is available from the candidate application.")}
           onDeleteCandidate={() => toast("Delete candidate from the candidate application.")}
-          onMarkAsHired={() => toast("Mark as hired from the candidate application.")}
         />
       ) : null}
 
@@ -2147,8 +2166,10 @@ export default function CandidatesPage() {
           onSubmit={(payload) => void handleScheduleInterview(payload)}
           fixedWorkerId={interviewTarget.id}
           fixedApplicantName={interviewTarget.name || "Candidate"}
-          fixedApplicationId={resolveCandidateApplicationId(interviewTarget) || undefined}
-          fixedJobTitle={interviewTarget.applicationJobTitle || undefined}
+          fixedApplicationId={
+            resolveInterviewJobBinding(interviewTarget).applicationId
+          }
+          fixedJobTitle={resolveInterviewJobBinding(interviewTarget).jobTitle}
           defaultTitle={
             interviewTarget.name
               ? `Interview with ${interviewTarget.name}`

@@ -26,6 +26,7 @@ import { safeFetchJson } from "@/lib/api/safe-fetch-json";
 import { useApplicantSession } from "@/lib/onboarding/applicant-session-context";
 import { normalizeJobToken } from "@/lib/jobs/public-application-routing";
 import { currentApplicationJobToken, rememberApplicationJobToken } from "@/lib/tenant/with-tenant";
+import { applicantAuthHeaders } from "@/lib/onboarding/applicant-auth-headers";
 import { applySavedStepToProgress } from "@/lib/onboarding/apply-saved-step-progress";
 import type { ApplicantLifecyclePhase } from "@/lib/onboarding/workflow-phase";
 
@@ -170,13 +171,14 @@ export default function OnboardingConfigProvider({ children }: { children: React
     const requestId = ++progressFetchSeq.current;
     setLoadingProgress(true);
     try {
-      const params = new URLSearchParams({ applicantId: aid, tenant: slug });
+      const auth = await applicantAuthHeaders();
+      const params = new URLSearchParams({ applicantId: auth.applicantId || aid, tenant: slug });
       if (resolvedJobToken) params.set("job_token", resolvedJobToken);
       const scopedApplicationId = applicationIdFromUrl || applicationId;
       if (scopedApplicationId) params.set("applicationId", scopedApplicationId);
       const progRes = await safeFetchJson<{ progress?: WorkerOnboardingProgressPayload | null }>(
         `/api/onboarding/progress?${params}`,
-        { cache: "no-store" }
+        { cache: "no-store", headers: auth.headers }
       );
       if (requestId !== progressFetchSeq.current) return;
       if (progRes.ok) {
@@ -247,7 +249,9 @@ export default function OnboardingConfigProvider({ children }: { children: React
       }
 
       const jobToken = resolvedJobToken;
-      const aid = readApplicantId();
+      const auth = await applicantAuthHeaders();
+      if (requestId !== configFetchSeq.current) return;
+      const aid = auth.applicantId || readApplicantId();
       const configQuery = new URLSearchParams({ slug });
       if (jobToken) configQuery.set("job_token", jobToken);
       if (aid) configQuery.set("applicantId", aid);
@@ -256,7 +260,7 @@ export default function OnboardingConfigProvider({ children }: { children: React
 
       const configRes = await safeFetchJson<ConfigPayload>(
         `/api/onboarding/config?${configQuery}`,
-        { cache: "no-store" }
+        { cache: "no-store", headers: auth.headers }
       );
 
       if (requestId !== configFetchSeq.current) return;
@@ -339,7 +343,7 @@ export default function OnboardingConfigProvider({ children }: { children: React
 
   useEffect(() => {
     void refreshConfig();
-  }, [refreshConfig, tenantFromUrl, resolvedJobToken]);
+  }, [refreshConfig, tenantFromUrl, resolvedJobToken, sessionReady]);
 
   useEffect(() => {
     void refreshProgressOnly();
@@ -353,7 +357,8 @@ export default function OnboardingConfigProvider({ children }: { children: React
       stepId?: string
     ) => {
       if (isDraftPreview) return;
-      const aid = readApplicantId();
+      const auth = await applicantAuthHeaders({ "Content-Type": "application/json" });
+      const aid = auth.applicantId || readApplicantId();
       if (!aid) throw new Error("Could not save your response.");
       const search = typeof window !== "undefined" ? window.location.search : "";
       const slug = resolveClientOnboardingTenantSlug(search);
@@ -371,7 +376,7 @@ export default function OnboardingConfigProvider({ children }: { children: React
       latestProgressWrite.current.set(savedStepId, writeSeq);
       const res = await fetch("/api/onboarding/progress/step", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: auth.headers,
         body: JSON.stringify({
           applicantId: aid,
           tenantSlug: slug,
@@ -385,10 +390,20 @@ export default function OnboardingConfigProvider({ children }: { children: React
       });
       const responsePayload = (await res.json().catch(() => ({}))) as {
         error?: string;
+        reason?: string;
         progress?: WorkerOnboardingProgressPayload;
       };
       if (!res.ok) {
-        throw new Error(responsePayload.error || "Could not update onboarding progress.");
+        const { formatOnboardingAccessError } = await import(
+          "@/lib/onboarding/upload-required-file-client"
+        );
+        throw new Error(
+          formatOnboardingAccessError(
+            responsePayload,
+            res.status,
+            "Could not update onboarding progress."
+          )
+        );
       }
       if (latestProgressWrite.current.get(savedStepId) !== writeSeq) return;
 

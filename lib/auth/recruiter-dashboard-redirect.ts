@@ -10,14 +10,11 @@ export async function fetchTenantVanityLabel(
   supabase: SupabaseClient,
   tenantId: string
 ): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("tenants")
-    .select("subdomain, slug")
-    .eq("id", tenantId)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc("public_tenant_branding", { p_kind: "tenantId", p_value: tenantId });
 
   if (error) throw error;
-  return data ? pickTenantVanityLabel(data) : null;
+  // A saved subdomain is only a reservation until Launch Pad activates its domain.
+  return data?.domain ? pickTenantVanityLabel(data) : null;
 }
 
 export async function fetchUserTenantVanityLabel(

@@ -1,6 +1,8 @@
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase-env";
+import { isDraftPreviewApplicantId } from "@/lib/onboarding/is-draft-preview";
 import { loadProfessionDocumentChecklist } from "@/lib/onboarding/profession-document-checklist";
 import { resolveOnboardingWorker } from "@/lib/onboarding/resolve-onboarding-worker";
 import { readOnboardingTenantSlugFromRequest } from "@/lib/onboarding/resolve-onboarding-worker";
@@ -30,10 +32,26 @@ function isMissingExtraFilesTable(error: unknown): boolean {
 }
 
 export async function GET(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   try {
     const applicantId = req.nextUrl.searchParams.get("applicantId")?.trim() ?? "";
     if (!applicantId) {
       return NextResponse.json({ error: "applicantId is required" }, { status: 400 });
+    }
+
+    if (isDraftPreviewApplicantId(applicantId)) {
+      return NextResponse.json({
+        files: [],
+        checklist: {
+          professionId: null,
+          professionName: null,
+          items: [],
+          missingRequired: [],
+        },
+        draftPreview: true,
+      });
     }
 
     const url = getSupabaseUrl();
@@ -85,6 +103,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   try {
     const formData = await req.formData();
     const applicantId = formData.get("applicantId")?.toString().trim() ?? "";
@@ -98,6 +119,18 @@ export async function POST(req: NextRequest) {
         { error: "applicantId, fileName, and storagePath are required" },
         { status: 400 }
       );
+    }
+
+    if (isDraftPreviewApplicantId(applicantId)) {
+      return NextResponse.json({
+        success: true,
+        draftPreview: true,
+        file: {
+          id: storagePath,
+          original_file_name: fileName,
+          storage_path: storagePath,
+        },
+      });
     }
 
     const url = getSupabaseUrl();
@@ -151,13 +184,16 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("[extra-files POST]", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : ((error as any)?.message ? `${(error as any).message} [${(error as any).code || ""}]` : "Failed to save extra file") },
+      { error: error instanceof Error ? error.message : "Failed to save extra file" },
       { status: 500 }
     );
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   try {
     const body = (await req.json()) as {
       applicantId?: string;
@@ -173,6 +209,10 @@ export async function DELETE(req: NextRequest) {
         { error: "applicantId and storagePath are required" },
         { status: 400 }
       );
+    }
+
+    if (isDraftPreviewApplicantId(applicantId)) {
+      return NextResponse.json({ success: true, draftPreview: true });
     }
 
     const url = getSupabaseUrl();

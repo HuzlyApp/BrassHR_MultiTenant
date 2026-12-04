@@ -6,6 +6,19 @@ import {
 } from "@/lib/service-area/copy";
 
 describe("service area public copy", () => {
+  it.each(["platform_hold", "outside_hiring_area"])("shows staff guidance for a candidate import rejection: %s", (reasonCode) => {
+    const payload = {error: "This work location isn’t available yet.", code: "LOCATION_NOT_ENABLED", reasonCode, messageKey: "location_not_enabled"};
+    const message = readServiceAreaApiMessage(payload, "Failed to import candidates", {staff: true});
+    expect(message).toContain("administrator");
+    expect(message).toContain(reasonCode === "platform_hold" ? "including for remote jobs" : "configured hiring area");
+    expect(readServiceAreaApiMessage(payload)).toBe(SERVICE_AREA_COPY.location_not_enabled);
+  });
+  it("explains platform restrictions to staff while retaining public copy", () => {
+    const payload = { error: { code: "platform_hold", messageKey: "location_not_enabled" } };
+    expect(readServiceAreaApiMessage(payload, "Failed", { staff: true })).toContain("platform service-area policy");
+    expect(readServiceAreaApiMessage(payload)).toBe(SERVICE_AREA_COPY.location_not_enabled);
+    expect(readServiceAreaApiMessage({ error: { code: "outside_hiring_area" } }, "Failed", { staff: true })).toContain("company's configured hiring area");
+  });
   it("does not advertise an excluded-state list or statute names", () => {
     const blob = Object.values(SERVICE_AREA_COPY).join(" ").toLowerCase();
     expect(blob).not.toMatch(/california|illinois|connecticut|new york city|aedt|ll144|compliance hold|blocked applicant|rejected/);

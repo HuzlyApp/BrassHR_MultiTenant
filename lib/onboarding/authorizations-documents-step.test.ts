@@ -296,6 +296,11 @@ describe("authorizations-documents-step", () => {
 });
 
 describe("isOnboardingStepSkippable", () => {
+  it("never lets an old allow_skip flag bypass a required signature", () => {
+    const signature = step({step_key: "agreement_signature", step_type: "authorizations", is_required: true, metadata: {workflow_step_id: "employee-agreement", allow_skip: true}});
+    expect(isOnboardingStepSkippable(signature)).toBe(false);
+    expect(isOnboardingStepSkippable({...signature, is_required: false})).toBe(true);
+  });
   it("allows skipping authorization steps during the applicant flow", () => {
     const background = step({
       step_key: "authorization_background_check",
@@ -314,6 +319,27 @@ describe("isOnboardingStepSkippable", () => {
     expect(
       isOnboardingStepSkippable(
         step({ step_key: "review_submit", step_type: "review_submit" })
+      )
+    ).toBe(false);
+  });
+
+  it("blocks skipping agreement and e-sign steps unless allow_skip=true", () => {
+    expect(
+      isOnboardingStepSkippable(
+        step({
+          step_key: "agreement_signature",
+          step_type: "authorizations",
+          metadata: { workflow_step_id: "employee-agreement" },
+        })
+      )
+    ).toBe(false);
+    expect(
+      isOnboardingStepSkippable(
+        step({
+          step_key: "authorization_esign",
+          step_type: "authorizations",
+          metadata: { workflow_step_id: "authorization-esign" },
+        })
       )
     ).toBe(false);
   });

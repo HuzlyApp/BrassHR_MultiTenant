@@ -1,3 +1,4 @@
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase-env";
@@ -20,6 +21,9 @@ function toUserFacingESignatureError(message: string | null | undefined, fallbac
 }
 
 export async function GET(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   try {
     const applicantId = req.nextUrl.searchParams.get("applicantId")?.trim() || "";
     const stepKey = req.nextUrl.searchParams.get("stepKey")?.trim() || "";
@@ -45,6 +49,7 @@ export async function GET(req: NextRequest) {
       stepId: stepId || null,
       tenantSlug: tenantSlug || null,
       preferDraftConfig,
+      applicationId: applicationId || null,
     });
 
     if (!resolved.ok) {
@@ -88,6 +93,14 @@ export async function GET(req: NextRequest) {
       applicantEmail: profile.email,
       applicantFirstName: profile.firstName,
       applicantLastName: profile.lastName,
+      applicantAddress: {
+        streetAddress: profile.streetAddress,
+        addressLine2: profile.addressLine2,
+        city: profile.city,
+        stateProvince: profile.stateProvince,
+        postalCode: profile.postalCode,
+        fullAddress: profile.fullAddress,
+      },
       step: resolved.step,
       applicationId: applicationId || null,
     });
@@ -112,6 +125,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   return GET(
     new NextRequest(req.url, {
       method: "GET",

@@ -1,8 +1,16 @@
+import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
+import { PRIVATE_DOCUMENT_URL_TTL_SECONDS, privateDocumentUrlTtl } from "@/lib/supabase/resolve-storage-accessible-url";
+import {
+  maxRequiredFileUploadLabel,
+  resolveMaxRequiredFileUploadBytes,
+  validateDocumentUploadBytes,
+} from "@/lib/document-upload-helpers";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
 
-const MAX_UPLOAD_BYTES = Number(process.env.MAX_REQUIRED_FILE_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_UPLOAD_BYTES = resolveMaxRequiredFileUploadBytes();
+const MAX_UPLOAD_LABEL = maxRequiredFileUploadLabel(MAX_UPLOAD_BYTES);
 const ALLOWED_UPLOAD_MIME = new Set([
   "application/pdf",
   "image/jpeg",
@@ -16,7 +24,9 @@ export function sanitizePortalFileName(name: string): string {
 }
 
 export function validatePortalUploadFile(file: File): string | null {
-  if (file.size > MAX_UPLOAD_BYTES) return "File is too large (max 10 MB).";
+  if (file.size === 0) return "File is empty.";
+  if (!/\.(pdf|jpe?g|png|webp)$/i.test(file.name)) return "File type not allowed. Upload PDF or image files.";
+  if (file.size > MAX_UPLOAD_BYTES) return `File is too large (max ${MAX_UPLOAD_LABEL}).`;
   const mime = (file.type || "").toLowerCase();
   if (mime && !ALLOWED_UPLOAD_MIME.has(mime)) {
     return "File type not allowed. Upload PDF or image files.";
@@ -34,7 +44,10 @@ export async function uploadApplicantPortalFile(
   if (validationError) throw new Error(validationError);
 
   const storagePath = `portal/${workerId}/${folder}/${Date.now()}-${randomUUID()}-${sanitizePortalFileName(file.name)}`;
-  const bytes = Buffer.from(await file.arrayBuffer());
+  let bytes: Buffer = Buffer.from(await file.arrayBuffer());
+  const contentError = validateDocumentUploadBytes(file.name, bytes);
+  if (contentError) throw new Error(contentError);
+  bytes = await sanitizeDocumentImage(file.name, bytes);
   const { error: uploadError } = await supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
     .upload(storagePath, bytes, {
@@ -50,11 +63,11 @@ export async function uploadApplicantPortalFile(
 export async function createSignedPortalFileUrl(
   supabase: SupabaseClient,
   storagePath: string,
-  expiresInSeconds = 3600
+  expiresInSeconds = PRIVATE_DOCUMENT_URL_TTL_SECONDS
 ): Promise<string | null> {
   const { data, error } = await supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
-    .createSignedUrl(storagePath, expiresInSeconds);
+    .createSignedUrl(storagePath, privateDocumentUrlTtl(expiresInSeconds));
   if (error || !data?.signedUrl) return null;
   return data.signedUrl;
 }

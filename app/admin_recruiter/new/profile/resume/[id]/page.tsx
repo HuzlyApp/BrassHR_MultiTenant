@@ -3,10 +3,17 @@
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { useCandidateDetailChromeActive } from "../../../../components/CandidateDetailChrome";
 import DetailedCandidateHeader from "../../../../components/DetailedCandidateHeader";
 import DetailedTabs from "../../../../components/DetailedTabs";
 import CandidateDetailLoader from "../../../../components/CandidateDetailLoader";
-import ProfileSubTabs from "../../../../components/ProfileSubTabs";
+import ResumePdfPreview from "../../../../components/ResumePdfPreview";
+// import ProfileSubTabs from "../../../../components/ProfileSubTabs";
+import {
+  fetchStaffDetailJson,
+  workerProfileApiUrl,
+} from "@/lib/admin/staff-detail-fetch-cache";
+import { resumeDisplayFileName } from "@/lib/resume/resume-display-file-name";
 import {
   Briefcase,
   Calendar,
@@ -29,13 +36,18 @@ type WorkerProfilePayload = {
     job_role: string | null;
     city: string | null;
     state: string | null;
+    status?: string | null;
     status_label?: string;
     profile_photo_url?: string | null;
+    job_id?: string | null;
   };
+  job_id?: string | null;
+  job_requisition_id?: string | null;
   requirements: {
     resume_path: string | null;
     resume_url: string | null;
   } | null;
+  error?: string;
 };
 
 function initials(name: string) {
@@ -46,16 +58,11 @@ function initials(name: string) {
   return (first + last).toUpperCase();
 }
 
-function fileLabel(path: string | null | undefined) {
-  if (!path?.trim()) return "resume";
-  const seg = path.split("/").pop() || path;
-  return seg;
-}
-
 export default function NewApplicantProfileResumePage() {
   const pathname = usePathname();
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
+  const chromeActive = useCandidateDetailChromeActive();
 
   const isWorkerRoute = pathname?.startsWith("/admin_recruiter/workers/") ?? false;
 
@@ -71,12 +78,11 @@ export default function NewApplicantProfileResumePage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(
-          `/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`
+        const result = await fetchStaffDetailJson<WorkerProfilePayload>(
+          workerProfileApiUrl(applicantId, null, "resume")
         );
-        const json = (await res.json()) as WorkerProfilePayload & { error?: string };
-        if (!res.ok) throw new Error(json.error || "Failed to load profile");
-        setProfile(json);
+        if (!result.ok) throw new Error(result.payload.error || "Failed to load profile");
+        setProfile(result.payload);
       } catch (e) {
         console.error(e);
         setError(e instanceof Error ? e.message : "Failed to load");
@@ -85,7 +91,7 @@ export default function NewApplicantProfileResumePage() {
         setLoading(false);
       }
     }
-    run();
+    void run();
   }, [applicantId]);
 
   const w = profile?.worker;
@@ -146,10 +152,10 @@ export default function NewApplicantProfileResumePage() {
   );
 
   return (
-    <div className="flex min-h-screen bg-zinc-50 overflow-hidden">
+    <div className="flex min-h-screen min-w-0 overflow-x-hidden bg-zinc-50">
       <div
         className={`fixed inset-y-0 left-0 z-50 w-72 bg-[#0A1F1C] text-white transform transition-transform lg:translate-x-0 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+          chromeActive ? "hidden" : sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="flex h-full flex-col">
@@ -203,80 +209,71 @@ export default function NewApplicantProfileResumePage() {
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col lg:pl-72">
-        <header className="h-16 border-b bg-white flex items-center px-6 justify-between">
+      <div className={`flex min-w-0 flex-1 flex-col overflow-x-hidden ${chromeActive ? "" : "lg:pl-72"}`}>
+        {!chromeActive ? (
+        <header className="flex h-16 items-center justify-between border-b bg-white px-6">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden w-10 h-10 rounded-2xl border border-zinc-200 flex items-center justify-center"
+              className="lg:hidden flex h-10 w-10 items-center justify-center rounded-2xl border border-zinc-200"
               aria-label="Open menu"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="h-5 w-5" />
             </button>
-            <div className="font-semibold text-2xl">{isWorkerRoute ? "Worker" : "New Applicant"}</div>
+            <div className="text-2xl font-semibold">{isWorkerRoute ? "Worker" : "New Applicant"}</div>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-zinc-200 overflow-hidden" />
+            <div className="h-10 w-10 overflow-hidden rounded-full bg-zinc-200" />
             <div className="text-sm">
               <div className="font-medium text-gray-600">Sean Smith</div>
-              <div className="text-xs text-gray-600 -mt-0.5">Administrator</div>
+              <div className="-mt-0.5 text-xs text-gray-600">Administrator</div>
             </div>
           </div>
         </header>
+        ) : null}
 
-        <div className="flex-1 w-full min-w-0 overflow-auto admin-recruiter-page-pad">
-          <div className="admin-recruiter-content-width">
-            <DetailedTabs applicantId={applicantId} activeTab="Profile" />
-
+        <div className="admin-recruiter-page-pad w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+          <div className="admin-recruiter-content-width w-full min-w-0 max-w-full">
             {error ? (
               <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {error}
               </div>
             ) : null}
 
-            {pageLoading ? (
+            {pageLoading && !chromeActive ? (
               <CandidateDetailLoader label="Loading resume..." />
             ) : (
               <>
-            <DetailedCandidateHeader
-              name={candidateName}
-              role={candidateRole}
-              profilePhotoUrl={w?.profile_photo_url}
-              workerId={applicantId}
-              candidateEmail={w?.email ?? null}
-            />
-            <ProfileSubTabs applicantId={applicantId} activeTab="Resume" />
+            {!chromeActive ? (
+              <>
+                <DetailedCandidateHeader
+                  name={candidateName}
+                  role={candidateRole}
+                  profilePhotoUrl={w?.profile_photo_url}
+                  workerId={applicantId}
+                  candidateEmail={w?.email ?? null}
+                  location={candidateLocation}
+                  statusLabel={candidateStatus}
+                  hasApplication={Boolean(
+                    profile?.job_requisition_id?.trim() ||
+                      profile?.job_id?.trim() ||
+                      w?.job_id?.trim()
+                  )}
+                />
+                <DetailedTabs
+                  applicantId={applicantId}
+                  activeTab="Resume"
+                  workerStatus={w?.status ?? null}
+                />
+              </>
+            ) : null}
+            {/* <ProfileSubTabs applicantId={applicantId} activeTab="Resume" /> */}
 
-            <div className="w-full min-w-0 admin-recruiter-content-width">
-            <div className="hidden p-6 items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-white border border-zinc-200 grid place-items-center text-gray-600">
-                  {initials(candidateName)}
-                </div>
-                <div>
-                  <div className="flex items-center gap-3">
-                    <div className="text-lg font-semibold text-gray-600">
-                      {loading ? "Loading…" : candidateName}
-                    </div>
-                    <span className="text-[11px] px-3 py-1 rounded-full bg-white/70 border border-zinc-200 text-gray-600 font-medium">
-                      {candidateStatus}
-                    </span>
-                  </div>
-                  <div className="text-xs text-gray-600">{candidateRole}</div>
-                  <div className="text-xs text-gray-600">{candidateLocation}</div>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setSidebarOpen(false)}
-                className="lg:hidden w-10 h-10 rounded-2xl border border-zinc-200 flex items-center justify-center"
-                aria-label="Close menu"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
+            {pageLoading ? (
+              <CandidateDetailLoader label="Loading resume..." />
+            ) : (
+            <div className="w-full min-w-0 max-w-full">
               {!loading && !error && !resumePath ? (
                 <div className="rounded-2xl border border-zinc-200 bg-white/80 px-5 py-8 text-center text-sm text-gray-600">
                   No resume found in{" "}
@@ -294,22 +291,26 @@ export default function NewApplicantProfileResumePage() {
               ) : null}
 
               {!loading && resumeUrl ? (
-                <div className="w-full overflow-hidden rounded-lg border border-black/10 bg-[#2A2A2A]">
-                  <div className="h-11 flex items-center px-4 text-white/85 bg-black/15 text-xs justify-between gap-3">
-                    <span className="min-w-0 truncate">{fileLabel(resumePath)}</span>
+                <div className="w-full min-w-0 max-w-full overflow-hidden rounded-lg border border-[#E5E7EB] bg-white">
+                  <div className="flex min-w-0 flex-col gap-2 border-b border-[#E5E7EB] px-3 py-3 sm:h-14 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-0">
+                    <span className="min-w-0 truncate text-sm font-medium text-[#374151]" title={resumeDisplayFileName(resumePath, w)}>
+                      {resumeDisplayFileName(resumePath, w)}
+                    </span>
                     <a
                       href={embedUrl ?? resumeUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="shrink-0 text-teal-300 hover:text-white underline"
+                      download
+                      className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold text-white sm:h-8 sm:w-auto"
+                      style={{ backgroundColor: "var(--brand-primary)" }}
                     >
-                      Open in new tab
+                      Download Resume
                     </a>
                   </div>
                   {canEmbedPreview ? (
                     <>
                       {/* Mobile: prefer native/new-tab PDF viewer — iframe preview clips badly */}
-                      <div className="block space-y-4 bg-white px-5 py-8 text-center md:hidden">
+                      <div className="block space-y-4 bg-white px-4 py-8 text-center sm:px-5 md:hidden">
                         <p className="text-sm text-[#374151]">
                           On mobile, the resume opens in a new tab for a clearer view.
                         </p>
@@ -317,22 +318,25 @@ export default function NewApplicantProfileResumePage() {
                           href={embedUrl ?? resumeUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-5 py-2.5 text-sm font-semibold text-white"
+                          className="inline-flex w-full max-w-xs items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-5 py-2.5 text-sm font-semibold text-white"
                         >
                           Open resume
                         </a>
                       </div>
                       <div className="hidden bg-zinc-100 md:block">
-                        <iframe
+                        <div className="border-b border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-700">
+                          If the embedded preview is blank, your browser may not support this document viewer. <a className="font-medium underline" href={embedUrl ?? resumeUrl} target="_blank" rel="noopener noreferrer">Open in new tab</a> or download the resume above.
+                        </div>
+                        {lowerPath.endsWith(".pdf") || lowerUrl.includes(".pdf") ? <ResumePdfPreview url={embedUrl ?? resumeUrl} /> : <iframe
                           title="Resume preview"
                           src={embedUrl ?? resumeUrl}
-                          className="h-[calc(100dvh-260px)] min-h-[700px] w-full"
+                          className="h-[calc(100dvh-220px)] min-h-[420px] w-full sm:min-h-[560px] md:min-h-[700px]"
                           onError={() =>
                             setResumePreviewError(
                               "Preview is blocked on this device. Use 'Open in new tab' to view the resume."
                             )
                           }
-                        />
+                        />}
                         {resumePreviewError ? (
                           <div className="border-t border-zinc-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                             {resumePreviewError}
@@ -341,15 +345,16 @@ export default function NewApplicantProfileResumePage() {
                       </div>
                     </>
                   ) : (
-                    <div className="p-8 text-center text-white/90 text-sm">
+                    <div className="p-8 text-center text-sm text-[#374151]">
                       <p className="mb-4">Preview is available for PDF and Word (.docx) files.</p>
                       <a
                         href={resumeUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center rounded-xl bg-teal-600 hover:bg-teal-500 px-5 py-2.5 font-medium"
+                        className="inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-semibold text-white"
+                        style={{ backgroundColor: "var(--brand-primary)" }}
                       >
-                        Download {fileLabel(resumePath)}
+                        Download {resumeDisplayFileName(resumePath, w)}
                       </a>
                     </div>
                   )}
@@ -357,6 +362,7 @@ export default function NewApplicantProfileResumePage() {
               ) : null}
 
             </div>
+            )}
               </>
             )}
           </div>

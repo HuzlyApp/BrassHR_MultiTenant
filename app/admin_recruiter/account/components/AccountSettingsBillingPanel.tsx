@@ -1,21 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
-import {
-  Building2,
-  ImageIcon,
-  Info,
-  Link2,
-} from "lucide-react";
+import { useMemo, useState } from "react";
+import { Info } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { useAccountData } from "@/app/admin_recruiter/hooks/useAccountData";
 import {
-  formatAccountNumber,
-  accountRoleLabel,
   getAccountDisplayName,
   getOrganizationDisplayName,
 } from "@/lib/account/display-name";
-import { resolveImageSrc } from "@/lib/images/resolve-image-src";
+import { formatSubscriptionPlanLabel } from "@/lib/account/plan-edition-label";
 
 type BillingTab = "billing" | "subscription";
 
@@ -38,18 +31,14 @@ function formatTrialEndDate(daysFromNow: number): string {
 
 export default function AccountSettingsBillingPanel() {
   const { user, profile, organization, loading } = useAccountData();
-  const billingTab: BillingTab = "billing";
-
+  const [billingTab, setBillingTab] = useState<BillingTab>("billing");
   const trialEndLabel = useMemo(() => formatTrialEndDate(28), []);
   const displayName = loading ? "—" : getAccountDisplayName(profile, user);
   const companyName = getOrganizationDisplayName(organization, profile, user);
-  const accountNumber = formatAccountNumber(organization?.id) ?? "—";
-  const accountDomain =
-    organization?.domain?.trim() ||
-    (organization?.subdomain ? `${organization.subdomain}.brasshr.com` : "—");
-  const roleLabel = accountRoleLabel(profile);
-  const profileAvatarSrc = resolveImageSrc(profile?.avatar_url);
-  const organizationLogoSrc = resolveImageSrc(organization?.logo_url);
+  const subscriptionPlanLabel = formatSubscriptionPlanLabel(
+    organization?.plan,
+    organization?.edition
+  );
 
   return (
     <div
@@ -57,73 +46,7 @@ export default function AccountSettingsBillingPanel() {
       style={{ backgroundColor: COLORS.bgPrimary }}
     >
       <div
-        className="rounded-lg border px-5 py-4"
-        style={{ borderColor: "#E2E8F0", backgroundColor: COLORS.bgPrimary }}
-      >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2
-              className="text-base font-semibold sm:text-lg"
-              style={{ color: COLORS.headingTitleDark }}
-            >
-              {companyName}
-            </h2>
-            <div className="mt-2 space-y-1.5">
-              <p className="flex items-center gap-2 text-sm" style={{ color: COLORS.textLabels }}>
-                <Building2
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: "var(--brand-primary)" }}
-                  aria-hidden
-                />
-                Account #{accountNumber}
-              </p>
-              <p className="flex items-center gap-2 text-sm" style={{ color: COLORS.textLabels }}>
-                <Link2
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: "var(--brand-primary)" }}
-                  aria-hidden
-                />
-                {accountDomain}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 sm:shrink-0">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#E2E8F0] bg-[#F8FAFC]">
-              {profileAvatarSrc ? (
-                <img
-                  src={profileAvatarSrc}
-                  alt=""
-                  width={48}
-                  height={48}
-                  className="h-full w-full object-cover"
-                />
-              ) : organizationLogoSrc ? (
-                <img
-                  src={organizationLogoSrc}
-                  alt=""
-                  width={48}
-                  height={48}
-                  className="h-full w-full object-contain p-1"
-                />
-              ) : (
-                <ImageIcon className="h-6 w-6 text-[#CBD5E1]" strokeWidth={1.5} />
-              )}
-            </div>
-            <div>
-              <div className="text-sm font-semibold" style={{ color: COLORS.headingTitleDark }}>
-                {displayName}
-              </div>
-              <div className="mt-0.5 text-xs" style={{ color: COLORS.textLabels }}>
-                {roleLabel}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div
-        className="mt-5 flex items-center gap-4 rounded-xl border px-5 py-4 sm:px-6 sm:py-5"
+        className="flex items-center gap-4 rounded-xl border px-5 py-4 sm:px-6 sm:py-5"
         style={{
           borderColor: "var(--brand-primary)",
           backgroundColor: COLORS.warning50,
@@ -145,11 +68,10 @@ export default function AccountSettingsBillingPanel() {
             Your free trial ends on {trialEndLabel} (28 days)
           </p>
           <p className="mt-1.5 text-sm leading-relaxed" style={{ color: COLORS.textLabels }}>
-            Reach out to our product specialist or give us a call at{" "}
-            <span className="font-medium" style={{ color: COLORS.textLabels }}>
-              +1-811-722-2235
-            </span>{" "}
-            to signup. Upgrade Anytime
+            <a href="/admin_recruiter/help-support" className="font-medium underline">
+              Contact our product specialist
+            </a>{" "}
+            to sign up. Upgrade anytime.
           </p>
         </div>
       </div>
@@ -166,6 +88,8 @@ export default function AccountSettingsBillingPanel() {
             <button
               key={tab.id}
               type="button"
+              onClick={() => setBillingTab(tab.id)}
+              aria-pressed={isActive}
               className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${
                 isActive ? "text-white" : "bg-transparent hover:opacity-90"
               }`}
@@ -215,7 +139,7 @@ export default function AccountSettingsBillingPanel() {
           <section>
             <h3 className="mb-4 text-base font-semibold text-[#1E3A5F]">Billing Information</h3>
 
-            <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2 lg:grid-cols-3">
               <div className="space-y-6">
                 <div>
                   <div className="text-sm text-[#6B7280]">Customer</div>
@@ -261,8 +185,8 @@ export default function AccountSettingsBillingPanel() {
             >
               My Subscription
             </h3>
-            <button
-              type="button"
+            <a
+              href="/admin_recruiter/help-support"
               className="inline-flex h-10 shrink-0 items-center justify-center rounded-full border bg-white px-5 text-sm font-medium transition hover:bg-[#F8FAFC]"
               style={{
                 borderColor: COLORS.headingTitleDark,
@@ -270,7 +194,7 @@ export default function AccountSettingsBillingPanel() {
               }}
             >
               Manage Subscription
-            </button>
+            </a>
           </div>
 
           <div
@@ -279,11 +203,17 @@ export default function AccountSettingsBillingPanel() {
           >
             <div>
               <p className="text-base font-semibold leading-6" style={{ color: COLORS.headingTitleDark }}>
-                {organization?.plan ?? "Trial"}
+                {subscriptionPlanLabel}
               </p>
               <p className="mt-0.5 text-sm" style={{ color: COLORS.textLabels }}>
-                30 days trial
+                {organization?.edition
+                  ? `${organization.edition} workspace — contact support for billing cycle and seat allocation.`
+                  : "Contact support for your billing cycle and seat allocation."}
               </p>
+              <dl className="mt-4 grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
+                <div><dt className="text-[#6B7280]">Billing cycle</dt><dd className="mt-1 text-[#1E3A5F]">Not configured</dd></div>
+                <div><dt className="text-[#6B7280]">Seats</dt><dd className="mt-1 text-[#1E3A5F]">Not configured</dd></div>
+              </dl>
             </div>
           </div>
         </div>

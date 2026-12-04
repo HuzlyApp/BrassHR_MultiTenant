@@ -1,4 +1,5 @@
 import type { Node } from "@xyflow/react";
+import { isI9CheckboxStep } from "@/lib/onboarding/candidate-checkbox-steps";
 import type {
   WorkflowCanvasNodeData,
   WorkflowNodeData,
@@ -249,6 +250,7 @@ export function resolveStepPreviewKind(
 }
 
 export function previewAudienceLabel(owner: string, libraryId: string, kind: StepPreviewKind): string {
+  if (isI9CheckboxStep({ stepType: libraryId })) return "Candidate Preview";
   const value = owner.trim().toLowerCase();
   if (value.includes("facility")) return "Facility Preview";
   if (value.includes("manager")) return "Manager Preview";
@@ -369,10 +371,14 @@ export function buildStepPreviewModel(
   const copy = applicantPortalCopy(lifecycle === "post_hire" ? "post_hire" : "pre_hire");
   const visibleSteps = steps.filter((step) => isWorkerVisibleStep(step));
   const stepperSource = visibleSteps.length ? visibleSteps : [selectedStep];
+  const selectedNodeId = selectedNode.id;
   const stepperSteps: StepPreviewStepperItem[] = stepperSource.map((step) => ({
     id: step.id,
     title: step.title,
-    current: step.id === selectedStep.id || step.step_key === selectedStep.step_key,
+    current:
+      step.id === selectedStep.id ||
+      step.step_key === selectedStep.step_key ||
+      step.metadata?.workflow_node_id === selectedNodeId,
     phase: readStepLifecyclePhase(step),
     required: step.is_required !== false,
     stepType: step.step_type,
@@ -393,9 +399,10 @@ export function buildStepPreviewModel(
     isApplicantFacing: CANDIDATE_KINDS.has(kind) && isWorkerVisibleStep(selectedStep),
     availableStates: previewStatesForKind(kind),
     requiredDocuments: documentsForDraft(selectedDraft),
+    // Only surface e-sign in preview when a template ID is actually assigned.
     firmaTemplateName: stepUsesFirmaSigning(selectedStep)
       ? settings.firmaRecruiterTemplateName?.trim() || "Attached e-sign template"
-      : settings.firmaRecruiterTemplateName?.trim() || null,
+      : null,
     stepperSteps,
     preHireSteps,
     postHireSteps,

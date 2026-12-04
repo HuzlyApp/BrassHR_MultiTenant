@@ -1,4 +1,6 @@
+import { checkStaffSessionActivity } from "@/lib/auth/staff-session-activity";
 import { createServerClient } from "@supabase/ssr";
+import { STAFF_SESSION_PROOF_COOKIE, verifyStaffSessionProof } from "@/lib/auth/login-otp-proof";
 import { NextResponse, type NextRequest } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase-env";
@@ -7,6 +9,7 @@ import { authorizeStaffHttpAccess } from "@/lib/auth/module-access.server";
 import { supabaseAuthCookieOptions } from "@/lib/auth/session-cookie";
 import { isGodAdminUser } from "@/lib/auth/god-admin";
 import { isStaffRole, parseAppRole } from "@/lib/auth/app-role";
+import { portalHomePath, portalPageRedirect } from "@/lib/auth/portal-rbac";
 import { resolveAuthenticatedRecruiterRedirectUrl } from "@/lib/auth/recruiter-dashboard-redirect";
 import { isAppRouterFlightRequest } from "@/lib/tenant/tenant-vanity-url";
 import {
@@ -16,7 +19,8 @@ import {
   logAuthDebug,
 } from "@/lib/auth/platform-shared";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { ONBOARDING_TENANT_SLUG_COOKIE, OWNER_ONBOARDING_CONTINUATION_SESSION_COOKIE } from "@/lib/tenant/constants";
+import { ADMIN_LAUNCH_PAD_ROUTE, OWNER_WORKSPACE_PREPARATION_ROUTE } from "@/lib/signup/smb-post-signup";
+import { ONBOARDING_TENANT_SLUG_COOKIE } from "@/lib/tenant/constants";
 import { hasOwnerTrialPreparationCookie } from "@/lib/auth/owner-trial-preparation-middleware";
 import { lookupTenantSlugBySubdomain } from "@/lib/tenant/lookup-tenant-subdomain";
 import {
@@ -28,7 +32,7 @@ import {
 import { ensureApplicationTenantQuery, clearTenantSlugCookieOnRootHost } from "@/lib/tenant/ensure-application-tenant-query";
 import {
   fetchOwnerOnboardingStatus,
-  resolvePostAuthRedirect,
+  resolvePostAuthRedirectForUser,
   shouldBlockAdminDashboardAccess,
   shouldBlockTenantOnboardingAccess,
 } from "@/lib/auth/owner-onboarding-status";
@@ -39,6 +43,8 @@ import {
   isIdleSessionExpired,
   parseLastActivityMs,
 } from "@/lib/auth/idle-session";
+import { runWithServerTiming, timeSpan } from "@/lib/perf/server-timing";
+import { appContentSecurityPolicy, APP_PERMISSIONS_POLICY, publicJobsFrameAncestors, usesSessionProxy } from "@/lib/security/content-security-policy";
 
 function resolveRequestTenantSlug(request: NextRequest, hostTenantLabel: string | null): string | null {
   const fromQuery = request.nextUrl.searchParams.get("tenant")?.trim().toLowerCase();
@@ -85,7 +91,7 @@ async function redirectAuthenticatedUser(
         : NextResponse.redirect(typeof url === "string" ? new URL(url, request.url) : url)
     );
 
-  if (!svc) {
+  if (!svc || destination.split("?")[0] === ADMIN_LAUNCH_PAD_ROUTE) {
     return send(destination);
   }
 
@@ -108,6 +114,7 @@ function isPublicUiPath(pathname: string): boolean {
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return true;
   if (pathname === "/forgot" || pathname.startsWith("/forgot/")) return true;
   if (pathname === "/reset-password" || pathname.startsWith("/reset-password/")) return true;
+  if (pathname === "/set-password" || pathname.startsWith("/set-password/")) return true;
   if (pathname === "/auth/callback" || pathname.startsWith("/auth/callback/")) return true;
   if (pathname.startsWith("/_next")) return true;
   if (pathname.startsWith("/favicon")) return true;
@@ -173,6 +180,7 @@ async function modulePageDenial(request: NextRequest, actor: User): Promise<Next
     tenantSlug: request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null,
   });
   if (decision.ok) return null;
+  if (decision.code === "unmapped") return new NextResponse("Page not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store" } });
   const limited = await noteAuthFailure({
     ip: clientIpFromHeaders(request.headers),
     method: "GET",
@@ -227,7 +235,9 @@ function isPublicApiPath(pathname: string): boolean {
   if (pathname === "/api/auth/login-otp/send") return true;
   if (pathname === "/api/auth/login-otp/verify") return true;
   if (pathname === "/api/auth/login-otp/assert-verified") return true;
+  if (pathname === "/api/auth/oauth/bind-session") return true;
   if (pathname === "/api/auth/signup") return true;
+  if (pathname === "/api/auth/signup/oauth-complete") return true;
   if (pathname === "/api/auth/signup/check-email") return true;
   if (pathname === "/api/auth/signup/options") return true;
   if (pathname === "/api/auth/forgot-password/check-email") return true;
@@ -242,7 +252,7 @@ function isPublicApiPath(pathname: string): boolean {
 /**
  * Refreshes Supabase Auth cookies; enforces login + `app_metadata.platform === nexus` for protected UI/APIs.
  */
-export async function proxy(request: NextRequest) {
+async function proxyInner(request: NextRequest) {
   const url = getSupabaseUrl();
   const anon = getSupabaseAnonKey();
   const pathname = request.nextUrl.pathname;
@@ -274,16 +284,47 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = hasAuthCredential
-    ? await supabase.auth.getUser()
+    ? await timeSpan("session", () => supabase.auth.getUser())
     : { data: { user: null } };
   const isAnonymousUser = isAnonymousAuthUser(user);
+  const staffPage = pathname.startsWith("/admin_recruiter") || pathname === "/godadmin" || pathname.startsWith("/godadmin/");
+  const loginPage =
+    pathname === "/login" ||
+    pathname.startsWith("/login/") ||
+    pathname === "/signin" ||
+    pathname.startsWith("/signin/") ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/");
+  let staffSessionVerified = false;
+  if (user && !isAnonymousUser && (staffPage || loginPage)) {
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      if (token) {
+        const verified = await supabase.auth.getUser(token);
+        const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+        staffSessionVerified = !verified.error && verified.data.user?.id === user.id && claims.sub === user.id
+          && (!user.factors?.some(f => f.status === "verified") || claims.aal === "aal2")
+          && verifyStaffSessionProof(user.id, claims.session_id, request.cookies.get(STAFF_SESSION_PROOF_COOKIE)?.value)
+          && await checkStaffSessionActivity(user.id, claims.session_id, "check", token);
+      }
+    } catch { /* Fail closed when verification cannot be completed. */ }
+  }
+  if (staffPage && user && !isAnonymousUser && !staffSessionVerified) {
+    const login = new URL("/admin", request.url);
+    login.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+    login.searchParams.set("verification", "required");
+    const tenant = request.nextUrl.searchParams.get("tenant") || request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value;
+    if (tenant) login.searchParams.set("tenant", tenant);
+    return withSessionCookies(response, NextResponse.redirect(login));
+  }
 
   /** Idle timeout: end non-anonymous sessions after 2h without activity cookie updates. */
-  if (user && !isAnonymousUser) {
+  if (user && !isAnonymousUser && !isStaffRole(parseAppRole(user.app_metadata?.role) || "") && !isGodAdminUser(user)) {
     const lastActivity = parseLastActivityMs(request.cookies.get(IDLE_SESSION_COOKIE)?.value);
-    if (lastActivity == null) {
-      response.cookies.set(IDLE_SESSION_COOKIE, String(Date.now()), idleSessionCookieOptions());
-    } else if (isIdleSessionExpired(lastActivity)) {
+    const sessionStartedAtMs = user.last_sign_in_at ? new Date(user.last_sign_in_at).getTime() : null;
+    const isExpired = isIdleSessionExpired(lastActivity, Date.now(), sessionStartedAtMs);
+
+    if (isExpired) {
       await supabase.auth.signOut();
       response.cookies.set(IDLE_SESSION_COOKIE, "", { path: "/", maxAge: 0 });
 
@@ -313,6 +354,8 @@ export async function proxy(request: NextRequest) {
       });
       idleRedirect.cookies.set(IDLE_SESSION_COOKIE, "", { path: "/", maxAge: 0 });
       return idleRedirect;
+    } else if (lastActivity == null) {
+      response.cookies.set(IDLE_SESSION_COOKIE, String(Date.now()), idleSessionCookieOptions());
     }
   }
 
@@ -326,6 +369,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/application") ||
     pathname === "/worker-onboarding" ||
     pathname === "/worker-signin" ||
+    pathname === "/candidate-signin" ||
     pathname === "/admin" ||
     pathname.startsWith("/admin/") ||
     pathname === "/login" ||
@@ -361,6 +405,18 @@ export async function proxy(request: NextRequest) {
 
   /** `/admin` → login page (URL stays `/admin`, adds recruiter role). */
   if (pathname === "/admin" || pathname === "/admin/" || pathname.startsWith("/admin/")) {
+    if (user && !isAnonymousUser && staffSessionVerified) {
+      const onboardingStatus = await fetchOwnerOnboardingStatus(supabase, user);
+      const destination = resolvePostAuthRedirectForUser(
+        onboardingStatus,
+        user,
+        request.nextUrl.searchParams.get("next")
+      );
+      const destPath = destination.split("?")[0];
+      if (destPath !== pathname) {
+        return redirectAuthenticatedUser(request, response, user, destination);
+      }
+    }
     const rewriteUrl = request.nextUrl.clone();
     if (pathname !== "/admin" && pathname !== "/admin/") {
       const nextPath = `${pathname}${request.nextUrl.search}`;
@@ -393,8 +449,9 @@ export async function proxy(request: NextRequest) {
         // setup email. Keep them signed in so the email continuation link can open
         // /tenant-onboarding directly. Only redirect completed / god-admin users.
         if (onboardingStatus.godAdmin || onboardingStatus.tenantOnboardingCompleted) {
-          const destination = resolvePostAuthRedirect(
+          const destination = resolvePostAuthRedirectForUser(
             onboardingStatus,
+            user,
             request.nextUrl.searchParams.get("next")
           );
           return redirectAuthenticatedUser(request, response, user, destination);
@@ -406,7 +463,8 @@ export async function proxy(request: NextRequest) {
         request.nextUrl.searchParams.get("tenant")?.trim().toLowerCase() ||
         request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value?.trim().toLowerCase() ||
         tenantLabel;
-      const applicationUrl = new URL("/application/home", request.url);
+      const homeRole = parseAppRole((user.app_metadata as { role?: unknown } | undefined)?.role);
+      const applicationUrl = new URL(portalHomePath(homeRole), request.url);
       if (tenant && tenant.length >= 2) {
         applicationUrl.searchParams.set("tenant", tenant);
       }
@@ -434,7 +492,9 @@ export async function proxy(request: NextRequest) {
       // and fail closed when the token is missing, invalid, or anonymous.
       if (requestHasBearerToken(request)) {
         const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
-        const bearerResult = token ? await supabase.auth.getUser(token) : { data: { user: null } };
+        const bearerResult = token
+          ? await timeSpan("session", () => supabase.auth.getUser(token))
+          : { data: { user: null } };
         const bearerUser = bearerResult.data.user ?? null;
         if (!bearerUser || isAnonymousAuthUser(bearerUser)) {
           return denyApiRequest(request, 401, "invalid_bearer", null);
@@ -514,8 +574,9 @@ export async function proxy(request: NextRequest) {
       if (!onboardingStatus.signupCompleted) {
         return response;
       }
-      const destination = resolvePostAuthRedirect(
+      const destination = resolvePostAuthRedirectForUser(
         onboardingStatus,
+        user,
         request.nextUrl.searchParams.get("next")
       );
       if (destination !== "/signup") {
@@ -523,28 +584,36 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    if (isTenantOnboardingPath && shouldBlockTenantOnboardingAccess(onboardingStatus)) {
-      const destination = resolvePostAuthRedirect(
+    if (
+      isTenantOnboardingPath &&
+      !isTenantOnboardingContinuePath &&
+      !isTenantOnboardingLinkErrorPath &&
+      shouldBlockTenantOnboardingAccess(onboardingStatus)
+    ) {
+      const destination = resolvePostAuthRedirectForUser(
         onboardingStatus,
+        user,
         request.nextUrl.searchParams.get("next")
       );
       return redirectAuthenticatedUser(request, response, user, destination);
     }
 
-    if (
-      isYourTrialPath &&
-      (onboardingStatus.waitlistPending ||
-        (!onboardingStatus.signupCompleted && !onboardingStatus.tenantOnboardingCompleted))
-    ) {
-      if (onboardingStatus.waitlistPending) {
-        return NextResponse.redirect(new URL("/signup/waitlist", request.url));
+    if (isYourTrialPath) {
+      if (!onboardingStatus.signupCompleted && !onboardingStatus.tenantOnboardingCompleted && !onboardingStatus.waitlistPending) {
+        return NextResponse.redirect(new URL("/signup", request.url));
       }
-      return NextResponse.redirect(new URL("/signup", request.url));
+      const destination = resolvePostAuthRedirectForUser(
+        onboardingStatus,
+        user,
+        "/admin_recruiter/settings/billing"
+      );
+      return redirectAuthenticatedUser(request, response, user, destination);
     }
 
     if (isAdminRecruiterPath && shouldBlockAdminDashboardAccess(onboardingStatus)) {
-      const destination = resolvePostAuthRedirect(
+      const destination = resolvePostAuthRedirectForUser(
         onboardingStatus,
+        user,
         request.nextUrl.searchParams.get("next")
       );
       return redirectAuthenticatedUser(request, response, user, destination);
@@ -569,15 +638,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/signup", request.url));
   }
 
-  if (tenantOnboardingSetupPath) {
-    const continuationCookie = request.cookies.get(
-      OWNER_ONBOARDING_CONTINUATION_SESSION_COOKIE
-    )?.value;
-    if (!continuationCookie?.trim()) {
-      if (user && !isAnonymousUser) {
-        return NextResponse.redirect(new URL("/your-trial?account-ready=true", request.url));
-      }
-    }
+  if (tenantOnboardingSetupPath && user && !isAnonymousUser) {
+    return withSessionCookies(response, NextResponse.redirect(new URL(OWNER_WORKSPACE_PREPARATION_ROUTE, request.url)));
   }
 
   if (
@@ -601,10 +663,11 @@ export async function proxy(request: NextRequest) {
     pathname === "/admin" ||
     pathname.startsWith("/admin/");
 
-  if (isLoginPath && user && !isAnonymousUser) {
+  if (isLoginPath && user && !isAnonymousUser && staffSessionVerified) {
     const onboardingStatus = await fetchOwnerOnboardingStatus(supabase, user);
-    const destination = resolvePostAuthRedirect(
+    const destination = resolvePostAuthRedirectForUser(
       onboardingStatus,
+      user,
       request.nextUrl.searchParams.get("next")
     );
     const destPath = destination.split("?")[0];
@@ -667,7 +730,7 @@ export async function proxy(request: NextRequest) {
     const pageDenied = await modulePageDenial(request, user);
     if (pageDenied) return withSessionCookies(response, pageDenied);
 
-    if (!isGodAdminUser(user) && !isAppRouterFlightRequest(request.headers, request.nextUrl.searchParams)) {
+    if (pathname !== ADMIN_LAUNCH_PAD_ROUTE && !isGodAdminUser(user) && !isAppRouterFlightRequest(request.headers, request.nextUrl.searchParams)) {
       const host = forwardedHostFromHeaders(request.headers);
       const root = getEffectiveRootDomain();
       if (host && isRootDomainHost(host, root)) {
@@ -710,6 +773,28 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/application") || pathname === "/worker-onboarding") {
     const tenantSlug = resolveRequestTenantSlug(request, tenantLabel);
 
+    if (user && !isAnonymousUser && pathname.startsWith("/application")) {
+      let portalRole = parseAppRole((user.app_metadata as { role?: unknown } | undefined)?.role);
+      if (tenantSlug) {
+        const svc = createServiceRoleClient();
+        if (svc) {
+          const { data: tenant } = await svc.from("tenants").select("id")
+            .or(`slug.eq.${tenantSlug},subdomain.eq.${tenantSlug}`).eq("is_active", true).maybeSingle();
+          if (tenant?.id) {
+            const { data: membership } = await svc.from("user_roles").select("role,is_active")
+              .eq("tenant_id", tenant.id).eq("user_id", user.id).maybeSingle();
+            portalRole = membership?.is_active ? parseAppRole(membership.role) : null;
+          }
+        }
+      }
+      const redirectPath = portalPageRedirect(pathname, portalRole);
+      if (redirectPath) {
+        const destination = request.nextUrl.clone();
+        destination.pathname = redirectPath;
+        return withSessionCookies(response, NextResponse.redirect(destination));
+      }
+    }
+
     let outgoing = response;
     if (tenantSlug) {
       outgoing = NextResponse.next({
@@ -725,7 +810,9 @@ export async function proxy(request: NextRequest) {
 
   if (
     pathname === "/worker-signin" ||
-    pathname.startsWith("/worker-signin/")
+    pathname.startsWith("/worker-signin/") ||
+    pathname === "/candidate-signin" ||
+    pathname.startsWith("/candidate-signin/")
   ) {
     const tenantSlug = resolveRequestTenantSlug(request, tenantLabel);
     if (tenantSlug) {
@@ -761,38 +848,43 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+export async function proxy(request: NextRequest) {
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const publicJobs = request.nextUrl.pathname === "/jobs" || request.nextUrl.pathname.startsWith("/jobs/");
+  const policy = appContentSecurityPolicy({ nonce, frameAncestors: publicJobs ? publicJobsFrameAncestors(process.env.PUBLIC_JOBS_FRAME_ANCESTORS) : "'self'" });
+  request.headers.set("x-nonce", nonce);
+  request.headers.set("Content-Security-Policy", policy);
+  const staffApi = ["/api/admin", "/api/workers", "/api/search-workers", "/api/godadmin", "/api/account", "/api/applicant-portal", "/api/onboarding"].some(prefix => request.nextUrl.pathname === prefix || request.nextUrl.pathname.startsWith(prefix + "/"));
+  const isInboundApi = request.nextUrl.pathname === "/api/v1" || request.nextUrl.pathname.startsWith("/api/v1/");
+  if (staffApi && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+    const origin = request.headers.get("origin");
+    if ((origin && origin !== request.nextUrl.origin) || (!origin && request.headers.get("sec-fetch-site") === "cross-site")) {
+      return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    }
+  }
+  const result = await runWithServerTiming(
+    {
+      scope: "middleware",
+      route: request.nextUrl.pathname,
+      method: request.method,
+      tenantSlug: request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null,
+    },
+    async () => usesSessionProxy(request.nextUrl.pathname) ? proxyInner(request) : NextResponse.next({ request: { headers: request.headers } }),
+  );
+  result.headers.set("Content-Security-Policy", policy);
+  result.headers.set("Permissions-Policy", APP_PERMISSIONS_POLICY);
+  result.headers.set("Referrer-Policy", "no-referrer");
+  if (staffApi || isInboundApi) {
+    result.headers.set("Cache-Control", "private, no-store");
+    if (staffApi) {
+      result.headers.delete("Access-Control-Allow-Origin");
+      result.headers.delete("Access-Control-Allow-Credentials");
+    }
+  }
+  return result;
+}
+
 export const config = {
-  matcher: [
-    "/",
-    "/login",
-    "/login/:path*",
-    "/signin",
-    "/signin/:path*",
-    "/admin",
-    "/admin/:path*",
-    "/signup",
-    "/signup/:path*",
-    "/your-trial",
-    "/tenant-onboarding",
-    "/tenant-onboarding/:path*",
-    "/tenant-host-not-found",
-    "/admin_recruiter/:path*",
-    "/application",
-    "/application/:path*",
-    "/worker-onboarding",
-    "/worker-signin",
-    "/api/workers",
-    "/api/workers/:path*",
-    "/api/search-workers",
-    "/api/search-workers/:path*",
-    "/api/admin/:path*",
-    "/godadmin",
-    "/godadmin/:path*",
-    "/api/godadmin",
-    "/api/godadmin/:path*",
-    // Inbound Integration APIs (`/api/v1/*`) intentionally use route-level
-    // tenant API-key auth. If you add them to this matcher, keep
-    // `isPublicApiPath` covering `/api/v1` so production session gating
-    // does not treat `bhr_in_…` / `X-API-Key` as Supabase JWTs.
-  ],
+  regions: ["iad1"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)"],
 };

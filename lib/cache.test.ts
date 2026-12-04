@@ -1,14 +1,24 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import {
   __setCacheAdapterForTests,
   buildCacheKey,
   deleteByPattern,
+  deleteCache,
   getOrSetCache,
   hashQueryParams,
   tablePattern,
 } from "@/lib/cache";
 
+const circuit = vi.hoisted(() => ({ open: false }));
+vi.mock("@/lib/redis-timeout", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/redis-timeout")>(),
+  isRedisCircuitOpen: () => circuit.open,
+  markRedisUnavailable: () => { circuit.open = true; },
+}));
+beforeEach(() => { circuit.open = false; });
+
 afterEach(() => {
+  vi.useRealTimers();
   __setCacheAdapterForTests(undefined);
   vi.restoreAllMocks();
 });
@@ -37,6 +47,32 @@ function memoryAdapter(initial = new Map<string, string>()) {
 }
 
 describe("cache utility", () => {
+  it("returns fresh data and keeps the memory fallback when a Redis write stalls", async () => {
+    vi.useFakeTimers();
+    __setCacheAdapterForTests({
+      get: async () => null, set: () => new Promise(() => {}), delete: async () => {},
+    });
+    const pending = getOrSetCache("timeout:write", async () => ({ fresh: true }));
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(pending).resolves.toEqual({ fresh: true });
+    const fetcher = vi.fn();
+    await expect(getOrSetCache("timeout:write", fetcher)).resolves.toEqual({ fresh: true });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(circuit.open).toBe(true);
+  });
+
+  it.each(["key", "pattern"])("bounds a stalled %s invalidation", async (kind) => {
+    vi.useFakeTimers();
+    __setCacheAdapterForTests({
+      get: async () => null, set: async () => {},
+      delete: () => new Promise(() => {}), deleteByPattern: () => new Promise(() => {}),
+    });
+    const pending = kind === "key" ? deleteCache("timeout:delete") : deleteByPattern("timeout:*");
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(pending).resolves.toBeUndefined();
+    expect(circuit.open).toBe(true);
+  });
+
   it("returns cached Redis data without calling the fetcher", async () => {
     const key = buildCacheKey("profiles", ["user", "user-a"]);
     const { adapter, store } = memoryAdapter(new Map([[key, JSON.stringify({ id: "user-a" })]]));
@@ -77,6 +113,21 @@ describe("cache utility", () => {
       from: "supabase",
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a failed adapter throughout cooldown and retries it after recovery", async () => {
+    const get = vi.fn().mockRejectedValue(new Error("redis unavailable"));
+    const set = vi.fn().mockResolvedValue(undefined);
+    __setCacheAdapterForTests({ get, set, delete: vi.fn() });
+    await getOrSetCache("circuit:first", async () => 1);
+    await getOrSetCache("circuit:second", async () => 2);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(set).not.toHaveBeenCalled();
+    circuit.open = false;
+    get.mockResolvedValue(null);
+    await getOrSetCache("circuit:recovered", async () => 3);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(set).toHaveBeenCalledOnce();
   });
 
   it("keeps user and tenant scoped keys isolated", () => {

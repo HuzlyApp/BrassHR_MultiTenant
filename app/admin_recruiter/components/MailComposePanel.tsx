@@ -14,7 +14,11 @@ import { useMailDraftSave } from "./useMailDraftSave";
 import type { EmploymentWorkerRecord } from "@/lib/admin/employment-workers";
 import type { TenantMailInboxItem } from "@/lib/communication/list-tenant-mail-inbox";
 import type { MailDraftListItem } from "@/lib/communication/mail-drafts";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { staffAuthHeaders } from "@/lib/staff-auth-headers";
+
+import { fetchStaffDetailJson } from "@/lib/admin/staff-detail-fetch-cache";
+
+const EMPTY_INBOX_CANDIDATES: TenantMailInboxItem[] = [];
 
 type CandidateOption = {
   workerId: string;
@@ -80,18 +84,10 @@ type MailComposePanelProps = {
   onDraftDeleted?: () => void;
 };
 
-async function authHeaders(): Promise<HeadersInit> {
-  const {
-    data: { session },
-  } = await supabaseBrowser.auth.getSession();
-  const token = session?.access_token;
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 export function MailComposePanel({
   initialWorkerId = null,
   initialDraft = null,
-  inboxCandidates = [],
+  inboxCandidates = EMPTY_INBOX_CANDIDATES,
   onBack,
   onSent,
   onDraftSaved,
@@ -111,6 +107,7 @@ export function MailComposePanel({
   const [sendSuccess, setSendSuccess] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [deletingDraft, setDeletingDraft] = useState(false);
+  const [recipientEmail, setRecipientEmail] = useState("");
   const hydratedRef = useRef(false);
 
   const {
@@ -160,18 +157,12 @@ export function MailComposePanel({
     setLoadError(null);
     try {
       const [applicantsRes, workersRes] = await Promise.all([
-        fetch("/api/workers?includePhotoUrls=1&limit=500", { cache: "no-store" }),
-        fetch("/api/admin/employment-workers?tab=all", { cache: "no-store", headers: await authHeaders() }),
+        fetchStaffDetailJson<{ workers?: WorkerRow[]; error?: string }>("/api/workers?includePhotoUrls=1&limit=500", { ttlMs: 0, bust: true }),
+        fetchStaffDetailJson<{ workers?: EmploymentWorkerRecord[]; error?: string }>("/api/admin/employment-workers?tab=all", { ttlMs: 0, bust: true })
+          .catch(() => ({ ok: false, status: 0, payload: { workers: [] as EmploymentWorkerRecord[], error: "Could not load workers list. Please retry." } })),
       ]);
-
-      const applicantsData = (await applicantsRes.json().catch(() => ({}))) as {
-        workers?: WorkerRow[];
-        error?: string;
-      };
-      const workersData = (await workersRes.json().catch(() => ({}))) as {
-        workers?: EmploymentWorkerRecord[];
-        error?: string;
-      };
+      const applicantsData = applicantsRes.payload;
+      const workersData = workersRes.payload;
 
       if (!applicantsRes.ok) {
         throw new Error(applicantsData.error || `Could not load applicants (${applicantsRes.status})`);
@@ -246,7 +237,7 @@ export function MailComposePanel({
       try {
         const res = await fetch("/api/admin/mail/drafts", {
           cache: "no-store",
-          headers: await authHeaders(),
+          headers: await staffAuthHeaders(),
         });
         const json = (await res.json().catch(() => ({}))) as {
           drafts?: MailDraftListItem[];
@@ -297,13 +288,16 @@ export function MailComposePanel({
 
   const composeEmail = selected?.email?.trim() ? selected.email.trim() : null;
 
+  useEffect(() => {
+    setRecipientEmail(composeEmail ?? "");
+  }, [composeEmail, selectedWorkerId]);
+
+  const effectiveRecipientEmail = recipientEmail.trim() || composeEmail;
+
   const emptyHint = useMemo(() => {
     if (loadingCandidates) return "Loading candidates...";
-    if (selectedWorkerId && selected && !composeEmail) {
-      return `${selected.name} has no email on file.`;
-    }
     return "Pick a candidate to write your email.";
-  }, [loadingCandidates, selectedWorkerId, selected, composeEmail]);
+  }, [loadingCandidates]);
 
   const draftPayload = useMemo(
     () => ({
@@ -403,7 +397,7 @@ export function MailComposePanel({
       const res = await fetch("/api/admin/mail/drafts", {
         method: "DELETE",
         headers: {
-          ...(await authHeaders()),
+          ...(await staffAuthHeaders()),
           "Content-Type": "application/json",
         },
         body: JSON.stringify(
@@ -425,7 +419,8 @@ export function MailComposePanel({
   }
 
   async function handleSend() {
-    if (!selectedWorkerId || !subject.trim() || !body.trim()) return;
+    const to = recipientEmail.trim() || composeEmail?.trim() || "";
+    if (!selectedWorkerId || !to || !subject.trim() || !body.trim()) return;
     setSending(true);
     setSendError(null);
     setSendSuccess(null);
@@ -439,6 +434,7 @@ export function MailComposePanel({
             subject: subject.trim(),
             body: body.trim(),
             bodyHtml: bodyHtml?.trim() || null,
+            toEmail: to,
           }),
         }
       );
@@ -468,7 +464,9 @@ export function MailComposePanel({
       setBody("");
       setBodyHtml(null);
       clearTemplate();
-      setSendSuccess("Email sent.");
+      setSendSuccess(
+        effectiveRecipientEmail ? `Email sent to ${effectiveRecipientEmail}.` : "Email sent."
+      );
       await onSent?.();
       await onDraftSaved?.();
     } catch {
@@ -479,13 +477,13 @@ export function MailComposePanel({
   }
 
   const candidateSelect = (
-    <MailComposeFieldRow label="Candidate">
+    <MailComposeFieldRow label="To">
       <MailComposeCandidateDropdown
         id="mail-compose-candidate"
         value={selectedWorkerId}
         applicantOptions={applicantOptions}
         workerOptions={workerOptions}
-        placeholder="Pick a candidate"
+        placeholder="Search candidate name or email"
         disabled={sending}
         loading={loadingCandidates}
         loadingLabel="Loading..."
@@ -565,7 +563,7 @@ export function MailComposePanel({
       </div>
 
       {loadError ? (
-        <p className="border-b border-[#E5E7EB] px-5 py-2 text-xs text-red-600">{loadError}</p>
+        <div role="alert" className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] px-5 py-2 text-xs text-red-600"><span>{loadError}</span><button type="button" className="font-semibold underline" onClick={() => void loadCandidates()}>Retry candidates</button></div>
       ) : null}
       {draftNotice ? (
         <p className="border-b border-[#E5E7EB] px-5 py-2 text-xs text-(--brand-primary)">{draftNotice}</p>
@@ -576,12 +574,15 @@ export function MailComposePanel({
 
       <EmailComposeForm
         toName={selected?.name ?? "Applicant"}
-        toEmail={composeEmail}
+        toEmail={recipientEmail}
         subject={subject}
         body={body}
         sending={sending || previewLoading}
         sendError={sendError}
         sendSuccess={sendSuccess}
+        composeReady={Boolean(selectedWorkerId)}
+        editableTo
+        onToEmailChange={setRecipientEmail}
         onSubjectChange={(value) => {
           setSubject(value);
           setDraftNotice(null);
@@ -601,7 +602,6 @@ export function MailComposePanel({
         onSend={() => void handleSend()}
         leadingRow={candidateSelect}
         templateRow={templateSelect}
-        hideToRow
         emptyHint={emptyHint}
       />
     </div>

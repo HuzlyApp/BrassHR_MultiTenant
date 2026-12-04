@@ -30,6 +30,7 @@ import { ScrollableFilterSelect } from "@/app/admin_recruiter/components/Scrolla
 import { parseSkillsFilterParam } from "@/lib/jobs/application-skills-filter";
 import { buildAssigneeFilterOptions } from "@/lib/candidates/assignee-filter";
 import { CANDIDATES_PAGE_SIZE_OPTIONS } from "@/lib/workers/candidate-list-params";
+import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 
 const CANDIDATES_ICONS = "/icons/candidates-icons";
 const JOBS_ICONS = "/icons/jobs-icons";
@@ -380,7 +381,9 @@ export function CandidatesListShell({
   onAnalysisProviderChange,
   children,
 }: CandidatesListShellProps) {
+  const { canEdit: canEditHiring } = useModulePermission("hiring");
   const isAllCandidatesLayout = layoutVariant === "all-candidates";
+  const allowAddCandidate = Boolean(onAddCandidate) && canEditHiring && !hideAddCandidate;
   const resolvedKpiCards =
     kpiCards && kpiCards.length > 0
       ? kpiCards
@@ -575,10 +578,10 @@ export function CandidatesListShell({
         subtitle="Manage candidates in one place"
         actions={
           !isAllCandidatesLayout &&
-          ((!hideAddCandidate && onAddCandidate) ||
+          (allowAddCandidate ||
             (!exportInToolbar && !hideAddCandidate && onExportCsv && onExportXls)) ? (
             <>
-              {!hideAddCandidate && onAddCandidate ? (
+              {allowAddCandidate ? (
                 <button type="button" onClick={onAddCandidate} className={PRIMARY_HEADER_BUTTON_CLASS}>
                   <AddPlusIcon />
                   Add Candidate
@@ -622,7 +625,7 @@ export function CandidatesListShell({
             }}
             onOpenFilters={() => setFiltersModalOpen(true)}
             onEditColumns={onEditColumns}
-            onAddCandidate={onAddCandidate}
+            onAddCandidate={allowAddCandidate ? onAddCandidate : undefined}
             onMatchExistingCandidate={onMatchExistingCandidate}
             activeFilterCount={activeFilterCount}
             view={view}
@@ -798,7 +801,7 @@ export function CandidatesListShell({
                 <MoreFiltersIcon />
                 Filters
                 {activeFilterCount > 0 ? (
-                  <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1.5 text-[10px] font-semibold leading-4 text-white">
+                  <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1.5 text-[10px] font-semibold leading-none tabular-nums text-white">
                     {activeFilterCount}
                   </span>
                 ) : null}
@@ -826,12 +829,15 @@ export function CandidatesListShell({
                     />
                   </>
                 ) : null}
-                <CompactFilterSelect
+                <ScrollableFilterSelect
                   ariaLabel="Jobs"
                   placeholder="All Jobs"
                   value={jobFilter}
                   onChange={setJobFilter}
                   options={jobOptions.map((job) => ({ value: job, label: job }))}
+                  searchable
+                  searchPlaceholder="Search jobs…"
+                  triggerClassName="w-[180px]"
                 />
                 <MatchScoreRangeFilter compact value={matchScoreFilter} onChange={setMatchScoreFilter} />
                 <ScrollableFilterSelect
@@ -861,7 +867,7 @@ export function CandidatesListShell({
                 <MoreFiltersIcon />
                 More Filters
                 {activeFilterCount > 0 ? (
-                  <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1.5 text-[10px] font-semibold leading-4 text-white">
+                  <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1.5 text-[10px] font-semibold leading-none tabular-nums text-white">
                     {activeFilterCount}
                   </span>
                 ) : null}

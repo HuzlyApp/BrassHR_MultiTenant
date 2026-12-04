@@ -3,6 +3,7 @@
 import Link from "next/link";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { CandidateListAvatar } from "@/app/admin_recruiter/components/CandidateListAvatar";
+import { candidateApplicantProfileHref } from "@/app/admin_recruiter/candidates/candidate-links";
 import {
   applicationReferenceSourceTagClassName,
   formatApplicationReferenceSourceLabel,
@@ -21,7 +22,18 @@ export type HireStageSidebarProfile = {
   /** Raw application channel: `applicant` | `admin`. */
   source: string | null;
   dateApplied: string | null;
+  /** Job requisition display title for the primary application. */
+  jobName: string | null;
+  jobRequisitionId: string | null;
+  /** Job posting pay range (from job pay_rate_min / pay_rate_max). */
+  jobPayRate: string | null;
+  /** Application agreed offer rate when available; otherwise null. */
+  agreedPayRate: string | null;
 };
+
+function jobDetailHref(jobRequisitionId: string) {
+  return `/admin_recruiter/jobs/${encodeURIComponent(jobRequisitionId)}`;
+}
 
 function SidebarIconTile({
   src,
@@ -53,6 +65,7 @@ function SidebarIconTile({
 export function HireStageSidebar({
   lifecycle,
   profile,
+  workerId,
   templateName,
   progressPercent,
   progressLabel,
@@ -67,6 +80,7 @@ export function HireStageSidebar({
 }: {
   lifecycle: HireStageLifecycle;
   profile: HireStageSidebarProfile;
+  workerId?: string | null;
   aiAnalysisHref?: string | null;
   templateName: string | null;
   progressPercent: number;
@@ -82,12 +96,19 @@ export function HireStageSidebar({
 }) {
   const phaseLabel = lifecycle === "pre_hire" ? "Pre-hire" : "Post-hire";
   const clamped = Math.max(0, Math.min(100, progressPercent));
+  const profileHref = workerId?.trim()
+    ? candidateApplicantProfileHref(workerId.trim(), { from: "candidates" })
+    : null;
+  const jobHref = profile.jobRequisitionId?.trim()
+    ? jobDetailHref(profile.jobRequisitionId.trim())
+    : null;
+  const jobName = profile.jobName?.trim() || profile.role?.trim() || "";
   const sourceLabel = formatApplicationReferenceSourceLabel(profile.source);
 
   return (
-    <aside className="flex w-full max-w-[366px] flex-col gap-4 self-center lg:w-[366px] lg:shrink-0 lg:self-start">
+    <aside className="flex w-full max-w-none flex-col gap-4 self-stretch sm:max-w-[366px] sm:self-center lg:w-[366px] lg:max-w-[366px] lg:shrink-0 lg:self-start">
       <section
-        className="flex w-full flex-col rounded-2xl border border-[#E8ECF0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+        className="flex w-full flex-col rounded-2xl border border-[#E8ECF0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5"
         style={{ minHeight: 420 }}
       >
         <h2
@@ -120,12 +141,23 @@ export function HireStageSidebar({
         </div>
 
         <div className="mt-4 text-center">
-          <p
-            className="font-semibold"
-            style={{ color: "#012352", fontSize: 18, lineHeight: "28px", fontWeight: 600 }}
-          >
-            {profile.name || "—"}
-          </p>
+          {profileHref ? (
+            <Link
+              href={profileHref}
+              className="font-semibold hover:underline"
+              style={{ color: "#012352", fontSize: 18, lineHeight: "28px", fontWeight: 600 }}
+              title="Open candidate profile"
+            >
+              {profile.name || "—"}
+            </Link>
+          ) : (
+            <p
+              className="font-semibold"
+              style={{ color: "#012352", fontSize: 18, lineHeight: "28px", fontWeight: 600 }}
+            >
+              {profile.name || "—"}
+            </p>
+          )}
           <p
             className="mt-1 font-normal"
             style={{ color: "#6B7280", fontSize: 14, lineHeight: "20px", fontWeight: 400 }}
@@ -135,6 +167,32 @@ export function HireStageSidebar({
         </div>
 
         <dl className="mt-6 space-y-3 text-sm">
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 font-semibold text-black">Job Name</dt>
+            <dd className="min-w-0 max-w-[55%] break-words text-right sm:max-w-[200px]">
+              {jobName && jobHref ? (
+                <Link
+                  href={jobHref}
+                  className="font-medium text-[color:var(--brand-primary)] hover:underline"
+                  title="Open job detail"
+                >
+                  {jobName}
+                </Link>
+              ) : jobName ? (
+                <span className="text-[#6B7280]">{jobName}</span>
+              ) : (
+                <span className="text-[#94A3B8]">—</span>
+              )}
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="shrink-0 font-semibold text-black">Job Pay Rate</dt>
+            <dd className="text-right text-[#6B7280]">{profile.jobPayRate || "—"}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="shrink-0 font-semibold text-black">Agreed Pay Rate</dt>
+            <dd className="text-right text-[#6B7280]">{profile.agreedPayRate || "—"}</dd>
+          </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="shrink-0 font-semibold text-black">Work Type</dt>
             <dd>
@@ -154,14 +212,7 @@ export function HireStageSidebar({
               )}
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-3">
-            <dt className="shrink-0 font-semibold text-black">Department</dt>
-            <dd className="text-right text-[#6B7280]">{profile.department || "—"}</dd>
-          </div>
-          <div className="flex items-start justify-between gap-3">
-            <dt className="shrink-0 font-semibold text-black">Location</dt>
-            <dd className="max-w-[160px] text-right text-[#6B7280]">{profile.location || "—"}</dd>
-          </div>
+          {/* Department / Location stay hidden on Pre-Hire card for now */}
           <div className="flex items-center justify-between gap-3">
             <dt className="shrink-0 font-semibold text-black">Source</dt>
             <dd className="text-right">
@@ -215,7 +266,7 @@ export function HireStageSidebar({
         ) : null}
       </section>
 
-      <section className="w-full rounded-2xl border border-[#E8ECF0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+      <section className="w-full rounded-2xl border border-[#E8ECF0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5">
         <div>
           <div className="mb-2 flex items-center justify-between gap-3">
             <span

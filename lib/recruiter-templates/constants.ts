@@ -39,8 +39,19 @@ export const APP_DATA_SOURCES = [
   "candidate_name",
   "candidate_email",
   "candidate_phone",
+  "candidate_address",
+  "candidate_address_line_2",
+  "candidate_city",
+  "candidate_state",
+  "candidate_postal_code",
+  "candidate_country",
+  "date_of_birth",
+  "ssn_last_four",
   "position_title",
+  "employment_type",
   "compensation",
+  "pay_rate",
+  "pay_frequency",
   "start_date",
   "recruiter_name",
   "recruiter_email",
@@ -56,9 +67,20 @@ export const APP_DATA_SOURCE_LABELS: Record<AppDataSource, string> = {
   candidate_name: "Candidate name",
   candidate_email: "Candidate email",
   candidate_phone: "Candidate phone",
+  candidate_address: "Candidate address",
+  candidate_address_line_2: "Address line 2",
+  candidate_city: "City",
+  candidate_state: "State / Province",
+  candidate_postal_code: "ZIP / Postal code",
+  candidate_country: "Country",
+  date_of_birth: "Date of birth",
+  ssn_last_four: "SSN (last 4)",
   position_title: "Position title",
+  employment_type: "Employment type",
   compensation: "Compensation",
-  start_date: "Start date",
+  pay_rate: "Pay rate",
+  pay_frequency: "Pay frequency",
+  start_date: "Start / hire date",
   recruiter_name: "Recruiter name",
   recruiter_email: "Recruiter email",
   hiring_manager_name: "Hiring manager name",
@@ -68,6 +90,9 @@ export const APP_DATA_SOURCE_LABELS: Record<AppDataSource, string> = {
 };
 
 export const RECRUITER_TEMPLATE_DOCUMENT_BUCKET = "recruiter-template-documents";
+
+/** Maximum upload size for template PDF/DOCX documents (matches API route). */
+export const RECRUITER_TEMPLATE_DOCUMENT_MAX_BYTES = 20 * 1024 * 1024;
 
 /**
  * In-app path for the Firma template editor embed.

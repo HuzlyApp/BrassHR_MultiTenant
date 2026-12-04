@@ -5,6 +5,12 @@ import {
   WORKER_RESUMES_BUCKET,
 } from "@/lib/supabase-storage-buckets";
 
+/** Private bearer links are deliberately short-lived, including legacy callers. */
+export const PRIVATE_DOCUMENT_URL_TTL_SECONDS = 120;
+export function privateDocumentUrlTtl(requested = PRIVATE_DOCUMENT_URL_TTL_SECONDS): number {
+  return Number.isFinite(requested) ? Math.max(60, Math.min(300, Math.floor(requested))) : PRIVATE_DOCUMENT_URL_TTL_SECONDS;
+}
+
 const FALLBACK_BUCKETS = [
   WORKER_REQUIRED_FILES_BUCKET,
   WORKER_RESUMES_BUCKET,
@@ -31,7 +37,13 @@ export function parseStoredStorageReference(stored: string): StoredStorageRefere
       return { kind: "storage", bucket: parsed.bucket, path: parsed.path };
     }
     if (value.includes("/storage/v1/object/sign/")) {
-      return { kind: "external", url: value };
+      try {
+        const url = new URL(value);
+        const object = url.pathname.split("/storage/v1/object/sign/")[1];
+        const slash = object?.indexOf("/") ?? -1;
+        if (slash > 0) return { kind: "storage", bucket: decodeURIComponent(object.slice(0, slash)), path: decodeURIComponent(object.slice(slash + 1)) };
+      } catch { return null; }
+      return null;
     }
     return { kind: "external", url: value };
   }
@@ -63,7 +75,7 @@ async function trySignedUrl(
 
 /**
  * Turn a stored path or legacy public URL into a browser-accessible URL.
- * Private buckets use signed URLs; legacy public object URLs are returned when signing fails.
+ * Private buckets fail closed when signing fails; stored signed URLs are re-signed.
  */
 export async function resolveStorageAccessibleUrl(
   supabase: SupabaseClient,
@@ -77,7 +89,7 @@ export async function resolveStorageAccessibleUrl(
   if (!ref) return null;
   if (ref.kind === "external") return ref.url;
 
-  const expiresIn = options?.expiresIn ?? 3600;
+  const expiresIn = privateDocumentUrlTtl(options?.expiresIn);
   const downloadFileName = options?.downloadFileName?.trim() || null;
   const buckets = Array.from(
     new Set(
@@ -105,8 +117,63 @@ export async function resolveStorageAccessibleUrl(
     if (hit) return hit;
   }
 
-  if (/^https?:\/\//i.test(raw) && raw.includes("/object/public/")) {
-    return raw;
+  return null;
+}
+
+export type ResolvedStorageFile =
+  | { kind: "blob"; blob: Blob; contentType: string | null; fileName: string }
+  | { kind: "external"; url: string };
+
+async function tryDownload(
+  supabase: SupabaseClient,
+  bucket: string,
+  path: string
+): Promise<{ blob: Blob; contentType: string | null } | null> {
+  const { data, error } = await supabase.storage.from(bucket).download(path);
+  if (error || !data) return null;
+  return { blob: data, contentType: data.type || null };
+}
+
+/**
+ * Resolve a stored path or legacy URL to the actual file bytes (server-side), so callers can
+ * stream/proxy the file to the browser instead of handing out a storage signed URL that keeps
+ * working after the caller's app session ends.
+ */
+export async function resolveStorageFile(
+  supabase: SupabaseClient,
+  stored: string | null | undefined,
+  options?: ResolveStorageAccessibleUrlOptions
+): Promise<ResolvedStorageFile | null> {
+  const raw = stored?.trim();
+  if (!raw) return null;
+
+  const ref = parseStoredStorageReference(raw);
+  if (!ref) return null;
+  if (ref.kind === "external") return { kind: "external", url: ref.url };
+
+  const downloadFileName = options?.downloadFileName?.trim() || ref.path.split("/").pop() || "file";
+  const buckets = Array.from(
+    new Set(
+      [
+        ref.bucket,
+        options?.defaultBucket,
+        WORKER_REQUIRED_FILES_BUCKET,
+        ...(options?.extraBuckets ?? []),
+        ...FALLBACK_BUCKETS,
+      ].filter((b): b is string => Boolean(b?.trim()))
+    )
+  );
+
+  const direct = await tryDownload(supabase, ref.bucket, ref.path);
+  if (direct) return { kind: "blob", ...direct, fileName: downloadFileName };
+
+  const otherBuckets = buckets.filter((bucket) => bucket !== ref.bucket);
+  if (otherBuckets.length > 0) {
+    const results = await Promise.all(
+      otherBuckets.map((bucket) => tryDownload(supabase, bucket, ref.path))
+    );
+    const hit = results.find(Boolean);
+    if (hit) return { kind: "blob", ...hit, fileName: downloadFileName };
   }
 
   return null;

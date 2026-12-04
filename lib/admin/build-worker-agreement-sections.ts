@@ -26,6 +26,8 @@ export type WorkerAgreementProfileInput = {
     iframe_url?: string | null;
     updated_at?: string | null;
   };
+  /** When set, avoids hardcoding “Employee Agreement W2” for 1099/RNR workers (BUG-362). */
+  employmentType?: string | null;
 };
 
 export type AgreementSectionKind = "esign" | "upload";
@@ -53,11 +55,29 @@ export type WorkerAgreementSection = {
   firmaSigningUrl: string | null;
 };
 
-function titleMatchesW2(title: string): boolean {
+function titleMatchesEmploymentAgreement(title: string): boolean {
   const t = title.trim().toLowerCase();
   if (!t) return false;
   if (t.includes("i9") || t.includes("i-9")) return false;
-  return t.includes("w2") || t.includes("employee agreement") || t.includes("employment agreement");
+  return (
+    t.includes("w2") ||
+    t.includes("1099") ||
+    t.includes("contractor agreement") ||
+    t.includes("employee agreement") ||
+    t.includes("employment agreement")
+  );
+}
+
+function defaultEmploymentAgreementTitle(employmentType?: string | null): string {
+  const type = String(employmentType ?? "").trim().toUpperCase();
+  if (type === "1099" || type === "CONTRACT") return "Contractor Agreement";
+  if (type === "RNR") return "RNR Employment Agreement";
+  if (type === "W2") return "Employee Agreement W2";
+  return "Employment Agreement";
+}
+
+function defaultEmploymentAgreementFileName(employmentType?: string | null): string {
+  return `${defaultEmploymentAgreementTitle(employmentType)}.pdf`;
 }
 
 function titleMatchesI9(title: string): boolean {
@@ -114,7 +134,7 @@ function buildW2Section(
   agreements: AgreementRecord[]
 ): WorkerAgreementSection {
   const requirements = profile.attachment_requirements ?? [];
-  const requirement = pickRequirement(requirements, titleMatchesW2);
+  const requirement = pickRequirement(requirements, titleMatchesEmploymentAgreement);
   const firma = profile.firma_signing ?? {};
   const firmaSigningRequestId = firma.signing_request_id?.trim() || null;
   const firmaSigningUrl = firma.iframe_url?.trim() || null;
@@ -129,6 +149,7 @@ function buildW2Section(
     profile.document_urls?.authorization_document_url?.trim() ||
     null;
   const requirementUrl = requirement?.url?.trim() || null;
+  const defaultTitle = defaultEmploymentAgreementTitle(profile.employmentType);
 
   const isSigned =
     isFirmaSigningComplete(firma.firma_status) ||
@@ -144,21 +165,23 @@ function buildW2Section(
       ? requirement.filename
       : profile.signeasy?.document_name?.trim() ||
         (legacyW2Url ? fileLabelFromUrl(legacyW2Url) : null) ||
-        "Employee Agreement W2.pdf"
+        defaultEmploymentAgreementFileName(profile.employmentType)
     : "";
 
-  const reviewStatus =
-    requirement?.status ??
-    (requirement?.legacy_document_key
-      ? profile.legacy_document_reviews?.[requirement.legacy_document_key] ?? null
-      : null) ??
-    profile.legacy_document_reviews?.agreement_w2_url ??
-    profile.legacy_document_reviews?.document_url ??
-    null;
+  let reviewStatus: string | null = requirement?.status ?? null;
+  if (reviewStatus == null && requirement?.legacy_document_key) {
+    reviewStatus = profile.legacy_document_reviews?.[requirement.legacy_document_key] ?? null;
+  }
+  if (reviewStatus == null) {
+    reviewStatus =
+      profile.legacy_document_reviews?.agreement_w2_url ??
+      profile.legacy_document_reviews?.document_url ??
+      null;
+  }
 
   return {
     id: "w2",
-    title: requirement?.title?.trim() || "Employee Agreement W2",
+    title: requirement?.title?.trim() || defaultTitle,
     kind: "esign",
     headerText: isSigned
       ? "Signed 1 of 1"

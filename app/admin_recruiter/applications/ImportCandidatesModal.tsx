@@ -14,6 +14,7 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { FilterChipInput } from "@/app/admin_recruiter/components/FilterChipInput";
 import { ListTableCheckbox } from "@/app/admin_recruiter/components/ListTableCheckbox";
 import {
+  IMPORT_MAX_IDS_PER_REQUEST,
   IMPORT_PAGE_SIZE_DEFAULT,
   IMPORT_RECOMMENDED_MIN_SCORE,
   IMPORT_SEARCH_DEBOUNCE_MS,
@@ -49,7 +50,7 @@ type ImportCandidatesModalProps = {
   open: boolean;
   jobId: string;
   onClose: () => void;
-  onImported?: () => void;
+  onImported?: (result?: { importedCount: number }) => void;
 };
 
 type FiltersState = {
@@ -88,6 +89,11 @@ const FILTER_SELECT_CHEVRON = {
 
 const FILTER_INPUT_CLASS =
   "mt-1 h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#111827] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]";
+
+function formatMatchScoreLabel(score: number | null | undefined): string {
+  if (score == null || !Number.isFinite(score)) return "—";
+  return `${Math.round(score)}%`;
+}
 
 function matchBadgeClass(score: number): string {
   if (score >= 90) return "border-[#86EFAC] bg-[#DCFCE7] text-[#166534]";
@@ -311,9 +317,14 @@ export default function ImportCandidatesModal({
 
   function toggleId(id: string, alreadyAdded: boolean) {
     if (alreadyAdded) return;
-    setSelectedIds((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
-    );
+    setSelectedIds((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      if (current.length >= IMPORT_MAX_IDS_PER_REQUEST) {
+        toast.error(`You can import at most ${IMPORT_MAX_IDS_PER_REQUEST} candidates at once.`);
+        return current;
+      }
+      return [...current, id];
+    });
   }
 
   function toggleSelectAllVisible() {
@@ -321,7 +332,14 @@ export default function ImportCandidatesModal({
       setSelectedIds((current) => current.filter((id) => !selectableIds.includes(id)));
       return;
     }
-    setSelectedIds((current) => Array.from(new Set([...current, ...selectableIds])));
+    setSelectedIds((current) => {
+      const merged = Array.from(new Set([...current, ...selectableIds]));
+      if (merged.length > IMPORT_MAX_IDS_PER_REQUEST) {
+        toast.error(`You can import at most ${IMPORT_MAX_IDS_PER_REQUEST} candidates at once.`);
+        return merged.slice(0, IMPORT_MAX_IDS_PER_REQUEST);
+      }
+      return merged;
+    });
   }
 
   async function confirmImport(ids: string[]) {
@@ -340,35 +358,48 @@ export default function ImportCandidatesModal({
         | {
             message?: string;
             error?: string;
-            autoQuickMatch?: { total?: number; analyzed?: number; failed?: number } | null;
+            importedCount?: number;
+            autoQuickMatch?: {
+              total?: number;
+              analyzed?: number;
+              failed?: number;
+              pending?: boolean;
+            } | null;
           }
         | null;
       if (!response.ok) {
-        throw new Error(readServiceAreaApiMessage(json, "Failed to import candidates"));
+        throw new Error(readServiceAreaApiMessage(json, "Failed to import candidates", { staff: true }));
       }
+      const importedCount = Number(json?.importedCount ?? 0);
       toast.success(json?.message || "Candidates successfully added.");
       const match = json?.autoQuickMatch;
       if (match && (match.total ?? 0) > 0) {
-        const analyzed = match.analyzed ?? 0;
-        const failed = match.failed ?? 0;
-        if (failed === 0) {
+        if (match.pending) {
           toast.success(
-            `Quick Match complete for ${analyzed} candidate${analyzed === 1 ? "" : "s"}.`
-          );
-        } else if (analyzed > 0) {
-          toast.error(
-            `Quick Match finished for ${analyzed}, failed for ${failed}. Open a candidate and use Re-run Quick Match if needed.`
+            `Quick Match started for ${match.total} candidate${match.total === 1 ? "" : "s"} in the background.`
           );
         } else {
-          toast.error(
-            "Quick Match did not finish — open a candidate and use Re-run Quick Match to try again."
-          );
+          const analyzed = match.analyzed ?? 0;
+          const failed = match.failed ?? 0;
+          if (failed === 0) {
+            toast.success(
+              `Quick Match complete for ${analyzed} candidate${analyzed === 1 ? "" : "s"}.`
+            );
+          } else if (analyzed > 0) {
+            toast.error(
+              `Quick Match finished for ${analyzed}, failed for ${failed}. Open a candidate and use Re-run Quick Match if needed.`
+            );
+          } else {
+            toast.error(
+              "Quick Match did not finish — open a candidate and use Re-run Quick Match to try again."
+            );
+          }
         }
       }
       setSelectedIds([]);
       setPreview(null);
       setConfirmOpen(false);
-      onImported?.();
+      onImported?.({ importedCount });
       onClose();
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : "Failed to import candidates");
@@ -426,7 +457,7 @@ export default function ImportCandidatesModal({
             </button>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain">
             {preview ? (
               <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
                 <div className="mb-4 flex items-start justify-between gap-3">
@@ -439,7 +470,8 @@ export default function ImportCandidatesModal({
                   <span
                     className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${matchBadgeClass(preview.matchScore)}`}
                   >
-                    {preview.matchScore}% match
+                    {formatMatchScoreLabel(preview.matchScore)}
+                    {preview.matchScore != null && Number.isFinite(preview.matchScore) ? " match" : ""}
                   </span>
                 </div>
                 <h3 className="text-sm font-semibold text-[#0F172A]">Why they match</h3>
@@ -850,9 +882,13 @@ export default function ImportCandidatesModal({
                               </td>
                               <td className="px-4 py-3.5 align-middle text-center">
                                 <span
-                                  className={`inline-flex min-w-[52px] items-center justify-center rounded-full border px-2 py-0.5 text-xs font-semibold ${matchBadgeClass(row.matchScore)}`}
+                                  className={`inline-flex min-w-[52px] items-center justify-center rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                    row.matchScore != null && Number.isFinite(row.matchScore)
+                                      ? matchBadgeClass(row.matchScore)
+                                      : "border-[#E2E8F0] bg-white text-[#94A3B8]"
+                                  }`}
                                 >
-                                  {row.matchScore}%
+                                  {formatMatchScoreLabel(row.matchScore)}
                                 </span>
                               </td>
                               <td className="px-4 py-3.5 align-middle">
@@ -876,7 +912,7 @@ export default function ImportCandidatesModal({
           </div>
 
           {!preview ? (
-            <div className="flex flex-col gap-3 border-t border-[#E5E7EB] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="flex shrink-0 flex-col gap-3 border-t border-[#E5E7EB] px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
               <p className="text-sm text-[#64748B]">
                 {payload
                   ? `Showing ${rangeStart}–${rangeEnd} of ${payload.total} candidates${
@@ -884,7 +920,7 @@ export default function ImportCandidatesModal({
                     }`
                   : "Searching…"}
               </p>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                 {pageCount > 1 ? (
                   <>
                     <button
@@ -907,6 +943,15 @@ export default function ImportCandidatesModal({
                     </button>
                   </>
                 ) : null}
+                {selectedIds.length >= IMPORT_MAX_IDS_PER_REQUEST ? (
+                  <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1">
+                    Maximum limit of {IMPORT_MAX_IDS_PER_REQUEST} candidates reached
+                  </span>
+                ) : (
+                  <span className="text-xs text-[#64748B]">
+                    Max {IMPORT_MAX_IDS_PER_REQUEST} per import
+                  </span>
+                )}
                 <button
                   type="button"
                   disabled={!selectedIds.length || importing}
@@ -914,7 +959,7 @@ export default function ImportCandidatesModal({
                   style={{ backgroundColor: primaryColor }}
                   onClick={() => setConfirmOpen(true)}
                 >
-                  Import selected ({selectedIds.length})
+                  Import selected ({selectedIds.length}/{IMPORT_MAX_IDS_PER_REQUEST})
                 </button>
               </div>
             </div>
@@ -964,7 +1009,7 @@ export default function ImportCandidatesModal({
                 style={{ backgroundColor: primaryColor }}
                 onClick={() => void confirmImport(selectedIds)}
               >
-                {importing ? "Importing & Quick Match…" : "Import"}
+                {importing ? "Importing…" : "Import"}
               </button>
             </div>
           </div>

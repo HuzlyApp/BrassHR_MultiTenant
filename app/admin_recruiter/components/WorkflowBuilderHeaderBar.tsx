@@ -42,7 +42,7 @@ function SaveTemplateHeaderButton({
   );
 }
 
-function DraftPublishToggle({
+export function DraftPublishToggle({
   isDraft,
   savingPublish,
   disabled,
@@ -53,6 +53,21 @@ function DraftPublishToggle({
   disabled?: boolean;
   onPublish: () => void;
 }) {
+  if (!isDraft) {
+    return (
+      <span
+        className="inline-flex h-9 items-center rounded-full px-3 text-xs font-semibold text-white max-[999px]:h-6 max-[999px]:px-2 max-[999px]:text-[10px] max-[999px]:leading-none"
+        style={{
+          background:
+            "linear-gradient(90deg, var(--brand-primary) 0%, color-mix(in srgb, var(--brand-primary) 70%, white) 100%)",
+        }}
+        aria-label="Published workflow"
+      >
+        Published
+      </span>
+    );
+  }
+
   return (
     <div
       className="inline-flex h-9 items-center rounded-full border p-0.5 max-[999px]:h-6 max-[999px]:p-0.5"
@@ -61,17 +76,11 @@ function DraftPublishToggle({
       aria-label="Workflow status"
     >
       <span
-        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors max-[999px]:px-2 max-[999px]:py-0.5 max-[999px]:text-[10px] max-[999px]:leading-none ${
-          isDraft ? "text-white" : "text-[#667085]"
-        }`}
-        style={
-          isDraft
-            ? {
-                background:
-                  "linear-gradient(90deg, var(--brand-primary) 0%, color-mix(in srgb, var(--brand-primary) 70%, white) 100%)",
-              }
-            : undefined
-        }
+        className="rounded-full px-3 py-1 text-xs font-semibold text-white transition-colors max-[999px]:px-2 max-[999px]:py-0.5 max-[999px]:text-[10px] max-[999px]:leading-none"
+        style={{
+          background:
+            "linear-gradient(90deg, var(--brand-primary) 0%, color-mix(in srgb, var(--brand-primary) 70%, white) 100%)",
+        }}
       >
         Draft
       </span>
@@ -166,6 +175,53 @@ export function useWorkflowBuilderHeaderChrome() {
             ) : null}
           </>
         )}
+        {config.onEmploymentTypeChange && !config.viewOnly ? (
+          <div className="inline-flex shrink-0 items-center gap-1">
+            <span className="sr-only">Employment type</span>
+            <select
+              value={config.employmentType === "W2" || config.employmentType === "1099" || config.employmentType === "RNR" ? config.employmentType : ""}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next === "W2" || next === "1099" || next === "RNR") {
+                  config.onEmploymentTypeChange?.(next);
+                }
+              }}
+              className="max-w-[min(160px,28vw)] truncate rounded-full px-2.5 py-0.5 text-xs font-semibold outline-none max-[999px]:max-w-[24vw] max-[999px]:px-1.5 max-[999px]:text-[10px]"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--brand-primary) 14%, white)",
+                color: "var(--brand-primary)",
+                border: "1px solid color-mix(in srgb, var(--brand-primary) 28%, white)",
+              }}
+              aria-label="Workflow employment type"
+              title={config.metaLabel || "Employment type"}
+            >
+              <option value="" disabled>
+                Type
+              </option>
+              <option value="W2">W2</option>
+              <option value="1099">1099</option>
+              <option value="RNR">RNR</option>
+            </select>
+            <details className="relative">
+              <summary aria-label="Employment type help" className="cursor-pointer rounded-full px-1.5 text-xs text-[#475467]">?</summary>
+              <p role="note" className="absolute right-0 top-full z-50 mt-2 w-64 max-w-[70vw] rounded-lg border border-[#D0D5DD] bg-white p-3 text-xs font-normal text-[#344054] shadow-lg">
+                For EOR placements, choose the worker&apos;s W2 or 1099 payroll type here and use that same type in the workflow mapping. EOR is selected as the job&apos;s placement model. Choose RNR for Recruit and Release jobs.
+              </p>
+            </details>
+          </div>
+        ) : config.metaLabel ? (
+          <span
+            className="inline-flex max-w-[min(280px,32vw)] shrink-0 truncate rounded-full px-2.5 py-0.5 text-xs font-semibold max-[999px]:max-w-[24vw] max-[999px]:px-1.5 max-[999px]:text-[10px]"
+            style={{
+              backgroundColor: "color-mix(in srgb, var(--brand-primary) 14%, white)",
+              color: "var(--brand-primary)",
+              border: "1px solid color-mix(in srgb, var(--brand-primary) 28%, white)",
+            }}
+            title={config.metaLabel}
+          >
+            {config.metaLabel}
+          </span>
+        ) : null}
       </div>
     );
 
@@ -204,8 +260,8 @@ export function useWorkflowBuilderHeaderChrome() {
               color: "var(--brand-primary)",
             }}
           >
-            <span className="max-[999px]:hidden">Test workflow</span>
-            <span className="hidden max-[999px]:inline">Test</span>
+            <span className="max-[999px]:hidden">Preview workflow</span>
+            <span className="hidden max-[999px]:inline">Preview</span>
           </button>
         ) : null}
         {!config.viewOnly ? (

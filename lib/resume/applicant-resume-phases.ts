@@ -1,3 +1,4 @@
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import { randomUUID } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -27,7 +28,7 @@ import { jobValidationServiceAreaResponse } from "@/lib/service-area/http";
 import { getSupabaseUrl } from "@/lib/supabase-env";
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
 
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
 type JsonRecord = Record<string, unknown>;
 

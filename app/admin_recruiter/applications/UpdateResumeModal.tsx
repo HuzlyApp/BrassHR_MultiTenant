@@ -476,7 +476,7 @@ export default function UpdateResumeModal({
                         Browse files
                       </span>
                       <p className="mt-4 text-xs leading-4 text-[#6B7280]">
-                        Max 10 MB files are allowed
+                        Max 5 MB files are allowed
                       </p>
                     </label>
                   )}
@@ -508,7 +508,6 @@ export default function UpdateResumeModal({
                       placeholder="First name"
                       value={firstName}
                       onChange={(event) => setFirstName(event.target.value)}
-                      maxLength={PERSON_NAME_MAX_LENGTH}
                       disabled={busy}
                       autoComplete="given-name"
                     />
@@ -523,7 +522,6 @@ export default function UpdateResumeModal({
                       placeholder="Last name"
                       value={lastName}
                       onChange={(event) => setLastName(event.target.value)}
-                      maxLength={PERSON_NAME_MAX_LENGTH}
                       disabled={busy}
                       autoComplete="family-name"
                     />

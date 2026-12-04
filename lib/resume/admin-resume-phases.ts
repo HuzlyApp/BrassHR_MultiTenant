@@ -1,3 +1,4 @@
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import { randomUUID } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -22,7 +23,7 @@ import {
 import { buildWorkerResumeFileName } from "@/lib/resume/worker-resume-file-name";
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
 
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
 type JsonRecord = Record<string, unknown>;
 
@@ -148,7 +149,7 @@ async function finalize(args: {
     return NextResponse.json({ error: "The resume upload did not finish. Please try again." }, { status: 400 });
   }
   if (objectSize > MAX_RESUME_BYTES) {
-    return NextResponse.json({ error: "Max file size is 10 MB." }, { status: 400 });
+    return NextResponse.json({ error: "Max file size is 5 MB." }, { status: 400 });
   }
 
   const fileName = textField(body, "fileName") || "resume.pdf";

@@ -25,7 +25,10 @@ export async function GET(req: NextRequest) {
         outcome: "success",
         metadata: { found: false },
       });
-      return NextResponse.json({ found: false }, { status: 404 });
+      return NextResponse.json(
+        { found: false },
+        { status: 404, headers: { "Cache-Control": "private, no-store" } }
+      );
     }
 
     auditInboundApiCall({
@@ -37,14 +40,17 @@ export async function GET(req: NextRequest) {
       outcome: "success",
       metadata: { found: true },
     });
-    return NextResponse.json({
-      found: true,
-      applicant_id: applicant.applicant_id,
-      email: applicant.email,
-      phone: applicant.phone,
-      full_name: applicant.full_name,
-      created_at: applicant.created_at,
-    });
+    return NextResponse.json(
+      {
+        found: true,
+        applicant_id: applicant.applicant_id,
+        email: applicant.email,
+        phone: applicant.phone,
+        full_name: applicant.full_name,
+        created_at: applicant.created_at,
+      },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
     auditInboundApiCall({
       req,
@@ -57,9 +63,21 @@ export async function GET(req: NextRequest) {
       },
     });
     if (error instanceof JobValidationError) {
+      if (error.code === "CONFLICT") return integrationError(409, "CONFLICT", error.message);
       return integrationError(400, "VALIDATION_ERROR", error.message);
     }
     console.error("[api/v1/applicants/search]", error);
     return integrationError(500, "INTERNAL", "Failed to search applicants");
   }
 }
+
+const METHOD_NOT_ALLOWED = async () =>
+  integrationError(405, "VALIDATION_ERROR", "Method Not Allowed", [], {
+    Allow: "GET",
+    "Cache-Control": "private, no-store",
+  });
+
+export const POST = METHOD_NOT_ALLOWED;
+export const PUT = METHOD_NOT_ALLOWED;
+export const PATCH = METHOD_NOT_ALLOWED;
+export const DELETE = METHOD_NOT_ALLOWED;

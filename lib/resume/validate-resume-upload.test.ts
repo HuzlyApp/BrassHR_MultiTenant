@@ -5,7 +5,15 @@ import {
 } from "@/lib/resume/validate-resume-upload";
 
 describe("validateResumeUploadFile", () => {
-  it("accepts pdf/docx resumes under 10MB", () => {
+  it("accepts exactly 5 MB and rejects one byte over", () => {
+    const file = { name: "resume.pdf", type: "application/pdf", size: 5 * 1024 * 1024 };
+    expect(validateResumeUploadFile(file)).toBeNull();
+    expect(validateResumeUploadFile({ ...file, size: file.size + 1 })).toContain("5 MB");
+  });
+  it("rejects empty resumes before parsing", () => {
+    expect(validateResumeUploadFile({ name: "empty.pdf", type: "application/pdf", size: 0 })).toMatch(/file is empty/i);
+  });
+  it("accepts pdf/docx resumes under 5 MB", () => {
     expect(
       validateResumeUploadFile({
         name: "jane-doe-resume.pdf",
@@ -22,11 +30,21 @@ describe("validateResumeUploadFile", () => {
         type: "image/png",
         size: 20_000,
       })
-    ).toMatch(/PDF, DOC, or DOCX/i);
+    ).toMatch(/PDF or DOCX/i);
   });
 });
 
 describe("validateExtractedResumeText", () => {
+  it("accepts a compact resume with contact details and summary/skills sections", () => {
+    const text = "Jane Doe\njane@qa.test\n912-555-0183\nSummary\nRN\nSkills\nCare";
+    expect(text.length).toBeLessThan(80);
+    expect(validateExtractedResumeText(text)).toBeNull();
+  });
+
+  it("does not accept a short contact card or a renamed non-resume document", () => {
+    expect(validateExtractedResumeText("Jane Doe\njane@qa.test\n912-555-0183\nContact me for details")).not.toBeNull();
+    expect(validateExtractedResumeText("Form W-2 Wage and Tax Statement\nEmployer\n912-555-0183\njane@qa.test")).not.toBeNull();
+  });
   it("accepts text that looks like a resume", () => {
     const text = `
 Jane Doe

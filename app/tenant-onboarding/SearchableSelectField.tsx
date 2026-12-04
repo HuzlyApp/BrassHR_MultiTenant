@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDown, Search } from "lucide-react"
+import { Check, ChevronDown, Search, X } from "lucide-react"
 import {
   useEffect,
   useLayoutEffect,
@@ -14,8 +14,8 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding"
 
 const inputTypographyStyle = {
-  fontFamily: "Inter, Arial, sans-serif",
-  fontSize: "16px",
+  fontFamily: "var(--brand-font-body), Inter, Arial, sans-serif",
+  fontSize: "var(--brand-font-size, 16px)",
   lineHeight: "24px",
   fontWeight: 400,
   letterSpacing: "0",
@@ -38,8 +38,12 @@ const MENU_GAP = 8
 
 type SearchableSelectFieldProps = {
   label: string
-  value: string
-  onChange: (value: string) => void
+  value?: string
+  onChange?: (value: string) => void
+  /** Multi-select mode: selected option labels. */
+  multiple?: boolean
+  values?: string[]
+  onValuesChange?: (values: string[]) => void
   onBlur?: () => void
   placeholder?: string
   searchPlaceholder?: string
@@ -51,6 +55,10 @@ type SearchableSelectFieldProps = {
   emptyMessage?: string
   /** Tighter field sizing for signup mobile layout */
   compact?: boolean
+  /** Dense controls for the centered BrassHR signup card (h-9). */
+  dense?: boolean
+  /** Hide the built-in label when the parent renders its own. */
+  hideLabel?: boolean
   /** Allow confirming a typed value that is not in `options` (any city in an allowed state). */
   allowCustom?: boolean
   /** Open the options panel above the field (useful near the bottom of modals). */
@@ -59,8 +67,11 @@ type SearchableSelectFieldProps = {
 
 export default function SearchableSelectField({
   label,
-  value,
+  value = "",
   onChange,
+  multiple = false,
+  values = [],
+  onValuesChange,
   onBlur,
   placeholder = "Select",
   searchPlaceholder,
@@ -71,6 +82,8 @@ export default function SearchableSelectField({
   error,
   emptyMessage = "No cities found",
   compact = false,
+  dense = false,
+  hideLabel = false,
   allowCustom = false,
   dropdownPlacement = "down",
 }: SearchableSelectFieldProps) {
@@ -89,6 +102,7 @@ export default function SearchableSelectField({
   const wrapperRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const filteredOptions = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -102,11 +116,31 @@ export default function SearchableSelectField({
     Boolean(customValue) &&
     !options.some((opt) => opt.toLowerCase() === customValue.toLowerCase())
 
+  const selectedValues = useMemo(
+    () => (multiple ? values : value ? [value] : []),
+    [multiple, values, value]
+  )
+  const selectedSet = useMemo(() => new Set(selectedValues), [selectedValues])
+
   function commitValue(next: string) {
-    onChange(next)
+    if (multiple) {
+      const exists = selectedSet.has(next)
+      const nextValues = exists
+        ? selectedValues.filter((item) => item !== next)
+        : [...selectedValues, next]
+      onValuesChange?.(nextValues)
+      setQuery("")
+      return
+    }
+    onChange?.(next)
     setOpen(false)
     setQuery("")
     onBlur?.()
+  }
+
+  function removeValue(next: string) {
+    if (!multiple) return
+    onValuesChange?.(selectedValues.filter((item) => item !== next))
   }
 
   useEffect(() => {
@@ -115,6 +149,27 @@ export default function SearchableSelectField({
 
   useEffect(() => {
     if (!open) setQuery("")
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open || !mounted) return
+    searchInputRef.current?.focus()
+  }, [open, mounted])
+
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as Node
+      if (searchInputRef.current?.contains(target)) return
+      if (event.key.length !== 1) return
+      event.preventDefault()
+      setQuery((current) => current + event.key)
+      searchInputRef.current?.focus()
+    }
+    document.addEventListener("keydown", onKeyDown, true)
+    return () => document.removeEventListener("keydown", onKeyDown, true)
   }, [open])
 
   useLayoutEffect(() => {
@@ -193,16 +248,20 @@ export default function SearchableSelectField({
   }, [open, onBlur])
 
   const displayPlaceholder = loading ? "Loading…" : placeholder
-  const isDisabled = disabled || loading
-  const labelClass = compact
-    ? "mb-[6px] block text-[13px] font-medium leading-[18px] text-[#0f172a] min-[1440px]:mb-[8px] min-[1440px]:text-[14px] min-[1440px]:leading-[20px]"
-    : "mb-[8px] block text-[14px] font-medium leading-[20px] text-[#0f172a]"
-  const triggerClass = compact
-    ? "flex h-[48px] w-full cursor-pointer items-center justify-between rounded-[6px] border bg-white px-[12px] pr-10 text-left text-[14px] leading-[22px] outline-none transition min-[1440px]:h-[56px] min-[1440px]:rounded-[8px] min-[1440px]:px-[14px] min-[1440px]:text-[16px] min-[1440px]:leading-[24px]"
-    : "flex h-[56px] w-full cursor-pointer items-center justify-between rounded-[8px] border bg-white px-[14px] pr-10 text-left outline-none transition"
+  const triggerDisabled = disabled || loading
+  const labelClass = dense
+    ? "mb-2 block text-[12px] font-normal leading-4 text-[#6B7280]"
+    : compact
+      ? "mb-[6px] block text-[13px] font-medium leading-[18px] text-[#0f172a] min-[1440px]:mb-[8px] min-[1440px]:text-[14px] min-[1440px]:leading-[20px]"
+      : "mb-[8px] block text-[14px] font-medium leading-[20px] text-[#0f172a]"
+  const triggerClass = dense
+    ? "flex h-9 w-full cursor-pointer items-center justify-between rounded-lg border bg-white px-2.5 pr-9 text-left text-[12px] leading-4 outline-none transition"
+    : compact
+      ? "flex h-[48px] w-full cursor-pointer items-center justify-between rounded-[6px] border bg-white px-[12px] pr-10 text-left text-[14px] leading-[22px] outline-none transition min-[1440px]:h-[56px] min-[1440px]:rounded-[8px] min-[1440px]:px-[14px] min-[1440px]:text-[16px] min-[1440px]:leading-[24px]"
+      : "flex h-[56px] w-full cursor-pointer items-center justify-between rounded-[8px] border bg-white px-[14px] pr-10 text-left outline-none transition"
 
   const menu =
-    open && !isDisabled && mounted
+    open && !disabled && mounted
       ? createPortal(
           <div
             ref={menuRef}
@@ -212,6 +271,7 @@ export default function SearchableSelectField({
             <div className="relative border-b border-[#e2e8f0] p-2">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94a3b8]" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -250,18 +310,24 @@ export default function SearchableSelectField({
                 </button>
               ) : null}
               {filteredOptions.length > 0 ? (
-                filteredOptions.map((opt) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => commitValue(opt)}
-                    className={`w-full cursor-pointer px-[14px] py-2.5 text-left text-[16px] leading-[24px] text-[#0f172a] hover:bg-[#f1f5f9] ${
-                      opt === value ? "bg-[#eff6ff] font-medium" : ""
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                ))
+                filteredOptions.map((opt) => {
+                  const selected = selectedSet.has(opt)
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => commitValue(opt)}
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 px-[14px] py-2.5 text-left text-[16px] leading-[24px] text-[#0f172a] hover:bg-[#f1f5f9] ${
+                        selected ? "bg-[#eff6ff] font-medium" : ""
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{opt}</span>
+                      {multiple && selected ? (
+                        <Check className="h-4 w-4 shrink-0 text-[color:var(--brand-primary)]" />
+                      ) : null}
+                    </button>
+                  )
+                })
               ) : showCustomOption ? null : (
                 <p className="px-[14px] py-3 text-[14px] text-[#64748b]">{emptyMessage}</p>
               )}
@@ -271,26 +337,35 @@ export default function SearchableSelectField({
         )
       : null
 
+  const triggerText = multiple
+    ? selectedValues.length > 0
+      ? `${selectedValues.length} selected`
+      : displayPlaceholder
+    : value || displayPlaceholder
+  const hasSelection = multiple ? selectedValues.length > 0 : Boolean(value)
+
   return (
     <div ref={wrapperRef}>
-      <label className={labelClass}>
-        {label}
-        {required ? <span className="ml-1 text-[#DC2626]">*</span> : null}
-      </label>
+      {hideLabel || !label ? null : (
+        <label className={labelClass}>
+          {label}
+          {required ? <span className="ml-1 text-[#DC2626]">*</span> : null}
+        </label>
+      )}
       <div className="relative">
         <button
           ref={triggerRef}
           type="button"
-          disabled={isDisabled}
+          disabled={triggerDisabled}
           onClick={() => {
-            if (isDisabled) return
+            if (triggerDisabled) return
             setOpen((prev) => !prev)
           }}
           onBlur={() => {
             if (!open) onBlur?.()
           }}
           style={
-            compact
+            dense || compact
               ? {
                   fontFamily: inputTypographyStyle.fontFamily,
                   fontWeight: inputTypographyStyle.fontWeight,
@@ -302,18 +377,39 @@ export default function SearchableSelectField({
             error
               ? inputErrorClass
               : open
-                ? `${activeBorderClass} ${value ? "text-[#0f172a]" : "text-[#94a3b8]"}`
-                : `border-[#cbd5e1] ${inputFocusClass} ${value ? "text-[#0f172a]" : "text-[#94a3b8]"}`
-          } ${compact ? "" : inputTextClass}`}
+                ? `${activeBorderClass} ${hasSelection ? "text-[#0f172a]" : "text-[#94a3b8]"}`
+                : `border-[#cbd5e1] ${inputFocusClass} ${hasSelection ? "text-[#0f172a]" : "text-[#94a3b8]"}`
+          } ${dense || compact ? "" : inputTextClass}`}
         >
-          <span className="truncate">{value || displayPlaceholder}</span>
+          <span className="truncate">{triggerText}</span>
           <ChevronDown
-            className={`pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[#64748b] transition-transform ${
-              open ? "rotate-180" : ""
-            }`}
+            className={`pointer-events-none absolute right-3 top-1/2 ${
+              dense ? "h-4 w-4" : "h-5 w-5"
+            } -translate-y-1/2 text-[#64748b] transition-transform ${open ? "rotate-180" : ""}`}
           />
         </button>
       </div>
+      {multiple && selectedValues.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {selectedValues.map((item) => (
+            <span
+              key={item}
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1 text-[12px] font-medium leading-4 text-[#0F172A]"
+            >
+              <span className="min-w-0 truncate">{item}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${item}`}
+                disabled={triggerDisabled}
+                onClick={() => removeValue(item)}
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[#64748B] transition hover:bg-[#E2E8F0] hover:text-[#0F172A] disabled:opacity-50"
+              >
+                <X className="h-3 w-3" strokeWidth={2.5} />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
       {error ? (
         <p className="to-field-error mt-[6px] text-[12px] font-normal leading-[16px] text-[#DC2626]">
           {error}

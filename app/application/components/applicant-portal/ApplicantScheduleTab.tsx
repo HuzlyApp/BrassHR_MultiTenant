@@ -195,12 +195,12 @@ export function ApplicantScheduleTab({
       <div className={`${WORKER_SCHEDULE_CARD_CLASS} p-5`}>
         <div>
           <h1 className={WORKER_SCHEDULE_TITLE_CLASS} style={WORKER_SCHEDULE_TITLE_STYLE}>
-            Schedule
+            {isCalendarView ? "Schedule" : "Time Tracking"}
           </h1>
           <p className={WORKER_SCHEDULE_SUBTITLE_CLASS} style={WORKER_SCHEDULE_SUBTITLE_STYLE}>
             {isCalendarView
               ? "Manage Schedules & Appointments"
-              : "Clock in, clock out & track your day"}
+              : "Easily track your work hours, monitor attendance, and keep your timesheets accurate."}
           </p>
         </div>
 
@@ -248,12 +248,12 @@ export function ApplicantScheduleTab({
                 ) : (
                   <button
                     type="button"
-                    disabled={attendanceSubmitting || isCompleted}
+                    disabled={attendanceSubmitting}
                     onClick={() => onAttendanceAction("clock_in")}
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[color:var(--brand-primary)] px-4 text-[12px] font-semibold text-white transition hover:brightness-90 disabled:opacity-60"
                   >
                     <Play className="h-4 w-4" />
-                    {attendanceSubmitting ? "Verifying..." : "Clock-In"}
+                    {attendanceSubmitting ? "Verifying..." : isCompleted ? "Clock-In Again" : "Clock-In"}
                   </button>
                 )}
               </div>

@@ -1,3 +1,4 @@
+import { hireStageForStepKey } from "@/lib/onboarding/hire-stage-catalog";
 import type { StepCategory, StepDefinition } from "./types";
 
 export type LibraryHirePhase = "pre_hire" | "post_hire";
@@ -290,13 +291,15 @@ const CANVAS_STEP_THEME_ALIASES: Record<string, string> = {
   "custom-application-form": LIBRARY_THEME_COLORS.intake,
   "document-upload": LIBRARY_THEME_COLORS.intake,
   "release-to-client": LIBRARY_THEME_COLORS.submission,
-  "client-review": LIBRARY_THEME_COLORS.submission,
+  "submit-to-client": LIBRARY_THEME_COLORS.submission,
+  "submit-to-msp": LIBRARY_THEME_COLORS.submission,
+  "client-review": LIBRARY_THEME_COLORS.interview,
   "candidate-selection": LIBRARY_THEME_COLORS.interview,
   "internal-select": LIBRARY_THEME_COLORS.interview,
   "interview-qualification": LIBRARY_THEME_COLORS.interview,
   "pay-and-start-date": LIBRARY_THEME_COLORS.offerAgreement,
   "i9-section-1": LIBRARY_THEME_COLORS.offerAgreement,
-  "manager-facility-approval": LIBRARY_THEME_COLORS.approvals,
+  "manager-facility-approval": LIBRARY_THEME_COLORS.submission,
   "hr-final-approval": LIBRARY_THEME_COLORS.approvals,
   "completion-milestone": LIBRARY_THEME_COLORS.approvals,
 };
@@ -315,20 +318,27 @@ const FIGMA_STEP_THEME_BY_ID = buildFigmaStepThemeMap();
 
 /**
  * Canvas node accent: same stage color as Steps Library (icon bg + border).
- * Prefers settings.stageName when present, then library step id map.
+ * Prefers settings.stageName, then hire-stage catalog (same source as the pad label),
+ * then the legacy step-id color map.
  */
 export function resolveCanvasStepThemeColor(
   stepId: string,
   stageName?: string | null
 ): string {
-  const stage = String(stageName ?? "").trim().toLowerCase();
-  if (stage && STAGE_NAME_THEME_COLORS[stage]) {
-    return STAGE_NAME_THEME_COLORS[stage];
+  const explicitStage = String(stageName ?? "").trim().toLowerCase();
+  if (explicitStage && STAGE_NAME_THEME_COLORS[explicitStage]) {
+    return STAGE_NAME_THEME_COLORS[explicitStage];
   }
 
   const id = String(stepId ?? "").trim();
   if (!id) return LIBRARY_THEME_COLORS.slate;
   if (id === CUSTOM_STEP_ID) return LIBRARY_THEME_COLORS.slate;
+
+  const catalogStage = hireStageForStepKey(id)?.trim().toLowerCase() ?? "";
+  if (catalogStage && STAGE_NAME_THEME_COLORS[catalogStage]) {
+    return STAGE_NAME_THEME_COLORS[catalogStage];
+  }
+
   return FIGMA_STEP_THEME_BY_ID[id] ?? LIBRARY_THEME_COLORS.slate;
 }
 

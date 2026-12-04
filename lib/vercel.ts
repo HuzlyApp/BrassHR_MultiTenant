@@ -1,3 +1,5 @@
+import { usesTenantQueryUrls } from "@/lib/tenant/tenant-vanity-url";
+
 export type VercelProjectDomain = {
   name: string;
   verified: boolean;
@@ -23,10 +25,13 @@ export function isVercelDomainRegistrationConfigured(): boolean {
  * Registers `{slug}.{ROOT_DOMAIN}` on the Vercel project so Let's Encrypt can issue
  * per-subdomain SSL while DNS stays on Cloudflare (wildcard CNAME → Vercel).
  */
-export async function registerTenantDomain(slug: string): Promise<
+export async function registerTenantDomain(slug: string, options?: { origin?: string }): Promise<
   | { ok: true; skipped: false; domain: VercelProjectDomain }
   | { ok: true; skipped: true; reason: string }
 > {
+  if (options?.origin && usesTenantQueryUrls(new URL(options.origin).hostname)) {
+    return { ok: true, skipped: true, reason: "Deployment uses tenant query URLs" };
+  }
   const cfg = vercelConfig();
   if (!cfg) {
     return { ok: true, skipped: true, reason: "Vercel env not configured" };
@@ -76,11 +81,17 @@ export async function registerTenantDomain(slug: string): Promise<
     code === "domain_already_in_use" ||
     /already/i.test(message)
   ) {
-    return {
-      ok: true,
-      skipped: false,
-      domain: { name: host, verified: true },
-    };
+    // A conflict may mean the domain belongs to another project. Only accept
+    // retries after confirming it exists on this exact project and team.
+    const lookup = new URL(`https://api.vercel.com/v9/projects/${encodeURIComponent(cfg.projectId)}/domains/${encodeURIComponent(host)}`);
+    lookup.searchParams.set("teamId", cfg.teamId);
+    const existing = await fetch(lookup.toString(), {
+      headers: { Authorization: `Bearer ${cfg.token}` }, cache: "no-store",
+    });
+    if (existing.ok) {
+      const domain = await existing.json() as VercelProjectDomain;
+      if (domain.name === host) return { ok: true, skipped: false, domain: { ...domain, verified: domain.verified === true } };
+    }
   }
 
   throw new Error(`Vercel domain registration failed (${res.status}): ${message}`);

@@ -24,11 +24,18 @@ export type StaffStepActionEligibility = {
 export type StaffStepEmailResult = {
   sent: boolean;
   skipped: boolean;
+  queued?: boolean;
   reason?: string;
   nextStepTitle?: string | null;
   /** Set when the requested step was still locked, so the email opened `nextStepTitle` instead. */
   lockedStepTitle?: string | null;
+  recipientEmail?: string | null;
 };
+
+export function staffEmailRecipientSuffix(email: StaffStepEmailResult | null | undefined): string {
+  const address = email?.recipientEmail?.trim();
+  return address ? ` to ${address}` : "";
+}
 
 export const STAFF_REVIEW_NOTE_MAX_LENGTH = 2000;
 
@@ -192,6 +199,12 @@ export function staffActionResultMessage(
       message: email.nextStepTitle
         ? `Step completed. The candidate was emailed a link to continue with "${email.nextStepTitle}".`
         : "Step completed. The candidate was emailed a link to continue.",
+    };
+  }
+  if (email.queued) {
+    return {
+      tone: "success",
+      message: "Step completed. Any notifications are being sent.",
     };
   }
   switch (email.reason) {

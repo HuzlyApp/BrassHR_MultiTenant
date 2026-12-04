@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isI9CheckboxStep } from "@/lib/onboarding/candidate-checkbox-steps";
+import { isOfferAcceptanceStep } from "@/lib/onboarding/offer-acceptance";
+import { isApplicationFrozen, APPLICATION_FROZEN_MESSAGE } from "@/lib/onboarding/application-freeze";
 import { staffDisplayName } from "@/lib/account/resolve-staff-users";
 import { writeActivityLog } from "@/lib/audit/activity-log";
 import {
@@ -6,6 +9,7 @@ import {
   contextToTemplateVariables,
 } from "@/lib/email/applicant-email-context";
 import { sendStepReadyEmail } from "@/lib/onboarding/step-ready-email";
+import { notifyCandidateStepReadyInPortal } from "@/lib/onboarding/notify-candidate-step-ready";
 import { sendConfiguredStepCompletionEmail, readStepEmailTemplateKey } from "@/lib/onboarding/step-completion-email";
 import {
   notifyHrFinalApprovalCompleted,
@@ -16,7 +20,9 @@ import {
   POST_HIRE_NOT_AVAILABLE_CODE,
   POST_HIRE_NOT_AVAILABLE_MESSAGE,
   isStaffOwnedAssignedRecord,
+  isCandidateSkillAssessmentStep,
   mapAssignedStepRecords,
+  matchTenantStepForAssignedRecord,
   parseAssignedStepPhase,
   resolveAssignedStepStatus,
   toAssignedStepRecordInput,
@@ -33,7 +39,10 @@ import { canStaffAccessPostHireSteps } from "@/lib/onboarding/resolve-candidate-
 import { ensureCandidateConvertedIfAgreementCompleted } from "@/lib/onboarding/auto-convert-after-agreement";
 import { isAgreementEsignStep } from "@/lib/onboarding/lock-post-hire";
 import { loadApplicationWorkflowPhase } from "@/lib/onboarding/resolve-application-workflow-phase";
-import { resolveInstanceApplicationId } from "@/lib/onboarding/scoped-step-progress";
+import {
+  loadScopedStepProgress,
+  resolveInstanceApplicationId,
+} from "@/lib/onboarding/scoped-step-progress";
 import { RECRUITER_SCREENING_STEP_TYPE } from "@/lib/onboarding/recruiter-screening-progress";
 import { advanceApplicationToScreeningComplete } from "@/lib/onboarding/recruiter-screening-status";
 import { isInterviewStep } from "@/lib/onboarding/interview-step";
@@ -72,6 +81,8 @@ import {
   isWorkerVisibleStep,
 } from "@/lib/onboarding/workflow-settings";
 import { isParameterizedJobApplicationStepType } from "@/lib/onboarding/job-application-parameters";
+import { isPayAndStartDateWorkflowStep } from "@/lib/onboarding/pay-and-start-date-step";
+import { normalizeWorkerPayRateAmount } from "@/lib/admin/worker-pay-rate";
 
 const STAFF_REVIEW_HISTORY_LIMIT = 20;
 
@@ -165,6 +176,7 @@ export function staffStepVariant(
  */
 export function canReviewUnlinkedRecord(record: UnlinkedStepRecord | null | undefined): boolean {
   if (!record) return false;
+  if (isI9CheckboxStep({ stepType: record.stepType }) || isOfferAcceptanceStep({ stepType: record.stepType }) || isCandidateSkillAssessmentStep(record)) return false;
   if (isInternalLibraryStepId(record.stepType) || isParameterizedJobApplicationStepType(record.stepType)) return true;
   return !isApplicantCompletionOwner(asText(record.settings?.completionOwner));
 }
@@ -286,14 +298,22 @@ export async function loadStaffStepContext(
     }),
   ]);
   const tenantSteps = config?.steps ?? [];
+  // Match the same tenant step the hire-journey inspection uses (prefer the row with
+  // progress). Completing without progress often left the record done and the portal open.
+  const progressByStepId = await loadScopedStepProgress(supabase, {
+    tenantId,
+    workerId,
+    applicationId,
+  });
 
   const mapped = await mapInstanceStepRecord(supabase, {
     tenantId,
     instanceId: String(instance.id),
     recordId: String(record.id),
     tenantSteps,
-    progressByStepId: new Map(),
+    progressByStepId,
     assignedAt: asText(instance.started_at) ?? asText(instance.created_at),
+    applicationId,
   });
   if (!mapped) return { ok: false, status: 404, error: "Workflow step not found" };
 
@@ -538,9 +558,12 @@ async function notifyCandidateNextStep(
           // The next step is another staff step, so candidate shouldn't be emailed yet
           return { sent: false, skipped: true, reason: "WAITING_ON_INTERNAL_STEP", nextStepTitle: null };
         }
-        // It is a candidate step!
+        // It is a candidate step — resolve the published step_key (not workflow node id).
         nextStepTitle = nextIncomplete.title;
-        nextStepKey = nextIncomplete.snapshot_step_id || nextIncomplete.step_type;
+        const matched = config
+          ? matchTenantStepForAssignedRecord(nextIncomplete, config.steps ?? [], new Set())
+          : null;
+        nextStepKey = matched?.step_key || nextIncomplete.step_type || null;
       }
     }
 
@@ -581,6 +604,16 @@ async function notifyCandidateNextStep(
     if (!ctx) {
       return { sent: false, skipped: true, reason: "NO_APPLICANT_EMAIL", nextStepTitle };
     }
+
+    // Portal bell + notifications page (non-fatal if it fails).
+    void notifyCandidateStepReadyInPortal(supabase, {
+      tenantId: params.tenantId,
+      workerId: params.workerId,
+      nextStepTitle,
+      jobTitle,
+      link: ctx.applicantContinuationPath,
+      phase: activePhase,
+    });
 
     const result = await sendStepReadyEmail(supabase, {
       phase: activePhase,
@@ -814,17 +847,31 @@ export async function applyStaffWorkflowStepAction(
     action: StaffStepAction;
     note: string | null;
     actor: { userId: string | null; email: string | null };
-    notifyCandidate: boolean;
+    /** Defaults to true on complete. Pass false to skip (e.g. welcome email already sent). */
+    notifyCandidate?: boolean;
     origin: string | null;
     request?: Request;
     /** Staff completing a candidate's upload step after collecting the documents themselves. */
     onBehalfOfCandidate?: boolean;
     /** The caller already sent this step's email before marking it complete. */
     skipConfiguredCompletionEmail?: boolean;
+    agreedPayRate?: string | null;
+    agreedStartDate?: string | null;
+    /** Vendor + Passed/Failed/Waived for Background Check / Drug / OIG before complete. */
+    complianceEvidence?: {
+      status: "passed" | "failed" | "waived" | "not_required";
+      vendorName: string;
+      externalRef?: string | null;
+      resultSummary?: string | null;
+      notes?: string | null;
+    } | null;
+    /** Route handlers pass Next after() so slow email/notification side-effects never block Saving. */
+    scheduleBackgroundTask?: (task: () => Promise<void>) => void;
   }
 ): Promise<StaffStepActionResult> {
   const { workerId, tenantId, action } = params;
   const note = params.note?.trim() || null;
+  let complianceJobRequisitionId: string | null = null;
   if (action === "reject" && !note) {
     return { ok: false, status: 400, code: "NOTE_REQUIRED", error: "Add a note explaining why this step is rejected." };
   }
@@ -837,11 +884,39 @@ export async function applyStaffWorkflowStepAction(
   if (!ctx.ok) return ctx;
 
   const initial = staffEligibilityFor(ctx);
+  if (ctx.applicationId && await isApplicationFrozen(supabase, tenantId, ctx.applicationId)) {
+    return { ok: false, status: 409, code: "APPLICATION_FROZEN", error: APPLICATION_FROZEN_MESSAGE };
+  }
+  if (action === "complete" && (isI9CheckboxStep(ctx.mapped) || isOfferAcceptanceStep(ctx.mapped) || isCandidateSkillAssessmentStep(ctx.mapped))) {
+    return { ok: false, status: 409, code: "CANDIDATE_ACTION_REQUIRED",
+      error: "The candidate must complete this step in their application portal. Staff can review it after submission." };
+  }
   const onBehalf =
     !initial.allowed &&
     ctx.mapped.candidateOwned === true &&
     params.onBehalfOfCandidate === true &&
     action === "complete";
+  const payAndStartStep = isPayAndStartDateWorkflowStep({
+    stepType: ctx.mapped.stepType,
+    stepKey: ctx.mapped.stepKey,
+    snapshotStepId: ctx.mapped.snapshotStepId,
+    workflowStepId:
+      typeof ctx.tenantStep?.metadata?.workflow_step_id === "string"
+        ? ctx.tenantStep.metadata.workflow_step_id
+        : null,
+  });
+  if (action === "complete" && payAndStartStep) {
+    const payParsed = normalizeWorkerPayRateAmount(params.agreedPayRate);
+    const startDate = String(params.agreedStartDate ?? "").trim();
+    if (!payParsed.ok || !startDate) {
+      return {
+        ok: false,
+        status: 400,
+        code: "PAY_START_REQUIRED",
+        error: "Enter an agreed pay rate and start date before completing this step.",
+      };
+    }
+  }
   if (action === "complete" && agreementStepCompletedByStaff(ctx)) {
     return {
       ok: false,
@@ -850,6 +925,83 @@ export async function applyStaffWorkflowStepAction(
       error:
         "The candidate has to sign Agreement e-sign first. After their signature is saved, preview the signed document and mark the step complete.",
     };
+  }
+  // BUG-351: compliance / interview steps need evidence before Mark as complete.
+  if (action === "complete") {
+    const {
+      hasRequiredComplianceEvidence,
+      loadStepCheckResult,
+      stepCheckKind,
+      upsertComplianceCheckEvidence,
+    } = await import("@/lib/onboarding/step-check-results");
+    const checkKind = stepCheckKind(ctx.mapped.stepType);
+    if (checkKind === "compliance") {
+      if (params.complianceEvidence) {
+        const actorName = await resolveActorName(supabase, params.actor);
+        let jobRequisitionId: string | null = null;
+        if (ctx.applicationId) {
+          const { data: appRow } = await supabase
+            .from("job_applications")
+            .select("job_requisition_id")
+            .eq("id", ctx.applicationId)
+            .eq("tenant_id", tenantId)
+            .maybeSingle();
+          jobRequisitionId = asText(appRow?.job_requisition_id);
+        }
+        const saved = await upsertComplianceCheckEvidence(supabase, {
+          tenantId,
+          workerId,
+          stepRecordId: String(ctx.record.id),
+          workflowInstanceId: String(ctx.record.workflow_instance_id),
+          stepType: ctx.mapped.stepType,
+          applicationId: ctx.applicationId,
+          jobRequisitionId,
+          evidence: params.complianceEvidence,
+          actor: { ...params.actor, displayName: actorName },
+        });
+        if (!saved.ok) {
+          return { ok: false, status: 400, code: "COMPLIANCE_EVIDENCE_REQUIRED", error: saved.error };
+        }
+        complianceJobRequisitionId = jobRequisitionId;
+      }
+      const check = await loadStepCheckResult(supabase, {
+        tenantId,
+        stepRecordId: String(ctx.record.id),
+        stepType: ctx.mapped.stepType,
+      });
+      if (!hasRequiredComplianceEvidence(check)) {
+        return {
+          ok: false,
+          status: 400,
+          code: "COMPLIANCE_EVIDENCE_REQUIRED",
+          error:
+            "Enter a vendor and result (Passed, Failed, or Waived) before marking this compliance step complete.",
+        };
+      }
+    }
+    if (
+      isInterviewStep({
+        stepKey: ctx.mapped.stepKey,
+        stepType: ctx.mapped.stepType,
+        onboardingType: ctx.mapped.onboardingType,
+        title: ctx.mapped.title,
+      })
+    ) {
+      const { data: scheduleRows } = await supabase
+        .from("interview_schedules")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .eq("worker_id", workerId)
+        .limit(1);
+      if (!scheduleRows?.length) {
+        return {
+          ok: false,
+          status: 400,
+          code: "INTERVIEW_EVIDENCE_REQUIRED",
+          error: "Schedule or record an interview before marking this interview step complete.",
+        };
+      }
+    }
   }
   if (!initial.allowed && !onBehalf) return notStaffOwned(initial);
 
@@ -962,14 +1114,18 @@ export async function applyStaffWorkflowStepAction(
 
   await writeActivityLog({
     actorUserId: params.actor.userId,
-    action: `workflow_step.staff_${action}`,
-    entityType: "applicant_workflow_step_record",
-    entityId: String(ctx.record.id),
+    // BUG-444: distinct action so Activity History shows on-behalf completions.
+    action: onBehalf
+      ? `workflow_step.staff_${action}_on_behalf`
+      : `workflow_step.staff_${action}`,
+    entityType: "worker",
+    entityId: workerId,
     tenantId,
     metadata: {
       worker_id: workerId,
       application_id: ctx.applicationId,
       onboarding_step_id: tenantStepId,
+      step_record_id: String(ctx.record.id),
       step_title: ctx.mapped.title,
       previous_status: currentStatus,
       status: nextStatus,
@@ -1027,37 +1183,9 @@ export async function applyStaffWorkflowStepAction(
   const configuredTemplateKey = readStepEmailTemplateKey(ctx.record.settings);
   const welcomeAlreadySent =
     params.skipConfiguredCompletionEmail === true && configuredTemplateKey === "welcome";
-  if (action === "complete" && currentStatus !== "completed" && !welcomeAlreadySent) {
-    await sendConfiguredStepCompletionEmail(supabase, {
-      tenantId,
-      workerId,
-      origin: params.origin,
-      settings: ctx.record.settings,
-      stepTitle: ctx.mapped.title,
-      stepId: String(ctx.record.id),
-      request: params.request,
-    });
-  }
 
-  if (
-    nextStatus === "completed" &&
-    ctx.applicationId
-  ) {
+  if (nextStatus === "completed" && ctx.applicationId) {
     try {
-      if (action === "complete" && currentStatus !== "completed") {
-        await notifyHrFinalApprovalCompleted(supabase, {
-          tenantId,
-          workerId,
-          origin: params.origin,
-          configuredTemplateKey,
-          step: {
-            snapshotStepId: ctx.mapped.snapshotStepId,
-            stepKey: ctx.mapped.stepKey,
-            stepType: ctx.mapped.stepType,
-            title: ctx.mapped.title,
-          },
-        });
-      }
       await unlockPostHireWhenRequiredComplete(supabase, {
         tenantId,
         workerId,
@@ -1070,23 +1198,154 @@ export async function applyStaffWorkflowStepAction(
     }
   }
 
-  const email =
-    action === "complete" && params.notifyCandidate
-      ? await notifyCandidateNextStep(supabase, {
+  if (action === "complete" && payAndStartStep) {
+    const payParsed = normalizeWorkerPayRateAmount(params.agreedPayRate);
+    const startDate = String(params.agreedStartDate ?? "").trim().slice(0, 10);
+    if (payParsed.ok) {
+      const { data: existingWorkerPay } = await supabase
+        .from("worker")
+        .select("hourly_rate, pay_rate_period")
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      const previousRate =
+        existingWorkerPay && (existingWorkerPay as { hourly_rate?: unknown }).hourly_rate != null
+          ? Number((existingWorkerPay as { hourly_rate?: unknown }).hourly_rate)
+          : null;
+      const previousPeriod =
+        existingWorkerPay && (existingWorkerPay as { pay_rate_period?: unknown }).pay_rate_period
+          ? String((existingWorkerPay as { pay_rate_period?: unknown }).pay_rate_period)
+          : null;
+      await supabase
+        .from("worker")
+        .update({
+          hourly_rate: payParsed.value,
+          pay_rate_period: "hourly",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId);
+      await writeActivityLog({
+        tenantId,
+        actorUserId: params.actor.userId ?? null,
+        entityType: "worker",
+        entityId: workerId,
+        action: "worker.profile.pay_rate_update",
+        metadata: {
+          worker_id: workerId,
+          application_id: ctx.applicationId,
+          field: "pay_rate",
+          previous_rate: Number.isFinite(previousRate) ? previousRate : null,
+          previous_period: previousPeriod,
+          new_rate: Number(payParsed.value),
+          period: "Hourly",
+          agreed_start_date: startDate || null,
+          step_title: ctx.mapped.title,
+        },
+        request: params.request,
+      });
+      if (ctx.applicationId) {
+        const { data: appRow } = await supabase
+          .from("job_applications")
+          .select("job_requisition_id")
+          .eq("id", ctx.applicationId)
+          .eq("tenant_id", tenantId)
+          .maybeSingle();
+        const jobId = String(appRow?.job_requisition_id ?? "").trim();
+        if (jobId) {
+          await supabase
+            .from("job_requisitions")
+            .update({ target_start_date: startDate, updated_at: new Date().toISOString() })
+            .eq("id", jobId)
+            .eq("tenant_id", tenantId);
+        }
+      }
+    }
+  }
+
+  // Step-status sync trigger maps completed → passed and can wipe Failed/Waived; re-apply evidence.
+  if (action === "complete" && params.complianceEvidence) {
+    const { upsertComplianceCheckEvidence } = await import("@/lib/onboarding/step-check-results");
+    const actorName = await resolveActorName(supabase, params.actor);
+    await upsertComplianceCheckEvidence(supabase, {
+      tenantId,
+      workerId,
+      stepRecordId: String(ctx.record.id),
+      workflowInstanceId: String(ctx.record.workflow_instance_id),
+      stepType: ctx.mapped.stepType,
+      applicationId: ctx.applicationId,
+      jobRequisitionId: complianceJobRequisitionId,
+      evidence: params.complianceEvidence,
+      actor: { ...params.actor, displayName: actorName },
+    });
+  }
+
+  const runNotificationSideEffects = async (): Promise<StaffStepEmailResult | null> => {
+    if (action === "complete" && currentStatus !== "completed" && !welcomeAlreadySent) {
+      await sendConfiguredStepCompletionEmail(supabase, {
+        tenantId,
+        workerId,
+        origin: params.origin,
+        settings: ctx.record.settings,
+        stepTitle: ctx.mapped.title,
+        stepId: String(ctx.record.id),
+        request: params.request,
+      });
+    }
+
+    if (nextStatus === "completed" && ctx.applicationId && action === "complete" && currentStatus !== "completed") {
+      try {
+        await notifyHrFinalApprovalCompleted(supabase, {
           tenantId,
           workerId,
-          applicationId: ctx.applicationId,
           origin: params.origin,
-          progressId,
-          tenantConfig: ctx.config,
-          completedStepId: tenantStepId ?? String(ctx.record.id),
-          completedStepTitle: ctx.mapped.title,
-          instanceId: String(ctx.instance.id),
-          completedRecordId: String(ctx.record.id),
-          completedPosition: typeof ctx.record.position === "number" ? ctx.record.position : 0,
-        })
-      : null;
+          configuredTemplateKey,
+          step: {
+            snapshotStepId: ctx.mapped.snapshotStepId,
+            stepKey: ctx.mapped.stepKey,
+            stepType: ctx.mapped.stepType,
+            title: ctx.mapped.title,
+          },
+        });
+      } catch (hrNotifyError) {
+        console.error("[staff-workflow-step-review] HR final approval notify failed", hrNotifyError);
+      }
+    }
 
+    if (action === "complete" && params.notifyCandidate !== false) {
+      return await notifyCandidateNextStep(supabase, {
+        tenantId,
+        workerId,
+        applicationId: ctx.applicationId,
+        origin: params.origin,
+        progressId,
+        tenantConfig: ctx.config,
+        completedStepId: tenantStepId ?? String(ctx.record.id),
+        completedStepTitle: ctx.mapped.title,
+        instanceId: String(ctx.instance.id),
+        completedRecordId: String(ctx.record.id),
+        completedPosition: typeof ctx.record.position === "number" ? ctx.record.position : 0,
+      });
+    }
+    return null;
+  };
+
+  if (params.scheduleBackgroundTask) {
+    params.scheduleBackgroundTask(async () => {
+      try {
+        await runNotificationSideEffects();
+      } catch (bgError) {
+        console.error("[staff-workflow-step-review] background notifications failed", bgError);
+      }
+    });
+    const email: StaffStepEmailResult | null =
+      action === "complete" && params.notifyCandidate !== false
+        ? { sent: false, skipped: false, queued: true }
+        : null;
+    return { ok: true, status: nextStatus, review, email, applicationStatus };
+  }
+
+  const email = await runNotificationSideEffects();
   return { ok: true, status: nextStatus, review, email, applicationStatus };
 }
 

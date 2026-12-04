@@ -2,31 +2,48 @@
 
 /* eslint-disable react-hooks/static-components */
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+
+import { PanelLeftClose, X } from "lucide-react";
 import { SidebarSubmenuToggleIcon } from "@/app/components/sidebar/SidebarSubmenuToggleIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
-import { BRAAS_PLATFORM_FAVICON } from "@/lib/tenant/tenant-branding";
+import { adminChromeLogoUrl, BRAAS_PLATFORM_FAVICON } from "@/lib/tenant/tenant-branding";
+import { useAdminHeaderData } from "@/lib/admin/hooks/use-admin-header-data";
 import { useAccountData } from "@/app/admin_recruiter/hooks/useAccountData";
 import {
   ADMIN_RECRUITER_HOME_ROUTE,
-  CLIENT_SIDEBAR_SECTIONS,
+  clientSidebarSectionsForEdition,
   GOD_ADMIN_SIDEBAR_SECTIONS,
   SIDEBAR_ICON_TYPES,
   type SidebarLink,
   type SidebarSection,
 } from "@/app/admin_recruiter/components/sidebar-config";
+import { SIDEBAR_ICON_SIZE_CLASS } from "@/app/admin_recruiter/components/sidebar-icons";
+import {
+  SETTINGS_NAV_GROUPS,
+  isSettingsMiniSidebarPath,
+  isSettingsNavItemActive,
+  resolveSettingsLandingHref,
+  visibleSettingsNavGroups,
+} from "@/app/admin_recruiter/settings/settings-nav";
+import {
+  isLaunchPadFullyComplete,
+  LAUNCH_PAD_PROGRESS_EVENT,
+  syncLaunchPadProgress,
+} from "@/app/admin_recruiter/launch-pad/progress";
 import { visibleSidebarSections } from "@/lib/auth/sidebar-access";
 import SidebarNavIcon from "@/app/admin_recruiter/components/SidebarNavIcon";
 import { StaffProfileAvatar } from "@/app/admin_recruiter/components/StaffProfileAvatar";
 import {
-  accountRoleLabel,
   getAccountDisplayName,
   getOrganizationDisplayName,
 } from "@/lib/account/display-name";
 import { useEffectiveBranding } from "@/lib/admin/hooks/use-effective-branding";
+import { clearStaffAccessCache, useStaffModuleAccess } from "@/lib/admin/hooks/use-staff-module-access";
+import { sidebarLinkIsActive } from "@/lib/admin/sidebar-nav-state";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { recruiterLogoutLoginHref } from "@/lib/auth/recruiter-sign-in";
 import { SIDEBAR_NAV_ACTIVE_TEXT_CLASS } from "@/lib/sidebar/sidebar-nav-styles";
@@ -59,6 +76,15 @@ type AdminRecruiterSidebarProps = {
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
   collapsed?: boolean;
+  onToggleCollapsed?: () => void;
+  /** When true, collapsed/mobile rail shows Settings icons in the first rail slot. */
+  settingsRailActive?: boolean;
+  /** Restore main sidebar icons in the first rail (collapse/back from Settings). */
+  onExitSettingsRail?: () => void;
+  /** Show Settings icons in the first rail (open Settings). */
+  onEnterSettingsRail?: () => void;
+  /** Open main sidebar so the user can navigate to any other page. */
+  onOpenMainSidebar?: () => void;
 };
 
 /** First enabled child link for collapsed-rail navigation. */
@@ -84,7 +110,7 @@ function isNavigableHref(href: string | null | undefined): href is string {
 
 function linkOrNestedIsActive(
   link: SidebarLink,
-  isActive: (link: Pick<SidebarLink, "matchPrefixes" | "matchExact">) => boolean
+  isActive: (link: Pick<SidebarLink, "href" | "matchPrefixes" | "matchExact" | "matchExcludePrefixes">) => boolean
 ): boolean {
   if (isActive(link)) return true;
   return link.children?.some((child) => linkOrNestedIsActive(child, isActive)) ?? false;
@@ -97,7 +123,7 @@ type RenderedSidebarLink = SidebarLink & {
 
 function decorateSidebarLink(
   link: SidebarLink,
-  isActive: (link: Pick<SidebarLink, "matchPrefixes" | "matchExact">) => boolean
+  isActive: (link: Pick<SidebarLink, "href" | "matchPrefixes" | "matchExact" | "matchExcludePrefixes">) => boolean
 ): RenderedSidebarLink {
   const children = link.children?.map((child) => decorateSidebarLink(child, isActive));
   return {
@@ -110,59 +136,119 @@ function decorateSidebarLink(
 const DEFAULT_TENANT_LOGO = BRAAS_PLATFORM_FAVICON;
 const DASHBOARD_HOME_HREF = ADMIN_RECRUITER_HOME_ROUTE;
 
-export function AdminRecruiterSidebar({
+function NavPendingCue() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return <span className="sr-only">Loading</span>;
+}
+
+export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   isMobileOpen = false,
   onMobileClose,
   collapsed = false,
+  onToggleCollapsed,
+  settingsRailActive = false,
+  onExitSettingsRail,
+  onEnterSettingsRail,
+  onOpenMainSidebar,
 }: AdminRecruiterSidebarProps) {
   const branding = useTenantBranding();
   const { user, profile, organization } = useAccountData();
-  const [logoSrc, setLogoSrc] = useState(branding.faviconUrl || branding.logoUrl || DEFAULT_TENANT_LOGO);
+  const [logoSrc, setLogoSrc] = useState(adminChromeLogoUrl(branding) || DEFAULT_TENANT_LOGO);
   const pathname = usePathname() ?? "";
+  const inSettingsArea = isSettingsMiniSidebarPath(pathname);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [openSectionLabels, setOpenSectionLabels] = useState<string[]>([]);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
   const { viewer } = useEffectiveBranding();
   const isGodAdmin = viewer?.godAdmin === true;
-  const [accessKeys, setAccessKeys] = useState<Set<string> | null>(null);
+  const { viewKeySet, godAdmin: accessGodAdmin, edition } = useStaffModuleAccess();
   const [sidebarHovered, setSidebarHovered] = useState(false);
+  const [settingsMiniOpen, setSettingsMiniOpen] = useState(false);
+  const [launchPadComplete, setLaunchPadComplete] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+  const unrestrictedAccess = isGodAdmin || accessGodAdmin || viewKeySet.has("*");
+
+  useEffect(() => {
+    if (!settingsRailActive) setSettingsMiniOpen(false);
+  }, [settingsRailActive]);
+
+  useEffect(() => {
+    if (!settingsMiniOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSettingsMiniOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [settingsMiniOpen]);
+
+  useEffect(() => {
+    let active = true;
+    const syncLaunchPadVisibility = () => {
+      setLaunchPadComplete(isLaunchPadFullyComplete(organization?.id));
+    };
+    setLaunchPadComplete(false);
+    if (organization?.id) {
+      void syncLaunchPadProgress(organization.id).then(() => {
+        if (active) syncLaunchPadVisibility();
+      }).catch(() => {
+        // Keep the setup entry available when server progress cannot be verified.
+        if (active) setLaunchPadComplete(false);
+      });
+    }
+    window.addEventListener(LAUNCH_PAD_PROGRESS_EVENT, syncLaunchPadVisibility);
+    window.addEventListener("storage", syncLaunchPadVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener(LAUNCH_PAD_PROGRESS_EVENT, syncLaunchPadVisibility);
+      window.removeEventListener("storage", syncLaunchPadVisibility);
+    };
+  }, [organization?.id]);
 
   const sidebarSections = useMemo(() => {
-    if (isGodAdmin || accessKeys?.has("*")) return isGodAdmin ? GOD_ADMIN_SIDEBAR_SECTIONS : CLIENT_SIDEBAR_SECTIONS;
-    return visibleSidebarSections(CLIENT_SIDEBAR_SECTIONS, accessKeys ?? new Set(["dashboard"]), false);
-  }, [accessKeys, isGodAdmin]);
+    const clientSections = clientSidebarSectionsForEdition(edition);
+    const base = unrestrictedAccess
+      ? isGodAdmin || accessGodAdmin
+        ? GOD_ADMIN_SIDEBAR_SECTIONS
+        : clientSections
+      : visibleSidebarSections(clientSections, viewKeySet, false);
+    // Hide Launch Pad after all onboarding steps are complete.
+    if (!launchPadComplete) return base;
+    return base.filter((section) => section.label !== "Launch Pad");
+  }, [accessGodAdmin, edition, isGodAdmin, launchPadComplete, unrestrictedAccess, viewKeySet]);
+
+  const settingsNavGroups = useMemo(
+    () => visibleSettingsNavGroups(SETTINGS_NAV_GROUPS, viewKeySet, unrestrictedAccess),
+    [unrestrictedAccess, viewKeySet]
+  );
+
+  const settingsNavItems = useMemo(
+    () => settingsNavGroups.flatMap((group) => group.items),
+    [settingsNavGroups]
+  );
+
+  const settingsLandingHref = useMemo(
+    () => resolveSettingsLandingHref(viewKeySet, unrestrictedAccess),
+    [unrestrictedAccess, viewKeySet]
+  );
+
+  const handleNavClick = useCallback(
+    (href?: string) => {
+      if (href) setPendingHref(href);
+      onMobileClose?.();
+    },
+    [onMobileClose]
+  );
 
   useEffect(() => {
-    if (isGodAdmin) return;
-    let cancelled = false;
-    void fetch("/api/admin/access")
-      .then(async (response) => {
-        if (!response.ok) return;
-        const body = (await response.json()) as { godAdmin?: boolean; viewKeys?: string[] };
-        if (cancelled) return;
-        if (body.godAdmin) {
-          setAccessKeys(new Set(["*"]));
-          return;
-        }
-        setAccessKeys(new Set(body.viewKeys ?? ["dashboard"]));
-      })
-      .catch(() => {
-        if (!cancelled) setAccessKeys(new Set(["dashboard"]));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isGodAdmin]);
-
-  const handleNavClick = () => {
-    onMobileClose?.();
-  };
-
-  useEffect(() => {
-    setLogoSrc(branding.faviconUrl?.trim() || branding.logoUrl?.trim() || DEFAULT_TENANT_LOGO);
-  }, [branding.faviconUrl, branding.logoUrl]);
+    setLogoSrc(adminChromeLogoUrl(branding) || DEFAULT_TENANT_LOGO);
+  }, [branding]);
 
   const handleLogout = async () => {
+    clearStaffAccessCache(queryClient);
     const { error } = await supabaseBrowser.auth.signOut();
     if (error) return;
     onMobileClose?.();
@@ -175,16 +261,26 @@ export function AdminRecruiterSidebar({
   };
 
   const profileName = getAccountDisplayName(profile, user);
-  const profileRole = accountRoleLabel(profile);
+  const headerData = useAdminHeaderData();
+  const profileRole = (() => {
+    const fromHeader = headerData.roleLabel?.trim() || null;
+    const fromProfile = profile?.role_label?.trim() || null;
+  const trustedHeader = Boolean(user?.id && headerData.userId === user.id);
+    if (trustedHeader) return fromHeader || "—";
+    if (fromHeader) return fromHeader;
+    if (fromProfile) return fromProfile;
+    if (headerData.isLoading && !headerData.isError) return "Loading role…";
+    return "Role unavailable";
+  })();
+
   const sidebarCompanyName = getOrganizationDisplayName(organization, profile, user);
   const profilePhoto = profile?.avatar_url ?? null;
 
-  const isLinkActive = (link: Pick<SidebarLink, "matchPrefixes" | "matchExact">) =>
-    link.matchPrefixes.some((prefix) =>
-      link.matchExact ? pathname === prefix || pathname === `${prefix}/` : pathname.startsWith(prefix)
-    );
+  const isLinkActive = (link: Pick<SidebarLink, "href" | "matchPrefixes" | "matchExact" | "matchExcludePrefixes">) =>
+    sidebarLinkIsActive(link, pathname, pendingHref);
 
-  const isPathActive = (prefixes: string[]) => prefixes.some((prefix) => pathname.startsWith(prefix));
+  const activePath = pendingHref ?? pathname;
+  const isPathActive = (prefixes: string[]) => prefixes.some((prefix) => activePath.startsWith(prefix));
 
   const renderedSections = useMemo(
     () =>
@@ -193,7 +289,9 @@ export function AdminRecruiterSidebar({
           section.children?.some((child) => linkOrNestedIsActive(child, isLinkActive)) ?? false;
         const sectionPathActive = isPathActive(section.matchPrefixes);
         const sectionActive =
-          section.controlsActiveState === false ? false : sectionPathActive || childActive;
+          section.controlsActiveState === false
+            ? false
+            : sectionPathActive || childActive || pendingHref === section.href;
 
         return {
           ...section,
@@ -202,8 +300,31 @@ export function AdminRecruiterSidebar({
           children: section.children?.map((child) => decorateSidebarLink(child, isLinkActive)) ?? [],
         };
       }),
-    [pathname, sidebarSections]
+    [pathname, pendingHref, sidebarSections]
   );
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isMobileOpen) {
+      restoreFocusRef.current?.focus();
+      restoreFocusRef.current = null;
+      return;
+    }
+    restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    drawerRef.current?.querySelector<HTMLElement>("[data-sidebar-drawer-close]")?.focus();
+  }, [isMobileOpen]);
+
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onMobileClose?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isMobileOpen, onMobileClose]);
 
   useEffect(() => {
     const labels: string[] = [];
@@ -221,7 +342,16 @@ export function AdminRecruiterSidebar({
       if (labels.every((label) => prev.includes(label))) return prev;
       return Array.from(new Set([...prev, ...labels]));
     });
-  }, [pathname, sidebarSections]);
+  }, [pathname, pendingHref, sidebarSections]);
+
+  /** Leaving Settings routes closes the Settings accordion in the main sidebar. */
+  useEffect(() => {
+    if (isSettingsMiniSidebarPath(pathname)) return;
+    setOpenSectionLabels((prev) => {
+      if (!prev.includes("Settings")) return prev;
+      return prev.filter((label) => label !== "Settings");
+    });
+  }, [pathname]);
 
   useEffect(() => {
     const nav = navRef.current;
@@ -289,7 +419,7 @@ export function AdminRecruiterSidebar({
     const showMobileClose = options?.showMobileClose ?? false;
 
     return (
-    <div className="flex h-full flex-col overflow-hidden bg-white">
+    <div className={`flex h-full min-h-0 flex-col bg-white ${showMobileClose ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"}`}>
       <div
         className={`admin-recruiter-sidebar-brand shrink-0 ${
           isMobileRail
@@ -312,7 +442,8 @@ export function AdminRecruiterSidebar({
         >
           <Link
             href={DASHBOARD_HOME_HREF}
-            onClick={handleNavClick}
+            onClick={() => handleNavClick(DASHBOARD_HOME_HREF)}
+            aria-current={pathname === DASHBOARD_HOME_HREF || pendingHref === DASHBOARD_HOME_HREF ? "page" : undefined}
             aria-label="Go to home"
             title="Home"
             className={`flex min-w-0 items-center transition hover:opacity-90 ${
@@ -343,10 +474,12 @@ export function AdminRecruiterSidebar({
                 </p>
               </div>
             ) : null}
-          </Link>
+              <NavPendingCue />
+            </Link>
           {showMobileClose ? (
             <button
               type="button"
+              data-sidebar-drawer-close=""
               onClick={onMobileClose}
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#64748B] transition hover:bg-white hover:text-[#0F3B76]"
               aria-label="Close menu"
@@ -359,7 +492,7 @@ export function AdminRecruiterSidebar({
 
       <nav
         ref={navRef}
-        className={`admin-recruiter-sidebar-nav flex-1 overflow-y-auto overflow-x-hidden ${
+        className={`admin-recruiter-sidebar-nav ${showMobileClose ? "shrink-0" : "min-h-0 flex-1 overflow-y-auto"} overflow-x-hidden ${
           isMobileRail
             ? "flex flex-col items-center py-2 px-0"
             : isCollapsed
@@ -367,21 +500,112 @@ export function AdminRecruiterSidebar({
               : "pt-2 pb-7 pl-5 pr-0"
         }`}
       >
-        {renderedSections.map((section) => {
+        {settingsRailActive && (isCollapsed || isMobileRail) ? (
+          <>
+            <div className="mb-1 w-full">
+              <button
+                type="button"
+                onClick={() => setSettingsMiniOpen(true)}
+                title="Open settings mini sidebar"
+                aria-label="Open settings mini sidebar"
+                aria-expanded={settingsMiniOpen}
+                className={`group relative flex w-full cursor-pointer items-center justify-center overflow-hidden rounded-md border-0 bg-transparent text-left transition hover:bg-white ${collapsedRowClass(
+                  isCollapsed,
+                  isMobileRail
+                )} text-[#94A3B8] hover:text-[#64748B]`}
+              >
+                <PanelLeftClose
+                  className={`${SIDEBAR_ICON_SIZE_CLASS} shrink-0`}
+                  strokeWidth={1.5}
+                  aria-hidden
+                />
+              </button>
+            </div>
+            {settingsNavItems.map((item) => {
+              const Icon = item.icon;
+              const active =
+                pendingHref !== null
+                  ? item.href === pendingHref
+                  : isSettingsNavItemActive(item, pathname);
+              return (
+                <div key={item.id} className="mb-1 w-full">
+                  <Link
+                    href={item.href}
+                    onClick={() => handleNavClick(item.href)}
+                    aria-current={active ? "page" : undefined}
+                    title={item.label}
+                    className={`group relative flex w-full cursor-pointer items-center justify-center overflow-hidden rounded-md transition hover:bg-white ${collapsedRowClass(
+                      isCollapsed,
+                      isMobileRail
+                    )} ${navTextClass(active)}`}
+                  >
+                    <Icon
+                      className={`${SIDEBAR_ICON_SIZE_CLASS} shrink-0`}
+                      strokeWidth={1.5}
+                      aria-hidden
+                      style={{ color: "var(--brand-primary)" }}
+                    />
+                    {active ? (
+                      <span aria-hidden className="admin-recruiter-sidebar-active-indicator" />
+                    ) : null}
+                    <NavPendingCue />
+                  </Link>
+                </div>
+              );
+            })}
+          </>
+        ) : null}
+        {settingsRailActive && (isCollapsed || isMobileRail)
+          ? null
+          : renderedSections.map((section) => {
           const collapsedNavHref =
             (isCollapsed || isMobileRail) && section.children?.length
               ? getFirstNavigableChildHref(section.children)
               : null;
-          const sectionExpandedOpen = !isCollapsed && !isMobileRail && isSectionOpen(section);
-          /** Selected icon and the active line belong to the open page, not a parent that only has a submenu. */
+          /** Settings children live in the mini-sidebar — never expand them in the main rail. */
+          const sectionExpandedOpen =
+            !isCollapsed &&
+            !isMobileRail &&
+            section.label !== "Settings" &&
+            isSectionOpen(section);
+          /** Figma: open parent uses selected icon + brand label; Settings highlights when a child route is active. */
+          const parentHighlighted =
+            section.label === "Settings"
+              ? Boolean(section.childActive || section.active)
+              : Boolean(section.childActive || sectionExpandedOpen);
 
           return (
           <div key={section.label} className={isMobileRail || isCollapsed ? "mb-1 w-full" : ""}>
             {section.children?.length ? (
-              collapsedNavHref ? (
+              section.label === "Settings" && (isCollapsed || isMobileRail) ? (
+                <Link
+                  href={settingsLandingHref}
+                  onClick={() => {
+                    handleNavClick(settingsLandingHref);
+                    onEnterSettingsRail?.();
+                  }}
+                  aria-current={inSettingsArea ? "page" : undefined}
+                  title="Settings"
+                  className={`group relative flex w-full cursor-pointer items-center overflow-hidden rounded-md transition hover:bg-white ${collapsedRowClass(
+                    isCollapsed,
+                    isMobileRail
+                  )} ${navTextClass(inSettingsArea || section.childActive || section.active)}`}
+                >
+                  <SidebarNavIcon
+                    iconType={section.iconType}
+                    active={inSettingsArea || section.childActive || section.active}
+                    colorHex={iconTintHex}
+                  />
+                  {inSettingsArea || section.childActive || section.active ? (
+                    <span aria-hidden className="admin-recruiter-sidebar-active-indicator" />
+                  ) : null}
+                  <NavPendingCue />
+                </Link>
+              ) : collapsedNavHref ? (
                 <Link
                   href={collapsedNavHref}
-                  onClick={handleNavClick}
+                  onClick={() => handleNavClick(collapsedNavHref)}
+                  aria-current={section.childActive ? "page" : undefined}
                   title={section.label}
                   className={`group relative flex w-full cursor-pointer items-center overflow-hidden rounded-md transition hover:bg-white ${collapsedRowClass(
                     isCollapsed,
@@ -396,6 +620,7 @@ export function AdminRecruiterSidebar({
                   {section.childActive ? (
                     <span aria-hidden className="admin-recruiter-sidebar-active-indicator" />
                   ) : null}
+                  <NavPendingCue />
                 </Link>
               ) : (
               <>
@@ -404,16 +629,29 @@ export function AdminRecruiterSidebar({
                   title={section.disabled ? `${section.label} (Coming soon)` : section.label}
                   onClick={(event) => {
                     if (isCollapsed || isMobileRail) return;
+                    // Settings submenus live in the mini-sidebar: open Settings landing + collapse main rail.
+                    if (section.label === "Settings") {
+                      event.preventDefault();
+                      router.push(settingsLandingHref);
+                      handleNavClick(settingsLandingHref);
+                      onEnterSettingsRail?.();
+                      return;
+                    }
                     handleSectionToggleClick(section.label, event);
                   }}
+                  onMouseDown={(event) => event.preventDefault()}
                   disabled={isCollapsed || isMobileRail}
-                  className={`group relative flex w-full cursor-pointer items-center gap-3 overflow-hidden rounded-md border-0 bg-transparent text-left transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60 ${navTextClass(false)} ${
+                  className={`group relative flex w-full cursor-pointer items-center gap-3 overflow-hidden rounded-md border-0 bg-transparent text-left transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60 ${navTextClass(parentHighlighted)} ${
                     isCollapsed || isMobileRail
                       ? collapsedRowClass(isCollapsed, isMobileRail)
                       : "min-h-[44px] pl-0 pr-[6px]"
                   }`}
-                  aria-expanded={isSectionOpen(section)}
-                  aria-label={`${isSectionOpen(section) ? "Collapse" : "Expand"} ${section.label}`}
+                  aria-expanded={section.label === "Settings" ? false : isSectionOpen(section)}
+                  aria-label={
+                    section.label === "Settings"
+                      ? "Open Settings"
+                      : `${isSectionOpen(section) ? "Collapse" : "Expand"} ${section.label}`
+                  }
                 >
                   <div
                     className={`flex min-w-0 flex-1 items-center gap-3 ${
@@ -422,7 +660,7 @@ export function AdminRecruiterSidebar({
                   >
                     <SidebarNavIcon
                       iconType={section.iconType}
-                      active={false}
+                      active={parentHighlighted}
                       colorHex={iconTintHex}
                     />
                     {!isCollapsed && !isMobileRail ? (
@@ -431,7 +669,7 @@ export function AdminRecruiterSidebar({
                       </span>
                     ) : null}
                   </div>
-                  {!isCollapsed && !isMobileRail ? (
+                  {!isCollapsed && !isMobileRail && section.label !== "Settings" ? (
                     <span className="ml-auto flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden>
                       <SidebarSubmenuToggleIcon
                         open={isSectionOpen(section)}
@@ -452,7 +690,7 @@ export function AdminRecruiterSidebar({
                             <button
                               type="button"
                               onClick={(event) => handleSectionToggleClick(child.label, event)}
-                              className={`admin-recruiter-sidebar-submenu-item flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent text-left font-normal text-[14px] leading-5 tracking-normal ${submenuTextClass(false)}`}
+                              className={`admin-recruiter-sidebar-submenu-item flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent text-left font-normal text-[14px] leading-5 tracking-normal ${submenuTextClass(child.active)}`}
                               aria-expanded={groupOpen}
                               aria-label={`${groupOpen ? "Collapse" : "Expand"} ${child.label}`}
                             >
@@ -475,13 +713,15 @@ export function AdminRecruiterSidebar({
                                     <Link
                                       key={`${child.label}-${nested.label}`}
                                       href={nested.href}
-                                      onClick={handleNavClick}
+                                      onClick={() => handleNavClick(nested.href)}
+                                      aria-current={nested.active ? "page" : undefined}
                                       className={`admin-recruiter-sidebar-submenu-item group relative block overflow-hidden rounded-md font-normal text-[14px] leading-5 tracking-normal transition-colors hover:text-[color:var(--brand-primary)] ${submenuTextClass(nested.active)}`}
                                     >
                                       <span>{nested.label}</span>
                                       {nested.active ? (
                                         <span aria-hidden className="admin-recruiter-sidebar-active-indicator" />
                                       ) : null}
+                                      <NavPendingCue />
                                     </Link>
                                   )
                                 )}
@@ -504,13 +744,15 @@ export function AdminRecruiterSidebar({
                         <Link
                           key={`${section.label}-${child.label}`}
                           href={child.href}
-                          onClick={handleNavClick}
+                          onClick={() => handleNavClick(child.href)}
+                          aria-current={child.active ? "page" : undefined}
                           className={`admin-recruiter-sidebar-submenu-item group relative block overflow-hidden rounded-md font-normal text-[14px] leading-5 tracking-normal transition-colors hover:text-[color:var(--brand-primary)] ${submenuTextClass(child.active)}`}
                         >
                           <span>{child.label}</span>
                           {child.active ? (
                             <span aria-hidden className="admin-recruiter-sidebar-active-indicator" />
                           ) : null}
+                          <NavPendingCue />
                         </Link>
                       );
                     })}
@@ -538,7 +780,8 @@ export function AdminRecruiterSidebar({
             ) : (
               <Link
                 href={section.href}
-                onClick={handleNavClick}
+                onClick={() => handleNavClick(section.href)}
+                aria-current={section.active ? "page" : undefined}
                 title={isCollapsed ? section.label : undefined}
                 className={`group relative flex items-center overflow-hidden rounded-md transition hover:bg-white ${collapsedRowClass(
                   isCollapsed,
@@ -558,6 +801,7 @@ export function AdminRecruiterSidebar({
                 {section.active ? (
                   <span aria-hidden className="admin-recruiter-sidebar-active-indicator" />
                 ) : null}
+                <NavPendingCue />
               </Link>
             )}
           </div>
@@ -582,7 +826,7 @@ export function AdminRecruiterSidebar({
           {!isCollapsed || isMobileRail ? (
             <Link
               href="/admin_recruiter/account/personal"
-              onClick={handleNavClick}
+              onClick={() => handleNavClick("/admin_recruiter/account/personal")}
               title="Profile"
               aria-label="Open profile"
               className="shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--brand-primary)]"
@@ -593,6 +837,7 @@ export function AdminRecruiterSidebar({
                 size="sm"
                 className="text-[14px]!"
               />
+              <NavPendingCue />
             </Link>
           ) : null}
           {!isCollapsed ? (
@@ -627,7 +872,7 @@ export function AdminRecruiterSidebar({
   return (
     <>
       <aside
-        className={`admin-recruiter-sidebar admin-recruiter-sidebar-desktop fixed inset-y-0 left-0 z-40 hidden h-screen overflow-hidden border-r border-[#ECF1F9] admin-recruiter-chrome-border-r bg-white transition-[width] duration-200 ease-in-out min-[1000px]:block ${sidebarHoverClass}`}
+        className={`admin-recruiter-sidebar fixed inset-y-0 left-0 z-40 hidden h-screen overflow-hidden border-r border-[#ECF1F9] admin-recruiter-chrome-border-r bg-white transition-[width] duration-200 ease-in-out min-[1000px]:block ${sidebarHoverClass}`}
         style={asideStyle}
         data-collapsed={collapsed ? "true" : "false"}
         {...sidebarHoverProps}
@@ -636,7 +881,7 @@ export function AdminRecruiterSidebar({
       </aside>
 
       <aside
-        className={`admin-recruiter-sidebar admin-recruiter-sidebar-mobile-rail fixed inset-y-0 left-0 z-40 h-screen overflow-hidden border-r border-[#ECF1F9] admin-recruiter-chrome-border-r bg-white min-[1000px]:hidden ${sidebarHoverClass} ${
+        className={`admin-recruiter-sidebar admin-recruiter-sidebar-mobile-rail fixed inset-y-0 left-0 z-40 h-dvh overflow-hidden border-r border-[#ECF1F9] admin-recruiter-chrome-border-r bg-white max-[499px]:!hidden min-[1000px]:hidden ${sidebarHoverClass} ${
           isMobileOpen ? "hidden" : "block"
         }`}
         data-collapsed="true"
@@ -645,28 +890,127 @@ export function AdminRecruiterSidebar({
         {renderSidebarContent(true, { isMobileRail: true })}
       </aside>
 
-      {isMobileOpen ? (
-        <div
-          className="admin-recruiter-sidebar-drawer fixed inset-0 z-50 bg-black/30 min-[1000px]:hidden"
-          data-open="true"
-          onClick={onMobileClose}
+      {isMobileOpen ? <div
+        className={`fixed inset-0 z-50 bg-black/30 transition-opacity min-[1000px]:hidden ${
+          isMobileOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        onClick={onMobileClose}
+        aria-hidden={!isMobileOpen}
+      >
+        <aside
+          ref={drawerRef}
+          role="dialog"
+          aria-modal={isMobileOpen}
+          aria-label="Navigation"
+          className={`admin-recruiter-sidebar h-full border-r border-[#ECF1F9] bg-white transition-transform duration-200 ease-in-out motion-reduce:transition-none ${sidebarHoverClass} ${
+            isMobileOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+          style={{
+            width: SIDEBAR_EXPANDED_WIDTH,
+            maxWidth: "min(90vw, 272px)",
+          }}
+          onClick={(event) => event.stopPropagation()}
+          {...sidebarHoverProps}
         >
-          <aside
-            className={`admin-recruiter-sidebar h-full border-r border-[#ECF1F9] bg-white ${sidebarHoverClass}`}
-            style={{
-              width: SIDEBAR_EXPANDED_WIDTH,
-              maxWidth: "min(90vw, 272px)",
+          {renderSidebarContent(false, { showMobileClose: true })}
+        </aside>
+      </div> : null}
+
+      {/* Settings mini-sidebar overlay (labels) — opened from the gray rail toggle */}
+      <div
+        className={`fixed inset-0 z-[60] transition-opacity ${
+          settingsMiniOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        aria-hidden={!settingsMiniOpen}
+      >
+        <button
+          type="button"
+          className="absolute inset-0 bg-black/30"
+          aria-label="Close settings mini sidebar"
+          onClick={() => setSettingsMiniOpen(false)}
+        />
+        <aside
+          role="dialog"
+          aria-modal="true"
+          aria-label="Settings mini sidebar"
+          className={`absolute inset-y-0 left-0 flex h-full w-[min(195px,85vw)] flex-col overflow-hidden border-r border-[#E5E7EB] bg-white px-3.5 py-4 shadow-xl transition-transform duration-200 ease-in-out motion-reduce:transition-none ${
+            settingsMiniOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-[#012352]">Settings</p>
+            <button
+              type="button"
+              onClick={() => setSettingsMiniOpen(false)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] transition hover:bg-[#F8FAFC] hover:text-[#64748B]"
+              aria-label="Close settings mini sidebar"
+              title="Close"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsMiniOpen(false);
+              onOpenMainSidebar?.();
             }}
-            onClick={(event) => event.stopPropagation()}
-            {...sidebarHoverProps}
+            className="mb-3 w-full text-left text-xs font-medium text-[color:var(--brand-primary)] underline-offset-2 hover:underline"
           >
-            {renderSidebarContent(false, { showMobileClose: true })}
-          </aside>
-        </div>
-      ) : null}
+            Open main sidebar
+          </button>
+          <nav className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain">
+            {settingsNavGroups.map((group, groupIndex) => (
+              <div key={group.id} className="flex flex-col gap-3">
+                {groupIndex > 0 ? <div className="h-px w-full bg-[#E5E7EB]" role="separator" /> : null}
+                {group.label ? (
+                  <p className="text-xs font-semibold uppercase leading-[18px] text-[#4B5563]">
+                    {group.label}
+                  </p>
+                ) : null}
+                <div className="flex flex-col gap-1">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active =
+                      pendingHref !== null
+                        ? item.href === pendingHref
+                        : isSettingsNavItemActive(item, pathname);
+                    return (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        onClick={() => {
+                          handleNavClick(item.href);
+                          setSettingsMiniOpen(false);
+                        }}
+                        aria-current={active ? "page" : undefined}
+                        className={`flex w-full items-center gap-1.5 overflow-hidden rounded px-2 py-1.5 text-xs leading-4 transition-colors ${
+                          active
+                            ? "border border-[color:var(--brand-primary)] bg-white text-[color:var(--brand-primary)]"
+                            : "border border-transparent text-[#012352] hover:bg-[#F8FAFC]"
+                        }`}
+                      >
+                        <Icon
+                          className={`${SIDEBAR_ICON_SIZE_CLASS} shrink-0`}
+                          strokeWidth={1.5}
+                          aria-hidden
+                          style={{ color: "var(--brand-primary)" }}
+                        />
+                        <span className="truncate font-normal">{item.label}</span>
+                        <NavPendingCue />
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
+        </aside>
+      </div>
     </>
   );
-}
+});
 
 export {
   SIDEBAR_COLLAPSED_WIDTH,

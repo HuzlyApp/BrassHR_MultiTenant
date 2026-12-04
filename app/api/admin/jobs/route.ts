@@ -6,6 +6,7 @@ import {
   bulkDeleteJobRequisitions,
   listInternalJobs,
   listJobPickerOptions,
+  listJobReferenceOptions,
   openJobRequisition,
   parseBulkDeleteIds,
   publishExistingJob,
@@ -17,26 +18,15 @@ import { normalizeJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { parseScreeningQuestionsFromBody } from "@/lib/jobs/screening-questions";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { countUniqueActiveCandidateProfiles } from "@/lib/workers/count-unique-active-candidate-profiles";
+import { countApplicantListProfiles } from "@/lib/workers/count-unique-active-candidate-profiles";
 import { TenantWaitlistedError } from "@/lib/service-area/errors";
 import { isServiceAreaValidationCode } from "@/lib/service-area/http";
 import { serviceAreaMessage } from "@/lib/service-area/copy";
+import { formatApiError } from "@/lib/api/format-api-error";
 
 export const runtime = "nodejs";
 /** Background Quick Match after a job-description edit runs in `after()` on this route. */
 export const maxDuration = 300;
-
-function formatApiError(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message) return error.message;
-  if (error && typeof error === "object" && "message" in error) {
-    const record = error as { message?: unknown; details?: unknown; hint?: unknown };
-    const parts = [record.message, record.details, record.hint]
-      .map((part) => (typeof part === "string" ? part.trim() : ""))
-      .filter(Boolean);
-    if (parts.length) return parts.join(" — ");
-  }
-  return fallback;
-}
 
 const STATUS_FILTER_VALUES = new Set([
   "draft",
@@ -72,6 +62,9 @@ export async function GET(req: NextRequest) {
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
 
+    if (req.nextUrl.searchParams.get("fields") === "reference") {
+      return NextResponse.json({ jobs: await listJobReferenceOptions(supabase, tenantId) });
+    }
     if (req.nextUrl.searchParams.get("fields") === "picker") {
       const jobs = await listJobPickerOptions(supabase, tenantId);
       return NextResponse.json({ jobs });
@@ -86,7 +79,7 @@ export async function GET(req: NextRequest) {
         createdBy: req.nextUrl.searchParams.get("createdBy") || undefined,
       }),
       supabase.from("tenants").select("slug, subdomain").eq("id", tenantId).maybeSingle(),
-      countUniqueActiveCandidateProfiles(supabase, tenantId),
+      countApplicantListProfiles(supabase, tenantId),
     ]);
     if (tenantResult.error) throw tenantResult.error;
     const tenantSlug = String(tenantResult.data?.slug ?? tenantResult.data?.subdomain ?? "")
@@ -122,7 +115,8 @@ export async function POST(req: NextRequest) {
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
 
     if (
-      (action === "unpublish" ||
+      (action === "cancel" ||
+        action === "unpublish" ||
         action === "close" ||
         action === "archive" ||
         action === "unarchive" ||
@@ -136,6 +130,11 @@ export async function POST(req: NextRequest) {
     }
 
     const hasJobPayload = rawRecord.job != null && typeof rawRecord.job === "object";
+    if (action === "cancel") {
+      if (rawRecord.reason !== undefined && (typeof rawRecord.reason !== "string" || rawRecord.reason.length > 500)) return NextResponse.json({ error: "Cancellation reason must be at most 500 characters." }, { status: 400 });
+      const result = await transitionJobStatus(supabase, tenantId, auth.userId, jobId, "closed", { cancellationReason: typeof rawRecord.reason === "string" ? rawRecord.reason : "Canceled by staff" });
+      return NextResponse.json({ job: result });
+    }
 
     // List-page republish: action=publish + jobId, no job body.
     // Create/edit "Save and Publish": action=publish + job body (+ optional jobId).
@@ -208,6 +207,7 @@ export async function POST(req: NextRequest) {
     const result = await saveJobRequisition(supabase, tenantId, auth.userId, parsed.data.job, {
       jobId: jobId || undefined,
       publish: parsed.data.action === "publish",
+      expectedUpdatedAt: parsed.data.expectedUpdatedAt,
       confirmRoutingChange: rawRecord.confirmRoutingChange === true,
       confirmWorkflowChange: rawRecord.confirmWorkflowChange === true,
       updateExistingApplicantsWorkflow: rawRecord.updateExistingApplicantsWorkflow === true,

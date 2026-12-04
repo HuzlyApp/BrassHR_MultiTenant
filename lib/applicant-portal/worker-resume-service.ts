@@ -204,17 +204,33 @@ async function storeResumeFromFile(
   });
   if (validationError) throw new ResumeUploadValidationError(validationError);
 
+  const { data: existingResumes, error: filenameError } = await supabase
+    .from("worker_resumes")
+    .select("id, original_file_name, file_name")
+    .eq("worker_id", applicant.id)
+    .eq("tenant_id", applicant.tenant_id)
+    .is("deleted_at", null);
+  if (filenameError) throw filenameError;
+  const filename = file.name.trim().toLowerCase();
+  if (existingResumes?.some((resume) =>
+    resume.id !== options?.resumeId &&
+    (resume.original_file_name || resume.file_name || "").trim().toLowerCase() === filename
+  )) {
+    throw new ResumeUploadValidationError(
+      "A resume with this filename already exists. If this is a different resume, rename the file and upload it again."
+    );
+  }
+
   if (mode === "insert") {
     const jobApplicationId = options?.jobApplicationId?.trim();
-    if (!jobApplicationId) {
-      throw new ResumeUploadValidationError("Select a job before uploading your resume.");
+    if (jobApplicationId) {
+      await assertJobApplicationForWorker(
+        supabase,
+        applicant.id,
+        applicant.tenant_id,
+        jobApplicationId
+      );
     }
-    await assertJobApplicationForWorker(
-      supabase,
-      applicant.id,
-      applicant.tenant_id,
-      jobApplicationId
-    );
     await assertResumeUploadWithinLimit(supabase, {
       workerId: applicant.id,
       workerUserId: applicant.user_id,
@@ -276,7 +292,8 @@ async function storeResumeFromFile(
     applicant.id,
     {
       fileUrl: objectPath,
-      originalFileName: storedFileName,
+      originalFileName: file.name,
+      preserveOriginalFileName: true,
       parsedData: text ? { text } : {},
       parsingStatus: unreadableMessage ? "failed" : "processing",
       parseError: unreadableMessage,
@@ -336,23 +353,23 @@ async function storeResumeFromFile(
       })
       .eq("id", jobApplicationId)
       .eq("tenant_id", applicant.tenant_id);
-
-    scheduleUploadedResumeProcessing({
-      supabase,
-      resumeId: persistedId,
-      text,
-      fileHash,
-      workerId: applicant.id,
-      tenantId: applicant.tenant_id,
-      jobApplicationId,
-      analyzedByUserId: userId,
-      reason: mode === "update" ? "applicant_portal_resume_reupload" : "applicant_portal_resume_upload",
-      supersedeResumeId:
-        mode === "update" && options?.resumeId && options.resumeId !== persistedId
-          ? options.resumeId
-          : null,
-    });
   }
+
+  scheduleUploadedResumeProcessing({
+    supabase,
+    resumeId: persistedId,
+    text,
+    fileHash,
+    workerId: applicant.id,
+    tenantId: applicant.tenant_id,
+    jobApplicationId,
+    analyzedByUserId: userId,
+    reason: mode === "update" ? "applicant_portal_resume_reupload" : "applicant_portal_resume_upload",
+    supersedeResumeId:
+      mode === "update" && options?.resumeId && options.resumeId !== persistedId
+        ? options.resumeId
+        : null,
+  });
 
   return { resumeId: persistedId, parseStatus: "processing" };
 }
@@ -428,6 +445,7 @@ export async function listWorkerResumesForApplicant(
     .from("worker_resumes")
     .select(RESUME_LIST_SELECT)
     .eq("worker_id", workerId)
+    .eq("tenant_id", tenantId)
     .is("deleted_at", null)
     .order("uploaded_at", { ascending: true });
 
@@ -479,7 +497,7 @@ async function enrichResumeJobTitles(
   tenantId: string,
   items: WorkerResumeListItem[]
 ): Promise<WorkerResumeListItem[]> {
-  if (!items.some((item) => !item.jobTitle)) return items;
+  if (!items.some((item) => item.jobApplicationId && !item.jobTitle)) return items;
 
   const applications = await loadWorkerApplicationsForResumeMatch(supabase, workerId, tenantId);
   if (applications.length === 0) return items;
@@ -496,16 +514,7 @@ async function enrichResumeJobTitles(
       }
     }
 
-    const uploadedMs = new Date(item.uploadedAt).getTime();
-    const matchedByTime =
-      applications.find((app) => new Date(app.createdAt).getTime() <= uploadedMs) ??
-      applications[0];
-
-    return {
-      ...item,
-      jobApplicationId: item.jobApplicationId ?? matchedByTime.id,
-      jobTitle: matchedByTime.jobTitle,
-    };
+    return item;
   });
 }
 
@@ -581,11 +590,7 @@ async function enrichResumeUploaders(
 
   return items.map((item) => {
     const uploaderId = uploaderByResumeId.get(item.id) ?? null;
-    const originalFileName = buildWorkerResumeFileName({
-      firstName: worker?.first_name as string | null | undefined,
-      lastName: worker?.last_name as string | null | undefined,
-      originalFileName: item.originalFileName,
-    });
+    const originalFileName = item.originalFileName;
 
     if (uploaderId && workerUserId && uploaderId === workerUserId) {
       return {
@@ -622,7 +627,7 @@ export async function uploadWorkerResumeForApplicant(
   applicant: ApplicantWorkerRow,
   userId: string,
   file: File,
-  jobApplicationId: string
+  jobApplicationId?: string | null
 ) {
   return storeResumeFromFile(supabase, applicant, userId, file, "insert", { jobApplicationId });
 }
@@ -632,9 +637,10 @@ export async function reuploadWorkerResumeForApplicant(
   applicant: ApplicantWorkerRow,
   userId: string,
   resumeId: string,
-  file: File
+  file: File,
+  jobApplicationId?: string
 ) {
-  return storeResumeFromFile(supabase, applicant, userId, file, "update", { resumeId });
+  return storeResumeFromFile(supabase, applicant, userId, file, "update", { resumeId, jobApplicationId });
 }
 
 export async function deleteWorkerResumeForApplicant(

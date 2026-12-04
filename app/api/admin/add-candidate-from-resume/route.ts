@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { resolveApplicantEmailAppOrigin } from "@/lib/resolve-app-origin";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { adminAddCandidateFromResume } from "@/lib/jobs/admin-add-candidate-from-resume";
 import { parseAnalysisProvider } from "@/lib/jobs/match-analysis/schema";
@@ -7,6 +8,9 @@ import { jobValidationServiceAreaResponse } from "@/lib/service-area/http";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { enforceRateLimit, envRateLimit } from "@/lib/security/rate-limit";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { readAdminCandidateUpload } from "@/lib/resume/admin-candidate-upload";
+import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
+import { normalizeParsedResume } from "@/lib/resumeParseQuality";
 
 export const runtime = "nodejs";
 /** Quick Match LLM can exceed default serverless limits after resume create. */
@@ -58,6 +62,18 @@ export async function POST(req: NextRequest) {
     const jobRequisitionId = String(form.get("jobId") ?? form.get("jobRequisitionId") ?? "").trim();
     const resumeText = String(form.get("resumeText") ?? "").trim();
     const resumeTitle = String(form.get("resumeTitle") ?? "").trim();
+    const reviewedJson = String(form.get("reviewedResume") ?? "");
+    let reviewedResume = null;
+    if (reviewedJson) {
+      try {
+        if (reviewedJson.length > 128 * 1024) throw new Error("Preview too large");
+        const value: unknown = JSON.parse(reviewedJson);
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid preview");
+        reviewedResume = normalizeParsedResume(value);
+      } catch {
+        throw new JobValidationError("Resume preview is invalid. Parse the resume again.", {}, "INVALID_RESUME_PREVIEW");
+      }
+    }
     const firstName = String(form.get("firstName") ?? "").trim();
     const lastName = String(form.get("lastName") ?? "").trim();
     const email = String(form.get("email") ?? "").trim();
@@ -68,7 +84,10 @@ export async function POST(req: NextRequest) {
     const relocateToJobSite = String(form.get("relocateToJobSite") ?? "") === "true";
     const analysisProvider = parseAnalysisProvider(form.get("analysisProvider"));
     const resumeFile = form.get("resume");
-    const file = resumeFile instanceof File && resumeFile.size > 0 ? resumeFile : null;
+    const objectPath = String(form.get("resumeObjectPath") ?? "").trim();
+    const file = objectPath
+      ? await readAdminCandidateUpload(supabase, tenantId, auth.userId, objectPath)
+      : resumeFile instanceof File ? resumeFile : null;
 
     if (!jobRequisitionId) {
       return NextResponse.json({ error: "jobId is required" }, { status: 400 });
@@ -80,12 +99,15 @@ export async function POST(req: NextRequest) {
       );
     }
     const result = await adminAddCandidateFromResume(supabase, {
+      schedulePortalEmail: (task) => after(task),
+      portalEmailOrigin: resolveApplicantEmailAppOrigin(req),
       tenantId,
       jobRequisitionId,
       staffUserId: auth.devBypass ? null : auth.userId,
       resumeFile: file,
       resumeText: file ? null : resumeText || null,
       resumeTitle: resumeTitle || null,
+      reviewedResume,
       firstName: firstName || null,
       lastName: lastName || null,
       email: email || null,
@@ -97,9 +119,15 @@ export async function POST(req: NextRequest) {
       analysisProvider,
     });
 
+    if (objectPath) {
+      after(async () => {
+        await supabase.storage.from(WORKER_RESUMES_BUCKET).remove([objectPath]);
+      });
+    }
     return NextResponse.json(
       {
         ok: true,
+        portalEmail: result.portalEmail,
         applicationId: result.applicationId,
         applicantProfileId: result.applicantProfileId,
         jobTitle: result.jobTitle,

@@ -4,25 +4,44 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import {
+  CANDIDATE_PIPELINE_REFRESH_EVENT,
+  dispatchCandidatePipelineRefresh,
+  type CandidatePipelineRefreshDetail,
+} from "@/lib/admin/candidate-pipeline-events";
+import { useCandidateDetailChrome, useCandidateDetailChromeActive } from "../../../components/CandidateDetailChrome";
 import CandidateCommunicationDialog from "../../../components/CandidateCommunicationDialog";
 import DetailedCandidateHeader from "../../../components/DetailedCandidateHeader";
 import DetailedTabs from "../../../components/DetailedTabs";
 import CandidateDetailLoader from "../../../components/CandidateDetailLoader";
-import ProfileSubTabs from "../../../components/ProfileSubTabs";
-import BrandedPlusIcon from "../../../components/BrandedPlusIcon";
+// import ProfileSubTabs from "../../../components/ProfileSubTabs";
 import AssignFacilityModal from "../../../components/AssignFacilityModal";
 import AddWorkerSkillModal from "../../../components/AddWorkerSkillModal";
-import { CandidateStatusHistoryPanel } from "../../../components/CandidateApplicationStatusControl";
+import UpdateEducationModal from "../../../components/UpdateEducationModal";
+import UpdateExperienceModal from "../../../components/UpdateExperienceModal";
+import {
+  experienceDescriptionBullets,
+  workerProfileExperienceTitle,
+} from "@/lib/admin/worker-profile-experience";
+import { workerProfileEducationTitle } from "@/lib/admin/worker-profile-education";
+import { CandidateApplicationStatusControl, CandidateStatusHistoryPanel } from "../../../components/CandidateApplicationStatusControl";
 import CandidateNotesPanel from "../../../components/CandidateNotesPanel";
 import CandidateDetailEditableField from "../../../components/CandidateDetailEditableField";
+import CandidateDetailPayRateField from "../../../components/CandidateDetailPayRateField";
 import CandidateDetailSelectField, {
   type SelectOption,
 } from "../../../components/CandidateDetailSelectField";
+import type { WorkerPayRatePeriod } from "@/lib/admin/worker-pay-rate";
 import CandidateDetailCityField from "../../../components/CandidateDetailCityField";
 import CandidateDetailResumeField from "../../../components/CandidateDetailResumeField";
 import CandidateDetailReferenceField, {
   type ReferenceFormValue,
 } from "../../../components/CandidateDetailReferenceField";
+import {
+  CANDIDATE_DETAIL_FIELDS_GRID_CLASS,
+  CANDIDATE_DETAIL_LABEL_CELL_CLASS,
+  CANDIDATE_DETAIL_VALUE_CELL_CLASS,
+} from "../../../components/candidate-detail-field-layout";
 import {
   formatReferenceDisplay,
   isMissingCandidateValue,
@@ -31,7 +50,11 @@ import {
   referenceIsMissing,
 } from "@/lib/admin/worker-profile-field-display";
 import {
-  buildProfileEducationLines,
+  formatActivityDetailSummary,
+  humanizeActivityAction,
+} from "@/lib/admin/humanize-activity-action";
+import { activityNoteSnippet } from "@/lib/admin/load-worker-activity";
+import {
   candidateProfileSectionHref,
   PROFILE_YEARS_EXPERIENCE_ANCHOR_ID,
   scrollToProfileField,
@@ -40,6 +63,7 @@ import {
   formatPhoneForDisplay,
   formatPhoneForEdit,
 } from "@/lib/admin/worker-profile-field-client";
+import { isHealthcareProfessionIndustry } from "@/lib/ai-catalog/industry-catalog";
 import {
   fetchStaffDetailJson,
   workerProfileApiUrl,
@@ -49,9 +73,9 @@ import BrandedStepperCompleteIcon from "../../../components/BrandedStepperComple
 import {
   Briefcase,
   Calendar,
+  FileText,
   LogOut,
   Menu,
-  Plus,
   Settings,
   UserCheck,
   UserPlus,
@@ -65,9 +89,16 @@ type OnboardingStep = {
   label: string;
   state: "complete" | "in_progress" | "pending";
   detail?: string;
+  phase?: "pre_hire" | "post_hire";
 };
 
 type ProfilePayload = {
+  job_id?: string | null;
+  job_requisition_id?: string | null;
+  job_source_type?: string | null;
+  job_industry_key?: string | null;
+  profession_industry_key?: string | null;
+  application_applied_at?: string | null;
   worker: {
     id: string;
     first_name: string | null;
@@ -84,9 +115,13 @@ type ProfilePayload = {
     updated_at: string | null;
     status: string;
     status_label: string;
+    job_id?: string | null;
     date_of_birth: string | null;
     years_experience: number | null;
     hourly_rate: string | null;
+    pay_rate_period?: string | null;
+    allied_health_role?: string | null;
+    specialty?: string | null;
     ssn_last_four: string | null;
     profile_photo_url?: string | null;
   };
@@ -126,6 +161,7 @@ type ProfilePayload = {
     entity_type: string | null;
     entity_id: string | null;
     details: Record<string, unknown> | null;
+    actor_name?: string | null;
     created_at: string | null;
   }>;
   requirements: {
@@ -153,13 +189,32 @@ type ProfilePayload = {
   education?: {
     source: string;
     resume_available: boolean;
-    items: Array<Record<string, unknown>>;
+    items: Array<{
+      title?: string | null;
+      institution?: string;
+      degree?: string;
+      field?: string | null;
+      start_date?: string | null;
+      end_date?: string | null;
+      gpa?: string | null;
+    }>;
   };
   experience?: {
     years: number | null;
     job_role: string | null;
     positions: string[];
     role_assignments: Array<{ role: string | null; job_category_name: string | null }>;
+    source?: string;
+    resume_available?: boolean;
+    items?: Array<{
+      company?: string;
+      position?: string;
+      start_date?: string | null;
+      end_date?: string | null;
+      location?: string | null;
+      description?: string | null;
+      achievements?: string[];
+    }>;
   };
   skills?: {
     positions: string[];
@@ -181,14 +236,6 @@ type ProfilePayload = {
   }>;
   notes?: Array<Record<string, unknown>>;
 };
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "NA";
-  const first = parts[0]?.[0] ?? "";
-  const last = parts[parts.length - 1]?.[0] ?? "";
-  return (first + last).toUpperCase();
-}
 
 function formatDate(iso: string | null | undefined) {
   if (!iso) return "—";
@@ -241,17 +288,18 @@ function referenceToFormValue(
   };
 }
 
-function formatHourlyRate(value: string | null | undefined) {
-  if (!value?.trim()) return "—";
-  const cleaned = value.replace(/[^0-9.]/g, "");
-  if (!cleaned) return "—";
-  return `$ ${cleaned} / hr`;
-}
-
 function formatYearsExperience(value: number | null | undefined) {
   if (value == null || Number.isNaN(value)) return "—";
   return `${value} yrs`;
 }
+
+/** Figma profile cards: white surfaces, 8px radius, 14px semibold titles, 20px gutters. */
+const PROFILE_CARD_CLASS = "w-full min-w-0 overflow-hidden rounded-lg bg-white";
+const PROFILE_CARD_HEADER_CLASS =
+  "flex h-[45px] shrink-0 items-center justify-between gap-2 border-b border-[#E5E7EB] px-5";
+const PROFILE_CARD_TITLE_CLASS = "text-sm font-semibold leading-5 text-[#111827]";
+const PROFILE_ADD_LINK_CLASS =
+  "inline-flex shrink-0 items-center text-xs font-semibold leading-4 text-[color:var(--brand-primary)] transition-opacity hover:opacity-80";
 
 function ProfileSectionNavLink({
   href,
@@ -270,7 +318,7 @@ function ProfileSectionNavLink({
     <Link
       href={href}
       aria-label={ariaLabel}
-      className="inline-flex shrink-0 rounded-full transition-opacity hover:opacity-80"
+      className={PROFILE_ADD_LINK_CLASS}
       onClick={(event) => {
         if (!hash || typeof window === "undefined") return;
         if (window.location.pathname !== path) return;
@@ -278,7 +326,7 @@ function ProfileSectionNavLink({
         scrollToProfileField(hash, Boolean(openEditAnchorId && hash === openEditAnchorId));
       }}
     >
-      <BrandedPlusIcon className="h-6 w-6 cursor-pointer" />
+      + Add
     </Link>
   );
 }
@@ -298,6 +346,8 @@ export default function NewApplicantProfilePage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
+  const chromeActive = useCandidateDetailChromeActive();
+  const detailChrome = useCandidateDetailChrome();
 
   const isWorkerRoute = pathname?.startsWith("/admin_recruiter/workers/") ?? false;
   const base = "/admin_recruiter/new";
@@ -322,7 +372,10 @@ export default function NewApplicantProfilePage() {
   const [citiesLoading, setCitiesLoading] = useState(false);
   const [showAssignFacilityModal, setShowAssignFacilityModal] = useState(false);
   const [showAddSkillModal, setShowAddSkillModal] = useState(false);
+  const [showUpdateEducationModal, setShowUpdateEducationModal] = useState(false);
+  const [showUpdateExperienceModal, setShowUpdateExperienceModal] = useState(false);
   const [unassignedFacilityCount, setUnassignedFacilityCount] = useState(0);
+  const [showPostHireOnboardingSteps, setShowPostHireOnboardingSteps] = useState(false);
 
   async function reloadProfile() {
     if (!applicantId) return;
@@ -332,6 +385,7 @@ export default function NewApplicantProfilePage() {
     );
     if (!ok) throw new Error(json.error || "Failed to reload profile");
     setData(json);
+    detailChrome?.refresh();
   }
 
   async function reloadFacilityMeta() {
@@ -354,6 +408,10 @@ export default function NewApplicantProfilePage() {
     }
   }
 
+  function profileExpectedUpdatedAt(): string | undefined {
+    return data?.worker?.updated_at?.trim() || undefined;
+  }
+
   async function saveWorkerField(field: string, value: string) {
     if (!applicantId) return;
     setFieldSaving(true);
@@ -361,7 +419,42 @@ export default function NewApplicantProfilePage() {
       const res = await fetch("/api/admin/worker-profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workerId: applicantId, field, value }),
+        body: JSON.stringify({
+          workerId: applicantId,
+          field,
+          value,
+          expectedUpdatedAt: profileExpectedUpdatedAt(),
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || "Could not save");
+      }
+      await reloadProfile();
+      dispatchCandidatePipelineRefresh(applicantId);
+      toast.success("Saved");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not save";
+      toast.error(message);
+      throw e;
+    } finally {
+      setFieldSaving(false);
+    }
+  }
+
+  async function savePayRate(value: { amount: string; period: WorkerPayRatePeriod }) {
+    if (!applicantId) return;
+    setFieldSaving(true);
+    try {
+      const res = await fetch("/api/admin/worker-profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workerId: applicantId,
+          field: "pay_rate",
+          value,
+          expectedUpdatedAt: profileExpectedUpdatedAt(),
+        }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -390,6 +483,7 @@ export default function NewApplicantProfilePage() {
           field: "reference",
           referenceIndex,
           value,
+          expectedUpdatedAt: profileExpectedUpdatedAt(),
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
@@ -414,6 +508,7 @@ export default function NewApplicantProfilePage() {
         return;
       }
 
+      setShowPostHireOnboardingSteps(false);
       setLoading(true);
       setError(null);
 
@@ -438,6 +533,19 @@ export default function NewApplicantProfilePage() {
     void run();
     return () => {
       cancelled = true;
+    };
+  }, [applicantId]);
+
+  useEffect(() => {
+    if (!applicantId) return;
+    function handlePipelineRefresh(event: Event) {
+      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;
+      if (detail?.workerId !== applicantId) return;
+      void reloadProfile().catch(() => undefined);
+    }
+    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);
+    return () => {
+      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);
     };
   }, [applicantId]);
 
@@ -538,23 +646,18 @@ export default function NewApplicantProfilePage() {
     if (!applicantId) return;
     setFieldSaving(true);
     try {
-      if (stateCode) {
-        const stateRes = await fetch("/api/admin/worker-profile", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ workerId: applicantId, field: "state", value: stateCode }),
-        });
-        const stateJson = (await stateRes.json().catch(() => ({}))) as { error?: string };
-        if (!stateRes.ok) throw new Error(stateJson.error || "Could not save state");
-      }
-
-      const cityRes = await fetch("/api/admin/worker-profile", {
+      const res = await fetch("/api/admin/worker-profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workerId: applicantId, field: "city", value: city }),
+        body: JSON.stringify({
+          workerId: applicantId,
+          field: "city_with_state",
+          value: { city, state: stateCode },
+          expectedUpdatedAt: profileExpectedUpdatedAt(),
+        }),
       });
-      const cityJson = (await cityRes.json().catch(() => ({}))) as { error?: string };
-      if (!cityRes.ok) throw new Error(cityJson.error || "Could not save city");
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Could not save location");
 
       await reloadProfile();
       toast.success("Saved");
@@ -580,34 +683,35 @@ export default function NewApplicantProfilePage() {
 
   const id = applicantId ?? "";
 
-  const alliedHealthRoleValue = useMemo(() => {
-    return (
-      data?.experience?.role_assignments?.[0]?.role ??
-      data?.skills?.positions?.[0] ??
-      w?.job_role ??
-      ""
-    );
-  }, [data?.experience?.role_assignments, data?.skills?.positions, w?.job_role]);
+  // Dedicated healthcare fields — do not fall back to job title / experience.
+  const alliedHealthRoleValue = (w?.allied_health_role ?? "").trim();
+  const specialtyValue = (w?.specialty ?? "").trim();
 
-  const licenseTypeKey = useMemo(() => {
-    return (
-      data?.profile_license?.license_type ??
-      data?.nursing_licenses?.[0]?.license_type_key ??
-      ""
-    );
-  }, [data?.profile_license?.license_type, data?.nursing_licenses]);
+  // Show only when this candidate's job/profession is healthcare-family.
+  const showHealthcareProfessionFields =
+    isHealthcareProfessionIndustry(data?.job_industry_key) ||
+    isHealthcareProfessionIndustry(data?.profession_industry_key);
 
-  const licenseTypeDisplay = useMemo(() => {
-    return (
-      data?.profile_license?.license_type_label ??
-      data?.nursing_licenses?.[0]?.license_type ??
-      ""
-    );
-  }, [data?.profile_license?.license_type_label, data?.nursing_licenses]);
-
-  const licenseExpiresAt = useMemo(() => {
-    return data?.profile_license?.expires_at ?? data?.nursing_licenses?.[0]?.expires_at ?? null;
-  }, [data?.profile_license?.expires_at, data?.nursing_licenses]);
+  // License type / expiry helpers — UI rows commented out (profession documents cover this).
+  // const licenseTypeKey = useMemo(() => {
+  //   return (
+  //     data?.profile_license?.license_type ??
+  //     data?.nursing_licenses?.[0]?.license_type_key ??
+  //     ""
+  //   );
+  // }, [data?.profile_license?.license_type, data?.nursing_licenses]);
+  //
+  // const licenseTypeDisplay = useMemo(() => {
+  //   return (
+  //     data?.profile_license?.license_type_label ??
+  //     data?.nursing_licenses?.[0]?.license_type ??
+  //     ""
+  //   );
+  // }, [data?.profile_license?.license_type_label, data?.nursing_licenses]);
+  //
+  // const licenseExpiresAt = useMemo(() => {
+  //   return data?.profile_license?.expires_at ?? data?.nursing_licenses?.[0]?.expires_at ?? null;
+  // }, [data?.profile_license?.expires_at, data?.nursing_licenses]);
 
   const applyingStateCode = useMemo(() => {
     const raw = (w?.state ?? "").trim();
@@ -629,65 +733,54 @@ export default function NewApplicantProfilePage() {
   }, [applyingStateCode, fieldOptions, w?.state]);
 
   const resumeAttached = Boolean(data?.requirements?.resume_url || data?.requirements?.resume_path);
-  const nursingLicenseRows = useMemo(() => {
-    const fromApi = (data?.nursing_licenses ?? []).map((license, idx) => ({
-      tag: `L${idx + 1}`,
-      registration: license.license_type ?? "—",
-      state: license.state ?? "—",
-      expiry: formatDate(license.expires_at),
-    }));
-    if (fromApi.length > 0) return fromApi;
-    return [
-      {
-        tag: "L1",
-        registration: "—",
-        state: w?.state ?? "—",
-        expiry: "—",
-      },
-    ];
-  }, [data?.nursing_licenses, w?.state]);
-
-  const nursingLicenseRedirectHref = `${base}/attachments/${id}`;
 
   const onboardingCompleted = useMemo(
     () => (data?.onboardingSteps ?? []).length > 0 && (data?.onboardingSteps ?? []).every((s) => s.state === "complete"),
     [data?.onboardingSteps]
   );
 
+  const preHireOnboardingSteps = useMemo(
+    () =>
+      (data?.onboardingSteps ?? []).filter(
+        (step) => (step.phase ?? "pre_hire") !== "post_hire"
+      ),
+    [data?.onboardingSteps]
+  );
+
+  const postHireOnboardingSteps = useMemo(
+    () =>
+      (data?.onboardingSteps ?? []).filter((step) => step.phase === "post_hire"),
+    [data?.onboardingSteps]
+  );
+
+  // Collapsed: pre-hire only. Expanded (View more): pre-hire + post-hire.
+  const visibleOnboardingSteps = useMemo(() => {
+    if (showPostHireOnboardingSteps) {
+      return [...preHireOnboardingSteps, ...postHireOnboardingSteps];
+    }
+    return preHireOnboardingSteps;
+  }, [
+    preHireOnboardingSteps,
+    postHireOnboardingSteps,
+    showPostHireOnboardingSteps,
+  ]);
+
   const onboardingSectionMinHeight = useMemo(() => {
-    const stepCount = Math.max(data?.onboardingSteps?.length ?? 0, 1);
+    const stepCount = Math.max(visibleOnboardingSteps.length, 1);
     const stepRowHeight = 76;
-    return 44 + 40 + stepCount * stepRowHeight;
-  }, [data?.onboardingSteps?.length]);
+    const viewMoreRow = postHireOnboardingSteps.length > 0 ? 40 : 0;
+    return 44 + 40 + viewMoreRow + stepCount * stepRowHeight;
+  }, [visibleOnboardingSteps.length, postHireOnboardingSteps.length]);
 
   const profileSectionLinks = useMemo(
     () => ({
-      education: candidateProfileSectionHref("education", id, isWorkerRoute),
-      experience: candidateProfileSectionHref("experience", id, isWorkerRoute),
       facilities: candidateProfileSectionHref("facilities", id, isWorkerRoute),
     }),
     [id, isWorkerRoute]
   );
 
-  const educationSummaryLines = useMemo(
-    () =>
-      buildProfileEducationLines({
-        profile_license: data?.profile_license,
-        nursing_licenses: data?.nursing_licenses,
-        requirements: data?.requirements ?? undefined,
-        education: data?.education,
-        formatDate,
-      }),
-    [data?.profile_license, data?.nursing_licenses, data?.requirements, data?.education]
-  );
-
-  const experienceRoleLabels = useMemo(() => {
-    const fromAssignments = (data?.experience?.role_assignments ?? [])
-      .map((item) => item.role || item.job_category_name)
-      .filter(Boolean) as string[];
-    if (fromAssignments.length > 0) return fromAssignments;
-    return (data?.experience?.positions ?? []).filter(Boolean);
-  }, [data?.experience]);
+  const educationItems = useMemo(() => data?.education?.items ?? [], [data?.education?.items]);
+  const experienceItems = useMemo(() => data?.experience?.items ?? [], [data?.experience?.items]);
 
   const profileSkills = data?.profile_skills ?? [];
   const canAssignMoreFacilities = unassignedFacilityCount > 0;
@@ -699,9 +792,10 @@ export default function NewApplicantProfilePage() {
 
   return (
     <div className="flex min-h-screen bg-zinc-50 overflow-hidden">
+      {/* Legacy Nexus sidebar overlays CandidateDetailChrome tabs — hide when chrome is active. */}
       <div
         className={`fixed inset-y-0 left-0 z-50 w-72 bg-[#0A1F1C] text-white transform transition-transform lg:translate-x-0 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+          chromeActive ? "hidden" : sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="flex h-full flex-col">
@@ -779,8 +873,12 @@ export default function NewApplicantProfilePage() {
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col overflow-hidden lg:pl-72">
-        <header className="h-16 border-b bg-white flex items-center px-6 justify-between">
+      <div className={`flex-1 flex flex-col overflow-hidden ${chromeActive ? "" : "lg:pl-72"}`}>
+        <header
+          className={`h-16 border-b bg-white flex items-center px-6 justify-between ${
+            chromeActive ? "hidden" : ""
+          }`}
+        >
           <div className="flex items-center gap-4">
             <button onClick={() => setSidebarOpen((v) => !v)} className="lg:hidden text-gray-600">
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
@@ -810,17 +908,17 @@ export default function NewApplicantProfilePage() {
 
         <div className="flex-1 w-full min-w-0 overflow-auto admin-recruiter-page-pad">
           <div className="admin-recruiter-content-width">
-            <DetailedTabs applicantId={applicantId} activeTab="Profile" />
-
             {error ? (
               <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {error}
               </div>
             ) : null}
 
-            {pageLoading ? (
+            {pageLoading && !chromeActive ? (
               <CandidateDetailLoader label="Loading profile..." />
             ) : (
+              <>
+            {!chromeActive ? (
               <>
             <DetailedCandidateHeader
               name={candidateName}
@@ -828,10 +926,51 @@ export default function NewApplicantProfilePage() {
               profilePhotoUrl={w?.profile_photo_url}
               workerId={applicantId}
               candidateEmail={w?.email ?? null}
+              phone={w?.phone ? formatPhoneForDisplay(w.phone) : null}
+              location={candidateLocation}
+              statusLabel={w?.status_label ?? null}
+              applicationDate={formatDate(data?.application_applied_at ?? w?.created_at)}
+              jobId={
+                (data?.job_source_type ?? "").toLowerCase() === "msp"
+                  ? w?.job_id?.trim() || data?.job_id?.trim() || null
+                  : null
+              }
+              source={data?.activity?.source ?? null}
+              progressPercent={
+                preHireOnboardingSteps.length > 0
+                  ? Math.round(
+                      (preHireOnboardingSteps.filter((step) => step.state === "complete").length /
+                        preHireOnboardingSteps.length) *
+                        100
+                    )
+                  : (data?.onboardingCompletion?.percent ?? null)
+              }
+              progressInProgress={
+                data?.onboardingSteps
+                  ? preHireOnboardingSteps.filter((step) => step.state === "in_progress").length
+                  : null
+              }
+              progressUpcoming={
+                data?.onboardingSteps
+                  ? preHireOnboardingSteps.filter((step) => step.state === "pending").length
+                  : null
+              }
+              progressDate={formatDate(
+                data?.application_applied_at ?? w?.updated_at ?? w?.created_at
+              )}
               onMessageClick={() => setCommOpen(true)}
               messageDisabled={!w?.email?.trim() && !w?.phone?.trim()}
+              hasApplication={Boolean(
+                data?.job_requisition_id?.trim() ||
+                  data?.job_id?.trim() ||
+                  w?.job_id?.trim()
+              )}
             />
-            <ProfileSubTabs applicantId={applicantId} activeTab="Details" />
+            <DetailedTabs
+              applicantId={applicantId}
+              activeTab="Profile"
+              workerStatus={w?.status ?? null}
+            />
             <CandidateCommunicationDialog
               open={commOpen}
               onClose={() => setCommOpen(false)}
@@ -840,6 +979,15 @@ export default function NewApplicantProfilePage() {
               email={w?.email ?? null}
               phone={w?.phone ?? null}
             />
+              </>
+            ) : null}
+            {/* Profile sub-tabs (Details / Resume / Notes) — Resume is a top-level Figma tab now.
+            <ProfileSubTabs applicantId={applicantId} activeTab="Details" />
+            */}
+            {pageLoading ? (
+              <CandidateDetailLoader label="Loading profile..." />
+            ) : (
+              <>
             {applicantId ? (
               <AssignFacilityModal
                 open={showAssignFacilityModal}
@@ -858,48 +1006,34 @@ export default function NewApplicantProfilePage() {
                 onAdded={reloadProfile}
               />
             ) : null}
+            {applicantId ? (
+              <UpdateEducationModal
+                open={showUpdateEducationModal}
+                workerId={applicantId}
+                initialItems={data?.education?.items}
+                onClose={() => setShowUpdateEducationModal(false)}
+                onSaved={reloadProfile}
+              />
+            ) : null}
+            {applicantId ? (
+              <UpdateExperienceModal
+                open={showUpdateExperienceModal}
+                workerId={applicantId}
+                initialItems={data?.experience?.items}
+                onClose={() => setShowUpdateExperienceModal(false)}
+                onSaved={reloadProfile}
+              />
+            ) : null}
 
-            <div className="w-full min-w-0 admin-recruiter-content-width overflow-x-hidden rounded-lg border border-[#D1D5DB] bg-white">
-              <div className="hidden p-6 items-start justify-between gap-6 border-b border-[#9CC3FF]/30 bg-white/40">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-teal-600 text-white flex items-center justify-center font-semibold text-sm">
-                    {initials(candidateName)}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <div className="text-lg font-semibold text-gray-600">
-                        {loading ? "Loading..." : candidateName}
-                      </div>
-                      <span className="text-[11px] px-3 py-1 rounded-full bg-white/70 border border-zinc-200 text-gray-600 font-medium">
-                        {w?.status_label ?? "—"}
-                      </span>
-                    </div>
-                    <div className="text-xs text-gray-600">{candidateRole}</div>
-                    <div className="text-xs text-gray-600">{candidateLocation}</div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    className="bg-white/70 border border-[#9CC3FF] text-gray-600 px-5 py-2.5 rounded-2xl hover:bg-white transition text-sm"
-                  >
-                    <Plus className="inline-block w-4 h-4 mr-2" />
-                    New Appointment
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-stretch">
-                <section className="min-w-0 space-y-0 border-b border-[#D1D5DB] lg:border-b-0 lg:border-r">
-                  <div className="overflow-hidden bg-white">
-                    <div className="flex min-h-11 items-center gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                      <h2 className="text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
-                        Candidate Details
-                      </h2>
+            <div className="w-full min-w-0 admin-recruiter-content-width overflow-x-hidden">
+              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+                <section className="flex min-w-0 flex-col gap-5">
+                  <div className={PROFILE_CARD_CLASS}>
+                    <div className={PROFILE_CARD_HEADER_CLASS}>
+                      <h2 className={PROFILE_CARD_TITLE_CLASS}>Applicant Details</h2>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2">
+                    <div className={CANDIDATE_DETAIL_FIELDS_GRID_CLASS}>
                       <CandidateDetailEditableField
                         label="First Name"
                         displayValue={w?.first_name ?? "—"}
@@ -925,6 +1059,7 @@ export default function NewApplicantProfilePage() {
                         fieldKind="date_of_birth"
                         isMissing={isMissingCandidateValue(w?.date_of_birth)}
                         placeholder="MM/DD/YYYY"
+                        maskUntilRevealed
                         saving={fieldSaving}
                         onSave={(value) => saveWorkerField("date_of_birth", value)}
                       />
@@ -999,43 +1134,34 @@ export default function NewApplicantProfilePage() {
                         fieldKind="ssn_last_four"
                         isMissing={isMissingCandidateValue(w?.ssn_last_four)}
                         placeholder="1234"
+                        maskUntilRevealed
                         saving={fieldSaving}
                         onSave={(value) => saveWorkerField("ssn_last_four", value)}
                       />
                       <div className="contents">
-                        <div className="border-b border-[#E5E7EB] px-3 py-3 text-[14px] font-normal leading-5 text-[#374151] sm:border-r sm:px-5">
-                          Work Status
+                        <div className={CANDIDATE_DETAIL_LABEL_CELL_CLASS}>
+                          Current Status
                         </div>
-                        <div className="border-b border-[#E5E7EB] px-3 py-3 text-[14px] font-normal leading-5 text-[#111827] sm:px-5">
-                          {w?.status_label ?? "—"}
+                        <div className={CANDIDATE_DETAIL_VALUE_CELL_CLASS}>
+                          <CandidateApplicationStatusControl
+                            workerId={applicantId}
+                            fallbackStatus={w?.status_label}
+                            actionLabel={/closed|rejected|disapproved|archived/i.test(w?.status_label || w?.status || "") ? "Reactivate" : undefined}
+                            onStatusChanged={(status) => {
+                              dispatchCandidatePipelineRefresh(applicantId, status);
+                              void reloadProfile().catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Could not refresh the candidate."));
+                            }}
+                          />
                         </div>
                       </div>
-                      <CandidateDetailEditableField
-                        label="Hourly Rate"
-                        displayValue={formatHourlyRate(w?.hourly_rate)}
-                        editValue={w?.hourly_rate ?? ""}
-                        fieldKind="hourly_rate"
+                      <CandidateDetailPayRateField
+                        amount={w?.hourly_rate}
+                        period={w?.pay_rate_period}
                         isMissing={isMissingCandidateValue(w?.hourly_rate)}
-                        placeholder="25.00"
                         saving={fieldSaving}
-                        onSave={(value) => saveWorkerField("hourly_rate", value)}
+                        onSave={savePayRate}
                       />
-                      <CandidateDetailReferenceField
-                        label="Reference 1 (Name, Email, Phone, Relationship)"
-                        displayValue={formatReferenceDisplay(data?.references?.[0])}
-                        value={referenceToFormValue(data?.references?.[0])}
-                        isMissing={referenceIsMissing(data?.references?.[0])}
-                        saving={fieldSaving}
-                        onSave={(value) => saveReference(0, value)}
-                      />
-                      <CandidateDetailReferenceField
-                        label="Reference 2 (Name, Email, Phone, Relationship)"
-                        displayValue={formatReferenceDisplay(data?.references?.[1])}
-                        value={referenceToFormValue(data?.references?.[1])}
-                        isMissing={referenceIsMissing(data?.references?.[1])}
-                        saving={fieldSaving}
-                        onSave={(value) => saveReference(1, value)}
-                      />
+                      {/* Primary Practice Setting — not needed on candidate details; facilities are shown in Facilities Assigned.
                       <div className="contents">
                         <div className="border-b border-[#E5E7EB] px-3 py-3 text-[14px] font-normal leading-5 text-[#374151] sm:border-r sm:px-5">
                           Primary Practice Setting
@@ -1044,18 +1170,33 @@ export default function NewApplicantProfilePage() {
                           {data?.facilities_assigned?.[0]?.facility_name ?? candidateLocation}
                         </div>
                       </div>
-                      <CandidateDetailSelectField
-                        label="Primary Allied Health Role"
-                        displayValue={alliedHealthRoleValue || "—"}
-                        editValue={alliedHealthRoleValue}
-                        isMissing={isMissingCandidateValue(alliedHealthRoleValue)}
-                        options={fieldOptions?.alliedHealthRoles ?? []}
-                        optionsLoading={!fieldOptions}
-                        placeholder="Pick role"
-                        emptyMessage="No roles found for this company."
-                        saving={fieldSaving}
-                        onSave={(value) => saveWorkerField("job_role", value)}
-                      />
+                      */}
+                      {showHealthcareProfessionFields ? (
+                        <>
+                          <CandidateDetailSelectField
+                            label="Primary Allied Health Role (for Healthcare only)"
+                            displayValue={alliedHealthRoleValue || "—"}
+                            editValue={alliedHealthRoleValue}
+                            isMissing={isMissingCandidateValue(alliedHealthRoleValue)}
+                            options={fieldOptions?.alliedHealthRoles ?? []}
+                            optionsLoading={!fieldOptions}
+                            placeholder="Pick allied health role"
+                            saving={fieldSaving}
+                            onSave={(value) => saveWorkerField("allied_health_role", value)}
+                          />
+                          <CandidateDetailEditableField
+                            label="Specialty"
+                            displayValue={specialtyValue || "—"}
+                            editValue={specialtyValue}
+                            fieldKind="short_text"
+                            isMissing={isMissingCandidateValue(specialtyValue)}
+                            placeholder="Enter specialty"
+                            saving={fieldSaving}
+                            onSave={(value) => saveWorkerField("specialty", value)}
+                          />
+                        </>
+                      ) : null}
+                      {/* License type / expiry — handled via profession documents & Attachments, not needed here.
                       <CandidateDetailSelectField
                         label="Professional License / Certification Type"
                         displayValue={licenseTypeDisplay || "—"}
@@ -1077,6 +1218,7 @@ export default function NewApplicantProfilePage() {
                         saving={fieldSaving}
                         onSave={(value) => saveWorkerField("license_expires_at", value)}
                       />
+                      */}
                       <CandidateDetailSelectField
                         label="Which State are you applying for?"
                         displayValue={applyingStateDisplay || "—"}
@@ -1099,227 +1241,257 @@ export default function NewApplicantProfilePage() {
                     </div>
                   </div>
 
-                  <div className="border-t border-[#E5E7EB] bg-white">
-                    <div className="flex min-h-11 items-center justify-between gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                      <div className="text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
-                        Nursing Licenses
-                      </div>
+                  <div className={PROFILE_CARD_CLASS}>
+                    <div className={PROFILE_CARD_HEADER_CLASS}>
+                      <h2 className={PROFILE_CARD_TITLE_CLASS}>References</h2>
                     </div>
-                    <div className="flex flex-col px-3 py-3 sm:px-4">
-                      <div className="overflow-x-auto overflow-y-hidden rounded-md border border-[#E5E7EB]">
-                        {nursingLicenseRows.map((row, rowIdx) => (
-                          <div
-                            key={row.tag}
-                            className={`grid min-w-[280px] grid-cols-[40px_minmax(0,1fr)] sm:min-w-0 sm:grid-cols-[55px_minmax(0,1fr)] ${rowIdx > 0 ? "border-t border-[#E5E7EB]" : ""}`}
-                          >
-                            <div className="flex min-h-[134px] items-center justify-center border-r border-[#E5E7EB] px-2 text-[12px] font-normal leading-4 text-[#6B7280] sm:px-5 md:h-[134px]">
-                              {row.tag}
-                            </div>
-                            <div className="min-h-[134px] md:h-[134px]">
-                              {(
-                                [
-                                  ["State Nursing License Registration #", row.registration],
-                                  ["State Nursing License", row.state],
-                                  ["License Expiry Date", row.expiry],
-                                ] as const
-                              ).map(([label, value], idx) => (
-                                <div
-                                  key={`${row.tag}-${label}`}
-                                  className={`grid grid-cols-1 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] ${idx > 0 ? "border-t border-[#E5E7EB]" : ""}`}
-                                >
-                                  <div className="min-h-11 border-b border-[#E5E7EB] px-3 py-2 text-[13px] font-normal leading-5 text-[#374151] sm:border-b-0 sm:border-r sm:py-3 sm:text-[14px] md:h-11">
-                                    {label}
-                                  </div>
-                                  <div className="min-h-11 px-3 py-2 text-[13px] font-normal leading-5 text-[#111827] sm:py-3 sm:text-[14px] md:h-11">
-                                    {label === "State Nursing License" && value !== "—" ? (
-                                      <span className="text-[#111827]">
-                                        <span className="mr-1 text-[#0D9488]">⌄</span>
-                                        {value}
-                                      </span>
-                                    ) : (
-                                      value
-                                    )}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-center border-t border-[#E5E7EB] py-4">
-                        <button
-                          type="button"
-                          onClick={() => router.push(nursingLicenseRedirectHref)}
-                          className="inline-flex h-9 w-full max-w-[280px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#0D9488] px-4 py-2 text-sm font-semibold text-[#0D9488] sm:w-auto sm:min-w-[175px]"
-                        >
-                          <span className="text-base leading-none">+</span>
-                          Add Nursing License
-                        </button>
-                      </div>
+                    <div className={CANDIDATE_DETAIL_FIELDS_GRID_CLASS}>
+                      <CandidateDetailReferenceField
+                        label="Reference 1 (Name, Email, Phone, Relationship)"
+                        displayValue={formatReferenceDisplay(data?.references?.[0])}
+                        value={referenceToFormValue(data?.references?.[0])}
+                        isMissing={referenceIsMissing(data?.references?.[0])}
+                        saving={fieldSaving}
+                        onSave={(value) => saveReference(0, value)}
+                      />
+                      <CandidateDetailReferenceField
+                        label="Reference 2 (Name, Email, Phone, Relationship)"
+                        displayValue={formatReferenceDisplay(data?.references?.[1])}
+                        value={referenceToFormValue(data?.references?.[1])}
+                        isMissing={referenceIsMissing(data?.references?.[1])}
+                        saving={fieldSaving}
+                        onSave={(value) => saveReference(1, value)}
+                      />
+                      <CandidateDetailReferenceField
+                        label="Reference 3 (Name, Email, Phone, Relationship)"
+                        displayValue={formatReferenceDisplay(data?.references?.[2])}
+                        value={referenceToFormValue(data?.references?.[2])}
+                        isMissing={referenceIsMissing(data?.references?.[2])}
+                        saving={fieldSaving}
+                        onSave={(value) => saveReference(2, value)}
+                      />
                     </div>
                   </div>
 
-                  <div className="border-t border-[#E5E7EB] bg-white">
-                    <div className="flex min-h-11 items-center gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                      <div className="text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
-                        Activity Logs
-                      </div>
+                  <div className={PROFILE_CARD_CLASS}>
+                    <div className={PROFILE_CARD_HEADER_CLASS}>
+                      <h2 className={PROFILE_CARD_TITLE_CLASS}>Activity History</h2>
                     </div>
-                    <div className="p-3 sm:p-5">
-                    <div className="overflow-hidden rounded-md border border-[#E5E7EB] text-xs">
-                      {(
-                        [
-                          ["Source", data?.activity.source ?? "—"],
-                          ["Created date", formatDateTimeLabel(data?.activity.created_at)],
-                          ["Date resume added", formatDateTimeLabel(data?.requirements?.resume_path ? data?.activity.created_at : null)],
-                          ["Created by", data?.activity_logs?.[0]?.details?.user_agent ? "API Session" : "N/A"],
-                          ["Last updated", formatRelative(data?.activity.updated_at)],
-                        ] as const
-                      ).map(([k, v], idx) => (
-                        <div
-                          key={k}
-                          className={`grid grid-cols-1 sm:grid-cols-2 ${idx > 0 ? "border-t border-[#E5E7EB]" : ""}`}
-                        >
-                          <div className="border-b border-[#E5E7EB] px-3 py-2 text-[13px] leading-5 text-[#374151] sm:border-b-0 sm:border-r sm:px-4 sm:py-3 sm:text-[14px]">
-                            {k}
-                          </div>
-                          <div className="break-words px-3 py-2 text-[13px] leading-5 text-[#111827] sm:px-4 sm:py-3 sm:text-[14px]">
-                            {v}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    </div>
-                  </div>
-
-                  <div className="border-t border-[#E5E7EB] bg-white">
-                    <div className="flex min-h-11 items-center gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                      <div className="text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
-                        Activity History
-                      </div>
-                    </div>
-                    <div className="p-3 sm:p-5">
+                    <div className="px-5 py-3">
                     <div>
                       {(data?.activity_history ?? []).length === 0 ? (
                         <div className="py-3 text-xs text-[#6B7280]">No activity history found.</div>
                       ) : (
-                        (data?.activity_history ?? []).slice(0, 6).map((entry, idx) => (
+                        (data?.activity_history ?? []).slice(0, 6).map((entry, idx) => {
+                          const detailText =
+                            formatActivityDetailSummary(entry.action, entry.details) ||
+                            activityNoteSnippet(entry.details);
+                          const actorLabel = entry.actor_name?.trim() || null;
+                          return (
                           <div
                             key={entry.id ?? `history-${idx}`}
-                            className={`flex items-start gap-3 py-3 ${idx < (data?.activity_history ?? []).slice(0, 6).length - 1 ? "border-b border-[#E5E7EB]" : ""}`}
+                            className={`flex items-start gap-3 py-2.5 ${idx < (data?.activity_history ?? []).slice(0, 6).length - 1 ? "border-b border-[#E5E7EB]" : ""}`}
                           >
                             <BrandedHistoryIcon className="mt-0.5 h-6 w-6 shrink-0" />
-                            <div className="min-w-0">
-                              <div className="text-sm font-medium leading-5 text-[#0D9488]">
-                                {entry.action ?? "Activity"}
+                            <div className="flex min-w-0 flex-1 flex-col gap-y-1">
+                              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                <div className="text-sm font-medium leading-5 text-[#012352]">
+                                  {humanizeActivityAction(entry.action)}
+                                  {actorLabel ? (
+                                    <span className="ml-2 text-xs font-normal text-[#6B7280]">
+                                      by {actorLabel}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="text-[10px] leading-[15px] text-[#6B7280]">
+                                  {formatRelative(entry.created_at)} • {formatDateTimeLabel(entry.created_at)}
+                                </div>
                               </div>
-                              <div className="text-xs leading-4 text-[#6B7280]">
-                                {formatRelative(entry.created_at)} - {formatDateTimeLabel(entry.created_at)}
-                              </div>
+                              {detailText ? (
+                                <div className="text-xs leading-4 text-[#475569]">{detailText}</div>
+                              ) : null}
                             </div>
                           </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                     </div>
                   </div>
                 </section>
 
-                <section className="h-full w-full min-w-0 space-y-0 lg:border-l lg:border-[#D1D5DB]">
-                  <div className="w-full bg-white pr-px">
-                      <div className="flex min-h-11 items-center justify-between gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                        <div className="text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
-                          Education
-                        </div>
-                        <ProfileSectionNavLink
-                          href={profileSectionLinks.education}
-                          ariaLabel="Open resume and education"
-                        />
+                <section className="flex w-full min-w-0 flex-col gap-5">
+                  <div className={PROFILE_CARD_CLASS}>
+                      <div className={PROFILE_CARD_HEADER_CLASS}>
+                        <h2 className={PROFILE_CARD_TITLE_CLASS}>Education</h2>
+                        <button
+                          type="button"
+                          onClick={() => setShowUpdateEducationModal(true)}
+                          className={PROFILE_ADD_LINK_CLASS}
+                          aria-label="Add education"
+                        >
+                          + Add
+                        </button>
                       </div>
-                      <div className="px-3 pb-5 pt-4 sm:px-5">
-                      {educationSummaryLines.length > 0 ? (
-                        <div className="space-y-2">
-                          {educationSummaryLines.map((line) => (
-                            <div key={`${line.label}-${line.value}`} className="break-words text-xs text-gray-600">
-                              <span className="font-medium text-[#374151]">{line.label}: </span>
-                              {line.href ? (
-                                <a
-                                  href={line.href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-[#0D9488] underline"
-                                >
-                                  {line.value}
-                                </a>
-                              ) : (
-                                line.value
-                              )}
-                            </div>
-                          ))}
+                      <div className="space-y-3 px-5 pb-5 pt-4">
+                        <div className="flex items-center gap-2 text-xs text-[#6B7280]">
+                          <span>Source</span>
+                          <span className="inline-flex h-7 min-w-[72px] items-center rounded-md border border-[#E5E7EB] bg-white px-2.5 text-[#334155]">
+                            All
+                          </span>
                         </div>
-                      ) : (
-                        <div className="text-xs text-gray-600">No education details on file yet.</div>
-                      )}
+                        {educationItems.length > 0 ? (
+                          <div className="space-y-2.5">
+                            {educationItems.map((item, index) => {
+                              const title =
+                                item.institution?.trim() ||
+                                workerProfileEducationTitle(
+                                  { title: item.title ?? null, degree: item.degree ?? "" },
+                                  `Education ${index + 1}`
+                                );
+                              const subtitle = [item.degree?.trim(), item.field?.trim()]
+                                .filter(Boolean)
+                                .join(" · ");
+                              const graduated = item.end_date?.trim();
+                              return (
+                                <div
+                                  key={`education-${index}-${title}`}
+                                  className="flex items-start gap-3 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-3"
+                                >
+                                  <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white text-[#64748B] ring-1 ring-[#E5E7EB]">
+                                    <FileText className="h-4 w-4" aria-hidden />
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                                      <div className="min-w-0">
+                                        <div className="truncate text-sm font-semibold text-[#0F172A]">
+                                          {title}
+                                        </div>
+                                        {subtitle ? (
+                                          <div className="mt-0.5 break-words text-xs text-[#64748B]">
+                                            {subtitle}
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                      {graduated ? (
+                                        <div className="shrink-0 text-xs text-[#64748B]">
+                                          Year Graduated {graduated}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="text-xs text-[#6B7280]">No education details on file yet.</div>
+                        )}
                       </div>
                   </div>
 
-                    <div className="w-full border-t border-[#E5E7EB] bg-white pr-px">
-                      <div className="flex min-h-11 items-center justify-between gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                        <div className="text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
-                          Experience
+                    <div className={PROFILE_CARD_CLASS}>
+                      <div className={PROFILE_CARD_HEADER_CLASS}>
+                        <h2 className={PROFILE_CARD_TITLE_CLASS}>Experience</h2>
+                        <button
+                          type="button"
+                          onClick={() => setShowUpdateExperienceModal(true)}
+                          className={PROFILE_ADD_LINK_CLASS}
+                          aria-label="Add experience"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                      <div className="space-y-3 px-5 pb-5 pt-4">
+                        <div className="flex items-center gap-2 text-xs text-[#6B7280]">
+                          <span>Source</span>
+                          <span className="inline-flex h-7 min-w-[72px] items-center rounded-md border border-[#E5E7EB] bg-white px-2.5 text-[#334155]">
+                            All
+                          </span>
                         </div>
-                        <ProfileSectionNavLink
-                          href={profileSectionLinks.experience}
-                          ariaLabel="Edit years of experience"
-                          openEditAnchorId={PROFILE_YEARS_EXPERIENCE_ANCHOR_ID}
-                        />
-                      </div>
-                      <div className="px-3 pb-5 pt-4 sm:px-5">
-                      <div className="text-xs text-gray-600">Job role</div>
-                      <div className="mt-2 break-words text-sm text-[#111827]">
-                        {data?.experience?.job_role ?? candidateRole}
-                      </div>
-                      <div className="mt-3 text-xs text-gray-600">Years in profession</div>
-                      <div className="mt-2 text-sm text-[#111827]">
-                        {data?.experience?.years != null
-                          ? formatYearsExperience(data.experience.years)
-                          : formatYearsExperience(w?.years_experience)}
-                      </div>
-                      <div className="mt-3 text-xs text-gray-600">Roles</div>
-                      <div className="mt-2 break-words text-sm text-[#111827]">
-                        {experienceRoleLabels.length > 0 ? experienceRoleLabels.join(", ") : "N/A"}
-                      </div>
+                        {experienceItems.length > 0 ? (
+                          <div className="space-y-2.5">
+                            {experienceItems.map((item, index) => {
+                              const title = workerProfileExperienceTitle(
+                                {
+                                  position: item.position ?? "",
+                                  company: item.company ?? "",
+                                },
+                                `Experience ${index + 1}`
+                              );
+                              const bullets = experienceDescriptionBullets({
+                                description: item.description ?? null,
+                                achievements: item.achievements,
+                              });
+                              const meta = [
+                                item.company?.trim(),
+                                [item.start_date, item.end_date].filter(Boolean).join(" – "),
+                                item.location?.trim(),
+                              ]
+                                .filter(Boolean)
+                                .join(" · ");
+                              return (
+                                <div
+                                  key={`experience-${index}-${title}`}
+                                  className="flex items-start gap-3 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-3"
+                                >
+                                  <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white text-[#64748B] ring-1 ring-[#E5E7EB]">
+                                    <FileText className="h-4 w-4" aria-hidden />
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-sm font-semibold text-[#0F172A]">{title}</div>
+                                    {meta ? (
+                                      <div className="mt-0.5 break-words text-xs text-[#64748B]">
+                                        {meta}
+                                      </div>
+                                    ) : null}
+                                    {bullets.length > 0 ? (
+                                      <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-5 text-[#475569]">
+                                        {bullets.map((bullet) => (
+                                          <li key={bullet} className="break-words">
+                                            {bullet}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="text-xs text-[#6B7280]">
+                            No experience from resume parsing yet. Click + Add to enter roles.
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    <div className="w-full border-t border-[#E5E7EB] bg-white pr-px">
-                      <div className="flex min-h-11 items-center justify-between gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                        <div className="text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
-                          Skills
-                        </div>
+                    <div className={PROFILE_CARD_CLASS}>
+                      <div className={PROFILE_CARD_HEADER_CLASS}>
+                        <h2 className={PROFILE_CARD_TITLE_CLASS}>Skills</h2>
                         <button
                           type="button"
                           onClick={() => setShowAddSkillModal(true)}
                           aria-label="Add skill"
-                          className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-full transition-opacity hover:opacity-80"
+                          className={PROFILE_ADD_LINK_CLASS}
                         >
-                          <BrandedPlusIcon className="h-6 w-6 cursor-pointer" />
+                          + Add
                         </button>
                       </div>
-                      <div className="px-3 pb-5 pt-4 sm:px-5">
-                      <div className="text-xs text-gray-600">Positions</div>
+                      <div className="px-5 pb-5 pt-4">
+                      <div className="text-xs text-[#6B7280]">Positions</div>
                       <div className="mt-2 break-words text-sm text-[#111827]">
                         {data?.skills?.positions?.length ? data.skills.positions.join(", ") : "N/A"}
                       </div>
-                      <div className="mt-3 text-xs text-gray-600">Skills</div>
+                      <div className="mt-3 text-xs text-[#6B7280]">Skills</div>
                       <div className="mt-2">
                         {profileSkills.length > 0 ? (
                           <div className="flex flex-wrap gap-2">
                             {profileSkills.map((skill) => (
                               <span
                                 key={skill.id}
-                                className="inline-flex rounded-full bg-[#DBEAFE] px-3 py-1 text-xs font-medium text-[#1D4ED8]"
+                                className="inline-flex rounded-md bg-[#F1F5F9] px-2.5 py-1 text-xs font-medium text-[#334155]"
                               >
                                 {skill.skill_name}
                               </span>
@@ -1332,18 +1504,28 @@ export default function NewApplicantProfilePage() {
                       </div>
                     </div>
 
-                    <div className="w-full border-t border-b border-[#E5E7EB] bg-white pr-px">
-                      <div className="flex min-h-11 items-center justify-between gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                        <div className="min-w-0 truncate text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
+                    <div className={PROFILE_CARD_CLASS}>
+                      <div className={PROFILE_CARD_HEADER_CLASS}>
+                        <h2 className={`${PROFILE_CARD_TITLE_CLASS} min-w-0 truncate`}>
                           Facilities Assigned
-                        </div>
-                        <ProfileSectionNavLink
-                          href={profileSectionLinks.facilities}
-                          ariaLabel="Open facility assignments"
-                        />
+                        </h2>
+                        {canAssignMoreFacilities ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowAssignFacilityModal(true)}
+                            className={PROFILE_ADD_LINK_CLASS}
+                          >
+                            + Add
+                          </button>
+                        ) : (
+                          <ProfileSectionNavLink
+                            href={profileSectionLinks.facilities}
+                            ariaLabel="Open facility assignments"
+                          />
+                        )}
                       </div>
-                      <div className="flex flex-col gap-3 px-3 pb-5 pt-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-                        <div className="min-w-0 flex-1 text-xs text-gray-600">
+                      <div className="px-5 pb-5 pt-4">
+                        <div className="min-w-0 text-xs text-[#6B7280]">
                           {data?.facilities_assigned?.length ? (
                             <div className="space-y-2">
                               {data.facilities_assigned.map((facility, index) => (
@@ -1360,37 +1542,37 @@ export default function NewApplicantProfilePage() {
                               ))}
                             </div>
                           ) : (
-                            "No facility assignments found"
+                            "This candidate is not added to facilities yet"
                           )}
                         </div>
-                        {canAssignMoreFacilities ? (
-                          <button
-                            type="button"
-                            onClick={() => setShowAssignFacilityModal(true)}
-                            className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0D9488] px-4 py-2 text-sm font-semibold text-white sm:w-auto"
-                          >
-                            + Add
-                          </button>
-                        ) : null}
                       </div>
                     </div>
 
                     <div
-                      className="w-full border-t border-[#E5E7EB] bg-white pr-px lg:border-r lg:border-[#D1D5DB]"
+                      className={PROFILE_CARD_CLASS}
                       style={{ minHeight: `${onboardingSectionMinHeight}px` }}
                     >
-                      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-3 py-2 sm:px-5 sm:py-0">
-                        <div className="min-w-0 text-[16px] font-semibold leading-6 text-[#111827] sm:truncate sm:whitespace-nowrap sm:text-[18px]">
+                      <div className={PROFILE_CARD_HEADER_CLASS}>
+                        <h2 className={`${PROFILE_CARD_TITLE_CLASS} min-w-0 truncate`}>
                           Onboarding Progress
-                          {data?.onboardingCompletion?.totalSteps ? (
-                            <span className="ml-2 inline-block text-sm font-normal text-[#6B7280]">
-                              {data.onboardingCompletion.completedSteps}/
-                              {data.onboardingCompletion.totalSteps} (
-                              {data.onboardingCompletion.percent}%)
+                          {visibleOnboardingSteps.length > 0 ? (
+                            <span className="ml-2 inline-block text-xs font-normal text-[#6B7280]">
+                              {
+                                visibleOnboardingSteps.filter((step) => step.state === "complete")
+                                  .length
+                              }
+                              /{visibleOnboardingSteps.length} (
+                              {Math.round(
+                                (visibleOnboardingSteps.filter((step) => step.state === "complete")
+                                  .length /
+                                  visibleOnboardingSteps.length) *
+                                  100
+                              )}
+                              %)
                             </span>
                           ) : null}
-                        </div>
-                        <span className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1 text-[11px] font-medium text-white ${onboardingCompleted ? "bg-[#00B135]" : "bg-[#F59E0B]"}`}>
+                        </h2>
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[10px] font-semibold leading-[15px] text-[#15803D]">
                           {onboardingCompleted ? "Completed" : "In Progress"}
                         </span>
                       </div>
@@ -1410,54 +1592,90 @@ export default function NewApplicantProfilePage() {
                         </div>
                       ) : null}
                       <div className="relative space-y-0 text-xs text-gray-600">
-                        <div className="absolute left-4 top-8 bottom-8 w-[2px] -translate-x-1/2 bg-[color:var(--brand-primary)]" />
-                        {(data?.onboardingSteps ?? []).map((s, idx) => (
-                          <div key={s.id} className="flex min-h-[64px] items-center gap-3 py-1 sm:min-h-[76px] sm:gap-4">
-                            <div className="relative flex h-[64px] w-8 shrink-0 items-center justify-center sm:h-[76px]">
-                              {s.state === "complete" ? (
-                                <BrandedStepperCompleteIcon className="relative z-10 h-8 w-8" />
-                              ) : (
-                                <div className="relative z-10 grid h-8 w-8 place-items-center rounded-full border border-[color:var(--brand-primary)] bg-white text-[13px] font-semibold leading-none tabular-nums text-[color:var(--brand-primary)]">
-                                  {idx + 1}
+                        <div className="absolute left-4 top-8 bottom-8 w-[2px] -translate-x-1/2 bg-[#E5E7EB]" />
+                        {visibleOnboardingSteps.map((s, idx) => {
+                          const isFirstPostHire =
+                            showPostHireOnboardingSteps &&
+                            s.phase === "post_hire" &&
+                            visibleOnboardingSteps[idx - 1]?.phase !== "post_hire";
+                          const stepNumber = idx + 1;
+                          return (
+                            <div key={s.id}>
+                              {isFirstPostHire ? (
+                                <div className="relative z-10 mb-1 ml-11 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                                  Post-hire steps
                                 </div>
-                              )}
-                            </div>
-                            <div className="flex min-h-[64px] min-w-0 flex-1 flex-col justify-center gap-1 py-1 sm:min-h-[76px]">
-                              <div className="break-words text-[14px] font-semibold leading-5 text-[#111827]">{s.label}</div>
-                              {s.detail ? (
-                                <div className="break-words text-[12px] leading-5 text-[#6B7280]">{s.detail}</div>
                               ) : null}
+                              <div className="flex min-h-[64px] items-center gap-3 py-1 sm:min-h-[76px] sm:gap-4">
+                                <div className="relative flex h-[64px] w-8 shrink-0 items-center justify-center sm:h-[76px]">
+                                  {s.state === "complete" ? (
+                                    <BrandedStepperCompleteIcon className="relative z-10 h-8 w-8" />
+                                  ) : (
+                                    <div className="relative z-10 grid h-8 w-8 place-items-center rounded-full border-[1.5px] border-[#D1D5DB] bg-white text-[13px] font-semibold leading-none tabular-nums text-[#9CA3AF]">
+                                      {stepNumber}
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="flex min-h-[64px] min-w-0 flex-1 flex-col justify-center gap-1 py-1 sm:min-h-[76px]">
+                                  <div className="break-words text-[14px] font-semibold leading-5 text-[#111827]">
+                                    {s.label}
+                                  </div>
+                                  {s.detail ? (
+                                    <div className="break-words text-[12px] leading-5 text-[#6B7280]">
+                                      {s.detail}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                         {loading ? (
                           <div className="text-gray-600">Loading progress…</div>
                         ) : null}
                       </div>
+                      {postHireOnboardingSteps.length > 0 ? (
+                        <div className="mt-3 flex justify-end border-t border-[#EEF2F6] pt-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowPostHireOnboardingSteps((current) => !current)
+                            }
+                            className="text-xs font-semibold text-[color:var(--brand-primary,#BC8B41)] hover:underline"
+                          >
+                            {showPostHireOnboardingSteps
+                              ? "View less"
+                              : `View more (${postHireOnboardingSteps.length} post-hire)`}
+                          </button>
+                        </div>
+                      ) : null}
                       </div>
                     </div>
 
-                    <div className="w-full border-t border-[#E5E7EB] bg-white pr-px">
-                      <div className="flex min-h-11 items-center gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                        <div className="text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
-                          Skill assessments
-                        </div>
+                    <CandidateNotesPanel
+                      workerId={id}
+                      candidateName={candidateName}
+                      layout="sidebar"
+                    />
+
+                    {/* Skill assessments / Remarks / Status History — not shown on Profile sidebar.
+                    <div className={PROFILE_CARD_CLASS}>
+                      <div className={PROFILE_CARD_HEADER_CLASS}>
+                        <h2 className={PROFILE_CARD_TITLE_CLASS}>Skill assessments</h2>
                       </div>
-                      <div className="p-3 sm:p-5">
-                      <div className="text-xs text-gray-600">
+                      <div className="px-5 py-4">
+                      <div className="text-xs text-[#6B7280]">
                         Completed {data?.skillAssessments.completed ?? 0} of {data?.skillAssessments.total ?? 0}{" "}
                         tracked quizzes.
                       </div>
                       </div>
                     </div>
 
-                  <div className="w-full border-t border-[#E5E7EB] bg-white pr-px">
-                    <div className="flex min-h-11 items-center gap-2 border-b border-[#E5E7EB] px-3 sm:px-5">
-                      <div className="text-[17px] font-semibold leading-7 text-[#111827] sm:text-[20px]">
-                        Remarks
-                      </div>
+                  <div className={PROFILE_CARD_CLASS}>
+                    <div className={PROFILE_CARD_HEADER_CLASS}>
+                      <h2 className={PROFILE_CARD_TITLE_CLASS}>Remarks</h2>
                     </div>
-                    <div className="p-3 sm:p-5">
+                    <div className="px-5 py-4">
                     <div className="mb-4 text-xs text-[#6B7280]">For job recommendation</div>
                     <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                       <button
@@ -1484,17 +1702,13 @@ export default function NewApplicantProfilePage() {
                     </div>
                   </div>
 
-                  <div className="w-full space-y-3 border-t border-[#E5E7EB] p-3">
-                    <CandidateStatusHistoryPanel workerId={id} layout="sidebar" />
-                    <CandidateNotesPanel
-                      workerId={id}
-                      candidateName={candidateName}
-                      layout="sidebar"
-                    />
-                  </div>
+                  <CandidateStatusHistoryPanel workerId={id} layout="sidebar" />
+                    */}
                 </section>
               </div>
             </div>
+              </>
+            )}
               </>
             )}
           </div>

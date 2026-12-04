@@ -1,7 +1,9 @@
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
 import { getSupabaseUrl } from "@/lib/supabase-env"
 import { buildCacheKey, CACHE_TTL_SECONDS, getOrSetCache, invalidateResourceCache, invalidateTenantCache, invalidateUserCache } from "@/lib/cache"
+import { isDraftPreviewApplicantId } from "@/lib/onboarding/is-draft-preview"
 import {
   readOnboardingTenantSlugFromRequest,
   resolveOnboardingWorker,
@@ -63,6 +65,9 @@ const URL_KEYS = [
 ] as const
 
 export async function GET(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req);
+  if (accessDenied) return accessDenied;
+
   try {
     const applicantId = req.nextUrl.searchParams.get("applicantId")?.trim() || ""
     const tenantSlug =
@@ -72,6 +77,9 @@ export async function GET(req: NextRequest) {
     // During hydration/localStorage bootstrapping, applicantId can be missing briefly.
     // Return an empty status instead of throwing/4xx so the UI doesn’t trip an error overlay.
     if (!applicantId) return NextResponse.json({ documents: null })
+    if (isDraftPreviewApplicantId(applicantId)) {
+      return NextResponse.json({ documents: null, draftPreview: true })
+    }
 
     const url = getSupabaseUrl()
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -138,11 +146,18 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req);
+  if (accessDenied) return accessDenied;
+
   try {
     const body = (await req.json()) as Body
     const applicantId = typeof body.applicantId === "string" ? body.applicantId.trim() : ""
     if (!applicantId) {
       return NextResponse.json({ error: "Missing applicantId" }, { status: 400 })
+    }
+
+    if (isDraftPreviewApplicantId(applicantId)) {
+      return NextResponse.json({ ok: true, draftPreview: true })
     }
 
     const tenantSlug =
@@ -166,18 +181,6 @@ export async function POST(req: NextRequest) {
     }
     const worker = { id: ctx.workerId, tenant_id: ctx.tenantId }
     const workerTenantId = ctx.tenantId
-    console.info("[debug-doc-upload] worker-documents:start", {
-      route: "/api/onboarding/worker-documents",
-      applicantId,
-      workerId: worker.id,
-      payload: {
-        nursing_license_url: body.nursing_license_url ?? null,
-        tb_test_url: body.tb_test_url ?? null,
-        cpr_certification_url: body.cpr_certification_url ?? null,
-        ssn_url: body.ssn_url ?? null,
-        drivers_license_url: body.drivers_license_url ?? null,
-      },
-    })
 
     const { data: existingRows, error: selErr } = await supabase
       .from("worker_documents")
@@ -228,13 +231,6 @@ export async function POST(req: NextRequest) {
         const msg = [upErr.message, upErr.details, upErr.hint].filter(Boolean).join(" — ")
         return NextResponse.json({ error: msg || "Database error" }, { status: 500 })
       }
-      console.info("[debug-doc-upload] worker-documents:update:success", {
-        route: "/api/onboarding/worker-documents",
-        applicantId,
-        workerId: worker.id,
-        rowId: existingId,
-        updatePayload,
-      })
     } else {
       const { error: insErr } = await supabase.from("worker_documents").insert(merged)
       if (insErr) {
@@ -242,12 +238,6 @@ export async function POST(req: NextRequest) {
         const msg = [insErr.message, insErr.details, insErr.hint].filter(Boolean).join(" — ")
         return NextResponse.json({ error: msg || "Database error" }, { status: 500 })
       }
-      console.info("[debug-doc-upload] worker-documents:insert:success", {
-        route: "/api/onboarding/worker-documents",
-        applicantId,
-        workerId: worker.id,
-        insertPayload: merged,
-      })
     }
 
     await Promise.all([

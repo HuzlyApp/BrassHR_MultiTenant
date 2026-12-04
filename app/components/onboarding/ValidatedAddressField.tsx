@@ -45,7 +45,7 @@ export default function ValidatedAddressField({
   const showValidation = shouldValidateAddressQuery(query)
 
   let statusMessage: string | null = null
-  let statusTone: "success" | "error" | "neutral" = "neutral"
+  let statusTone: "success" | "warning" | "error" | "neutral" = "neutral"
 
   if (showValidation) {
     if (isValidating || uiState.phase === "validating") {
@@ -58,20 +58,25 @@ export default function ValidatedAddressField({
       statusMessage = ADDRESS_AMBIGUOUS_MESSAGE
       statusTone = "error"
     } else if (validationResult?.status === "invalid") {
+      // Soft warning: applicants may continue with a manually entered address.
       statusMessage = ADDRESS_INVALID_MESSAGE
-      statusTone = "error"
+      statusTone = "warning"
     }
   }
 
   const suggestions =
-    validationResult?.status === "ambiguous" ? validationResult.suggestions ?? [] : []
+    validationResult && !validationResult.isValid
+      ? validationResult.suggestions ?? []
+      : []
 
   const inputBorder =
-    showValidation && validationResult && !validationResult.isValid && !isValidating
+    showValidation && validationResult?.status === "ambiguous" && !isValidating
       ? "border-red-300 focus:border-red-400 focus:ring-red-200/60"
-      : showValidation && validationResult?.isValid
-        ? "border-emerald-300 focus:border-emerald-400 focus:ring-emerald-200/60"
-        : ""
+      : showValidation && validationResult?.status === "invalid" && !isValidating
+        ? "border-amber-300 focus:border-amber-400 focus:ring-amber-200/60"
+        : showValidation && validationResult?.isValid
+          ? "border-emerald-300 focus:border-emerald-400 focus:ring-emerald-200/60"
+          : ""
 
   return (
     <div>
@@ -92,7 +97,7 @@ export default function ValidatedAddressField({
           disabled={disabled}
           autoComplete="street-address"
           aria-invalid={
-            showValidation && validationResult && !validationResult.isValid ? true : undefined
+            showValidation && validationResult?.status === "ambiguous" ? true : undefined
           }
           aria-describedby={statusMessage ? "address-validation-status" : undefined}
         />
@@ -115,7 +120,9 @@ export default function ValidatedAddressField({
               ? "text-emerald-700"
               : statusTone === "error"
                 ? "text-red-600"
-                : "text-slate-500"
+                : statusTone === "warning"
+                  ? "text-amber-700"
+                  : "text-slate-500"
           }`}
         >
           {statusMessage}

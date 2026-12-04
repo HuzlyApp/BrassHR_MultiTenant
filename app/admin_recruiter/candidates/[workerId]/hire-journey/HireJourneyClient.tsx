@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { HireStageBoard } from "@/app/admin_recruiter/components/hire-stage/HireStageBoard";
 import { HireJourneyThemeProvider } from "@/app/admin_recruiter/components/hire-stage/HireJourneyTheme";
@@ -9,7 +9,12 @@ import {
   dispatchCandidatePipelineRefresh,
   type CandidatePipelineRefreshDetail,
 } from "@/lib/admin/candidate-pipeline-events";
-import { fetchStaffDetailJson, prefetchStaffDetail } from "@/lib/admin/staff-detail-fetch-cache";
+import {
+  fetchStaffDetailJson,
+  invalidateStaffDetailCache,
+  prefetchStaffDetail,
+  workerProfileApiUrl,
+} from "@/lib/admin/staff-detail-fetch-cache";
 import {
   APPLICATION_STAGE_ASSIGNMENTS_URL,
   APPLICATION_STATUS_CATALOG_URL,
@@ -56,9 +61,13 @@ function buildSidebarProfile(
     || candidate?.status 
     || null;
 
+  const jobName = primaryApp?.jobTitle?.trim() || null;
+  const jobPayRate = primaryApp?.jobPostingPayRate?.trim() || null;
+  const agreedPayRate = primaryApp?.agreedPayRate?.trim() || null;
+
   return {
     name: candidate?.name?.trim() || "Candidate",
-    role: candidate?.role?.trim() || primaryApp?.jobTitle?.trim() || "",
+    role: candidate?.role?.trim() || jobName || "",
     statusLabel,
     photoUrl: candidate?.profilePhotoUrl ?? null,
     workType: workTypeRaw ? workTypeSummaryLabel(workTypeRaw) : null,
@@ -66,6 +75,10 @@ function buildSidebarProfile(
     location: candidate?.location?.trim() || null,
     source: primaryApp?.referenceSource ?? null,
     dateApplied: formatAppliedDate(primaryApp?.appliedAt),
+    jobName,
+    jobRequisitionId: primaryApp?.jobRequisitionId?.trim() || null,
+    jobPayRate,
+    agreedPayRate,
     email: candidate?.email ?? null,
     phone: candidate?.phone ?? null,
   };
@@ -74,20 +87,32 @@ function buildSidebarProfile(
 export default function HireJourneyClient({
   workerId,
   embeddedPhase,
+  layout = "page",
 }: {
   workerId: string;
   /** Render inside a candidate detail tab. Hides the standalone page chrome and phase pills. */
   embeddedPhase?: HireTab;
+  /**
+   * `page` — full hire-journey screen.
+   * `tab` — embed under worker/candidate profile tabs (keeps Pre/Post toggle, no page chrome).
+   */
+  layout?: "page" | "tab";
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = embeddedPhase ?? (searchParams.get("tab") === "post_hire" ? "post_hire" : "pre_hire");
   const [tab, setTab] = useState<HireTab>(initialTab);
   const embedded = embeddedPhase != null;
+  const compact = layout === "tab";
   const [profile, setProfile] = useState<CandidateProfilePayload | null>(null);
   const [view, setView] = useState<CandidateWorkflowPhaseView | null>(null);
+  const [statusOverride, setStatusOverride] = useState<{
+    statusId: string;
+    statusName: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const localRefreshRef = useRef(false);
 
   const load = useCallback(async (options?: { silent?: boolean; bust?: boolean }) => {
     if (!workerId) return;
@@ -107,7 +132,7 @@ export default function HireJourneyClient({
       const profilePromise = fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(
         profileUrl,
         { bust }
-      );
+      ).catch(() => null);
       const phaseResult = await fetchStaffDetailJson<CandidateWorkflowPhaseView & { error?: string }>(
         phaseUrl,
         { bust }
@@ -119,8 +144,16 @@ export default function HireJourneyClient({
       if (!silent) setLoading(false);
 
       const profileResult = await profilePromise;
-      if (profileResult.ok) {
+      if (profileResult?.ok) {
         setProfile(profileResult.payload);
+        const loadedStatusName = profileResult.payload.applications?.[0]?.statusName?.trim();
+        const loadedPhaseStatusId = phaseResult.payload.primaryApplication?.statusId?.trim();
+        setStatusOverride((current) => {
+          if (!current) return null;
+          if (loadedPhaseStatusId && loadedPhaseStatusId === current.statusId) return null;
+          if (loadedStatusName && loadedStatusName === current.statusName) return null;
+          return current;
+        });
       } else if (!silent) {
         setProfile(null);
       }
@@ -157,7 +190,7 @@ export default function HireJourneyClient({
   useEffect(() => {
     function handlePipelineRefresh(event: Event) {
       const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;
-      if (detail?.workerId === workerId) {
+      if (detail?.workerId === workerId && !localRefreshRef.current) {
         void load({ silent: true, bust: true });
       }
     }
@@ -171,32 +204,79 @@ export default function HireJourneyClient({
     if (embeddedPhase) return;
     const next = searchParams.get("tab") === "post_hire" ? "post_hire" : "pre_hire";
     setTab(next);
+    setError(null);
   }, [embeddedPhase, searchParams]);
 
   const openPostHireTab = useCallback(() => {
-    if (embedded) {
+    if (embedded && !compact) {
       router.push(`/admin_recruiter/new/post-hire/${encodeURIComponent(workerId)}`);
       return;
     }
     setTab("post_hire");
-  }, [embedded, router, workerId]);
+  }, [compact, embedded, router, workerId]);
 
   const refreshJourney = useCallback(async () => {
-    await load({ silent: true });
-    if (embedded) dispatchCandidatePipelineRefresh(workerId);
-  }, [embedded, load, workerId]);
+    // Bust worker-profile cache so header/profile progress rematch the board.
+    invalidateStaffDetailCache(workerProfileApiUrl(workerId));
+    invalidateStaffDetailCache(workerId);
+    // Refresh the header immediately, even if the journey reload is slow.
+    localRefreshRef.current = true;
+    try { dispatchCandidatePipelineRefresh(workerId); }
+    finally { localRefreshRef.current = false; }
+    await load({ silent: true, bust: true });
+  }, [load, workerId]);
 
-  const sidebarProfile = useMemo(() => buildSidebarProfile(profile, view), [profile, view]);
+  const sidebarProfile = useMemo(() => {
+    const base = buildSidebarProfile(profile, view);
+    if (!statusOverride?.statusName) return base;
+    return { ...base, statusLabel: statusOverride.statusName };
+  }, [profile, view, statusOverride]);
   const phaseApplication = view?.primaryApplication ?? null;
   const primaryApplication = profile?.applications?.[0] ?? null;
-  const applicationId = primaryApplication?.id ?? phaseApplication?.id ?? null;
+  // Prefer hire-journey phase application (in-context job) over newest list row (BUG-189).
+  const applicationId = phaseApplication?.id ?? primaryApplication?.id ?? null;
   const knownApplication: KnownStageApplication | null = phaseApplication
     ? {
-        status_id: phaseApplication.statusId,
-        status: phaseApplication.status,
+        status_id: statusOverride?.statusId ?? phaseApplication.statusId,
+        status: statusOverride?.statusName ?? phaseApplication.status,
         workflow_id: phaseApplication.workflowId,
       }
     : null;
+
+  const handleStatusChanged = useCallback(
+    (next: { statusName: string; statusId: string }) => {
+      setStatusOverride({ statusId: next.statusId, statusName: next.statusName });
+      setProfile((current) => {
+        if (!current?.applications?.length) return current;
+        const [first, ...rest] = current.applications;
+        return {
+          ...current,
+          applications: [
+            {
+              ...first,
+              statusName: next.statusName,
+              status: next.statusName,
+            },
+            ...rest,
+          ],
+        };
+      });
+      setView((current) => {
+        if (!current?.primaryApplication) return current;
+        return {
+          ...current,
+          primaryApplication: {
+            ...current.primaryApplication,
+            statusId: next.statusId,
+            status: next.statusName,
+          },
+        };
+      });
+      invalidateStaffDetailCache(workerProfileApiUrl(workerId));
+      dispatchCandidatePipelineRefresh(workerId, next);
+    },
+    [workerId]
+  );
   const postHireVisible = Boolean(view?.postHireVisible);
   const postHireBlock = view?.postHire ?? null;
   const workflowHasPostHire = view ? view.workflowHasPostHireSteps : true;
@@ -210,6 +290,7 @@ export default function HireJourneyClient({
     if (next === "post_hire" && (!workflowHasPostHire || (!postHireVisible && !loading))) {
       return;
     }
+    setError(null);
     setTab(next);
   }
 
@@ -234,10 +315,11 @@ export default function HireJourneyClient({
           activationFailed={Boolean(view?.postHireActivationFailed)}
           applicationId={applicationId}
           jobTitle={primaryApplication?.jobTitle}
-          onRetry={() => void load({ bust: true })}
-          onScheduled={() => refreshJourney()}
-          onWorkflowChanged={() => refreshJourney()}
-        />
+        onRetry={() => void load({ bust: true })}
+        onScheduled={() => refreshJourney()}
+        onWorkflowChanged={() => refreshJourney()}
+        onStatusChanged={handleStatusChanged}
+      />
       )
     ) : (
       <HireStageBoard
@@ -257,6 +339,7 @@ export default function HireJourneyClient({
         onRetry={() => void load({ bust: true })}
         onScheduled={() => refreshJourney()}
         onWorkflowChanged={() => refreshJourney()}
+        onStatusChanged={handleStatusChanged}
         onRequestPostHireTab={openPostHireTab}
         onPostHireActivated={async () => {
           await refreshJourney();
@@ -265,61 +348,74 @@ export default function HireJourneyClient({
       />
     );
 
-  if (embedded) {
+  const phaseToggle =
+    !embedded && workflowHasPostHire ? (
+      <div className="flex w-full justify-center">
+        <div
+          className="inline-flex rounded-full border border-[#E5E7EB] bg-white p-1 shadow-sm"
+          role="tablist"
+          aria-label="Hire phase"
+        >
+          {(
+            [
+              { id: "pre_hire" as const, label: "Pre hire" },
+              { id: "post_hire" as const, label: "Post hire" },
+            ] as const
+          ).map((item) => {
+            const active = activeTab === item.id;
+            const postLocked = item.id === "post_hire" && !postHireVisible && !loading;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-disabled={postLocked}
+                title={postLocked ? POST_HIRE_LOCKED_TAB_MESSAGE : undefined}
+                onClick={() => selectTab(item.id)}
+                className={`rounded-full px-5 py-2 text-sm font-semibold transition ${
+                  active
+                    ? "text-white shadow-sm"
+                    : postLocked
+                      ? "cursor-not-allowed text-[#CBD5E1]"
+                      : "text-[#64748B]"
+                }`}
+                style={
+                  active
+                    ? {
+                        backgroundColor: "var(--brand-primary)",
+                      }
+                    : undefined
+                }
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : null;
+
+  if (embedded && !compact) {
     return <div className="space-y-4">{board}</div>;
+  }
+
+  if (compact) {
+    return (
+      <HireJourneyThemeProvider>
+        <div className="mt-5 space-y-4">
+          {phaseToggle}
+          {board}
+        </div>
+      </HireJourneyThemeProvider>
+    );
   }
 
   return (
     <HireJourneyThemeProvider>
     <div className="admin-recruiter-page-pad bg-[#F5F6F8]">
       <div className="admin-recruiter-content-width space-y-4">
-        {workflowHasPostHire ? (
-        <div className="flex w-full justify-center">
-          <div
-            className="inline-flex rounded-full border border-[#E5E7EB] bg-white p-1 shadow-sm"
-            role="tablist"
-            aria-label="Hire phase"
-          >
-            {(
-              [
-                { id: "pre_hire" as const, label: "Pre Hire" },
-                { id: "post_hire" as const, label: "Post Hire" },
-              ] as const
-            ).map((item) => {
-              const active = activeTab === item.id;
-              const postLocked = item.id === "post_hire" && !postHireVisible && !loading;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  aria-disabled={postLocked}
-                  title={postLocked ? POST_HIRE_LOCKED_TAB_MESSAGE : undefined}
-                  onClick={() => selectTab(item.id)}
-                  className={`rounded-full px-5 py-2 text-sm font-semibold transition ${
-                    active
-                      ? "text-white shadow-sm"
-                      : postLocked
-                        ? "cursor-not-allowed text-[#CBD5E1]"
-                        : "text-[#64748B]"
-                  }`}
-                  style={
-                    active
-                      ? {
-                          backgroundColor: "var(--brand-primary)",
-                        }
-                      : undefined
-                  }
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        ) : null}
-
+        {phaseToggle}
         {board}
       </div>
     </div>

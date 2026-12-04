@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "crypto";
+import { sendApplicantPortalAccessEmail } from "@/lib/applicant-portal/send-access-email";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   PUBLIC_ACCEPTING_JOB_STATUS_QUERY,
@@ -23,7 +24,9 @@ import {
   formatDateOnlyUtc,
   isJobRequisitionOpen,
   normalizeJobToken,
+  publicJobDisplayTitle,
 } from "@/lib/jobs/public-application-routing";
+import { decodePublicDescriptionEntities } from "@/lib/jobs/generate-job-description/sanitize-html";
 import {
   buildPublicJobsKeywordOrFilters,
   buildPublicJobsLocationOrFilter,
@@ -41,6 +44,7 @@ import {
   isLiveJobRequisitionStatus,
   isOpenJobRequisitionStatus,
   normalizeJobRequisitionStatus,
+  jobLifecycleForSave,
 } from "@/lib/jobs/job-status";
 import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
 import { evaluateJobServiceArea, requireApplyWorkLocation } from "@/lib/service-area/jobs";
@@ -208,7 +212,7 @@ function toJobRow(input: JobRequisitionInput) {
     responsibilities: clean(input.responsibilities),
     benefits,
     application_deadline: clean(input.applicationDeadline),
-    positions_count: Math.max(1, Math.trunc(input.numberOfPositions ?? 1)),
+    positions_count: Math.min(999, Math.max(1, Math.trunc(input.numberOfPositions ?? 1))),
     years_of_experience: yearsOfExperience,
     years_experience_required: Number.isFinite(yearsExperienceRequired)
       ? yearsExperienceRequired
@@ -420,6 +424,7 @@ async function resolveJobWorkflowAssignment(
     professionId: input.professionId,
     specialtyId: input.specialtyId,
     employmentType: input.employmentType,
+    placementType: input.placementType ?? null,
     location: input.location,
     locationType: input.jobLocationType,
     jobLocationType: input.jobLocationType,
@@ -563,11 +568,18 @@ export async function saveJobRequisition(
   options: {
     jobId?: string;
     publish: boolean;
+    /** API imports must reject held locations even when creating drafts. */
+    enforceServiceArea?: boolean;
+    expectedUpdatedAt?: string;
     /** @deprecated Prefer confirmWorkflowChange — kept for older clients. */
     confirmRoutingChange?: boolean;
     screeningQuestions?: JobScreeningQuestionInput[];
   } & JobWorkflowAssignmentOptions
 ) {
+  // Form / mappings use tenant_professions ids; job_requisitions.profession_id
+  // stores professions ids. Keep the form id for workflow matching so save does
+  // not rematch against a different id space and drop a specific mapping.
+  const routingProfessionId = input.professionId?.trim() || null;
   input.professionId = await resolveProfessionIdForSave(supabase, tenantId, input);
 
   let existingJobForMatchInvalidation: Record<string, unknown> | null = null;
@@ -578,7 +590,7 @@ export async function saveJobRequisition(
     const { data: existingJob, error: existingJobError } = await supabase
       .from("job_requisitions")
       .select(
-        "status, workflow_id, workflow_assignment_mode, public_title, public_description, qualifications, responsibilities, special_requirements, required_credentials, years_of_experience, years_experience_required, location, specialty"
+        "status, updated_at, published_at, closed_at, archived_at, workflow_id, workflow_assignment_mode, public_title, public_description, qualifications, responsibilities, special_requirements, required_credentials, years_of_experience, years_experience_required, location, specialty"
       )
       .eq("id", options.jobId)
       .eq("tenant_id", tenantId)
@@ -590,13 +602,24 @@ export async function saveJobRequisition(
       }
     }
     existingJobForMatchInvalidation = existingJob as Record<string, unknown> | null;
+    if (!existingJob || existingJob.status === "archived" || existingJob.archived_at) {
+      throw new JobValidationError("This job was deleted in another tab or by another user.", {}, "JOB_DELETED");
+    }
+    if (options.expectedUpdatedAt &&
+      Date.parse(String(existingJob?.updated_at ?? "")) !== Date.parse(options.expectedUpdatedAt)) {
+      throw new JobValidationError("This job was changed in another tab or by another user. Reload the job before saving your changes.", {}, "JOB_CONFLICT");
+    }
     previousWorkflowId = existingJob?.workflow_id ? String(existingJob.workflow_id) : null;
   }
 
+  const workflowMatchInput: JobRequisitionInput = {
+    ...input,
+    professionId: routingProfessionId || input.professionId,
+  };
   const { match, assignmentMode, assignmentError } = await resolveJobWorkflowAssignment(
     supabase,
     tenantId,
-    input,
+    workflowMatchInput,
     options
   );
   if (options.publish) await requirePublishable(supabase, tenantId, input, match);
@@ -630,7 +653,7 @@ export async function saveJobRequisition(
   }
 
   const serviceArea = await evaluateJobServiceArea(supabase, tenantId, input, {
-    publish: options.publish,
+    publish: options.publish || options.enforceServiceArea === true,
     actorUserId,
     jobId: options.jobId,
   });
@@ -670,16 +693,15 @@ export async function saveJobRequisition(
   const publicJobToken = options.publish
     ? await resolvePublicJobTokenForPublish(supabase, tenantId, options.jobId)
     : undefined;
+  const lifecycle = jobLifecycleForSave(existingJobForMatchInvalidation, options.publish, now);
   const patch = {
     ...jobRow,
     workflow_id: match?.workflowId ?? null,
     workflow_mapping_id: assignmentMode === "automatic" ? match?.mappingId ?? null : null,
     workflow_assignment_mode: assignmentMode,
     workflow_assignment_error: match ? null : assignmentError,
-    status: options.publish ? ("open" as const) : ("draft" as const),
-    published_at: options.publish ? now : null,
-    closed_at: null,
-    archived_at: null,
+    ...lifecycle,
+    updated_at: now,
     updated_by: actorUserId,
     service_area_status: serviceArea.status,
     ...(publicJobToken ? { public_job_token: publicJobToken } : {}),
@@ -689,13 +711,13 @@ export async function saveJobRequisition(
     "*, professions(name), specialties(name), onboarding_flows!workflow_id(name)";
 
   if (options.jobId) {
-    let { data, error } = await supabase
+    let updateQuery = supabase
       .from("job_requisitions")
       .update(patch)
       .eq("id", options.jobId)
-      .eq("tenant_id", tenantId)
-      .select(selectCols)
-      .single();
+      .eq("tenant_id", tenantId);
+    if (options.expectedUpdatedAt) updateQuery = updateQuery.eq("updated_at", options.expectedUpdatedAt);
+    let { data, error } = await updateQuery.select(selectCols).maybeSingle();
 
     if (error) {
       const message = String(error.message ?? "").toLowerCase();
@@ -707,25 +729,24 @@ export async function saveJobRequisition(
         const legacyPatch = {
           ...applyTenantEorRowFields(toJobRow(input), tenantId, tenantName),
           workflow_id: match?.workflowId ?? null,
-          status: options.publish ? ("open" as const) : ("draft" as const),
-          published_at: options.publish ? now : null,
-          closed_at: null,
-          archived_at: null,
+          ...lifecycle,
+          updated_at: now,
           updated_by: actorUserId,
           ...(publicJobToken ? { public_job_token: publicJobToken } : {}),
         };
-        const retry = await supabase
+        let retryQuery = supabase
           .from("job_requisitions")
           .update(legacyPatch)
           .eq("id", options.jobId)
-          .eq("tenant_id", tenantId)
-          .select(selectCols)
-          .single();
+          .eq("tenant_id", tenantId);
+        if (options.expectedUpdatedAt) retryQuery = retryQuery.eq("updated_at", options.expectedUpdatedAt);
+        const retry = await retryQuery.select(selectCols).maybeSingle();
         data = retry.data;
         error = retry.error;
       }
     }
     if (error) throwJobWriteError(error);
+    if (!data) throw new JobValidationError("This job was changed or removed. Reload the job before saving your changes.", {}, "JOB_CONFLICT");
     const savedJobId = String(data.id);
 
     let matchReanalysisScheduled = 0;
@@ -863,7 +884,7 @@ export async function transitionJobStatus(
   actorUserId: string,
   jobId: string,
   status: JobStatus,
-  options: { skipTransitionGuard?: boolean } = {}
+  options: { skipTransitionGuard?: boolean; cancellationReason?: string } = {}
 ) {
   const { data: existing, error: existingError } = await supabase
     .from("job_requisitions")
@@ -889,6 +910,14 @@ export async function transitionJobStatus(
     status: toStatus,
     updated_by: actorUserId,
   };
+  if (options.cancellationReason !== undefined) {
+    if (toStatus !== "closed") throw new JobValidationError("Only closed jobs can be canceled.", {});
+    patch.cancelled_at = now;
+    patch.cancellation_reason = options.cancellationReason.trim().slice(0, 500) || "Canceled by staff";
+  } else if (toStatus === "open" || toStatus === "draft") {
+    patch.cancelled_at = null;
+    patch.cancellation_reason = null;
+  }
 
   if (toStatus === "draft") {
     patch.published_at = null;
@@ -903,6 +932,16 @@ export async function transitionJobStatus(
       .maybeSingle();
     if (jobRowError) throw jobRowError;
     if (jobRow) {
+      const fieldErrors = validatePublishableJob(
+        jobRowToInput(jobRow as Record<string, unknown>),
+        jobRow.workflow_id ? String(jobRow.workflow_id) : null
+      );
+      if (Object.keys(fieldErrors).length > 0) {
+        throw new JobValidationError("Complete the required fields before publishing.", fieldErrors);
+      }
+      if (jobRequiresWorkflow(jobRowToInput(jobRow as Record<string, unknown>)) && jobRow.workflow_id) {
+        await resolvePublishedFlowForJobWorkflow(supabase, tenantId, String(jobRow.workflow_id));
+      }
       await evaluateJobServiceArea(
         supabase,
         tenantId,
@@ -933,7 +972,8 @@ export async function transitionJobStatus(
   } else if (toStatus === "archived") {
     patch.archived_at = now;
     patch.closed_at = null;
-    patch.published_at = null;
+    // Keep original posted date so Date posted stays accurate after archive.
+    patch.published_at = existing.published_at ? String(existing.published_at) : null;
   }
 
   const { data, error } = await supabase
@@ -1034,6 +1074,14 @@ function jobPickerTitle(row: {
 }
 
 /** Id, display title, status, and MSP client name. No descriptions or list metrics. */
+export async function listJobReferenceOptions(supabase: DbClient, tenantId: string) {
+  const { data, error } = await supabase.from("job_requisitions")
+    .select("id, public_title, source_job_title, location, facility, facility_name, status, source_type, placement_type, employment_type, internal_requisition_number, created_at, published_at")
+    .eq("tenant_id", tenantId).order("created_at", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function listJobPickerOptions(
   supabase: DbClient,
   tenantId: string
@@ -1090,7 +1138,9 @@ function jobRowToInput(row: Record<string, unknown>): JobRequisitionInput {
       row.commission_fixed_amount == null ? null : Number(row.commission_fixed_amount),
     payRateMin: row.pay_rate_min == null ? null : Number(row.pay_rate_min),
     payRateMax: row.pay_rate_max == null ? null : Number(row.pay_rate_max),
-    targetStartDate: row.target_start_date ? String(row.target_start_date) : null,
+    targetStartDate: row.target_start_date
+      ? String(row.target_start_date).slice(0, 10)
+      : null,
     duration: row.duration ? String(row.duration) : null,
     shiftType: row.shift_type ? String(row.shift_type) : null,
     shiftDetails: row.shift_details ? String(row.shift_details) : null,
@@ -1110,7 +1160,9 @@ function jobRowToInput(row: Record<string, unknown>): JobRequisitionInput {
     qualifications: row.qualifications ? String(row.qualifications) : null,
     responsibilities: row.responsibilities ? String(row.responsibilities) : null,
     benefits: row.benefits ? String(row.benefits) : null,
-    applicationDeadline: row.application_deadline ? String(row.application_deadline) : null,
+    applicationDeadline: row.application_deadline
+      ? String(row.application_deadline).slice(0, 10)
+      : null,
     numberOfPositions:
       row.positions_count == null ? 1 : Math.max(1, Number(row.positions_count) || 1),
     yearsOfExperience: row.years_of_experience
@@ -1187,14 +1239,8 @@ export async function publishExistingJob(
     );
   }
 
-  const result = await saveJobRequisition(
-    supabase,
-    tenantId,
-    actorUserId,
-    jobRowToInput(row as Record<string, unknown>),
-    { jobId, publish: true }
-  );
-  return result.job;
+  // A status change must preserve the workflow already assigned to this job.
+  return transitionJobStatus(supabase, tenantId, actorUserId, jobId, "open");
 }
 
 /**
@@ -1515,6 +1561,86 @@ export async function listInternalJobs(
   });
 }
 
+type PublicJobSourceRow = {
+  id?: string | null;
+  tenant_id?: string | null;
+  status?: string | null;
+  public_job_token?: string | null;
+  public_title?: string | null;
+  source_job_title?: string | null;
+  source_type?: string | null;
+  placement_type?: string | null;
+  eor_type?: string | null;
+  msp_name?: string | null;
+  public_description?: string | null;
+  location?: string | null;
+  location_type?: string | null;
+  schedule?: string | null;
+  shift_type?: string | null;
+  hours_per_week?: number | null;
+  employment_type?: string | null;
+  pay_rate_min?: number | null;
+  pay_rate_max?: number | null;
+  pay_rate?: number | null;
+  pay_rate_period?: string | null;
+  rate_unit?: string | null;
+  show_pay_by?: string | null;
+  compensation_type?: string | null;
+  currency?: string | null;
+  qualifications?: string | null;
+  responsibilities?: string | null;
+  benefits?: string | null;
+  application_deadline?: string | null;
+  published_at?: string | null;
+  updated_at?: string | null;
+  profession_id?: string | null;
+  specialty_id?: string | null;
+  workflow_id?: string | null;
+  professions?: unknown;
+  specialties?: unknown;
+};
+
+/**
+ * Shape public job payloads without internal IDs (id, tenant_id, workflow_id,
+ * profession_id, specialty_id) or MSP-private fields (source_type, eor_type,
+ * placement_type, msp_name, source_job_title), while resolving public display title
+ * and decoding HTML entities in public_description.
+ */
+export function serializePublicJobRecord(
+  row: PublicJobSourceRow,
+  options?: { includeStatus?: boolean }
+) {
+  return {
+    public_job_token: row.public_job_token ?? "",
+    public_title: publicJobDisplayTitle(row),
+    public_description: decodePublicDescriptionEntities(String(row.public_description ?? "")),
+    location: row.location ?? null,
+    location_type: row.location_type ?? null,
+    schedule: row.schedule ?? null,
+    shift_type: row.shift_type ?? null,
+    hours_per_week: row.hours_per_week ?? null,
+    employment_type: row.employment_type ?? "",
+    pay_rate_min: row.pay_rate_min ?? null,
+    pay_rate_max: row.pay_rate_max ?? null,
+    pay_rate: row.pay_rate ?? null,
+    pay_rate_period: row.pay_rate_period ?? null,
+    rate_unit: row.rate_unit ?? null,
+    show_pay_by: row.show_pay_by ?? null,
+    compensation_type: row.compensation_type ?? null,
+    currency: row.currency ?? null,
+    qualifications: row.qualifications ?? null,
+    responsibilities: row.responsibilities ?? null,
+    benefits: row.benefits ?? null,
+    application_deadline: row.application_deadline ?? null,
+    published_at: row.published_at ?? null,
+    updated_at: row.updated_at ?? null,
+    can_apply: Boolean(row.workflow_id),
+    professions: row.professions ?? null,
+    specialties: row.specialties ?? null,
+    ...(options?.includeStatus && row.status !== undefined ? { status: row.status } : {}),
+  };
+}
+
 export async function listPublicJobs(
   supabase: DbClient,
   tenantId: string,
@@ -1538,7 +1664,7 @@ export async function listPublicJobs(
   let query = supabase
     .from("job_requisitions")
     .select(
-      "id, public_job_token, public_title, source_job_title, source_type, public_description, location, location_type, schedule, employment_type, pay_rate_min, pay_rate_max, pay_rate, pay_rate_period, rate_unit, show_pay_by, compensation_type, currency, qualifications, responsibilities, benefits, application_deadline, published_at, updated_at, profession_id, specialty_id, workflow_id, professions(name), specialties(name)",
+      "id, public_job_token, public_title, source_job_title, source_type, placement_type, eor_type, msp_name, public_description, location, location_type, schedule, shift_type, hours_per_week, employment_type, pay_rate_min, pay_rate_max, pay_rate, pay_rate_period, rate_unit, show_pay_by, compensation_type, currency, qualifications, responsibilities, benefits, application_deadline, published_at, updated_at, profession_id, specialty_id, workflow_id, professions(name), specialties(name)",
       { count: "exact" }
     )
     .eq("tenant_id", tenantId)
@@ -1567,30 +1693,37 @@ export async function listPublicJobs(
 
   const { data, error, count } = await query;
   if (error) throw error;
-  const jobs = (data ?? []).filter((job) =>
-    Boolean(normalizeJobToken(job.public_job_token ? String(job.public_job_token) : null))
-  );
+  const jobs = (data ?? [])
+    .filter((job) =>
+      Boolean(normalizeJobToken(job.public_job_token ? String(job.public_job_token) : null))
+    )
+    .map((job) => serializePublicJobRecord(job as PublicJobSourceRow));
   return { jobs, total: count ?? jobs.length, page, pageSize };
 }
 
 export async function getPublishedJobByToken(
   supabase: DbClient,
   tenantId: string,
-  token: string
+  token: string,
+  options?: { includeUnavailable?: boolean }
 ) {
   const { data, error } = await supabase
     .from("job_requisitions")
     .select(
-      "id, tenant_id, public_job_token, public_title, source_job_title, source_type, public_description, location, location_type, schedule, employment_type, pay_rate_min, pay_rate_max, pay_rate, pay_rate_period, rate_unit, show_pay_by, compensation_type, currency, qualifications, responsibilities, benefits, application_deadline, published_at, updated_at, profession_id, specialty_id, workflow_id, professions(name), specialties(name)"
+      "id, tenant_id, status, public_job_token, public_title, source_job_title, source_type, placement_type, eor_type, msp_name, public_description, location, location_type, schedule, shift_type, hours_per_week, employment_type, pay_rate_min, pay_rate_max, pay_rate, pay_rate_period, rate_unit, show_pay_by, compensation_type, currency, qualifications, responsibilities, benefits, application_deadline, published_at, updated_at, profession_id, specialty_id, workflow_id, professions(name), specialties(name)"
     )
     .eq("tenant_id", tenantId)
     .eq("public_job_token", token)
-    .in("status", [...PUBLIC_ACCEPTING_JOB_STATUS_QUERY])
+    .in("status", options?.includeUnavailable
+      ? [...PUBLIC_ACCEPTING_JOB_STATUS_QUERY, "paused", "closed", "filled"]
+      : [...PUBLIC_ACCEPTING_JOB_STATUS_QUERY])
     // MSP jobs are intentionally published without workflow_id; public detail still shows.
     .maybeSingle();
   if (error) throw error;
-  if (!data || !isJobRequisitionOpen(data)) return null;
-  return data;
+  if (!data) return null;
+  const accepting = PUBLIC_ACCEPTING_JOB_STATUS_QUERY.includes(data.status as "open" | "published") && isJobRequisitionOpen(data);
+  if (!accepting && (!options?.includeUnavailable || !data.published_at)) return null;
+  return serializePublicJobRecord(data as PublicJobSourceRow, { includeStatus: true });
 }
 
 type StartApplicationInput = {
@@ -1774,13 +1907,16 @@ export async function startOrResumeJobApplication(
     .maybeSingle();
   if (existingError) throw existingError;
   if (existingApplication) {
-    await requireApplyWorkLocation(supabase, {
-      tenantId: input.tenantId,
-      jobId: String(job.id),
-      applicantId: profileId,
-      createdBy: input.applicantAuthUserId,
-      location: input.workLocation ?? null,
-    });
+    // Portal "continue" often has no session work-location; don't re-block an already-started application.
+    if (input.workLocation) {
+      await requireApplyWorkLocation(supabase, {
+        tenantId: input.tenantId,
+        jobId: String(job.id),
+        applicantId: profileId,
+        createdBy: input.applicantAuthUserId,
+        location: input.workLocation,
+      });
+    }
     return { application: existingApplication, resumed: true };
   }
 
@@ -1796,13 +1932,15 @@ export async function startOrResumeJobApplication(
       .maybeSingle();
     if (byWorkerError) throw byWorkerError;
     if (byWorker) {
-      await requireApplyWorkLocation(supabase, {
-        tenantId: input.tenantId,
-        jobId: String(job.id),
-        applicantId: profileId,
-        createdBy: input.applicantAuthUserId,
-        location: input.workLocation ?? null,
-      });
+      if (input.workLocation) {
+        await requireApplyWorkLocation(supabase, {
+          tenantId: input.tenantId,
+          jobId: String(job.id),
+          applicantId: profileId,
+          createdBy: input.applicantAuthUserId,
+          location: input.workLocation,
+        });
+      }
       return { application: byWorker, resumed: true };
     }
   }
@@ -2014,6 +2152,9 @@ export async function attachWorkflowInstanceToApplication(
 }
 
 export type CreateAdminCandidateInput = {
+  portalEmailOrigin?: string | null;
+  /** Resume uploads send only after the resume record has also been saved. */
+  deferPortalEmail?: boolean;
   tenantId: string;
   jobRequisitionId: string;
   name: string;
@@ -2073,20 +2214,12 @@ async function assertNoActiveApplicationForJob(
   }
 }
 
-export async function createAdminJobApplication(
+/** Read-only preflight also used before an inbound upload parses or creates a profile. */
+export async function validateAdminJobApplication(
   supabase: DbClient,
-  input: CreateAdminCandidateInput
+  input: Pick<CreateAdminCandidateInput, "tenantId" | "jobRequisitionId" | "workLocation" | "createdByStaffUserId">,
+  options: { preflight?: boolean } = {}
 ) {
-  const email = input.email.trim();
-  const normalizedEmail = normalizeApplicantEmail(email);
-  const fullName = input.name.trim();
-  if (!fullName) {
-    throw new JobValidationError("Name is required.", { name: "Name is required." }, "NAME_REQUIRED");
-  }
-  if (!normalizedEmail) {
-    throw new JobValidationError("Email is required.", { email: "Email is required." }, "EMAIL_REQUIRED");
-  }
-
   const { data: job, error: jobError } = await supabase
     .from("job_requisitions")
     .select("id, tenant_id, workflow_id, status, public_title")
@@ -2126,9 +2259,9 @@ export async function createAdminJobApplication(
       action: "attach_candidate",
       location: input.workLocation,
     },
-    { createdBy: input.createdByStaffUserId }
+    { createdBy: input.createdByStaffUserId, skipAudit: options.preflight }
   );
-  await recordWorkLocationConfirmation(supabase, {
+  if (!options.preflight) await recordWorkLocationConfirmation(supabase, {
     tenantId: input.tenantId,
     jobId: input.jobRequisitionId,
     source: "recruiter_upload",
@@ -2161,6 +2294,23 @@ export async function createAdminJobApplication(
     );
   }
 
+  return { job, assignedFlow };
+}
+
+export async function createAdminJobApplication(
+  supabase: DbClient,
+  input: CreateAdminCandidateInput
+) {
+  const email = input.email.trim();
+  const normalizedEmail = normalizeApplicantEmail(email);
+  const fullName = input.name.trim();
+  if (!fullName) {
+    throw new JobValidationError("Name is required.", { name: "Name is required." }, "NAME_REQUIRED");
+  }
+  if (!normalizedEmail) {
+    throw new JobValidationError("Email is required.", { email: "Email is required." }, "EMAIL_REQUIRED");
+  }
+  const { job, assignedFlow } = await validateAdminJobApplication(supabase, input);
   const workflowId = assignedFlow.id;
 
   const { firstName, lastName } = splitCandidateFullName(fullName);
@@ -2207,13 +2357,52 @@ export async function createAdminJobApplication(
       })
       .select("id, worker_id")
       .single();
-    if (profileError) throw profileError;
-    profileId = String(profile.id);
-    linkedWorkerId = profile.worker_id ? String(profile.worker_id) : null;
-  } else {
+    if (profileError) {
+      // Concurrent add-from-resume / race with another intake path can hit
+      // applicant_profiles_tenant_email_uidx after a empty lookup.
+      const isDuplicate =
+        profileError.code === "23505" ||
+        /duplicate key|unique constraint/i.test(String(profileError.message ?? ""));
+      if (!isDuplicate) throw profileError;
+
+      const { data: raced, error: racedError } = await supabase
+        .from("applicant_profiles")
+        .select("id, worker_id")
+        .eq("tenant_id", input.tenantId)
+        .eq("normalized_email", normalizedEmail)
+        .maybeSingle();
+      if (racedError || !raced?.id) throw profileError;
+
+      profileId = String(raced.id);
+      linkedWorkerId = raced.worker_id ? String(raced.worker_id) : null;
+      await assertNoActiveApplicationForJob(supabase, {
+        tenantId: input.tenantId,
+        jobRequisitionId: String(job.id),
+        applicantProfileId: profileId,
+      });
+    } else {
+      profileId = String(profile.id);
+      linkedWorkerId = profile.worker_id ? String(profile.worker_id) : null;
+    }
+  }
+
+  if (profileId) {
+    const { data: existingProfileRow } = await supabase
+      .from("applicant_profiles")
+      .select("first_name, last_name")
+      .eq("id", profileId)
+      .eq("tenant_id", input.tenantId)
+      .maybeSingle();
+    const profileUpdate = { ...profileFields };
+    const storedFirst = String(existingProfileRow?.first_name ?? "").trim();
+    const storedLast = String(existingProfileRow?.last_name ?? "").trim();
+    if (storedFirst && storedLast) {
+      profileUpdate.first_name = storedFirst;
+      profileUpdate.last_name = storedLast;
+    }
     const { error: profileUpdateError } = await supabase
       .from("applicant_profiles")
-      .update(profileFields)
+      .update(profileUpdate)
       .eq("id", profileId)
       .eq("tenant_id", input.tenantId);
     if (profileUpdateError) throw profileUpdateError;
@@ -2292,10 +2481,14 @@ export async function createAdminJobApplication(
         .is("application_id", null);
     }
 
+    const portalEmail = input.deferPortalEmail ? undefined : await sendApplicantPortalAccessEmail(supabase, {
+      tenantId: input.tenantId, workerId: linkedWorkerId, origin: input.portalEmailOrigin,
+    });
     return {
       application: linked,
       applicantProfileId: profileId,
       jobTitle: String(job.public_title ?? ""),
+      portalEmail,
     };
   } catch (error) {
     await supabase.from("job_applications").delete().eq("id", application.id);

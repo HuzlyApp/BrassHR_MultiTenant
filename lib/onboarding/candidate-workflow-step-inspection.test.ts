@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  candidateWaitingMessage,
   esignInspectionHasSignatureFields,
   inspectionKindForStep,
+  recruiterCanCompleteOpenCandidateStep,
   resumeUploaderLabel,
   reviewerLabel,
   storedFileName,
@@ -11,6 +13,19 @@ import {
   LEGACY_UNMATCHED_STEP_MESSAGE,
   STEP_COMPLETED_WITHOUT_DOCUMENT_MESSAGE,
 } from "@/lib/onboarding/assigned-workflow-steps";
+
+describe("candidate step waiting copy", () => {
+  it.each(["generic", "assessment", "offer", "agreement"] as const)("does not suggest overriding candidate-required %s steps (BUG-368, BUG-357)", kind => {
+    const message = candidateWaitingMessage(kind, "pending", "I-9 Section 1", false);
+    expect(message).toContain("candidate must complete this step themselves");
+    expect(message).not.toContain("Mark as complete");
+    expect(message).not.toContain("on their behalf");
+  });
+  it("mentions the portal once for generic steps", () => {
+    const message = candidateWaitingMessage("generic", "pending");
+    expect(message.match(/application portal/g)).toHaveLength(1);
+  });
+});
 
 describe("esign inspection signature fields", () => {
   it("hides the signature panel when Authorization e-sign has no signature template", () => {
@@ -145,5 +160,62 @@ describe("reviewerLabel", () => {
   it("falls back to the stored reviewer name", () => {
     expect(reviewerLabel("user-gone", "Test User", staffById)).toBe("Test User");
     expect(reviewerLabel(null, null, staffById)).toBeNull();
+  });
+});
+
+describe("recruiterCanCompleteOpenCandidateStep", () => {
+  it("does not let staff complete an employee attestation or offer decision on behalf of the candidate", () => {
+    expect(recruiterCanCompleteOpenCandidateStep({ status: "pending", authorizationEsign: false,
+      authorizationConfirmation: false, candidateMustComplete: true })).toBe(false);
+  });
+  it("lets recruiters mark open candidate steps complete, including skill assessment", () => {
+    expect(
+      recruiterCanCompleteOpenCandidateStep({
+        status: "pending",
+        authorizationEsign: false,
+        authorizationConfirmation: false,
+      })
+    ).toBe(true);
+    expect(
+      recruiterCanCompleteOpenCandidateStep({
+        status: "in_progress",
+        authorizationEsign: false,
+        authorizationConfirmation: false,
+      })
+    ).toBe(true);
+  });
+
+  it("hides Mark as complete once the step is finished", () => {
+    expect(
+      recruiterCanCompleteOpenCandidateStep({
+        status: "completed",
+        authorizationEsign: false,
+        authorizationConfirmation: false,
+      })
+    ).toBe(false);
+    expect(
+      recruiterCanCompleteOpenCandidateStep({
+        status: "skipped",
+        authorizationEsign: false,
+        authorizationConfirmation: false,
+      })
+    ).toBe(false);
+  });
+
+  it("blocks Agreement e-sign until the candidate signs, but allows Authorization confirmation", () => {
+    expect(
+      recruiterCanCompleteOpenCandidateStep({
+        status: "pending",
+        authorizationEsign: true,
+        authorizationConfirmation: false,
+      })
+    ).toBe(false);
+    expect(
+      recruiterCanCompleteOpenCandidateStep({
+        status: "pending",
+        authorizationEsign: true,
+        authorizationConfirmation: true,
+      })
+    ).toBe(true);
   });
 });

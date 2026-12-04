@@ -9,7 +9,8 @@ import {
   patchFirmaTemplateEditorBranding,
   type FirmaTemplateEditorWithPalette,
 } from "@/lib/firma/embed-color-palette";
-import { prepareFirmaPdfWorker } from "@/lib/firma/pdf-worker-patch";
+import { patchFirmaTemplateEditorFieldPalette } from "@/lib/firma/patch-template-editor-field-palette";
+import { loadFirmaEmbedScript, prepareFirmaPdfWorker } from "@/lib/firma/pdf-worker-patch";
 import {
   applyEditorInitTimeout,
   isAllowedTemplateBuilderMessageOrigin,
@@ -196,22 +197,39 @@ async function injectFirmaTemplateEditorScript(src: string): Promise<FirmaTempla
     const alreadyPresent = getFirmaTemplateEditor();
     if (alreadyPresent) return alreadyPresent;
 
+    const originalSource = await loadFirmaEmbedScript(src);
+    const patched = patchFirmaTemplateEditorFieldPalette(originalSource);
+    if (!patched.patched) {
+      console.error(
+        "[e-signature-template-builder] Field Types palette patch missed Firma editor anchors",
+        patched.missingAnchors
+      );
+    }
+    const scriptUrl = URL.createObjectURL(
+      new Blob([patched.patched ? patched.source : originalSource], { type: "text/javascript" })
+    );
+
     await new Promise<void>((resolve, reject) => {
       const script = document.createElement("script");
+      const nonce = document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce;
+      if (nonce) script.nonce = nonce;
       const timeout = window.setTimeout(() => {
         script.remove();
+        URL.revokeObjectURL(scriptUrl);
         reject(new Error("Timed out loading signature template editor script"));
       }, FIRMA_SCRIPT_TIMEOUT_MS);
 
-      script.src = src;
+      script.src = scriptUrl;
       script.async = true;
       script.onload = () => {
         window.clearTimeout(timeout);
+        URL.revokeObjectURL(scriptUrl);
         resolve();
       };
       script.onerror = () => {
         window.clearTimeout(timeout);
         script.remove();
+        URL.revokeObjectURL(scriptUrl);
         reject(new Error("Failed to load signature template editor script"));
       };
       document.body.appendChild(script);
@@ -261,7 +279,7 @@ export default function FirmaTemplateBuilderFrame({
     } catch {
       return null;
     }
-  }, [session?.editor_app_url]);
+  }, [session]);
 
   const editorSessionKey = useMemo(() => {
     if (!session) return null;
@@ -300,7 +318,14 @@ export default function FirmaTemplateBuilderFrame({
           throw new Error(body.error ?? "Failed to sync signature template");
         }
         onTemplateSyncedRef.current?.(body.template);
-        if (input.event === "editor.saved") toast.success("Signature template saved");
+        if (input.event === "editor.saved") {
+          const fieldCount = body.template?.fields?.length ?? 0;
+          if (fieldCount > 0) {
+            toast.success("Signature template saved");
+          } else {
+            toast.error("Save could not be confirmed — no signature fields were stored yet.");
+          }
+        }
         if (input.event === "editor.published") toast.success("Signature template published");
       } catch (err) {
         toast.error(
@@ -312,7 +337,7 @@ export default function FirmaTemplateBuilderFrame({
         setSyncing(false);
       }
     },
-    [session?.firma_template_id, templateId]
+    [session, templateId]
   );
 
   const requestBuilderSession = useCallback(
@@ -396,11 +421,9 @@ export default function FirmaTemplateBuilderFrame({
   );
 
   const refreshSessionRef = useRef(requestBuilderSession);
-  refreshSessionRef.current = requestBuilderSession;
-
   useEffect(() => {
-    void prepareFirmaPdfWorker().catch(() => undefined);
-  }, []);
+    refreshSessionRef.current = requestBuilderSession;
+  }, [requestBuilderSession]);
 
   useEffect(() => {
     void refreshSessionRef.current();
@@ -418,13 +441,15 @@ export default function FirmaTemplateBuilderFrame({
   }, [session?.expires_at]);
 
   const syncTemplateRef = useRef(syncTemplate);
-  syncTemplateRef.current = syncTemplate;
+  useEffect(() => {
+    syncTemplateRef.current = syncTemplate;
+  }, [syncTemplate]);
 
   useEffect(() => {
     if (!session || !editorSessionKey) return;
-    if (sessionLoading) return;
 
     const activeSession = session;
+    const wrapper = wrapperRef.current;
     const generation = ++mountGenerationRef.current;
     let cancelled = false;
     editorReadyRef.current = false;
@@ -582,14 +607,19 @@ export default function FirmaTemplateBuilderFrame({
       window.removeEventListener("resize", syncHeightToViewport);
       restoreFetch();
       clearFirmaEditorTimer(initTimeoutRef);
-      editorRef.current?.destroy?.();
+      const editor = editorRef.current;
       editorRef.current = null;
-      if (containerRef.current && wrapperRef.current) {
-        wrapperRef.current.replaceChildren();
+      try {
+        editor?.destroy?.();
+      } catch (err) {
+        console.warn("[e-signature-template-builder] Editor cleanup failed", err);
+      }
+      if (containerRef.current && wrapper) {
+        wrapper.replaceChildren();
       }
       containerRef.current = null;
     };
-  }, [editorSessionKey, session, sessionLoading, templateId]);
+  }, [editorSessionKey, session, templateId]);
 
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
@@ -624,12 +654,13 @@ export default function FirmaTemplateBuilderFrame({
     setActionBusy("retry");
     try {
       setError(null);
-      if (session && !isBuilderSessionExpired(session.expires_at)) {
+      if (session && !isBuilderSessionExpired(session.expires_at) && !expired) {
         setEditorReady(false);
         editorReadyRef.current = false;
         setRemountNonce((value) => value + 1);
         return;
       }
+      // The server repairs confirmed missing templates; connection failures must not reset fields.
       await requestBuilderSession({ preserveOnFailure: true });
     } finally {
       setActionBusy(null);
@@ -640,7 +671,9 @@ export default function FirmaTemplateBuilderFrame({
     if (actionBusy) return;
     setActionBusy("refresh");
     try {
-      const ok = await requestBuilderSession({ preserveOnFailure: true });
+      const ok = await requestBuilderSession({
+        preserveOnFailure: true,
+      });
       if (ok) toast.success("Signing session refreshed");
     } finally {
       setActionBusy(null);
@@ -652,6 +685,7 @@ export default function FirmaTemplateBuilderFrame({
     setConfirmRebuild(false);
     setActionBusy("rebuild");
     try {
+      // Prefer document replace; if the provider template is gone, recreate from the local PDF.
       const ok = await requestBuilderSession({ refreshDocument: true, preserveOnFailure: true });
       if (ok) toast.success("Document rebuilt for the template builder");
     } finally {
@@ -749,7 +783,9 @@ export default function FirmaTemplateBuilderFrame({
         </div>
       ) : null}
 
-      <div ref={wrapperRef} className="relative min-h-[960px] w-full">
+      <div className="relative min-h-[960px] w-full">
+        {/* Firma owns this empty host; React owns the loading and error siblings. */}
+        <div ref={wrapperRef} className="w-full" />
         {sessionLoading ? (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/90 text-sm text-[#667085]">
             Starting signature template builder...

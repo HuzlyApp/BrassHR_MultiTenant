@@ -1,4 +1,6 @@
 "use client";
+import { dispatchCandidatePipelineRefresh } from "@/lib/admin/candidate-pipeline-events";
+import { invalidateStaffDetailCache } from "@/lib/admin/staff-detail-fetch-cache";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -6,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import type { WorkerNoteDto } from "@/lib/worker-notes";
+import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 
 type CandidateNotesPanelProps = {
   workerId: string;
@@ -41,10 +44,14 @@ export default function CandidateNotesPanel({
 }: CandidateNotesPanelProps) {
   const [showNotePopup, setShowNotePopup] = useState(false);
   const [notes, setNotes] = useState<WorkerNoteDto[]>([]);
+  const [applications, setApplications] = useState<Array<{ id: string; label: string }>>([]);
+  const [applicationId, setApplicationId] = useState("");
   const [notesLoading, setNotesLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [noteText, setNoteText] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const { canEdit, canDelete } = useModulePermission("hiring");
 
   const candidateInitials = useMemo(() => initials(candidateName), [candidateName]);
   const isPage = layout === "page";
@@ -62,9 +69,12 @@ export default function CandidateNotesPanel({
       const res = await fetch(`/api/admin/worker-notes?workerId=${encodeURIComponent(workerId)}`, {
         cache: "no-store",
       });
-      const json = (await res.json()) as { notes?: WorkerNoteDto[]; error?: string };
+      const json = (await res.json()) as { notes?: WorkerNoteDto[]; applications?: Array<{ id: string; label: string }>; error?: string };
       if (!res.ok) throw new Error(json.error || "Failed to load notes");
       setNotes(json.notes ?? []);
+      const options = json.applications ?? [];
+      setApplications(options);
+      setApplicationId(options.length === 1 ? options[0].id : "");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to load notes");
       setNotes([]);
@@ -80,11 +90,28 @@ export default function CandidateNotesPanel({
   function closeModal() {
     setShowNotePopup(false);
     setNoteText("");
+    setEditingNoteId(null);
   }
+
+  useEffect(() => {
+    if (!showNotePopup) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeModal();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [showNotePopup]);
 
   async function handleSaveNote() {
     if (!workerId) return;
     const body = noteText.trim();
+    if (!editingNoteId && applications.length > 1 && !applicationId) {
+      setActionError("Select the job application this note belongs to.");
+      return;
+    }
     if (!body) {
       setActionError("Please type a note before saving.");
       return;
@@ -94,20 +121,25 @@ export default function CandidateNotesPanel({
     setActionError(null);
     try {
       const res = await fetch("/api/admin/worker-notes", {
-        method: "POST",
+        method: editingNoteId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workerId, body }),
+        body: JSON.stringify({ workerId, body, ...(!editingNoteId && applicationId ? { applicationId } : {}), ...(editingNoteId ? { noteId: editingNoteId } : {}) }),
       });
       const json = (await res.json()) as { note?: WorkerNoteDto; error?: string };
       if (!res.ok) throw new Error(json.error || "Failed to save note");
 
       if (json.note) {
-        setNotes((current) => [json.note!, ...current]);
+        const saved = json.note;
+        setNotes((current) => editingNoteId
+          ? current.map((note) => note.id === editingNoteId ? { ...note, body: saved.body } : note)
+          : [saved, ...current]);
       } else {
         await loadNotes();
       }
 
       closeModal();
+      invalidateStaffDetailCache(workerId);
+      dispatchCandidatePipelineRefresh(workerId);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to save note");
     } finally {
@@ -115,7 +147,32 @@ export default function CandidateNotesPanel({
     }
   }
 
-  const addButton = (
+  function editNote(note: WorkerNoteDto) {
+    setEditingNoteId(note.id);
+    setNoteText(note.body);
+    setActionError(null);
+    setShowNotePopup(true);
+  }
+
+  async function deleteNote(note: WorkerNoteDto) {
+    if (saving || !window.confirm("Delete this note? This cannot be undone.")) return;
+    setSaving(true);
+    setActionError(null);
+    try {
+      const response = await fetch("/api/admin/worker-notes", {
+        method: "DELETE", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workerId, noteId: note.id }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not delete note");
+      setNotes((current) => current.filter((item) => item.id !== note.id));
+      invalidateStaffDetailCache(workerId);
+      dispatchCandidatePipelineRefresh(workerId);
+    } catch (error) { setActionError(error instanceof Error ? error.message : "Could not delete note"); }
+    finally { setSaving(false); }
+  }
+
+  const addButton = canEdit ? (
     <button
       type="button"
       onClick={() => setShowNotePopup(true)}
@@ -130,7 +187,7 @@ export default function CandidateNotesPanel({
       </span>
       <span>{isPage ? "Add Note" : "Add"}</span>
     </button>
-  );
+  ) : null;
 
   const noteModal = showNotePopup ? (
     <>
@@ -149,7 +206,7 @@ export default function CandidateNotesPanel({
           className="flex h-10 items-center justify-between rounded-t-lg px-3"
           style={{ background: "var(--brand-primary)" }}
         >
-          <div className="text-sm font-medium text-white">New Note</div>
+          <div className="text-sm font-medium text-white">{editingNoteId ? "Edit Note" : "New Note"}</div>
           <div className="flex items-center gap-2 text-white">
             <button
               type="button"
@@ -171,6 +228,13 @@ export default function CandidateNotesPanel({
         </div>
 
         <div className="space-y-3 p-3">
+          {!editingNoteId && applications.length > 1 ? <label className="block text-sm">
+            Job application
+            <select className="mt-1 w-full rounded border p-2" value={applicationId} onChange={event => setApplicationId(event.target.value)} required>
+              <option value="">Select an application</option>
+              {applications.map(application => <option key={application.id} value={application.id}>{application.label}</option>)}
+            </select>
+          </label> : null}
           <div>
             <div className="mb-1 text-xs text-[#6B7280]">Relate to</div>
             <div className="flex h-10 items-center gap-3 rounded border border-[#94A3B8] bg-[#F8FAFC] px-3 text-sm text-[#111827]">
@@ -201,7 +265,7 @@ export default function CandidateNotesPanel({
             <button
               type="button"
               onClick={() => void handleSaveNote()}
-              disabled={saving || !noteText.trim()}
+              disabled={saving || !noteText.trim() || (!editingNoteId && applications.length > 1 && !applicationId)}
               className="inline-flex h-9 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-4 text-sm font-semibold text-white hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? "Saving..." : "Save"}
@@ -222,7 +286,10 @@ export default function CandidateNotesPanel({
         ) : null}
 
         {notesLoading ? (
-          <div className="py-12 text-center text-sm text-[#6B7280]">Loading notes...</div>
+          <div className="space-y-3 py-8" aria-busy>
+            <div className="h-20 animate-pulse rounded-xl bg-slate-100" />
+            <div className="h-20 animate-pulse rounded-xl bg-slate-100" />
+          </div>
         ) : notes.length === 0 ? (
           <div className="flex min-h-[480px] flex-col items-center justify-center gap-[30px] text-center">
             <div className="flex flex-col items-center gap-3">
@@ -241,7 +308,7 @@ export default function CandidateNotesPanel({
               <h2 className="text-[20px] font-semibold leading-7 text-[#111827]">Notes</h2>
               {addButton}
             </div>
-            <NotesList notes={notes} />
+            <NotesList notes={notes} onEdit={canEdit ? editNote : undefined} onDelete={canDelete ? deleteNote : undefined} busy={saving} />
           </div>
         )}
 
@@ -251,13 +318,19 @@ export default function CandidateNotesPanel({
   }
 
   return (
-    <div className="relative w-full bg-white pr-px">
-      <div className="flex h-11 items-center justify-between gap-2 border-b border-[#E5E7EB] px-5">
-        <div className="text-[20px] font-semibold leading-7 text-[#111827]">Notes</div>
-        {addButton}
+    <div className="relative w-full min-w-0 overflow-hidden rounded-lg bg-white">
+      <div className="flex h-[45px] items-center justify-between gap-2 border-b border-[#E5E7EB] px-5">
+        <div className="text-sm font-semibold leading-5 text-[#111827]">Notes</div>
+        {canEdit ? <button
+          type="button"
+          onClick={() => setShowNotePopup(true)}
+          className="inline-flex shrink-0 items-center text-xs font-semibold leading-4 text-[color:var(--brand-primary)] transition-opacity hover:opacity-80"
+        >
+          + Add
+        </button> : null}
       </div>
 
-      <div className="p-5">
+      <div className="px-5 py-4">
         {actionError ? (
           <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
             {actionError}
@@ -265,7 +338,10 @@ export default function CandidateNotesPanel({
         ) : null}
 
         {notesLoading ? (
-          <div className="py-4 text-xs text-[#9CA3AF]">Loading notes...</div>
+          <div className="space-y-2 py-1" aria-busy>
+            <div className="h-14 animate-pulse rounded-lg bg-slate-100" />
+            <div className="h-14 animate-pulse rounded-lg bg-slate-100" />
+          </div>
         ) : notes.length === 0 ? (
           <div className="text-xs text-[#9CA3AF]">No notes yet. Click + Add to write one.</div>
         ) : (
@@ -273,7 +349,7 @@ export default function CandidateNotesPanel({
             <div className="text-xs text-[#9CA3AF]">
               {notes.length} note{notes.length === 1 ? "" : "s"}
             </div>
-            <NotesList notes={notes} compact />
+            <NotesList notes={notes} compact onEdit={canEdit ? editNote : undefined} onDelete={canDelete ? deleteNote : undefined} busy={saving} />
           </div>
         )}
       </div>
@@ -283,7 +359,7 @@ export default function CandidateNotesPanel({
   );
 }
 
-function NotesList({ notes, compact = false }: { notes: WorkerNoteDto[]; compact?: boolean }) {
+function NotesList({ notes, compact = false, onEdit, onDelete, busy }: { notes: WorkerNoteDto[]; compact?: boolean; onEdit?: (note: WorkerNoteDto) => void; onDelete?: (note: WorkerNoteDto) => void; busy?: boolean }) {
   return (
     <div className={compact ? "max-h-[320px] space-y-2 overflow-y-auto pr-1" : "space-y-3"}>
       {notes.map((note) => (
@@ -306,6 +382,10 @@ function NotesList({ notes, compact = false }: { notes: WorkerNoteDto[]; compact
           >
             {note.body}
           </p>
+          <div className="mt-2 flex gap-3 text-xs">
+            {onEdit ? <button type="button" disabled={busy} onClick={() => onEdit(note)} className="font-semibold text-[color:var(--brand-primary)]">Edit note</button> : null}
+            {onDelete ? <button type="button" disabled={busy} onClick={() => onDelete(note)} className="font-semibold text-red-700">Delete note</button> : null}
+          </div>
         </article>
       ))}
     </div>

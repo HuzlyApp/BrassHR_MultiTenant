@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AdminConsolePanel from "@/app/admin_recruiter/settings/AdminConsolePanel";
 import type { StaffDirectoryRow } from "@/lib/admin/staff-directory-types";
@@ -28,6 +28,7 @@ const pendingRecruiter: StaffDirectoryRow = {
   createdByUserId: "admin-1",
   createdByName: "Owner",
   canResend: true,
+  canEditName: true,
   canChangeRole: false,
   canSuspend: false,
   canReactivate: false,
@@ -64,6 +65,7 @@ const activeMember: StaffDirectoryRow = {
   createdByUserId: "admin-1",
   createdByName: "Owner",
   canResend: false,
+  canEditName: true,
   canChangeRole: true,
   canSuspend: true,
   canReactivate: false,
@@ -81,7 +83,13 @@ describe("AdminConsolePanel resend invitation", () => {
           return {
             ok: true,
             status: 200,
-            json: async () => ({ users: [pendingRecruiter, pendingAdmin, activeMember] }),
+            json: async () => ({
+              users: [pendingRecruiter, pendingAdmin, activeMember],
+              roles: [
+                { key: "admin", label: "Admin", isAdmin: true },
+                { key: "recruiter", label: "Recruiter", isAdmin: false },
+              ],
+            }),
           };
         }
         return {
@@ -98,17 +106,75 @@ describe("AdminConsolePanel resend invitation", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows a resend invitation link for pending admins and recruiters", async () => {
+  it("splits admins and recruiters and keeps resend in the row menu", async () => {
+    const user = userEvent.setup();
     render(<AdminConsolePanel />);
 
     await waitFor(() => {
-      expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+      expect(screen.getByText("Grace Hopper")).toBeInTheDocument();
     });
+    expect(screen.queryByText("Ada Lovelace")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Invite User" })).toBeInTheDocument();
 
-    const resendLinks = screen.getAllByRole("button", { name: "Resend invitation" });
-    expect(resendLinks.length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("Grace Hopper")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actions for Grace Hopper" }));
+    expect(screen.getByRole("menuitem", { name: "Resend invitation" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Recruiters" }));
+    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
     expect(screen.getByText("Pat Lee")).toBeInTheDocument();
+    expect(screen.queryByText("Grace Hopper")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Actions for Ada Lovelace" }));
+    expect(screen.getByRole("menuitem", { name: "Resend invitation" })).toBeInTheDocument();
+  });
+
+  it("labels invitation and last-login timestamps with their timezone", async () => {
+    render(<AdminConsolePanel />);
+    await screen.findByText("Grace Hopper");
+    expect(screen.getByText("8:00 PM EDT")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Recruiters" }));
+    expect(screen.getAllByText("8:00 PM EDT")).toHaveLength(3);
+  });
+
+  it("disables the action trigger when a row has no available actions", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({
+      users: [{ ...pendingAdmin, canResend: false, canEditName: false, canRemove: false }],
+      roles: [{ key: "admin", label: "Admin", isAdmin: true }],
+    }) })));
+    render(<AdminConsolePanel />);
+    const action = await screen.findByRole("button", { name: "Actions for Grace Hopper" });
+    expect(action).toBeDisabled();
+    expect(action).toHaveAttribute("title", "No available actions for this user.");
+    fireEvent.click(action);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it.each(["", "not-an-email", "a@b"])("shows inline validation for invalid invite email %s", async (email) => {
+    render(<AdminConsolePanel />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Invite User" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Invite User" }));
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Lovelace" } });
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: email } });
+    fireEvent.blur(screen.getByLabelText("Email address"));
+    expect(screen.getByRole("button", { name: "Send invitation" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(email ? "Enter a valid email address." : "Email address is required.");
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  });
+
+  it("explains reserved email domains before submit and defaults to recruiter access", async () => {
+    render(<AdminConsolePanel />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Invite User" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Invite User" }));
+    expect(screen.getByRole("button", { name: "Role", exact: true })).toHaveTextContent("Recruiter");
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "QA" } });
+    fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Tester" } });
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "qa@example.com" } });
+    expect(screen.getByRole("status")).toHaveTextContent("reserved example domain");
+    fireEvent.blur(screen.getByLabelText("Email address"));
+    expect(screen.getByRole("button", { name: "Send invitation" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("real inbox you control");
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
   });
 
   it("posts the invitation id when resend is clicked", async () => {
@@ -116,11 +182,12 @@ describe("AdminConsolePanel resend invitation", () => {
     render(<AdminConsolePanel />);
 
     await waitFor(() => {
-      expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+      expect(screen.getByText("Grace Hopper")).toBeInTheDocument();
     });
 
-    const resendLinks = screen.getAllByRole("button", { name: "Resend invitation" });
-    await user.click(resendLinks[0]);
+    await user.click(screen.getByRole("button", { name: "Recruiters" }));
+    await user.click(screen.getByRole("button", { name: "Actions for Ada Lovelace" }));
+    await user.click(screen.getByRole("menuitem", { name: "Resend invitation" }));
 
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
@@ -129,4 +196,70 @@ describe("AdminConsolePanel resend invitation", () => {
       );
     });
   });
+
+  it("edits first and last name without an email field", async () => {
+    const user = userEvent.setup();
+    render(<AdminConsolePanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Grace Hopper")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Actions for Grace Hopper" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit name" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Edit name" });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.queryByLabelText("Email address")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Gracie" } });
+    fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Hopper-Updated" } });
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/admin/users/invitations/inv-admin",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({
+            action: "update_name",
+            firstName: "Gracie",
+            lastName: "Hopper-Updated",
+          }),
+        })
+      );
+    });
+  });
+
+  it.each(["member", "invitation"])("blocks mixed-case duplicate %s email across roles before sending", async (kind) => {
+    vi.mocked(fetch).mockResolvedValue({ok: true, status: 200, json: async () => ({
+      users: [{...activeMember, kind, email: "existing@clinic.org"}],
+      roles: [{key: "hr", label: "HR", isAdmin: false}, {key: "manager", label: "Manager", isAdmin: false}],
+    })} as Response);
+    render(<AdminConsolePanel />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Invite User" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Invite User" }));
+    fireEvent.change(screen.getByLabelText("First name"), {target: {value: "QA"}});
+    fireEvent.change(screen.getByLabelText("Last name"), {target: {value: "Tester"}});
+    fireEvent.change(screen.getByLabelText("Email address"), {target: {value: "ExIsTiNg@clinic.org"}});
+    fireEvent.blur(screen.getByLabelText("Email address"));
+    fireEvent.click(screen.getByRole("button", { name: "Role", exact: true }));
+    fireEvent.click(screen.getByRole("option", { name: "Manager", exact: true }));
+    expect(screen.getByRole("status")).toHaveTextContent(kind === "member" ? "already belongs" : "already has an invitation");
+    expect(screen.getByRole("button", {name: "Send invitation"})).toBeDisabled();
+    fireEvent.submit(screen.getByRole("button", {name: "Send invitation"}).closest("form")!);
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText("Email address"), {target: {value: "new@clinic.org"}});
+    expect(screen.getByRole("button", {name: "Send invitation"})).toBeEnabled();
+  });
+});
+
+it("exposes the invite form as a named dialog and closes it with Escape", async () => {
+  render(<AdminConsolePanel />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Invite User" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Invite User" }));
+  const dialog = screen.getByRole("dialog", { name: "Invite User" });
+  expect(dialog).toHaveAttribute("aria-modal", "true");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Invite User" })).not.toBeInTheDocument();
 });

@@ -12,7 +12,7 @@ export const PUBLIC_JOBS_PAGE_SIZE = 10;
 /** Split list+detail from laptop width up; tablet/mobile use stacked list → detail. */
 export const PUBLIC_JOBS_DESKTOP_MIN_WIDTH = 1024;
 export const JOBS_BOARD_INPUT_DEBOUNCE_MS = 300;
-export const JOB_LOCATION_TYPES = ["Remote", "Hybrid", "On-site", "Remote, Hybrid"] as const;
+export const JOB_LOCATION_TYPES = ["Remote", "Hybrid", "On-site"] as const;
 export type JobLocationType = (typeof JOB_LOCATION_TYPES)[number];
 export const JOBS_BOARD_SORTS = ["recent", "relevant"] as const;
 export type JobsBoardSort = (typeof JOBS_BOARD_SORTS)[number];
@@ -25,10 +25,15 @@ export type PublicBoardJob = {
   public_title: string;
   source_job_title?: string | null;
   source_type?: string | null;
+  placement_type?: string | null;
+  eor_type?: string | null;
+  msp_name?: string | null;
+  shift_type?: string | null;
   public_description: string;
   location: string | null;
   location_type?: string | null;
   schedule: string | null;
+  hours_per_week?: number | null;
   employment_type: string;
   pay_rate_min?: number | null;
   pay_rate_max?: number | null;
@@ -45,6 +50,7 @@ export type PublicBoardJob = {
   published_at: string | null;
   updated_at?: string | null;
   workflow_id?: string | null;
+  can_apply?: boolean | null;
   professions: PublicJobRelation;
   specialties: PublicJobRelation;
 };
@@ -295,6 +301,11 @@ export function buildPublicJobsWorkplaceTypeOrFilter(locationType: string): stri
   const pattern = `"%${ilikeValue}%"`;
   return [
     `location_type.eq.${quoted}`,
+    ...(["remote", "hybrid"].includes(cleaned.toLowerCase()) ? [
+      `location_type.in.("Remote, Hybrid","Hybrid, Remote")`,
+      `and(location_type.is.null,schedule.in.("Remote, Hybrid","Hybrid, Remote"))`,
+      `and(location_type.eq."",schedule.in.("Remote, Hybrid","Hybrid, Remote"))`,
+    ] : []),
     `and(location_type.is.null,schedule.eq.${quoted})`,
     `and(location_type.eq."",schedule.eq.${quoted})`,
     `and(location_type.is.null,location.ilike.${pattern})`,
@@ -374,7 +385,7 @@ export function jobRelevanceScore(
   }
 
   // Without keywords, still rank "better" postings above sparse ones so Relevant ≠ Recent.
-  if (job.workflow_id) score += 10;
+  if (typeof job.can_apply === "boolean" ? job.can_apply : Boolean(job.workflow_id)) score += 10;
   if (job.pay_rate_min != null || job.pay_rate_max != null || job.pay_rate != null) score += 6;
   if (description.length > 280) score += 5;
   else if (description.length > 80) score += 2;
@@ -569,11 +580,12 @@ export function formatPublicJobDescriptionHtml(
 
 export function selectedJobApplyHref(
   tenantSlug: string,
-  job: Pick<PublicBoardJob, "public_job_token" | "workflow_id"> | null
+  job: Pick<PublicBoardJob, "public_job_token" | "workflow_id" | "can_apply"> | null
 ): string | null {
   if (!job) return null;
   const token = normalizeJobToken(job.public_job_token);
-  if (!token || !job.workflow_id) return null;
+  const canApply = typeof job.can_apply === "boolean" ? job.can_apply : Boolean(job.workflow_id);
+  if (!token || !canApply) return null;
   return buildApplyPath(tenantSlug, token);
 }
 

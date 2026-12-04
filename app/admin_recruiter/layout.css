@@ -46,21 +46,6 @@
     width: calc(100% - var(--admin-sidebar-width, 272px));
     transition: margin-left 200ms ease-in-out, width 200ms ease-in-out;
   }
-
-  /*
-   * Desktop uses the fixed sidebar only. The mobile rail and the full-viewport
-   * drawer must not remain in the hit-test tree: a closed drawer is z-50, and
-   * pointer-events:none on the backdrop does not disable its child aside.
-   */
-  .admin-recruiter-shell .admin-recruiter-sidebar-desktop {
-    display: block !important;
-  }
-
-  .admin-recruiter-shell .admin-recruiter-sidebar-mobile-rail,
-  .admin-recruiter-shell .admin-recruiter-sidebar-drawer {
-    display: none !important;
-    pointer-events: none !important;
-  }
 }
 
 .admin-recruiter-main-wrap {
@@ -72,10 +57,27 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  /* BUG-148: keep phone/tablet content from forcing page-level sideways scroll. */
+  overflow-x: clip;
+}
+
+/* Settings: lock shell height so mini-sidebar + content scroll independently */
+.admin-recruiter-main-wrap[data-settings-area="true"] {
+  min-height: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
 }
 
 .admin-recruiter-sidebar {
   transition: width 200ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-recruiter-main-wrap,
+  .admin-recruiter-sidebar {
+    transition: none;
+  }
 }
 
 /* Mobile collapsed rail — default 80px (500px–999px); overridden in narrower breakpoints below */
@@ -116,7 +118,7 @@
   }
 }
 
-/* Below 430px: slimmer icon rail (+25% narrower than narrow rail) */
+/* Below 430px: slimmer icon rail */
 @media (max-width: 429px) {
   .admin-recruiter-sidebar-mobile-rail {
     width: var(--admin-sidebar-collapsed-width-mobile, 48px);
@@ -141,8 +143,46 @@
 }
 
 /* Mobile collapsed rail — center icons in the sidebar */
+@media (max-width: 499px) {
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) .admin-recruiter-fixed-content-bar {
+    left: 0;
+  }
+}
+
 .admin-recruiter-sidebar-mobile-rail .admin-recruiter-sidebar-nav {
   scrollbar-gutter: auto;
+}
+
+/*
+ * Fixed bottom action bars — pin to the content column on phone/tablet
+ * (not under the icon rail). Desktop stays full-bleed (left: 0) to preserve web UI.
+ */
+.admin-recruiter-fixed-content-bar {
+  left: 0;
+  right: 0;
+}
+
+@media (max-width: 999px) {
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) .admin-recruiter-fixed-content-bar {
+    left: var(--admin-sidebar-collapsed-width, 80px);
+  }
+}
+
+@media (max-width: 499px) {
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) .admin-recruiter-fixed-content-bar {
+    left: 0;
+  }
+}
+
+@media (max-width: 429px) {
+  .admin-recruiter-main-wrap:not([data-mobile-nav-open="true"]) .admin-recruiter-fixed-content-bar {
+    left: 0;
+  }
 }
 
 .admin-recruiter-sidebar-mobile-rail .admin-recruiter-sidebar-active-indicator {
@@ -279,15 +319,20 @@
   background-color: #94a3b8;
 }
 
-/* Candidate detail tabs — keep horizontal swipe, hide default scrollbar */
+/* Candidate detail tabs — keep the scroll affordance visible at narrow widths. */
 .candidate-detail-tabs-scroll {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
   -webkit-overflow-scrolling: touch;
 }
 
 .candidate-detail-tabs-scroll::-webkit-scrollbar {
-  display: none;
+  height: 4px;
+}
+
+.candidate-detail-tabs-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
 }
 
 /* Active rail — flush to nav edge, beside scrollbar gutter. */
@@ -320,10 +365,6 @@
 
 .admin-recruiter-sidebar-submenu-item {
   padding: 7px 0.75rem 7px 0;
-}
-
-.admin-recruiter-sidebar-submenu-nested {
-  padding-left: 1rem;
 }
 
 /* Tenant branding remap for legacy utility colors in recruiter pages. */
@@ -554,13 +595,11 @@
 
 .admin-recruiter-builder-page {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  height: calc(
-    100dvh - var(--admin-recruiter-header-height, 67px) - var(--admin-recruiter-subnav-height, 56px)
-  );
-  max-height: calc(
-    100dvh - var(--admin-recruiter-header-height, 67px) - var(--admin-recruiter-subnav-height, 56px)
-  );
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
   overflow: hidden;
 }
 
@@ -573,6 +612,18 @@
   width: 100%;
   overflow-x: hidden;
   background-color: #f4f4f4;
+}
+
+/* Shell owns header + tabs; hide per-page duplicates so tab switches don't remount the summary card. */
+.admin-candidate-detail-chrome-active [data-candidate-page-header],
+.admin-candidate-detail-chrome-active [data-candidate-page-tabs] {
+  display: none !important;
+}
+
+/* Flatten nested page padding wrappers once shell chrome already provides page-pad. */
+.admin-candidate-detail-chrome-active .admin-recruiter-page-pad .admin-recruiter-page-pad {
+  padding: 0;
+  min-height: 0;
 }
 
 .admin-candidate-detail-shell .admin-recruiter-page-pad,

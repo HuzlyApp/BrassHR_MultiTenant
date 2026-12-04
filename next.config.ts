@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { appContentSecurityPolicy, APP_PERMISSIONS_POLICY, publicJobsFrameAncestors } from "./lib/security/content-security-policy";
 import { LEGACY_APPLICATION_ROUTE_REDIRECTS } from "./lib/onboarding/application-routes";
 
 function getSupabaseImageRemotePatterns(): NonNullable<NextConfig["images"]>["remotePatterns"] {
@@ -39,6 +40,21 @@ function getSupabaseImageRemotePatterns(): NonNullable<NextConfig["images"]>["re
 }
 
 const legacyOnboardingRedirects = [
+  {
+    source: "/jobs/new",
+    destination: "/admin_recruiter/jobs/new",
+    permanent: false,
+  },
+  {
+    source: "/attendance/timesheets",
+    destination: "/admin_recruiter/timesheets",
+    permanent: false,
+  },
+  {
+    source: "/admin_recruiter/attendance/timesheets",
+    destination: "/admin_recruiter/timesheets",
+    permanent: false,
+  },
   ...LEGACY_APPLICATION_ROUTE_REDIRECTS.map(({ source, destination }) => ({
     source,
     destination,
@@ -59,37 +75,40 @@ const legacyOnboardingRedirects = [
     destination: "/application/custom-step/:stepKey",
     permanent: true,
   },
+  {
+    source: "/admin_recruiter/new/applicants",
+    destination: "/admin_recruiter/applications",
+    permanent: false,
+  },
+  {
+    // Old candidates list — Applicants is the canonical hiring list now.
+    source: "/admin_recruiter/candidates",
+    destination: "/admin_recruiter/applications",
+    permanent: false,
+  },
+  {
+    source: "/admin_recruiter/candidates/:workerId/hire-journey",
+    destination: "/admin_recruiter/new/pre-hire/:workerId",
+    permanent: false,
+  },
 ];
 
 /** CSP frame-ancestors for the public jobs board (WordPress / third-party iframes). */
 function getPublicJobsFrameAncestors(): string {
-  const raw = process.env.PUBLIC_JOBS_FRAME_ANCESTORS?.trim();
-  if (!raw) return "*";
-  return raw
-    .split(/[\s,]+/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join(" ");
+  return publicJobsFrameAncestors(process.env.PUBLIC_JOBS_FRAME_ANCESTORS);
 }
 
 function buildAppContentSecurityPolicy(frameAncestors: string): string {
-  return [
-    "default-src 'self'",
-    "base-uri 'self'",
-    `frame-ancestors ${frameAncestors}`,
-    "object-src 'none'",
-    "img-src 'self' data: blob: https:",
-    "font-src 'self' data: https://fonts.gstatic.com",
-    // Firma embed loads pdf.js via data:/blob: workers and Google Fonts for field labels.
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://api.firma.dev https://app.firma.dev",
-    "worker-src 'self' blob: data: https://api.firma.dev https://app.firma.dev",
-    "connect-src 'self' https: wss: blob:",
-    "frame-src 'self' https://app.firma.dev https://api.firma.dev",
-  ].join("; ");
+  return appContentSecurityPolicy({ frameAncestors });
 }
 
 const nextConfig: NextConfig = {
+  // Prevent Next.js from rewriting AGENTS.md on every boot (causes HMR/config restart loops).
+  agentRules: false,
+  experimental: {
+    optimizePackageImports: ["lucide-react", "react-icons"],
+    agentUpgrade: "security",
+  },
   // Keep PDF.js out of the server chunk. The bundled pdf-parse build throws
   // "bad XRef entry" on valid PDFs (including ReportLab résumés).
   serverExternalPackages: ["pdfjs-dist", "pdf-parse"],
@@ -110,8 +129,13 @@ const nextConfig: NextConfig = {
   async headers() {
     const baseSecurityHeaders = [
       { key: "X-Content-Type-Options", value: "nosniff" },
-      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+      {
+        key: "Permissions-Policy",
+        // Only the app and its explicit telephony origins may request device access.
+        value:
+          APP_PERMISSIONS_POLICY,
+      },
     ];
     const securityHeaders = [
       ...baseSecurityHeaders,
@@ -136,28 +160,6 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Cache-Control", value: "private, no-store" },
           { key: "Vary", value: "Host" },
-        ],
-      },
-      {
-        source: "/signing/:path*",
-        headers: [
-          ...securityHeaders.filter((h) => h.key !== "Content-Security-Policy"),
-          {
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              "base-uri 'self'",
-              "frame-ancestors 'self'",
-              "object-src 'none'",
-              "img-src 'self' data: blob: https:",
-              "font-src 'self' data: https://fonts.gstatic.com https://fonts.cdnfonts.com",
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.cdnfonts.com",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://www.googletagmanager.com https://www.google-analytics.com",
-              "worker-src 'self' blob: data:",
-              "connect-src 'self' https: wss: blob:",
-              "frame-src 'self' https:",
-            ].join("; "),
-          },
         ],
       },
       {
@@ -190,6 +192,21 @@ const nextConfig: NextConfig = {
   },
   turbopack: {
     root: process.cwd(),
+  },
+  webpack: (config, { dev }) => {
+    if (dev) {
+      config.watchOptions = {
+        ...config.watchOptions,
+        ignored: [
+          "**/.git/**",
+          "**/node_modules/**",
+          "**/.next/**",
+          "**/.playwright-cli/**",
+          "**/cache/**",
+        ],
+      };
+    }
+    return config;
   },
 };
 

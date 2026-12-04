@@ -3,10 +3,12 @@ import {
   handleRecruiterTemplateRouteError,
   requireRecruiterTemplateAdminContext,
 } from "@/lib/recruiter-templates/api-helpers";
-import { RECRUITER_TEMPLATE_DOCUMENT_BUCKET } from "@/lib/recruiter-templates/constants";
+import {
+  RECRUITER_TEMPLATE_DOCUMENT_BUCKET,
+  RECRUITER_TEMPLATE_DOCUMENT_MAX_BYTES,
+} from "@/lib/recruiter-templates/constants";
 import { getRecruiterTemplateDetail } from "@/lib/recruiter-templates/service";
-
-const MAX_BYTES = 20 * 1024 * 1024;
+import { validateDocumentUploadBytes } from "@/lib/document-upload-helpers";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -34,7 +36,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
       );
     }
 
-    if (file.size > MAX_BYTES) {
+    if (file.size > RECRUITER_TEMPLATE_DOCUMENT_MAX_BYTES) {
       return NextResponse.json(
         { error: "Document exceeds 20MB limit", code: "VALIDATION_ERROR" },
         { status: 400 }
@@ -55,6 +57,10 @@ export async function POST(req: NextRequest, context: RouteContext) {
     const ext = file.type.includes("pdf") ? "pdf" : "docx";
     const storagePath = `${ctx.tenantId}/${id}/document.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
+    const contentError = validateDocumentUploadBytes(`document.${ext}`, buffer);
+    if (contentError) {
+      return NextResponse.json({ error: contentError, code: "VALIDATION_ERROR" }, { status: 400 });
+    }
 
     const { error: uploadError } = await ctx.supabase.storage
       .from(RECRUITER_TEMPLATE_DOCUMENT_BUCKET)

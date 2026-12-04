@@ -1,6 +1,7 @@
 import "server-only";
 import { FirmaError } from "@/lib/firma/errors";
 import type {
+  CreateFirmaWorkspaceCustomFieldInput,
   FirmaApiErrorBody,
   FirmaJwtTokenResponse,
   FirmaSigningRequest,
@@ -10,6 +11,7 @@ import type {
   FirmaTemplateSettings,
   FirmaTemplateUser,
   FirmaWorkspaceAppearanceSettings,
+  FirmaWorkspaceCustomField,
 } from "@/lib/firma/types";
 
 const DEFAULT_API_BASE = "https://api.firma.dev/functions/v1/signing-request-api";
@@ -87,7 +89,7 @@ function throwFirmaHttpError(status: number, errBody: FirmaApiErrorBody): never 
   if (status === 404) {
     throw new FirmaError("NOT_FOUND", message, status, errBody.details);
   }
-  if (status === 400 || status === 422) {
+  if (status === 400 || status === 409 || status === 422) {
     throw new FirmaError("VALIDATION_ERROR", message, status, errBody.details);
   }
   if (status === 429) {
@@ -182,6 +184,14 @@ async function firmaRequest<T>(path: string, options: FirmaRequestOptions = {}):
     } catch (err) {
       lastError = err;
       if (err instanceof FirmaError) {
+        // Company keys can list workspaces yet cannot read that workspace's templates or requests.
+        if (!apiKeyOverride && workspaceId && includeWorkspaceScope &&
+          (err.code === "NOT_FOUND" || err.code === "AUTH_ERROR")) {
+          const scopedKey = await resolveFirmaWorkspaceApiKey(workspaceId);
+          if (scopedKey !== apiKey) {
+            return firmaRequest<T>(path, { ...options, apiKey: scopedKey });
+          }
+        }
         if (err.code === "RATE_LIMIT" && attempt < retries) {
           await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
           continue;
@@ -284,24 +294,27 @@ export async function listFirmaTemplateUsers(
   id: string,
   workspaceId: string
 ): Promise<FirmaTemplateUser[]> {
-  const result = await firmaRequest<FirmaTemplateUser[] | { users?: FirmaTemplateUser[] }>(
+  const result = await firmaRequest<FirmaTemplateUser[] | { users?: FirmaTemplateUser[]; results?: FirmaTemplateUser[] }>(
     `/templates/${id}/users`,
     { workspaceId }
   );
   if (Array.isArray(result)) return result;
-  return result.users ?? [];
+  return result.results ?? result.users ?? [];
 }
 
 export async function listFirmaTemplateFields(
   id: string,
   workspaceId: string
 ): Promise<FirmaTemplateField[]> {
-  const result = await firmaRequest<FirmaTemplateField[] | { fields?: FirmaTemplateField[] }>(
+  const result = await firmaRequest<FirmaTemplateField[] | { fields?: FirmaTemplateField[]; results?: FirmaTemplateField[] }>(
     `/templates/${id}/fields`,
     { workspaceId }
   );
-  if (Array.isArray(result)) return result;
-  return result.fields ?? [];
+  const fields = Array.isArray(result) ? result : result.results ?? result.fields ?? [];
+  return fields.map(field => ({
+    ...field,
+    assigned_to_user_id: field.assigned_to_user_id ?? field.recipient_id ?? null,
+  }));
 }
 
 export function normalizeFirmaTemplateJwt(value: unknown): string {
@@ -335,11 +348,49 @@ export async function generateFirmaTemplateJwt(
   };
 }
 
+function normalizeFirmaWorkspaceCustomFields(
+  result: FirmaWorkspaceCustomField[] | { custom_fields?: FirmaWorkspaceCustomField[] }
+): FirmaWorkspaceCustomField[] {
+  if (Array.isArray(result)) return result;
+  return result.custom_fields ?? [];
+}
+
+export async function listFirmaWorkspaceCustomFields(
+  workspaceId: string
+): Promise<FirmaWorkspaceCustomField[]> {
+  // Workspace-scoped custom fields reject the company key with 403 — same as appearance settings.
+  const workspaceApiKey = await resolveFirmaWorkspaceApiKey(workspaceId);
+  const result = await firmaRequest<
+    FirmaWorkspaceCustomField[] | { custom_fields?: FirmaWorkspaceCustomField[] }
+  >(`/workspace/${workspaceId}/custom-fields`, {
+    workspaceId,
+    apiKey: workspaceApiKey,
+    retries: 1,
+  });
+  return normalizeFirmaWorkspaceCustomFields(result);
+}
+
+export async function createFirmaWorkspaceCustomField(
+  workspaceId: string,
+  input: CreateFirmaWorkspaceCustomFieldInput
+): Promise<FirmaWorkspaceCustomField> {
+  const workspaceApiKey = await resolveFirmaWorkspaceApiKey(workspaceId);
+  return firmaRequest<FirmaWorkspaceCustomField>(`/workspace/${workspaceId}/custom-fields`, {
+    method: "POST",
+    body: input,
+    workspaceId,
+    apiKey: workspaceApiKey,
+    retries: 0,
+  });
+}
+
 export type CreateFirmaSigningRequestInput = {
   template_id: string;
   name?: string;
   description?: string;
   recipients?: Array<Record<string, unknown>>;
+  /** Partial field overrides when creating from a template (matched by template_field_id / variable_name). */
+  fields?: Array<Record<string, unknown>>;
 };
 
 export async function createFirmaSigningRequest(

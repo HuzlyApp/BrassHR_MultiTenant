@@ -15,6 +15,7 @@ const canvasWithoutReferences: SerializableWorkflowState = {
       required: true,
       settings: {
         required: true,
+        phase: "pre_hire",
         clientPerforms: true,
         useBraasPartner: false,
         notifyHrOnFail: false,
@@ -36,6 +37,7 @@ const canvasWithoutReferences: SerializableWorkflowState = {
       required: true,
       settings: {
         required: true,
+        phase: "pre_hire",
         clientPerforms: true,
         useBraasPartner: false,
         notifyHrOnFail: false,
@@ -142,5 +144,11 @@ describe("preparePublishedStepDrafts", () => {
     expect(normalizedDraft.nodes[0]?.stepId).toBe("resume-basic-profile");
     expect(enabled[0].step_type).toBe("resume_upload");
     expect(enabled[0].is_required).toBe(true);
+  });
+
+  it("rejects a completely empty canvas before resume auto-inject", () => {
+    expect(() =>
+      preparePublishedStepDrafts({ nodes: [], edges: [] }, null)
+    ).toThrow(/empty workflow/i);
   });
 });

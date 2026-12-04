@@ -1,13 +1,24 @@
+import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isAcceptedDocumentFileType } from "@/lib/document-upload-helpers";
+import {
+  isAcceptedDocumentFileType,
+  maxRequiredFileUploadLabel,
+  resolveMaxRequiredFileUploadBytes,
+  validateDocumentUploadBytes,
+} from "@/lib/document-upload-helpers";
 import {
   countWorkerProfessionDocumentFiles,
   MAX_PROFESSION_DOCUMENT_FILES,
+  listProfessionDocuments,
+  type ProfessionUploadDraft,
 } from "@/lib/professions/profession-documents";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
 
-const MAX_DOC_BYTES = Number(process.env.MAX_REQUIRED_FILE_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_DOC_BYTES = resolveMaxRequiredFileUploadBytes();
+const MAX_DOC_LABEL = maxRequiredFileUploadLabel(MAX_DOC_BYTES);
+const TOO_LARGE_MESSAGE = `File is too large (max ${MAX_DOC_LABEL}).`;
+
 export const STAFF_ALLOWED_DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
 export type LegacyDocColumn =
@@ -22,6 +33,17 @@ export type LegacyDocColumn =
   | "agreement_w2_url"
   | "agreement_i9_url";
 
+export function isSensitiveLegacyDocColumn(column: LegacyDocColumn): boolean {
+  return (
+    column === "ssn_url" ||
+    column === "ssn_back_url" ||
+    column === "drivers_license_url" ||
+    column === "drivers_license_back_url" ||
+    column === "agreement_i9_url" ||
+    column === "agreement_w2_url"
+  );
+}
+
 const DOCUMENT_FIELD_ALIASES: Record<string, LegacyDocColumn> = {
   authorization: "document_url",
   agreement_w2: "agreement_w2_url",
@@ -33,7 +55,7 @@ const DOCUMENT_FIELD_ALIASES: Record<string, LegacyDocColumn> = {
 };
 
 export type StaffUploadResult =
-  | { ok: true; path: string; bucket: string }
+  | { ok: true; path: string; bucket: string; professionDocumentId?: string }
   | { ok: false; status: number; error: string };
 
 export function sanitizeFileName(name: string): string {
@@ -136,12 +158,15 @@ export async function saveStaffLegacyDocumentUpload(
   }
 ): Promise<StaffUploadResult> {
   const { tenantId, workerId, column, file } = input;
-  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: "File is too large" };
+  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: TOO_LARGE_MESSAGE };
   if (!isAcceptedDocumentFileType(file, STAFF_ALLOWED_DOC_TYPES)) {
     return { ok: false, status: 400, error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." };
   }
+  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
+  const contentError = validateDocumentUploadBytes(file.name, buffer);
+  if (contentError) return { ok: false, status: 400, error: contentError };
+  buffer = await sanitizeDocumentImage(file.name, buffer);
 
-  const buffer = Buffer.from(await file.arrayBuffer());
   const objectPath = `${tenantId}/${workerId}/admin/${input.actorUserId}/${column}/${randomUUID()}-${sanitizeFileName(file.name)}`;
   const { error: uploadError } = await supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
@@ -193,10 +218,14 @@ export async function saveStaffRequiredDocumentUpload(
   }
 ): Promise<StaffUploadResult> {
   const { tenantId, workerId, requiredDocumentId, file } = input;
-  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: "File is too large" };
+  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: TOO_LARGE_MESSAGE };
   if (!isAcceptedDocumentFileType(file, STAFF_ALLOWED_DOC_TYPES)) {
     return { ok: false, status: 400, error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." };
   }
+  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
+  const contentError = validateDocumentUploadBytes(file.name, buffer);
+  if (contentError) return { ok: false, status: 400, error: contentError };
+  buffer = await sanitizeDocumentImage(file.name, buffer);
 
   const { data: reqDoc, error: docErr } = await supabase
     .from("tenant_required_documents")
@@ -222,7 +251,6 @@ export async function saveStaffRequiredDocumentUpload(
     };
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer());
   const objectPath = `${tenantId}/${workerId}/admin/${input.actorUserId}/${requiredDocumentId}/${randomUUID()}-${sanitizeFileName(file.name)}`;
   const { error: uploadError } = await supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
@@ -281,6 +309,104 @@ export async function saveStaffRequiredDocumentUpload(
   return { ok: true, path: objectPath, bucket: WORKER_REQUIRED_FILES_BUCKET };
 }
 
+function optionalText(value: string | null | undefined): string | null {
+  const text = String(value ?? "").trim();
+  return text || null;
+}
+
+function professionUploadMetaFields(input: {
+  issuedDate?: string | null;
+  expiryDate?: string | null;
+  issuingOrganization?: string | null;
+  scope?: string | null;
+  validity?: string | null;
+}) {
+  return {
+    issued_date: normalizeDate(input.issuedDate),
+    expiry_date: normalizeDate(input.expiryDate),
+    issuing_organization: optionalText(input.issuingOrganization),
+    scope: optionalText(input.scope),
+    validity: optionalText(input.validity),
+  };
+}
+
+/** Update optional certificate/license metadata without replacing the file. */
+export async function saveStaffProfessionDocumentMeta(
+  supabase: SupabaseClient,
+  input: {
+    tenantId: string;
+    workerId: string;
+    professionDocumentId: string;
+    issuedDate?: string | null;
+    expiryDate?: string | null;
+    issuingOrganization?: string | null;
+    scope?: string | null;
+    validity?: string | null;
+  }
+): Promise<StaffUploadResult> {
+  const { tenantId, workerId, professionDocumentId } = input;
+  const { data, error } = await supabase
+    .from("tenant_profession_documents")
+    .select("id, has_expiration")
+    .eq("id", professionDocumentId)
+    .eq("tenant_id", tenantId)
+    .or(`worker_id.is.null,worker_id.eq.${workerId}`)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return { ok: false, status: 404, error: "Profession document not found" };
+
+  const requiresDates = Boolean((data as { has_expiration?: boolean }).has_expiration);
+  const meta = professionUploadMetaFields(input);
+  if (requiresDates && (!meta.issued_date || !meta.expiry_date)) {
+    return { ok: false, status: 400, error: "Issued date and expiry date are required" };
+  }
+  if (meta.issued_date && meta.expiry_date && meta.expiry_date < meta.issued_date) {
+    return { ok: false, status: 400, error: "Expiry date must be on or after the issued date" };
+  }
+
+  const { data: existingRows, error: existingError } = await supabase
+    .from("worker_profession_document_uploads")
+    .select("id, file_url")
+    .eq("tenant_id", tenantId)
+    .eq("worker_id", workerId)
+    .eq("profession_document_id", professionDocumentId)
+    .order("uploaded_at", { ascending: false })
+    .limit(1);
+  if (existingError) throw existingError;
+  const existing = (existingRows?.[0] as { id?: string; file_url?: string | null } | undefined) ?? null;
+  if (!existing?.id) {
+    return { ok: false, status: 404, error: "Upload a document file before saving details." };
+  }
+
+  let writeError = (
+    await supabase.from("worker_profession_document_uploads").update(meta).eq("id", existing.id)
+  ).error;
+  if (
+    writeError &&
+    /issuing_organization|scope|validity/i.test(writeError.message)
+  ) {
+    writeError = (
+      await supabase
+        .from("worker_profession_document_uploads")
+        .update({
+          issued_date: meta.issued_date,
+          expiry_date: meta.expiry_date,
+        })
+        .eq("id", existing.id)
+    ).error;
+  }
+  if (writeError) {
+    return { ok: false, status: 500, error: writeError.message || "Could not save document details" };
+  }
+
+  return {
+    ok: true,
+    path: String(existing.file_url ?? ""),
+    bucket: WORKER_REQUIRED_FILES_BUCKET,
+  };
+}
+
 /** Staff upload for a profession license or certificate configured in settings. */
 export async function saveStaffProfessionDocumentUpload(
   supabase: SupabaseClient,
@@ -289,33 +415,45 @@ export async function saveStaffProfessionDocumentUpload(
     workerId: string;
     actorUserId: string;
     professionDocumentId: string;
+    /** Internal only: a new candidate field stays hidden until its first upload succeeds. */
+    pendingDocument?: boolean;
     file: File;
     issuedDate?: string | null;
     expiryDate?: string | null;
+    issuingOrganization?: string | null;
+    scope?: string | null;
+    validity?: string | null;
   }
 ): Promise<StaffUploadResult> {
   const { tenantId, workerId, professionDocumentId, file } = input;
-  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: "File is too large" };
+  if (file.size > MAX_DOC_BYTES) return { ok: false, status: 400, error: TOO_LARGE_MESSAGE };
   if (!isAcceptedDocumentFileType(file, STAFF_ALLOWED_DOC_TYPES)) {
     return { ok: false, status: 400, error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." };
   }
+  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
+  const contentError = validateDocumentUploadBytes(file.name, buffer);
+  if (contentError) return { ok: false, status: 400, error: contentError };
+  buffer = await sanitizeDocumentImage(file.name, buffer);
 
-  const { data, error } = await supabase
+  let documentQuery = supabase
     .from("tenant_profession_documents")
     .select("id, has_expiration")
     .eq("id", professionDocumentId)
     .eq("tenant_id", tenantId)
-    .eq("is_active", true)
-    .maybeSingle();
+    .or(`worker_id.is.null,worker_id.eq.${workerId}`)
+    .eq("is_active", !input.pendingDocument);
+  if (input.pendingDocument) {
+    documentQuery = documentQuery.eq("worker_id", workerId).eq("created_by", input.actorUserId);
+  }
+  const { data, error } = await documentQuery.maybeSingle();
   if (error) throw error;
   if (!data) return { ok: false, status: 404, error: "Profession document not found" };
   const requiresDates = Boolean((data as { has_expiration?: boolean }).has_expiration);
-  const issuedDate = normalizeDate(input.issuedDate);
-  const expiryDate = normalizeDate(input.expiryDate);
-  if (requiresDates && (!issuedDate || !expiryDate)) {
+  const meta = professionUploadMetaFields(input);
+  if (requiresDates && (!meta.issued_date || !meta.expiry_date)) {
     return { ok: false, status: 400, error: "Issued date and expiry date are required" };
   }
-  if (issuedDate && expiryDate && expiryDate < issuedDate) {
+  if (meta.issued_date && meta.expiry_date && meta.expiry_date < meta.issued_date) {
     return { ok: false, status: 400, error: "Expiry date must be on or after the issued date" };
   }
 
@@ -346,7 +484,6 @@ export async function saveStaffProfessionDocumentUpload(
     }
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer());
   const objectPath = `${tenantId}/${workerId}/admin/${input.actorUserId}/${professionDocumentId}/${randomUUID()}-${sanitizeFileName(file.name)}`;
   const { error: uploadError } = await supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
@@ -358,35 +495,101 @@ export async function saveStaffProfessionDocumentUpload(
     return { ok: false, status: 500, error: uploadError.message || "Upload failed" };
   }
 
-  const row = {
+  const rowBase = {
     file_url: objectPath,
     original_file_name: file.name,
     file_type: file.type || null,
     file_size: file.size,
     status: "uploaded",
     uploaded_at: new Date().toISOString(),
-    ...(issuedDate ? { issued_date: issuedDate } : {}),
-    ...(expiryDate ? { expiry_date: expiryDate } : {}),
+    ...meta,
+  };
+  const rowWithUploader = {
+    ...rowBase,
+    uploaded_by_user_id: input.actorUserId || null,
   };
   if (existing?.id) {
-    const { error: writeError } = await supabase
-      .from("worker_profession_document_uploads")
-      .update(row)
-      .eq("id", existing.id);
+    let writeError = (
+      await supabase
+        .from("worker_profession_document_uploads")
+        .update(rowWithUploader)
+        .eq("id", existing.id)
+    ).error;
+    if (writeError && /uploaded_by_user_id|issuing_organization|scope|validity/i.test(writeError.message)) {
+      const { uploaded_by_user_id: _uploader, issuing_organization: _org, scope: _scope, validity: _validity, ...legacyRow } =
+        rowWithUploader;
+      writeError = (
+        await supabase.from("worker_profession_document_uploads").update(legacyRow).eq("id", existing.id)
+      ).error;
+    }
     if (writeError) return { ok: false, status: 500, error: writeError.message || "Could not save the document" };
     const previousPath = typeof existing.file_url === "string" ? existing.file_url.trim() : "";
     if (previousPath && previousPath !== objectPath) {
       await supabase.storage.from(WORKER_REQUIRED_FILES_BUCKET).remove([previousPath]);
     }
   } else {
-    const { error: writeError } = await supabase.from("worker_profession_document_uploads").insert({
-      tenant_id: tenantId,
-      worker_id: workerId,
-      profession_document_id: professionDocumentId,
-      ...row,
-    });
+    let writeError = (
+      await supabase.from("worker_profession_document_uploads").insert({
+        tenant_id: tenantId,
+        worker_id: workerId,
+        profession_document_id: professionDocumentId,
+        ...rowWithUploader,
+      })
+    ).error;
+    if (writeError && /uploaded_by_user_id|issuing_organization|scope|validity/i.test(writeError.message)) {
+      const { uploaded_by_user_id: _uploader, issuing_organization: _org, scope: _scope, validity: _validity, ...legacyRow } =
+        rowWithUploader;
+      writeError = (
+        await supabase.from("worker_profession_document_uploads").insert({
+          tenant_id: tenantId,
+          worker_id: workerId,
+          profession_document_id: professionDocumentId,
+          ...legacyRow,
+        })
+      ).error;
+    }
     if (writeError) return { ok: false, status: 500, error: writeError.message || "Could not save the document" };
   }
 
   return { ok: true, path: objectPath, bucket: WORKER_REQUIRED_FILES_BUCKET };
+}
+
+/** Create a candidate field and upload together, without exposing an empty Requested slot. */
+export async function saveStaffNewProfessionDocumentUpload(
+  supabase: SupabaseClient,
+  input: Omit<Parameters<typeof saveStaffProfessionDocumentUpload>[1], "professionDocumentId" | "pendingDocument"> & {
+    professionId: string;
+    document: ProfessionUploadDraft;
+  }
+): Promise<StaffUploadResult> {
+  const { tenantId, workerId, professionId, document } = input;
+  const { data: profession, error: professionError } = await supabase.from("tenant_professions")
+    .select("id").eq("tenant_id", tenantId).eq("id", professionId).eq("is_active", true).maybeSingle();
+  if (professionError) throw professionError;
+  if (!profession) return { ok: false, status: 404, error: "Profession not found" };
+  const documents = (await listProfessionDocuments(supabase, tenantId, workerId)).get(professionId) ?? [];
+  const existing = documents.find(row => row.name.trim().toLowerCase() === document.name.trim().toLowerCase());
+  if (existing) {
+    const result = await saveStaffProfessionDocumentUpload(supabase, { ...input, professionDocumentId: existing.id });
+    return result.ok ? { ...result, professionDocumentId: existing.id } : result;
+  }
+  if (documents.length >= 40) return { ok: false, status: 400, error: "A profession can have at most 40 documents." };
+
+  const id = randomUUID();
+  const { error: insertError } = await supabase.from("tenant_profession_documents").insert({
+    id, tenant_id: tenantId, profession_id: professionId, worker_id: workerId, created_by: input.actorUserId,
+    name: document.name, document_kind: document.documentKind, is_required: document.isRequired,
+    has_expiration: document.hasExpiration, sort_order: (documents.length + 1) * 10, is_active: false,
+  });
+  if (insertError) throw insertError;
+  const result = await saveStaffProfessionDocumentUpload(supabase, {
+    ...input, professionDocumentId: id, pendingDocument: true,
+  });
+  if (!result.ok) return result;
+  // No client rollback: another tab's fields and successful uploads remain untouched.
+  const { error: activateError } = await supabase.from("tenant_profession_documents")
+    .update({ is_active: true }).eq("tenant_id", tenantId).eq("worker_id", workerId)
+    .eq("created_by", input.actorUserId).eq("id", id).eq("is_active", false);
+  if (activateError) throw activateError;
+  return { ...result, professionDocumentId: id };
 }

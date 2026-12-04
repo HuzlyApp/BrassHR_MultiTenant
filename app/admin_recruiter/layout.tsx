@@ -2,9 +2,13 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { cookies, headers } from "next/headers";
 import AdminRecruiterShell from "@/app/admin_recruiter/AdminRecruiterShell";
+import { getCachedStaffAccessSeed } from "@/lib/auth/cached-session-grants";
 import { ONBOARDING_TENANT_SLUG_COOKIE } from "@/lib/tenant/constants";
 import { loadAuthTenantBranding } from "@/lib/tenant/load-public-tenant-branding";
 import { buildTenantDocumentMetadata } from "@/lib/tenant/tenant-document-metadata";
+
+/** Staff pages read the session cookie, so they cannot be prerendered. */
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const cookieStore = await cookies();
@@ -17,6 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return buildTenantDocumentMetadata(branding);
 }
 
-export default function AdminRecruiterLayout({ children }: { children: ReactNode }) {
-  return <AdminRecruiterShell>{children}</AdminRecruiterShell>;
+export default async function AdminRecruiterLayout({ children }: { children: ReactNode }) {
+  const initialAccess = await getCachedStaffAccessSeed();
+  return <AdminRecruiterShell initialAccess={initialAccess}>{children}</AdminRecruiterShell>;
 }

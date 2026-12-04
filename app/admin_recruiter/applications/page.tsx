@@ -1,5 +1,6 @@
 "use client";
 
+import { ApplicationMatchStatusBadge } from "./ApplicationMatchStatusBadge";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -8,16 +9,26 @@ import {
   Check,
   ChevronDown,
   HelpCircle,
-  Mail,
-  MoreHorizontal,
-  Phone,
   X,
 } from "lucide-react";
+import { ApplicantJobsPopover } from "@/app/admin_recruiter/applications/ApplicantJobsPopover";
+import {
+  ApplicantsMetricsCards,
+  buildTimeframeOptionsFromApi,
+  type TimeframeKey,
+} from "@/app/admin_recruiter/applications/ApplicantsMetricsCards";
+import {
+  resolvePreHireStageNameFromStatusLanes,
+  type PreHireStageLaneHint,
+} from "@/lib/jobs/application-statuses/resolve-pre-hire-stage";
+import { isPreHireStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
+import { ArchiveApplicantConfirmModal } from "@/app/admin_recruiter/applications/ArchiveApplicantConfirmModal";
+import { ApplicantsFilterBar } from "@/app/admin_recruiter/applications/ApplicantsFilterBar";
+import { applicantGroupKey, groupApplicantRows } from "@/app/admin_recruiter/applications/group-applicant-rows";
 import {
   ApplicationsJobHeaderCard,
   formatJobPostedOn,
 } from "@/app/admin_recruiter/applications/ApplicationsJobHeaderCard";
-import { ApplicationsListToolbar } from "@/app/admin_recruiter/applications/ApplicationsListToolbar";
 import ImportCandidatesModal from "@/app/admin_recruiter/applications/ImportCandidatesModal";
 import { CandidatesListSkeleton } from "@/app/admin_recruiter/candidates/CandidatesListSkeleton";
 import { ListSortableHeader } from "@/app/admin_recruiter/components/ListSortableHeader";
@@ -39,6 +50,7 @@ import {
   applicationMatchesDateAppliedFilter,
   applicationMatchesMatchScoreFilter,
   EditApplicationsFiltersModal,
+  EMPTY_APPLICATIONS_EXTENDED_FILTERS,
   type ApplicationsExtendedFilterValues,
 } from "@/app/admin_recruiter/applications/EditApplicationsFiltersModal";
 import { JobsBreadcrumb } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
@@ -64,6 +76,10 @@ import {
 import SuccessModal from "@/app/components/SuccessModal";
 import ErrorModal from "@/app/components/ErrorModal";
 import { CandidateProfileIconLink } from "@/app/admin_recruiter/candidates/CandidateProfileIconLink";
+import {
+  candidateAiAnalysisHref,
+  candidateApplicantProfileHref,
+} from "@/app/admin_recruiter/candidates/candidate-links";
 import { CandidatePreHireIconLink } from "@/app/admin_recruiter/candidates/CandidatePreHireIconLink";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import {
@@ -96,8 +112,12 @@ import {
 } from "@/lib/jobs/application-status-tab";
 import { isAnalyzedJobApplication } from "@/lib/jobs/job-list-application-metrics";
 import { isClosedPipelineApplication, isInProcessPipelineApplication } from "@/lib/jobs/pipeline-summary";
+import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client";
 import toast from "react-hot-toast";
-import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
+import {
+  BRAAS_PRIMARY,
+  brandingToCssVars,
+} from "@/lib/tenant/tenant-branding";
 import {
   APPLICATION_EDITABLE_COLUMNS,
   DEFAULT_APPLICATION_COLUMNS,
@@ -108,7 +128,7 @@ import {
   saveApplicationColumnOrder,
   type ApplicationColumnId,
 } from "./application-columns";
-import { CandidateAiAnalysisButton } from "./CandidateAiAnalysisButton";
+import { applicationAiAnalysisHref } from "./CandidateAiAnalysisButton";
 import {
   ApplicationStatusChangeModal,
   ApplicationStatusHistoryDialog,
@@ -141,6 +161,7 @@ import { JobPublicViewLink } from "@/app/admin_recruiter/jobs/JobPublicViewLink"
 import AddCandidateModal from "./AddCandidateModal";
 import { matchesApplicationListSearch } from "@/lib/admin/candidate-list-search";
 import {
+  adjustApplicationListBucketsForStatusMove,
   bestPipelineStatusId,
   tabCountsFromBuckets,
   type ApplicationListBucket,
@@ -153,7 +174,7 @@ type ApplicationTab = "all" | "analyzed" | string;
 
 const ANALYZED_APPLICANTS_TAB = "analyzed";
 
-type ApplicationRow = {
+export type ApplicationRow = {
   id: string;
   status: ApplicationStatus | string;
   status_id?: string | null;
@@ -185,10 +206,17 @@ type ApplicationRow = {
     | { id?: string; name?: string; system_key?: string | null; color?: string | null }
     | { id?: string; name?: string; system_key?: string | null; color?: string | null }[]
     | null;
-  job_requisitions: Record<string, unknown> | Record<string, unknown>[] | null;
-  onboarding_flows: Record<string, unknown> | Record<string, unknown>[] | null;
-  applicant_profiles: Record<string, unknown> | Record<string, unknown>[] | null;
+  job_requisitions?: Record<string, unknown> | Record<string, unknown>[] | null;
+  onboarding_flows?: Record<string, unknown> | Record<string, unknown>[] | null;
+  applicant_profiles?: Record<string, unknown> | Record<string, unknown>[] | null;
   worker?: Record<string, unknown> | Record<string, unknown>[] | null;
+  work_type?: string | null;
+  experience_years?: number | string | null;
+  job_role?: string | null;
+  applicant_subtitle?: string | null;
+  job_role_subtitle?: string | null;
+  match_status?: "STRONG" | "REVIEW" | "NOT MATCH" | string | null;
+  groupedApplications?: ApplicationRow[];
 };
 
 function requirementCountsFromAnalyzePayload(payload: {
@@ -359,7 +387,7 @@ function StatusDropdownPortal({
   );
 }
 
-function one(value: Record<string, unknown> | Record<string, unknown>[] | null) {
+function one(value: Record<string, unknown> | Record<string, unknown>[] | null | undefined) {
   return Array.isArray(value) ? value[0] ?? {} : value ?? {};
 }
 
@@ -437,8 +465,140 @@ function rowStatusName(row: ApplicationRow, options: ApplicationStatusOption[]):
   );
 }
 
-function rowCurrentStage(row: ApplicationRow, options: ApplicationStatusOption[]) {
-  return applicationCurrentStageMeta(row.status, rowStatusName(row, options));
+function rowStageName(
+  row: ApplicationRow,
+  options: ApplicationStatusOption[],
+  stageLanes: PreHireStageLaneHint[] = []
+): string {
+  // 1. Direct statusId lookup in admin's configured stage status lanes
+  const sId =
+    row.status_id ||
+    oneStatusJoin(row.application_statuses)?.id ||
+    options.find(
+      (o) =>
+        o.name.toLowerCase().trim() ===
+        (row.statusName?.toLowerCase().trim() || String(row.status || "").toLowerCase().trim())
+    )?.id;
+
+  if (sId && stageLanes.length > 0) {
+    const fromLanes = resolvePreHireStageNameFromStatusLanes({
+      statusId: sId,
+      lanes: stageLanes,
+      workflowId: row.workflow_id,
+    });
+    if (fromLanes) return fromLanes;
+  }
+
+  // 2. Status name lookup against options in admin stage lanes
+  const statusLabel = rowStatusName(row, options).toLowerCase().trim();
+  if (statusLabel && stageLanes.length > 0) {
+    const matchedOption = options.find((o) => o.name.toLowerCase().trim() === statusLabel);
+    if (matchedOption) {
+      const fromLanes = resolvePreHireStageNameFromStatusLanes({
+        statusId: matchedOption.id,
+        lanes: stageLanes,
+        workflowId: row.workflow_id,
+      });
+      if (fromLanes) return fromLanes;
+    }
+  }
+
+  // 3. Status note / workflow phase if it matches an admin Pre-Hire stage name
+  const noteOrPhase = (row.workflow_phase || row.statusNote || "").trim();
+  if (noteOrPhase && isPreHireStatusStageName(noteOrPhase)) {
+    return noteOrPhase;
+  }
+  const normPhase = noteOrPhase.toLowerCase();
+  if (normPhase.includes("intake")) return "Intake";
+  if (normPhase.includes("screen")) return "Screening";
+  if (normPhase.includes("interview")) return "Interview";
+  if (normPhase.includes("submit") || normPhase.includes("msp")) return "Submission";
+  if (normPhase.includes("compliance") || normPhase.includes("verif")) return "Compliance";
+  if (normPhase.includes("offer") || normPhase.includes("agree")) return "Offer & Agreement";
+  if (normPhase.includes("approv")) return "Approvals";
+
+  // 4. Standard Pre-Hire Status Catalog stage mapping (default catalog in Admin Settings)
+  if (
+    statusLabel.includes("interview") ||
+    statusLabel.includes("qualified") ||
+    statusLabel === "interviewing"
+  ) {
+    return "Interview";
+  }
+  if (
+    statusLabel.includes("screening") ||
+    statusLabel.includes("screen") ||
+    statusLabel.includes("attempted contact") ||
+    statusLabel.includes("phone screen") ||
+    statusLabel.includes("under review")
+  ) {
+    return "Screening";
+  }
+  if (
+    statusLabel.includes("submission") ||
+    statusLabel.includes("submit") ||
+    statusLabel.includes("msp") ||
+    statusLabel.includes("presented to client") ||
+    statusLabel.includes("client review") ||
+    statusLabel.includes("profile ready")
+  ) {
+    return "Submission";
+  }
+  if (
+    statusLabel.includes("compliance") ||
+    statusLabel.includes("verification") ||
+    statusLabel.includes("background") ||
+    statusLabel.includes("drug") ||
+    statusLabel.includes("license")
+  ) {
+    return "Compliance";
+  }
+  if (
+    statusLabel.includes("offer") ||
+    statusLabel.includes("agreement") ||
+    statusLabel.includes("pay rate") ||
+    statusLabel.includes("contract")
+  ) {
+    return "Offer & Agreement";
+  }
+  if (
+    statusLabel.includes("approval") ||
+    statusLabel.includes("approvals") ||
+    statusLabel.includes("final approval") ||
+    statusLabel.includes("selected") ||
+    statusLabel.includes("hired")
+  ) {
+    return "Approvals";
+  }
+  if (
+    statusLabel.includes("new") ||
+    statusLabel.includes("applied") ||
+    statusLabel.includes("intake") ||
+    statusLabel.includes("contact") ||
+    statusLabel.includes("resume") ||
+    statusLabel.includes("document")
+  ) {
+    return "Intake";
+  }
+
+  // 5. Hire-journey / AI Match stage
+  if (row.ai_match_stage && isPreHireStatusStageName(row.ai_match_stage)) {
+    return row.ai_match_stage;
+  }
+
+  return "Intake";
+}
+
+function rowCurrentStage(
+  row: ApplicationRow,
+  options: ApplicationStatusOption[],
+  stageLanes: PreHireStageLaneHint[] = []
+) {
+  const stageName = rowStageName(row, options, stageLanes);
+  return {
+    ...applicationCurrentStageMeta(row.status),
+    label: stageName,
+  };
 }
 
 function rowStatusDotColor(row: ApplicationRow, options: ApplicationStatusOption[]): string | null {
@@ -597,12 +757,44 @@ function applicantEmail(row: ApplicationRow): string {
   return resolveApplicationApplicantEmail(row);
 }
 
+function applicationJobTitle(row: ApplicationRow): string {
+  return (
+    String(one(row.job_requisitions).public_title ?? "").trim() ||
+    row.job_role?.trim() ||
+    "Untitled job"
+  );
+}
+
+type DeleteJobChoice = {
+  applicationId: string;
+  jobTitle: string;
+};
+
 function applicantLocation(row: ApplicationRow): string {
   return resolveApplicationApplicantLocation(row);
 }
 
 function applicantPhone(row: ApplicationRow): string {
-  return resolveApplicationApplicantPhone(row);
+  return formatPhoneForDisplay(resolveApplicationApplicantPhone(row));
+}
+
+function rowWorkType(row: ApplicationRow): string {
+  if (row.work_type?.trim()) return row.work_type.trim();
+  const raw = String(one(row.job_requisitions).employment_type ?? "").trim();
+  if (!raw) return "";
+  const upper = raw.toUpperCase();
+  if (upper.includes("1099") || upper.includes("CONTRACT")) return "1099";
+  if (upper.includes("W2") || upper.includes("W-2")) return "W2";
+  return raw;
+}
+
+function experienceLabel(row: ApplicationRow): string {
+  if (row.applicant_subtitle) return row.applicant_subtitle;
+  const years = row.experience_years;
+  if (years == null || years === "") return "";
+  const numeric = Number(years);
+  if (!Number.isFinite(numeric)) return `${years} experience`;
+  return `${numeric} yr${numeric === 1 ? "" : "s"} experience`;
 }
 
 /** MSP end client (job form Contract Group / Client → msp_name). Non-MSP or empty → "". */
@@ -635,6 +827,7 @@ function workflowName(row: ApplicationRow): string {
 export default function JobApplicationsPage() {
   const branding = useTenantBranding();
   const brandStyle = brandingToCssVars(branding) as CSSProperties;
+  const primaryColor = branding.primaryHex || BRAAS_PRIMARY;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -692,6 +885,30 @@ export default function JobApplicationsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [candidateSearchQuery, setCandidateSearchQuery] = useState("");
+  const [debouncedCandidateSearchQuery, setDebouncedCandidateSearchQuery] = useState("");
+  const [keywordQuery, setKeywordQuery] = useState("");
+  const APPLICATIONS_SEARCH_DEBOUNCE_MS = 300;
+  const [roleFilter, setRoleFilter] = useState("");
+  const [clientFilter, setClientFilter] = useState("");
+  const [matchFilter, setMatchFilter] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState("");
+  const [metricTimeframes, setMetricTimeframes] = useState<{
+    total: TimeframeKey;
+    shortlisted: TimeframeKey;
+    review: TimeframeKey;
+    hired: TimeframeKey;
+  }>({
+    total: "all_time",
+    shortlisted: "30_days",
+    review: "30_days",
+    hired: "30_days",
+  });
+  const [metricsLoading, setMetricsLoading] = useState(true);
+  const [metricsTimeframesData, setMetricsTimeframesData] = useState<Record<
+    string,
+    { total: number; shortlisted: number; review: number; hired: number }
+  > | null>(null);
+  const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [listingStatusFilter, setListingStatusFilter] = useState("");
   const [listingJobFilter, setListingJobFilter] = useState("");
   const [listingStageFilter, setListingStageFilter] = useState("");
@@ -703,6 +920,13 @@ export default function JobApplicationsPage() {
   const [dateAppliedFilter, setDateAppliedFilter] = useState("");
   const [skillsFilter, setSkillsFilter] = useState<string[]>([]);
   const [highlightMultiJobApplicants, setHighlightMultiJobApplicants] = useState(false);
+  const [jobsPopover, setJobsPopover] = useState<{
+    key: string;
+    anchor: HTMLElement;
+    name: string;
+    applications: ApplicationRow[];
+    loading: boolean;
+  } | null>(null);
   const [rowActionsMenu, setRowActionsMenu] = useState<{
     rowId: string;
     anchor: HTMLElement;
@@ -713,6 +937,7 @@ export default function JobApplicationsPage() {
   } | null>(null);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
   const [statusOptions, setStatusOptions] = useState<ApplicationStatusOption[]>([]);
+  const [stageLanes, setStageLanes] = useState<PreHireStageLaneHint[]>([]);
   const [pendingStatusChange, setPendingStatusChange] = useState<{
     applicationId: string;
     fromLabel: string;
@@ -741,7 +966,15 @@ export default function JobApplicationsPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
+  const [deleteJobChoices, setDeleteJobChoices] = useState<DeleteJobChoice[]>([]);
+  const [deleteSelectedApplicationId, setDeleteSelectedApplicationId] = useState("");
+  const [deleteAllForCandidate, setDeleteAllForCandidate] = useState(false);
+  const [deleteScopeLoading, setDeleteScopeLoading] = useState(false);
+  const [deleteCandidateLabel, setDeleteCandidateLabel] = useState("");
   const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+  const [pendingArchiveIds, setPendingArchiveIds] = useState<string[]>([]);
+  const [pendingArchiveLabel, setPendingArchiveLabel] = useState("this candidate");
   const [actionTargetRowId, setActionTargetRowId] = useState<string | null>(null);
   const [messageOpen, setMessageOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
@@ -774,6 +1007,7 @@ export default function JobApplicationsPage() {
     setLocationFilter("");
     setPage(1);
     setCandidateSearchQuery("");
+    setDebouncedCandidateSearchQuery("");
     setListingStatusFilter("");
     setListingJobFilter("");
     setListingStageFilter("");
@@ -799,6 +1033,13 @@ export default function JobApplicationsPage() {
   }, [jobId]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedCandidateSearchQuery(candidateSearchQuery.trim());
+    }, APPLICATIONS_SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [candidateSearchQuery]);
+
+  useEffect(() => {
     const tabParam = searchParams.get("tab")?.trim() || "all";
     if (tabParam === "all") {
       setActiveTab("all");
@@ -817,38 +1058,72 @@ export default function JobApplicationsPage() {
   }, [searchParams]);
 
   useEffect(() => {
+    // Header search deep-links with ?q=; only apply when present so tab URL updates don't wipe local typing.
+    const next = searchParams.get("q")?.trim() || "";
+    if (!next) return;
+    setCandidateSearchQuery((current) => (current === next ? current : next));
+    setDebouncedCandidateSearchQuery((current) => (current === next ? current : next));
+  }, [searchParams]);
+
+  useEffect(() => {
     void (async () => {
       try {
-        const response = await fetch("/api/admin/application-statuses?activeOnly=1", {
-          cache: "no-store",
-        });
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || "Failed to load statuses");
-        setStatusOptions(
-          ((payload.statuses ?? []) as Array<Record<string, unknown>>).map((row) => ({
-            id: String(row.id),
-            name: String(row.name),
-            systemKey: (row.systemKey as string | null) ?? null,
-            color: (row.color as string | null) ?? null,
-            sortOrder: Number(row.sortOrder ?? 0),
-            ...readStatusGroupFields(row),
-          }))
-        );
+        const [statusRes, stageRes] = await Promise.all([
+          fetch("/api/admin/application-statuses?activeOnly=1", { cache: "no-store" }),
+          fetch("/api/admin/application-status-stage-assignments", { cache: "no-store" }),
+        ]);
+        const statusPayload = await statusRes.json().catch(() => ({}));
+        const stagePayload = await stageRes.json().catch(() => ({}));
+
+        if (statusRes.ok && Array.isArray(statusPayload.statuses)) {
+          setStatusOptions(
+            (statusPayload.statuses as Array<Record<string, unknown>>).map((row) => ({
+              id: String(row.id),
+              name: String(row.name),
+              systemKey: (row.systemKey as string | null) ?? null,
+              color: (row.color as string | null) ?? null,
+              sortOrder: Number(row.sortOrder ?? 0),
+              ...readStatusGroupFields(row),
+            }))
+          );
+        }
+
+        if (stageRes.ok && Array.isArray(stagePayload.lanes)) {
+          setStageLanes(
+            stagePayload.lanes
+              .filter(
+                (row: Record<string, unknown>) =>
+                  typeof row.stageName === "string" && typeof row.statusId === "string"
+              )
+              .map((row: Record<string, unknown>) => ({
+                stageName: String(row.stageName),
+                statusId: String(row.statusId),
+                lane: String(row.lane || "happy_path") as "happy_path" | "alternate" | "closed",
+                sortOrder: Number(row.sortOrder ?? 0),
+                workflowId: typeof row.workflowId === "string" ? row.workflowId : null,
+              }))
+          );
+        }
       } catch {
         setStatusOptions([]);
+        setStageLanes([]);
       }
     })();
   }, []);
 
   useEffect(() => {
     if (!jobMenuOpen) return;
+    function closeJobMenu() {
+      setJobMenuOpen(false);
+      setJobSearch("");
+    }
     function onPointerDown(event: MouseEvent) {
       if (!jobMenuRef.current?.contains(event.target as Node)) {
-        setJobMenuOpen(false);
+        closeJobMenu();
       }
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setJobMenuOpen(false);
+      if (event.key === "Escape") closeJobMenu();
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -882,6 +1157,7 @@ export default function JobApplicationsPage() {
       setRows([]);
       setSelectedIds(new Set());
       setLocationFilter("");
+      setJobSearch("");
       setJobMenuOpen(false);
       setLoading(true);
 
@@ -897,6 +1173,7 @@ export default function JobApplicationsPage() {
     setRows([]);
     setSelectedIds(new Set());
     setLocationFilter("");
+    setJobSearch("");
     setJobMenuOpen(false);
     setLoading(true);
 
@@ -930,6 +1207,7 @@ export default function JobApplicationsPage() {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     async function run() {
       const requestJobId = jobId;
       const tab = resolveApplicationTabParam(String(activeTab), statusOptions);
@@ -943,7 +1221,32 @@ export default function JobApplicationsPage() {
       if (matchScoreFilter) params.set("matchScore", matchScoreFilter);
       if (skillsFilter.length) params.set("skills", skillsFilter.join(","));
       if (tab !== "all") params.set("tab", tab);
-      if (candidateSearchQuery.trim()) params.set("q", candidateSearchQuery.trim());
+      if (debouncedCandidateSearchQuery.trim()) {
+        params.set("q", debouncedCandidateSearchQuery.trim());
+      } else if (keywordQuery.trim()) {
+        params.set("q", keywordQuery.trim());
+      }
+      if (
+        roleFilter &&
+        roleFilter !== "All" &&
+        roleFilter !== "All jobs" &&
+        roleFilter !== "All Jobs" &&
+        roleFilter !== "All Roles" &&
+        roleFilter !== "All IT"
+      ) {
+        const matchedJob = jobOptions.find(
+          (j) => j.public_title?.trim().toLowerCase() === roleFilter.trim().toLowerCase()
+        );
+        if (matchedJob && !listingJobFilter) {
+          params.set("listingJobId", matchedJob.id);
+        }
+      }
+      if (matchFilter && matchFilter !== "All" && !matchScoreFilter) {
+        const norm = matchFilter.toLowerCase();
+        if (norm.includes("strong")) params.set("matchScore", "70_100");
+        else if (norm.includes("review")) params.set("matchScore", "40_69");
+        else if (norm.includes("not match") || norm.includes("low")) params.set("matchScore", "under_50");
+      }
       if (locationFilter) params.set("location", locationFilter);
       if (listingStatusFilter) params.set("statusId", listingStatusFilter);
       if (listingJobFilter) params.set("listingJobId", listingJobFilter);
@@ -954,7 +1257,7 @@ export default function JobApplicationsPage() {
       if (highlightMultiJobApplicants) params.set("multiJob", "1");
       setLoading(true);
       try {
-        const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
+        const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         const payload = await response.json();
         if (cancelled) return;
         if (!response.ok) throw new Error(payload.error || "Failed to load applications");
@@ -994,20 +1297,94 @@ export default function JobApplicationsPage() {
     void run();
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, activeTab, statusOptions, candidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort]);
+  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, activeTab, statusOptions, debouncedCandidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort, roleFilter, clientFilter, matchFilter, ownerFilter, keywordQuery]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadMetrics() {
+      setMetricsLoading(true);
+      try {
+        const url = jobId
+          ? `/api/admin/job-applications/metrics?jobId=${encodeURIComponent(jobId)}`
+          : `/api/admin/job-applications/metrics`;
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) {
+          if (!cancelled) setMetricsTimeframesData(null);
+          return;
+        }
+        const payload = (await res.json().catch(() => ({}))) as {
+          timeframes?: Record<
+            string,
+            { total: number; shortlisted: number; review: number; hired: number }
+          >;
+        };
+        if (cancelled) return;
+        setMetricsTimeframesData(payload.timeframes ?? null);
+      } catch {
+        if (!cancelled) setMetricsTimeframesData(null);
+      } finally {
+        if (!cancelled) setMetricsLoading(false);
+      }
+    }
+    void loadMetrics();
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId, applicationsRefreshNonce]);
+
+  const metricTimeframeOptions = useMemo(
+    () => buildTimeframeOptionsFromApi(Object.keys(metricsTimeframesData ?? {})),
+    [metricsTimeframesData]
+  );
+
+  // Keep each card's selected timeframe valid against keys the API actually returned.
+  useEffect(() => {
+    if (metricTimeframeOptions.length === 0) return;
+    const available = new Set(metricTimeframeOptions.map((o) => o.key));
+    const fallback =
+      available.has("30_days") ? "30_days" : metricTimeframeOptions[0].key;
+    setMetricTimeframes((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      (Object.keys(next) as Array<keyof typeof next>).forEach((cardId) => {
+        if (!available.has(next[cardId])) {
+          next[cardId] = fallback;
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [metricTimeframeOptions]);
+
+  const dynamicMetricsCounts = useMemo(
+    () => ({
+      total: metricsTimeframesData?.[metricTimeframes.total]?.total ?? 0,
+      shortlisted: metricsTimeframesData?.[metricTimeframes.shortlisted]?.shortlisted ?? 0,
+      review: metricsTimeframesData?.[metricTimeframes.review]?.review ?? 0,
+      hired: metricsTimeframesData?.[metricTimeframes.hired]?.hired ?? 0,
+    }),
+    [metricsTimeframesData, metricTimeframes]
+  );
 
   function openAddCandidateModal() {
-    if (!jobId) {
-      toast.error("Select a job before adding a candidate.");
+    if (!jobId && !jobOptions.some((option) => option.status === "open")) {
+      toast.error("Open a job requisition before adding candidates.");
       return;
     }
+    // Keep job unbound when none selected so the modal shows the job picker.
     setAddCandidateOpen(true);
   }
 
   function openMatchExistingCandidateModal() {
     if (!jobId) {
-      toast.error("Select a job before matching an existing candidate.");
+      if (jobOptions.length > 0) {
+        selectJob(jobOptions[0]);
+        setImportCandidatesOpen(true);
+        return;
+      }
+      toast.error("Please select a job first or create a job requisition.");
       return;
     }
     setImportCandidatesOpen(true);
@@ -1048,11 +1425,17 @@ export default function JobApplicationsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [activeTab, locationFilter, pageSize, jobId, candidateSearchQuery, highlightMultiJobApplicants, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, skillsFilter]);
+    // pageSize is reset together with setPage in onPageSizeChange (BUG-168).
+  }, [activeTab, locationFilter, jobId, debouncedCandidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, highlightMultiJobApplicants, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, skillsFilter]);
+
+  useEffect(() => {
+    setJobsPopover(null);
+  }, [page, jobId, debouncedCandidateSearchQuery]);
 
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [page, pageSize, activeTab, locationFilter, jobId, candidateSearchQuery, highlightMultiJobApplicants, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, skillsFilter]);
+  }, [page]);
+
   // Sorting intentionally preserves selection (stable IDs) and does not reset the page.
 
   function handleSortByChange(value: "newest" | "oldest" | "matchScore" | "matchScoreAsc") {
@@ -1291,17 +1674,17 @@ export default function JobApplicationsPage() {
   );
 
   const listingStageOptions = useMemo(() => {
-    if (listMeta.paged) {
+    if (listMeta.paged && listMeta.stages.length > 0) {
       return listMeta.stages.map((label) => ({ value: label, label }));
     }
     const labels = new Set<string>();
     for (const row of rows) {
-      labels.add(rowCurrentStage(row, statusOptions).label);
+      labels.add(rowStageName(row, statusOptions, stageLanes));
     }
     return Array.from(labels)
       .sort((a, b) => a.localeCompare(b))
       .map((label) => ({ value: label, label }));
-  }, [rows, statusOptions, listMeta.paged, listMeta.stages]);
+  }, [rows, statusOptions, stageLanes, listMeta.paged, listMeta.stages]);
 
   const workflowOptions = useMemo(() => {
     if (listMeta.paged) return listMeta.workflows;
@@ -1312,6 +1695,64 @@ export default function JobApplicationsPage() {
     }
     return Array.from(labels).sort((a, b) => a.localeCompare(b));
   }, [rows, listMeta.paged, listMeta.workflows]);
+
+  const dynamicRoleOptions = useMemo(() => {
+    const set = new Set<string>();
+    // All created jobs from /api/admin/jobs (every status), then any titles on current rows.
+    for (const job of jobOptions) {
+      const title = job.public_title?.trim();
+      if (title) set.add(title);
+    }
+    for (const row of rows) {
+      const role = (row.job_role || String(one(row.job_requisitions).public_title ?? "")).trim();
+      if (role && role !== "—" && role !== "-") set.add(role);
+    }
+    const sorted = Array.from(set).sort((a, b) => a.localeCompare(b));
+    return ["All jobs", ...sorted];
+  }, [jobOptions, rows]);
+
+  const dynamicClientOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const job of jobOptions) {
+      const c = String(
+        (job as Record<string, unknown>).facility_name ??
+        (job as Record<string, unknown>).client_name ??
+        (job as Record<string, unknown>).client ??
+        (job as Record<string, unknown>).msp_name ??
+        (job as Record<string, unknown>).facility ??
+        ""
+      ).trim();
+      if (c && c !== "—" && c !== "-") set.add(c);
+    }
+    for (const row of rows) {
+      const job = one(row.job_requisitions);
+      const c = String(
+        job.facility_name ??
+        job.client_name ??
+        job.client ??
+        job.msp_name ??
+        job.facility ??
+        ""
+      ).trim();
+      if (c && c !== "—" && c !== "-") set.add(c);
+    }
+    const sorted = Array.from(set).sort((a, b) => a.localeCompare(b));
+    return ["All", ...sorted];
+  }, [jobOptions, rows]);
+
+  const dynamicOwnerOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const row of rows) {
+      const name = row.assignedRecruiter?.name?.trim();
+      if (name) set.add(name);
+    }
+    for (const member of assignRecruiterMembers) {
+      const name = member.name?.trim();
+      if (name) set.add(name);
+    }
+    const sorted = Array.from(set).sort((a, b) => a.localeCompare(b));
+    return ["All", "Me", "Unassigned", ...sorted];
+  }, [rows, assignRecruiterMembers]);
 
   const editFiltersValue = useMemo(
     (): ApplicationsExtendedFilterValues => ({
@@ -1324,6 +1765,10 @@ export default function JobApplicationsPage() {
       dateApplied: dateAppliedFilter,
       job: listingJobFilter,
       skills: skillsFilter,
+      matchStatus: matchFilter === "All" ? "" : matchFilter,
+      client: clientFilter === "All" ? "" : clientFilter,
+      assignee:
+        ownerFilter === "All" || ownerFilter === "All Recruiters" ? "" : ownerFilter,
     }),
     [
       listingStatusFilter,
@@ -1335,6 +1780,9 @@ export default function JobApplicationsPage() {
       dateAppliedFilter,
       listingJobFilter,
       skillsFilter,
+      matchFilter,
+      clientFilter,
+      ownerFilter,
     ]
   );
 
@@ -1348,6 +1796,9 @@ export default function JobApplicationsPage() {
     setDateAppliedFilter(next.dateApplied);
     setListingJobFilter(next.job);
     setSkillsFilter(next.skills);
+    setMatchFilter(next.matchStatus || "");
+    setClientFilter(next.client || "");
+    setOwnerFilter(next.assignee || "");
   }, []);
 
   const activeFilterCount = useMemo(() => {
@@ -1360,6 +1811,11 @@ export default function JobApplicationsPage() {
       matchScoreFilter,
       dateAppliedFilter,
       listingJobFilter,
+      matchFilter && matchFilter !== "All" ? matchFilter : "",
+      clientFilter && clientFilter !== "All" ? clientFilter : "",
+      ownerFilter && ownerFilter !== "All" && ownerFilter !== "All Recruiters"
+        ? ownerFilter
+        : "",
     ].filter(Boolean).length;
   }, [
     listingStatusFilter,
@@ -1370,6 +1826,9 @@ export default function JobApplicationsPage() {
     matchScoreFilter,
     dateAppliedFilter,
     listingJobFilter,
+    matchFilter,
+    clientFilter,
+    ownerFilter,
   ]);
 
   const handleApplyApplicationsSearch = useCallback(
@@ -1382,10 +1841,38 @@ export default function JobApplicationsPage() {
   );
 
   const handleResetApplicationsSearch = useCallback(() => {
+    handleSaveEditFilters({ ...EMPTY_APPLICATIONS_EXTENDED_FILTERS });
     setCandidateSearchQuery("");
-    setSkillsFilter([]);
+    setDebouncedCandidateSearchQuery("");
+    setKeywordQuery("");
+    setRoleFilter("");
+    setHighlightMultiJobApplicants(false);
+    setActiveTab("all");
+    setListSort(EMPTY_APPLICATION_LIST_SORT);
     setPage(1);
+    setSelectedIds(new Set());
+    setLoading(true);
+    setApplicationsRefreshNonce((value) => value + 1);
+  }, [handleSaveEditFilters]);
+
+  const handleResetApplicantKeywordSearch = useCallback(() => {
+    setCandidateSearchQuery("");
+    setDebouncedCandidateSearchQuery("");
+    setKeywordQuery("");
+    setPage(1);
+    setSelectedIds(new Set());
   }, []);
+
+  /** Search button flushes debounce so pagination/total use the typed query immediately. */
+  const handleCommitApplicantSearch = useCallback(() => {
+    const nextApplicant = candidateSearchQuery.trim();
+    const nextKeyword = keywordQuery.trim();
+    setCandidateSearchQuery(nextApplicant);
+    setDebouncedCandidateSearchQuery(nextApplicant);
+    setKeywordQuery(nextKeyword);
+    setPage(1);
+    setSelectedIds(new Set());
+  }, [candidateSearchQuery, keywordQuery]);
 
   const statusTabs = useMemo(() => {
     const pipeline = jobScopedStatusOptions.filter((option) => option.systemKey !== "archived");
@@ -1496,8 +1983,11 @@ export default function JobApplicationsPage() {
 
   const tabCounts = useMemo(() => {
     if (listMeta.paged) {
+      const fromBuckets = tabCountsFromBuckets(listMeta.buckets, statusOptions);
       return {
-        ...tabCountsFromBuckets(listMeta.buckets, statusOptions),
+        ...fromBuckets,
+        // Keep All badge aligned with unique-applicant pagination total.
+        all: listMeta.total,
         [ANALYZED_APPLICANTS_TAB]: listMeta.analyzedCount,
       };
     }
@@ -1522,91 +2012,245 @@ export default function JobApplicationsPage() {
       if (byKey) counts[byKey.id] += 1;
     }
     return counts;
-  }, [rows, statusOptions, listMeta.paged, listMeta.buckets, listMeta.analyzedCount]);
+  }, [rows, statusOptions, listMeta.paged, listMeta.buckets, listMeta.analyzedCount, listMeta.total]);
+
+  // Keyword/applicant search are server-paged via `q`. Only keep filters that still
+  // narrow the current page in the browser so we don't trust listMeta.total blindly.
+  const hasClientFilters = Boolean(
+    (roleFilter &&
+      roleFilter !== "All" &&
+      roleFilter !== "All jobs" &&
+      roleFilter !== "All Jobs" &&
+      roleFilter !== "All Roles" &&
+      roleFilter !== "All IT") ||
+    (clientFilter && clientFilter !== "All") ||
+    (matchFilter && matchFilter !== "All") ||
+    (ownerFilter && ownerFilter !== "All" && ownerFilter !== "All Recruiters")
+  );
 
   const baseFilteredRows = useMemo(() => {
-    if (listMeta.paged) return rows;
-    let next = rows.filter((row) => matchesTab(row, resolvedActiveTab, statusOptions));
-    if (locationFilter) {
+    let next = rows;
+    if (!listMeta.paged) {
+      next = next.filter((row) => matchesTab(row, resolvedActiveTab, statusOptions));
+      if (locationFilter) {
+        next = next.filter((row) => {
+          const loc = applicantLocation(row);
+          return loc.toLowerCase().includes(locationFilter.toLowerCase());
+        });
+      }
+      const query = candidateSearchQuery.trim();
+      if (query) {
+        next = next.filter((row) => matchesApplicationListSearch(row, query));
+      }
+      if (listingStatusFilter) {
+        next = next.filter((row) => rowStatusId(row) === listingStatusFilter);
+      }
+      if (listingJobFilter) {
+        next = next.filter((row) => row.job_requisition_id === listingJobFilter);
+      }
+      if (listingStageFilter) {
+        next = next.filter(
+          (row) => rowStageName(row, statusOptions, stageLanes) === listingStageFilter
+        );
+      }
+      if (evaluationFilter === "analyzed") {
+        next = next.filter((row) => row.ai_match_status === "ANALYZED");
+      } else if (evaluationFilter === "not_yet") {
+        next = next.filter((row) => row.ai_match_status !== "ANALYZED");
+      }
+      if (workflowFilter) {
+        next = next.filter((row) => workflowName(row) === workflowFilter);
+      }
+      if (matchScoreFilter) {
+        next = next.filter((row) =>
+          applicationMatchesMatchScoreFilter(row.ai_match_score, matchScoreFilter)
+        );
+      }
+      if (dateAppliedFilter) {
+        next = next.filter((row) =>
+          applicationMatchesDateAppliedFilter(row.submitted_at || row.created_at, dateAppliedFilter)
+        );
+      }
+    }
+
+    // Role filter (job title — options come from all created jobs)
+    if (
+      roleFilter &&
+      roleFilter !== "All" &&
+      roleFilter !== "All jobs" &&
+      roleFilter !== "All Jobs" &&
+      roleFilter !== "All Roles" &&
+      roleFilter !== "All IT"
+    ) {
+      const normRole = roleFilter.toLowerCase().trim();
       next = next.filter((row) => {
-        const loc = applicantLocation(row);
-        return loc.toLowerCase().includes(locationFilter.toLowerCase());
+        const r = (row.job_role || String(one(row.job_requisitions).public_title ?? "")).toLowerCase().trim();
+        return r === normRole || r.includes(normRole) || normRole.includes(r);
       });
     }
-    const query = candidateSearchQuery.trim();
-    if (query) {
-      next = next.filter((row) => matchesApplicationListSearch(row, query));
+
+    // Client filter
+    if (clientFilter && clientFilter !== "All") {
+      const normClient = clientFilter.toLowerCase().trim();
+      next = next.filter((row) => {
+        const job = one(row.job_requisitions);
+        const c = String(
+          job.facility_name ??
+          job.client_name ??
+          job.client ??
+          job.msp_name ??
+          job.facility ??
+          job.location ??
+          ""
+        ).toLowerCase().trim();
+        return c === normClient || c.includes(normClient);
+      });
     }
-    if (listingStatusFilter) {
-      next = next.filter((row) => rowStatusId(row) === listingStatusFilter);
+
+    // Match band filter
+    if (matchFilter && matchFilter !== "All") {
+      const normMatch = matchFilter.toLowerCase().trim();
+      next = next.filter((row) => {
+        const analyzed =
+          row.ai_match_status === "ANALYZED" ||
+          row.ai_match_score != null ||
+          Boolean(row.ai_match_category) ||
+          Boolean(row.ai_match_display_category);
+        const band = listingDisplayFitBand({
+          analyzed,
+          stage: row.ai_match_stage,
+          category: row.ai_match_category,
+          displayCategory: row.ai_match_display_category,
+          score: row.ai_match_score,
+          counts: row.ai_requirement_counts,
+        });
+        if (normMatch.includes("strong")) {
+          return band === "strong" || (row.ai_match_score != null && row.ai_match_score >= 70);
+        }
+        if (normMatch.includes("review")) {
+          return band === "review" || (row.ai_match_score != null && row.ai_match_score >= 40 && row.ai_match_score < 70);
+        }
+        if (normMatch.includes("not match") || normMatch.includes("low")) {
+          return band === "low" || (row.ai_match_score != null && row.ai_match_score < 40);
+        }
+        return true;
+      });
     }
-    if (listingJobFilter) {
-      next = next.filter((row) => row.job_requisition_id === listingJobFilter);
+
+    // Owner filter
+    if (ownerFilter && ownerFilter !== "All" && ownerFilter !== "All Recruiters") {
+      if (ownerFilter === "Unassigned") {
+        next = next.filter((row) => !row.assigned_recruiter_user_id);
+      } else if (ownerFilter === "Me") {
+        next = next.filter((row) => Boolean(row.assigned_recruiter_user_id));
+      } else {
+        const normOwner = ownerFilter.toLowerCase().trim();
+        next = next.filter((row) => {
+          const name = String(row.assignedRecruiter?.name ?? "").toLowerCase().trim();
+          return name.includes(normOwner);
+        });
+      }
     }
-    if (listingStageFilter) {
-      next = next.filter(
-        (row) => rowCurrentStage(row, statusOptions).label === listingStageFilter
-      );
+
+    // Keywords are sent as `q` on the paged API; only re-filter locally on unpaged loads.
+    if (!listMeta.paged && keywordQuery.trim()) {
+      const kw = keywordQuery.toLowerCase().trim();
+      next = next.filter((row) => matchesApplicationListSearch(row, kw));
     }
-    if (evaluationFilter === "analyzed") {
-      next = next.filter((row) => row.ai_match_status === "ANALYZED");
-    } else if (evaluationFilter === "not_yet") {
-      next = next.filter((row) => row.ai_match_status !== "ANALYZED");
-    }
-    if (workflowFilter) {
-      next = next.filter((row) => workflowName(row) === workflowFilter);
-    }
-    if (matchScoreFilter) {
-      next = next.filter((row) =>
-        applicationMatchesMatchScoreFilter(row.ai_match_score, matchScoreFilter)
-      );
-    }
-    if (dateAppliedFilter) {
-      next = next.filter((row) =>
-        applicationMatchesDateAppliedFilter(row.submitted_at || row.created_at, dateAppliedFilter)
-      );
-    }
+
     return sortApplicationRows(next, listSort);
-  }, [rows, resolvedActiveTab, locationFilter, listSort, candidateSearchQuery, statusOptions, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, listMeta.paged]);
+  }, [rows, resolvedActiveTab, locationFilter, listSort, candidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, statusOptions, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, listMeta.paged]);
 
   const multiJobApplicantCount = useMemo(() => {
-    if (listMeta.paged) return listMeta.multiJobApplicantCount;
+    if (listMeta.paged && !hasClientFilters) return listMeta.multiJobApplicantCount;
     return countUniqueMultiJobApplicants(
       baseFilteredRows,
       (row) => Number(row.appliedJobCount ?? 1),
-      (row) => resolveApplicationWorkerId(row) || row.id
+      (row) => applicantGroupKey(row)
     );
-  }, [baseFilteredRows, listMeta.paged, listMeta.multiJobApplicantCount]);
+  }, [baseFilteredRows, listMeta.paged, hasClientFilters, listMeta.multiJobApplicantCount]);
 
   const filteredRows = useMemo(() => {
-    if (listMeta.paged) return rows;
     if (!highlightMultiJobApplicants) return baseFilteredRows;
     return baseFilteredRows.filter((row) => Number(row.appliedJobCount ?? 1) > 1);
-  }, [baseFilteredRows, highlightMultiJobApplicants, listMeta.paged, rows]);
+  }, [baseFilteredRows, highlightMultiJobApplicants]);
 
-  const resultTotal = listMeta.paged ? listMeta.total : filteredRows.length;
+  // Group before paging on client-filtered paths so page size counts unique applicants.
+  // Server-paged paths already return one row per email/worker from staff_application_list_page.
+  const uniqueFilteredRows = useMemo(
+    () => groupApplicantRows(filteredRows),
+    [filteredRows]
+  );
+  const archivedStatusOption = useMemo(
+    () => statusOptions.find((option) => option.systemKey === "archived") ?? null,
+    [statusOptions]
+  );
+  const viewingArchivedApplicants = Boolean(
+    archivedStatusOption && resolvedActiveTab === archivedStatusOption.id
+  );
+  const archivedApplicantsCount = archivedStatusOption
+    ? Number(tabCounts[archivedStatusOption.id] ?? 0)
+    : null;
+
+  // BUG-198: All tab must not include archived (server should exclude them; keep a client guard).
+  const pagedActiveRows = useMemo(() => {
+    const grouped = groupApplicantRows(rows);
+    if (resolvedActiveTab === "all") {
+      return grouped.filter((row) => !isRowArchived(row, statusOptions));
+    }
+    return grouped;
+  }, [rows, resolvedActiveTab, statusOptions]);
+
+  // Prefer the unique-applicant RPC total. If the loaded page is empty after a search
+  // or filter, never keep a stale unfiltered total (avoids "1-0 of 344").
+  const resultTotal = (() => {
+    if (listMeta.paged && !hasClientFilters) {
+      if (!loading && rows.length === 0) return 0;
+      return Math.max(0, Number(listMeta.total) || 0);
+    }
+    return uniqueFilteredRows.length;
+  })();
   const totalPages = Math.max(1, Math.ceil(resultTotal / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const pageStart = resultTotal === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const pageEnd = listMeta.paged
-    ? rows.length === 0
+  useEffect(() => {
+    if (!loading && page > totalPages) setPage(totalPages);
+  }, [loading, page, totalPages]);
+  const displayRows = useMemo(() => {
+    if (listMeta.paged && !hasClientFilters) {
+      return pagedActiveRows;
+    }
+    return uniqueFilteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  }, [
+    listMeta.paged,
+    hasClientFilters,
+    pagedActiveRows,
+    uniqueFilteredRows,
+    currentPage,
+    pageSize,
+  ]);
+  const pageStart =
+    resultTotal === 0 || displayRows.length === 0
       ? 0
-      : pageStart + rows.length - 1
-    : Math.min(currentPage * pageSize, resultTotal);
-  const paginatedRows = listMeta.paged
-    ? rows
-    : filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+      : (currentPage - 1) * pageSize + 1;
+  const pageEnd =
+    resultTotal === 0 || displayRows.length === 0
+      ? 0
+      : Math.min(resultTotal, pageStart + displayRows.length - 1);
+
+  const displayTotal = resultTotal;
+  // Keep a flat id list for selection helpers that still expect ApplicationRow[].
+  const paginatedRows = displayRows;
 
   const listColumns = ensureActionsLast(
     listColumnOrder.length ? listColumnOrder : DEFAULT_APPLICATION_COLUMNS
   );
   // Selection is for export / archive / delete / analyze — not claim-gated.
   const allVisibleSelected =
-    paginatedRows.length > 0 && paginatedRows.every((row) => selectedIds.has(row.id));
+    displayRows.length > 0 && displayRows.every((row) => selectedIds.has(row.id));
 
-  const someVisibleSelected = paginatedRows.some((row) => selectedIds.has(row.id));
+  const someVisibleSelected = displayRows.some((row) => selectedIds.has(row.id));
 
-  const selectedOnPageCount = paginatedRows.filter((row) => selectedIds.has(row.id)).length;
+  const selectedOnPageCount = displayRows.filter((row) => selectedIds.has(row.id)).length;
 
   const selectedEligibleCount = useMemo(
     () =>
@@ -1666,7 +2310,7 @@ export default function JobApplicationsPage() {
     if (skillsFilter.length) params.set("skills", skillsFilter.join(","));
     const tab = resolveApplicationTabParam(String(activeTab), statusOptions);
     if (tab !== "all") params.set("tab", tab);
-    if (candidateSearchQuery.trim()) params.set("q", candidateSearchQuery.trim());
+    if (debouncedCandidateSearchQuery.trim()) params.set("q", debouncedCandidateSearchQuery.trim());
     if (locationFilter) params.set("location", locationFilter);
     if (listingStatusFilter) params.set("statusId", listingStatusFilter);
     if (listingJobFilter) params.set("listingJobId", listingJobFilter);
@@ -1712,7 +2356,7 @@ export default function JobApplicationsPage() {
   function toggleSelectAllVisible() {
     setSelectedIds((current) => {
       const next = new Set(current);
-      const pageIds = paginatedRows.map((row) => row.id);
+      const pageIds = (displayRows.length > 0 ? displayRows : paginatedRows).map((row) => row.id);
       const allSelected =
         pageIds.length > 0 && pageIds.every((id) => next.has(id));
       if (allSelected) {
@@ -1733,10 +2377,121 @@ export default function JobApplicationsPage() {
     });
   }
 
+  function resetDeleteScopeState() {
+    setDeleteJobChoices([]);
+    setDeleteSelectedApplicationId("");
+    setDeleteAllForCandidate(false);
+    setDeleteScopeLoading(false);
+    setDeleteCandidateLabel("");
+  }
+
+  async function loadApplicationsForDeleteScope(row: ApplicationRow): Promise<ApplicationRow[]> {
+    const local = row.groupedApplications?.length ? row.groupedApplications : [row];
+    const expected = Math.max(Number(row.appliedJobCount ?? 1) || 1, local.length);
+    if (local.length >= expected && expected > 1) {
+      return [...local].sort((a, b) => {
+        const aTime = new Date(a.submitted_at || a.created_at).getTime();
+        const bTime = new Date(b.submitted_at || b.created_at).getTime();
+        return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+      });
+    }
+
+    const email = applicantEmail(row).trim().toLowerCase();
+    const workerId = resolveApplicationWorkerId(row) || row.worker_id?.trim() || "";
+    if (!workerId && !email) return local;
+
+    try {
+      const params = new URLSearchParams();
+      if (workerId) {
+        params.set("workerId", workerId);
+      } else {
+        params.set("page", "1");
+        params.set("pageSize", "50");
+        params.set("q", email);
+      }
+      const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Failed to load applications");
+      let applications = (payload.applications ?? []) as ApplicationRow[];
+      if (!workerId && email) {
+        applications = applications.filter(
+          (item) => applicantEmail(item).trim().toLowerCase() === email
+        );
+      }
+      if (!applications.length) applications = local;
+      if (workerId && local.length) {
+        const byId = new Map(applications.map((item) => [item.id, item]));
+        for (const item of local) {
+          if (!byId.has(item.id)) byId.set(item.id, item);
+        }
+        applications = Array.from(byId.values());
+      }
+      return [...applications].sort((a, b) => {
+        const aTime = new Date(a.submitted_at || a.created_at).getTime();
+        const bTime = new Date(b.submitted_at || b.created_at).getTime();
+        return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+      });
+    } catch {
+      return local;
+    }
+  }
+
+  async function prepareDeleteConfirm(seedIds: string[]) {
+    const uniqueSeedIds = [...new Set(seedIds.map(String).filter(Boolean))];
+    setPendingDeleteIds(uniqueSeedIds);
+    setDeleteError(null);
+    resetDeleteScopeState();
+    setDeleteConfirmOpen(true);
+
+    if (uniqueSeedIds.length !== 1) return;
+
+    const seedRow = findApplicationRow(uniqueSeedIds[0]!);
+    if (!seedRow) return;
+
+    const maybeMulti = Number(seedRow.appliedJobCount ?? 1) > 1 || (seedRow.groupedApplications?.length ?? 0) > 1;
+    if (!maybeMulti) {
+      setDeleteCandidateLabel(applicantName(seedRow));
+      setDeleteJobChoices([
+        { applicationId: seedRow.id, jobTitle: applicationJobTitle(seedRow) },
+      ]);
+      setDeleteSelectedApplicationId(seedRow.id);
+      return;
+    }
+
+    setDeleteCandidateLabel(applicantName(seedRow));
+    setDeleteScopeLoading(true);
+    try {
+      const applications = await loadApplicationsForDeleteScope(seedRow);
+      // Keep the currently selected/listed application first, then remaining jobs.
+      const ordered = [
+        ...applications.filter((item) => item.id === seedRow.id),
+        ...applications.filter((item) => item.id !== seedRow.id),
+      ];
+      const choices = (ordered.length ? ordered : applications).map((item) => ({
+        applicationId: item.id,
+        jobTitle: applicationJobTitle(item),
+      }));
+      setDeleteJobChoices(choices);
+      setDeleteSelectedApplicationId(choices[0]?.applicationId ?? seedRow.id);
+      setDeleteAllForCandidate(false);
+    } finally {
+      setDeleteScopeLoading(false);
+    }
+  }
+
   async function handleConfirmDeleteCandidates() {
-    const idsToDelete =
+    let idsToDelete =
       pendingDeleteIds.length > 0 ? pendingDeleteIds : [...selectedIds];
-    if (deleteBusy || idsToDelete.length === 0) return;
+
+    if (deleteJobChoices.length > 1) {
+      idsToDelete = deleteAllForCandidate
+        ? deleteJobChoices.map((choice) => choice.applicationId)
+        : deleteSelectedApplicationId
+          ? [deleteSelectedApplicationId]
+          : idsToDelete.slice(0, 1);
+    }
+
+    if (deleteBusy || deleteScopeLoading || idsToDelete.length === 0) return;
     setDeleteBusy(true);
     setDeleteError(null);
     try {
@@ -1754,18 +2509,35 @@ export default function JobApplicationsPage() {
       const deletedIds = new Set<string>(
         Array.isArray(payload.deletedIds) ? payload.deletedIds.map(String) : []
       );
-      setRows((current) => current.filter((row) => !deletedIds.has(row.id)));
-      setSelectedIds((current) => {
-        const next = new Set(current);
-        for (const id of deletedIds) next.delete(id);
-        return next;
-      });
-      setPendingDeleteIds([]);
-      setDeleteConfirmOpen(false);
       const deletedCount =
         typeof payload.count === "number" ? payload.count : deletedIds.size;
+      // Keep table + footer in sync immediately; refresh refills up to pageSize.
+      setRows((current) => current.filter((row) => !deletedIds.has(row.id)));
+      setListMeta((current) => ({
+        ...current,
+        total: Math.max(0, Number(current.total) - deletedCount),
+      }));
+      // Clear search so the list does not stay on an empty "No data found" filter.
+      setCandidateSearchQuery("");
+      setDebouncedCandidateSearchQuery("");
+      setKeywordQuery("");
+      setLoading(true);
+      setMetricsLoading(true);
+      setPage(1);
+      setApplicationsRefreshNonce((current) => current + 1);
+      const multiJobDelete = deleteJobChoices.length > 1;
+      const deletedAllApps = deleteAllForCandidate;
+      const candidateLabel = deleteCandidateLabel;
+      setSelectedIds(new Set());
+      setPendingDeleteIds([]);
+      resetDeleteScopeState();
+      setDeleteConfirmOpen(false);
       toast.success(
-        `Deleted ${deletedCount} candidate${deletedCount === 1 ? "" : "s"}`,
+        multiJobDelete
+          ? deletedAllApps
+            ? `Deleted all ${deletedCount} applications${candidateLabel ? ` for ${candidateLabel}` : ""}`
+            : `Deleted 1 application${candidateLabel ? ` for ${candidateLabel}` : ""}`
+          : `Deleted ${deletedCount} candidate${deletedCount === 1 ? "" : "s"}`,
         { duration: ACTION_TOAST_DURATION_MS }
       );
     } catch (deleteErr) {
@@ -1778,19 +2550,49 @@ export default function JobApplicationsPage() {
     }
   }
 
+  function findApplicationRow(applicationId: string): ApplicationRow | undefined {
+    const fromList = rows.find((item) => item.id === applicationId);
+    if (fromList) return fromList;
+    const fromGrouped = rows
+      .flatMap((item) => item.groupedApplications ?? [])
+      .find((item) => item.id === applicationId);
+    if (fromGrouped) return fromGrouped;
+    return jobsPopover?.applications.find((item) => item.id === applicationId);
+  }
+
   function actionRow(): ApplicationRow | null {
     if (!actionTargetRowId) return null;
-    return rows.find((row) => row.id === actionTargetRowId) ?? null;
+    return findApplicationRow(actionTargetRowId) ?? null;
   }
 
   function beginDeleteCandidate(applicationId: string) {
-    setPendingDeleteIds([applicationId]);
-    setDeleteError(null);
-    setDeleteConfirmOpen(true);
+    void prepareDeleteConfirm([applicationId]);
   }
 
-  async function handleBulkArchiveSelected() {
-    const ids = [...selectedIds];
+  function beginBulkArchiveSelected() {
+    const ids = [...selectedIds].filter((id) => {
+      const row = rows.find((item) => item.id === id);
+      return row && !isRowArchived(row, statusOptions);
+    });
+    if (archiveBusy || ids.length === 0) {
+      toast.success("No candidates needed archiving");
+      return;
+    }
+    const archivedOption = statusOptions.find((option) => option.systemKey === "archived");
+    if (!archivedOption) {
+      toast.error("Archived status is not configured for this organization.");
+      return;
+    }
+    setPendingArchiveIds(ids);
+    setPendingArchiveLabel(
+      ids.length === 1
+        ? applicantName(findApplicationRow(ids[0]!) ?? ({} as ApplicationRow)).trim() || "this candidate"
+        : `${ids.length} candidates`
+    );
+    setArchiveConfirmOpen(true);
+  }
+
+  async function handleBulkArchiveSelected(ids: string[]) {
     if (archiveBusy || ids.length === 0) return;
     const archivedOption = statusOptions.find((option) => option.systemKey === "archived");
     if (!archivedOption) {
@@ -1820,11 +2622,13 @@ export default function JobApplicationsPage() {
       }
     } finally {
       setArchiveBusy(false);
+      setArchiveConfirmOpen(false);
+      setPendingArchiveIds([]);
     }
   }
 
   function beginUpdateResume(applicationId: string) {
-    const row = rows.find((item) => item.id === applicationId);
+    const row = findApplicationRow(applicationId);
     if (!row) return;
     const workerId = resolveApplicationWorkerId(row);
     const profile = Array.isArray(row.applicant_profiles)
@@ -1965,15 +2769,66 @@ export default function JobApplicationsPage() {
       toast.error("Archived status is not configured for this organization.");
       return;
     }
-    const row = rows.find((item) => item.id === applicationId);
+    const row = findApplicationRow(applicationId);
     if (!row) return;
     if (isRowArchived(row, statusOptions)) {
       toast.success("Candidate is already archived");
       return;
     }
-    void applyApplicationStatus(applicationId, archivedOption, "Archived from candidates list", {
-      switchToArchivedTab: true,
-    });
+    const label = applicantName(row).trim() || "this candidate";
+    setPendingArchiveIds([applicationId]);
+    setPendingArchiveLabel(label);
+    setArchiveConfirmOpen(true);
+  }
+
+  async function confirmPendingArchive() {
+    const ids = pendingArchiveIds;
+    if (ids.length === 0) {
+      setArchiveConfirmOpen(false);
+      return;
+    }
+    if (ids.length > 1) {
+      await handleBulkArchiveSelected(ids);
+      return;
+    }
+    const archivedOption = statusOptions.find((option) => option.systemKey === "archived");
+    if (!archivedOption) {
+      toast.error("Archived status is not configured for this organization.");
+      setArchiveConfirmOpen(false);
+      setPendingArchiveIds([]);
+      return;
+    }
+    setArchiveBusy(true);
+    try {
+      await applyApplicationStatus(ids[0]!, archivedOption, "Archived from candidates list", {
+        switchToArchivedTab: false,
+      });
+    } finally {
+      setArchiveBusy(false);
+      setArchiveConfirmOpen(false);
+      setPendingArchiveIds([]);
+    }
+  }
+
+  function openArchivedApplicantsView() {
+    const archivedOption = statusOptions.find((option) => option.systemKey === "archived");
+    if (!archivedOption) {
+      toast.error("Archived status is not configured for this organization.");
+      return;
+    }
+    if (resolvedActiveTab === archivedOption.id) {
+      setActiveTab("all");
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("tab");
+      router.replace(`${pathname}?${params.toString()}`);
+      setPage(1);
+      return;
+    }
+    setActiveTab(archivedOption.id);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", archivedOption.id);
+    router.replace(`${pathname}?${params.toString()}`);
+    setPage(1);
   }
 
   function beginUnarchiveCandidate(applicationId: string) {
@@ -1982,7 +2837,7 @@ export default function JobApplicationsPage() {
       toast.error("New status is not configured for this organization.");
       return;
     }
-    const row = rows.find((item) => item.id === applicationId);
+    const row = findApplicationRow(applicationId);
     if (!row) return;
     if (!isRowArchived(row, statusOptions)) {
       toast.success("Candidate is not archived");
@@ -2025,8 +2880,24 @@ export default function JobApplicationsPage() {
       const nextStatus = String(payload.application?.status ?? toOption.systemKey ?? "custom");
       const nextStatusId = String(payload.application?.statusId ?? toOption.id);
       const nextStatusName = String(payload.application?.statusName ?? toOption.name);
-      setRows((current) =>
-        current.map((row) =>
+      const viewingArchivedTab =
+        statusOptions.find((option) => option.id === activeTab)?.systemKey === "archived" ||
+        activeTab === "archived";
+      const previousStatusId = previousRow ? rowStatusId(previousRow) : null;
+      const previousSystemKey =
+        oneStatusJoin(previousRow?.application_statuses)?.system_key?.trim() ||
+        statusOptions.find((option) => option.id === previousStatusId)?.systemKey ||
+        null;
+
+      setRows((current) => {
+        // BUG-198: drop archived rows from All/active tabs immediately.
+        if (toOption.systemKey === "archived" && !viewingArchivedTab) {
+          return current.filter((row) => row.id !== applicationId);
+        }
+        if (wasArchived && toOption.systemKey !== "archived" && viewingArchivedTab) {
+          return current.filter((row) => row.id !== applicationId);
+        }
+        return current.map((row) =>
           row.id === applicationId
             ? {
                 ...row,
@@ -2042,8 +2913,32 @@ export default function JobApplicationsPage() {
                 },
               }
             : row
-        )
-      );
+        );
+      });
+
+      // Keep Archived Applicants badge / status tab counts in sync before the refetch lands.
+      if (!payload.unchanged) {
+        setListMeta((current) => {
+          const buckets = adjustApplicationListBucketsForStatusMove(current.buckets, {
+            fromStatusId: previousStatusId,
+            fromSystemKey: previousSystemKey,
+            fromStatus: previousRow?.status ?? null,
+            toStatusId: nextStatusId,
+            toSystemKey: toOption.systemKey ?? null,
+            toStatus: nextStatus,
+            toStatusName: nextStatusName,
+          });
+          let total = current.total;
+          if (toOption.systemKey === "archived" && !wasArchived) {
+            total = Math.max(0, total - 1);
+          } else if (wasArchived && toOption.systemKey !== "archived") {
+            total = total + 1;
+          }
+          return { ...current, buckets, total };
+        });
+        setApplicationsRefreshNonce((value) => value + 1);
+      }
+
       setPendingStatusChange(null);
       setStatusChangeNote("");
       if (toOption.systemKey === "archived") {
@@ -2144,7 +3039,7 @@ export default function JobApplicationsPage() {
       toast.error("That status is not configured for this organization.");
       return;
     }
-    const row = rows.find((item) => item.id === applicationId);
+    const row = findApplicationRow(applicationId);
     if (!row) return;
     if (rowStatusId(row) === option.id) {
       toast.success(`Candidate is already ${option.name.toLowerCase()}`);
@@ -2257,16 +3152,16 @@ export default function JobApplicationsPage() {
 
   async function runBulkMatchAnalyze(
     ids: string[],
-    label: "Analyze" | "Reanalyze" = "Analyze",
+    label: "Quick match" | "Re-quick match" = "Quick match",
     options?: { emptyMessage?: string }
   ) {
     const uniqueIds = [...new Set(ids.filter(Boolean))];
     if (!uniqueIds.length) {
       toast.error(
         options?.emptyMessage ??
-          (label === "Reanalyze"
-            ? "None of the selected candidates have been analyzed yet"
-            : "Selected candidates are already analyzed — use Reanalyze")
+          (label === "Re-quick match"
+            ? "None of the selected applicants have a Quick Match yet"
+            : "Selected applicants already have a Quick Match — use Re-quick match")
       );
       return;
     }
@@ -2319,7 +3214,7 @@ export default function JobApplicationsPage() {
     if (bulkAnalyzeBusy) return;
     setMatchAnalyzingId(applicationId);
     const candidateLabel = applicantName(
-      rows.find((row) => row.id === applicationId) ?? ({ id: applicationId } as ApplicationRow)
+      findApplicationRow(applicationId) ?? ({ id: applicationId } as ApplicationRow)
     );
     try {
       const response = await fetch(
@@ -2376,64 +3271,302 @@ export default function JobApplicationsPage() {
     }
   }
 
+  async function openApplicantJobs(row: ApplicationRow, anchor: HTMLElement) {
+    const key = applicantGroupKey(row);
+    const name = applicantName(row);
+    const local = row.groupedApplications?.length ? row.groupedApplications : [row];
+    const expected = Math.max(Number(row.appliedJobCount ?? 1) || 1, local.length);
+    const needsFullFetch = local.length < expected || expected > 1;
+    setJobsPopover({
+      key,
+      anchor,
+      name,
+      applications: local,
+      loading: needsFullFetch,
+    });
+    if (!needsFullFetch) return;
+
+    try {
+      const email = applicantEmail(row).trim().toLowerCase();
+      const workerId = resolveApplicationWorkerId(row) || row.worker_id?.trim() || "";
+      // Avoid `page` — that hits the unique-applicant list RPC (one row per person).
+      // Worker fetch without page returns every application for that worker.
+      const params = new URLSearchParams();
+      if (workerId) {
+        params.set("workerId", workerId);
+      } else if (email) {
+        params.set("page", "1");
+        params.set("pageSize", "50");
+        params.set("q", email);
+      } else {
+        setJobsPopover((current) =>
+          current?.key === key ? { ...current, loading: false } : current
+        );
+        return;
+      }
+      const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Failed to load applications");
+      let applications = (payload.applications ?? []) as ApplicationRow[];
+      if (!workerId && email) {
+        applications = applications.filter(
+          (item) => applicantEmail(item).trim().toLowerCase() === email
+        );
+      }
+      if (!applications.length) applications = local;
+      // Prefer full worker list; keep any local rows the API omitted (e.g. filters).
+      if (workerId && local.length) {
+        const byId = new Map(applications.map((item) => [item.id, item]));
+        for (const item of local) {
+          if (!byId.has(item.id)) byId.set(item.id, item);
+        }
+        applications = Array.from(byId.values());
+      }
+      applications = [...applications].sort((a, b) => {
+        const aTime = new Date(a.submitted_at || a.created_at).getTime();
+        const bTime = new Date(b.submitted_at || b.created_at).getTime();
+        return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+      });
+      setJobsPopover((current) =>
+        current?.key === key ? { ...current, applications, loading: false } : current
+      );
+    } catch {
+      setJobsPopover((current) =>
+        current?.key === key ? { ...current, loading: false } : current
+      );
+    }
+  }
+
   function renderCell(colId: ApplicationColumnId, row: ApplicationRow) {
     switch (colId) {
       case "candidates": {
         const name = applicantName(row);
-        const workerId = resolveApplicationWorkerId(row);
-        const detailHref = `/admin_recruiter/applications/review?jobId=${encodeURIComponent(row.job_requisition_id)}&applicationId=${encodeURIComponent(row.id)}`;
+        const workerId = resolveApplicationWorkerId(row) || row.worker_id || row.id;
+        const profileHref = candidateApplicantProfileHref(workerId, { from: "candidates" });
         const appliedJobCount = Number(row.appliedJobCount ?? 1);
+        const experience = experienceLabel(row);
+        const multiJob = appliedJobCount > 1;
         return (
-          <div className="flex w-full min-w-0 items-center gap-3">
-            <CandidateListAvatar name={name || "NA"} />
+          <div className="flex w-full min-w-0 items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <Link
-                href={detailHref}
-                className="block truncate text-sm font-semibold leading-5 hover:underline"
-                style={{ color: branding.secondaryHex || "#012352" }}
+                href={profileHref}
+                className="block truncate text-xs font-semibold leading-4 text-[#374151] hover:underline"
               >
                 {name}
               </Link>
-              {appliedJobCount > 1 && highlightMultiJobApplicants ? (
-                <span
-                  className="mt-1 inline-flex rounded-[4px] bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-medium leading-4"
-                  style={{ color: branding.primaryHex || "var(--brand-primary)" }}
-                >
-                  Applied to {appliedJobCount} jobs
-                </span>
-              ) : null}
-              {!jobId ? (
-                <p className="mt-0.5 truncate text-[11px] leading-4 text-[#64748B]">
-                  {String(one(row.job_requisitions).public_title ?? "").trim() || "Untitled job"}
-                </p>
+              {experience ? (
+                <p className="text-[10px] leading-[15px] text-[#6B7280]">{experience}</p>
               ) : null}
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              <CandidateProfileIconLink
-                workerId={workerId}
-                candidateName={name}
-                jobId={jobId || undefined}
-                from="applications"
-              />
-              <CandidatePreHireIconLink workerId={workerId} candidateName={name} />
-            </div>
+            {multiJob ? (
+              <button
+                type="button"
+                className="ml-auto inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md bg-[#F7EEDC] px-2 py-0.5 text-xs font-semibold leading-4 text-[#8A5A12] transition-all hover:bg-[#EEDBB8] hover:text-[#684107] hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-[#8A5A12]/30 active:scale-95"
+                title={`View all ${appliedJobCount} applications`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  const same = jobsPopover?.key === applicantGroupKey(row);
+                  if (same) {
+                    setJobsPopover(null);
+                    return;
+                  }
+                  void openApplicantJobs(row, event.currentTarget);
+                }}
+              >
+                {appliedJobCount}
+              </button>
+            ) : null}
           </div>
         );
       }
       case "contact": {
         const email = applicantEmail(row);
         const phone = applicantPhone(row);
-        const brandColor = branding.primaryHex || "var(--brand-primary)";
         return (
-          <div className="flex min-w-0 flex-col gap-1 text-left">
-            <p className="flex min-w-0 items-center gap-1.5 text-sm leading-5" style={{ color: brandColor }}>
-              <Mail className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
-              <span className="truncate">{email || "—"}</span>
-            </p>
-            <p className="flex min-w-0 items-center gap-1.5 text-sm leading-5">
-              <Phone className="h-3.5 w-3.5 shrink-0" strokeWidth={2} style={{ color: brandColor }} aria-hidden />
-              <span className="truncate text-[#374151]">{phone || "—"}</span>
-            </p>
+          <div className="flex min-w-0 flex-col text-left">
+            <span className="truncate text-xs font-medium text-[#334155]">{email || "—"}</span>
+            <span className="mt-0.5 truncate text-xs text-[#64748B]">{phone || "—"}</span>
+          </div>
+        );
+      }
+      case "jobRole": {
+        const role =
+          row.job_role ||
+          String(one(row.job_requisitions).public_title ?? "").trim() ||
+          "—";
+        const roleSubtitle =
+          row.job_role_subtitle ||
+          (Number(row.appliedJobCount ?? 1) > 1
+            ? "Latest · match is for this job"
+            : "Only job");
+        const jobId =
+          row.job_requisition_id ||
+          String(one(row.job_requisitions).id ?? "").trim();
+        const jobHref = jobId ? `/admin_recruiter/jobs/${encodeURIComponent(jobId)}` : null;
+
+        return (
+          <div className="flex min-w-0 flex-col text-left">
+            {jobHref ? (
+              <Link
+                href={jobHref}
+                className="group block min-w-0 truncate"
+                title={role}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="block truncate text-xs font-semibold text-[#012352] transition-colors group-hover:text-[color:var(--brand-primary)] group-hover:underline">
+                  {role}
+                </span>
+                <span className="block truncate text-[10px] leading-[15px] text-[#6B7280]">
+                  {roleSubtitle}
+                </span>
+              </Link>
+            ) : (
+              <>
+                <span className="block truncate text-xs font-medium text-[#334155]" title={role}>
+                  {role}
+                </span>
+                <span className="block truncate text-[10px] leading-[15px] text-[#6B7280]">
+                  {roleSubtitle}
+                </span>
+              </>
+            )}
+          </div>
+        );
+      }
+      case "status": {
+        const label = rowStatusName(row, statusOptions) || "New";
+        return (
+          <div className="inline-flex justify-center">
+            <span className="inline-flex items-center justify-center rounded-full border border-[#CBD5E1] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#334155]">
+              {label}
+            </span>
+          </div>
+        );
+      }
+      case "workType": {
+        const type = rowWorkType(row);
+        if (!type) {
+          return <span className="text-xs text-[#94A3B8]">—</span>;
+        }
+        const isW2 = type.toUpperCase() === "W2";
+        return (
+          <div className="inline-flex justify-center">
+            <span
+              className={`inline-flex items-center justify-center rounded-full px-2 py-0.5 text-[10px] font-semibold leading-[15px] ${
+                isW2 ? "bg-[#DBEAFE] text-[#1D4ED8]" : "bg-[#F3E8FF] text-[#7E22CE]"
+              }`}
+            >
+              {type}
+            </span>
+          </div>
+        );
+      }
+      case "source": {
+        const label = formatApplicationReferenceSourceLabel(row.source);
+        if (!label) {
+          return <span className="text-xs text-[#94A3B8]">—</span>;
+        }
+        return (
+          <div className="inline-flex justify-center">
+            <span
+              className={`inline-flex max-w-[180px] truncate items-center justify-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold leading-[15px] ${applicationReferenceSourceTagClassName(row.source)}`}
+              title={label}
+            >
+              {label}
+            </span>
+          </div>
+        );
+      }
+      case "currentStage": {
+        const stageName = rowStageName(row, statusOptions, stageLanes);
+        const norm = stageName.toLowerCase().trim();
+
+        let badgeStyle = "bg-[#F8FAFC] text-[#475569] border-[#CBD5E1]"; // Intake / Neutral
+        if (norm.includes("interview")) {
+          badgeStyle = "bg-[#FEF3C7] text-[#D97706] border-[#FDE68A]";
+        } else if (norm.includes("screening")) {
+          badgeStyle = "bg-[#FEF9C3] text-[#CA8A04] border-[#FEF08A]";
+        } else if (norm.includes("submission")) {
+          badgeStyle = "bg-[#EEF2FF] text-[#4F46E5] border-[#C7D2FE]";
+        } else if (norm.includes("compliance")) {
+          badgeStyle = "bg-[#F5F3FF] text-[#7C3AED] border-[#DDD6FE]";
+        } else if (norm.includes("offer")) {
+          badgeStyle = "bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]";
+        } else if (norm.includes("approval")) {
+          badgeStyle = "bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]";
+        } else if (norm.includes("intake")) {
+          badgeStyle = "bg-[#F0F9FF] text-[#0284C7] border-[#BAE6FD]";
+        }
+        return (
+          <div className="inline-flex justify-center">
+            <span
+              className={`inline-flex items-center justify-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badgeStyle}`}
+            >
+              {stageName}
+            </span>
+          </div>
+        );
+      }
+      case "fit": {
+        const analyzed = isAnalyzedJobApplication(row);
+        const band = listingDisplayFitBand({
+          analyzed,
+          stage: row.ai_match_stage,
+          category: row.ai_match_category,
+          displayCategory: row.ai_match_display_category,
+          score: row.ai_match_score,
+          counts: row.ai_requirement_counts,
+        });
+        return <ApplicationMatchStatusBadge band={band} deep={row.ai_match_stage === "deep" || row.ai_match_stage === "submission"} />;
+      }
+      case "dateApplied": {
+        const d = new Date(row.submitted_at || row.created_at);
+        const formatted = isNaN(d.getTime())
+          ? "—"
+          : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        return <span className="text-xs font-medium text-[#475569]">{formatted}</span>;
+      }
+      case "actions": {
+        const menuOpen = rowActionsMenu?.rowId === row.id;
+        const busy = statusBusyId === row.id;
+        const workerId = resolveApplicationWorkerId(row) || row.worker_id?.trim() || "";
+        const aiAnalysisHref = workerId
+          ? candidateAiAnalysisHref(workerId, { applicationId: row.id })
+          : applicationAiAnalysisHref(row.id, row.job_requisition_id);
+        return (
+          <div className="inline-flex items-center justify-center gap-1.5">
+            <Link
+              href={aiAnalysisHref}
+              className="inline-flex size-[23px] items-center justify-center rounded-md border border-[#E2E8F0] bg-white transition hover:bg-[#F8FAFC]"
+              title="AI Analysis"
+              aria-label={`Open AI analysis for ${applicantName(row)}`}
+              onClick={(event) => event.stopPropagation()}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/icons/applicants/icon-review.svg" alt="" />
+            </Link>
+            <button
+              type="button"
+              className={`inline-flex size-[23px] items-center justify-center rounded-md text-[#64748B] transition hover:bg-[#F1F5F9] ${
+                menuOpen ? "bg-[#F1F5F9] ring-1 ring-[#CBD5E1]" : ""
+              }`}
+              aria-label="More actions"
+              title="More actions"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              disabled={busy}
+              onClick={(event) => {
+                const anchor = event.currentTarget;
+                setStatusMenu(null);
+                setRowActionsMenu((current) =>
+                  current?.rowId === row.id ? null : { rowId: row.id, anchor }
+                );
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/icons/applicants/icon-more.svg" alt="" />
+            </button>
           </div>
         );
       }
@@ -2478,20 +3611,6 @@ export default function JobApplicationsPage() {
             onAnalyze={(mode) => void runMatchAnalyze(row.id, mode)}
           />
         );
-      case "fit":
-        return (
-          <FitBandCell
-            analyzed={row.ai_match_status === "ANALYZED"}
-            band={listingDisplayFitBand({
-              analyzed: row.ai_match_status === "ANALYZED",
-              stage: row.ai_match_stage,
-              category: row.ai_match_category,
-              displayCategory: row.ai_match_display_category,
-              score: row.ai_match_score,
-              counts: row.ai_requirement_counts,
-            })}
-          />
-        );
       case "conf":
         return (
           <RequirementOutcomeCountCell
@@ -2522,17 +3641,6 @@ export default function JobApplicationsPage() {
       }
       case "activity":
         return <p className="text-sm leading-5 text-[#475569]">{formatActivity(row)}</p>;
-      case "currentStage": {
-        const stage = rowCurrentStage(row, statusOptions);
-        return (
-          <CurrentStageCell
-            label={stage.label}
-            note={row.statusNote?.trim() || stage.subtitle}
-            progress={stage.progress}
-            barColor={stage.barColor}
-          />
-        );
-      }
       case "interest": {
         const currentStatus = normalizeApplicationStatus(row.status);
         const busy = statusBusyId === row.id;
@@ -2572,91 +3680,10 @@ export default function JobApplicationsPage() {
           </div>
         );
       }
-      case "actions": {
-        const menuOpen = rowActionsMenu?.rowId === row.id;
-        const busy = statusBusyId === row.id;
-        return (
-          <div className="inline-flex items-center justify-center gap-2">
-            <CandidateAiAnalysisButton
-              applicationId={row.id}
-              jobId={jobId || undefined}
-              candidateName={applicantName(row)}
-            />
-            <button
-              type="button"
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-md text-[#64748B] transition hover:bg-[#F1F5F9] ${
-                menuOpen ? "bg-[#F1F5F9] ring-1 ring-[#CBD5E1]" : ""
-              }`}
-              aria-label="More actions"
-              title="More actions"
-              aria-expanded={menuOpen}
-              aria-haspopup="menu"
-              disabled={busy}
-              onClick={(event) => {
-                const anchor = event.currentTarget;
-                setStatusMenu(null);
-                setRowActionsMenu((current) =>
-                  current?.rowId === row.id ? null : { rowId: row.id, anchor }
-                );
-              }}
-            >
-              <MoreHorizontal className="h-4 w-4" strokeWidth={2} />
-            </button>
-          </div>
-        );
-      }
-      case "status": {
-        const label = rowStatusName(row, statusOptions);
-        const menuOpen = statusMenu?.rowId === row.id;
-        const busy = statusBusyId === row.id;
-        const customDot = rowStatusDotColor(row, statusOptions);
-        return (
-          <div className="inline-flex justify-center">
-            <button
-              type="button"
-              disabled={busy || statusOptions.length === 0}
-              aria-expanded={menuOpen}
-              aria-haspopup="menu"
-              onClick={(event) => {
-                const anchor = event.currentTarget;
-                setRowActionsMenu(null);
-                setStatusMenu((current) =>
-                  current?.rowId === row.id ? null : { rowId: row.id, anchor }
-                );
-              }}
-              className={`inline-flex h-8 w-fit items-center justify-center gap-2 whitespace-nowrap px-2.5 text-sm text-[#334155] transition hover:bg-zinc-50 disabled:opacity-50 ${FORM_SURFACE_CLASS}`}
-              title="Change status"
-            >
-              <span
-                className={`h-2 w-2 shrink-0 rounded-full ${
-                  customDot ? "" : applicationStatusDotClassName(row.status)
-                }`}
-                style={customDot ? { backgroundColor: customDot } : undefined}
-                aria-hidden
-              />
-              <span className="max-w-[7.5rem] truncate">{label}</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 shrink-0 text-[#94A3B8] ${menuOpen ? "rotate-180" : ""}`}
-              />
-            </button>
-          </div>
-        );
-      }
       case "email":
         return <span className="text-sm text-[#475569]">{applicantEmail(row) || "—"}</span>;
       case "workflow":
         return <span className="text-sm text-[#475569]">{workflowName(row)}</span>;
-      case "dateApplied": {
-        const applied = formatApplicationDate(row.submitted_at || row.created_at);
-        return (
-          <div className="text-center">
-            <p className="text-sm font-medium leading-5 text-[#0F172A]">{applied.relative}</p>
-            {applied.absolute && applied.absolute !== applied.relative ? (
-              <p className="text-xs leading-4 text-[#64748B]">{applied.absolute}</p>
-            ) : null}
-          </div>
-        );
-      }
       case "evaluation": {
         const analyzing = matchAnalyzingId === row.id || bulkAnalyzingIds.has(row.id);
         const analyzed = row.ai_match_status === "ANALYZED";
@@ -2703,451 +3730,275 @@ export default function JobApplicationsPage() {
     }
   }
 
-  return (
-    <div
-      className="box-border w-full min-w-0 max-w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-8"
-      style={brandStyle}
-    >
-      <div className="mb-9 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <JobsBreadcrumb page="job-candidates" />
-          <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
-            {jobId ? "Job candidates" : "All candidates"}
-          </h1>
-
-          <div className="mt-4 flex min-w-0 flex-col gap-1">
-            <div className="relative min-w-0" ref={jobMenuRef}>
-              {jobId ? (
-                <ApplicationsJobHeaderCard
-                  status={activeJob?.status}
-                  companyName={jobCompany}
-                  jobIdLabel={jobIdLabel}
-                  postedOn={jobPostedOn}
-                  jobType={jobType}
-                  location={jobLocation}
-                  titleSlot={
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setJobMenuOpen((open) => !open)}
-                        className="inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 text-left text-[#0F172A] transition hover:opacity-80"
-                        aria-expanded={jobMenuOpen}
-                        aria-haspopup="listbox"
-                        aria-label="Select job"
-                      >
-                        <span className="text-base font-semibold leading-7 tracking-normal break-words sm:text-lg">
-                          {jobTitle}
-                        </span>
-                        <ChevronDown
-                          className={`h-4 w-4 shrink-0 text-[#94A3B8] transition ${jobMenuOpen ? "rotate-180" : ""}`}
-                          aria-hidden
-                        />
-                      </button>
-                      <JobPublicViewLink href={publicJobPath} />
-                    </>
-                  }
+  function renderApplicantCard(row: ApplicationRow) {
+    const name = applicantName(row);
+    const email = applicantEmail(row);
+    const phone = applicantPhone(row);
+    const role =
+      row.job_role ||
+      String(one(row.job_requisitions).public_title ?? "").trim() ||
+      "—";
+    const workerId = resolveApplicationWorkerId(row) || row.worker_id || row.id;
+    const profileHref = candidateApplicantProfileHref(workerId, { from: "candidates" });
+    const exp = experienceLabel(row);
+    const appliedJobCount = Number(row.appliedJobCount ?? 1);
+    const multiJob = appliedJobCount > 1;
+    return (
+      <div
+        key={row.id}
+        className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm transition hover:shadow-md"
+      >
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div
+                className="shrink-0"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <ListTableCheckbox
+                  checked={selectedIds.has(row.id)}
+                  onChange={() => toggleSelect(row.id)}
+                  aria-label={`Select ${name || "applicant"}`}
                 />
-              ) : (
-                <div className="flex min-w-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setJobMenuOpen((open) => !open)}
-                    className="inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 text-left text-black transition hover:opacity-80"
-                    aria-expanded={jobMenuOpen}
-                    aria-haspopup="listbox"
-                    aria-label="Select job"
+              </div>
+              <CandidateListAvatar name={name || "NA"} />
+              <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Link
+                    href={profileHref}
+                    className="truncate text-xs font-semibold text-[#374151] hover:underline"
                   >
-                    <span className="text-base font-semibold leading-7 tracking-normal break-words">
-                      {jobTitle}
-                    </span>
-                    <ChevronDown
-                      className={`h-4 w-4 shrink-0 text-[#94A3B8] transition ${jobMenuOpen ? "rotate-180" : ""}`}
-                      aria-hidden
-                    />
-                  </button>
-                </div>
-              )}
-
-              {jobMenuOpen ? (
-                <div
-                  className="absolute left-0 z-40 mt-2 flex w-[min(100%,calc(100vw-1.5rem))] max-w-[680px] max-h-[min(80vh,36rem)] flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-[0_12px_40px_rgba(15,23,42,0.12)] sm:w-[min(100vw-2rem,680px)]"
-                  role="listbox"
-                  aria-label="Jobs"
-                >
-                  <div className="space-y-3 border-b border-[#E5E7EB] p-3 sm:p-4">
-                    <div className="flex items-center gap-2">
-                      <label className="relative block min-w-0 flex-1">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src="/search-candidate-jobs.svg"
-                          alt=""
-                          width={20}
-                          height={20}
-                          className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2"
-                          aria-hidden
-                        />
-                        <input
-                          type="search"
-                          value={jobSearch}
-                          onChange={(e) => setJobSearch(e.target.value)}
-                          placeholder="Search by job title or reference number"
-                          className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white py-2 pl-11 pr-3 text-sm text-[#334155] placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-0 [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-decoration]:cursor-pointer"
-                          autoFocus
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={clearJobDropdownFilters}
-                        className="shrink-0 px-1 text-sm font-bold whitespace-nowrap text-black transition hover:opacity-80"
-                      >
-                        Clear all
-                      </button>
-                    </div>
-
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-                      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                        <select
-                          value={jobStatusFilter}
-                          onChange={(e) => setJobStatusFilter(e.target.value)}
-                          className={`${FILTER_SELECT_CLASS} shrink-0`}
-                          style={FILTER_SELECT_CHEVRON}
-                          aria-label="Filter by status"
-                        >
-                          <option value="">Status</option>
-                          <option value="published">Open</option>
-                          <option value="draft">Draft</option>
-                          <option value="closed">Closed</option>
-                          <option value="archived">Archived</option>
-                        </select>
-
-                        <select
-                          value={jobLocationFilter}
-                          onChange={(e) => setJobLocationFilter(e.target.value)}
-                          className={`${FILTER_SELECT_CLASS} min-w-0 max-w-[120px] flex-1 sm:max-w-[140px] sm:flex-none`}
-                          style={FILTER_SELECT_CHEVRON}
-                          aria-label="Filter by location"
-                        >
-                          <option value="">Location</option>
-                          {jobDropdownLocations.map((loc) => (
-                            <option key={loc} value={loc}>
-                              {loc}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="flex shrink-0 items-center justify-end gap-2 sm:ml-auto sm:gap-3">
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="text-sm whitespace-nowrap text-[#64748B]">Sort by</span>
-                          <select
-                            value={jobSortBy}
-                            onChange={(e) => setJobSortBy(e.target.value as "newest" | "oldest")}
-                            className={`${FILTER_SELECT_CLASS} shrink-0`}
-                            style={FILTER_SELECT_CHEVRON}
-                            aria-label="Sort jobs"
-                          >
-                            <option value="newest">Newest</option>
-                            <option value="oldest">Oldest</option>
-                          </select>
-                        </div>
-                        <p className="inline-flex min-w-0 items-center gap-1.5 text-sm whitespace-nowrap text-[#64748B]">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src="/jobs-count-icon.svg"
-                            alt=""
-                            width={14}
-                            height={14}
-                            className="h-3.5 w-3.5 shrink-0"
-                            aria-hidden
-                          />
-                          <span>
-                            {filteredJobOptions.length} of {jobOptions.length} jobs
-                          </span>
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="border-b border-[#E5E7EB] px-3 py-3 sm:px-4">
-                    <p className="text-sm font-semibold leading-5 text-[#1E293B]">
-                      Candidates for all open and paused jobs
-                    </p>
-                  </div>
-
-                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    {name}
+                  </Link>
+                  {multiJob ? (
                     <button
                       type="button"
-                      role="option"
-                      aria-selected={!jobId}
-                      onClick={selectAllJobs}
-                      className="flex w-full items-center gap-3 border-b border-[#E5E7EB] px-3 py-3.5 text-left transition hover:bg-[#F8FAFC] sm:px-4"
+                      className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md bg-[#F7EEDC] px-2 py-0.5 text-xs font-semibold leading-4 text-[#8A5A12] transition-all hover:bg-[#EEDBB8] hover:text-[#684107] hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-[#8A5A12]/30 active:scale-95"
+                      title={`View all ${appliedJobCount} applications`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        const same = jobsPopover?.key === applicantGroupKey(row);
+                        if (same) {
+                          setJobsPopover(null);
+                          return;
+                        }
+                        void openApplicantJobs(row, event.currentTarget);
+                      }}
                     >
-                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
-                        {!jobId ? (
-                          <Check
-                            className="h-5 w-5"
-                            style={{ color: branding.primaryHex }}
-                            strokeWidth={2.75}
-                            aria-label="Selected all jobs"
-                          />
-                        ) : null}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold leading-5 text-[#1E293B]">
-                          All jobs
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-4 text-[#64748B]">
-                          Candidates across every job
-                        </span>
-                      </span>
+                      {appliedJobCount}
                     </button>
-                    {jobsLoading ? (
-                      <p className="px-4 py-6 text-sm text-[#64748B]">Loading jobs…</p>
-                    ) : filteredJobOptions.length === 0 ? (
-                      <p className="px-4 py-6 text-sm text-[#64748B]">No jobs match these filters.</p>
-                    ) : (
-                      filteredJobOptions.map((option) => {
-                        const title = option.public_title?.trim() || "Untitled job";
-                        const location = formatJobLocation(option);
-                        const selected = option.id === jobId;
-                        return (
-                          <button
-                            key={option.id}
-                            type="button"
-                            role="option"
-                            aria-selected={selected}
-                            onClick={() => selectJob(option)}
-                            className="flex w-full items-center gap-3 border-b border-[#E5E7EB] px-3 py-3.5 text-left transition last:border-b-0 hover:bg-[#F8FAFC] sm:px-4"
-                          >
-                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
-                              {selected ? (
-                                <Check
-                                  className="h-5 w-5"
-                                  style={{ color: branding.primaryHex }}
-                                  strokeWidth={2.75}
-                                  aria-label="Selected job"
-                                />
-                              ) : null}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-sm font-semibold leading-5 text-[#1E293B]">
-                                {title}
-                              </span>
-                              <span className="mt-0.5 block text-xs leading-4 text-[#64748B]">
-                                {location !== "—" ? location : jobReference(option)}
-                              </span>
-                            </span>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
+                  ) : null}
                 </div>
-              ) : null}
+                {exp ? <p className="text-[10px] leading-[15px] text-[#6B7280]">{exp}</p> : null}
+              </div>
             </div>
+            {renderCell("fit", row)}
+          </div>
+
+          <div className="mt-3.5 space-y-1 text-xs">
+            <p className="font-medium text-[#0F172A]">{role}</p>
+            <p className="truncate text-[#64748B]">{email}</p>
+            <p className="text-[#94A3B8]">{phone}</p>
           </div>
         </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {renderCell("workType", row)}
+            {renderCell("currentStage", row)}
+          </div>
+          {renderCell("actions", row)}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="box-border flex w-full min-w-0 max-w-full flex-col gap-4 px-3 pb-8 pt-5 sm:gap-5 sm:px-5 sm:pt-[30px] lg:px-8"
+      style={brandStyle}
+    >
+      <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[20px] font-semibold leading-7 text-black">
+            Applicants
+          </h1>
+          <p className="text-xs leading-4 text-[#374151]">
+            Review applicants and manage their hiring progress
+          </p>
+        </div>
+
+        {/* Header "All jobs" selector hidden on Applicants — use Role / Filters Jobs instead.
+        {jobOptions.length > 0 && (
+          <div className="relative w-full min-w-0 sm:w-auto" ref={jobMenuRef}>
+            <button
+              type="button"
+              onClick={() => setJobMenuOpen((open) => !open)}
+              className="inline-flex w-full max-w-full items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#334155] shadow-sm transition hover:bg-[#F8FAFC] sm:w-auto sm:justify-start"
+            >
+              <span className="min-w-0 truncate">{jobTitle}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition ${jobMenuOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            {jobMenuOpen && (
+              <div
+                className="absolute left-0 right-0 z-40 mt-2 flex max-h-80 flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-xl sm:left-auto sm:right-0 sm:w-80"
+                role="listbox"
+              >
+                <div className="sticky top-0 z-10 border-b border-[#E5E7EB] bg-white p-2">
+                  <div className="flex items-center gap-2">
+                    <label className="sr-only" htmlFor="applicants-job-dropdown-search">
+                      Search jobs
+                    </label>
+                    <input
+                      id="applicants-job-dropdown-search"
+                      type="search"
+                      value={jobSearch}
+                      onChange={(event) => setJobSearch(event.target.value)}
+                      placeholder="Search jobs…"
+                      autoFocus
+                      className="h-9 min-w-0 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          if (jobSearch.trim()) setJobSearch("");
+                          else setJobMenuOpen(false);
+                        }
+                      }}
+                    />
+                    {jobSearch.trim() ? (
+                      <button
+                        type="button"
+                        onClick={() => setJobSearch("")}
+                        className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#475569] transition hover:bg-[#F8FAFC]"
+                      >
+                        Reset
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="overflow-y-auto p-2">
+                  <button
+                    type="button"
+                    onClick={() => selectAllJobs()}
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <span>All jobs</span>
+                    {!jobId && <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />}
+                  </button>
+                  {filteredJobOptions.length ? (
+                    filteredJobOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => selectJob(opt)}
+                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                      >
+                        <span className="truncate">{opt.public_title || "Untitled job"}</span>
+                        {jobId === opt.id && (
+                          <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />
+                        )}
+                      </button>
+                    ))
+                  ) : (
+                    <p className="px-3 py-6 text-center text-xs text-[#94A3B8]">
+                      No jobs match “{jobSearch.trim()}”.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        */}
       </div>
 
-      <nav
-        ref={statusTabsScrollRef}
-        className="applications-status-tabs-scroll mb-4 w-full min-w-0 overflow-x-auto"
-        aria-label="Candidates status"
-      >
-        <div className="flex w-max flex-nowrap items-end justify-start gap-5">
-          {statusTabs
-            .filter((tab) => tab.id === "all")
-            .map((tab) => {
-              const active = resolvedActiveTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  ref={active ? activeStatusTabRef : undefined}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    const params = new URLSearchParams(searchParams.toString());
-                    params.delete("tab");
-                    router.replace(`${pathname}?${params.toString()}`);
-                  }}
-                  className={`relative inline-flex shrink-0 flex-col items-center px-2 pb-2.5 pt-0 text-sm font-medium leading-none whitespace-nowrap transition-colors ${
-                    active
-                      ? "text-[color:var(--brand-primary)]"
-                      : "text-[#2B3D51] hover:text-[color:var(--brand-primary)]"
-                  }`}
-                  aria-current={active ? "page" : undefined}
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <span>{tab.label}</span>
-                    <span className="admin-recruiter-tab-count rounded-sm">
-                      {tabCounts[tab.id] ?? 0}
-                    </span>
-                  </span>
-                  <span
-                    className={`absolute inset-x-0 bottom-0 block h-0.5 rounded-full ${
-                      active ? "bg-[color:var(--brand-primary)]" : "bg-transparent"
-                    }`}
-                    aria-hidden
-                  />
-                </button>
-              );
-            })}
-          <button
-            ref={resolvedActiveTab === ANALYZED_APPLICANTS_TAB ? activeStatusTabRef : undefined}
-            type="button"
-            onClick={() => {
-              setActiveTab(ANALYZED_APPLICANTS_TAB);
-              const params = new URLSearchParams(searchParams.toString());
-              params.set("tab", ANALYZED_APPLICANTS_TAB);
-              router.replace(`${pathname}?${params.toString()}`);
-            }}
-            className={`relative inline-flex shrink-0 flex-col items-center px-2 pb-2.5 pt-0 text-sm font-medium leading-none whitespace-nowrap transition-colors ${
-              resolvedActiveTab === ANALYZED_APPLICANTS_TAB
-                ? "text-[color:var(--brand-primary)]"
-                : "text-[#2B3D51] hover:text-[color:var(--brand-primary)]"
-            }`}
-            aria-current={resolvedActiveTab === ANALYZED_APPLICANTS_TAB ? "page" : undefined}
-          >
-            <span className="inline-flex items-center gap-2">
-              <span>Analyzed applicants</span>
-              <span className="admin-recruiter-tab-count rounded-sm">
-                {tabCounts[ANALYZED_APPLICANTS_TAB] ?? 0}
-              </span>
-            </span>
-            <span
-              className={`absolute inset-x-0 bottom-0 block h-0.5 rounded-full ${
-                resolvedActiveTab === ANALYZED_APPLICANTS_TAB
-                  ? "bg-[color:var(--brand-primary)]"
-                  : "bg-transparent"
-              }`}
-              aria-hidden
-            />
-          </button>
-          {pipelineTabSections.map((section) => (
-            <div key={section.key} className="flex items-end gap-4 border-l border-[#E5E7EB] pl-4">
-              <span
-                className="pb-2.5 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]"
-                title={section.description ?? undefined}
-              >
-                {section.name}
-              </span>
-              {section.statuses.map((tab) => {
-                const active = resolvedActiveTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    ref={active ? activeStatusTabRef : undefined}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(tab.id);
-                      const params = new URLSearchParams(searchParams.toString());
-                      params.set("tab", tab.id);
-                      router.replace(`${pathname}?${params.toString()}`);
-                    }}
-                    className={`relative inline-flex shrink-0 flex-col items-center px-2 pb-2.5 pt-0 text-sm font-medium leading-none whitespace-nowrap transition-colors ${
-                      active
-                        ? "text-[color:var(--brand-primary)]"
-                        : "text-[#2B3D51] hover:text-[color:var(--brand-primary)]"
-                    }`}
-                    aria-current={active ? "page" : undefined}
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <span>{tab.name}</span>
-                      <span className="admin-recruiter-tab-count rounded-sm">
-                        {tabCounts[tab.id] ?? 0}
-                      </span>
-                    </span>
-                    <span
-                      className={`absolute inset-x-0 bottom-0 block h-0.5 rounded-full ${
-                        active ? "bg-[color:var(--brand-primary)]" : "bg-transparent"
-                      }`}
-                      aria-hidden
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      </nav>
+      {/* 4 Metric Stat Cards matching Figma */}
+      <ApplicantsMetricsCards
+        loading={metricsLoading}
+        error={!metricsLoading && !metricsTimeframesData}
+        counts={dynamicMetricsCounts}
+        timeframes={metricTimeframes}
+        timeframeOptions={metricTimeframeOptions}
+        onTimeframeChange={(cardId, timeframe) => {
+          setMetricTimeframes((prev) => ({
+            ...prev,
+            [cardId]: timeframe,
+          }));
+        }}
+        totalApplicants={dynamicMetricsCounts.total}
+        shortlistedCount={dynamicMetricsCounts.shortlisted}
+        underReviewCount={dynamicMetricsCounts.review}
+        hiredCount={dynamicMetricsCounts.hired}
+      />
 
-      <div className="w-full overflow-hidden rounded-[12px] border border-[#E5E7EB] bg-white">
-        <ApplicationsListToolbar
-          query={candidateSearchQuery}
-          skillsFilter={skillsFilter}
-          onApplySearch={handleApplyApplicationsSearch}
-          onResetSearch={handleResetApplicationsSearch}
-          onOpenFilters={() => setEditFiltersOpen(true)}
-          onEditColumns={() => setEditColumnsOpen(true)}
-          onAddCandidate={openAddCandidateModal}
-          onMatchExistingCandidate={openMatchExistingCandidateModal}
-          activeFilterCount={activeFilterCount}
-          highlightMultiJob={highlightMultiJobApplicants}
-          onHighlightMultiJobChange={setHighlightMultiJobApplicants}
-          searching={loading}
-          onAnalyzeAll={
-            jobId
-              ? () => {
-                  void (async () => {
-                    const params = new URLSearchParams();
-                    params.set("page", "1");
-                    params.set("idsOnly", "1");
-                    params.set("scopeOnly", "1");
-                    params.set("jobId", jobId);
-                    if (matchScoreFilter) params.set("matchScore", matchScoreFilter);
-                    if (skillsFilter.length) params.set("skills", skillsFilter.join(","));
-                    const response = await fetch(`/api/admin/job-applications?${params}`, {
-                      cache: "no-store",
-                    });
-                    const payload = await response.json();
-                    if (!response.ok) {
-                      toast.error(payload.error || "Failed to load candidates");
-                      return;
-                    }
-                    const { analyzeIds } = partitionMatchAnalysisTargets(
-                      ((payload.ids ?? []) as Array<{ id?: string; aiMatchStatus?: string | null }>).map(
-                        (row) => ({
-                          applicationId: row.id,
-                          status: row.aiMatchStatus,
-                        })
-                      )
-                    );
-                    await runBulkMatchAnalyze(analyzeIds, "Analyze", {
-                      emptyMessage: "All candidates on this job are already analyzed",
-                    });
-                  })();
-                }
-              : undefined
-          }
-          analyzeAllLabel="Analyze all"
-          analyzeBusy={bulkAnalyzeBusy}
-          analyzeDisabled={analyzeAllCount === 0 || Boolean(matchAnalyzingId)}
-          analysisProvider={analysisProvider}
-          onAnalysisProviderChange={setAnalysisProvider}
-        />
+      {/* Search & Filter Toolbar matching Figma */}
+      <ApplicantsFilterBar
+        applicantQuery={candidateSearchQuery}
+        onApplicantQueryChange={setCandidateSearchQuery}
+        keywordQuery={keywordQuery}
+        onKeywordQueryChange={setKeywordQuery}
+        onSearch={handleCommitApplicantSearch}
+        onResetSearch={handleResetApplicantKeywordSearch}
+        onViewArchivedApplicants={openArchivedApplicantsView}
+        viewingArchivedApplicants={viewingArchivedApplicants}
+        archivedApplicantsCount={archivedApplicantsCount}
+        roleFilter={roleFilter}
+        onRoleFilterChange={(role) => {
+          setRoleFilter(role);
+          setPage(1);
+        }}
+        clientFilter={clientFilter}
+        onClientFilterChange={(client) => {
+          setClientFilter(client);
+          setPage(1);
+        }}
+        matchFilter={matchFilter}
+        onMatchFilterChange={(match) => {
+          setMatchFilter(match);
+          setPage(1);
+        }}
+        ownerFilter={ownerFilter}
+        onOwnerFilterChange={setOwnerFilter}
+        highlightMultiJob={highlightMultiJobApplicants}
+        onHighlightMultiJobChange={setHighlightMultiJobApplicants}
+        onAddApplicant={openAddCandidateModal}
+        onMatchToJob={openMatchExistingCandidateModal}
+        onOpenAllFilters={() => setEditFiltersOpen(true)}
+        onEditColumns={() => setEditColumnsOpen(true)}
+        activeFilterCount={activeFilterCount}
+        roleOptions={dynamicRoleOptions}
+        clientOptions={dynamicClientOptions}
+        ownerOptions={dynamicOwnerOptions}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        searching={loading}
+      />
 
+      {/* Main Table Container */}
+      <div className="w-full overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
         <CandidateBulkSelectionBar
+          flushTop
           selectedCount={selectedIds.size}
           eligibleCount={selectedEligibleCount}
           scopeLabel={
             selectedIds.size === 0
               ? undefined
               : allVisibleSelected
-                ? `All ${selectedOnPageCount} candidate${selectedOnPageCount === 1 ? "" : "s"} on this page selected`
-                : `${selectedIds.size} candidate${selectedIds.size === 1 ? "" : "s"} selected on this page`
+                ? `All ${selectedOnPageCount} applicant${selectedOnPageCount === 1 ? "" : "s"} on this page selected`
+                : `${selectedIds.size} applicant${selectedIds.size === 1 ? "" : "s"} selected on this page`
           }
           claimBusy={claimBusy}
           archiveBusy={archiveBusy}
           deleteBusy={deleteBusy}
           analyzeBusy={bulkAnalyzeBusy}
-          onArchive={() => void handleBulkArchiveSelected()}
+          onArchive={() => beginBulkArchiveSelected()}
           onDelete={() => {
-            setPendingDeleteIds([]);
-            setDeleteError(null);
-            setDeleteConfirmOpen(true);
+            void prepareDeleteConfirm([...selectedIds]);
           }}
-          onAnalyze={() => void runBulkMatchAnalyze(selectedAnalyzeIds, "Analyze")}
-          onReanalyze={() => void runBulkMatchAnalyze(selectedReanalyzeIds, "Reanalyze")}
+          onAnalyze={() => void runBulkMatchAnalyze(selectedAnalyzeIds, "Quick match")}
+          onReanalyze={() => void runBulkMatchAnalyze(selectedReanalyzeIds, "Re-quick match")}
           analyzeDisabled={selectedAnalyzeIds.length === 0 || Boolean(matchAnalyzingId)}
           reanalyzeDisabled={selectedReanalyzeIds.length === 0 || Boolean(matchAnalyzingId)}
           onExportCsv={handleExportApplicationsCsv}
@@ -3158,133 +4009,231 @@ export default function JobApplicationsPage() {
         />
 
         {error ? (
-          <div className="mx-[14px] mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          <div className="mx-4 mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
             {error}
           </div>
         ) : null}
 
         {loading ? (
-          <div className="px-[14px] py-4">
+          <div className="px-4 py-6">
             <CandidatesListSkeleton
-              rows={Math.min(pageSize, 10)}
+              rows={Math.min(pageSize, 8)}
               view="list"
-              label="Loading candidates"
+              label="Loading applicants"
             />
           </div>
+        ) : viewMode === "grid" ? (
+          <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:gap-4 sm:p-5 lg:grid-cols-3">
+            {displayRows.length === 0 ? (
+              <p className="col-span-full px-2 py-16 text-center text-sm text-[#64748B]">
+                {highlightMultiJobApplicants
+                  ? "No applicants have applied to multiple jobs."
+                  : "No applicants match these filters."}
+                <button type="button" onClick={handleResetApplicationsSearch} className="mx-auto mt-3 block underline">Clear all filters</button>
+              </p>
+            ) : (
+              displayRows.map((row) => renderApplicantCard(row))
+            )}
+          </div>
         ) : (
-        <div className="overflow-x-auto">
-          <table className="min-w-[960px] w-full border-collapse text-left text-sm xl:min-w-full">
-            <thead className="border-b border-[#E5E7EB] bg-brand-lite text-sm font-medium text-black">
-              <tr>
-                <th className="w-12 border-r border-[#E5E7EB] bg-brand-lite px-[14px] py-3">
-                  <ListTableCheckbox
-                    checked={allVisibleSelected}
-                    indeterminate={someVisibleSelected && !allVisibleSelected}
-                    disabled={paginatedRows.length === 0}
-                    onChange={toggleSelectAllVisible}
-                    aria-label="Select all candidates on this page"
-                  />
-                </th>
-                {listColumns.map((colId) => {
-                  const sortable = isApplicationListSortableColumn(colId);
-                  const sortActive = sortable && listSort.column === colId;
-                  return (
-                    <th
-                      key={colId}
-                      className={`border-r border-[#E5E7EB] bg-brand-lite px-[14px] py-3 font-medium normal-case tracking-normal last:border-r-0 ${applicationListColumnClassName(colId)}`}
-                      aria-sort={
-                        sortActive
-                          ? listSort.direction === "asc"
-                            ? "ascending"
-                            : "descending"
-                          : undefined
-                      }
-                    >
-                      {sortable ? (
-                        <ListSortableHeader
-                          label={applicationColumnLabel(colId)}
-                          align={applicationListHeaderAlign(colId)}
-                          active={Boolean(sortActive)}
-                          direction={listSort.direction}
-                          onSort={() => handleListColumnSort(colId)}
-                        />
-                      ) : (
-                        applicationColumnLabel(colId)
-                      )}
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {paginatedRows.length === 0 ? (
-                <tr className="border-b border-[#E9EDF3]">
-                  <td
-                    colSpan={listColumns.length + 1}
-                    className={`px-[14px] text-center text-[#64748B] ${
-                      highlightMultiJobApplicants ? "py-24" : "py-12"
-                    }`}
-                  >
-                    {highlightMultiJobApplicants
-                      ? "No applicants have applied to multiple jobs."
-                      : jobId
-                        ? "No candidates match these filters."
-                        : "No candidates in this status yet."}
-                  </td>
-                </tr>
-              ) : (
-                paginatedRows.map((row) => (
-                  <tr
-                    key={row.id}
-                    className="border-b border-[#E9EDF3] align-middle hover:bg-[#FAFBFC]"
-                  >
-                    <td
-                      className="border-r border-[#E5E7EB] px-[14px] py-2.5 align-middle"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      <ListTableCheckbox
-                        checked={selectedIds.has(row.id)}
-                        onChange={() => toggleSelect(row.id)}
-                        aria-label={`Select ${applicantName(row)}`}
-                      />
-                    </td>
-                    {listColumns.map((colId) => (
-                      <td
+          <>
+          {/* BUG-148: stacked cards below 768px; desktop/web list table unchanged at md+ */}
+          <div className="grid grid-cols-1 gap-3 p-3 md:hidden">
+            {displayRows.length === 0 ? (
+              <p className="px-2 py-16 text-center text-sm text-[#64748B]">
+                {highlightMultiJobApplicants
+                  ? "No applicants have applied to multiple jobs."
+                  : "No applicants match these filters."}
+                <button type="button" onClick={handleResetApplicationsSearch} className="mx-auto mt-3 block underline">Clear all filters</button>
+              </p>
+            ) : (
+              displayRows.map((row) => renderApplicantCard(row))
+            )}
+          </div>
+          <div className="hidden -mx-px overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch] md:block">
+            <table className="min-w-[960px] w-full border-collapse text-left text-sm xl:min-w-full">
+              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
+                <tr>
+                  <th className="w-12 cursor-pointer px-4 py-3.5 text-center">
+                    <ListTableCheckbox
+                      checked={allVisibleSelected}
+                      indeterminate={someVisibleSelected && !allVisibleSelected}
+                      disabled={displayRows.length === 0}
+                      onChange={toggleSelectAllVisible}
+                      aria-label="Select all applicants on this page"
+                    />
+                  </th>
+                  {listColumns.map((colId) => {
+                    const sortable = isApplicationListSortableColumn(colId);
+                    const sortActive = sortable && listSort.column === colId;
+                    return (
+                      <th
                         key={colId}
-                        className={`border-r border-[#E5E7EB] px-[14px] py-2.5 align-middle last:border-r-0 ${applicationListColumnClassName(colId)}`}
+                        className={`px-3 py-3.5 text-sm font-semibold uppercase tracking-wider text-[#475569] ${applicationListColumnClassName(colId)}`}
+                        aria-sort={
+                          sortActive
+                            ? listSort.direction === "asc"
+                              ? "ascending"
+                              : "descending"
+                            : undefined
+                        }
                       >
-                        {renderCell(colId, row)}
-                      </td>
-                    ))}
+                        {sortable ? (
+                          <ListSortableHeader
+                            label={applicationColumnLabel(colId)}
+                            align={applicationListHeaderAlign(colId)}
+                            active={Boolean(sortActive)}
+                            direction={listSort.direction}
+                            onSort={() => handleListColumnSort(colId)}
+                            className="text-sm font-semibold uppercase tracking-wider text-[#475569]"
+                            iconClassName="size-3.5"
+                          />
+                        ) : (
+                          applicationColumnLabel(colId)
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {displayRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={listColumns.length + 1}
+                      className={`px-4 text-center text-sm text-[#64748B] ${
+                        highlightMultiJobApplicants ? "py-24" : "py-16"
+                      }`}
+                    >
+                      {highlightMultiJobApplicants
+                        ? "No applicants have applied to multiple jobs."
+                        : "No applicants match these filters."}
+                      <button type="button" onClick={handleResetApplicationsSearch} className="mx-auto mt-3 block underline">Clear all filters</button>
+                    </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  displayRows.map((row) => {
+                    const workerId = resolveApplicationWorkerId(row) || row.worker_id || row.id;
+                    const profileHref = candidateApplicantProfileHref(workerId, {
+                      from: "candidates",
+                    });
+                    return (
+                      <tr
+                        key={row.id}
+                        className="cursor-pointer align-middle transition-colors hover:bg-[#F8FAFC]"
+                        onClick={(event) => {
+                          const target = event.target as HTMLElement | null;
+                          if (
+                            target?.closest(
+                              "a,button,input,select,textarea,label,[role='menu'],[role='menuitem'],[data-row-no-nav]"
+                            )
+                          ) {
+                            return;
+                          }
+                          router.push(profileHref);
+                        }}
+                      >
+                        <td
+                          className="cursor-pointer px-4 py-3 text-center align-middle"
+                          data-row-no-nav
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleSelect(row.id);
+                          }}
+                        >
+                          <ListTableCheckbox
+                            checked={selectedIds.has(row.id)}
+                            onChange={() => toggleSelect(row.id)}
+                            aria-label={`Select ${applicantName(row)}`}
+                          />
+                        </td>
+                        {listColumns.map((colId) => (
+                          <td
+                            key={colId}
+                            className={`px-3 py-3 align-middle ${applicationListColumnClassName(colId)}`}
+                          >
+                            {renderCell(colId, row)}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+          </>
         )}
 
-        <div className="flex flex-col gap-3 rounded-b-[12px] border-t border-[#E5E7EB] bg-white px-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-          <p className="text-sm text-[#64748B]">
-            Showing {pageStart}-{pageEnd} of {resultTotal} results
-          </p>
+        {/* Footer pagination — ellipsis pattern for large page counts (1 … 3 4 5 … N) */}
+        <div className="flex flex-col gap-3 rounded-b-2xl border-t border-[#E2E8F0] bg-white px-3 py-3.5 pb-6 sm:px-5 sm:pb-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center justify-between gap-3 lg:justify-start">
+            <p className="min-w-0 text-xs font-medium text-[#64748B]" aria-busy={loading}>
+              {loading || page > totalPages ? "Refreshing applicants…" : <>
+              Showing{" "}
+              <span className="font-semibold text-[#0F172A]">
+                {resultTotal === 0 || displayRows.length === 0
+                  ? "0"
+                  : `${pageStart}–${pageEnd}`}
+              </span>{" "}
+              of <span className="font-semibold text-[#0F172A]">{displayTotal}</span> results
+              </>}
+            </p>
+            <div className="shrink-0 lg:hidden">
+              <ListPaginationShowLabel
+                pageSize={pageSize}
+                options={PAGE_SIZE_OPTIONS}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </div>
 
-          <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:flex-wrap sm:justify-end">
-            <ListPaginationShowLabel
-              pageSize={pageSize}
-              options={PAGE_SIZE_OPTIONS}
-              onPageSizeChange={setPageSize}
-            />
+          <div className="flex min-w-0 flex-col items-stretch gap-2.5 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+            <div className="hidden shrink-0 lg:block">
+              <ListPaginationShowLabel
+                pageSize={pageSize}
+                options={PAGE_SIZE_OPTIONS}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            </div>
 
-            <ListPaginationControls
-              currentPage={currentPage}
-              totalPages={totalPages}
-              onPageChange={setPage}
-              activeStyle={{ backgroundColor: branding.secondaryHex, borderColor: branding.secondaryHex }}
-            />
+            <div className="flex w-full min-w-0 justify-center overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch] sm:w-auto sm:justify-end sm:overflow-visible">
+              <ListPaginationControls
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setPage}
+              />
+            </div>
           </div>
         </div>
       </div>
+
+      {jobsPopover ? (
+        <ApplicantJobsPopover
+          anchor={jobsPopover.anchor}
+          applicantName={jobsPopover.name}
+          applications={jobsPopover.applications}
+          loading={jobsPopover.loading}
+          onClose={() => {
+            setJobsPopover(null);
+            setRowActionsMenu(null);
+          }}
+          resolveStage={(appRow) => rowStageName(appRow as ApplicationRow, statusOptions, stageLanes)}
+          actionsMenuRowId={rowActionsMenu?.rowId ?? null}
+          onOpenRowActions={(appRow, menuAnchor) => {
+            setStatusMenu(null);
+            setRowActionsMenu((current) =>
+              current?.rowId === appRow.id ? null : { rowId: appRow.id, anchor: menuAnchor }
+            );
+          }}
+        />
+      ) : null}
 
       {highlightMultiJobApplicants && multiJobApplicantCount > 0 ? (
         <MultiJobApplicantsBanner
@@ -3323,8 +4272,11 @@ export default function JobApplicationsPage() {
           workflows: workflowOptions,
           jobs: listingJobOptions,
           showJobFilter: !jobId,
+          clients: dynamicClientOptions,
+          assignees: dynamicOwnerOptions,
         }}
         onSave={handleSaveEditFilters}
+        onClear={handleResetApplicationsSearch}
       />
 
       {rowActionsMenu ? (
@@ -3334,13 +4286,10 @@ export default function JobApplicationsPage() {
             matchAnalyzingId === rowActionsMenu.rowId || bulkAnalyzingIds.has(rowActionsMenu.rowId)
           }
           isAnalyzed={
-            rows.find((item) => item.id === rowActionsMenu.rowId)?.ai_match_status === "ANALYZED"
+            findApplicationRow(rowActionsMenu.rowId)?.ai_match_status === "ANALYZED"
           }
-          hired={normalizeApplicationStatus(
-            rows.find((item) => item.id === rowActionsMenu.rowId)?.status ?? ""
-          ) === "hired"}
           archived={(() => {
-            const row = rows.find((item) => item.id === rowActionsMenu.rowId);
+            const row = findApplicationRow(rowActionsMenu.rowId);
             return row ? isRowArchived(row, statusOptions) : false;
           })()}
           resumeUploading={Boolean(updateResumeApplicationId)}
@@ -3352,7 +4301,7 @@ export default function JobApplicationsPage() {
           onArchive={() => beginArchiveCandidate(rowActionsMenu.rowId)}
           onUnarchive={() => beginUnarchiveCandidate(rowActionsMenu.rowId)}
           onMessage={() => {
-            const row = rows.find((item) => item.id === rowActionsMenu.rowId);
+            const row = findApplicationRow(rowActionsMenu.rowId);
             if (!row) return;
             const workerId = resolveApplicationWorkerId(row);
             if (!workerId) {
@@ -3363,7 +4312,7 @@ export default function JobApplicationsPage() {
             setMessageOpen(true);
           }}
           onCall={() => {
-            const row = rows.find((item) => item.id === rowActionsMenu.rowId);
+            const row = findApplicationRow(rowActionsMenu.rowId);
             if (!row) return;
             const workerId = resolveApplicationWorkerId(row);
             if (!workerId) {
@@ -3374,7 +4323,7 @@ export default function JobApplicationsPage() {
             setCallOpen(true);
           }}
           onSetupInterview={() => {
-            const row = rows.find((item) => item.id === rowActionsMenu.rowId);
+            const row = findApplicationRow(rowActionsMenu.rowId);
             if (!row) return;
             const workerId = resolveApplicationWorkerId(row);
             if (!workerId) {
@@ -3386,23 +4335,16 @@ export default function JobApplicationsPage() {
             setInterviewOpen(true);
           }}
           onAssignRecruiter={() => {
-            const row = rows.find((item) => item.id === rowActionsMenu.rowId);
+            const row = findApplicationRow(rowActionsMenu.rowId);
             if (!row) return;
             void openAssignRecruiter(row);
           }}
           onViewStatusHistory={() => {
-            const row = rows.find((item) => item.id === rowActionsMenu.rowId);
+            const row = findApplicationRow(rowActionsMenu.rowId);
             if (!row) return;
             void openStatusHistory(row);
           }}
           onDeleteCandidate={() => beginDeleteCandidate(rowActionsMenu.rowId)}
-          onMarkAsHired={() =>
-            beginQuickStatusChange(
-              rowActionsMenu.rowId,
-              "hired",
-              "Marked as hired from candidates list"
-            )
-          }
         />
       ) : null}
 
@@ -3497,24 +4439,147 @@ export default function JobApplicationsPage() {
         }}
       />
 
+      <ArchiveApplicantConfirmModal
+        open={archiveConfirmOpen}
+        busy={archiveBusy}
+        subjectLabel={pendingArchiveLabel}
+        count={pendingArchiveIds.length || 1}
+        onCancel={() => {
+          if (archiveBusy) return;
+          setArchiveConfirmOpen(false);
+          setPendingArchiveIds([]);
+        }}
+        onConfirm={() => void confirmPendingArchive()}
+      />
+
       <BulkDeleteConfirmModal
         open={deleteConfirmOpen}
         entity="candidate"
-        count={pendingDeleteIds.length > 0 ? pendingDeleteIds.length : selectedIds.size}
-        busy={deleteBusy}
+        count={
+          deleteJobChoices.length > 1
+            ? deleteAllForCandidate
+              ? deleteJobChoices.length
+              : 1
+            : pendingDeleteIds.length > 0
+              ? pendingDeleteIds.length
+              : selectedIds.size
+        }
+        title={
+          deleteJobChoices.length > 1
+            ? deleteAllForCandidate
+              ? "Delete all applications?"
+              : "Delete application?"
+            : undefined
+        }
+        description={
+          deleteJobChoices.length > 1 ? (
+            <p>
+              {deleteAllForCandidate ? (
+                <>
+                  Are you sure you want to delete{" "}
+                  <span className="font-semibold text-[#101828]">
+                    all {deleteJobChoices.length} applications
+                    {deleteCandidateLabel ? ` for ${deleteCandidateLabel}` : ""}
+                  </span>
+                  ? This action cannot be undone.
+                </>
+              ) : (
+                <>
+                  Are you sure you want to delete the application for{" "}
+                  <span className="font-semibold text-[#101828]">
+                    {deleteJobChoices.find((c) => c.applicationId === deleteSelectedApplicationId)
+                      ?.jobTitle || "this job"}
+                  </span>
+                  {deleteCandidateLabel ? (
+                    <>
+                      {" "}
+                      (
+                      <span className="font-semibold text-[#101828]">{deleteCandidateLabel}</span>)
+                    </>
+                  ) : null}
+                  ? This action cannot be undone.
+                </>
+              )}
+            </p>
+          ) : undefined
+        }
+        busy={deleteBusy || deleteScopeLoading}
         error={deleteError}
+        extraContent={
+          deleteJobChoices.length > 1 || deleteScopeLoading ? (
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="delete-application-job"
+                  className="mb-1.5 block text-sm font-medium text-[#475569]"
+                >
+                  Job
+                </label>
+                <select
+                  id="delete-application-job"
+                  value={deleteAllForCandidate ? "all" : deleteSelectedApplicationId}
+                  disabled={deleteBusy || deleteScopeLoading || deleteAllForCandidate}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (next === "all") {
+                      setDeleteAllForCandidate(true);
+                      return;
+                    }
+                    setDeleteAllForCandidate(false);
+                    setDeleteSelectedApplicationId(next);
+                  }}
+                  className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#334155] outline-none focus:border-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-80"
+                >
+                  {deleteAllForCandidate ? (
+                    <option value="all">All</option>
+                  ) : (
+                    deleteJobChoices.map((choice) => (
+                      <option key={choice.applicationId} value={choice.applicationId}>
+                        {choice.jobTitle}
+                      </option>
+                    ))
+                  )}
+                </select>
+                {deleteScopeLoading ? (
+                  <p className="mt-1.5 text-xs text-[#94A3B8]">Loading jobs…</p>
+                ) : null}
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[#334155]">
+                <input
+                  type="checkbox"
+                  checked={deleteAllForCandidate}
+                  disabled={deleteBusy || deleteScopeLoading}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setDeleteAllForCandidate(checked);
+                    if (!checked && !deleteSelectedApplicationId && deleteJobChoices[0]) {
+                      setDeleteSelectedApplicationId(deleteJobChoices[0].applicationId);
+                    }
+                  }}
+                  className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#DC2626] focus:ring-[#DC2626]"
+                />
+                <span>
+                  Delete all applications
+                  {deleteCandidateLabel ? ` for ${deleteCandidateLabel}` : " for this candidate"}
+                  {deleteJobChoices.length > 1 ? ` (${deleteJobChoices.length})` : ""}
+                </span>
+              </label>
+            </div>
+          ) : null
+        }
         onCancel={() => {
           if (deleteBusy) return;
           setDeleteConfirmOpen(false);
           setPendingDeleteIds([]);
           setDeleteError(null);
+          resetDeleteScopeState();
         }}
         onConfirm={() => void handleConfirmDeleteCandidates()}
       />
 
       {(() => {
         const target = updateResumeApplicationId
-          ? rows.find((row) => row.id === updateResumeApplicationId) ?? null
+          ? findApplicationRow(updateResumeApplicationId) ?? null
           : null;
         if (!updateResumeApplicationId) return null;
         const nameParts = target
@@ -3555,7 +4620,16 @@ export default function JobApplicationsPage() {
         jobId={jobId}
         jobTitle={jobTitle}
         jobLocation={jobLocation !== "—" ? jobLocation : null}
-        onSuccess={() => setApplicationsRefreshNonce((value) => value + 1)}
+        jobOptions={jobOptions.filter((option) => option.status === "open").map((option) => ({
+          id: option.id,
+          title: option.public_title?.trim() || "Untitled job",
+        }))}
+        onSuccess={() => {
+          setLoading(true);
+          setMetricsLoading(true);
+          setPage(1);
+          setApplicationsRefreshNonce((value) => value + 1);
+        }}
       />
 
       <ImportCandidatesModal

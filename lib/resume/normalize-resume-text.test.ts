@@ -19,6 +19,13 @@ across MM, SD, FI/CO, ABAP, BW, and SAP Ariba in a healthcare enterprise environ
 `.trim()
 
 describe("preExtractResumeFields", () => {
+  it("retains explicit summary and skills without consuming later employment or education", () => {
+    const result = preExtractResumeFields("Jane Doe\njane@example.com\nProfessional Summary\nRegistered nurse with ICU experience.\nSkills: ICU, First aid\n• Patient care\nWork Experience\nClinic A\nEducation\nUniversity");
+    expect(result.summary).toBe("Registered nurse with ICU experience.");
+    expect(result.skills).toEqual(["ICU", "First aid", "Patient care"]);
+    expect(preExtractResumeFields("Jane Doe\njane@example.com\nClinic A").skills).toEqual([]);
+  });
+
   it("captures email and phone from resume text", () => {
     const text = `
 Jane Doe
@@ -216,3 +223,14 @@ describe("buildGrokResumeSnippet", () => {
     expect(snippet).toContain("john@example.com")
   })
 })
+
+describe("resume filename identity guards", () => {
+  it("ignores a filename banner and does not turn a document title into a surname", () => {
+    expect(preExtractResumeFields("QA_TEST_Applicant_resume\nJane Doe\njane@example.com")).toMatchObject({ first_name: "Jane", last_name: "Doe" });
+    expect(preExtractResumeFields("Jane\njane@example.com", { fileName: "QA_TEST_Applicant_resume.pdf" }).last_name).toBe("");
+    expect(preExtractResumeFields("Jane\njane@example.com", { fileName: "Jane_Doe_resume.pdf" }).last_name).toBe("Doe");
+  });
+  it("repairs filename-polluted AI identity using the actual resume header", () => {
+    expect(sanitizeParsedIdentityFields(normalizeParsedResume({ first_name: "QA_TEST_Applicant", last_name: "TEST Applicant resume" }), "Jane Doe\njane@example.com")).toMatchObject({ first_name: "Jane", last_name: "Doe" });
+  });
+});

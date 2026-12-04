@@ -5,6 +5,7 @@ import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-eff
 import type { OnboardingDbClient } from "@/lib/onboarding/load-tenant-config";
 import { saveOnboardingBuilderDraft } from "@/lib/onboarding/load-onboarding-builder-meta";
 import {
+  buildCopiedWorkflowName,
   duplicatePresetToTenantDraft,
   getWorkflowTemplateById,
   workflowTemplateDraft,
@@ -47,7 +48,7 @@ export async function POST(_req: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Template not found" }, { status: 404 });
     }
 
-    let templateName = row.name;
+    let templateName = buildCopiedWorkflowName(row.name);
     let copiedTemplateId: string | null = null;
     const builderDraft =
       row.type === "preset"
@@ -58,7 +59,10 @@ export async function POST(_req: NextRequest, context: RouteContext) {
               id,
               auth.userId
             );
-            templateName = duplicated.tenantTemplate.name;
+            // Prefer the clean flow name (no .tpl) already stamped on the duplicated draft.
+            templateName =
+              duplicated.tenantTemplate.flowName?.trim() ||
+              buildCopiedWorkflowName(duplicated.tenantTemplate.name);
             copiedTemplateId = duplicated.tenantTemplate.id;
             return workflowTemplateDraft(
               supabase as OnboardingDbClient,
@@ -66,7 +70,9 @@ export async function POST(_req: NextRequest, context: RouteContext) {
             );
           })()
         : await workflowTemplateDraft(supabase as OnboardingDbClient, row);
+
     await saveOnboardingBuilderDraft(supabase as OnboardingDbClient, tenantId, {
+      flowName: templateName,
       builderDraft,
       updatedBy: auth.userId,
       publishStatus: "draft",

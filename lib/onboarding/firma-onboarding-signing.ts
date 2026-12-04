@@ -5,6 +5,7 @@ import {
   getFirmaSigningRequest,
   getFirmaSigningRequestUsers,
   getFirmaTemplate,
+  listFirmaTemplateFields,
   isFirmaConfigured,
   resolveApplicantSigningRecipient,
   resolveFirmaSigningIframeUrl,
@@ -39,6 +40,15 @@ import {
 } from "@/lib/onboarding/is-draft-preview";
 import { isDeliverableApplicantEmail } from "@/lib/onboardingStep1Validation";
 import { resolveApplicationContextForWorker } from "@/lib/jobs/resolve-application-context";
+import {
+  buildFirmaFieldPrefillOverrides,
+  buildFirmaRecipientPrefillPayload,
+  EMPTY_FIRMA_SIGNING_PREFILL,
+  loadFirmaSigningTemplateFieldMappings,
+  resolveFirmaSigningPrefillValues,
+  type FirmaSigningAddressPrefill,
+  type FirmaSigningPrefillValues,
+} from "@/lib/onboarding/firma-signing-prefill";
 import type { OnboardingStepStatus, TenantOnboardingStep } from "@/lib/onboarding/types";
 
 export type WorkerFirmaSigningSessionRow = {
@@ -77,6 +87,10 @@ export type EnsureFirmaSigningSessionInput = {
   applicantEmail: string;
   applicantFirstName: string;
   applicantLastName?: string | null;
+  /** Optional address seed (usually from worker / parsed resume). */
+  applicantAddress?: Partial<FirmaSigningAddressPrefill> | null;
+  /** Optional job title seed; otherwise resolved from the linked job requisition. */
+  jobTitle?: string | null;
   step: TenantOnboardingStep;
   /** Optional explicit job application id (multi-app tenants). */
   applicationId?: string | null;
@@ -203,6 +217,7 @@ export class FirmaOnboardingSigningError extends Error {
     readonly code:
       | "MISSING_TEMPLATE"
       | "TEMPLATE_NOT_PUBLISHED"
+      | "TEMPLATE_HAS_NO_FIELDS"
       | "TEMPLATE_WORKSPACE_MISMATCH"
       | "SESSION_WORKSPACE_MISMATCH"
       | "WORKSPACE_NOT_CONFIGURED"
@@ -599,11 +614,37 @@ async function createFirmaSigningSessionFromTemplate(
     applicantEmail: string;
     applicantFirstName: string;
     applicantLastName?: string | null;
+    prefill?: FirmaSigningPrefillValues | null;
+    fieldMappings?: Array<{
+      variable_name: string;
+      app_data_source: string;
+      firma_field_id?: string | null;
+    }>;
   },
   firmaTemplateId: string,
   templateName: string,
   workspaceId: string
 ) {
+  const fields = await listFirmaTemplateFields(firmaTemplateId, workspaceId);
+  if (fields.length === 0) {
+    throw new FirmaOnboardingSigningError(
+      "This signature template has no signing fields. Ask your recruiter to configure and publish the correct document.",
+      "TEMPLATE_HAS_NO_FIELDS",
+      409
+    );
+  }
+  const prefill: FirmaSigningPrefillValues = input.prefill ?? EMPTY_FIRMA_SIGNING_PREFILL;
+  const recipientPrefill = buildFirmaRecipientPrefillPayload(prefill, {
+    firstName: input.applicantFirstName,
+    lastName: input.applicantLastName,
+  });
+  const fieldOverrides = buildFirmaFieldPrefillOverrides(input.fieldMappings ?? [], {
+    firstName: input.applicantFirstName,
+    lastName: input.applicantLastName,
+    email: input.applicantEmail,
+    prefill,
+  });
+
   const detail = await createAndSendFirmaSigningRequest(
     {
       template_id: firmaTemplateId,
@@ -615,8 +656,10 @@ async function createFirmaSigningSessionFromTemplate(
           email: input.applicantEmail.trim().toLowerCase(),
           designation: "Signer",
           order: 1,
+          ...recipientPrefill,
         },
       ],
+      ...(fieldOverrides.length > 0 ? { fields: fieldOverrides } : {}),
     },
     workspaceId
   );
@@ -842,8 +885,25 @@ async function createSessionFromTemplate(
   workspaceId: string,
   applicationId: string | null
 ): Promise<WorkerFirmaSigningSessionRow> {
+  const [prefill, fieldMappings] = await Promise.all([
+    resolveFirmaSigningPrefillValues(supabase, {
+      tenantId: input.tenantId,
+      workerId: input.workerId,
+      applicationId,
+      address: input.applicantAddress,
+      jobTitle: input.jobTitle,
+    }),
+    loadFirmaSigningTemplateFieldMappings(supabase, recruiterTemplateId),
+  ]);
+
   const created = await createFirmaSigningSessionFromTemplate(
-    input,
+    {
+      applicantEmail: input.applicantEmail,
+      applicantFirstName: input.applicantFirstName,
+      applicantLastName: input.applicantLastName,
+      prefill,
+      fieldMappings,
+    },
     firmaTemplateId,
     templateName,
     workspaceId
@@ -1017,6 +1077,32 @@ export function shouldCompleteOnboardingStepFromFirmaStatus(
   firmaStatus: string | null | undefined
 ): boolean {
   return isFirmaSigningComplete(firmaStatus);
+}
+
+/**
+ * BUG-362: never treat Finish on a 0-field template as a completed signature.
+ * Create already refuses empty templates; this blocks stale sessions from completing.
+ */
+export async function assertFirmaTemplateHasSigningFields(input: {
+  firmaTemplateId: string | null | undefined;
+  workspaceId: string;
+}): Promise<void> {
+  const firmaTemplateId = input.firmaTemplateId?.trim() || "";
+  if (!firmaTemplateId) {
+    throw new FirmaOnboardingSigningError(
+      "This signature template is missing. Ask your recruiter to configure and publish the correct document.",
+      "TEMPLATE_HAS_NO_FIELDS",
+      409
+    );
+  }
+  const fields = await listFirmaTemplateFields(firmaTemplateId, input.workspaceId);
+  if (fields.length === 0) {
+    throw new FirmaOnboardingSigningError(
+      "This signature template has no signing fields. Ask your recruiter to configure and publish the correct document.",
+      "TEMPLATE_HAS_NO_FIELDS",
+      409
+    );
+  }
 }
 
 /** Poll Firma for signing status without a persisted worker session (draft preview). */

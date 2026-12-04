@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlowProvider,
   useEdgesState,
@@ -51,6 +51,7 @@ import {
   type WorkflowState,
 } from "./types";
 import { withLeafDropZones } from "./workflow-canvas-utils";
+import { rejectWorkflowStepTextDrop } from "./workflow-step-drag";
 
 const FOOTER_BTN =
   "flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border bg-white px-3 text-sm font-medium transition hover:bg-[#fafafa] disabled:cursor-not-allowed disabled:opacity-50 max-[999px]:h-5 max-[999px]:gap-1 max-[999px]:rounded-md max-[999px]:px-1.5 max-[999px]:text-[10px] max-[999px]:leading-none";
@@ -76,6 +77,8 @@ export type WorkflowBuilderProps = {
   editableTitle?: boolean;
   titleCentered?: boolean;
   onChange?: (state: WorkflowState) => void;
+  /** Immediate step save (bypasses autosave debounce). Return false to skip the success modal. */
+  onSaveStep?: (state: WorkflowState) => void | boolean | Promise<void | boolean>;
   onSaveAsTemplate?: (state: WorkflowState) => void;
   onPreview?: (state: WorkflowState) => void;
   onPublish?: (state: WorkflowState) => void;
@@ -136,6 +139,7 @@ function WorkflowBuilderInner({
   editableTitle = false,
   titleCentered = false,
   onChange,
+  onSaveStep,
   onSaveAsTemplate,
   onPreview,
   onPublish,
@@ -171,8 +175,10 @@ function WorkflowBuilderInner({
   const [redoStack, setRedoStack] = useState<WorkflowState[]>([]);
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
-  nodesRef.current = nodes;
-  edgesRef.current = edges;
+  useLayoutEffect(() => {
+    nodesRef.current = nodes;
+    edgesRef.current = edges;
+  }, [nodes, edges]);
   const [searchTerm, setSearchTerm] = useState("");
   const [successOpen, setSuccessOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -184,7 +190,9 @@ function WorkflowBuilderInner({
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const [desktopLibraryOpen, setDesktopLibraryOpen] = useState(true);
   const [desktopSettingsOpen, setDesktopSettingsOpen] = useState(true);
-  const [isCompactBuilder, setIsCompactBuilder] = useState(false);
+  const [isCompactBuilder, setIsCompactBuilder] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 999px)").matches : false
+  );
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const didMount = useRef(false);
   const onChangeRef = useRef(onChange);
@@ -264,7 +272,7 @@ function WorkflowBuilderInner({
   }, [editingTitle, title]);
 
   const initialCanvasRef = useRef({ nodes: initialNodes, edges: initialEdges });
-  initialCanvasRef.current = { nodes: initialNodes, edges: initialEdges };
+  useLayoutEffect(() => { initialCanvasRef.current = { nodes: initialNodes, edges: initialEdges }; }, [initialNodes, initialEdges]);
   const lastResetKeyRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -389,7 +397,7 @@ function WorkflowBuilderInner({
   }, [handleRedo, handleUndo]);
 
   const registerUndoControlsRef = useRef(registerUndoControls);
-  registerUndoControlsRef.current = registerUndoControls;
+  useLayoutEffect(() => { registerUndoControlsRef.current = registerUndoControls; }, [registerUndoControls]);
 
   useEffect(() => {
     registerUndoControlsRef.current?.({
@@ -420,6 +428,7 @@ function WorkflowBuilderInner({
 
   return (
     <div
+      onDropCapture={rejectWorkflowStepTextDrop}
       className={`flex w-full flex-col overflow-hidden ${
         fillParent
           ? "h-full min-h-0"
@@ -507,14 +516,14 @@ function WorkflowBuilderInner({
 
       {!hideTopChrome ? (
       <div
-        className="flex h-[44px] shrink-0 items-center justify-between border-b bg-white px-5"
+        className="flex min-h-[44px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-white px-5 py-1.5"
         style={{ borderColor: CARD_BORDER }}
       >
         {onBack && !embedded ? (
           <button
             type="button"
             onClick={onBack}
-            className="flex items-center gap-1.5 rounded-md px-1 py-1 text-sm font-medium transition hover:opacity-80"
+            className="flex shrink-0 items-center gap-1.5 rounded-md px-1 py-1 text-sm font-medium transition hover:opacity-80"
             style={{ color: TEXT_SECONDARY }}
           >
             <ArrowLeft size={14} />
@@ -528,7 +537,7 @@ function WorkflowBuilderInner({
           <span />
         )}
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <ToolbarButton
             icon={<LayoutTemplate size={14} />}
             label="Templates"
@@ -590,7 +599,13 @@ function WorkflowBuilderInner({
           onPanelClose={closeLibraryPanel}
         />
 
-        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-2 pb-2 pt-1.5 min-[1000px]:px-4 min-[1000px]:pb-4 min-[1000px]:pt-2">
+        <main
+          className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
+            fillParent
+              ? "p-0"
+              : "px-2 pb-2 pt-1.5 min-[1000px]:px-4 min-[1000px]:pb-4 min-[1000px]:pt-2"
+          }`}
+        >
           {!libraryPanelOpen ? (
             <div className="pointer-events-none absolute left-3 top-3 z-20 flex gap-2">
               <button
@@ -703,9 +718,11 @@ function WorkflowBuilderInner({
           ) : null}
 
           <div
-            className="relative flex flex-1 flex-col overflow-hidden rounded-2xl"
+            className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
+              fillParent ? "rounded-none border-x border-[#eaecf0]" : "rounded-2xl"
+            }`}
             style={{
-              border: "1.5px dashed #cbd5e1",
+              border: fillParent ? undefined : "1.5px dashed #cbd5e1",
               backgroundColor: "#fafafa",
             }}
           >
@@ -756,14 +773,18 @@ function WorkflowBuilderInner({
                 className="absolute bottom-4 right-4 z-10 text-xs"
                 style={{ color: TEXT_MUTED }}
               >
-                Draft <span style={{ color: "#d0d5dd" }}>•</span> Last updated{" "}
-                {lastUpdated.minutesAgo}m ago by {lastUpdated.author}
+                {publishStatusLabel ?? "Draft"} <span style={{ color: "#d0d5dd" }}>•</span> Last updated{" "}
+                {lastUpdated.minutesAgo < 60
+                  ? `${lastUpdated.minutesAgo}m ago`
+                  : lastUpdated.minutesAgo < 1440
+                    ? `${Math.floor(lastUpdated.minutesAgo / 60)}h ago`
+                    : `${Math.floor(lastUpdated.minutesAgo / 1440)}d ago`} by {lastUpdated.author}
               </p>
             ) : null}
           </div>
 
           <div
-            className="flex shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain border-t bg-white px-3 py-2 max-[999px]:flex-nowrap min-[1000px]:flex-wrap min-[1000px]:justify-between min-[1000px]:gap-x-3 min-[1000px]:gap-y-2 min-[1000px]:overflow-visible min-[1000px]:px-4 min-[1000px]:py-3"
+            className="flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain border-t bg-white px-3 py-2 max-[999px]:flex-nowrap max-[999px]:[-webkit-overflow-scrolling:touch] min-[1000px]:flex-wrap min-[1000px]:justify-between min-[1000px]:gap-x-3 min-[1000px]:gap-y-2 min-[1000px]:overflow-visible min-[1000px]:px-4 min-[1000px]:py-3"
             style={{ borderColor: "#d0d5dd" }}
           >
             <div className="flex shrink-0 items-center gap-1 min-[1000px]:flex-wrap min-[1000px]:gap-2">
@@ -851,7 +872,7 @@ function WorkflowBuilderInner({
                 Preview
               </button>
               ) : null}
-              {!readOnly ? (
+              {!readOnly && publishStatusLabel !== "Published" ? (
               <button
                 type="button"
                 onClick={() => onPublish?.(currentState)}
@@ -877,8 +898,15 @@ function WorkflowBuilderInner({
           panelOpen={settingsPanelOpen}
           onPanelClose={closeSettingsPanel}
           onSaveStep={() => {
-            onChange?.(currentState);
-            setSuccessOpen(true);
+            void (async () => {
+              if (onSaveStep) {
+                const result = await onSaveStep(currentState);
+                if (result !== false) setSuccessOpen(true);
+                return;
+              }
+              onChange?.(currentState);
+              setSuccessOpen(true);
+            })();
           }}
         />
       </div>
@@ -887,7 +915,7 @@ function WorkflowBuilderInner({
         open={successOpen}
         onClose={() => setSuccessOpen(false)}
         title="Success!"
-        message="New workflow has been created"
+        message="Step saved successfully"
       />
     </div>
   );

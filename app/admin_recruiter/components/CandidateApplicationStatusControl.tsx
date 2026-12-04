@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
@@ -56,6 +57,7 @@ type CandidateApplicationStatusControlProps = {
   applicationId?: string | null;
   /** Fallback label when no application status exists (e.g. worker pipeline label). */
   fallbackStatus?: string | null;
+  actionLabel?: string;
   compact?: boolean;
   /** Override chip classes (e.g. AI Analysis Overview header). */
   buttonClassName?: string;
@@ -243,6 +245,7 @@ export function CandidateApplicationStatusControl({
   workerId,
   applicationId: applicationIdProp,
   fallbackStatus,
+  actionLabel,
   compact = true,
   buttonClassName,
   stageName,
@@ -258,7 +261,7 @@ export function CandidateApplicationStatusControl({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLButtonElement | null>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 
   const load = useCallback(async () => {
@@ -364,6 +367,12 @@ export function CandidateApplicationStatusControl({
     ctx?.statusName?.trim() ||
     fallbackStatus?.trim() ||
     (loading ? "…" : "No status");
+  const closedStatusPattern = /closed|rejected|disapproved|archived/i;
+  const buttonLabel =
+    actionLabel === "Reactivate" && closedStatusPattern.test(label)
+      ? actionLabel
+      : label;
+  const reactivating = buttonLabel === "Reactivate";
 
   function beginChange(option: StatusOption) {
     if (!ctx?.applicationId) {
@@ -455,12 +464,14 @@ export function CandidateApplicationStatusControl({
         }
       >
         <button
-          ref={buttonRef}
           type="button"
-          disabled={loading || busy || !ctx?.applicationId}
+          disabled={!canChangeStatus}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
+          onClick={(event) => {
+            setMenuAnchor(event.currentTarget);
+            setMenuOpen((open) => !open);
+          }}
           className={chipClass}
           title={
             ctx?.ambiguous
@@ -470,15 +481,18 @@ export function CandidateApplicationStatusControl({
                 : "Change application status"
           }
         >
-          <span className="min-w-0 truncate">{label}</span>
+          <span className="min-w-0 truncate">{buttonLabel}</span>
           {canChangeStatus ? (
             <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${menuOpen ? "rotate-180" : ""}`} />
           ) : null}
         </button>
-        {menuOpen && buttonRef.current ? (
+        {menuOpen && menuAnchor ? (
           <StatusOptionsMenu
-            anchor={buttonRef.current}
-            options={visibleOptions}
+            anchor={menuAnchor}
+            options={reactivating ? visibleOptions.filter((option) =>
+              option.id !== ctx?.statusId && !closedStatusPattern.test(option.name) &&
+              !/closed|rejected|disapproved|archived/i.test(option.systemKey ?? "")
+            ) : visibleOptions}
             currentStatusId={ctx?.statusId ?? null}
             emptyLabel={
               stageFilter
@@ -493,6 +507,8 @@ export function CandidateApplicationStatusControl({
         ) : null}
       </div>
 
+      {actionLabel && !loading && (!ctx?.applicationId || ctx.ambiguous) ? <p className="mt-2 text-xs text-[#64748B]">Open Applications and select an application before changing its status.</p> : null}
+
       {pending ? (
         <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/40 p-4">
           <div
@@ -505,7 +521,7 @@ export function CandidateApplicationStatusControl({
               id="candidate-change-status-title"
               className="text-lg font-semibold text-[#0F172A]"
             >
-              Change Status
+              {reactivating ? "Reactivate Application" : "Change Status"}
             </h2>
             <p className="mt-1 text-sm text-[#64748B]">
               {label} → {pending.name}
@@ -538,7 +554,7 @@ export function CandidateApplicationStatusControl({
                 onClick={() => void confirmChange()}
                 className="h-10 rounded-xl bg-[#012352] px-4 text-sm font-semibold text-white disabled:opacity-50"
               >
-                {busy ? "Updating…" : "Update Status"}
+                {busy ? "Updating…" : reactivating ? "Reactivate" : "Update Status"}
               </button>
             </div>
           </div>
@@ -608,41 +624,50 @@ export function CandidateStatusHistoryPanel({
     return null;
   }
 
+  const bodyClassName = layout === "page" ? "p-4 sm:p-5" : "px-5 py-4";
+  const titleClassName =
+    layout === "page"
+      ? "border-b border-[#E5E7EB] px-5 py-3 text-sm font-semibold leading-5 text-[#111827]"
+      : "flex h-[45px] items-center border-b border-[#E5E7EB] px-5 text-sm font-semibold leading-5 text-[#111827]";
+  const sectionClassName =
+    layout === "page"
+      ? "mb-6 overflow-hidden rounded-lg bg-white"
+      : "overflow-hidden rounded-lg bg-white";
+
+  let historyBody: ReactNode;
+  if (loading) {
+    historyBody = <p className="text-xs text-[#94A3B8]">Loading history…</p>;
+  } else if (error) {
+    historyBody = <p className="text-xs text-[#B91C1C]">{error}</p>;
+  } else if (history.length === 0) {
+    historyBody = <p className="text-xs text-[#94A3B8]">No status changes yet.</p>;
+  } else {
+    historyBody = (
+      <div className="space-y-3">
+        {history.map((entry) => (
+          <div key={entry.id} className="border-l-2 border-[#CBD5E1] pl-3">
+            <p className="text-sm font-medium text-[#0F172A]">{entry.toStatus.name}</p>
+            <p className="mt-0.5 text-xs text-[#94A3B8]">
+              {formatHistoryDate(entry.changedAt)} · {entry.changedBy.name || "System"}
+            </p>
+            {entry.fromStatus.name ? (
+              <p className="mt-0.5 text-xs text-[#64748B]">From {entry.fromStatus.name}</p>
+            ) : (
+              <p className="mt-0.5 text-xs text-[#64748B]">Application created</p>
+            )}
+            {entry.note?.trim() ? (
+              <p className="mt-1 text-xs leading-5 text-[#475569]">{entry.note}</p>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <section
-      className={
-        layout === "page"
-          ? "mb-6 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:p-5"
-          : "mb-4 rounded-xl border border-[#E5E7EB] bg-white p-3"
-      }
-    >
-      <h3 className="text-sm font-semibold text-[#0F172A]">Status History</h3>
-      {loading ? (
-        <p className="mt-2 text-xs text-[#94A3B8]">Loading history…</p>
-      ) : error ? (
-        <p className="mt-2 text-xs text-[#B91C1C]">{error}</p>
-      ) : history.length === 0 ? (
-        <p className="mt-2 text-xs text-[#94A3B8]">No status changes yet.</p>
-      ) : (
-        <div className="mt-3 space-y-3">
-          {history.map((entry) => (
-            <div key={entry.id} className="border-l-2 border-[#CBD5E1] pl-3">
-              <p className="text-sm font-medium text-[#0F172A]">{entry.toStatus.name}</p>
-              <p className="mt-0.5 text-xs text-[#94A3B8]">
-                {formatHistoryDate(entry.changedAt)} · {entry.changedBy.name || "System"}
-              </p>
-              {entry.fromStatus.name ? (
-                <p className="mt-0.5 text-xs text-[#64748B]">From {entry.fromStatus.name}</p>
-              ) : (
-                <p className="mt-0.5 text-xs text-[#64748B]">Application created</p>
-              )}
-              {entry.note?.trim() ? (
-                <p className="mt-1 text-xs leading-5 text-[#475569]">{entry.note}</p>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      )}
+    <section className={sectionClassName}>
+      <h3 className={titleClassName}>Status History</h3>
+      <div className={bodyClassName}>{historyBody}</div>
     </section>
   );
 }

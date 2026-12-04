@@ -3,6 +3,7 @@ import {
   formatJobMutationFailure,
   jobMutationSchema,
   normalizeApplicantEmail,
+  validateJobCompensationFields,
   validatePublishableJob,
   workflowNoMatchMessage,
 } from "@/lib/jobs/validation";
@@ -19,6 +20,19 @@ const validJob: JobRequisitionInput = {
 };
 
 describe("job requisition validation", () => {
+  it.each([0, 1.5, 1000, 99999999])("rejects invalid position count %s on draft and publish requests", numberOfPositions => {
+    for (const action of ["save_draft", "publish"]) {
+      expect(jobMutationSchema.safeParse({ action, job: { ...validJob, numberOfPositions } }).success).toBe(false);
+    }
+  });
+  it.each([1, 999])("accepts position count %s", numberOfPositions => {
+    expect(jobMutationSchema.safeParse({ action: "save_draft", job: { ...validJob, numberOfPositions } }).success).toBe(true);
+  });
+  it("rejects inverted pay ranges in the compensation step and draft API", () => {
+    expect(validateJobCompensationFields({ ...validJob, payRateMin: 50, payRateMax: 40 }).payRateMax).toMatch(/greater than or equal/i);
+    expect(jobMutationSchema.safeParse({ action: "save_draft", job: { ...validJob, payRateMin: 50, payRateMax: 40 } }).success).toBe(false);
+    expect(validateJobCompensationFields({ ...validJob, payRateMin: 40, payRateMax: 40 })).toEqual({});
+  });
   it("allows incomplete drafts through input parsing", () => {
     const result = jobMutationSchema.safeParse({
       action: "save_draft",
@@ -29,6 +43,71 @@ describe("job requisition validation", () => {
       },
     });
     expect(result.success).toBe(true);
+  });
+
+  it("rejects negative pay and hours on draft parse", () => {
+    const result = jobMutationSchema.safeParse({
+      action: "save_draft",
+      job: {
+        sourceType: "Internal",
+        professionId: validJob.professionId,
+        employmentType: "W2",
+        payRateMin: -5,
+        hoursPerWeek: -10,
+      },
+    });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    const failure = formatJobMutationFailure(result.error);
+    expect(failure.fieldErrors.payRateMin).toMatch(/negative/i);
+    expect(failure.fieldErrors.hoursPerWeek).toMatch(/negative/i);
+  });
+
+  it("flags negative compensation fields for the job form", () => {
+    expect(
+      validateJobCompensationFields({
+        ...validJob,
+        payRateMin: -5,
+        hoursPerWeek: -10,
+      })
+    ).toEqual({
+      payRateMin: "Pay rate cannot be negative.",
+      hoursPerWeek: "Hours per week cannot be negative.",
+    });
+  });
+
+  it("requires pay type and rates when advancing or publishing compensation", () => {
+    expect(
+      validateJobCompensationFields(
+        { ...validJob, payRateMin: null, payRateMax: null, payRatePeriod: null, compensationType: null },
+        { requireComplete: true }
+      )
+    ).toMatchObject({
+      compensationType: expect.any(String),
+      payRateMin: expect.any(String),
+    });
+
+    expect(
+      validateJobCompensationFields(
+        {
+          ...validJob,
+          showPayBy: "Range",
+          payRatePeriod: "Hourly",
+          payRateMin: 20,
+          payRateMax: null,
+        },
+        { requireComplete: true }
+      ).payRateMax
+    ).toMatch(/required/i);
+  });
+
+  it("rejects commission percentage above 100 on the compensation step", () => {
+    expect(
+      validateJobCompensationFields({
+        ...validJob,
+        commissionPercent: 150,
+      }).commissionPercent
+    ).toMatch(/between 0 and 100/i);
   });
 
   it("treats omitted optional fields as empty instead of required", () => {
@@ -137,7 +216,7 @@ describe("job requisition validation", () => {
     expect(errors.professionId).toBe("Profession is required.");
   });
 
-  it("requires commission fees for MSP Recruit & Release publish", () => {
+  it("allows omitted commission fees for MSP Recruit & Release publish", () => {
     const errors = validatePublishableJob(
       {
         ...validJob,
@@ -155,8 +234,8 @@ describe("job requisition validation", () => {
       },
       null
     );
-    expect(errors.commissionPercent).toBeDefined();
-    expect(errors.commissionFixedAmount).toBeDefined();
+    expect(errors.commissionPercent).toBeUndefined();
+    expect(errors.commissionFixedAmount).toBeUndefined();
   });
 
   it("requires a worksite city and state to publish onsite jobs", () => {
@@ -248,4 +327,8 @@ describe("job requisition validation", () => {
     expect(message).toContain("Employment Type: W2");
     expect(message).toContain("Ask an administrator to create a workflow mapping");
   });
+});
+
+it.each(["x".repeat(201), "<script>alert(1)</script>"])("rejects invalid job titles in draft saves", (publicTitle) => {
+  expect(jobMutationSchema.safeParse({ action: "save_draft", job: { ...validJob, publicTitle } }).success).toBe(false);
 });

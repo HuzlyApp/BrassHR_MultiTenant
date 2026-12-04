@@ -59,6 +59,9 @@ export function WorkerAccountShellLayout({
       positions: [],
       yearsExperience: null,
       profileCompletionPercent: 0,
+      onboardingCompletionPercent: null,
+      onboardingCompletedSteps: null,
+      onboardingTotalSteps: null,
       profilePhotoUrl: null,
       hiredJobs: [],
     } satisfies WorkerAccountOverviewPayload["profile"]);

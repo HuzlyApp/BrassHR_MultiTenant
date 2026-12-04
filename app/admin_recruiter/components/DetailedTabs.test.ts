@@ -11,10 +11,11 @@ describe("candidate detail Post-Hire visibility", () => {
     ).not.toContain("Post-Hire");
   });
 
-  it("shows AI Analysis beside Profile", () => {
+  it("shows Applications between Resume and AI Analysis", () => {
     const tabs = candidateDetailTabs({ postHireVisible: false, showOnboarded: false });
-    const profileIndex = tabs.indexOf("Profile");
-    expect(tabs[profileIndex + 1]).toBe("AI Analysis");
+    const resumeIndex = tabs.indexOf("Resume");
+    expect(tabs[resumeIndex + 1]).toBe("Applications");
+    expect(tabs[resumeIndex + 2]).toBe("AI Analysis");
   });
 
   it("does not render Post-Hire for Approved without a worker conversion", () => {
@@ -24,11 +25,12 @@ describe("candidate detail Post-Hire visibility", () => {
     ).not.toContain("Post-Hire");
   });
 
-  it("reveals Post-Hire after successful worker conversion", () => {
+  it("keeps Post-Hire off the Figma tab strip even after worker conversion", () => {
     expect(canRevealPostHire({ workerStatus: "converted", convertedWorkerId: "w1" })).toBe(true);
+    // Post-Hire route still exists; nav strip hides it until Figma restores the tab.
     expect(
       candidateDetailTabs({ postHireVisible: true, showOnboarded: true })
-    ).toContain("Post-Hire");
+    ).not.toContain("Post-Hire");
   });
 
   it("uses the empty state copy when a hired worker has no Post-Hire assignment", () => {

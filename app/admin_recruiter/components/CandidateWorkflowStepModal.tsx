@@ -22,6 +22,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import { fetchWithTimeout } from "@/lib/http/fetch-with-timeout";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { useHireJourneyTheme } from "@/app/admin_recruiter/components/hire-stage/HireJourneyTheme";
 import { hireJourneyThemeCssVars } from "@/lib/tenant/hire-journey-theme";
@@ -43,6 +45,7 @@ import {
   staffStepVariantForLibraryId,
   type StaffStepAction,
   type StaffStepEmailResult,
+  staffEmailRecipientSuffix,
 } from "@/lib/onboarding/staff-step-review-shared";
 import { lifecyclePhaseLabel } from "@/lib/onboarding/workflow-phase-groups";
 import { workflowStepOwnershipCopy } from "@/lib/onboarding/workflow-step-ownership-copy";
@@ -66,6 +69,11 @@ import { StageContextNotesSection } from "./StageContextNotesSection";
 import { hireStageLabelForStep } from "@/lib/onboarding/hire-stage-groups";
 import { isPreHireStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
 import { isWelcomeEmailWorkflowStep } from "@/lib/onboarding/welcome-email-step";
+import { isPayAndStartDateWorkflowStep } from "@/lib/onboarding/pay-and-start-date-step";
+import {
+  hasRequiredComplianceEvidence,
+  stepCheckKind,
+} from "@/lib/onboarding/step-check-results";
 
 const KIND_ICONS: Record<WorkflowStepInspectionKind, LucideIcon> = {
   job_application: BriefcaseBusiness,
@@ -179,18 +187,19 @@ function candidateEmailNotice(
       message: "Welcome email sent using your tenant Welcome email template.",
     };
   }
+  const recipientSuffix = staffEmailRecipientSuffix(email);
   if (email?.sent && email.lockedStepTitle && email.nextStepTitle) {
     return {
       tone: "success",
-      message: `Email sent. "${email.lockedStepTitle}" is still locked, so the link opens "${email.nextStepTitle}", which the candidate needs to complete first.`,
+      message: `Email sent${recipientSuffix}. "${email.lockedStepTitle}" is still locked, so the link opens "${email.nextStepTitle}", which the candidate needs to complete first.`,
     };
   }
   if (email?.sent) {
     return {
       tone: "success",
       message: email.nextStepTitle
-        ? `Email sent. The candidate received a link to complete "${email.nextStepTitle}".`
-        : "Email sent. The candidate received a link to continue.",
+        ? `Email sent${recipientSuffix}. The candidate received a link to complete "${email.nextStepTitle}".`
+        : `Email sent${recipientSuffix}. The candidate received a link to continue.`,
     };
   }
   if (email?.reason === "RESEND_NOT_CONFIGURED") {
@@ -214,6 +223,7 @@ function formatDateTime(value: string | null | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleString("en-US", {
+    timeZone: "America/New_York",
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -432,10 +442,14 @@ export default function CandidateWorkflowStepModal({
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "success" | "warning"; message: string } | null>(null);
   const [resyncing, setResyncing] = useState(false);
   const [resyncNotice, setResyncNotice] = useState<{ tone: "success" | "warning"; message: string } | null>(null);
+  const [complianceVendor, setComplianceVendor] = useState("");
+  const [complianceStatus, setComplianceStatus] = useState<"" | "passed" | "failed" | "waived">("");
+  const [complianceRef, setComplianceRef] = useState("");
 
   useEffect(() => {
     setActiveInspectionOverride(null);
@@ -447,6 +461,15 @@ export default function CandidateWorkflowStepModal({
     setActionError(null);
     setNotice(null);
     setResyncNotice(null);
+    const check = initialInspection?.checkResult;
+    const status = String(check?.status ?? "").trim().toLowerCase();
+    setComplianceVendor(check?.vendorName?.trim() ?? "");
+    setComplianceRef(check?.externalRef?.trim() ?? "");
+    setComplianceStatus(
+      status === "passed" || status === "failed" || status === "waived" ? status : ""
+    );
+    // Only reset when the open step changes — not on every inspection object identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once per step open
   }, [stepId, open]);
 
   async function handleResyncFirma() {
@@ -510,11 +533,36 @@ export default function CandidateWorkflowStepModal({
   const canAct = Boolean(workerId && staffAction?.allowed && staffAction.actions.length);
   const KindIcon = currentInspection ? KIND_ICONS[currentInspection.kind] : Layers;
   const variant = staffAction?.variant ?? "default";
+  const capturePayAndStart = Boolean(
+    currentInspection &&
+      isPayAndStartDateWorkflowStep({
+        stepType: currentInspection.step.stepType,
+        stepKey: currentInspection.step.stepKey,
+        snapshotStepId: currentInspection.step.snapshotStepId,
+      })
+  );
+  const captureComplianceEvidence = Boolean(
+    currentInspection &&
+      stepCheckKind(currentInspection.step.stepType) === "compliance" &&
+      !hasRequiredComplianceEvidence(currentInspection.checkResult)
+  );
+  const complianceFormValid =
+    complianceVendor.trim().length > 0 &&
+    (complianceStatus === "passed" || complianceStatus === "failed" || complianceStatus === "waived");
+  const complianceEvidenceFromForm = complianceFormValid
+    ? {
+        status: complianceStatus as "passed" | "failed" | "waived",
+        vendorName: complianceVendor.trim(),
+        externalRef: complianceRef.trim() || null,
+      }
+    : null;
   const enrollmentNotReady = currentInspection?.enrollment?.decision === "not_ready";
   const statusLabel = !currentInspection
     ? ""
     : enrollmentNotReady
       ? "Not ready"
+      : currentInspection.agreement?.isSigned && currentInspection.step.displayStatus === "submitted"
+        ? "Signed · awaiting review"
       : stepDisplayStatusLabel(currentInspection.step);
   const interviewState = currentInspection ? interviewStepStatus(currentInspection.step) : null;
   const statusTone: BadgeTone = !currentInspection
@@ -589,6 +637,7 @@ export default function CandidateWorkflowStepModal({
     [inspection?.documents, slotDocumentIds]
   );
   const ownership = workflowStepOwnershipCopy({
+    completedOnBehalf: currentInspection?.completedOnBehalf,
     kind: currentInspection?.kind,
     staffCanAct: Boolean(staffAction?.allowed),
     displayStatus: currentInspection?.step.displayStatus,
@@ -706,9 +755,10 @@ export default function CandidateWorkflowStepModal({
   async function sendCandidateEmail() {
     if (!workerId || !stepId) return;
     setSubmitting(true);
+    setSendingEmail(true);
     setNotice(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `/api/admin/candidates/${encodeURIComponent(workerId)}/workflow-steps/${encodeURIComponent(stepId)}`,
         {
           method: "POST",
@@ -731,11 +781,22 @@ export default function CandidateWorkflowStepModal({
       setNotice({ tone: "warning", message: "Failed to send the email." });
     } finally {
       setSubmitting(false);
+      setSendingEmail(false);
     }
   }
 
   async function submitAction(
-    input: { note: string; notifyCandidate: boolean },
+    input: {
+      note: string;
+      notifyCandidate: boolean;
+      agreedPayRate?: string;
+      agreedStartDate?: string;
+      complianceEvidence?: {
+        status: "passed" | "failed" | "waived" | "not_required";
+        vendorName: string;
+        externalRef?: string | null;
+      };
+    },
     direct?: { action: StaffStepAction; onBehalf: boolean; verify: boolean }
   ) {
     const action = direct?.action ?? pendingAction;
@@ -745,7 +806,7 @@ export default function CandidateWorkflowStepModal({
     setSubmitting(true);
     setActionError(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `/api/admin/candidates/${encodeURIComponent(workerId)}/workflow-steps/${encodeURIComponent(stepId)}`,
         {
           method: "POST",
@@ -758,7 +819,14 @@ export default function CandidateWorkflowStepModal({
             clientOrigin: window.location.origin,
             ...(onBehalf ? { onBehalfOfCandidate: true } : {}),
             ...(verify ? { verifyCandidateSubmission: true } : {}),
+            ...(input.agreedPayRate ? { agreedPayRate: input.agreedPayRate } : {}),
+            ...(input.agreedStartDate ? { agreedStartDate: input.agreedStartDate } : {}),
+            ...(input.complianceEvidence ? { complianceEvidence: input.complianceEvidence } : {}),
           }),
+        },
+        {
+          timeoutMessage:
+            "Saving took too long and timed out. Reload the page to check whether the step updated, then try again.",
         }
       );
       const json = (await res.json().catch(() => ({}))) as {
@@ -770,21 +838,25 @@ export default function CandidateWorkflowStepModal({
       setPendingAction(null);
       setPendingOnBehalf(false);
       setPendingVerify(false);
-      if (action === "complete") {
-        onOpenChange(false);
-        await onStepUpdated?.();
-        return;
-      }
       const resultNotice =
         action === "reject" && variant === "default" && inspection && !inspection.step.required
           ? { tone: "success" as const, message: "Step rejected. It's optional, so it doesn't block the candidate's next stage." }
           : staffActionResultMessage(action, json.email ?? null, variant);
       const statusName = json.applicationStatus?.statusName;
-      setNotice(
-        statusName
-          ? { ...resultNotice, message: `${resultNotice.message} Progress status updated to "${statusName}".` }
-          : resultNotice
-      );
+      const noticeWithStatus = statusName
+        ? { ...resultNotice, message: `${resultNotice.message} Progress status updated to "${statusName}".` }
+        : resultNotice;
+      if (action === "complete") {
+        if (noticeWithStatus.tone === "warning") {
+          toast.error(noticeWithStatus.message);
+        } else {
+          toast.success(noticeWithStatus.message);
+        }
+        onOpenChange(false);
+        await onStepUpdated?.();
+        return;
+      }
+      setNotice(noticeWithStatus);
       await onStepUpdated?.();
       if (onStepUpdated) setActiveInspectionOverride(null);
     } catch (err) {
@@ -796,8 +868,26 @@ export default function CandidateWorkflowStepModal({
 
   function markCompleteNow(flags: { onBehalf: boolean; verify: boolean }) {
     setActionError(null);
+    if (capturePayAndStart && !flags.verify) {
+      setPendingOnBehalf(flags.onBehalf);
+      setPendingVerify(flags.verify);
+      setPendingAction("complete");
+      return;
+    }
+    if (captureComplianceEvidence && !flags.verify) {
+      if (complianceEvidenceFromForm) {
+        void submitAction(
+          { note: "", notifyCandidate: true, complianceEvidence: complianceEvidenceFromForm },
+          { action: "complete", onBehalf: flags.onBehalf, verify: flags.verify }
+        );
+        return;
+      }
+      setActionError("Enter a vendor and result in the Compliance check section, then mark complete.");
+      return;
+    }
     void submitAction(
-      { note: "", notifyCandidate: false },
+      // Auto-notify: server emails only when the next unlocked step is candidate-owned.
+      { note: "", notifyCandidate: true },
       { action: "complete", onBehalf: flags.onBehalf, verify: flags.verify }
     );
   }
@@ -808,11 +898,11 @@ export default function CandidateWorkflowStepModal({
         <Dialog.Overlay className="fixed inset-0 z-[100] bg-slate-950/50 backdrop-blur-[2px]" />
         <Dialog.Content
           style={brandStyle}
-          className="fixed left-1/2 top-1/2 z-[101] flex max-h-[calc(100dvh-2rem)] w-[min(58rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-white outline-none"
+          className="fixed left-1/2 top-1/2 z-[101] flex max-h-[calc(100dvh-1rem)] w-[min(58rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-white outline-none sm:max-h-[calc(100dvh-2rem)] sm:w-[min(58rem,calc(100vw-1.5rem))] sm:rounded-2xl"
           aria-describedby="workflow-step-inspection-desc"
         >
           <div
-            className="flex shrink-0 items-start gap-3 border-b border-slate-200 px-5 py-4"
+            className="flex shrink-0 items-start gap-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4"
             style={{ background: "var(--step-modal-header)" }}
           >
             <span
@@ -879,7 +969,7 @@ export default function CandidateWorkflowStepModal({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[#F8FAFC] px-5 py-4">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[#F8FAFC] px-3 py-3 sm:px-5 sm:py-4">
             {actionError && !pendingAction ? (
               <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {actionError}
@@ -981,30 +1071,99 @@ export default function CandidateWorkflowStepModal({
                   </Section>
                 ) : null}
 
-                {inspection.checkResult ? (
+                {inspection.checkResult ||
+                stepCheckKind(inspection.step.stepType) === "compliance" ? (
                   <Section
-                    title={inspection.checkResult.kind === "facility" ? "Facility approval" : "Compliance check"}
+                    title={
+                      inspection.checkResult?.kind === "facility"
+                        ? "Facility approval"
+                        : "Compliance check"
+                    }
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-slate-900">{inspection.checkResult.typeLabel}</p>
+                      <p className="text-sm font-medium text-slate-900">
+                        {inspection.checkResult?.typeLabel ?? "Background check"}
+                      </p>
                       <StatusBadge
-                        tone={inspection.checkResult.tone}
-                        label={inspection.checkResult.statusLabel}
+                        tone={
+                          complianceStatus === "passed"
+                            ? "success"
+                            : complianceStatus === "failed"
+                              ? "danger"
+                              : inspection.checkResult?.tone ?? "neutral"
+                        }
+                        label={
+                          complianceStatus === "passed"
+                            ? "Passed"
+                            : complianceStatus === "failed"
+                              ? "Failed"
+                              : complianceStatus === "waived"
+                                ? "Waived"
+                                : inspection.checkResult?.statusLabel ?? "Not Started"
+                        }
                       />
                     </div>
-                    <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {inspection.checkResult.kind === "facility" ? (
+                    {inspection.checkResult?.kind === "facility" ? (
+                      <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <Meta label="Facility" value={inspection.checkResult.facilityName} />
-                      ) : (
-                        <>
-                          <Meta label="Vendor" value={inspection.checkResult.vendorName} />
-                          <Meta label="Reference" value={inspection.checkResult.externalRef} />
-                        </>
-                      )}
-                      <Meta label="Result date" value={formatDateTime(inspection.checkResult.completedAt)} />
-                      <Meta label="Recorded by" value={inspection.checkResult.completedByName} />
-                    </dl>
-                    {inspection.checkResult.resultSummary ? (
+                        <Meta label="Result date" value={formatDateTime(inspection.checkResult.completedAt)} />
+                        <Meta label="Recorded by" value={inspection.checkResult.completedByName} />
+                      </dl>
+                    ) : captureComplianceEvidence && canAct ? (
+                      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <label className="block text-sm font-medium text-slate-700">
+                          Vendor <span className="text-red-600">*</span>
+                          <input
+                            type="text"
+                            value={complianceVendor}
+                            onChange={(event) => setComplianceVendor(event.target.value)}
+                            disabled={submitting}
+                            placeholder="e.g. Checkr, Sterling"
+                            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                          />
+                        </label>
+                        <label className="block text-sm font-medium text-slate-700">
+                          Result <span className="text-red-600">*</span>
+                          <select
+                            value={complianceStatus}
+                            onChange={(event) =>
+                              setComplianceStatus(
+                                event.target.value as "" | "passed" | "failed" | "waived"
+                              )
+                            }
+                            disabled={submitting}
+                            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                          >
+                            <option value="">Select result</option>
+                            <option value="passed">Passed</option>
+                            <option value="failed">Failed</option>
+                            <option value="waived">Waived</option>
+                          </select>
+                        </label>
+                        <label className="block text-sm font-medium text-slate-700">
+                          Reference (optional)
+                          <input
+                            type="text"
+                            value={complianceRef}
+                            onChange={(event) => setComplianceRef(event.target.value)}
+                            disabled={submitting}
+                            placeholder="Order or report ID"
+                            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                          />
+                        </label>
+                      </div>
+                    ) : (
+                      <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <Meta label="Vendor" value={inspection.checkResult?.vendorName} />
+                        <Meta label="Reference" value={inspection.checkResult?.externalRef} />
+                        <Meta
+                          label="Result date"
+                          value={formatDateTime(inspection.checkResult?.completedAt)}
+                        />
+                        <Meta label="Recorded by" value={inspection.checkResult?.completedByName} />
+                      </dl>
+                    )}
+                    {inspection.checkResult?.resultSummary && !captureComplianceEvidence ? (
                       <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">
                         {inspection.checkResult.resultSummary}
                       </p>
@@ -1450,7 +1609,7 @@ export default function CandidateWorkflowStepModal({
           </div>
 
           {showFooter ? (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-3">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-3 py-3 sm:px-5">
               <p className="text-xs font-semibold text-slate-700">{stepSideLabel}</p>
               <div className="flex flex-wrap gap-2">
                 {canEmailCandidate ? (
@@ -1465,10 +1624,12 @@ export default function CandidateWorkflowStepModal({
                     }}
                   >
                     <Mail className="h-4 w-4" aria-hidden />
-                    {submitting
+                    {sendingEmail
                       ? "Sending…"
                       : authorizationAwaitingSignature || authorizationConfirmation
                         ? "Send email to candidate"
+                        : inspection?.kind === "offer"
+                          ? "Send Offer"
                         : isWelcomeEmailStep
                           ? "Send Welcome Email"
                           : "Send Email"}
@@ -1503,7 +1664,7 @@ export default function CandidateWorkflowStepModal({
                     style={{ background: "var(--step-modal-cta)", color: "var(--step-modal-on-primary)" }}
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden />
-                    Mark as complete
+                    {submitting && !sendingEmail ? "Saving…" : "Mark as complete"}
                   </button>
                 ) : agreementPendingReview ? (
                   <button
@@ -1529,7 +1690,7 @@ export default function CandidateWorkflowStepModal({
                     style={{ background: "var(--step-modal-cta)", color: "var(--step-modal-on-primary)" }}
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden />
-                    Mark as complete
+                    {submitting && !sendingEmail ? "Saving…" : "Mark as complete"}
                   </button>
                 ) : null}
                 {(canAct ? staffAction?.actions ?? [] : [])
@@ -1541,6 +1702,12 @@ export default function CandidateWorkflowStepModal({
                     onClick={() => {
                       setActionError(null);
                       if (action === "complete") {
+                        if (capturePayAndStart) {
+                          setPendingOnBehalf(false);
+                          setPendingVerify(false);
+                          setPendingAction("complete");
+                          return;
+                        }
                         markCompleteNow({ onBehalf: false, verify: false });
                         return;
                       }
@@ -1565,7 +1732,7 @@ export default function CandidateWorkflowStepModal({
                             : "border border-slate-300 text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    {staffActionLabel(action, variant)}
+                    {submitting && !sendingEmail ? "Saving…" : staffActionLabel(action, variant)}
                   </button>
                 ))}
               </div>
@@ -1573,9 +1740,10 @@ export default function CandidateWorkflowStepModal({
           ) : null}
         </Dialog.Content>
       </Dialog.Portal>
-      {/* Reject, Need to Review, and Reopen. Mark as complete skips this dialog. */}
+      {/* Reject, Need to Review, and Reopen. Pay/start complete uses this dialog. */}
       <WorkflowStepStaffActionModal
-        action={pendingAction === "complete" ? null : pendingAction}
+        action={pendingAction === "complete" && !capturePayAndStart ? null : pendingAction}
+        capturePayAndStart={capturePayAndStart && pendingAction === "complete"}
         variant={variant}
         optional={inspection ? !inspection.step.required : false}
         onBehalf={pendingOnBehalf}

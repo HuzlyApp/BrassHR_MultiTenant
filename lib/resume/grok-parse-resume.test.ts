@@ -2,6 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { __setGrokClientForTests, grokParseResume } from "@/lib/resume/grok-parse-resume"
 
 describe("grokParseResume", () => {
+  it("keeps explicit resume sections when AI omits them", async () => {
+    const create = vi.fn().mockResolvedValue({ choices: [{ message: { content: "{}" } }] });
+    __setGrokClientForTests({ chat: { completions: { create } } } as never);
+    const result = await grokParseResume("Jane Doe\njane@example.com\nSummary\nExperienced ICU nurse.\nSkills\nICU, First aid\nEducation\nUniversity");
+    expect(result.normalized.summary).toBe("Experienced ICU nurse.");
+    expect(result.normalized.skills).toEqual(["ICU", "First aid"]);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({model: "grok-4.3", reasoning_effort: "none"}), {timeout: 45000, maxRetries: 0});
+  });
+
   beforeEach(() => {
     __setGrokClientForTests(null)
   })
@@ -46,4 +55,27 @@ describe("grokParseResume", () => {
     expect(result.normalized.email).toBe("maria@clinic.org")
     expect(mockCreate).toHaveBeenCalledOnce()
   })
+  it("extracts and preserves ATS sections through the Grok merge", async () => {
+    const completion = vi.fn().mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ first_name: "Jane", last_name: "Doe", email: "jane@example.com", summary: "Registered nurse.", skills: ["ICU"], experience: [{ company: "Clinic", position: "RN", start_date: null, end_date: null, location: null, description: "Patient care" }], education: [{ institution: "University", degree: "BSN", field: null, start_date: null, end_date: "2020", gpa: null }] }) } }] });
+    __setGrokClientForTests({ chat: { completions: { create: completion } } } as never);
+    const result = await grokParseResume("Jane Doe\njane@example.com\nRegistered nurse.");
+    expect(result.normalized).toMatchObject({ summary: "Registered nurse.", skills: ["ICU"], experience: [expect.objectContaining({ position: "RN" })], education: [expect.objectContaining({ degree: "BSN" })] });
+  });
+
 })
+
+it("bounds interactive parsing without retrying the provider", async () => {
+  const create = vi.fn().mockResolvedValue({ choices: [{ message: { content: "{}" } }] });
+  __setGrokClientForTests({ chat: { completions: { create } } } as never);
+  await grokParseResume("Jane Doe\njane@example.com", { timeoutMs: 8000 });
+  expect(create).toHaveBeenCalledWith(expect.any(Object), { timeout: 8000, maxRetries: 0 });
+});
+
+it("falls back to pre-extracted fields when Grok times out", async () => {
+  const create = vi.fn().mockRejectedValue(new Error("Request timed out."));
+  __setGrokClientForTests({ chat: { completions: { create } } } as never);
+  const result = await grokParseResume("Jane Doe\njane@example.com\n(404) 555-0100");
+  expect(result.normalized.email).toBe("jane@example.com");
+  expect(result.normalized.first_name).toBe("Jane");
+  expect(result.normalized.last_name).toBe("Doe");
+});

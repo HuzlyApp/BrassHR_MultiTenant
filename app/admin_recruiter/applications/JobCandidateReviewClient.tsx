@@ -560,9 +560,10 @@ export default function JobCandidateReviewClient() {
     setZoom(100);
   }, [workerId, resumeUrl, resumePreviewKey]);
 
+  const selectedApplicationId = selected?.id;
   const reloadWorkerProfile = useCallback(async (targetWorkerId: string) => {
-    const applicationQuery = selected?.id
-      ? `&applicationId=${encodeURIComponent(selected.id)}`
+    const applicationQuery = selectedApplicationId
+      ? `&applicationId=${encodeURIComponent(selectedApplicationId)}`
       : "";
     const response = await fetch(
       `/api/admin/worker-profile?workerId=${encodeURIComponent(targetWorkerId)}${applicationQuery}`,
@@ -571,7 +572,7 @@ export default function JobCandidateReviewClient() {
     const payload = (await response.json()) as WorkerProfilePayload & { error?: string };
     if (!response.ok) throw new Error(payload.error || "Failed to refresh profile");
     setProfile(payload);
-  }, [selected?.id]);
+  }, [selectedApplicationId]);
 
   function beginReuploadResume() {
     if (!selected?.id) return;
@@ -1363,13 +1364,20 @@ export default function JobCandidateReviewClient() {
                       >
                         <X className="h-4 w-4" strokeWidth={2.25} />
                       </button>
-                      <button
-                        type="button"
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] transition hover:bg-[#F8FAFC] sm:h-8 sm:w-8"
-                        aria-label="More"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
+                      <label className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F8FAFC] sm:h-8 sm:w-8">
+                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        <select aria-label="More" title="Change application status" value="" disabled={statusBusy}
+                          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                          onChange={(event) => {
+                            const option = statusOptions.find((status) => status.id === event.target.value);
+                            if (option) beginStatusChange(option);
+                          }}>
+                          <option value="" disabled>Change application status</option>
+                          {statusOptions.filter((status) => status.id !== selected?.status_id).map((status) => (
+                            <option key={status.id} value={status.id}>{status.name}</option>
+                          ))}
+                        </select>
+                      </label>
                     </div>
                   </div>
                   <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -1850,37 +1858,12 @@ export default function JobCandidateReviewClient() {
               )}
             </div>
 
-            <div className="max-h-[200px] overflow-y-auto rounded-[12px]">
+            <div className="max-h-[240px] overflow-y-auto rounded-[12px]">
               <h3 className="text-sm font-semibold text-[#0F172A]">Activity feed</h3>
               {selected ? (
-                <div className="mt-2 space-y-3">
-                  {upcomingInterview ? (
-                    <div>
-                      <p className="text-xs font-medium text-[#94A3B8]">
-                        {formatActivityDate(upcomingInterview.startsAt)}
-                      </p>
-                      <p className="mt-0.5 break-words text-xs leading-5 text-[#64748B]">
-                        Interview scheduled — {upcomingInterview.title} on{" "}
-                        {formatInterviewDate(upcomingInterview.startsAt)} at{" "}
-                        {formatInterviewTimeRange(
-                          upcomingInterview.startsAt,
-                          upcomingInterview.endsAt
-                        )}
-                        .
-                      </p>
-                    </div>
-                  ) : null}
-                  <div>
-                    <p className="text-xs font-medium text-[#94A3B8]">
-                      {formatActivityDate(selected.submitted_at || selected.created_at)}
-                    </p>
-                    <p className="mt-0.5 break-words text-xs leading-5 text-[#64748B]">
-                      {applicantName(selected)} applied to {jobTitle}.
-                    </p>
-                  </div>
-                </div>
+                <CandidateActivityTimeline applicationId={selected.id} reloadToken={matchReloadToken} />
               ) : (
-                <p className="mt-2 text-xs text-[#94A3B8]">No activity yet.</p>
+                <p className="mt-2 px-1 text-xs text-[#94A3B8]">No activity yet.</p>
               )}
             </div>
 

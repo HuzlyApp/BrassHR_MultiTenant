@@ -1,14 +1,15 @@
 /**
  * Shared resume upload gates — same spirit as /application/add-resume + /api/upload-resume.
- * Accepts PDF / DOC / DOCX formats only, then verifies the file looks like a résumé
+ * Accepts PDF and DOCX only (legacy .doc is not supported), then verifies the file looks like a résumé
  * (not a license, W-2, authorization form, etc.).
  */
 
-const ACCEPTED_RESUME_EXTENSIONS = [".pdf", ".doc", ".docx"] as const;
+export const MAX_RESUME_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+const ACCEPTED_RESUME_EXTENSIONS = [".pdf", ".docx"] as const;
 
 const ALLOWED_RESUME_MIME = new Set([
   "application/pdf",
-  "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ]);
 
@@ -17,7 +18,7 @@ const PHONE_RE =
   /(?:\+?1[\s.-]?)?(?:\(\s*\d{3}\s*\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b/;
 
 const RESUME_SECTION_HINTS = [
-  /\b(experience|employment\s*history|work\s*history|professional\s*summary|objective|profile)\b/i,
+  /\b(experience|employment\s*history|work\s*history|(?:professional\s*)?summary|objective|profile)\b/i,
   /\b(education|university|college|degree|bachelor|associate|diploma)\b/i,
   /\b(skills|certifications?|licen[sc]es?|qualifications?)\b/i,
   /\b(references?|achievements?|accomplishments?)\b/i,
@@ -46,6 +47,7 @@ export function isResumeUploadValidationError(error: unknown): boolean {
     message.includes("not a resume") ||
     message.includes("please upload a resume") ||
     message.includes("pdf, doc, or docx") ||
+    message.includes("pdf or docx") ||
     message.includes("max file size") ||
     message.includes("choose a resume") ||
     message.includes("legacy .doc") ||
@@ -76,20 +78,27 @@ export function isAcceptedResumeMime(mime: string): boolean {
   return ALLOWED_RESUME_MIME.has((mime || "").toLowerCase());
 }
 
-/** Client + server format gate (PDF / DOC / DOCX, max 10MB). */
+/** Client + server format gate (PDF / DOCX, max 5MB). */
 export function validateResumeUploadFile(input: {
   name: string;
   type?: string;
   size: number;
   maxBytes?: number;
 }): string | null {
-  const maxBytes = input.maxBytes ?? 10 * 1024 * 1024;
+  if (!Number.isFinite(input.size) || input.size <= 0) {
+    return "This resume file is empty. Please choose a non-empty PDF or DOCX file.";
+  }
+  const maxBytes = input.maxBytes ?? MAX_RESUME_UPLOAD_BYTES;
   const mime = (input.type || "").toLowerCase();
+  const lowerName = input.name.toLowerCase();
+  if (lowerName.endsWith(".doc") && !lowerName.endsWith(".docx")) {
+    return "Legacy .doc files are not supported. Please save the resume as .docx or PDF.";
+  }
   if (!isAcceptedResumeFileName(input.name) && !isAcceptedResumeMime(mime)) {
-    return "Please upload a resume in PDF, DOC, or DOCX format.";
+    return "Please upload a resume in PDF or DOCX format.";
   }
   if (input.size > maxBytes) {
-    return "Max file size is 10 MB.";
+    return `Max file size is ${maxBytes / (1024 * 1024)} MB.`;
   }
   return null;
 }
@@ -100,7 +109,9 @@ export function validateResumeUploadFile(input: {
  */
 export function validateExtractedResumeText(text: string): string | null {
   const trimmed = text.trim();
-  if (trimmed.length < 80) {
+  const compactResume = trimmed.length >= 40 && EMAIL_RE.test(trimmed) && PHONE_RE.test(trimmed) &&
+    /^\s*(?:professional\s+summary|summary|objective|experience|education|skills|qualifications)\s*:?\s*$/im.test(trimmed);
+  if (trimmed.length < 80 && !compactResume) {
     return "This file does not look like a resume. Please upload a readable resume (PDF or DOCX).";
   }
 

@@ -5,6 +5,8 @@ const extractResumeTextFromUploadMock = vi.hoisted(() => vi.fn());
 const createAdminJobApplicationMock = vi.hoisted(() => vi.fn());
 const findActiveApplicationForJobMock = vi.hoisted(() => vi.fn());
 const runAutoQuickMatchMock = vi.hoisted(() => vi.fn());
+const portalEmailMock = vi.hoisted(() => vi.fn(async () => ({ sent: true })));
+vi.mock("@/lib/applicant-portal/send-access-email", () => ({ sendApplicantPortalAccessEmail: portalEmailMock }));
 
 vi.mock("@/lib/resume/grok-parse-resume-cached", () => ({
   grokParseResumeCached: (...args: unknown[]) => grokParseResumeCachedMock(...args),
@@ -20,7 +22,8 @@ vi.mock("@/lib/jobs/service", () => ({
 }));
 
 vi.mock("@/lib/jobs/match-analysis/auto-quick-match", () => ({
-  runAutoQuickMatchForApplication: (...args: unknown[]) => runAutoQuickMatchMock(...args),
+  scheduleAutoQuickMatchForApplication: (...args: unknown[]) => runAutoQuickMatchMock(...args),
+  queuedAutoQuickMatchResult: () => ({ status: "ANALYZING" }),
 }));
 
 vi.mock("@/lib/onboarding/sync-worker-primary-resume-path", () => ({
@@ -127,11 +130,24 @@ function createSupabase(options: {
 }
 
 describe("adminAddCandidateFromResume resume save", () => {
+  it("saves the reviewed preview without waiting for a second AI parse", async () => {
+    const {supabase,inserts}=createSupabase({insertErrors:[]});
+    createAdminJobApplicationMock.mockResolvedValue({application:{id:"app-1"},applicantProfileId:"profile-1",jobTitle:"QA job"});
+    grokParseResumeCachedMock.mockImplementation(()=>new Promise(()=>{}));
+    const result=await adminAddCandidateFromResume(supabase as never,{
+      tenantId:"tenant-1",jobRequisitionId:"job-1",resumeFile:resumeFile(),workCity:"Atlanta",workState:"GA",
+      reviewedResume:{...PARSED,skills:["ICU"]},
+    });
+    expect(result.applicationId).toBe("app-1");
+    expect(grokParseResumeCachedMock).not.toHaveBeenCalled();
+    expect(inserts[0].parsed_json).toMatchObject({skills:["ICU"],city:"Atlanta"});
+  });
   afterEach(() => {
     vi.useRealTimers();
   });
 
   beforeEach(() => {
+    portalEmailMock.mockClear();
     grokParseResumeCachedMock.mockReset();
     extractResumeTextFromUploadMock.mockReset();
     createAdminJobApplicationMock.mockReset();
@@ -167,6 +183,32 @@ describe("adminAddCandidateFromResume resume save", () => {
     expect(inserts[0]?.job_application_id).toBe("app-1");
     expect(profileUpdates).toHaveLength(0);
     expect(result.applicationId).toBe("app-1");
+    expect(portalEmailMock).toHaveBeenCalledTimes(1);
+    expect(portalEmailMock).toHaveBeenCalledWith(supabase, expect.objectContaining({ tenantId: "tenant-1", workerId: "worker-1" }));
+    expect(result.portalEmail).toEqual({ sent: true });
+    expect(result.autoQuickMatch).toEqual({ status: "ANALYZING" });
+    expect(runAutoQuickMatchMock).toHaveBeenCalledWith(expect.objectContaining({ tenantId: "tenant-1", jobApplicationId: "app-1" }));
+  });
+
+  it("returns the saved candidate before portal delivery and queues the scoped email", async () => {
+    const { supabase, inserts } = createSupabase({ insertErrors: [] });
+    createAdminJobApplicationMock.mockResolvedValue({
+      application: { id: "app-1" }, applicantProfileId: "profile-1", jobTitle: "RN",
+    });
+    const tasks: Array<() => Promise<void>> = [];
+    const result = await adminAddCandidateFromResume(supabase as never, {
+      tenantId: "tenant-1", jobRequisitionId: "job-1", resumeFile: resumeFile(),
+      workCity: "Atlanta", workState: "GA", schedulePortalEmail: (task) => tasks.push(task),
+    });
+    expect(inserts).toHaveLength(1);
+    expect(result.applicationId).toBe("app-1");
+    expect(result.portalEmail).toEqual({ sent: false, queued: true });
+    expect(portalEmailMock).not.toHaveBeenCalled();
+    expect(tasks).toHaveLength(1);
+    await tasks[0]();
+    expect(portalEmailMock).toHaveBeenCalledWith(supabase, expect.objectContaining({
+      tenantId: "tenant-1", workerId: "worker-1",
+    }));
   });
 
   it("stops retrying when the timed-out insert actually landed", async () => {
@@ -221,6 +263,7 @@ describe("adminAddCandidateFromResume resume save", () => {
     const result = await pending;
 
     expect(result.applicationId).toBe("app-existing");
+    expect(portalEmailMock).toHaveBeenCalledTimes(1);
     expect(inserts[0]?.job_application_id).toBe("app-existing");
     expect(profileUpdates[0]).toMatchObject({
       resume_file_name: expect.any(String),
@@ -255,6 +298,7 @@ describe("adminAddCandidateFromResume resume save", () => {
     ).rejects.toMatchObject({ code: "DUPLICATE_APPLICATION" });
     expect(inserts).toHaveLength(0);
     expect(profileUpdates).toHaveLength(0);
+    expect(portalEmailMock).not.toHaveBeenCalled();
   });
 
   it("does not point the profile at a new file when every resume save times out", async () => {
@@ -287,5 +331,6 @@ describe("adminAddCandidateFromResume resume save", () => {
 
     expect(inserts).toHaveLength(3);
     expect(profileUpdates).toHaveLength(0);
+    expect(portalEmailMock).not.toHaveBeenCalled();
   });
 });

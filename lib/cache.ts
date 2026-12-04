@@ -2,6 +2,7 @@ import "server-only";
 
 import { Redis as UpstashRedis } from "@upstash/redis";
 import { logPerf } from "@/lib/perf";
+import { noteServerTimingCache, timeSpan } from "@/lib/perf/server-timing";
 import {
   buildCacheKey,
   CACHE_TTL_SECONDS,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/cache-keys";
 import {
   getRedisTimeoutMs,
+  __resetRedisCircuitForTests,
   isRedisCircuitOpen,
   markRedisUnavailable,
   withRedisTimeout,
@@ -120,9 +122,12 @@ async function createNodeRedisAdapter(url: string): Promise<CacheAdapter> {
   const connectMs = getRedisTimeoutMs();
   const client = createClient({
     url,
+    // Redis 5 / older Windows builds reject RESP3 HELLO; stay on RESP2.
+    RESP: 2,
     socket: {
       connectTimeout: connectMs,
-      reconnectStrategy: (retries) => (retries > 2 ? false : Math.min(retries * 200, 1000)),
+      // Avoid connection storms when Redis Cloud hits max clients.
+      reconnectStrategy: false,
     },
   });
   client.on("error", (error) => logCache("redis-error", error));
@@ -188,6 +193,7 @@ async function createAdapter(): Promise<CacheAdapter | null> {
 }
 
 async function getAdapter(): Promise<CacheAdapter | null> {
+  if (isRedisCircuitOpen()) return null;
   if (testAdapter !== undefined) return testAdapter;
   if (!adapterPromise) {
     adapterPromise = withRedisTimeout(createAdapter(), "adapter").catch((error) => {
@@ -197,26 +203,36 @@ async function getAdapter(): Promise<CacheAdapter | null> {
       return null;
     });
   }
-  return adapterPromise;
+  const pending = adapterPromise;
+  const adapter = await pending;
+  // A missing adapter during cooldown must not disable caching permanently.
+  if (!adapter && adapterPromise === pending) adapterPromise = null;
+  return adapter;
 }
 
 export async function getCache<T>(key: string): Promise<T | null> {
   try {
     const memoryCached = memoryGet(key);
     if (memoryCached != null) {
+      noteServerTimingCache(true, "memory");
       logCache("hit", `${key} source=memory`);
       return JSON.parse(memoryCached) as T;
     }
 
     const adapter = await getAdapter();
-    if (!adapter) return null;
+    if (!adapter) {
+      noteServerTimingCache(false, "miss");
+      return null;
+    }
 
-    const cached = await withRedisTimeout(adapter.get(key), "get");
+    const cached = await timeSpan("redis", () => withRedisTimeout(adapter.get(key), "get"));
     if (cached == null) {
+      noteServerTimingCache(false, "miss");
       logCache("miss", key);
       return null;
     }
 
+    noteServerTimingCache(true, "redis");
     logCache("hit", key);
     return JSON.parse(cached) as T;
   } catch (error) {
@@ -249,7 +265,7 @@ export async function setCache<T>(
     memorySet(key, serialized, ttlSeconds);
     const adapter = await getAdapter();
     if (!adapter) return true;
-    await adapter.set(key, serialized, ttlSeconds);
+    await withRedisTimeout(adapter.set(key, serialized, ttlSeconds), "set");
     return true;
   } catch (error) {
     logCache("set-error", { key, error });
@@ -272,7 +288,7 @@ export async function deleteCache(key: string): Promise<void> {
     const adapter = await getAdapter();
     memoryCache.delete(key);
     if (!adapter) return;
-    await adapter.delete(key);
+    await withRedisTimeout(adapter.delete(key), "delete");
   } catch (error) {
     logCache("delete-error", { key, error });
     markRedisUnavailable();
@@ -284,7 +300,7 @@ export async function deleteByPattern(pattern: string): Promise<void> {
     const adapter = await getAdapter();
     memoryDeleteByPattern(pattern);
     if (!adapter?.deleteByPattern) return;
-    await adapter.deleteByPattern(pattern);
+    await withRedisTimeout(adapter.deleteByPattern(pattern), "delete-pattern");
   } catch (error) {
     logCache("delete-pattern-error", { pattern, error });
     markRedisUnavailable();
@@ -343,6 +359,7 @@ export async function invalidateResourceCache(table: string, resourceId: string)
 }
 
 export function __setCacheAdapterForTests(adapter: CacheAdapter | null | undefined): void {
+  __resetRedisCircuitForTests();
   testAdapter = adapter;
   adapterPromise = null;
 }

@@ -18,6 +18,8 @@ export type ApplicantEmailContext = {
   applicationStatusUrl: string;
   applicantPortalUrl: string;
   applicantContinuationLink: string;
+  /** Relative portal path for in-app notification links (logged-in navigation). */
+  applicantContinuationPath?: string | null;
   continuationLinkId?: string;
   supportEmail: string;
   reason?: string;
@@ -128,6 +130,7 @@ export async function buildApplicantEmailContext(
     applicationStatusUrl,
     applicantPortalUrl,
     applicantContinuationLink: continuation?.url ?? applicationStatusUrl,
+    applicantContinuationPath: continuation?.target.path ?? null,
     continuationLinkId: continuation?.id,
     supportEmail: resolveSupportEmail(slug),
     reason: params.reason?.trim() || undefined,

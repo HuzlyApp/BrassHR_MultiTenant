@@ -44,13 +44,35 @@ export type OnboardingFlowListItem = {
 
 export type OnboardingFlowDetail = OnboardingFlowListItem & {
   builderDraft: SerializableWorkflowState;
+  hasPendingDraft?: boolean;
   createdBy: string | null;
   updatedBy: string | null;
+  professionId: string | null;
+  professionName: string | null;
+  employmentType: string | null;
 };
+
+type OnboardingFlowRowWithProfession = OnboardingFlowRow & {
+  profession_id?: string | null;
+  employment_type?: string | null;
+  tenant_professions?: { name: string } | { name: string }[] | null;
+};
+
+const FLOW_DETAIL_SELECT =
+  "id, tenant_id, library_id, template_id, name, status, created_as_blank, builder_draft, created_by, updated_by, created_at, updated_at, profession_id, employment_type, tenant_professions(name)";
 
 function parseDraft(raw: unknown): SerializableWorkflowState {
   if (isSerializableWorkflowState(raw)) return raw;
   return { nodes: [], edges: [] };
+}
+
+function professionNameFromJoin(
+  joined: OnboardingFlowRowWithProfession["tenant_professions"]
+): string | null {
+  if (!joined) return null;
+  const row = Array.isArray(joined) ? joined[0] : joined;
+  const name = row?.name?.trim();
+  return name || null;
 }
 
 function toListItem(row: OnboardingFlowRow): OnboardingFlowListItem {
@@ -66,12 +88,16 @@ function toListItem(row: OnboardingFlowRow): OnboardingFlowListItem {
   };
 }
 
-function toDetail(row: OnboardingFlowRow): OnboardingFlowDetail {
+function toDetail(row: OnboardingFlowRowWithProfession): OnboardingFlowDetail {
   return {
     ...toListItem(row),
     builderDraft: parseDraft(row.builder_draft),
+    hasPendingDraft: Boolean(pendingFlowDraft(row.builder_draft)),
     createdBy: row.created_by,
     updatedBy: row.updated_by,
+    professionId: row.profession_id ? String(row.profession_id) : null,
+    professionName: professionNameFromJoin(row.tenant_professions),
+    employmentType: row.employment_type?.trim() || null,
   };
 }
 
@@ -496,7 +522,8 @@ export async function listOnboardingFlows(
     return { flows: [], publishedCount: 0, unpublishedCount: 0, library: null };
   }
 
-  await ensureDefaultTenantOnboardingFlows(supabase, tenantId, library.id);
+  // Listing a folder must not provision or recreate workflows. Default creation
+  // belongs to the explicit onboarding setup/assignment paths.
 
   const baseQuery = supabase
     .from("onboarding_flows")
@@ -537,13 +564,12 @@ export async function listOnboardingFlows(
 export async function getOnboardingFlowById(
   supabase: OnboardingDbClient,
   tenantId: string,
-  flowId: string
+  flowId: string,
+  options?: { includePendingDraft?: boolean }
 ): Promise<OnboardingFlowDetail | null> {
   const { data, error } = await supabase
     .from("onboarding_flows")
-    .select(
-      "id, tenant_id, library_id, template_id, name, status, created_as_blank, builder_draft, created_by, updated_by, created_at, updated_at"
-    )
+    .select(FLOW_DETAIL_SELECT)
     .eq("id", flowId)
     .eq("tenant_id", tenantId)
     .maybeSingle();
@@ -551,9 +577,53 @@ export async function getOnboardingFlowById(
   if (error) throw error;
   if (!data) return null;
 
-  const row = data as OnboardingFlowRow;
-  const builderDraft = await loadFlowBuilderDraft(supabase, flowId, row.builder_draft);
+  const row = data as OnboardingFlowRowWithProfession;
+  const pendingDraft = pendingFlowDraft(row.builder_draft);
+  const builderDraft = options?.includePendingDraft && pendingDraft
+    ? pendingDraft
+    : await loadFlowBuilderDraft(supabase, flowId, row.builder_draft);
   return { ...toDetail(row), builderDraft };
+}
+
+/** Top-level nodes/edges remain published; only the editor reads pending edits. */
+function pendingFlowDraft(raw: unknown): SerializableWorkflowState | null {
+  const pending = raw && typeof raw === "object" ? (raw as Record<string, unknown>).pending_builder_draft : null;
+  return isSerializableWorkflowState(pending) ? pending : null;
+}
+
+/** BUG-466: published readers must never hydrate pending_builder_draft as canvas state. */
+export function publishedBuilderDraft(raw: unknown): SerializableWorkflowState {
+  if (!raw || typeof raw !== "object") return { nodes: [], edges: [] };
+  const record = raw as Record<string, unknown>;
+  const nodes = Array.isArray(record.nodes) ? record.nodes : [];
+  const edges = Array.isArray(record.edges) ? record.edges : [];
+  return { nodes, edges } as SerializableWorkflowState;
+}
+
+/** Copy only configuration. Candidate instances, progress and mappings remain on the source. */
+export async function duplicateOnboardingFlow(supabase: OnboardingDbClient, tenantId: string, flowId: string, createdBy: string): Promise<OnboardingFlowDetail> {
+  const source = await getOnboardingFlowById(supabase, tenantId, flowId);
+  if (!source) throw new Error("Flow not found");
+  const { data: names, error: namesError } = await supabase.from("onboarding_flows").select("name").eq("tenant_id", tenantId);
+  if (namesError) throw namesError;
+  const used = new Set((names ?? []).map((row: { name: string }) => normalizeFlowNameKey(row.name)));
+  let name = "";
+  for (let n = 1; n <= 1000; n += 1) {
+    const suffix = n === 1 ? " (copy)" : ` (copy ${n})`;
+    const candidate = `${source.name.slice(0, 120 - suffix.length).trimEnd()}${suffix}`;
+    if (!used.has(normalizeFlowNameKey(candidate))) { name = candidate; break; }
+  }
+  if (!name) throw new Error("Choose a different workflow name before duplicating.");
+  const { data, error } = await supabase.from("onboarding_flows").insert({
+    tenant_id: tenantId, library_id: source.libraryId, template_id: source.templateId,
+    name, status: "unpublished", created_as_blank: source.createdAsBlank, builder_draft: source.builderDraft,
+    profession_id: source.professionId, employment_type: source.employmentType,
+    created_by: createdBy, updated_by: createdBy,
+  }).select(FLOW_DETAIL_SELECT).single();
+  if (error) throw error;
+  const detail = toDetail(data as OnboardingFlowRowWithProfession);
+  if (source.builderDraft.nodes.length) await replaceFlowStepsFromDraft(supabase, detail.id, source.builderDraft);
+  return { ...detail, builderDraft: source.builderDraft };
 }
 
 export async function createOnboardingFlow(
@@ -586,7 +656,7 @@ export async function createOnboardingFlow(
   }
 
   let builderDraft: SerializableWorkflowState = { nodes: [], edges: [] };
-  let templateId: string | null = input.templateId ?? null;
+  const templateId: string | null = input.templateId ?? null;
   const createAsBlank = input.createAsBlank === true || !templateId;
 
   if (!createAsBlank && templateId) {
@@ -626,9 +696,7 @@ export async function createOnboardingFlow(
       created_by: input.createdBy,
       updated_by: input.createdBy,
     })
-    .select(
-      "id, tenant_id, library_id, template_id, name, status, created_as_blank, builder_draft, created_by, updated_by, created_at, updated_at"
-    )
+    .select(FLOW_DETAIL_SELECT)
     .single();
 
   if (error) {
@@ -636,11 +704,15 @@ export async function createOnboardingFlow(
     throw new Error(message || "Failed to create onboarding flow");
   }
 
-  const detail = toDetail(data as OnboardingFlowRow);
+  const detail = toDetail(data as OnboardingFlowRowWithProfession);
   if (builderDraft.nodes.length) {
     await replaceFlowStepsFromDraft(supabase, detail.id, builderDraft);
   }
   return { ...detail, builderDraft };
+}
+
+export class OnboardingFlowConflictError extends Error {
+  constructor() { super("This workflow changed in another tab. Reload before saving to keep the latest changes."); }
 }
 
 export async function updateOnboardingFlow(
@@ -651,12 +723,15 @@ export async function updateOnboardingFlow(
     name?: string;
     status?: OnboardingFlowStatus;
     libraryId?: string | null;
+    employmentType?: "W2" | "1099" | "RNR" | null;
     builderDraft?: SerializableWorkflowState;
     updatedBy: string;
+    expectedUpdatedAt?: string;
   }
 ): Promise<OnboardingFlowDetail> {
   const existing = await getOnboardingFlowById(supabase, tenantId, flowId);
   if (!existing) throw new Error("Flow not found");
+  if (input.expectedUpdatedAt && input.expectedUpdatedAt !== existing.updatedAt) throw new OnboardingFlowConflictError();
 
   if (input.name !== undefined) {
     const duplicate = await findDuplicateOnboardingFlowName(supabase, tenantId, input.name, {
@@ -667,36 +742,64 @@ export async function updateOnboardingFlow(
 
   const patch: Record<string, unknown> = {
     updated_by: input.updatedBy,
+    updated_at: new Date().toISOString(),
   };
 
   if (input.name !== undefined) patch.name = input.name.trim();
   if (input.status !== undefined) patch.status = input.status;
   if (input.libraryId !== undefined) patch.library_id = input.libraryId;
-  if (input.builderDraft !== undefined) patch.builder_draft = input.builderDraft;
+  // BUG-377: allow Staffing workflows to set RnR / W2 / 1099 employment type.
+  if (input.employmentType !== undefined) {
+    patch.employment_type = input.employmentType;
+  }
+  const publishing = input.status === "published";
+  const nextDraft = input.builderDraft ?? (publishing
+    ? (await getOnboardingFlowById(supabase, tenantId, flowId, { includePendingDraft: true }))?.builderDraft
+    : undefined);
+  const savePendingOnly = existing.status === "published" && !publishing;
+  if (nextDraft !== undefined) {
+    if (savePendingOnly) {
+      // Nest under the published JSON canvas (strip any prior pending envelope).
+      const { data: rawDraftRow } = await supabase
+        .from("onboarding_flows")
+        .select("builder_draft")
+        .eq("id", flowId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      const fromRaw = publishedBuilderDraft(rawDraftRow?.builder_draft);
+      const published =
+        fromRaw.nodes.length > 0
+          ? fromRaw
+          : { nodes: existing.builderDraft.nodes, edges: existing.builderDraft.edges };
+      patch.builder_draft = { ...published, pending_builder_draft: nextDraft };
+    } else {
+      patch.builder_draft = nextDraft;
+    }
+  }
 
   const { data, error } = await supabase
     .from("onboarding_flows")
     .update(patch)
     .eq("id", flowId)
     .eq("tenant_id", tenantId)
-    .select(
-      "id, tenant_id, library_id, template_id, name, status, created_as_blank, builder_draft, created_by, updated_by, created_at, updated_at"
-    )
+    .eq("updated_at", existing.updatedAt)
+    .select(FLOW_DETAIL_SELECT)
     .single();
 
   if (error) {
+    if (error.code === "PGRST116") throw new OnboardingFlowConflictError();
     throw new Error(
       [error.message, error.details, error.hint].filter(Boolean).join(" — ") ||
         "Failed to update onboarding flow"
     );
   }
 
-  const detail = toDetail(data as OnboardingFlowRow);
-  if (input.builderDraft) {
-    await replaceFlowStepsFromDraft(supabase, flowId, input.builderDraft);
-    detail.builderDraft = input.builderDraft;
+  const detail = toDetail(data as OnboardingFlowRowWithProfession);
+  if (nextDraft) {
+    if (!savePendingOnly) await replaceFlowStepsFromDraft(supabase, flowId, nextDraft);
+    detail.builderDraft = nextDraft;
   } else {
-    detail.builderDraft = await loadFlowBuilderDraft(
+    detail.builderDraft = pendingFlowDraft((data as OnboardingFlowRow).builder_draft) ?? await loadFlowBuilderDraft(
       supabase,
       flowId,
       detail.builderDraft

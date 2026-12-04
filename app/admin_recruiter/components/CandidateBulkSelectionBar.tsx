@@ -3,11 +3,13 @@
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { ListExportDropdown } from "@/app/admin_recruiter/components/ListExportDropdown";
 import {
+  BULK_SELECTION_SNACKBAR_BG,
   BULK_SELECTION_SNACKBAR_ACTION_CLASS,
   BULK_SELECTION_SNACKBAR_CLASS,
   BULK_SELECTION_SNACKBAR_ICON_BTN_CLASS,
   BULK_SELECTION_SNACKBAR_LABEL_CLASS,
 } from "@/app/admin_recruiter/components/bulk-selection-snackbar-styles";
+import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 import { RefreshCw, RotateCcw, Sparkles } from "lucide-react";
 
 const CANDIDATE_ARCHIVE_ICON_SRC = "/icons/jobs-icons/archived.svg";
@@ -46,6 +48,8 @@ type CandidateBulkSelectionBarProps = {
   analyzeDisabled?: boolean;
   reanalyzeDisabled?: boolean;
   hideClaim?: boolean;
+  /** When true, flush into a rounded parent card (no corner white gaps). */
+  flushTop?: boolean;
   onClaim?: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
@@ -71,6 +75,7 @@ export function CandidateBulkSelectionBar({
   analyzeDisabled = false,
   reanalyzeDisabled = false,
   hideClaim = false,
+  flushTop = false,
   onClaim,
   onArchive,
   onDelete,
@@ -80,6 +85,7 @@ export function CandidateBulkSelectionBar({
   onExportXls,
   onClear,
 }: CandidateBulkSelectionBarProps) {
+  const { canEdit, canDelete } = useModulePermission("hiring");
   if (selectedCount <= 0) return null;
 
   const selectedLabel =
@@ -88,10 +94,18 @@ export function CandidateBulkSelectionBar({
   const claimLabel = eligibleCount === 1 ? "Claim Candidate" : "Claim Candidates";
   const busy = claimBusy || archiveBusy || deleteBusy || analyzeBusy;
   const showExport = Boolean(onExportCsv && onExportXls);
+  const showEditActions = canEdit;
+  const showDeleteActions = canDelete;
 
   return (
     <div
-      className={`sticky top-0 z-20 ${BULK_SELECTION_SNACKBAR_CLASS}`}
+      className={`sticky top-0 z-20 ${BULK_SELECTION_SNACKBAR_CLASS} ${
+        flushTop ? "rounded-t-xl border-x-0 border-t-0" : ""
+      }`}
+      style={{
+        backgroundColor: BULK_SELECTION_SNACKBAR_BG,
+        borderColor: "var(--brand-primary)",
+      }}
       role="status"
       aria-live="polite"
     >
@@ -113,31 +127,31 @@ export function CandidateBulkSelectionBar({
             disabled={busy || exportDisabled}
           />
         ) : null}
-        {onAnalyze ? (
+        {showEditActions && onAnalyze ? (
           <button
             type="button"
             onClick={onAnalyze}
             disabled={busy || analyzeDisabled}
             className={BULK_SELECTION_SNACKBAR_ACTION_CLASS}
-            title="Analyze selected candidates that have not been analyzed yet"
+            title="Run Quick Match on selected applicants that have not been matched yet"
           >
             <Sparkles className="size-4 shrink-0" aria-hidden />
-            {analyzeBusy ? "Analyzing…" : "Analyze"}
+            {analyzeBusy ? "Matching…" : "Quick match"}
           </button>
         ) : null}
-        {onReanalyze ? (
+        {showEditActions && onReanalyze ? (
           <button
             type="button"
             onClick={onReanalyze}
             disabled={busy || reanalyzeDisabled}
             className={BULK_SELECTION_SNACKBAR_ACTION_CLASS}
-            title="Reanalyze selected candidates that already have a match score"
+            title="Re-run Quick Match on selected applicants that already have a match score"
           >
             <RefreshCw className="size-4 shrink-0" aria-hidden />
-            Reanalyze
+            Re-quick match
           </button>
         ) : null}
-        {onArchive ? (
+        {showEditActions && onArchive ? (
           <button
             type="button"
             onClick={onArchive}
@@ -148,7 +162,7 @@ export function CandidateBulkSelectionBar({
             {archiveBusy ? "Archiving…" : archiveLabel}
           </button>
         ) : null}
-        {onDelete ? (
+        {showDeleteActions && onDelete ? (
           <button
             type="button"
             onClick={onDelete}
@@ -159,7 +173,7 @@ export function CandidateBulkSelectionBar({
             Delete
           </button>
         ) : null}
-        {!hideClaim && onClaim ? (
+        {showEditActions && !hideClaim && onClaim ? (
           <button
             type="button"
             onClick={onClaim}

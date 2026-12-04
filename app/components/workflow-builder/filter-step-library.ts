@@ -6,7 +6,12 @@ export function flattenStepLibrary(categories: StepCategory[]): StepDefinition[]
   return categories.flatMap((category) => category.steps);
 }
 
-/** Historical / UI aliases that map to the same catalog task. */
+/**
+ * Historical / UI aliases that map to the same catalog task.
+ * Only legacy renames belong here — never distinct same-stage siblings
+ * (e.g. submit-to-msp vs submit-to-client, or manager-approval vs
+ * manager-facility-approval).
+ */
 const LIBRARY_STEP_ID_ALIASES: Record<string, readonly string[]> = {
   "pay-rate-hire-date": ["pay-and-start-date"],
   "pay-and-start-date": ["pay-rate-hire-date"],
@@ -14,15 +19,11 @@ const LIBRARY_STEP_ID_ALIASES: Record<string, readonly string[]> = {
   "agreement-esign": ["employee-agreement"],
   "i9-right-to-work-verification": ["i9-section-1"],
   "i9-section-1": ["i9-right-to-work-verification"],
-  "manager-approval": ["manager-facility-approval"],
-  "manager-facility-approval": ["manager-approval"],
   "offer-acceptance": ["offer-accepted"],
   "offer-accepted": ["offer-acceptance"],
   "completion-milestone": ["pre-hire-completion-milestone", "post-hire-completion-milestone"],
   "pre-hire-completion-milestone": ["completion-milestone"],
   "post-hire-completion-milestone": ["completion-milestone"],
-  "submit-to-msp": ["submit-to-client", "release-to-client"],
-  "submit-to-client": ["submit-to-msp"],
 };
 
 function normalizeLibraryLabel(label: string | null | undefined): string {

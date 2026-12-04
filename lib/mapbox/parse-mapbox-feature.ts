@@ -5,6 +5,7 @@ import type {
 } from "@/lib/mapbox/address-validation-types"
 
 export type MapboxGeocodeFeature = {
+  place_type?: string[]
   id?: string
   place_name?: string
   relevance?: number
@@ -16,6 +17,23 @@ export type MapboxGeocodeFeature = {
     text?: string
     short_code?: string
   }>
+}
+
+export function isStreetAddressFeature(feature: MapboxGeocodeFeature): boolean {
+  return (!feature.place_type?.length || feature.place_type.includes("address")) &&
+    Boolean(feature.address?.trim() && feature.text?.trim())
+}
+
+/**
+ * Autocomplete while typing often returns street-name matches before a house number exists.
+ * Accept those so 3+ character searches still show selectable suggestions.
+ */
+export function isAutocompleteAddressFeature(feature: MapboxGeocodeFeature): boolean {
+  if (feature.place_type?.length && !feature.place_type.includes("address")) return false
+  const streetName = feature.text?.trim() ?? ""
+  if (!streetName) return false
+  // Prefer numbered addresses when Mapbox provides them; otherwise keep street-name hits.
+  return true
 }
 
 function contextText(

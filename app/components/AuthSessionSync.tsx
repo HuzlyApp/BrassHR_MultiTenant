@@ -2,9 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { clearStaffListSessionCache } from "@/lib/lists/staff-list-session-cache";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { isStaffRole, parseAppRole } from "@/lib/auth/app-role";
+import { isGodAdminUser } from "@/lib/auth/god-admin";
 import { getBrowserSession, isAuthLockContentionError } from "@/lib/auth/browser-session";
 import { idleLogoutRedirectPath } from "@/lib/auth/idle-session";
 import {
@@ -22,10 +25,11 @@ import {
  * token-free bus (BroadcastChannel + storage) so UI/middleware refresh promptly.
  */
 export default function AuthSessionSync() {
+  const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname() ?? "/";
   const pathnameRef = useRef(pathname);
-  pathnameRef.current = pathname;
+  useEffect(() => { pathnameRef.current = pathname; }, [pathname]);
   const lastHandledAtRef = useRef(0);
   const applyingRemoteRef = useRef(false);
   const clearingRef = useRef(false);
@@ -96,7 +100,15 @@ export default function AuthSessionSync() {
       const previousUserId = lastUserIdRef.current;
       lastUserIdRef.current = result.userId;
       if (previousUserId && result.userId && previousUserId !== result.userId) {
+        const isStaffPath = path.startsWith("/admin_recruiter") || path.startsWith("/godadmin") || path.startsWith("/braas-hr");
+        const nextRole = parseAppRole(session?.user?.app_metadata?.role);
+        const nextIsStaff = Boolean(session?.user && (isStaffRole(nextRole || "") || isGodAdminUser(session.user)));
+        if (isStaffPath && !nextIsStaff) {
+          router.replace(idleLogoutRedirectPath(path, "session_replaced"));
+          return;
+        }
         clearStaffListSessionCache();
+        queryClient.clear();
       }
       const sessionChanged = previousUserId !== result.userId;
 
@@ -155,6 +167,7 @@ export default function AuthSessionSync() {
 
       if (event === "SIGNED_OUT") {
         clearStaffListSessionCache();
+        queryClient.clear();
         lastUserIdRef.current = null;
         if (isSessionGuardedPath(pathnameRef.current)) {
           router.replace(idleLogoutRedirectPath(pathnameRef.current));
@@ -173,6 +186,9 @@ export default function AuthSessionSync() {
           lastUserIdRef.current !== nextUserId)
       ) {
         clearStaffListSessionCache();
+        if (lastUserIdRef.current !== nextUserId) {
+          queryClient.clear();
+        }
       }
 
       lastUserIdRef.current = nextUserId;
@@ -195,7 +211,7 @@ export default function AuthSessionSync() {
       bus.close();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [router]);
+  }, [router, queryClient]);
 
   return null;
 }

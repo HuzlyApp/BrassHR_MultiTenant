@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { supabaseAuthCookieOptions } from '@/lib/auth/session-cookie';
 import { getSupabaseAnonKey, getSupabaseUrl } from '@/lib/supabase-env';
+import { createResilientFetch } from '@/lib/supabase/resilient-fetch';
 
 export async function createClient() {
   const cookieStore = await cookies();
@@ -17,6 +18,7 @@ export async function createClient() {
     key,
     {
       cookieOptions: supabaseAuthCookieOptions(),
+      global: { fetch: createResilientFetch() },
       cookies: {
         getAll() {
           return cookieStore.getAll();

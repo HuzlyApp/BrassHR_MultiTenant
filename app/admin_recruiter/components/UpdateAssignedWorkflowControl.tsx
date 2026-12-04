@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, GitBranch, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { dispatchCandidatePipelineRefresh } from "@/lib/admin/candidate-pipeline-events";
@@ -25,18 +33,27 @@ type UpdateAssignedWorkflowControlProps = {
   workerId: string;
   disabled?: boolean;
   className?: string;
+  /** Optional override so the trigger matches surrounding header button styles (e.g. 2.0 outline). */
+  buttonClassName?: string;
 };
 
 const actionBtnBase =
   "inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1 rounded-md border bg-white px-1.5 text-center text-[10px] font-semibold leading-4 disabled:cursor-not-allowed disabled:opacity-50 min-[700px]:h-8 min-[700px]:flex-none min-[700px]:gap-1.5 min-[700px]:px-3 min-[700px]:text-xs";
 
+const MENU_WIDTH = 320;
+const MENU_MAX_HEIGHT = 288;
+
 export default function UpdateAssignedWorkflowControl({
   workerId,
   disabled = false,
   className,
+  buttonClassName,
 }: UpdateAssignedWorkflowControlProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [applicationId, setApplicationId] = useState<string | null>(null);
@@ -46,6 +63,30 @@ export default function UpdateAssignedWorkflowControl({
   const [pendingWorkflow, setPendingWorkflow] = useState<WorkflowOption | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const placeMenu = useCallback(() => {
+    const button = buttonRef.current;
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    const width = Math.min(MENU_WIDTH, Math.max(240, window.innerWidth - 16));
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const openUp = spaceBelow < Math.min(MENU_MAX_HEIGHT, 180) && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(160, Math.min(MENU_MAX_HEIGHT, openUp ? spaceAbove : spaceBelow));
+    const left = Math.min(
+      Math.max(8, rect.right - width),
+      Math.max(8, window.innerWidth - width - 8)
+    );
+    setMenuStyle({
+      position: "fixed",
+      top: openUp ? undefined : rect.bottom + 4,
+      bottom: openUp ? window.innerHeight - rect.top + 4 : undefined,
+      left,
+      width,
+      maxHeight,
+      zIndex: 80,
+    });
+  }, []);
 
   const loadOptions = useCallback(async () => {
     if (!workerId.trim()) return;
@@ -75,12 +116,26 @@ export default function UpdateAssignedWorkflowControl({
     void loadOptions();
   }, [open, loadOptions]);
 
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuStyle(null);
+      return;
+    }
+    placeMenu();
+    window.addEventListener("resize", placeMenu);
+    window.addEventListener("scroll", placeMenu, true);
+    return () => {
+      window.removeEventListener("resize", placeMenu);
+      window.removeEventListener("scroll", placeMenu, true);
+    };
+  }, [open, placeMenu, loadingOptions, workflows.length, optionsError]);
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !confirmOpen) setOpen(false);
@@ -158,35 +213,20 @@ export default function UpdateAssignedWorkflowControl({
     }
   };
 
-  return (
-    <>
-      <div ref={rootRef} className={`relative ${className ?? ""}`}>
-        <button
-          type="button"
-          disabled={disabled || busy}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-          title="Update assigned workflow for this candidate"
-          className={`${actionBtnBase} border-[color:var(--brand-primary)] text-[color:var(--brand-primary)] hover:bg-[color:color-mix(in_srgb,var(--brand-primary)_8%,white)]`}
-        >
-          {busy ? (
-            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />
-          ) : (
-            <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          )}
-          <span className="hidden min-[480px]:inline min-[700px]:hidden">Workflow</span>
-          <span className="hidden min-[700px]:inline">Update assigned workflow</span>
-          <span className="min-[480px]:hidden">Workflow</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
-        </button>
-
-        {open ? (
+  const menu =
+    open && menuStyle
+      ? createPortal(
           <div
+            ref={menuRef}
             role="listbox"
             aria-label="Select workflow"
-            className="absolute right-0 z-40 mt-1 max-h-72 w-[min(20rem,calc(100vw-2rem))] overflow-auto rounded-lg border border-[#E5E7EB] bg-white py-1 shadow-lg"
+            style={menuStyle}
+            className="overflow-auto rounded-lg border border-[#E5E7EB] bg-white py-1 shadow-lg"
           >
+            <p className="border-b border-[#E5E7EB] px-3 py-2 text-xs text-[#667085]">
+              This application keeps its assigned workflow when the job changes. Choose a workflow
+              here to update this applicant.
+            </p>
             {loadingOptions ? (
               <div className="flex items-center gap-2 px-3 py-3 text-xs text-[#667085]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -214,14 +254,21 @@ export default function UpdateAssignedWorkflowControl({
                     disabled={busy}
                     onClick={() => selectWorkflow(workflow)}
                     className={`flex w-full items-start px-3 py-2 text-left text-xs hover:bg-[#F8FAFC] ${
-                      selected ? "bg-[color:color-mix(in_srgb,var(--brand-primary)_8%,white)]" : ""
+                      selected
+                        ? "bg-[color:color-mix(in_srgb,var(--brand-primary)_8%,white)]"
+                        : ""
                     }`}
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold text-[#111827]">{workflow.name}</span>
+                      {workflow.employmentType ? (
+                        <span className="mt-0.5 block text-[10px] text-[#667085]">
+                          Payroll type: {workflow.employmentType}
+                        </span>
+                      ) : null}
                       {selected ? (
                         <span className="mt-0.5 block text-[10px] text-[#667085]">
-                          Currently assigned
+                          Assigned to this application
                         </span>
                       ) : null}
                     </span>
@@ -229,9 +276,38 @@ export default function UpdateAssignedWorkflowControl({
                 );
               })
             )}
-          </div>
-        ) : null}
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <>
+      <div ref={rootRef} className={`relative ${className ?? ""}`}>
+        <button
+          ref={buttonRef}
+          type="button"
+          disabled={disabled || busy}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          title="Choose the W2 or 1099 onboarding workflow for this hire"
+          className={
+            buttonClassName?.trim() ||
+            `${actionBtnBase} border-[color:var(--brand-primary)] text-[color:var(--brand-primary)] hover:bg-[color:color-mix(in_srgb,var(--brand-primary)_8%,white)]`
+          }
+        >
+          {busy ? (
+            <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
+          ) : (
+            <GitBranch className="size-3.5 shrink-0" aria-hidden />
+          )}
+          <span>Update assigned workflow</span>
+          <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden />
+        </button>
       </div>
+
+      {menu}
 
       <CandidateWorkflowReassignConfirmModal
         open={confirmOpen}

@@ -15,6 +15,7 @@ import type {
   AdminResumeParsePreview,
 } from "@/app/api/admin/add-candidate-from-resume/parse/route";
 import BrandedUploadIcon from "@/app/components/BrandedUploadIcon";
+import { BulkDataImport } from "@/app/admin_recruiter/components/BulkDataImport";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import SuccessModal from "@/app/components/SuccessModal";
 import ErrorModal from "@/app/components/ErrorModal";
@@ -25,6 +26,7 @@ import SearchableSelectField from "@/app/tenant-onboarding/SearchableSelectField
 import { validateAddCandidateField } from "@/lib/jobs/add-candidate-validation";
 import { PERSON_NAME_MAX_LENGTH, validatePersonName } from "@/lib/person-name";
 import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { putResumeToSignedUrl } from "@/lib/resume/put-signed-resume";
 import { buildWorkerResumeFileName } from "@/lib/resume/worker-resume-file-name";
 import { readServiceAreaApiMessage, SERVICE_AREA_COPY } from "@/lib/service-area/copy";
 import { locationFromFreeText, normalizeStateCode } from "@/lib/service-area/normalize";
@@ -89,7 +91,7 @@ function workLocationFromJob(job: JobLocationSource): {
 }
 
 const PARSE_FAILED_FALLBACK =
-  "Resume parsing failed. Please upload a valid resume or fill in the required fields manually.";
+  "Resume parsing failed. A readable resume file or pasted resume text is required. You can correct the extracted fields below before adding the candidate.";
 const MIN_PASTED_RESUME_LENGTH = 80;
 
 export type AddCandidateJobOption = {
@@ -112,13 +114,33 @@ type AddCandidateModalProps = {
 const FIELD_LABEL_CLASS = "mb-1.5 block text-sm font-normal text-[#6B7280]";
 const FIELD_INPUT_CLASS =
   "w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2.5 text-sm text-[#334155] outline-none transition placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_12%,transparent)]";
-const FIELD_SELECT_CLASS =
-  "h-10 w-full min-w-0 cursor-pointer appearance-none rounded-lg border border-[#CBD5E1] bg-white bg-[length:12px_12px] bg-[right_12px_center] bg-no-repeat px-3 pr-9 text-sm font-normal leading-6 text-[#334155] outline-none transition hover:bg-zinc-50 focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_12%,transparent)]";
-const SELECT_CHEVRON = {
-  backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-  )}")`,
-} as const;
+
+/** Build searchable labels; disambiguate duplicate job titles with a short id. */
+function buildJobPickerLabels(options: AddCandidateJobOption[]): {
+  labels: string[];
+  labelById: Map<string, string>;
+  idByLabel: Map<string, string>;
+} {
+  const titleCounts = new Map<string, number>();
+  for (const option of options) {
+    const title = option.title.trim() || "Untitled job";
+    titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
+  }
+  const labelById = new Map<string, string>();
+  const idByLabel = new Map<string, string>();
+  const labels: string[] = [];
+  for (const option of options) {
+    const title = option.title.trim() || "Untitled job";
+    const label =
+      (titleCounts.get(title) ?? 0) > 1
+        ? `${title} (${option.id.slice(0, 8)})`
+        : title;
+    labelById.set(option.id, label);
+    idByLabel.set(label, option.id);
+    labels.push(label);
+  }
+  return { labels, labelById, idByLabel };
+}
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -229,11 +251,13 @@ export default function AddCandidateModal({
   const [locationLoading, setLocationLoading] = useState(false);
   const [citiesLoading, setCitiesLoading] = useState(false);
   const [jobLocationLoading, setJobLocationLoading] = useState(false);
+  const [jobLocationError, setJobLocationError] = useState<string | null>(null);
   const [resumeTitle, setResumeTitle] = useState("");
   const [resumeText, setResumeText] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [bulkImportBusy, setBulkImportBusy] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [errorOpen, setErrorOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -255,7 +279,6 @@ export default function AddCandidateModal({
     () => validatePersonName(lastName, { label: "Last name" }),
     [lastName]
   );
-  const namesValid = firstNameCheck.ok && lastNameCheck.ok;
   const nameNeedsReview = Boolean(nameReview?.needsReview && nameReview.rawExtract);
   const firstNameError =
     !firstNameCheck.ok && (firstName.trim() || nameNeedsReview) ? firstNameCheck.error : null;
@@ -264,6 +287,13 @@ export default function AddCandidateModal({
 
   const showJobPicker = Boolean(jobOptions?.length) && !jobId.trim();
   const effectiveJobId = (jobId.trim() || selectedJobId).trim();
+  const jobPicker = useMemo(
+    () => buildJobPickerLabels(jobOptions ?? []),
+    [jobOptions]
+  );
+  const selectedJobLabel = selectedJobId
+    ? jobPicker.labelById.get(selectedJobId) ?? ""
+    : "";
   const effectiveJobTitle =
     jobTitle?.trim() ||
     jobOptions?.find((option) => option.id === effectiveJobId)?.title ||
@@ -272,6 +302,23 @@ export default function AddCandidateModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   /** Ignore responses from parses the recruiter has already superseded. */
   const parseRequestRef = useRef(0);
+  const stagedResumeRef = useRef<{ file: File; path: string } | null>(null);
+
+  const stageResume = useCallback(async (file: File) => {
+    if (stagedResumeRef.current?.file === file) return stagedResumeRef.current.path;
+    const response = await fetch("/api/admin/add-candidate-from-resume/upload", {
+      method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileName: file.name, fileSizeBytes: file.size, contentType: file.type }),
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.uploadUrl || !payload.objectPath) {
+      throw new Error(payload.error || "Could not start resume upload.");
+    }
+    await putResumeToSignedUrl(payload.uploadUrl, file);
+    stagedResumeRef.current = { file, path: payload.objectPath };
+    return payload.objectPath as string;
+  }, []);
+  const parseAbortRef = useRef<AbortController | null>(null);
   const modalBodyRef = useRef<HTMLDivElement>(null);
   const workLocationAlertRef = useRef<HTMLParagraphElement>(null);
   /** Last worksite loaded from the job, restored for each new candidate. */
@@ -279,6 +326,8 @@ export default function AddCandidateModal({
 
   const resetParse = useCallback(() => {
     parseRequestRef.current += 1;
+    parseAbortRef.current?.abort();
+    parseAbortRef.current = null;
     setParseState("idle");
     setParsePreview(null);
     setNameReview(null);
@@ -399,6 +448,7 @@ export default function AddCandidateModal({
   }, [open, selectedStateCode]);
 
   useEffect(() => {
+    setJobLocationError(null);
     if (!open || !effectiveJobId) {
       if (!effectiveJobId) {
         jobWorkLocationRef.current = null;
@@ -411,12 +461,14 @@ export default function AddCandidateModal({
     }
 
     let active = true;
+    const controller = new AbortController();
     setJobLocationLoading(true);
     void (async () => {
       try {
         const response = await fetch(`/api/admin/jobs/${encodeURIComponent(effectiveJobId)}`, {
           cache: "no-store",
           credentials: "include",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
         });
         const payload = (await response.json().catch(() => ({}))) as {
           job?: JobLocationSource;
@@ -431,10 +483,14 @@ export default function AddCandidateModal({
         } else if (fallbackLocation) {
           applyJobWorkLocation({ location: fallbackLocation });
         }
+        if (!response.ok || !payload.job) {
+          setJobLocationError("Could not load the job location. Confirm the work state and city below.");
+        }
       } catch {
         // Keep manual entry available if job location cannot be loaded.
         const fallbackLocation = String(jobLocation ?? "").trim();
         if (active && fallbackLocation) applyJobWorkLocation({ location: fallbackLocation });
+        if (active) setJobLocationError("Could not load the job location. Confirm the work state and city below.");
       } finally {
         if (active) setJobLocationLoading(false);
       }
@@ -442,6 +498,7 @@ export default function AddCandidateModal({
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [open, effectiveJobId, jobLocation, applyJobWorkLocation]);
 
@@ -485,6 +542,9 @@ export default function AddCandidateModal({
     async (source: { file?: File | null; text?: string; title?: string }) => {
       const requestId = parseRequestRef.current + 1;
       parseRequestRef.current = requestId;
+      parseAbortRef.current?.abort();
+      const controller = new AbortController();
+      parseAbortRef.current = controller;
       setParseState("parsing");
       setParsePreview(null);
       setNameReview(null);
@@ -497,7 +557,11 @@ export default function AddCandidateModal({
       try {
         const form = new FormData();
         if (source.file) {
-          form.set("resume", source.file);
+          if (source.file.size > 4 * 1024 * 1024) {
+            form.set("resumeObjectPath", await stageResume(source.file));
+          } else {
+            form.set("resume", source.file);
+          }
         } else {
           form.set("resumeText", (source.text ?? "").trim());
           if (source.title?.trim()) form.set("resumeTitle", source.title.trim());
@@ -506,6 +570,7 @@ export default function AddCandidateModal({
         const response = await fetch("/api/admin/add-candidate-from-resume/parse", {
           method: "POST",
           credentials: "include",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
           body: form,
         });
         const payload = (await response.json().catch(() => ({}))) as {
@@ -527,7 +592,7 @@ export default function AddCandidateModal({
           setEmail(preview.email ?? "");
           setPhone(preview.phone ?? "");
           const autoTitle = buildResumeTitle(preview.firstName ?? "", preview.lastName ?? "");
-          if (autoTitle) setResumeTitle(autoTitle);
+          if (autoTitle && !source.title?.trim() && !payload.nameReview?.needsReview) setResumeTitle(autoTitle);
           const extracted = payload.extractedText?.trim() || source.text?.trim() || "";
           if (source.file && extracted) {
             setResumeText(extracted);
@@ -539,7 +604,7 @@ export default function AddCandidateModal({
         const hasIdentity = Boolean(
           preview?.firstName?.trim() && preview?.lastName?.trim() && preview?.email?.trim()
         );
-        if (response.ok && hasIdentity) {
+        if (response.ok && hasIdentity && payload.qualityOk !== false) {
           setParseState("parsed");
           return;
         }
@@ -554,7 +619,7 @@ export default function AddCandidateModal({
         setParseError("Could not parse the resume. Please check your connection and try again.");
       }
     },
-    []
+    [stageResume]
   );
 
   useEffect(() => {
@@ -577,7 +642,7 @@ export default function AddCandidateModal({
   }, [open, resetForm]);
 
   function handleClose() {
-    if (uploading || importOpen) return;
+    if (uploading || bulkImportBusy || importOpen) return;
     resetForm();
     onClose();
   }
@@ -643,12 +708,20 @@ export default function AddCandidateModal({
     setDragActive(false);
   }
 
+  function selectResumeFiles(files: FileList | null) {
+    if (files && files.length > 1) {
+      validateAndSetFile(null);
+      setFileError("Upload one resume at a time. Please select a single PDF or DOCX file.");
+      return;
+    }
+    validateAndSetFile(files?.[0] ?? null);
+  }
+
   function handleDrop(event: DragEvent) {
     event.preventDefault();
     event.stopPropagation();
     setDragActive(false);
-    const file = event.dataTransfer.files?.[0] ?? null;
-    validateAndSetFile(file);
+    selectResumeFiles(event.dataTransfer.files);
   }
 
   async function handleUpload() {
@@ -698,8 +771,9 @@ export default function AddCandidateModal({
     const nameError =
       (!firstNameCheck.ok && firstNameCheck.error) || (!lastNameCheck.ok && lastNameCheck.error) || null;
     const emailError = validateAddCandidateField("email", { email });
-    if (nameError || emailError) {
-      const message = nameError || emailError || "Fill in the candidate name and email.";
+    const phoneError = validateAddCandidateField("phone", { phone });
+    if (nameError || emailError || phoneError) {
+      const message = nameError || emailError || phoneError || "Fill in the candidate name and email.";
       if (uploadFromFile) setFileError(message);
       else setPasteError(message);
       return;
@@ -716,7 +790,11 @@ export default function AddCandidateModal({
       const form = new FormData();
       form.set("jobId", effectiveJobId);
       if (resumeFile) {
-        form.set("resume", resumeFile);
+        if (resumeFile.size > 4 * 1024 * 1024) {
+          form.set("resumeObjectPath", await stageResume(resumeFile));
+        } else {
+          form.set("resume", resumeFile);
+        }
       } else {
         form.set("resumeText", resumeText.trim());
         if (resumeTitle.trim()) form.set("resumeTitle", resumeTitle.trim());
@@ -725,6 +803,7 @@ export default function AddCandidateModal({
       if (lastNameCheck.ok) form.set("lastName", lastNameCheck.value);
       if (email.trim()) form.set("email", email.trim());
       if (phone.trim()) form.set("phone", phone.trim());
+      if (parsePreview) form.set("reviewedResume", JSON.stringify(parsePreview));
       if (workCity.trim()) form.set("workCity", workCity.trim());
       if (resolvedWorkStateCode) form.set("workState", resolvedWorkStateCode);
       if (workPostalCode.trim()) form.set("workPostalCode", workPostalCode.trim());
@@ -737,7 +816,7 @@ export default function AddCandidateModal({
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(readServiceAreaApiMessage(payload, "Failed to add candidate"));
+        throw new Error(readServiceAreaApiMessage(payload, "Failed to add candidate", { staff: true }));
       }
 
       const candidateName =
@@ -745,6 +824,7 @@ export default function AddCandidateModal({
       setSuccessCandidateName(candidateName);
       resetCandidateEntry();
       setSuccessOpen(true);
+      onSuccess?.();
     } catch (uploadError) {
       setErrorMessage(
         uploadError instanceof Error ? uploadError.message : "Failed to add candidate"
@@ -759,13 +839,11 @@ export default function AddCandidateModal({
     setSuccessOpen(false);
     resetForm();
     onClose();
-    onSuccess?.();
   }
 
   function handleAddAnother() {
     setSuccessOpen(false);
     resetCandidateEntry();
-    onSuccess?.();
   }
 
   const hasResumeSource =
@@ -792,16 +870,19 @@ export default function AddCandidateModal({
     jobId: effectiveJobId || null,
     enabled: Boolean(effectiveJobId && workLocation),
   });
-  const canUpload =
-    !uploading &&
-    parseState !== "parsing" &&
-    hasResumeSource &&
-    hasIdentity &&
-    namesValid &&
-    Boolean(effectiveJobId) &&
-    Boolean(workLocation) &&
-    !workLocationPreview.loading &&
-    workLocationPreview.allowed;
+  const uploadBlockedReason = uploading ? "Uploading candidate…"
+    : parseState === "parsing" ? "Please wait for the resume to finish parsing."
+    : !hasResumeSource ? "Upload a resume or paste the full resume text."
+    : !firstNameCheck.ok ? firstNameCheck.error
+    : !lastNameCheck.ok ? lastNameCheck.error
+    : validateAddCandidateField("email", { email })
+      || validateAddCandidateField("phone", { phone })
+      || (!effectiveJobId ? "Select a job for this candidate."
+        : !workLocation ? "Where will they work this assignment?"
+        : workLocationPreview.loading ? "Checking the assignment location…"
+        : !workLocationPreview.allowed ? workLocationPreview.message || SERVICE_AREA_COPY.location_not_enabled
+        : null);
+  const canUpload = !uploadBlockedReason && !bulkImportBusy;
 
   useEffect(() => {
     if (!open || !showIdentityFields || workLocationPreview.loading) return;
@@ -866,7 +947,7 @@ export default function AddCandidateModal({
               <button
                 type="button"
                 onClick={handleClose}
-                disabled={uploading}
+                disabled={uploading || bulkImportBusy}
                 className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#101828] text-white transition hover:brightness-110 disabled:opacity-60"
                 aria-label="Close"
               >
@@ -880,28 +961,22 @@ export default function AddCandidateModal({
             >
               {showJobPicker ? (
                 <div className="mb-4">
-                  <label className={FIELD_LABEL_CLASS} htmlFor="add-candidate-job">
-                    Select a job
-                  </label>
-                  <select
-                    id="add-candidate-job"
-                    className={`${FIELD_SELECT_CLASS} ${selectedJobId ? "text-[#334155]" : "text-[#94A3B8]"}`}
-                    style={SELECT_CHEVRON}
-                    value={selectedJobId}
-                    onChange={(event) => {
-                      setSelectedJobId(event.target.value);
+                  <SearchableSelectField
+                    label="Select a job"
+                    required
+                    dense
+                    disabled={uploading || bulkImportBusy}
+                    value={selectedJobLabel}
+                    onChange={(label) => {
+                      setSelectedJobId(jobPicker.idByLabel.get(label) ?? "");
                       setJobError(null);
                     }}
-                    disabled={uploading}
-                  >
-                    <option value="">Select a job</option>
-                    {(jobOptions ?? []).map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.title}
-                      </option>
-                    ))}
-                  </select>
-                  {jobError ? <p className="mt-2 text-xs text-[#B91C1C]">{jobError}</p> : null}
+                    placeholder="Select a job"
+                    searchPlaceholder="Search jobs by title"
+                    options={jobPicker.labels}
+                    emptyMessage="No jobs found. Try another search."
+                    error={jobError}
+                  />
                 </div>
               ) : effectiveJobTitle ? (
                 <p className="mb-2 text-sm text-[#64748B]">
@@ -910,8 +985,9 @@ export default function AddCandidateModal({
                 </p>
               ) : null}
               <p className="mb-4 text-sm text-[#64748B]">
-                Upload multiple résumés or import existing candidates from your talent database.
+                Review one résumé below, bulk import resumes or CSV, or import existing candidates from your talent database.
               </p>
+              <BulkDataImport kind="candidates" jobId={effectiveJobId} onSuccess={onSuccess} onBusyChange={setBulkImportBusy} />
 
               <button
                 type="button"
@@ -1000,22 +1076,23 @@ export default function AddCandidateModal({
                           className="inline-flex h-8 w-fit items-center justify-center rounded-lg border bg-white px-3 text-sm font-medium leading-5 transition hover:bg-[#F8FAFC]"
                           style={{ borderColor: primaryColor, color: primaryColor }}
                         >
-                          Browse files
+                          Browse file
                         </span>
                         <p className="mt-4 text-xs leading-4 text-[#6B7280]">
-                          Max 10 MB files are allowed
+                          One PDF or DOCX resume, up to 5 MB
                         </p>
                       </label>
                     )}
                     <input
                       ref={fileInputRef}
                       id="add-candidate-resume-file"
+                      aria-label="Upload a single resume"
                       type="file"
                       accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                       className="sr-only"
-                      disabled={uploading}
+                      disabled={uploading || bulkImportBusy}
                       onChange={(event) => {
-                        validateAndSetFile(event.target.files?.[0] ?? null);
+                        selectResumeFiles(event.target.files);
                       }}
                     />
                   </div>
@@ -1031,7 +1108,7 @@ export default function AddCandidateModal({
                         placeholder="Resume title"
                         value={resumeTitle}
                         onChange={(event) => setResumeTitle(event.target.value)}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                       />
                     </div>
                     <div>
@@ -1048,7 +1125,7 @@ export default function AddCandidateModal({
                           setPasteError(null);
                           if (parseState !== "idle") resetParse();
                         }}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                       />
                     </div>
                     <div className="flex items-center gap-3">
@@ -1091,6 +1168,19 @@ export default function AddCandidateModal({
                       <p className="truncate text-xs text-[#64748B]">{parsePreview.jobRole}</p>
                     ) : null}
                   </div>
+                  {parsePreview?.location ? <p className="mb-3 text-xs text-[#64748B]">Candidate location from resume: {parsePreview.location}</p> : null}
+                  {parsePreview && (parsePreview.address1 || parsePreview.address2 || parsePreview.zip) ? (
+                    <p className="mb-3 text-xs text-[#64748B]">Candidate street/postal address from resume: {[parsePreview.address1, parsePreview.address2, parsePreview.zip].filter(Boolean).join(", ")}</p>
+                  ) : null}
+                  {parsePreview && (parsePreview.summary || parsePreview.skills?.length || parsePreview.experience?.length || parsePreview.education?.length) ? (
+                    <details className="mb-4 rounded-lg border border-[#E5E7EB] p-3 text-xs text-[#334155]">
+                      <summary className="cursor-pointer font-medium">Parsed resume details</summary>
+                      {parsePreview.summary ? <p className="mt-2 whitespace-pre-wrap">{parsePreview.summary}</p> : null}
+                      {parsePreview.skills?.length ? <p className="mt-2"><strong>Skills:</strong> {parsePreview.skills.join(", ")}</p> : null}
+                      {parsePreview.experience?.length ? <div className="mt-2"><strong>Experience</strong><ul className="mt-1 space-y-2">{parsePreview.experience.map((item, index) => <li key={index}><p>{[item.position, item.company, item.start_date, item.end_date].filter(Boolean).join(" · ")}</p>{item.description ? <p className="whitespace-pre-wrap">{item.description}</p> : null}</li>)}</ul></div> : null}
+                      {parsePreview.education?.length ? <div className="mt-2"><strong>Education</strong><ul>{parsePreview.education.map((item, index) => <li key={index}>{[item.degree, item.field, item.institution, item.end_date].filter(Boolean).join(" · ")}</li>)}</ul></div> : null}
+                    </details>
+                  ) : null}
                   {nameNeedsReview && nameReview ? (
                     <div
                       role="alert"
@@ -1107,9 +1197,9 @@ export default function AddCandidateModal({
                           setFirstName("");
                           setLastName("");
                         }}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                       >
-                        Clear and type manually
+                        Clear extracted names
                       </button>
                     </div>
                   ) : null}
@@ -1124,8 +1214,7 @@ export default function AddCandidateModal({
                         placeholder="First name"
                         value={firstName}
                         onChange={(event) => setFirstName(event.target.value)}
-                        maxLength={PERSON_NAME_MAX_LENGTH}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                         autoComplete="given-name"
                         aria-invalid={Boolean(firstNameError)}
                         aria-describedby={firstNameError ? "add-candidate-first-name-error" : undefined}
@@ -1146,8 +1235,7 @@ export default function AddCandidateModal({
                         placeholder="Last name"
                         value={lastName}
                         onChange={(event) => setLastName(event.target.value)}
-                        maxLength={PERSON_NAME_MAX_LENGTH}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                         autoComplete="family-name"
                         aria-invalid={Boolean(lastNameError)}
                         aria-describedby={lastNameError ? "add-candidate-last-name-error" : undefined}
@@ -1169,7 +1257,7 @@ export default function AddCandidateModal({
                         type="email"
                         value={email}
                         onChange={(event) => setEmail(event.target.value)}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                         autoComplete="email"
                       />
                     </div>
@@ -1184,9 +1272,11 @@ export default function AddCandidateModal({
                         type="tel"
                         value={phone}
                         onChange={(event) => setPhone(event.target.value)}
-                        disabled={uploading}
+                        disabled={uploading || bulkImportBusy}
                         autoComplete="tel"
+                        aria-invalid={Boolean(phone && validateAddCandidateField("phone", { phone }))}
                       />
+                      {phone && validateAddCandidateField("phone", { phone }) ? <p role="alert" className="mt-1 text-xs text-red-600">{validateAddCandidateField("phone", { phone })}</p> : null}
                     </div>
                     <div className="sm:col-span-2">
                       <p className="text-sm font-medium text-[#0F172A]">
@@ -1194,9 +1284,10 @@ export default function AddCandidateModal({
                       </p>
                       <p className="mt-1 text-xs text-[#64748B]">
                         Prefilled from the job location — confirm the job site, not the address on
-                        the resume.
+                        the resume. The candidate's home address is shown separately above.
                         {jobLocationLoading ? " Loading job location…" : null}
                       </p>
+                      {jobLocationError ? <p role="alert" className="mt-1 text-xs text-amber-700">{jobLocationError}</p> : null}
                     </div>
                     <div>
                       <SearchableSelectField
@@ -1262,7 +1353,7 @@ export default function AddCandidateModal({
                           type="checkbox"
                           checked={relocateToJobSite}
                           onChange={(event) => setRelocateToJobSite(event.target.checked)}
-                          disabled={uploading}
+                          disabled={uploading || bulkImportBusy}
                           className="peer h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-[5px] border border-[#CBD5E1] bg-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--brand-secondary)_28%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
                           style={
                             relocateToJobSite
@@ -1286,11 +1377,13 @@ export default function AddCandidateModal({
               ) : null}
             </div>
 
-            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-[#E5E7EB] px-6 py-4">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-[#E5E7EB] px-6 py-4">
+              {!hasResumeSource ? <p className="w-full text-sm text-[#475569]">A résumé file or full résumé text is required before adding a candidate. Manual details supplement the résumé.</p> : null}
+              {uploadBlockedReason && !uploading ? <p id="candidate-upload-blocked" role="status" className="w-full text-sm text-[#B91C1C]">{uploadBlockedReason}</p> : null}
               <button
                 type="button"
                 onClick={handleClose}
-                disabled={uploading}
+                disabled={uploading || bulkImportBusy}
                 className="inline-flex h-10 min-w-[100px] items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-5 text-sm font-medium text-[#334155] transition hover:bg-[#F8FAFC] disabled:opacity-60"
               >
                 Close
@@ -1299,17 +1392,8 @@ export default function AddCandidateModal({
                 type="button"
                 onClick={() => void handleUpload()}
                 disabled={!canUpload}
-                title={
-                  canUpload
-                    ? undefined
-                    : parseState === "parsing"
-                      ? "Please wait for the resume to finish parsing"
-                      : workLocationPreview.message
-                        ? SERVICE_AREA_COPY.location_not_enabled
-                        : !workCity.trim() || !resolvedWorkStateCode
-                          ? "Where will they work this assignment?"
-                          : "Upload a resume and fill in name and email"
-                }
+                title={uploadBlockedReason || undefined}
+                aria-describedby={uploadBlockedReason && !uploading ? "candidate-upload-blocked" : undefined}
                 className="inline-flex h-10 min-w-[100px] items-center justify-center rounded-lg px-5 text-sm font-medium text-white transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                 style={{ backgroundColor: primaryColor, borderColor: primaryColor }}
               >
@@ -1360,7 +1444,7 @@ export default function AddCandidateModal({
           setErrorOpen(false);
           setErrorMessage("");
         }}
-        title="Upload failed"
+        title="Could not add candidate"
         message={errorMessage || "Failed to add candidate. Please try again."}
       />
     </>

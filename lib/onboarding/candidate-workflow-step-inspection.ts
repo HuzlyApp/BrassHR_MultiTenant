@@ -18,6 +18,10 @@ import {
 import type { OnboardingStepStatus } from "@/lib/onboarding/types";
 import { notifyExpiredProfessionDocuments } from "@/lib/onboarding/notify-expired-profession-documents";
 import {
+  isApplicationDocumentAccessLocked,
+  redactInspectableDocumentUrls,
+} from "@/lib/onboarding/application-document-access";
+import {
   stepShowsProfessionDocuments,
   withProfessionDocumentSlots,
 } from "@/lib/onboarding/profession-step-uploads";
@@ -108,7 +112,6 @@ import {
 } from "@/lib/onboarding/offer-acceptance";
 import {
   getFirmaRecruiterTemplateId,
-  isFirmaAttachableWorkflowStepId,
   isFirmaSigningComplete,
   workflowStepIdFromMetadata,
 } from "@/lib/onboarding/firma-step-settings";
@@ -183,6 +186,19 @@ export type CandidateStepReview = {
   canComplete: boolean;
 };
 
+/** Hire-journey Mark as complete on behalf of the candidate while the step is still open. */
+export function recruiterCanCompleteOpenCandidateStep(params: {
+  status: string | null | undefined;
+  authorizationEsign: boolean;
+  authorizationConfirmation: boolean;
+  candidateMustComplete?: boolean;
+}): boolean {
+  if (params.candidateMustComplete) return false;
+  if (!(params.authorizationConfirmation || !params.authorizationEsign)) return false;
+  const status = String(params.status ?? "").trim().toLowerCase();
+  return status !== "completed" && status !== "skipped";
+}
+
 export const CANDIDATE_STEP_AWAITING_REVIEW_MESSAGE =
   "The candidate submitted this step. Review their submission below, then click Mark as complete to verify it.";
 
@@ -201,6 +217,7 @@ export type WorkflowStepInspection = {
   completedAt: string | null;
   approvedOrRejectedAt: string | null;
   completedBy: string | null;
+  completedOnBehalf?: boolean;
   approvedOrRejectedBy: string | null;
   /** False for steps with no approve/reject review (e.g. résumé upload). */
   reviewable: boolean;
@@ -361,20 +378,24 @@ const CANDIDATE_SCREEN_BY_KIND: Partial<Record<WorkflowStepInspectionKind, strin
   form: "answers it on this step's screen",
 };
 
-/** Candidate-owned step with nothing submitted yet: who does it and where, since staff have no buttons. */
+/** Candidate-owned step with nothing submitted yet: who does it, where, and available staff actions. */
 export function candidateWaitingMessage(
   kind: WorkflowStepInspectionKind,
   status: OnboardingStepStatus,
-  screenTitle?: string | null
+  screenTitle?: string | null,
+  staffCanComplete = true
 ): string {
   const where = screenTitle
     ? `completes it on the ${screenTitle} screen`
-    : CANDIDATE_SCREEN_BY_KIND[kind] ?? "completes it in the application portal";
+    : CANDIDATE_SCREEN_BY_KIND[kind] ?? "completes this step";
   const progress =
     status === "in_progress"
       ? "The candidate has opened this step but hasn't finished it yet."
       : "Waiting for the candidate.";
-  return `${progress} This is a candidate step: the candidate ${where} in their application portal once they reach it, and their response will appear here when they submit it. Use Send Email to remind them, or Mark as complete to complete it on their behalf.`;
+  const action = staffCanComplete
+    ? "Use Send Email to remind them, or Mark as complete to complete it on their behalf."
+    : "Use Send Email to remind them. The candidate must complete this step themselves.";
+  return `${progress} This is a candidate step: the candidate ${where} in their application portal once they reach it, and their response will appear here when they submit it. ${action}`;
 }
 
 /** Candidate upload step with nothing submitted yet: staff can also upload the files themselves. */
@@ -702,6 +723,10 @@ export async function loadCandidateWorkflowStepInspection(
     instanceId: String(instance.id),
     instanceApplicationId: asText(instance.application_id),
   });
+  const applicationDocumentsLocked = await isApplicationDocumentAccessLocked(supabase, {
+    tenantId,
+    applicationId,
+  });
   const [config, progressByStepId] = await Promise.all([
     loadTenantOnboardingConfig(supabase, tenantId, { workerFacing: false }),
     loadScopedStepProgress(supabase, { tenantId, workerId, applicationId }),
@@ -751,6 +776,7 @@ export async function loadCandidateWorkflowStepInspection(
   });
   const recordReview = readRecordStaffReview(record);
   const progressReview = readStaffStepReview(progressData);
+  const completedOnBehalf = !staffAction.allowed && progressReview?.decision === "complete";
   const staffReview =
     recordReview && progressReview
       ? Date.parse(progressReview.reviewedAt) > Date.parse(recordReview.reviewedAt)
@@ -759,12 +785,10 @@ export async function loadCandidateWorkflowStepInspection(
       : recordReview ?? progressReview;
   const staffDecision =
     staffReview && staffReview.decision !== "reopen" ? staffReview : null;
-  const usesESign =
-    isFirmaAttachableWorkflowStepId(mapped.stepType) &&
-    Boolean(
-      asText(recordSettings.firmaRecruiterTemplateId) ??
-        (tenantStep ? getFirmaRecruiterTemplateId(tenantStep) : null)
-    );
+  const usesESign = Boolean(
+    asText(recordSettings.firmaRecruiterTemplateId) ??
+      (tenantStep ? getFirmaRecruiterTemplateId(tenantStep) : null)
+  );
   const kind = inspectionKindForStep({
     stepType: mapped.stepType,
     onboardingType: mapped.onboardingType || workflowStepIdToOnboardingType(mapped.stepType),
@@ -1346,7 +1370,7 @@ export async function loadCandidateWorkflowStepInspection(
       progressData.firma_signed === true ||
       progressData.authorization_agreed === true ||
       Boolean(asText(progressData.signed_document_url) || asText(progressData.download_url));
-    let isSigned = requiresStoredSignature
+    const isSigned = requiresStoredSignature
       ? storedSignature
       : storedSignature ||
         mapped.displayStatus === "completed" ||
@@ -1405,6 +1429,10 @@ export async function loadCandidateWorkflowStepInspection(
           },
         ],
       };
+      // BUG-367: surface Signed on tracker list while awaiting recruiter verify.
+      if (isSigned && mapped.displayStatus === "submitted") {
+        mapped.detail = "Signed — awaiting recruiter review";
+      }
     }
   }
 
@@ -1583,7 +1611,8 @@ export async function loadCandidateWorkflowStepInspection(
   ) {
     emptyState = documentUploads.canUpload
       ? candidateUploadWaitingMessage(mapped.status)
-      : candidateWaitingMessage(kind, mapped.status, hasPostHireScreen ? mapped.title : null);
+      : candidateWaitingMessage(kind, mapped.status, hasPostHireScreen ? mapped.title : null,
+          !i9CheckboxStep && kind !== "offer" && kind !== "assessment" && kind !== "agreement");
   } else if (!progress && documents.length === 0 && mapped.status === "pending") {
     emptyState = "No submission received for this step.";
   } else if (mapped.status === "completed" && documents.length === 0 && !form && !assessment && !agreement) {
@@ -1618,6 +1647,7 @@ export async function loadCandidateWorkflowStepInspection(
   const signatureStored = agreement?.isSigned === true;
   const canVerify =
     candidateStep &&
+    !completedOnBehalf &&
     mapped.status === "completed" &&
     !mapped.verifiedAt &&
     mapped.displayStatus === "submitted" &&
@@ -1643,18 +1673,23 @@ export async function loadCandidateWorkflowStepInspection(
   const staffDecisionBy = staffDecision
     ? reviewerLabel(staffDecision.reviewedByUserId, staffDecision.reviewedByName, reviewerById)
     : null;
+  // Stale review_decision/verifiedAt must not block Mark as complete when progress still
+  // shows the step open (e.g. an earlier on-behalf complete updated the record only).
+  const verificationHolds = Boolean(mapped.verifiedAt) && mapped.status === "completed";
   const candidateReview: CandidateStepReview | null = candidateStep
     ? {
-        verified: Boolean(mapped.verifiedAt),
-        verifiedAt: mapped.verifiedAt ?? null,
-        verifiedBy: mapped.verifiedAt
+        verified: verificationHolds,
+        verifiedAt: verificationHolds ? mapped.verifiedAt ?? null : null,
+        verifiedBy: verificationHolds
           ? reviewerLabel(verifiedByUserId, mapped.verifiedByName, reviewerById)
           : null,
         canVerify,
-        canComplete:
-          authorizationConfirmation || !authorizationEsign
-            ? mapped.status !== "completed" && !mapped.verifiedAt
-            : false,
+        canComplete: recruiterCanCompleteOpenCandidateStep({
+          candidateMustComplete: i9CheckboxStep || kind === "offer" || kind === "assessment",
+          status: mapped.status,
+          authorizationEsign,
+          authorizationConfirmation,
+        }),
       }
     : null;
   // A recruiter verifying a candidate step doesn't make them its completer; completing it
@@ -1662,6 +1697,17 @@ export async function loadCandidateWorkflowStepInspection(
   const completedByStaff = staffAction.allowed
     ? staffDecision?.decision === "complete"
     : progressReview?.decision === "complete";
+  if (completedOnBehalf && (emptyState === STEP_COMPLETED_WITHOUT_DOCUMENT_MESSAGE || emptyState === CANDIDATE_STEP_AWAITING_REVIEW_MESSAGE)) {
+    emptyState = "Completed by a recruiter on the candidate's behalf. No document was required.";
+  }
+
+  const publishedDocuments = applicationDocumentsLocked
+    ? documents.map(redactInspectableDocumentUrls)
+    : documents;
+  const publishedExtraFiles =
+    applicationDocumentsLocked && extraFiles
+      ? extraFiles.map(redactInspectableDocumentUrls)
+      : extraFiles;
 
   return {
     ok: true,
@@ -1675,6 +1721,7 @@ export async function loadCandidateWorkflowStepInspection(
     startedAt: asText(progress?.created_at),
     submittedAt: asText(progress?.completed_at) ?? asText(progress?.updated_at),
     completedAt: mapped.completedAt,
+    completedOnBehalf,
     approvedOrRejectedAt: latestDoc?.approvedOrRejectedAt ?? staffDecision?.reviewedAt ?? null,
     completedBy:
       completedByStaff
@@ -1695,9 +1742,9 @@ export async function loadCandidateWorkflowStepInspection(
     staffReview,
     candidateReview,
     checkResult,
-    documents,
+    documents: publishedDocuments,
     documentUploads: documentUploads.slots.length ? documentUploads : null,
-    extraFiles,
+    extraFiles: publishedExtraFiles,
     form,
     assessment,
     references,

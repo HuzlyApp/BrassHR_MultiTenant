@@ -1,6 +1,8 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { timeSpan } from "@/lib/perf/server-timing";
 import { ADMIN_RECRUITER_HOME_ROUTE } from "@/app/admin_recruiter/components/sidebar-config";
 import { isGodAdminUser } from "@/lib/auth/god-admin";
+import { ADMIN_LAUNCH_PAD_ROUTE, OWNER_WORKSPACE_PREPARATION_ROUTE, isSmbTenantCategory } from "@/lib/signup/smb-post-signup";
 
 export type OwnerOnboardingStatus = {
   signupCompleted: boolean;
@@ -47,11 +49,13 @@ export async function fetchOwnerOnboardingStatus(
   user: User
 ): Promise<OwnerOnboardingStatus> {
   const godAdminFromAuth = isGodAdminUser(user);
-  const { data, error } = await supabase
-    .from("users")
-    .select("signup_completed_at, tenant_onboarding_completed_at, onboarding_completed, god_admin, signup_waitlist_pending")
-    .eq("id", user.id)
-    .maybeSingle();
+  const { data, error } = await timeSpan("db-users-onboarding", () =>
+    supabase
+      .from("users")
+      .select("signup_completed_at, tenant_onboarding_completed_at, onboarding_completed, god_admin, signup_waitlist_pending")
+      .eq("id", user.id)
+      .maybeSingle(),
+  );
 
   if (error) {
     console.warn("[owner-onboarding-status] users lookup failed", error.message);
@@ -89,10 +93,33 @@ export function resolvePostAuthRedirect(
     return "/signup/waitlist";
   }
   if (!status.tenantOnboardingCompleted) {
-    if (safeNext?.startsWith("/tenant-onboarding")) return safeNext;
-    return "/your-trial?account-ready=true";
+    return OWNER_WORKSPACE_PREPARATION_ROUTE;
+  }
+  if (safeNext?.startsWith("/tenant-onboarding") || safeNext?.startsWith("/your-trial")) {
+    return ADMIN_LAUNCH_PAD_ROUTE;
   }
   return safeNext ?? ADMIN_RECRUITER_HOME_ROUTE;
+}
+
+/** Prefer Launch Pad for SMB owners once onboarding is complete. */
+export function resolvePostAuthRedirectForUser(
+  status: OwnerOnboardingStatus,
+  user: User | null | undefined,
+  next?: string | null
+): string {
+  const base = resolvePostAuthRedirect(status, next);
+  if (status.godAdmin || status.waitlistPending || !status.tenantOnboardingCompleted) {
+    return base;
+  }
+  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
+  const smb =
+    isSmbTenantCategory(meta.tenant_category) ||
+    meta.is_staffing_company === false ||
+    meta.is_staffing_company === "false";
+  if (!smb) return base;
+  const safeNext = sanitizeAuthNextPath(next);
+  if (safeNext?.startsWith("/admin_recruiter")) return safeNext;
+  return ADMIN_LAUNCH_PAD_ROUTE;
 }
 
 export function shouldBlockTenantOnboardingAccess(status: OwnerOnboardingStatus): boolean {

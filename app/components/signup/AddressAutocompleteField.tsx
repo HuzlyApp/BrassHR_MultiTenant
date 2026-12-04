@@ -2,6 +2,7 @@
 
 import { useId, useRef } from "react"
 import type { AddressSuggestion } from "@/lib/mapbox/address-validation-types"
+import { brandUiFontStyle as interStyle } from "@/lib/tenant/branding-typography-styles"
 
 export type AddressAutocompleteFieldVariant = "signup" | "onboarding" | "facility"
 
@@ -30,14 +31,13 @@ const signupInputClass =
   "h-[48px] w-full rounded-[6px] border bg-white px-[12px] text-[14px] font-normal leading-[22px] tracking-normal placeholder:text-[14px] placeholder:leading-[22px] min-[1440px]:h-[56px] min-[1440px]:px-[14px] min-[1440px]:text-[16px] min-[1440px]:leading-[24px] min-[1440px]:placeholder:text-[16px] min-[1440px]:placeholder:leading-[24px]"
 
 const onboardingInputClass =
-  "h-[56px] w-full rounded-[8px] border bg-white px-[14px] text-[16px] font-normal leading-[24px] tracking-normal"
+  "h-[56px] w-full rounded-md border bg-white px-4 text-sm font-normal leading-[20px] tracking-normal placeholder:text-sm placeholder:leading-[20px] placeholder:text-slate-400"
 
 const facilityInputClass =
   "h-11 w-full rounded-md border bg-white px-3 text-sm text-[#111827] outline-none transition placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:ring-1 focus:ring-[color:var(--brand-primary)]"
 
-const interStyle = { fontFamily: "Inter, Arial, sans-serif" }
 const signupInputTypographyStyle = {
-  fontFamily: "Inter, Arial, sans-serif",
+  ...interStyle,
   fontWeight: 400,
   letterSpacing: "0",
 } as const
@@ -92,10 +92,8 @@ export default function AddressAutocompleteField({
       : `${onboardingInputClass} outline-none transition placeholder:text-[#94a3b8] focus:ring-2 focus:ring-[#d89b35]/20 disabled:bg-[#f7f8fa] disabled:text-[#94a3b8] ${borderClass}`
 
   const handleBlur = () => {
-    window.setTimeout(() => {
-      onCloseSuggestions?.()
-      onBlur?.()
-    }, 150)
+    onCloseSuggestions?.()
+    onBlur?.()
   }
 
   return (
@@ -156,7 +154,13 @@ export default function AddressAutocompleteField({
           aria-controls={showSuggestions ? listboxId : undefined}
           aria-autocomplete="list"
           aria-invalid={error ? true : undefined}
-          style={variant === "signup" ? signupInputTypographyStyle : interStyle}
+          style={
+            variant === "signup"
+              ? signupInputTypographyStyle
+              : variant === "onboarding"
+                ? { fontFamily: interStyle.fontFamily }
+                : interStyle
+          }
           className={inputClassName}
         />
 

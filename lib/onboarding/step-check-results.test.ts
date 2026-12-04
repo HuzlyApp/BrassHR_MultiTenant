@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { stepCheckKind, toStepCheckResult } from "@/lib/onboarding/step-check-results";
+import {
+  hasRequiredComplianceEvidence,
+  stepCheckKind,
+  toStepCheckResult,
+} from "@/lib/onboarding/step-check-results";
 
 describe("step check results", () => {
   it("links background, drug and OIG nodes to compliance checks and facility approval to facility approvals", () => {
@@ -30,6 +34,33 @@ describe("step check results", () => {
       tone: "danger",
     });
     expect(toStepCheckResult("compliance", { check_type: "background" }).statusLabel).toBe("Not Started");
+  });
+
+  it("requires a result status plus vendor or notes before Mark as complete", () => {
+    expect(hasRequiredComplianceEvidence(null)).toBe(false);
+    expect(
+      hasRequiredComplianceEvidence(
+        toStepCheckResult("compliance", { check_type: "background", status: "not_started" })
+      )
+    ).toBe(false);
+    expect(
+      hasRequiredComplianceEvidence(
+        toStepCheckResult("compliance", {
+          check_type: "background",
+          status: "passed",
+          vendor_name: "Checkr",
+        })
+      )
+    ).toBe(true);
+    expect(
+      hasRequiredComplianceEvidence(
+        toStepCheckResult("compliance", {
+          check_type: "background",
+          status: "waived",
+          notes: "Prior clearance on file",
+        })
+      )
+    ).toBe(true);
   });
 
   it("labels facility approvals as Approved / Rejected with the facility name", () => {

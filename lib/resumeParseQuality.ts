@@ -1,3 +1,6 @@
+import { ResumeSchema, type ResumeData } from "@/lib/schema"
+import { parseCityStateLocation } from "@/lib/location/city-state"
+
 /** Quality gate for ATS / LLM resume extraction — client + server. */
 
 /** Pull a JSON object from model output (raw JSON or ```json ... ``` fences). */
@@ -21,7 +24,7 @@ export const RESUME_PARSE_FAILED_USER_MESSAGE =
 export const PARSE_FAILED_STATUS = "Parse Failed" as const
 export const PARSE_SUCCESS_STATUS = "success" as const
 
-export type NormalizedParsedResume = {
+export type NormalizedParsedResume = Partial<Pick<ResumeData, "summary" | "skills" | "experience" | "education">> & {
   first_name: string
   last_name: string
   email: string
@@ -83,6 +86,11 @@ export function hasAdminCandidateIdentity(parsed: NormalizedParsedResume): boole
 /** Normalize common parser / storage shapes to snake_case strings. */
 export function normalizeParsedResume(raw: unknown): NormalizedParsedResume {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {}
+  const rawCity = s(o.city ?? o.City)
+  const rawState = s(o.state ?? o.State)
+  const rawZip = s(o.zipCode ?? o.zip ?? o.zip_code ?? o.Zip)
+  const cityIsZip = /^\d{5}(?:-\d{4})?$/.test(rawCity)
+  const location = parseCityStateLocation(rawCity)
   return {
     first_name: s(o.first_name ?? o.firstName ?? o.FirstName),
     last_name: s(o.last_name ?? o.lastName ?? o.LastName),
@@ -90,10 +98,26 @@ export function normalizeParsedResume(raw: unknown): NormalizedParsedResume {
     phone: s(o.phone ?? o.Phone),
     address1: s(o.address1 ?? o.address ?? o.Address),
     address2: s(o.address2 ?? o.Address2),
-    city: s(o.city ?? o.City),
-    state: s(o.state ?? o.State),
-    zip: s(o.zipCode ?? o.zip ?? o.zip_code ?? o.Zip),
+    city: cityIsZip ? "" : location.zipCode || location.stateCode ? location.city : rawCity,
+    state: rawState || location.stateCode,
+    zip: rawZip || (cityIsZip ? rawCity : location.zipCode || ""),
     job_role: s(o.job_role ?? o.jobRole ?? o.job_title ?? o.JobRole),
+    ...(typeof o.summary === "string" ? { summary: s(o.summary) } : {}),
+    ...(Array.isArray(o.skills) ? { skills: o.skills.filter((item): item is string => typeof item === "string").map(item => item.trim()).filter(Boolean) } : {}),
+    ...(Array.isArray(o.experience) ? { experience: o.experience.flatMap(item => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+      return ResumeSchema.shape.experience.safeParse([{
+        ...item, start_date: item.start_date ?? null, end_date: item.end_date ?? null,
+        location: item.location ?? null, description: item.description ?? null,
+      }]).data ?? [];
+    }) } : {}),
+    ...(Array.isArray(o.education) ? { education: o.education.flatMap(item => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+      return ResumeSchema.shape.education.safeParse([{
+        ...item, field: item.field ?? null, start_date: item.start_date ?? null,
+        end_date: item.end_date ?? null, gpa: item.gpa ?? null,
+      }]).data ?? [];
+    }) } : {}),
   }
 }
 
@@ -139,10 +163,13 @@ export type ResumeParseQualityResult =
     }
 
 /**
- * Fail if first/last/email missing, if no address signal, or if strictly more than half
- * of the nine tracked fields are empty.
+ * Identity is always required. Complete-profile checks also require an address signal
+ * and at least half of the tracked fields; background extraction can defer those to review.
  */
-export function evaluateResumeParseQuality(raw: unknown): ResumeParseQualityResult {
+export function evaluateResumeParseQuality(
+  raw: unknown,
+  options?: { requireCompleteProfile?: boolean }
+): ResumeParseQualityResult {
   const normalized = normalizeParsedResume(raw)
   const missingFieldLabels: string[] = []
 
@@ -158,6 +185,9 @@ export function evaluateResumeParseQuality(raw: unknown): ResumeParseQualityResu
       missingFieldLabels,
     }
   }
+
+  // An extracted resume can omit profile fields that the applicant completes during review.
+  if (options?.requireCompleteProfile === false) return { ok: true, normalized }
 
   if (!hasAddressSignal(normalized)) {
     return {
@@ -183,8 +213,11 @@ export function evaluateResumeParseQuality(raw: unknown): ResumeParseQualityResu
 }
 
 /** Payload stored for the review step (matches existing localStorage consumers). */
-export function normalizedResumeToStoredJson(n: NormalizedParsedResume): Record<string, string> {
+export type StoredParsedResume = NormalizedParsedResume & { zipCode: string };
+
+export function normalizedResumeToStoredJson(n: NormalizedParsedResume): StoredParsedResume {
   return {
+    ...n,
     first_name: n.first_name,
     last_name: n.last_name,
     email: n.email,

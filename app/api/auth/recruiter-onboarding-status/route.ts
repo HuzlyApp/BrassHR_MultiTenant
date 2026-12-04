@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
+import { ADMIN_RECRUITER_HOME_ROUTE } from "@/app/admin_recruiter/components/sidebar-config";
+import { ADMIN_LAUNCH_PAD_ROUTE } from "@/lib/signup/smb-post-signup";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveRecruiterRedirectUrl } from "@/lib/auth/recruiter-dashboard-redirect";
 import { resolveRecruiterOnboardingStatus } from "@/lib/auth/recruiter-onboarding-status.server";
 import { forwardedHostFromHeaders } from "@/lib/tenant/tenant-host-resolution";
+import { ONBOARDING_TENANT_SLUG_COOKIE } from "@/lib/tenant/constants";
 
 export async function GET(req: Request) {
-  const auth = await requireStaffApiSession();
+  const auth = await requireStaffApiSession(req);
   if (auth instanceof NextResponse) return auth;
 
   const url = new URL(req.url);
@@ -28,12 +31,20 @@ export async function GET(req: Request) {
       );
     }
 
-    const redirectUrl = resolveRecruiterRedirectUrl({
-      path: status.redirectTarget,
-      tenantSubdomain: status.tenantSubdomain,
-      currentHostname: host,
-      protocol,
-    });
+    // Preserve the signup destination through staff sign-in verification.
+    const requestedDestination = url.searchParams.get("next");
+    if (!status.godAdmin && status.tenantOnboardingCompleted && (requestedDestination === ADMIN_LAUNCH_PAD_ROUTE || requestedDestination === ADMIN_RECRUITER_HOME_ROUTE)) {
+      status.redirectTarget = requestedDestination;
+    }
+
+    const redirectUrl = status.redirectTarget === ADMIN_LAUNCH_PAD_ROUTE
+      ? ADMIN_LAUNCH_PAD_ROUTE
+      : resolveRecruiterRedirectUrl({
+          path: status.redirectTarget,
+          tenantSubdomain: status.tenantSubdomain,
+          currentHostname: host,
+          protocol,
+        });
 
     console.info("[recruiter-onboarding-status]", {
       userId: status.userId,
@@ -47,10 +58,18 @@ export async function GET(req: Request) {
       host,
     });
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       ...status,
       redirectUrl,
     });
+    // Login can run on a shared host where the applicant cookie still names
+    // another workspace. Persist the server-validated destination before navigation.
+    if (!status.godAdmin && status.activeTenantId && status.tenantSubdomain) {
+      response.cookies.set(ONBOARDING_TENANT_SLUG_COOKIE, status.tenantSubdomain, {
+        path: "/", sameSite: "lax", secure: protocol === "https", maxAge: 60 * 60 * 24 * 365,
+      });
+    }
+    return response;
   } catch (error) {
     console.error(
       "[recruiter-onboarding-status]",

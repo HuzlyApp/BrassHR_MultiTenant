@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { listPublicJobs } from "@/lib/jobs/service";
+import { listPublicJobs, serializePublicJobRecord } from "@/lib/jobs/service";
 
 function createListClient() {
   const eqCalls: Array<[string, unknown]> = [];
@@ -84,6 +84,11 @@ describe("listPublicJobs", () => {
     ).toBe(true);
   });
 
+  it.each(["Remote", "Hybrid"])("includes legacy combined postings under %s", async (locationType) => {
+    const { client, orCalls } = createListClient();
+    await listPublicJobs(client as never, "tenant-zipstaff", { locationType });
+    expect(orCalls.some((filter) => filter.includes('location_type.in.("Remote, Hybrid","Hybrid, Remote")'))).toBe(true);
+  });
   it("orders by latest activity for Most recent", async () => {
     const { client, orderCalls } = createListClient();
     await listPublicJobs(client as never, "tenant-zipstaff");
@@ -104,5 +109,38 @@ describe("listPublicJobs", () => {
     );
     expect(orCalls.some((filters) => filters.includes('public_title.ilike."%Remote%"'))).toBe(true);
     expect(orCalls.some((filters) => filters.includes('location_type.eq."Remote"'))).toBe(true);
+  });
+
+  it("strips internal IDs and MSP-private fields while decoding description HTML entities (BUG-522)", () => {
+    const serialized = serializePublicJobRecord({
+      id: "internal-uuid-1",
+      tenant_id: "tenant-uuid-1",
+      workflow_id: "wf-uuid-1",
+      profession_id: "prof-uuid-1",
+      specialty_id: "spec-uuid-1",
+      source_type: "MSP",
+      placement_type: "Recruit_and_Release",
+      eor_type: "MSP",
+      msp_name: "Private MSP Client",
+      source_job_title: "Senior ICU RN (MSP Title)",
+      public_job_token: "pub-token-1",
+      public_title: "Opaque Internal Title",
+      public_description: "<p>Care &amp; support&nbsp;with patient&rsquo;s recovery &mdash; Night shift</p>",
+      employment_type: "Contract",
+    });
+
+    expect(serialized).not.toHaveProperty("id");
+    expect(serialized).not.toHaveProperty("tenant_id");
+    expect(serialized).not.toHaveProperty("workflow_id");
+    expect(serialized).not.toHaveProperty("profession_id");
+    expect(serialized).not.toHaveProperty("specialty_id");
+    expect(serialized).not.toHaveProperty("source_type");
+    expect(serialized).not.toHaveProperty("placement_type");
+    expect(serialized).not.toHaveProperty("eor_type");
+    expect(serialized).not.toHaveProperty("msp_name");
+    expect(serialized).not.toHaveProperty("source_job_title");
+    expect(serialized.public_title).toBe("Senior ICU RN (MSP Title)");
+    expect(serialized.can_apply).toBe(true);
+    expect(serialized.public_description).toBe("<p>Care & support with patient’s recovery — Night shift</p>");
   });
 });

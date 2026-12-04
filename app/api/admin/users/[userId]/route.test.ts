@@ -20,8 +20,11 @@ vi.mock("@/lib/jobs/tenant", () => ({
   resolveStaffTenantId: (...args: unknown[]) => resolveStaffTenantId(...args),
 }));
 
+const updateStaffDisplayName = vi.fn();
+
 vi.mock("@/lib/admin/staff-directory", () => ({
   updateStaffMembership: (...args: unknown[]) => updateStaffMembership(...args),
+  updateStaffDisplayName: (...args: unknown[]) => updateStaffDisplayName(...args),
   removeStaffMembership: (...args: unknown[]) => removeStaffMembership(...args),
   staffDirectoryErrorResponse: (error: unknown) => ({
     error: error instanceof Error ? error.message : "error",
@@ -67,6 +70,38 @@ describe("/api/admin/users/[userId]", () => {
       expect.anything(),
       expect.objectContaining({ tenantId: "tenant-1", userId: "user-2", action: "suspend" })
     );
+  });
+
+  it("updates first and last name only", async () => {
+    updateStaffDisplayName.mockResolvedValue({
+      id: "member:user-2",
+      firstName: "Pat",
+      lastName: "Updated",
+    });
+    const { PATCH } = await import("@/app/api/admin/users/[userId]/route");
+    const response = await PATCH(
+      new Request("http://localhost/api/admin/users/user-2", {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "update_name",
+          firstName: "Pat",
+          lastName: "Updated",
+          email: "should-be-ignored@example.com",
+        }),
+      }) as never,
+      { params: Promise.resolve({ userId: "user-2" }) }
+    );
+    expect(response.status).toBe(200);
+    expect(updateStaffDisplayName).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tenantId: "tenant-1",
+        userId: "user-2",
+        firstName: "Pat",
+        lastName: "Updated",
+      })
+    );
+    expect(updateStaffMembership).not.toHaveBeenCalled();
   });
 
   it("rejects recruiter callers", async () => {

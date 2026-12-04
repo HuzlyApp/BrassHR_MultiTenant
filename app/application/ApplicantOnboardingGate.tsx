@@ -5,12 +5,15 @@ import { usePathname } from "next/navigation";
 import OnboardingPreviewBanner from "@/app/application/OnboardingPreviewBanner";
 import { useOnboardingConfigOptional } from "@/app/components/onboarding/OnboardingConfigProvider";
 import { getEnabledTenantSteps } from "@/lib/onboarding/tenant-step-navigation";
+import OnboardingLoader from "@/app/components/OnboardingLoader";
 
 function ApplicantOnboardingGateInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const onboarding = useOnboardingConfigOptional();
 
-  const isApplicantDashboard = pathname.startsWith("/application/applicant-dashboard");
+  const isApplicantDashboard =
+    pathname.startsWith("/application/applicant-dashboard") ||
+    pathname.startsWith("/application/candidate");
 
   if (isApplicantDashboard || !onboarding) {
     return <>{children}</>;
@@ -62,7 +65,7 @@ function ApplicantOnboardingGateInner({ children }: { children: React.ReactNode 
 /** Loading, error, and empty states for workflow-driven applicant onboarding. */
 export default function ApplicantOnboardingGate({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<OnboardingLoader label="Loading your application…" />}>
       <ApplicantOnboardingGateInner>{children}</ApplicantOnboardingGateInner>
     </Suspense>
   );

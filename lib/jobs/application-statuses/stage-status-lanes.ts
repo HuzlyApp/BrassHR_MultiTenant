@@ -44,6 +44,34 @@ function isFollowUpStatusName(name: string): boolean {
   );
 }
 
+/** Shared Follow up / Follow-up Needed stay available on every stage. */
+export function isAlwaysAvailableFollowUpStatusName(name: string | null | undefined): boolean {
+  return isSharedFollowUpStatusName(name) || isDefaultFollowUpStatusName(name);
+}
+
+/**
+ * Prefer the status named by the alternate button, then a shared Follow Up
+ * status, then the first option (BUG-117).
+ */
+export function resolveAlternatePreselectedStatusId(
+  statuses: readonly { id: string; name: string }[],
+  actionLabel: string
+): string {
+  if (statuses.length === 0) return "";
+  const label = actionLabel.trim().toLowerCase();
+  const exact = label
+    ? statuses.find((status) => status.name.trim().toLowerCase() === label)
+    : undefined;
+  if (exact) return exact.id;
+  const sharedFollowUp = statuses.find((status) =>
+    isAlwaysAvailableFollowUpStatusName(status.name)
+  );
+  if (sharedFollowUp) return sharedFollowUp.id;
+  const namedFollowUp = statuses.find((status) => isFollowUpStatusName(status.name));
+  if (namedFollowUp) return namedFollowUp.id;
+  return statuses[0]?.id ?? "";
+}
+
 /** Accepts the current names and the earlier exception / follow_up values. */
 export function normalizeStageStatusLane(value: string | null | undefined): StageStatusLane | null {
   if (value === "happy_path" || value === "alternate" || value === "closed") return value;
@@ -108,9 +136,10 @@ function orderDefaults<T extends StageLaneStatus>(statuses: T[]): Record<StageSt
 
 /**
  * Statuses explicitly placed in Primary, Alternate, or Closing.
- * A category with no saved row stays empty.
+ * A category with no saved row stays empty, except shared Follow Up /
+ * Follow-up Needed which stay available on Alternate for every stage (BUG-117).
  */
-export function resolveConfiguredStageStatusLanes<T extends { id: string }>(
+export function resolveConfiguredStageStatusLanes<T extends { id: string; name?: string }>(
   statuses: readonly T[],
   saved: readonly SavedStageStatusLane[]
 ): Record<StageStatusLane, T[]> {
@@ -126,6 +155,12 @@ export function resolveConfiguredStageStatusLanes<T extends { id: string }>(
     const status = byId.get(row.statusId);
     if (!status || placed.has(status.id)) continue;
     lanes[lane].push(status);
+    placed.add(status.id);
+  }
+  for (const status of statuses) {
+    if (placed.has(status.id)) continue;
+    if (!isAlwaysAvailableFollowUpStatusName(status.name)) continue;
+    lanes.alternate.push(status);
     placed.add(status.id);
   }
   return lanes;

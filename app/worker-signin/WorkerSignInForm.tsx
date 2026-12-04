@@ -8,6 +8,7 @@ import { interStyle, loginFormOptionsStackClass, loginFormStackClass, loginInput
 import { useApplicantSignIn } from "@/lib/applicant-portal/use-applicant-sign-in";
 import { buildForgotPasswordHref } from "@/lib/auth/password-reset-return";
 import { LEGAL_ROUTES } from "@/lib/legal/routes";
+import { candidateSignInHref, workerSignInHref } from "@/lib/auth/worker-sign-in";
 import { recruiterSignInHref } from "@/lib/auth/recruiter-sign-in";
 import {
   clearWorkerSignInDraft,
@@ -101,6 +102,7 @@ type LoginFormOptionsProps = {
   setAgree: (value: boolean) => void;
   tenantSlug: string | null;
   returnToHref: string;
+  portal: "worker" | "candidate";
 };
 
 function LoginFormOptions({
@@ -110,11 +112,16 @@ function LoginFormOptions({
   setAgree,
   tenantSlug,
   returnToHref,
+  portal,
 }: LoginFormOptionsProps) {
-  const applicantTermsHref = legalReturnHref(
-    withTenant(LEGAL_ROUTES.applicantTerms, tenantSlug),
+  const termsHref = legalReturnHref(
+    withTenant(
+      portal === "worker" ? LEGAL_ROUTES.workerTerms : LEGAL_ROUTES.applicantTerms,
+      tenantSlug
+    ),
     returnToHref
   );
+  const termsLinkLabel = portal === "worker" ? "Worker Terms of Use" : "Terms of Use";
   const privacyPolicyHref = legalReturnHref(
     withTenant(LEGAL_ROUTES.privacyPolicy, tenantSlug),
     returnToHref
@@ -145,7 +152,7 @@ function LoginFormOptions({
         </label>
         <Link
           href={buildForgotPasswordHref({
-            returnTo: "/worker-signin",
+            returnTo: returnToHref.split("?")[0] || "/worker-signin",
             tenant: tenantSlug,
           })}
           className="text-[14px] font-normal leading-[20px] hover:underline"
@@ -170,19 +177,19 @@ function LoginFormOptions({
               checked={agree}
               onChange={(event) => setAgree(event.target.checked)}
               className="absolute inset-0 z-10 m-0 cursor-pointer opacity-0"
-              aria-label="Agree to Applicant Terms and Privacy Policy"
+              aria-label="Agree to Terms of Use and Privacy Policy"
             />
             {agree ? <Check className="h-[14px] w-[14px] text-white" strokeWidth={3} /> : null}
           </span>
           <span className="min-w-0 flex-1">
             I agree to the{" "}
             <Link
-              href={applicantTermsHref}
+              href={termsHref}
               className="font-semibold underline underline-offset-2"
               style={{ color: "var(--brand-secondary)" }}
               onClick={(event) => event.stopPropagation()}
             >
-              Applicant Terms
+              {termsLinkLabel}
             </Link>{" "}
             and{" "}
             <Link
@@ -226,12 +233,12 @@ function LoginFormOptions({
 type Props = {
   tenantSlug: string | null;
   brand: TenantBranding;
+  portal?: "worker" | "candidate";
 };
 
-export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
+export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" }: Props) {
   const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [agree, setAgree] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
@@ -246,6 +253,7 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
     mode,
     setMode,
     error,
+    notice,
     loading,
     handleLookup,
     handleSetup,
@@ -254,13 +262,21 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
     setError,
     signInReady,
     completeSignIn,
-  } = useApplicantSignIn(tenantSlug);
+  } = useApplicantSignIn(tenantSlug, portal);
 
-  const returnToHref = withTenant("/worker-signin", tenantSlug);
+  const signInPath = portal === "candidate" ? "/candidate-signin" : "/worker-signin";
+  const returnToHref = withTenant(signInPath, tenantSlug);
+  const otherSignInHref =
+    portal === "candidate"
+      ? workerSignInHref({ tenant: tenantSlug })
+      : candidateSignInHref({ tenant: tenantSlug });
 
   useEffect(() => {
-    if (searchParams.get("error") === "idle") {
+    const err = searchParams.get("error");
+    if (err === "idle") {
       setError("You were signed out after 2 hours of inactivity. Please sign in again.");
+    } else if (err === "session_replaced") {
+      setError("Your session ended because another account signed in from another tab in this browser. Please sign in again.");
     }
   }, [searchParams, setError]);
 
@@ -320,7 +336,7 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
   const emailLocked = mode === "password" || mode === "setup";
   const canSubmitEmail = email.trim().length > 0 && Boolean(tenantSlug);
   const canSubmitSetup =
-    password.length >= 8 && confirmPassword.length >= 8 && agree && Boolean(tenantSlug);
+    agree && Boolean(tenantSlug);
   const canSubmitPassword = password.length > 0 && agree && Boolean(tenantSlug);
 
   function handleResetToEmail() {
@@ -342,10 +358,12 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
           Login
         </h1>
         <p className="mt-1 text-[14px] font-normal leading-[20px] text-[#6b7280] sm:mt-[8px] sm:text-[16px] sm:leading-[24px]" style={interStyle}>
-          Worker sign in
+          {portal === "candidate" ? "Candidate sign in" : "Worker sign in"}
         </p>
         <p className="mt-1 text-[13px] font-normal leading-[18px] text-[#6b7280] sm:mt-[8px] sm:text-[14px] sm:leading-[20px]" style={interStyle}>
-          Approved applicants can sign in to view status, message your recruiter, and complete next steps.
+          {portal === "candidate"
+            ? "Sign in with your email to find jobs, track applications, and manage your profile."
+            : "Approved applicants can sign in to view status, message your recruiter, and complete next steps."}
         </p>
       </div>
 
@@ -356,6 +374,7 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
         />
       ) : null}
 
+      {notice ? <p role="status" className="text-sm text-[#166534]">{notice}</p> : null}
       {mode === "email" ? (
         <form onSubmit={handleLookup} className={loginFormStackClass}>
           <div>
@@ -406,58 +425,8 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
             />
           </div>
 
-          <div>
-            <FieldLabel>Password</FieldLabel>
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={8}
-                value={password}
-                onChange={(event) => {
-                  setError(null);
-                  setPassword(event.target.value);
-                }}
-                placeholder="Password"
-                autoComplete="new-password"
-                className={loginPasswordInputClass}
-              />
-              <PasswordVisibilityToggle
-                visible={showPassword}
-                onToggle={() => setShowPassword((current) => !current)}
-              />
-            </div>
-          </div>
-
-          <div>
-            <FieldLabel>Re-enter password</FieldLabel>
-            <div className="relative">
-              <input
-                type={showConfirmPassword ? "text" : "password"}
-                required
-                minLength={8}
-                value={confirmPassword}
-                onChange={(event) => {
-                  setError(null);
-                  setConfirmPassword(event.target.value);
-                }}
-                placeholder="Re-enter password"
-                autoComplete="new-password"
-                aria-invalid={Boolean(error)}
-                className={`${loginPasswordInputClass} ${error ? loginInputErrorClass : ""}`}
-              />
-              <PasswordVisibilityToggle
-                visible={showConfirmPassword}
-                onToggle={() => setShowConfirmPassword((current) => !current)}
-                label="confirm password"
-              />
-            </div>
-            {error ? (
-              <div className="mt-[12px]">
-                <LoginFormError message={error} />
-              </div>
-            ) : null}
-          </div>
+          <p className="text-sm text-[#6b7280]">Verify your email address using the link we send, then choose your password.</p>
+          {error ? <LoginFormError message={error} /> : null}
 
           <LoginFormOptions
             rememberMe={rememberMe}
@@ -466,6 +435,7 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
             setAgree={setAgree}
             tenantSlug={tenantSlug}
             returnToHref={returnToHref}
+            portal={portal}
           />
 
           <button
@@ -474,7 +444,7 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
             className={loginPrimaryButtonClass}
             style={primaryButtonStyle(canSubmitSetup && !loading, brand.primaryHex)}
           >
-            {loading ? "Saving..." : "Create password and continue"}
+            {loading ? "Sending..." : "Send verification email"}
           </button>
 
           <button
@@ -538,6 +508,7 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
             setAgree={setAgree}
             tenantSlug={tenantSlug}
             returnToHref={returnToHref}
+            portal={portal}
           />
 
           <button
@@ -563,6 +534,16 @@ export default function WorkerSignInForm({ tenantSlug, brand }: Props) {
       ) : null}
 
       <p className="mt-2 text-center text-[14px] font-normal leading-[20px] text-[#374151] sm:mt-0" style={interStyle}>
+        {portal === "candidate" ? "Signing in as a worker?" : "Signing in as a candidate?"}{" "}
+        <Link
+          href={otherSignInHref}
+          className="font-semibold underline"
+          style={{ color: "var(--brand-secondary)" }}
+        >
+          {portal === "candidate" ? "Worker sign in" : "Candidate sign in"}
+        </Link>
+      </p>
+      <p className="text-center text-[14px] font-normal leading-[20px] text-[#374151]" style={interStyle}>
         Need to sign in as a recruiter?{" "}
         <Link
           href={recruiterSignInHref({ tenant: tenantSlug })}

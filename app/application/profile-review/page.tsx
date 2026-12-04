@@ -1,7 +1,14 @@
 "use client"
 
+import { applicantAuthHeaders } from "@/lib/onboarding/applicant-auth-headers"
 import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes"
-import { workerSignInHref } from "@/lib/auth/worker-sign-in"
+import { candidateSignInHref } from "@/lib/auth/worker-sign-in"
+import { supabaseBrowser } from "@/lib/supabase-browser"
+import { getStateCodeFromName, getStateNameFromCode } from "@/lib/us-state-names"
+import {
+  DRAFT_PREVIEW_APPLICANT_ID,
+  isOnboardingDraftPreview,
+} from "@/lib/onboarding/is-draft-preview"
 import { applicationPath } from "@/lib/tenant/with-tenant"
 import type { HTMLAttributes, ReactNode } from "react"
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -21,22 +28,25 @@ import {
   normalizeBrandingImageSrc,
   tenantApplicantPanelLogoUrl,
 } from "@/lib/tenant/tenant-branding"
-import { formatPhoneNumber, normalizePhoneInput } from "@/lib/phone"
+import { normalizePhoneInput } from "@/lib/phone"
 import {
   isValidStep1Email,
+  isValidStep1Phone,
   resolveStep1Address2,
   step1ZipInlineMessage,
   validateStep1Form,
 } from "@/lib/onboardingStep1Validation"
-import { PERSON_NAME_MAX_LENGTH } from "@/lib/person-name"
-import ValidatedAddressField from "@/app/components/onboarding/ValidatedAddressField"
+import { PERSON_NAME_MAX_LENGTH, validatePersonName } from "@/lib/person-name"
+import AddressAutocompleteField from "@/app/components/signup/AddressAutocompleteField"
 // import OnboardingCheckbox from "@/app/components/OnboardingCheckbox"
-import { buildAddressQuery, shouldValidateAddressQuery } from "@/lib/mapbox/address-validation"
-import { useAddressValidation } from "@/lib/mapbox/use-address-validation"
-import type { AddressValidationResult } from "@/lib/mapbox/address-validation-types"
+import { validationResultFromSuggestion } from "@/lib/mapbox/address-validation"
+import { useAddressAutocomplete } from "@/lib/mapbox/use-address-autocomplete"
+import type {
+  AddressSuggestion,
+  AddressValidationResult,
+} from "@/lib/mapbox/address-validation-types"
 import AutosaveStatus from "@/app/components/AutosaveStatus"
 import { resolveClientOnboardingTenantSlug } from "@/lib/tenant/client-onboarding-slug"
-import { getClientOnboardingTenantIdFallback } from "@/lib/tenant/client-onboarding-tenant-fallback"
 import { getScopedApplicantId } from "@/lib/tenant/scoped-storage"
 import { useOnboardingStepNav } from "@/lib/onboarding/use-onboarding-step-nav"
 import { useOnboardingConfigOptional } from "@/app/components/onboarding/OnboardingConfigProvider"
@@ -59,10 +69,7 @@ import { computeCandidateOnboardingFrontier } from "@/lib/onboarding/candidate-o
 
 type ContactConflictKind = "email" | "phone"
 
-function step1FormFromParsedRecord(
-  parsed: Record<string, unknown>,
-  urlJobTitle: string,
-): {
+type Step1ProfileForm = {
   firstName: string
   lastName: string
   address1: string
@@ -74,7 +81,43 @@ function step1FormFromParsedRecord(
   email: string
   jobRole: string
   sameAsAddress1: boolean
-} {
+}
+
+function mergeStep1FromParsed(
+  current: Step1ProfileForm,
+  parsed: Record<string, unknown>,
+  urlJobTitle: string,
+): Step1ProfileForm {
+  const loaded = step1FormFromParsedRecord(parsed, urlJobTitle)
+  const keep = (typed: string, parsedValue: string) =>
+    typed.trim() ? typed : parsedValue
+  return {
+    firstName: keep(current.firstName, loaded.firstName),
+    lastName: keep(current.lastName, loaded.lastName),
+    address1: keep(current.address1, loaded.address1),
+    address2: keep(current.address2, loaded.address2),
+    city: keep(current.city, loaded.city),
+    state: keep(current.state, loaded.state),
+    zipCode: keep(current.zipCode, loaded.zipCode),
+    phone: keep(current.phone, loaded.phone),
+    email: keep(current.email, loaded.email),
+    jobRole: keep(current.jobRole, loaded.jobRole),
+    sameAsAddress1: current.sameAsAddress1 || loaded.sameAsAddress1,
+  }
+}
+
+function normalizeProfileState(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ""
+  const code = getStateCodeFromName(trimmed)
+  if (!code) return trimmed
+  return getStateNameFromCode(code) ?? trimmed
+}
+
+function step1FormFromParsedRecord(
+  parsed: Record<string, unknown>,
+  urlJobTitle: string,
+): Step1ProfileForm {
   const address1 = String(parsed.address1 || parsed.address || parsed.Address || "").trim()
   const address2 = String(parsed.address2 || "").trim()
   const sameAsAddress1 =
@@ -88,7 +131,7 @@ function step1FormFromParsedRecord(
     address1,
     address2: sameAsAddress1 ? address1 : address2,
     city: String(parsed.city || parsed.City || "").trim(),
-    state: String(parsed.state || parsed.State || "").trim(),
+    state: normalizeProfileState(String(parsed.state || parsed.State || "")),
     zipCode: String(parsed.zipCode || parsed.zip || "")
       .replace(/\D/g, "")
       .slice(0, 5),
@@ -109,12 +152,6 @@ const US_STATES = [
   "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming",
 ]
 
-const POPULAR_CITIES = [
-  "Los Angeles", "San Diego", "San Francisco", "Sacramento", "Phoenix", "Las Vegas",
-  "Dallas", "Houston", "Austin", "Chicago", "Miami", "Orlando", "Atlanta", "New York",
-  "Brooklyn", "Queens", "Boston", "Seattle", "Portland", "Denver", "Nashville", "Charlotte",
-]
-
 type EditableInputProps = {
   label: string
   value: string
@@ -123,6 +160,7 @@ type EditableInputProps = {
   required?: boolean
   className?: string
   hint?: string
+  error?: string | null
   iconSlot?: ReactNode
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"]
   disabled?: boolean
@@ -137,6 +175,7 @@ function EditableInput({
   required,
   className,
   hint,
+  error,
   iconSlot,
   inputMode,
   disabled,
@@ -166,6 +205,7 @@ function EditableInput({
           inputMode={inputMode}
           disabled={disabled}
           maxLength={maxLength}
+          aria-invalid={Boolean(error)}
         />
         <button
           type="button"
@@ -176,6 +216,7 @@ function EditableInput({
           <Pencil className="h-4 w-4" />
         </button>
       </div>
+      {error ? <p role="alert" className="mt-1 text-xs text-red-600">{error}</p> : null}
     </div>
   )
 }
@@ -332,6 +373,49 @@ function Step1ReviewContent() {
   const [genericError, setGenericError] = useState<string | null>(null)
   /** After first "Save & continue", show incomplete-field message until the form is valid. */
   const [submitAttempted, setSubmitAttempted] = useState(false)
+  const [cityOptions, setCityOptions] = useState<string[]>([])
+  const [citiesLoading, setCitiesLoading] = useState(false)
+
+  const selectedStateCode = useMemo(
+    () => getStateCodeFromName(form.state) ?? "",
+    [form.state],
+  )
+
+  useEffect(() => {
+    if (!selectedStateCode || selectedStateCode.length !== 2) {
+      setCityOptions([])
+      setCitiesLoading(false)
+      return
+    }
+
+    let active = true
+    setCitiesLoading(true)
+    void (async () => {
+      try {
+        const { data, error } = await supabaseBrowser
+          .from("signup_us_cities")
+          .select("city_name")
+          .eq("state_code", selectedStateCode)
+          .order("sort_order", { ascending: true })
+          .order("city_name", { ascending: true })
+
+        if (!active) return
+        if (error) {
+          setCityOptions([])
+          return
+        }
+        setCityOptions((data ?? []).map((row) => String(row.city_name)))
+      } catch {
+        if (active) setCityOptions([])
+      } finally {
+        if (active) setCitiesLoading(false)
+      }
+    })()
+
+    return () => {
+      active = false
+    }
+  }, [selectedStateCode])
   const [resumeId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null
     return localStorage.getItem("resumeId")?.trim() || null
@@ -363,53 +447,37 @@ function Step1ReviewContent() {
     onboarding?.updateStepStatus,
   ])
 
-  const addressParts = useMemo(
-    () => ({
-      address1: form.address1,
-      address2: form.sameAsAddress1 ? "" : form.address2,
-      city: form.city,
-      state: form.state,
-      zipCode: form.zipCode,
-    }),
-    [form.address1, form.address2, form.sameAsAddress1, form.city, form.state, form.zipCode],
-  )
-
-  const addressValidation = useAddressValidation(addressParts, {
-    debounceMs: 450,
-    validateOnMount: true,
+  // Bias Mapbox toward selected city/state when present; select still autofills locality/ZIP.
+  const addressAutocomplete = useAddressAutocomplete(form.address1, {
+    city: form.city,
+    state: form.state,
+    zipCode: form.zipCode,
   })
+  const { resetVerification: resetAddressVerification } = addressAutocomplete
+  const [verifiedAddress, setVerifiedAddress] = useState<AddressValidationResult | null>(null)
 
-  // Load parsed resume data from localStorage or background Grok parse.
+  // Load parsed resume data from background Grok parse or localStorage.
+  // Prefer poll results so a late/completed parse always overwrites a stale empty draft.
   useEffect(() => {
     const applyParsed = (parsed: Record<string, unknown>) => {
-      const loaded = step1FormFromParsedRecord(parsed, urlJobTitle)
-      setForm(loaded)
-      const parsedAddressQuery = buildAddressQuery({
-        address1: loaded.address1,
-        address2: loaded.sameAsAddress1 ? "" : loaded.address2,
-        city: loaded.city,
-        state: loaded.state,
-        zipCode: loaded.zipCode,
-      })
-      if (parsedAddressQuery.trim()) {
-        addressValidation.captureOriginalParsedAddress(parsedAddressQuery)
-      }
-    }
-
-    const saved = localStorage.getItem("parsedResume")
-    if (saved) {
-      try {
-        applyParsed(JSON.parse(saved) as Record<string, unknown>)
-      } catch (e) {
-        console.error("Failed to parse resume data", e)
-      }
-      return
+      setForm((prev) => mergeStep1FromParsed(prev, parsed, urlJobTitle))
+      setVerifiedAddress(null)
+      resetAddressVerification()
     }
 
     if (parsePoll.parsedResume) {
       applyParsed(parsePoll.parsedResume)
+      return
     }
-  }, [urlJobTitle, parsePoll.parsedResume])
+
+    const saved = localStorage.getItem("parsedResume")
+    if (!saved) return
+    try {
+      applyParsed(JSON.parse(saved) as Record<string, unknown>)
+    } catch (e) {
+      console.error("Failed to parse resume data", e)
+    }
+  }, [urlJobTitle, parsePoll.parsedResume, resetAddressVerification])
 
   useEffect(() => {
     if (!urlJobTitle) return
@@ -424,27 +492,20 @@ function Step1ReviewContent() {
     [form.zipCode, form.state],
   )
 
+  const firstNameCheck = validatePersonName(form.firstName, { label: "First name" })
+  const lastNameCheck = validatePersonName(form.lastName, { label: "Last name" })
   const emailFieldError = useMemo(() => {
     if (!form.email.trim()) return null
     return isValidStep1Email(form.email) ? null : "Enter a valid email address."
   }, [form.email])
 
   const phoneFieldError = useMemo(() => {
-    const digits = normalizePhoneInput(form.phone)
-    if (!digits) return null
-    return digits.length === 10 ? null : "Enter a valid 10-digit US phone number."
+    if (!form.phone.trim()) return null
+    return isValidStep1Phone(form.phone) ? null : "Enter a valid 10-digit US phone number."
   }, [form.phone])
 
-  const addressQuery = useMemo(() => buildAddressQuery(addressParts), [addressParts])
-  const needsAddressVerification = shouldValidateAddressQuery(addressQuery)
-
-  const step1Issue = useMemo(
-    () =>
-      validateStep1Form(form, {
-        addressVerified: !needsAddressVerification || addressValidation.isAddressVerified,
-      }),
-    [form, needsAddressVerification, addressValidation.isAddressVerified],
-  )
+  // Mapbox suggestions help fill the address; verification is advisory and not required to continue.
+  const step1Issue = useMemo(() => validateStep1Form(form), [form])
 
   const validationBannerText = useMemo(() => {
     if (!step1Issue) return null
@@ -469,10 +530,15 @@ function Step1ReviewContent() {
       key === "state" ||
       key === "zipCode"
     ) {
-      addressValidation.resetUserConfirmation()
+      setVerifiedAddress(null)
+      resetAddressVerification()
     }
     if (key === "zipCode" && typeof value === "string") {
       setForm((prev) => ({ ...prev, zipCode: value.replace(/\D/g, "").slice(0, 5) }))
+      return
+    }
+    if (key === "state" && typeof value === "string") {
+      setForm((prev) => ({ ...prev, state: value, city: "" }))
       return
     }
     if (key === "sameAsAddress1" && typeof value === "boolean") {
@@ -494,10 +560,14 @@ function Step1ReviewContent() {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
-  const handleSelectAddressSuggestion = (
-    suggestion: import("@/lib/mapbox/address-validation-types").AddressSuggestion,
-  ) => {
-    const { components } = addressValidation.confirmSuggestion(suggestion)
+  const handleSelectAddressSuggestion = (suggestion: AddressSuggestion) => {
+    const components = addressAutocomplete.selectSuggestion(suggestion)
+    const stateName = components.state
+      ? getStateNameFromCode(components.state) ?? normalizeProfileState(components.state)
+      : ""
+    setVerifiedAddress(
+      validationResultFromSuggestion(form.address1 || suggestion.components.address1, suggestion)
+    )
     setForm((prev) => ({
       ...prev,
       address1: components.address1 || prev.address1,
@@ -505,25 +575,25 @@ function Step1ReviewContent() {
         ? components.address1 || prev.address1
         : components.address2 || prev.address2,
       city: components.city || prev.city,
-      state: components.state || prev.state,
+      state: stateName || prev.state,
       zipCode: components.zipCode || prev.zipCode,
     }))
   }
 
   const addressValidationPayload = useCallback((): AddressValidationResult | null => {
-    const v = addressValidation.validationResult
-    return v?.isValid ? v : null
-  }, [addressValidation.validationResult])
+    return verifiedAddress?.isValid ? verifiedAddress : null
+  }, [verifiedAddress])
 
   const persistResumeDraft = useCallback(async (): Promise<boolean> => {
     if (autosaveEmailBlockedRef.current) return false
+    // Preview must never autosave into a real worker row.
+    if (typeof window !== "undefined" && isOnboardingDraftPreview(window.location.search)) {
+      return true
+    }
+
     const applicantId = getScopedApplicantId() || ""
     if (!applicantId) return false
-    if (
-      validateStep1Form(form, {
-        addressVerified: !needsAddressVerification || addressValidation.isAddressVerified,
-      })
-    ) {
+    if (validateStep1Form(form)) {
       return false
     }
 
@@ -535,8 +605,16 @@ function Step1ReviewContent() {
     // Never save against the platform default tenant — that causes false DUPLICATE_EMAIL 409s.
     if (!tenantSlug) return false
 
+    const auth = await applicantAuthHeaders({ "Content-Type": "application/json" })
+    const resolvedApplicantId = auth.applicantId || applicantId
+    if (
+      resolvedApplicantId === DRAFT_PREVIEW_APPLICANT_ID ||
+      isOnboardingDraftPreview(window.location.search)
+    ) {
+      return true
+    }
     const payload = {
-      applicantId,
+      applicantId: resolvedApplicantId,
       firstName: form.firstName,
       lastName: form.lastName,
       address1: form.address1,
@@ -561,7 +639,7 @@ function Step1ReviewContent() {
 
     const saveRes = await fetch("/api/onboarding/save-worker", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: auth.headers,
       body: JSON.stringify(payload),
     })
     if (saveRes.status === 409) {
@@ -614,12 +692,7 @@ function Step1ReviewContent() {
       }),
     )
     return true
-  }, [
-    form,
-    needsAddressVerification,
-    addressValidation.isAddressVerified,
-    addressValidationPayload,
-  ])
+  }, [form, addressValidationPayload])
 
   useEffect(() => {
     if (loading) return
@@ -627,13 +700,7 @@ function Step1ReviewContent() {
     const t = window.setTimeout(() => {
       void (async () => {
         const applicantId = getScopedApplicantId() || ""
-        if (
-          !applicantId ||
-          autosaveEmailBlockedRef.current ||
-          validateStep1Form(form, {
-            addressVerified: !needsAddressVerification || addressValidation.isAddressVerified,
-          })
-        ) {
+        if (!applicantId || autosaveEmailBlockedRef.current || validateStep1Form(form)) {
           return
         }
         setAutosaveState("saving")
@@ -647,33 +714,14 @@ function Step1ReviewContent() {
       })()
     }, 700)
     return () => window.clearTimeout(t)
-  }, [
-    form,
-    loading,
-    persistResumeDraft,
-    needsAddressVerification,
-    addressValidation.isAddressVerified,
-  ])
-
-  function describeSaveError(err: unknown): string {
-    if (err instanceof Error && err.message) return err.message
-    if (err && typeof err === "object") {
-      const e = err as { message?: string; details?: string; hint?: string; code?: string }
-      const parts = [e.message, e.details, e.hint].filter((x): x is string => Boolean(x?.trim()))
-      if (parts.length) return parts.join(" — ")
-      if (e.code) return `Could not save (${e.code})`
-    }
-    return "Failed to save data"
-  }
+  }, [form, loading, persistResumeDraft])
 
   const handleSaveAndContinue = async () => {
     autosaveEmailBlockedRef.current = false
     setFieldConflict(null)
     setGenericError(null)
     setSubmitAttempted(true)
-    const step1Err = validateStep1Form(form, {
-      addressVerified: !needsAddressVerification || addressValidation.isAddressVerified,
-    })
+    const step1Err = validateStep1Form(form)
     if (step1Err) {
       return
     }
@@ -682,7 +730,12 @@ function Step1ReviewContent() {
 
     try {
       const verified = addressValidationPayload()
-      const applicantId = getScopedApplicantId() || ""
+      const isDraftPreview =
+        typeof window !== "undefined" && isOnboardingDraftPreview(window.location.search)
+      const auth = isDraftPreview
+        ? { headers: { "Content-Type": "application/json" }, applicantId: DRAFT_PREVIEW_APPLICANT_ID }
+        : await applicantAuthHeaders({ "Content-Type": "application/json" })
+      const applicantId = auth.applicantId || getScopedApplicantId() || ""
       if (!applicantId) throw new Error("Missing applicant ID")
 
       const tenantSlug =
@@ -693,164 +746,82 @@ function Step1ReviewContent() {
         throw new Error("Company not found. Check the link and try again.")
       }
 
-      const payload = {
-        applicantId,
-        firstName: form.firstName,
-        lastName: form.lastName,
-        address1: form.address1,
-        address2: resolveStep1Address2(form),
-        city: form.city,
-        state: form.state,
-        zipCode: form.zipCode,
-        phone: form.phone,
-        email: form.email,
-        jobRole: form.jobRole,
-        tenantSlug,
-        ...(verified
-          ? {
-              addressOriginal: verified.originalAddress,
-              addressNormalized: verified.normalizedAddress,
-              addressLat: verified.coordinates?.lat,
-              addressLng: verified.coordinates?.lng,
-              addressValidationConfidence: verified.confidence,
-            }
-          : {}),
-      }
-
-      const clientTenantId = getClientOnboardingTenantIdFallback()
-      const workerRow = {
-        ...(clientTenantId && !tenantSlug ? { tenant_id: clientTenantId } : {}),
-        user_id: applicantId,
-        first_name: form.firstName.trim(),
-        last_name: form.lastName.trim(),
-        address1: form.address1.trim(),
-        address2: resolveStep1Address2(form),
-        city: form.city.trim(),
-        state: form.state.trim(),
-        zip: form.zipCode.trim(),
-        phone: form.phone.trim(),
-        email: form.email.trim(),
-        job_role: form.jobRole.trim(),
-        status: "new",
-        ...(verified?.coordinates
-          ? { lat: verified.coordinates.lat, lng: verified.coordinates.lng }
-          : {}),
-        updated_at: new Date().toISOString(),
-      }
-
-      const saveRes = await fetch("/api/onboarding/save-worker", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
-
-      let saveJson: { error?: string; hint?: string; code?: string } = {}
-      try {
-        saveJson = (await saveRes.json()) as { error?: string; hint?: string; code?: string }
-      } catch {
-        /* non-JSON error body */
-      }
-
-      if (saveRes.status === 409 && saveJson.code === "DUPLICATE_EMAIL") {
-        autosaveEmailBlockedRef.current = true
-        setFieldConflict({ kind: "email", bannerVisible: true })
-        return
-      }
-
-      if (
-        saveRes.status === 503 &&
-        (saveJson.error === "MISSING_SERVICE_ROLE_KEY" ||
-          saveJson.error === "MISSING_SUPABASE_URL")
-      ) {
-        if (!clientTenantId) {
-          throw new Error(
-            'Multi-tenant database requires tenant_id on worker rows. Add NEXT_PUBLIC_DEFAULT_TENANT_ID to .env.local (your platform tenant UUID), or set SUPABASE_SERVICE_ROLE_KEY so the server can resolve the default tenant from public.tenants.',
-          )
+      // Workflow Preview validates locally and advances, but never writes tenant data.
+      if (!isDraftPreview && applicantId !== DRAFT_PREVIEW_APPLICANT_ID) {
+        const payload = {
+          applicantId,
+          firstName: form.firstName,
+          lastName: form.lastName,
+          address1: form.address1,
+          address2: resolveStep1Address2(form),
+          city: form.city,
+          state: form.state,
+          zipCode: form.zipCode,
+          phone: form.phone,
+          email: form.email,
+          jobRole: form.jobRole,
+          tenantSlug,
+          ...(verified
+            ? {
+                addressOriginal: verified.originalAddress,
+                addressNormalized: verified.normalizedAddress,
+                addressLat: verified.coordinates?.lat,
+                addressLng: verified.coordinates?.lng,
+                addressValidationConfidence: verified.confidence,
+              }
+            : {}),
         }
-        const emailCheck = await fetch("/api/onboarding/check-email-free", {
+
+        const saveRes = await fetch("/api/onboarding/save-worker", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            applicantId,
-            email: form.email.trim(),
-            ...(tenantSlug ? { tenantSlug } : {}),
-          }),
+          headers: auth.headers,
+          body: JSON.stringify(payload),
         })
-        let emailCheckJson: { error?: string; code?: string } = {}
+
+        let saveJson: { error?: string; hint?: string; code?: string } = {}
         try {
-          emailCheckJson = (await emailCheck.json()) as { error?: string; code?: string }
+          saveJson = (await saveRes.json()) as { error?: string; hint?: string; code?: string }
         } catch {
-          /* ignore */
+          /* non-JSON error body */
         }
-        if (emailCheck.status === 409 && emailCheckJson.code === "DUPLICATE_EMAIL") {
+
+        if (saveRes.status === 409 && saveJson.code === "DUPLICATE_EMAIL") {
+          autosaveEmailBlockedRef.current = true
           setFieldConflict({ kind: "email", bannerVisible: true })
           return
         }
 
-        const { supabaseBrowser: browserClient } = await import("@/lib/supabase-browser")
-        // Prefer tenant-scoped lookup; same user_id can exist on multiple tenants.
-        let existingQuery = browserClient.from("worker").select("id").eq("user_id", applicantId)
-        if (clientTenantId) {
-          existingQuery = existingQuery.eq("tenant_id", clientTenantId)
-        }
-        const { data: existingRows, error: selErr } = await existingQuery
-          .order("updated_at", { ascending: false })
-          .limit(1)
-        if (selErr) {
+        if (!saveRes.ok) {
           throw new Error(
-            `${describeSaveError(selErr)} To save from the server instead, add SUPABASE_SERVICE_ROLE_KEY to .env.local (Supabase → Project Settings → API → service_role secret).`
+            saveJson.hint || saveJson.error || `Save failed (${saveRes.status})`
           )
         }
-        const existing = existingRows?.[0]
-        if (existing?.id) {
-          const { user_id: _u, ...updatePayload } = workerRow as Record<string, unknown>
-          const { error: upErr } = await browserClient
-            .from("worker")
-            .update(updatePayload)
-            .eq("id", existing.id)
-          if (upErr) {
-            throw new Error(
-              `${describeSaveError(upErr)} To save from the server instead, add SUPABASE_SERVICE_ROLE_KEY to .env.local (Supabase → Project Settings → API → service_role secret).`
-            )
-          }
-        } else {
-          const { error: insErr } = await browserClient.from("worker").insert(workerRow)
-          if (insErr) {
-            throw new Error(
-              `${describeSaveError(insErr)} To save from the server instead, add SUPABASE_SERVICE_ROLE_KEY to .env.local (Supabase → Project Settings → API → service_role secret).`
-            )
-          }
-        }
-      } else if (!saveRes.ok) {
-        throw new Error(
-          saveJson.hint || saveJson.error || `Save failed (${saveRes.status})`
-        )
-      }
 
-      const resumeStoragePath =
-        typeof window !== "undefined"
-          ? localStorage.getItem("resumeStoragePath")
-          : null
-      if (resumeStoragePath?.trim()) {
-        try {
-          const reqRes = await fetch("/api/onboarding/worker-requirements", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              applicantId,
-              resume_path: resumeStoragePath.trim(),
-              ...(tenantSlug ? { tenantSlug } : {}),
-            }),
-          })
-          if (!reqRes.ok) {
-            const j = (await reqRes.json().catch(() => ({}))) as { error?: string }
-            console.warn(
-              "[step-1-review] worker_requirements resume_path",
-              j.error || reqRes.status
-            )
+        const resumeStoragePath =
+          typeof window !== "undefined"
+            ? localStorage.getItem("resumeStoragePath")
+            : null
+        if (resumeStoragePath?.trim()) {
+          try {
+            const reqRes = await fetch("/api/onboarding/worker-requirements", {
+              method: "POST",
+              headers: auth.headers,
+              body: JSON.stringify({
+                applicantId,
+                resume_path: resumeStoragePath.trim(),
+                ...(tenantSlug ? { tenantSlug } : {}),
+              }),
+            })
+            if (!reqRes.ok) {
+              const j = (await reqRes.json().catch(() => ({}))) as { error?: string }
+              console.warn(
+                "[step-1-review] worker_requirements resume_path",
+                j.error || reqRes.status
+              )
+            }
+          } catch (e) {
+            console.warn("[step-1-review] worker_requirements resume_path", e)
           }
-        } catch (e) {
-          console.warn("[step-1-review] worker_requirements resume_path", e)
         }
       }
 
@@ -1020,11 +991,13 @@ function Step1ReviewContent() {
         <div className="flex shrink-0 items-center justify-end gap-2 sm:justify-start">
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const tenant = nav.slug || branding.slug
+              const returnPath = applicationPath(APPLICATION_ROUTES.profileReview, tenant)
               router.push(
-                workerSignInHref({ tenant: nav.slug || branding.slug }),
+                candidateSignInHref({ tenant, next: returnPath }),
               )
-            }
+            }}
             className="rounded-md border border-red-600 bg-white px-4 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50"
           >
             Login
@@ -1082,8 +1055,12 @@ function Step1ReviewContent() {
                 role="alert"
                 className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
               >
-                {parsePoll.parseError || RESUME_PARSE_FAILED_USER_MESSAGE} You can still enter your
-                details manually below.
+                {(() => {
+                  const message = parsePoll.parseError || RESUME_PARSE_FAILED_USER_MESSAGE
+                  return /manually|review and complete|filled what we could/i.test(message)
+                    ? message
+                    : `${message} You can still enter your details manually below.`
+                })()}
               </div>
             ) : null}
 
@@ -1094,36 +1071,41 @@ function Step1ReviewContent() {
                   label="First Name"
                   required
                   value={form.firstName}
+                  error={form.firstName.trim() && !firstNameCheck.ok ? firstNameCheck.error : null}
                   onChange={(value) => handleChange("firstName", value)}
                   className={`w-full px-4 h-[56px] border border-gray-200 rounded-md text-[#1e293b] text-sm bg-white font-medium pr-10 ${focusBorderClass}`}
                   placeholder="First Name"
-                  maxLength={PERSON_NAME_MAX_LENGTH}
+                  hint={`Maximum ${PERSON_NAME_MAX_LENGTH} characters.`}
                 />
                 <EditableInput
                   label="Last Name"
                   required
                   value={form.lastName}
+                  error={form.lastName.trim() && !lastNameCheck.ok ? lastNameCheck.error : null}
                   onChange={(value) => handleChange("lastName", value)}
                   className={`w-full px-4 h-[56px] border border-gray-200 rounded-md text-[#1e293b] text-sm bg-white pr-10 ${focusBorderClass}`}
                   placeholder="Last Name"
-                  maxLength={PERSON_NAME_MAX_LENGTH}
+                  hint={`Maximum ${PERSON_NAME_MAX_LENGTH} characters.`}
                 />
               </div>
 
-              {/* Address 1 — Mapbox verified */}
-              <ValidatedAddressField
+              {/* Address 1 — Mapbox street autocomplete (suggestions while typing) */}
+              <AddressAutocompleteField
+                variant="onboarding"
                 label="Address 1"
                 required
-                hint="Street Address, P.O Box"
+                helperText="Street Address, P.O Box"
                 value={form.address1}
-                query={addressQuery}
-                uiState={addressValidation.uiState}
-                validationResult={addressValidation.validationResult}
-                isValidating={addressValidation.isValidating}
                 onChange={(value) => handleChange("address1", value)}
                 onSelectSuggestion={handleSelectAddressSuggestion}
-                className={`w-full px-4 h-[56px] border border-gray-200 rounded-md text-[#1e293b] text-sm bg-white pr-10 ${focusBorderClass}`}
-                placeholder="1234 Main St, Apt 4B"
+                suggestions={addressAutocomplete.suggestions}
+                isLoading={addressAutocomplete.isLoading}
+                isOpen={addressAutocomplete.isOpen}
+                onFocus={addressAutocomplete.openSuggestions}
+                onCloseSuggestions={addressAutocomplete.closeSuggestions}
+                isVerified={addressAutocomplete.isAddressVerified}
+                searchError={addressAutocomplete.searchError}
+                placeholder="Start typing your street address"
               />
 
               {/* Address 2 (optional) */}
@@ -1169,8 +1151,18 @@ function Step1ReviewContent() {
                   label="City"
                   required
                   value={form.city}
-                  placeholder="Select City"
-                  options={POPULAR_CITIES}
+                  placeholder={
+                    !form.state
+                      ? "Select state first"
+                      : citiesLoading
+                        ? "Loading..."
+                        : "Select City"
+                  }
+                  options={
+                    form.city && !cityOptions.includes(form.city)
+                      ? [form.city, ...cityOptions]
+                      : cityOptions
+                  }
                   onChange={(value) => handleChange("city", value)}
                 />
               </div>
@@ -1197,8 +1189,8 @@ function Step1ReviewContent() {
                     </span>
                     <input
                       id="phone-input"
-                      value={formatPhoneNumber(form.phone)}
-                      onChange={(e) => handleChange("phone", normalizePhoneInput(e.target.value))}
+                      value={form.phone}
+                      onChange={(e) => handleChange("phone", e.target.value)}
                       className={`w-full pl-14 pr-11 h-[52px] sm:h-[56px] border rounded-md text-[#1e293b] text-sm bg-white ${
                         phoneConflict || phoneFieldError
                           ? "border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-200"

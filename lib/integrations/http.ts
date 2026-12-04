@@ -1,4 +1,12 @@
 import { NextResponse } from "next/server";
+import { JobValidationError } from "@/lib/jobs/types";
+
+/** Reject unsupported query syntax before the upstream firewall turns it into an HTML error. */
+export function validateInboundSearchText(value: string, field: string): void {
+  if (/\b(?:or|and)\s+\d+\s*=\s*\d+\s*--/i.test(value)) {
+    throw new JobValidationError(`${field} contains unsupported search syntax`, {}, "VALIDATION_ERROR");
+  }
+}
 
 export type IntegrationErrorCode =
   | "VALIDATION_ERROR"
@@ -24,6 +32,10 @@ export function integrationError(
   details: IntegrationErrorDetail[] = [],
   headers?: HeadersInit
 ): NextResponse {
+  const mergedHeaders = new Headers(headers);
+  if (!mergedHeaders.has("Cache-Control")) {
+    mergedHeaders.set("Cache-Control", "private, no-store");
+  }
   return NextResponse.json(
     {
       error: {
@@ -32,7 +44,7 @@ export function integrationError(
         details,
       },
     },
-    { status, headers }
+    { status, headers: mergedHeaders }
   );
 }
 

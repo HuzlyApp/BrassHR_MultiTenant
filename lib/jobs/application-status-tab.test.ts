@@ -32,7 +32,7 @@ describe("matchesApplicationStatusTab", () => {
     expect(matchesApplicationStatusTab(row, "s-new", options)).toBe(false);
   });
 
-  it("keeps archived applications on the All tab", () => {
+  it("hides archived applications from the All tab (BUG-198)", () => {
     const archived = {
       status: "archived",
       status_id: "s-archived",
@@ -42,7 +42,7 @@ describe("matchesApplicationStatusTab", () => {
       ...options,
       { id: "s-archived", name: "Position Closed", systemKey: "archived" },
     ];
-    expect(matchesApplicationStatusTab(archived, "all", optionsWithArchived)).toBe(true);
+    expect(matchesApplicationStatusTab(archived, "all", optionsWithArchived)).toBe(false);
     expect(matchesApplicationStatusTab(archived, "s-archived", optionsWithArchived)).toBe(true);
     expect(matchesApplicationStatusTab(archived, "s-new", optionsWithArchived)).toBe(false);
   });

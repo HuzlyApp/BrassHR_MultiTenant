@@ -24,9 +24,24 @@ export type TenantBrandingRow = {
   muted_text_color?: string | null;
   button_text?: string | null;
   button_color?: string | null;
+  base_font_size?: string | null;
+  hire_journey_theme?: unknown | null;
 };
 
 export type TenantBrandingFontId = "inter" | "impact" | "roboto" | "poppins" | "ubuntu";
+
+export type TenantBrandingFontSizeId = "xs" | "sm" | "md" | "lg";
+
+export const TENANT_BRANDING_FONT_SIZE_OPTIONS: Array<{
+  id: TenantBrandingFontSizeId;
+  label: string;
+  px: number;
+}> = [
+  { id: "xs", label: "Extra small (12px)", px: 12 },
+  { id: "sm", label: "Small (14px)", px: 14 },
+  { id: "md", label: "Medium (16px)", px: 16 },
+  { id: "lg", label: "Large (18px)", px: 18 },
+];
 
 /** Runtime branding used by UI (+ CSS vars). */
 export type TenantBranding = {
@@ -50,6 +65,7 @@ export type TenantBranding = {
   primaryFontId: TenantBrandingFontId;
   headingFontId: TenantBrandingFontId;
   bodyFontId: TenantBrandingFontId;
+  baseFontSizeId: TenantBrandingFontSizeId;
   fontColor: string;
   headingColor: string;
   mutedTextColor: string;
@@ -83,6 +99,29 @@ export function braasLoginShellLogoUrl(brand: TenantBranding): string {
   return brand.loginLogoUrl || brand.logoUrl;
 }
 
+function isPlatformDefaultFavicon(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return true;
+  return (
+    trimmed === BRAAS_PLATFORM_FAVICON ||
+    trimmed.endsWith("brassHR favicon 2.svg") ||
+    trimmed.includes("brassHR%20favicon")
+  );
+}
+
+/**
+ * Compact mark for admin sidebar/header.
+ * Prefer a custom favicon; otherwise the company logo (so Launch Pad logo uploads
+ * update chrome without requiring a full page refresh).
+ */
+export function adminChromeLogoUrl(brand: TenantBranding): string {
+  const favicon = brand.faviconUrl?.trim() || "";
+  const logo = brand.logoUrl?.trim() || "";
+  if (favicon && !isPlatformDefaultFavicon(favicon)) return favicon;
+  if (logo) return logo;
+  return BRAAS_PLATFORM_FAVICON;
+}
+
 /** Logo shown on applicant welcome + onboarding right panels. */
 export function tenantApplicantPanelLogoUrl(brand: TenantBranding): string {
   return brand.loginLogoUrl || brand.logoUrl;
@@ -96,7 +135,8 @@ export function brandingAuthButtonStyle(enabled: boolean): Record<string, string
       backgroundImage: "none",
       color: "#94a3b8",
       WebkitTextFillColor: "#94a3b8",
-      fontFamily: "var(--brand-font-body)",
+      fontFamily: "var(--brand-font-primary)",
+      fontSize: "var(--brand-font-size)",
     };
   }
   return {
@@ -104,7 +144,8 @@ export function brandingAuthButtonStyle(enabled: boolean): Record<string, string
     backgroundColor: "transparent",
     color: "#ffffff",
     WebkitTextFillColor: "#ffffff",
-    fontFamily: "var(--brand-font-body)",
+    fontFamily: "var(--brand-font-primary)",
+    fontSize: "var(--brand-font-size)",
   };
 }
 
@@ -156,6 +197,7 @@ export const FALLBACK_ACCENT = BRAAS_ACCENT;
 const DEFAULT_LOGO = "/images/new-logo-nexus.svg";
 const DEFAULT_BACKGROUND = "/images/handshake.jpg";
 const DEFAULT_FONT_ID: TenantBrandingFontId = "inter";
+const DEFAULT_FONT_SIZE_ID: TenantBrandingFontSizeId = "md";
 const DEFAULT_FONT_COLOR = "#0F172A";
 const DEFAULT_HEADING_COLOR = "#0F172A";
 const DEFAULT_MUTED_COLOR = "#64748B";
@@ -188,6 +230,21 @@ export function normalizeBrandingFontId(value: string | null | undefined): Tenan
   return DEFAULT_FONT_ID;
 }
 
+export function normalizeBrandingFontSizeId(
+  value: string | null | undefined
+): TenantBrandingFontSizeId {
+  const key = value?.trim().toLowerCase();
+  if (key === "xs" || key === "sm" || key === "md" || key === "lg") return key;
+  if (key === "12" || key === "12px") return "xs";
+  if (key === "14" || key === "14px") return "sm";
+  if (key === "18" || key === "18px") return "lg";
+  return DEFAULT_FONT_SIZE_ID;
+}
+
+export function brandingFontSizePx(sizeId: TenantBrandingFontSizeId): number {
+  return TENANT_BRANDING_FONT_SIZE_OPTIONS.find((option) => option.id === sizeId)?.px ?? 16;
+}
+
 export function brandingFontFamily(fontId: TenantBrandingFontId): string {
   return FONT_FAMILY_BY_ID[fontId] ?? FONT_FAMILY_BY_ID.inter;
 }
@@ -210,6 +267,7 @@ function brandingTypographyDefaults(primaryHex: string) {
     primaryFontId: DEFAULT_FONT_ID,
     headingFontId: DEFAULT_FONT_ID,
     bodyFontId: DEFAULT_FONT_ID,
+    baseFontSizeId: DEFAULT_FONT_SIZE_ID,
     fontColor: DEFAULT_FONT_COLOR,
     headingColor: DEFAULT_HEADING_COLOR,
     mutedTextColor: DEFAULT_MUTED_COLOR,
@@ -319,10 +377,8 @@ export function brandingFromTenantRow(
   const company = row.name?.trim() || fb.companyName;
   const primaryHex = row.primary_color?.trim() || fb.primaryHex;
   const logoUrl = normalizeBrandingImageSrc(row.logo_url, fb.logoUrl, { allowBlob: true });
-  const hasCustomLogo = Boolean(row.logo_url?.trim());
   const isPlatformBranding = row.slug?.trim().toLowerCase() === PLATFORM_DEFAULT_TENANT_SLUG;
-  const faviconFallback =
-    isPlatformBranding || !hasCustomLogo ? BRAAS_PLATFORM_FAVICON : logoUrl;
+  // Keep favicon independent from company logo so uploading a logo does not change the tab icon.
   const typography = brandingTypographyDefaults(primaryHex);
   return {
     id: row.id,
@@ -333,7 +389,7 @@ export function brandingFromTenantRow(
     signupLogoUrl: normalizeBrandingImageSrc(row.signup_logo_url, logoUrl, { allowBlob: true }),
     faviconUrl: isPlatformBranding
       ? BRAAS_PLATFORM_FAVICON
-      : normalizeBrandingImageSrc(row.favicon_url, faviconFallback, { allowBlob: true }),
+      : normalizeBrandingImageSrc(row.favicon_url, BRAAS_PLATFORM_FAVICON, { allowBlob: true }),
     headline: row.welcome_headline?.trim() || `Welcome to ${company}`,
     subtitle: row.welcome_subtitle?.trim() || fb.subtitle,
     signupHeadline: row.signup_headline?.trim() || row.welcome_headline?.trim() || `Welcome to ${company}`,
@@ -350,6 +406,7 @@ export function brandingFromTenantRow(
     primaryFontId: normalizeBrandingFontId(row.primary_font ?? typography.primaryFontId),
     headingFontId: normalizeBrandingFontId(row.heading_font ?? row.primary_font ?? typography.headingFontId),
     bodyFontId: normalizeBrandingFontId(row.body_font ?? row.primary_font ?? typography.bodyFontId),
+    baseFontSizeId: normalizeBrandingFontSizeId(row.base_font_size ?? typography.baseFontSizeId),
     fontColor: row.font_color?.trim() || typography.fontColor,
     headingColor: row.heading_color?.trim() || typography.headingColor,
     mutedTextColor: row.muted_text_color?.trim() || typography.mutedTextColor,
@@ -389,10 +446,12 @@ export function brandingToCssVars(b: TenantBranding): Record<string, string> {
     "--brand-font-primary": brandingFontFamily(b.primaryFontId),
     "--brand-font-heading": brandingFontFamily(b.headingFontId),
     "--brand-font-body": brandingFontFamily(b.bodyFontId),
+    "--brand-font-size": `${brandingFontSizePx(b.baseFontSizeId)}px`,
     "--brand-text": b.fontColor,
     "--brand-heading": b.headingColor,
     "--brand-muted": b.mutedTextColor,
     "--brand-button": b.buttonColor,
+    fontSize: `${brandingFontSizePx(b.baseFontSizeId)}px`,
   };
 }
 

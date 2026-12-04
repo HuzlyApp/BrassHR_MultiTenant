@@ -1,9 +1,10 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { applicantPortalApiPath } from "@/lib/applicant-portal/client-tenant";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { portalHomePath } from "@/lib/auth/portal-rbac";
+import { getPortalAuthClient, setAuthenticatedApplicantClient } from "@/lib/supabase-applicant-browser";
 import { applicationPath } from "@/lib/tenant/with-tenant";
 
 type LookupResponse = {
@@ -12,6 +13,8 @@ type LookupResponse = {
   statusLabel?: string;
   message?: string;
   requiresPasswordSetup?: boolean;
+  verificationRequired?: boolean;
+  portalRole?: "candidate" | "worker";
 };
 
 export type ApplicantSignInMode = "email" | "password" | "setup";
@@ -19,8 +22,12 @@ export type ApplicantSignInMode = "email" | "password" | "setup";
 const unapprovedMessage =
   "Your application has not been approved yet. You will be able to access your applicant dashboard once your application has been approved.";
 
-export function useApplicantSignIn(tenantSlug: string | null) {
+export function useApplicantSignIn(
+  tenantSlug: string | null,
+  portal: "worker" | "candidate" = "worker"
+) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -74,38 +81,43 @@ export function useApplicantSignIn(tenantSlug: string | null) {
 
     setError(null);
 
-    if (password !== confirmPassword) {
-      setError("Password fields do not match.");
-      return;
-    }
-
     setLoading(true);
-    const res = await fetch("/api/applicant-portal/setup-password", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, confirmPassword, tenantSlug }),
+    try {
+      const res = await fetch("/api/applicant-portal/setup-password", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, tenantSlug }),
+      });
+      const payload = await parseResponse(res);
+      if (!res.ok) throw new Error(payload.error || "Could not send your verification email.");
+      setPassword("");
+      setConfirmPassword("");
+      setMode("email");
+      setNotice(payload.message || "Check your email to verify your address and set your password.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not send your verification email.");
+    } finally { setLoading(false); }
+  }
+
+  async function rejectWrongPortal(): Promise<string | null> {
+    const portalClient = getPortalAuthClient();
+    const { data } = await portalClient.auth.getSession();
+    const token = data.session?.access_token;
+    const res = await fetch(applicantPortalApiPath("/api/applicant-portal/session", tenantSlug), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: "no-store",
     });
     const payload = await parseResponse(res);
-
-    if (!res.ok) {
-      setLoading(false);
-      setError(payload.error || "Could not set your password.");
-      return;
+    const role = payload.portalRole;
+    const wrongCandidate = portal === "candidate" && role !== "candidate";
+    const wrongWorker = portal === "worker" && role === "candidate";
+    if (!res.ok || wrongCandidate || wrongWorker) {
+      await portalClient.auth.signOut({ scope: "local" }).catch(() => undefined);
+      if (wrongCandidate) return "This email is a worker account. Use Worker sign in.";
+      if (wrongWorker) return "This email is a candidate account. Use Candidate sign in.";
+      return payload.error || unapprovedMessage;
     }
-
-    const { error: signInError } = await supabaseBrowser.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
-      password,
-    });
-    setLoading(false);
-
-    if (signInError) {
-      setMode("password");
-      setError(signInError.message);
-      return;
-    }
-
-    setSignInReady(true);
+    setAuthenticatedApplicantClient(portalClient);
+    return null;
   }
 
   async function handlePasswordLogin(event: FormEvent<HTMLFormElement>) {
@@ -118,7 +130,8 @@ export function useApplicantSignIn(tenantSlug: string | null) {
     setError(null);
     setLoading(true);
 
-    const { error: signInError } = await supabaseBrowser.auth.signInWithPassword({
+    const portalClient = getPortalAuthClient();
+    const { error: signInError } = await portalClient.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
     });
@@ -129,24 +142,18 @@ export function useApplicantSignIn(tenantSlug: string | null) {
       return;
     }
 
-    const { data } = await supabaseBrowser.auth.getSession();
-    const token = data.session?.access_token;
-    const res = await fetch(applicantPortalApiPath("/api/applicant-portal/session", tenantSlug), {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      cache: "no-store",
-    });
-    const payload = await parseResponse(res);
+    const mismatch = await rejectWrongPortal();
     setLoading(false);
 
-    if (!res.ok) {
-      setError(payload.error || unapprovedMessage);
+    if (mismatch) {
+      setError(mismatch);
       return;
     }
 
     setSignInReady(true);
   }
 
-  function completeSignIn(rememberMe: boolean) {
+  async function completeSignIn(rememberMe: boolean) {
     try {
       const normalizedEmail = email.trim().toLowerCase();
       if (rememberMe && normalizedEmail) {
@@ -159,7 +166,10 @@ export function useApplicantSignIn(tenantSlug: string | null) {
     }
 
     if (!tenantSlug) return;
-    router.push(applicationPath("/application/home", tenantSlug));
+    const next = searchParams.get("next");
+    const destination =
+      next && next.startsWith("/") && !next.startsWith("//") ? next : portalHomePath(portal);
+    router.push(applicationPath(destination, tenantSlug));
   }
 
   function resetToEmail() {
@@ -182,6 +192,7 @@ export function useApplicantSignIn(tenantSlug: string | null) {
     mode,
     setMode,
     error,
+    notice,
     setError,
     loading,
     handleLookup,

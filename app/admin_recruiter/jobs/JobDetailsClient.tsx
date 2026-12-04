@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { detailLoadError } from "@/lib/ui/not-found-message";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -11,6 +12,7 @@ import {
   type CSSProperties,
 } from "react";
 import toast from "react-hot-toast";
+import { BulkDeleteConfirmModal } from "@/app/admin_recruiter/components/BulkDeleteConfirmModal";
 import AddCandidateModal from "@/app/admin_recruiter/applications/AddCandidateModal";
 import ImportCandidatesModal from "@/app/admin_recruiter/applications/ImportCandidatesModal";
 import {
@@ -19,6 +21,7 @@ import {
 } from "@/app/admin_recruiter/candidates/AssignRecruiterModal";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
+import { useStaffModuleAccess } from "@/lib/admin/hooks/use-staff-module-access";
 import {
   formatStoredJobDescriptionHtml,
   JobDescriptionHtml,
@@ -38,7 +41,7 @@ import { JobPublicViewLink } from "./JobPublicViewLink";
 import { JobTagsModal } from "./JobTagsModal";
 import {
   formatJobDetailsCreatedBy,
-  formatJobDetailsDate,
+  formatJobDetailsPostedDate,
   formatJobDetailsClientName,
   formatJobDetailsLocation,
   formatJobDetailsMspName,
@@ -186,6 +189,8 @@ function CandidateCard({
 export default function JobDetailsClient({ jobId }: Props) {
   const router = useRouter();
   const branding = useTenantBranding();
+  const { canEdit } = useStaffModuleAccess();
+  const canEditJobs = canEdit("jobs");
   const brandVars = brandingToCssVars(branding) as CSSProperties;
   const primaryColor = branding.primaryHex || "#BC8B41";
   const outlineBrandStyle: CSSProperties = {
@@ -210,10 +215,17 @@ export default function JobDetailsClient({ jobId }: Props) {
   const [assignBusy, setAssignBusy] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [teamMembers, setTeamMembers] = useState<AssignableTeamMember[]>([]);
   const [teamMembersLoading, setTeamMembersLoading] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
   const statusMenuRef = useRef<HTMLDivElement>(null);
+  // Floor applied once to the next pipelineSummary load — guards an optimistic
+  // post-import bump from being clobbered by a silent reload that races ahead
+  // of the import's own write (stale read shows pre-import counts).
+  const pipelineFloorRef = useRef<{ all: number; intake: number } | null>(null);
 
   const load = useCallback(async (options?: { silent?: boolean }) => {
     const silent = options?.silent === true;
@@ -222,25 +234,34 @@ export default function JobDetailsClient({ jobId }: Props) {
       setError("");
     }
     try {
-      const { ok, payload: jobPayload } = await fetchStaffDetailJson<{
+      const { ok, status, payload: jobPayload } = await fetchStaffDetailJson<{
         job?: JobDetailsRow;
         publicJobPath?: string;
         pipelineSummary?: JobPipelineSummary;
         error?: string;
       }>(jobDetailsApiUrl(jobId), { bust: silent });
-      if (!ok) throw new Error(jobPayload.error || "Failed to load job");
+      if (!ok) throw new Error(detailLoadError("Job", status, jobPayload.error));
       setJob(jobPayload.job as JobDetailsRow);
       setPublicJobPath(
         typeof jobPayload.publicJobPath === "string" ? jobPayload.publicJobPath : null
       );
+      const freshSummary: JobPipelineSummary = jobPayload.pipelineSummary
+        ? (jobPayload.pipelineSummary as JobPipelineSummary)
+        : emptyJobPipelineSummary(
+            String((jobPayload.job as JobDetailsRow | undefined)?.source_type ?? "")
+              .trim()
+              .toLowerCase() === "msp"
+          );
+      const floor = pipelineFloorRef.current;
+      pipelineFloorRef.current = null;
       setPipelineSummary(
-        jobPayload.pipelineSummary
-          ? (jobPayload.pipelineSummary as JobPipelineSummary)
-          : emptyJobPipelineSummary(
-              String((jobPayload.job as JobDetailsRow | undefined)?.source_type ?? "")
-                .trim()
-                .toLowerCase() === "msp"
-            )
+        floor
+          ? {
+              ...freshSummary,
+              all: Math.max(freshSummary.all, floor.all),
+              intake: Math.max(freshSummary.intake, floor.intake),
+            }
+          : freshSummary
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load job");
@@ -282,6 +303,7 @@ export default function JobDetailsClient({ jobId }: Props) {
       if (!response.ok) {
         throw new Error(readServiceAreaApiMessage(payload, "Failed to update job status"));
       }
+      setJob((current) => current ? { ...current, ...payload.job, status: nextStatus } : current);
       toast.success(`Status updated to ${jobDetailsStatusLabel(nextStatus)}`);
       invalidateStaffDetailCache(`/api/admin/jobs/${encodeURIComponent(job.id)}`);
       invalidateJobsListCache();
@@ -378,6 +400,19 @@ export default function JobDetailsClient({ jobId }: Props) {
     }
   }
 
+  async function cancelJob() {
+    if (!job || statusBusy || !window.confirm("Cancel this job? It will stop accepting applications.")) return;
+    setStatusBusy(true); setActionsOpen(false);
+    try {
+      const response = await fetch("/api/admin/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", jobId: job.id }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Could not cancel job");
+      invalidateStaffDetailCache(`/api/admin/jobs/${encodeURIComponent(job.id)}`);
+      invalidateJobsListCache(); await load({ silent: true }); toast.success("Job canceled");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not cancel job"); }
+    finally { setStatusBusy(false); }
+  }
+
   async function duplicateJob() {
     if (!job || duplicateBusy) return;
     setDuplicateBusy(true);
@@ -405,6 +440,27 @@ export default function JobDetailsClient({ jobId }: Props) {
     }
   }
 
+  async function deleteJob() {
+    if (!job || !canEditJobs || deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      const response = await fetch("/api/admin/jobs", {
+        method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [job.id] }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(payload.deletedIds) || !payload.deletedIds.includes(job.id)) {
+        throw new Error(payload.error || "The job was not deleted. Please try again.");
+      }
+      invalidateJobsListCache();
+      invalidateStaffDetailCache(jobDetailsApiUrl(job.id));
+      toast.success("Job deleted.");
+      router.push("/admin_recruiter/jobs");
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Failed to delete job.");
+    } finally { setDeleteBusy(false); }
+  }
+
   const title = (() => {
     if (!job) return "Untitled job";
     const isMsp = String(job.source_type ?? "").trim().toLowerCase() === "msp";
@@ -419,7 +475,7 @@ export default function JobDetailsClient({ jobId }: Props) {
   const sourceJobId = job ? formatJobDetailsSourceJobId(job) : "";
   const createdByLabel = job ? formatJobDetailsCreatedBy(job) : "";
   const pay = job ? formatJobDetailsPay(job) : "—";
-  const posted = job ? formatJobDetailsDate(job.published_at || job.created_at) : "—";
+  const posted = job ? formatJobDetailsPostedDate(job) : "—";
   const responsibilities = useMemo(
     () => splitJobListContent(job?.responsibilities),
     [job?.responsibilities]
@@ -437,7 +493,7 @@ export default function JobDetailsClient({ jobId }: Props) {
     return job.tags
       .map((tag) => String(tag ?? "").trim())
       .filter((tag) => tag.length > 0);
-  }, [job?.tags]);
+  }, [job]);
   const visibleJobTags = jobTags.slice(0, JOB_DETAILS_VISIBLE_TAG_COUNT);
   const hiddenJobTagCount = Math.max(0, jobTags.length - visibleJobTags.length);
   const benefits = useMemo(() => splitJobListContent(job?.benefits), [job?.benefits]);
@@ -531,6 +587,22 @@ export default function JobDetailsClient({ jobId }: Props) {
       <div className="flex w-full min-w-0 shrink-0 items-center gap-2 min-[500px]:w-auto">
         {(() => {
           const currentStatus = normalizeJobRequisitionStatus(String(job.status ?? ""));
+          if (!canEditJobs) {
+            return (
+              <div
+                className={`inline-flex h-9 min-w-0 flex-1 items-center gap-2 py-0 pl-3 pr-3 text-sm text-[#334155] min-[500px]:flex-none min-[500px]:min-w-[9.5rem] ${JOB_FORM_SURFACE_CLASS}`}
+                aria-label={`Job status: ${jobDetailsStatusLabel(currentStatus)}`}
+              >
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${jobDetailsStatusDotClass(currentStatus)}`}
+                  aria-hidden
+                />
+                <span className="min-w-0 flex-1 truncate">
+                  {jobDetailsStatusLabel(currentStatus)}
+                </span>
+              </div>
+            );
+          }
           const allowed = new Set<JobStatus>([
             currentStatus,
             ...allowedJobStatusTransitions(currentStatus),
@@ -635,31 +707,44 @@ export default function JobDetailsClient({ jobId }: Props) {
                 label="Copy apply link"
                 onClick={() => void copyApplyLink()}
               />
-              <ActionMenuItem
-                iconSrc={`${JOB_DETAILS_ICON_BASE}/add-remove-tags.svg`}
-                label="Add/remove tags"
-                onClick={() => {
-                  setActionsOpen(false);
-                  setTagsError(null);
-                  setTagsOpen(true);
-                }}
-              />
-              <ActionMenuItem
-                iconSrc={`${JOB_DETAILS_ICON_BASE}/assign-recruiter.svg`}
-                label="Assign recruiter"
-                onClick={() => {
-                  setActionsOpen(false);
-                  setAssignError(null);
-                  setAssignOpen(true);
-                  void loadTeamMembers();
-                }}
-              />
-              <ActionMenuItem
-                iconSrc={`${JOB_DETAILS_ICON_BASE}/duplicate-job.svg`}
-                label={duplicateBusy ? "Duplicating…" : "Duplicate job"}
-                disabled={duplicateBusy}
-                onClick={() => void duplicateJob()}
-              />
+              {canEditJobs ? (
+                <ActionMenuItem
+                  iconSrc={`${JOB_DETAILS_ICON_BASE}/add-remove-tags.svg`}
+                  label="Add/remove tags"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    setTagsError(null);
+                    setTagsOpen(true);
+                  }}
+                />
+              ) : null}
+              {canEditJobs ? (
+                <ActionMenuItem
+                  iconSrc={`${JOB_DETAILS_ICON_BASE}/assign-recruiter.svg`}
+                  label="Assign recruiter"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    setAssignError(null);
+                    setAssignOpen(true);
+                    void loadTeamMembers();
+                  }}
+                />
+              ) : null}
+              {canEditJobs ? (
+                <ActionMenuItem
+                  iconSrc={`${JOB_DETAILS_ICON_BASE}/duplicate-job.svg`}
+                  label={duplicateBusy ? "Duplicating…" : "Duplicate job"}
+                  disabled={duplicateBusy}
+                  onClick={() => void duplicateJob()}
+                />
+              ) : null}
+              {canEditJobs && !["closed", "archived", "filled"].includes(normalizeJobRequisitionStatus(String(job.status))) ? (
+                <ActionMenuItem iconSrc="/icons/delete-icon.svg" label="Cancel job" disabled={statusBusy} onClick={() => void cancelJob()} />
+              ) : null}
+              {canEditJobs ? (
+                <ActionMenuItem iconSrc="/icons/delete-icon.svg" label="Delete job" disabled={deleteBusy}
+                  onClick={() => { setActionsOpen(false); setDeleteError(null); setDeleteOpen(true); }} />
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -800,18 +885,20 @@ export default function JobDetailsClient({ jobId }: Props) {
                 })()}
 
                 <div className="mt-auto flex w-full flex-col gap-2.5 pt-4 min-[400px]:gap-3 min-[500px]:flex-row min-[500px]:flex-wrap min-[500px]:items-center">
-                  <Link
-                    href={`/admin_recruiter/jobs/${job.id}/edit`}
-                    className={`${JOB_FORM_OUTLINE_BUTTON_CLASS} w-full min-[500px]:w-auto`}
-                    style={outlineBrandStyle}
-                  >
-                    <BrandedSvgIcon
-                      src={`${JOB_DETAILS_ICON_BASE}/edit-job.svg`}
-                      className="h-4 w-4 shrink-0"
-                      color={primaryColor}
-                    />
-                    Edit Job
-                  </Link>
+                  {canEditJobs ? (
+                    <Link
+                      href={`/admin_recruiter/jobs/${job.id}/edit`}
+                      className={`${JOB_FORM_OUTLINE_BUTTON_CLASS} w-full min-[500px]:w-auto`}
+                      style={outlineBrandStyle}
+                    >
+                      <BrandedSvgIcon
+                        src={`${JOB_DETAILS_ICON_BASE}/edit-job.svg`}
+                        className="h-4 w-4 shrink-0"
+                        color={primaryColor}
+                      />
+                      Edit Job
+                    </Link>
+                  ) : null}
                   <JobPublicViewLink
                     href={publicJobPath}
                     variant="button"
@@ -832,13 +919,15 @@ export default function JobDetailsClient({ jobId }: Props) {
                     <div className="mt-auto w-full min-w-0">
                       <h2 className={JOB_DETAILS_CARD_TITLE_CLASS}>Add Candidates</h2>
                       <p className={JOB_DETAILS_CARD_SUBTITLE_CLASS}>
-                        Upload multiple résumés or import existing candidates
+                        Upload a résumé or import existing candidates
                         <br />
                         from your talent database.
                       </p>
                       <div className="mt-2 flex w-full flex-col gap-2.5 min-[400px]:gap-3 min-[500px]:flex-row min-[500px]:flex-wrap">
                         <button
                           type="button"
+                          disabled={normalizeJobRequisitionStatus(String(job.status)) !== "open"}
+                          title={normalizeJobRequisitionStatus(String(job.status)) !== "open" ? "Open this job before matching candidates." : undefined}
                           onClick={() => setImportOpen(true)}
                           className={`${JOB_FORM_OUTLINE_BUTTON_CLASS} w-full min-[500px]:w-auto`}
                           style={outlineBrandStyle}
@@ -852,6 +941,8 @@ export default function JobDetailsClient({ jobId }: Props) {
                         </button>
                         <button
                           type="button"
+                          disabled={normalizeJobRequisitionStatus(String(job.status)) !== "open"}
+                          title={normalizeJobRequisitionStatus(String(job.status)) !== "open" ? "Open this job before uploading resumes." : undefined}
                           onClick={() => setAddCandidateOpen(true)}
                           className={`${JOB_FORM_OUTLINE_BUTTON_CLASS} w-full min-[500px]:w-auto`}
                           style={outlineBrandStyle}
@@ -861,7 +952,7 @@ export default function JobDetailsClient({ jobId }: Props) {
                             className="h-4 w-4 shrink-0"
                             color={primaryColor}
                           />
-                          Upload Resume&apos;s
+                          Upload Resumes
                         </button>
                       </div>
                     </div>
@@ -961,7 +1052,32 @@ export default function JobDetailsClient({ jobId }: Props) {
         open={importOpen}
         jobId={jobId}
         onClose={() => setImportOpen(false)}
-        onImported={() => {
+        onImported={(result) => {
+          const added = Number(result?.importedCount ?? 0);
+          if (added > 0) {
+            setPipelineSummary((current) => {
+              const base =
+                current ??
+                emptyJobPipelineSummary(
+                  String(job?.source_type ?? "")
+                    .trim()
+                    .toLowerCase() === "msp"
+                );
+              const next = {
+                ...base,
+                all: base.all + added,
+                intake: base.intake + added,
+              };
+              // Keep the silent reload below from clobbering this optimistic
+              // bump if the server hasn't caught up with the import yet.
+              pipelineFloorRef.current = { all: next.all, intake: next.intake };
+              return next;
+            });
+          }
+          // Invalidate both the detail cache (this page) and the jobs list
+          // cache so the applicant count isn't stale wherever it's shown.
+          invalidateStaffDetailCache(`/api/admin/jobs/${encodeURIComponent(jobId)}`);
+          invalidateJobsListCache();
           void load({ silent: true });
         }}
       />
@@ -986,6 +1102,9 @@ export default function JobDetailsClient({ jobId }: Props) {
         onOpenChange={setAssignOpen}
         onAssign={(assigneeUserId) => void assignJobRecruiter(assigneeUserId)}
       />
+      <BulkDeleteConfirmModal open={deleteOpen} entity="job" count={1} busy={deleteBusy} error={deleteError}
+        requireConfirmationText="DELETE" onCancel={() => { if (!deleteBusy) setDeleteOpen(false); }}
+        onConfirm={() => void deleteJob()} />
     </div>
   );
 }

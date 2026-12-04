@@ -25,6 +25,7 @@ import type {
   SupportTicketListItem,
   SupportTicketStatus,
 } from "@/lib/support-tickets/types";
+import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 
 type ChatTab = "worker" | "group" | "support";
 
@@ -113,6 +114,7 @@ export default function AdminRecruiterMessagesClient({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { canEdit: canEditChat } = useModulePermission("chat");
   const [activeTab, setActiveTab] = useState<ChatTab>("worker");
   const {
     conversations,
@@ -130,6 +132,7 @@ export default function AdminRecruiterMessagesClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showCreateTicket, setShowCreateTicket] = useState(false);
+  const [pendingTicketNavId, setPendingTicketNavId] = useState<string | null>(null);
   const [pinnedWorkerIds, setPinnedWorkerIds] = useState<string[]>([]);
   const [supportTickets, setSupportTickets] = useState<SupportTicketConversationItem[]>([]);
   const [selectedSupportTicketId, setSelectedSupportTicketId] = useState<string | null>(null);
@@ -197,6 +200,18 @@ export default function AdminRecruiterMessagesClient({
   useEffect(() => {
     const tab = searchParams.get("tab")?.trim().toLowerCase();
     const ticketId = searchParams.get("ticket")?.trim();
+    const workerId = searchParams.get("workerId")?.trim();
+    const groupId = searchParams.get("group")?.trim();
+    if (workerId) {
+      setActiveTab("worker");
+      setSelectedWorkerId(workerId);
+      setSelectedGroupId(null);
+    }
+    if (groupId) {
+      setActiveTab("group");
+      setSelectedGroupId(groupId);
+      setSelectedWorkerId(null);
+    }
     if (tab === "support" || ticketId) {
       setActiveTab("support");
     }
@@ -245,10 +260,9 @@ export default function AdminRecruiterMessagesClient({
     setSelectedSupportTicketId(ticket.id);
     setSelectedWorkerId(null);
     setSelectedGroupId(null);
-    setShowCreateTicket(false);
-    router.replace(
-      `/admin_recruiter/messages?tab=support&ticket=${encodeURIComponent(ticket.id)}`
-    );
+    setPendingTicketNavId(ticket.id);
+    // Keep create modal mounted so its SuccessModal can show; navigate after close.
+    setShowCreateTicket(true);
   }
 
   const selectedConversation = conversations.find((item) => item.workerId === selectedWorkerId) ?? null;
@@ -359,7 +373,7 @@ export default function AdminRecruiterMessagesClient({
             </div>
           </div>
 
-          {activeTab === "group" ? (
+          {activeTab === "group" && canEditChat ? (
             <div className="border-b border-[#E8EDF2] px-4 py-3.5">
               <button
                 type="button"
@@ -459,18 +473,20 @@ export default function AdminRecruiterMessagesClient({
               <>
                 <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] px-4 py-3">
                   <p className="text-sm font-semibold text-[#0F172A]">Support tickets</p>
-                  <button
-                    type="button"
-                    onClick={() => setShowCreateTicket(true)}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white"
-                    style={{
-                      background:
-                        "linear-gradient(135deg, var(--brand-gradient-from) 0%, var(--brand-gradient-to) 100%)",
-                    }}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden />
-                    Create ticket
-                  </button>
+                  {canEditChat ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateTicket(true)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white"
+                      style={{
+                        background:
+                          "linear-gradient(135deg, var(--brand-gradient-from) 0%, var(--brand-gradient-to) 100%)",
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden />
+                      Create ticket
+                    </button>
+                  ) : null}
                 </div>
                 {supportLoading ? (
                   <CandidateDetailLoader label="Loading support tickets..." className="min-h-[240px] py-10" />
@@ -483,7 +499,7 @@ export default function AdminRecruiterMessagesClient({
                         ? "No support tickets match your search."
                         : "Create a ticket for a worker or wait for applicants to open one."}
                     </p>
-                    {!searchQuery.trim() ? (
+                    {!searchQuery.trim() && canEditChat ? (
                       <button
                         type="button"
                         onClick={() => setShowCreateTicket(true)}
@@ -639,7 +655,16 @@ export default function AdminRecruiterMessagesClient({
 
       <StaffCreateSupportTicketModal
         open={showCreateTicket}
-        onClose={() => setShowCreateTicket(false)}
+        onClose={() => {
+          setShowCreateTicket(false);
+          const ticketId = pendingTicketNavId;
+          setPendingTicketNavId(null);
+          if (ticketId) {
+            router.replace(
+              `/admin_recruiter/messages?tab=support&ticket=${encodeURIComponent(ticketId)}`
+            );
+          }
+        }}
         onSuccess={handleTicketCreated}
         defaultApplicantId={selectedSupportTicket?.applicant_id ?? selectedWorkerId}
       />

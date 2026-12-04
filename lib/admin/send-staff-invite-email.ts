@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { emailDeliveryValidationMessage } from "@/lib/email/email-domain";
 import { requireResendConfig } from "@/lib/communication/env";
 
 export type SendStaffInviteEmailResult =
@@ -56,6 +57,8 @@ export async function sendStaffInviteEmail(params: {
   actionUrl: string;
   existingAccount: boolean;
 }): Promise<SendStaffInviteEmailResult> {
+  const recipientError = emailDeliveryValidationMessage(params.email);
+  if (recipientError) return { ok: false, message: recipientError, reason: "send_failed" };
   let resendConfig: ReturnType<typeof requireResendConfig>;
   try {
     resendConfig = requireResendConfig();
@@ -89,7 +92,7 @@ export async function sendStaffInviteEmail(params: {
     }
     return {
       ok: false,
-      message: sendError.message || "Could not send invitation email. Try again.",
+      message: "Invitation email could not be sent. Check the recipient address and your email integration, then try again.",
       reason: "send_failed",
     };
   }
@@ -102,15 +105,16 @@ export function buildStaffActivationUrl(params: {
   hashedToken: string;
   tenantSlug?: string | null;
 }): string {
-  const resetUrl = new URL("/reset-password", params.appOrigin);
-  resetUrl.searchParams.set("token_hash", params.hashedToken);
-  resetUrl.searchParams.set("type", "recovery");
-  resetUrl.searchParams.set("return", "/admin");
+  // First-time invite activation uses /set-password (not forgot-password /reset-password).
+  const activationUrl = new URL("/set-password", params.appOrigin);
+  activationUrl.searchParams.set("token_hash", params.hashedToken);
+  activationUrl.searchParams.set("type", "recovery");
+  activationUrl.searchParams.set("return", "/admin");
   const tenant = params.tenantSlug?.trim().toLowerCase();
   if (tenant && tenant.length >= 2) {
-    resetUrl.searchParams.set("tenant", tenant);
+    activationUrl.searchParams.set("tenant", tenant);
   }
-  return resetUrl.toString();
+  return activationUrl.toString();
 }
 
 export function buildStaffSignInUrl(params: { appOrigin: string; tenantSlug?: string | null }): string {

@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useParams } from "next/navigation";
 import { jsPDF } from "jspdf";
+import {
+  useCandidateDetailChrome,
+  useCandidateDetailChromeActive,
+} from "../../../components/CandidateDetailChrome";
 import DetailedCandidateHeader from "../../../components/DetailedCandidateHeader";
 import DetailedTabs from "../../../components/DetailedTabs";
 import CandidateDetailLoader from "../../../components/CandidateDetailLoader";
@@ -257,6 +261,8 @@ export default function NewApplicantSkillAssessmentsPage() {
   const pathname = usePathname();
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
+  const chromeActive = useCandidateDetailChromeActive();
+  const chrome = useCandidateDetailChrome();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -270,8 +276,13 @@ export default function NewApplicantSkillAssessmentsPage() {
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const pdfInputRef = useRef<HTMLInputElement>(null);
-  const { profilePhotoUrl, email: candidateEmail } =
-    useCandidateHeader(applicantId);
+  const fallbackHeader = useCandidateHeader(chromeActive ? undefined : applicantId);
+  const profilePhotoUrl = chromeActive
+    ? chrome?.profile?.worker?.profile_photo_url ?? null
+    : fallbackHeader.profilePhotoUrl;
+  const candidateEmail = chromeActive
+    ? chrome?.profile?.worker?.email ?? null
+    : fallbackHeader.email;
 
   const loadSkillPdfs = useCallback(async () => {
     if (!applicantId) return;
@@ -586,8 +597,6 @@ export default function NewApplicantSkillAssessmentsPage() {
 
         <div className="flex-1 w-full min-w-0 overflow-auto admin-recruiter-page-pad">
           <div className="admin-recruiter-content-width">
-            <DetailedTabs applicantId={applicantId} activeTab="Skill Assessments" />
-
             {loadError ? (
               <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {loadError}
@@ -604,9 +613,11 @@ export default function NewApplicantSkillAssessmentsPage() {
               </div>
             ) : null}
 
-            {loading ? (
+            {loading && !chromeActive ? (
               <CandidateDetailLoader label="Loading skill assessments..." />
             ) : (
+              <>
+            {!chromeActive ? (
               <>
             <DetailedCandidateHeader
               name={candidateName}
@@ -615,10 +626,16 @@ export default function NewApplicantSkillAssessmentsPage() {
               workerId={applicantId}
               candidateEmail={candidateEmail}
             />
+            <DetailedTabs applicantId={applicantId} activeTab="Skill Assessments" />
+              </>
+            ) : null}
 
+            {loading ? (
+              <CandidateDetailLoader label="Loading skill assessments..." />
+            ) : (
             <div className="w-full min-w-0 admin-recruiter-content-width">
               <div className="mb-5 flex items-center justify-between">
-                <h2 className="text-[20px] font-semibold leading-7 text-[#1F2937]">Skill Assessment</h2>
+                <h2 className="text-[20px] font-semibold leading-7 text-[#012352]">Skill Assessment</h2>
                 <div className="text-xs font-medium text-[#6B7280]">
                   Completed{" "}
                   <span className="font-semibold text-[#111827]">
@@ -744,6 +761,7 @@ export default function NewApplicantSkillAssessmentsPage() {
                 </button>
               </div>
             </div>
+            )}
               </>
             )}
           </div>

@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
 
     const { data: worker, error: workerErr } = await supabase
       .from("worker")
-      .select("id, user_id, tenant_id, state, city, job_role")
+      .select("id, user_id, tenant_id, state, city, job_role, allied_health_role")
       .eq("id", idCheck.value)
       .maybeSingle()
 
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Worker not found" }, { status: 404 })
     }
 
-    if (!canAccessWorkerRecord(auth, { id: String(worker.id), user_id: worker.user_id })) {
+    if (!(await canAccessWorkerRecord(auth, { id: String(worker.id), user_id: worker.user_id }))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
@@ -106,12 +106,13 @@ export async function GET(req: NextRequest) {
       label: String(row.name),
     }))
 
-    const currentJobRole = worker.job_role != null ? String(worker.job_role).trim() : ""
+    const currentAlliedRole =
+      worker.allied_health_role != null ? String(worker.allied_health_role).trim() : ""
     if (
-      currentJobRole &&
-      !alliedHealthRoles.some((row) => row.value.toLowerCase() === currentJobRole.toLowerCase())
+      currentAlliedRole &&
+      !alliedHealthRoles.some((row) => row.value.toLowerCase() === currentAlliedRole.toLowerCase())
     ) {
-      alliedHealthRoles.unshift({ value: currentJobRole, label: currentJobRole })
+      alliedHealthRoles.unshift({ value: currentAlliedRole, label: currentAlliedRole })
     }
 
     const licenseTypes = LICENSE_TYPES.map((type) => ({

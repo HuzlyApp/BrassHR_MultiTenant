@@ -1,7 +1,11 @@
+import { rethrowDynamicServerUsage } from "@/lib/auth/dynamic-server-usage";
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase-env";
-import { normalizeJobToken } from "@/lib/jobs/public-application-routing";
+import { isDraftPreviewApplicantId } from "@/lib/onboarding/is-draft-preview";
+import { PUBLIC_ACCEPTING_JOB_STATUS_QUERY } from "@/lib/jobs/types";
+import { normalizeJobToken, publicJobDisplayTitle } from "@/lib/jobs/public-application-routing";
 import { JobValidationError } from "@/lib/jobs/types";
 import { startOrResumeJobApplication } from "@/lib/jobs/service";
 import { parseServiceAreaLocation, parseServiceAreaLocationFromSearchParams } from "@/lib/service-area/parse-location";
@@ -9,6 +13,7 @@ import { jobValidationServiceAreaResponse } from "@/lib/service-area/http";
 import {
   loadApplicationScreeningContext,
   loadJobScreeningQuestions,
+  mergeApplicationScreeningViews,
   upsertApplicationScreeningAnswers,
   type ApplicationScreeningAnswerInput,
 } from "@/lib/jobs/screening-questions";
@@ -27,7 +32,62 @@ type Body = {
   workLocation?: unknown;
 };
 
+async function publicScreeningQuestions(req: NextRequest) {
+  const jobToken = normalizeJobToken(req.nextUrl.searchParams.get("jobToken"));
+  const tenantSlug =
+    req.nextUrl.searchParams.get("tenantSlug")?.trim().toLowerCase() ||
+    readOnboardingTenantSlugFromRequest(req);
+  if (!jobToken || !tenantSlug) return null;
+
+  const url = getSupabaseUrl();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+
+  const supabase = createClient(url, key);
+  const tenant = await resolvePublicTenant(supabase, tenantSlug);
+  if (!tenant) return null;
+
+  const { data: job, error: jobError } = await supabase
+    .from("job_requisitions")
+    .select("id,public_title,source_job_title,source_type")
+    .eq("tenant_id", tenant.id)
+    .eq("public_job_token", jobToken)
+    .in("status", [...PUBLIC_ACCEPTING_JOB_STATUS_QUERY])
+    .maybeSingle();
+  if (jobError || !job) return null;
+
+  const questions = await loadJobScreeningQuestions(supabase, tenant.id, String(job.id), {
+    activeOnly: true,
+  });
+  return NextResponse.json({
+    jobTitle: publicJobDisplayTitle(job),
+    applicationId: null,
+    jobId: job.id,
+    questions: mergeApplicationScreeningViews({ questions, answers: [] }),
+    hasQuestions: questions.length > 0,
+    assessment: null,
+  });
+}
+
 export async function GET(req: NextRequest) {
+  let accessDenied: NextResponse | null = null;
+  try {
+    accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  } catch (error) {
+    rethrowDynamicServerUsage(error);
+    accessDenied = NextResponse.json({ error: "Unable to verify access" }, { status: 403 });
+  }
+  if (accessDenied) {
+    const publicResponse = await publicScreeningQuestions(req).catch(() => null);
+    if (publicResponse) return publicResponse;
+    return accessDenied;
+  }
+
+  if (isDraftPreviewApplicantId(req.nextUrl.searchParams.get("applicantId"))) {
+    const preview = await publicScreeningQuestions(req);
+    return preview ?? NextResponse.json({ error: "Select a published job to preview its questions." }, { status: 404 });
+  }
+
   try {
     const applicantId = req.nextUrl.searchParams.get("applicantId")?.trim() ?? "";
     const jobToken = normalizeJobToken(req.nextUrl.searchParams.get("jobToken"));
@@ -57,7 +117,7 @@ export async function GET(req: NextRequest) {
 
     const { data: job, error: jobError } = await supabase
       .from("job_requisitions")
-      .select("id")
+      .select("id,public_title,source_job_title,source_type")
       .eq("tenant_id", tenant.id)
       .eq("public_job_token", jobToken)
       .maybeSingle();
@@ -85,6 +145,7 @@ export async function GET(req: NextRequest) {
     );
 
     return NextResponse.json({
+      jobTitle: publicJobDisplayTitle(job),
       applicationId: application.application.id,
       jobId: job.id,
       questions: context.questions,
@@ -106,6 +167,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   try {
     const body = (await req.json()) as Body;
     const applicantId = typeof body.applicantId === "string" ? body.applicantId.trim() : "";
@@ -137,7 +201,7 @@ export async function POST(req: NextRequest) {
 
     const { data: job, error: jobError } = await supabase
       .from("job_requisitions")
-      .select("id")
+      .select("id,public_title,source_job_title,source_type")
       .eq("tenant_id", tenant.id)
       .eq("public_job_token", jobToken)
       .maybeSingle();

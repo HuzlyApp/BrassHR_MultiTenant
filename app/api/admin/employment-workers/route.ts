@@ -1,28 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
+import { formatWorkerPayRateDisplay } from "@/lib/admin/worker-pay-rate";
 import { resolveWorkerProfilePhotoUrl } from "@/lib/applicant-portal/worker-profile-photo";
 import {
   employmentWorkerTabLabel,
+  parseEmploymentDirectoryRole,
   parseEmploymentWorkerTab,
+  employmentWorkerClientName,
+  resolveEmploymentWorkerExperienceLabel,
   type EmploymentWorkerRecord,
 } from "@/lib/admin/employment-workers";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { parseRequiredUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
 
-/** Workers list reads public.workers only — no join to candidate (public.worker). */
 const SELECT_COLUMNS =
-  "id, candidate_id, tenant_id, first_name, last_name, email, phone, worker_type, employment_classification, created_at, converted_at, job_role, location, status, profile_photo, source_job_application_id, application_snapshot, documents_manifest";
+  "id, candidate_id, tenant_id, first_name, last_name, email, phone, worker_type, employment_classification, created_at, converted_at, job_role, location, status, profile_photo, source_job_application_id, application_snapshot, documents_manifest, directory_role";
 
 const SELECT_COLUMNS_LEGACY =
-  "id, candidate_id, tenant_id, first_name, last_name, email, phone, worker_type, employment_classification, created_at, converted_at, job_role, location, status, profile_photo";
+  "id, candidate_id, tenant_id, first_name, last_name, email, phone, worker_type, employment_classification, created_at, converted_at, job_role, location, status, profile_photo, directory_role";
 
 const SELECT_COLUMNS_MIN =
-  "id, candidate_id, tenant_id, first_name, last_name, email, phone, worker_type, employment_classification, created_at, converted_at";
+  "id, candidate_id, tenant_id, first_name, last_name, email, phone, worker_type, employment_classification, created_at, converted_at, directory_role";
+
+const SELECT_COLUMNS_NO_DIRECTORY_ROLE =
+  "id, candidate_id, tenant_id, first_name, last_name, email, phone, worker_type, employment_classification, created_at, converted_at, job_role, location, status, profile_photo, source_job_application_id, application_snapshot, documents_manifest";
 
 type WorkerListRow = {
   id: string;
+  tenant_id: string;
   candidate_id: string;
   first_name: string | null;
   last_name: string | null;
@@ -39,7 +47,30 @@ type WorkerListRow = {
   source_job_application_id?: string | null;
   application_snapshot?: Record<string, unknown> | null;
   documents_manifest?: unknown[] | null;
+  directory_role?: string | null;
 };
+
+type CandidateDirectoryProfile = {
+  job_role?: string | null;
+  id: string; hourly_rate?: number | string | null; pay_rate_period?: string | null; experience_years?: number | null;
+  department_id?: string | null; specialty?: string | null; profession?: string | null;
+};
+type DirectoryJob = {
+  id?: string; public_title?: string | null; facility?: string | null; facility_name?: string | null;
+  msp_client?: string | null; msp_name?: string | null; target_start_date?: string | null;
+  duration?: string | null; pay_rate_min?: number | null; pay_rate_max?: number | null;
+  bill_rate?: number | null; department?: string | null; shift_type?: string | null;
+  shift_details?: string | null; hours_per_week?: number | null; location?: string | null;
+};
+type DirectoryApplication = {
+  id: string; worker_id: string | null; job_requisition_id?: string | null;
+  hired_at?: string | null; submitted_at?: string | null;
+  ai_analysis?: unknown;
+  job_requisitions?: DirectoryJob | DirectoryJob[] | null;
+};
+type DirectoryFacility = { name?: string | null; clients?: { company_name?: string | null; tenant_id?: string } | { company_name?: string | null; tenant_id?: string }[] | null };
+type DirectoryShift = { facility?: DirectoryFacility | DirectoryFacility[] | null; start_time?: string | null; end_time?: string | null; shift_type?: string | null };
+type DirectoryAssignment = { worker_id: string; assigned_at?: string | null; shifts?: DirectoryShift | DirectoryShift[] | null };
 
 function isMissingColumnError(err: unknown, columns: string[]): boolean {
   if (!err || typeof err !== "object") return false;
@@ -68,7 +99,18 @@ function normalizeWorkerRow(row: WorkerListRow): EmploymentWorkerRecord {
     source_job_application_id: row.source_job_application_id ?? null,
     documents_count: manifest.length,
     application_snapshot: row.application_snapshot ?? null,
+    directory_role: parseEmploymentDirectoryRole(row.directory_role),
   };
+}
+
+function formatYMDToSlash(val: string | null | undefined): string | null {
+  if (!val) return null;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return null;
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  const year = d.getFullYear();
+  return `${month}/${day}/${year}`;
 }
 
 export async function GET(req: NextRequest) {
@@ -82,29 +124,56 @@ export async function GET(req: NextRequest) {
     }
 
     const tab = parseEmploymentWorkerTab(req.nextUrl.searchParams.get("tab"));
+    const directoryRole = parseEmploymentDirectoryRole(
+      req.nextUrl.searchParams.get("directoryRole")
+    );
+    const candidateIdRaw = req.nextUrl.searchParams.get("candidateId");
+    const candidateId = candidateIdRaw ? parseRequiredUuid(candidateIdRaw, "candidateId") : null;
+    if (candidateId && !candidateId.ok) return NextResponse.json({ error: candidateId.error }, { status: 400 });
     const tenantScope = await resolveStaffTenantScope(auth.authUser);
     const tenantId = tenantScope.mode === "scoped" ? tenantScope.tenantId : null;
+    if (!tenantId) return NextResponse.json({ error: "Select a company first." }, { status: 400 });
+    const archived = req.nextUrl.searchParams.get("archived") === "1";
 
-    const buildQuery = (select: string) => {
+    const buildQuery = (select: string, withDirectoryRoleFilter: boolean) => {
       let query = supabase.from("workers").select(select).order("created_at", { ascending: false });
-      if (tenantId) query = query.eq("tenant_id", tenantId);
-      switch (tab) {
-        case "new":
-          query = query.eq("status", "new");
-          break;
-        case "w2":
-          query = query.eq("worker_type", "w2");
-          break;
-        case "1099":
-          query = query.eq("worker_type", "1099");
-          break;
-        default:
-          break;
+      query = query.eq("tenant_id", tenantId);
+      query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
+      if (withDirectoryRoleFilter) query = query.eq("directory_role", directoryRole);
+      if (candidateId?.ok) query = query.eq("candidate_id", candidateId.value);
+      // Tab filters only apply to the Workers directory.
+      if (directoryRole === "worker") {
+        switch (tab) {
+          case "new":
+            query = query.eq("status", "new");
+            break;
+          case "w2":
+            query = query.eq("worker_type", "w2");
+            break;
+          case "1099":
+            query = query.eq("worker_type", "1099");
+            break;
+          default:
+            break;
+        }
       }
       return query;
     };
 
-    let raw = await buildQuery(SELECT_COLUMNS);
+    let raw = await buildQuery(SELECT_COLUMNS, true);
+    if (raw.error && isMissingColumnError(raw.error, ["directory_role"])) {
+      raw = await buildQuery(SELECT_COLUMNS_NO_DIRECTORY_ROLE, false);
+      if (!raw.error && directoryRole === "manager") {
+        // Column not migrated yet — Managers list stays empty rather than dumping all workers.
+        return NextResponse.json({
+          tab,
+          tabLabel: employmentWorkerTabLabel(tab),
+          directoryRole,
+          total: 0,
+          workers: [],
+        });
+      }
+    }
     if (
       raw.error &&
       isMissingColumnError(raw.error, [
@@ -114,22 +183,284 @@ export async function GET(req: NextRequest) {
         "source_job_application_id",
       ])
     ) {
-      raw = await buildQuery(SELECT_COLUMNS_LEGACY);
+      raw = await buildQuery(SELECT_COLUMNS_LEGACY, true);
     }
     if (
       raw.error &&
       isMissingColumnError(raw.error, ["job_role", "location", "status", "profile_photo"])
     ) {
-      raw = await buildQuery(SELECT_COLUMNS_MIN);
+      raw = await buildQuery(SELECT_COLUMNS_MIN, true);
     }
     if (raw.error) throw raw.error;
 
     const rows = (raw.data ?? []) as unknown as WorkerListRow[];
+
+    // Collect related IDs for dynamic data resolution
+    const candidateIds = Array.from(new Set(rows.map((r) => r.candidate_id).filter(Boolean)));
+    const sourceAppIds = Array.from(new Set(rows.map((r) => r.source_job_application_id).filter(Boolean))) as string[];
+
+    // 1. Fetch candidate profiles from `worker`
+    const candidatesMap = new Map<string, CandidateDirectoryProfile>();
+    const orgDepartmentIds = new Set<string>();
+    if (candidateIds.length > 0) {
+      const { data: candidateRows } = await supabase
+        .from("worker")
+        .select(
+          "id, hourly_rate, pay_rate_period, experience_years, created_at, status, job_role, city, state, department_id"
+        )
+        .eq("tenant_id", tenantId)
+        .in("id", candidateIds);
+      if (candidateRows) {
+        for (const c of candidateRows) {
+          candidatesMap.set(c.id, c);
+          const departmentId = String((c as { department_id?: string | null }).department_id ?? "").trim();
+          if (departmentId) orgDepartmentIds.add(departmentId);
+        }
+      }
+    }
+
+    const orgDepartmentNames = new Map<string, string>();
+    if (orgDepartmentIds.size > 0 && tenantId) {
+      const { data: departmentRows } = await supabase
+        .from("departments")
+        .select("id, name")
+        .eq("tenant_id", tenantId)
+        .in("id", [...orgDepartmentIds]);
+      for (const row of departmentRows ?? []) {
+        const id = String((row as { id?: string }).id ?? "");
+        const name = String((row as { name?: string | null }).name ?? "").trim();
+        if (id && name) orgDepartmentNames.set(id, name);
+      }
+    }
+
+    // 2. Fetch linked job applications and job requisitions
+    const jobAppsByWorkerId = new Map<string, DirectoryApplication>();
+    const jobAppsById = new Map<string, DirectoryApplication>();
+    if (candidateIds.length > 0 || sourceAppIds.length > 0) {
+      let appQuery = supabase
+        .from("job_applications")
+        .select(`
+          id,
+          worker_id,
+          job_requisition_id,
+          submitted_at,
+          hired_at,
+          created_at,
+          status,
+          ai_analysis,
+          job_requisitions (
+            id,
+            public_title,
+            facility,
+            facility_name,
+            msp_client,
+            msp_name,
+            target_start_date,
+            duration,
+            pay_rate_min,
+            pay_rate_max,
+            bill_rate,
+            department,
+            shift_type,
+            shift_details,
+            hours_per_week,
+            location
+          )
+        `)
+        .order("created_at", { ascending: false });
+
+      if (tenantId) appQuery = appQuery.eq("tenant_id", tenantId);
+
+      if (sourceAppIds.length > 0 && candidateIds.length > 0) {
+        appQuery = appQuery.or(`id.in.(${sourceAppIds.join(",")}),worker_id.in.(${candidateIds.join(",")})`);
+      } else if (candidateIds.length > 0) {
+        appQuery = appQuery.in("worker_id", candidateIds);
+      } else if (sourceAppIds.length > 0) {
+        appQuery = appQuery.in("id", sourceAppIds);
+      }
+
+      const { data: appRows } = await appQuery;
+      if (appRows) {
+        for (const app of appRows) {
+          jobAppsById.set(app.id, app);
+          if (app.worker_id && !jobAppsByWorkerId.has(app.worker_id)) {
+            jobAppsByWorkerId.set(app.worker_id, app);
+          }
+        }
+      }
+    }
+
+    // 3. Fetch facility / shift assignments
+    const assignmentsByWorkerId = new Map<string, DirectoryAssignment>();
+    if (candidateIds.length > 0) {
+      try {
+        let assignmentQuery = supabase
+          .from("worker_shift_assignments")
+          .select(`
+            worker_id,
+            assigned_at,
+            status,
+            shifts (
+              id,
+              facility_id,
+              start_time,
+              end_time,
+              facility (
+                id,
+                name,
+                address,
+                clients (company_name, tenant_id)
+              )
+            )
+          `)
+          .in("worker_id", candidateIds)
+          .neq("status", "cancelled");
+        if (tenantId) assignmentQuery = assignmentQuery.eq("tenant_id", tenantId);
+        const { data: assignmentRows } = await assignmentQuery;
+        if (assignmentRows) {
+          for (const a of assignmentRows) {
+            if (a.worker_id && !assignmentsByWorkerId.has(a.worker_id)) {
+              assignmentsByWorkerId.set(a.worker_id, a);
+            }
+          }
+        }
+      } catch {
+        // Safe fallback if shifts table structure differs
+      }
+    }
+
+    // 4. Index all tenant jobs by title for direct fallback linking
+    const jobsByTitleMap = new Map<string, string>();
+    if (tenantId) {
+      try {
+        const { data: allTenantJobs } = await supabase
+          .from("job_requisitions")
+          .select("id, public_title")
+          .eq("tenant_id", tenantId);
+        if (allTenantJobs) {
+          for (const j of allTenantJobs) {
+            if (j.public_title) {
+              jobsByTitleMap.set(j.public_title.toLowerCase().trim(), j.id);
+            }
+          }
+        }
+      } catch {
+        // Safe fallback
+      }
+    }
+
     const workers = await Promise.all(
       rows.map(async (row) => {
         const normalized = normalizeWorkerRow(row);
+        const candidate = candidatesMap.get(row.candidate_id);
+        const linkedApp =
+          (row.source_job_application_id ? jobAppsById.get(row.source_job_application_id) : null) ||
+          jobAppsByWorkerId.get(row.candidate_id);
+        const assignment = assignmentsByWorkerId.get(row.candidate_id);
+        const jobReq = Array.isArray(linkedApp?.job_requisitions)
+          ? linkedApp.job_requisitions[0]
+          : linkedApp?.job_requisitions;
+        const shift = Array.isArray(assignment?.shifts)
+          ? assignment.shifts[0]
+          : assignment?.shifts;
+        const facility = Array.isArray(shift?.facility)
+          ? shift.facility[0]
+          : shift?.facility;
+        const snapshot = (row.application_snapshot as Record<string, unknown> | null) ?? {};
+
+        // Dynamic Job Requisition ID:
+        const jobId =
+          jobReq?.id ||
+          linkedApp?.job_requisition_id ||
+          (typeof snapshot.job_requisition_id === "string" ? snapshot.job_requisition_id : null) ||
+          (typeof snapshot.job_id === "string" ? snapshot.job_id : null) ||
+          (row.job_role ? jobsByTitleMap.get(row.job_role.toLowerCase().trim()) : null) ||
+          null;
+
+        // Dynamic Client Name:
+        const organization = Array.isArray(facility?.clients) ? facility.clients[0] : facility?.clients;
+        const client = employmentWorkerClientName({ organization: organization?.tenant_id === row.tenant_id ? organization.company_name : null, mspClient: jobReq?.msp_client, snapshotClient: typeof snapshot.client_name === "string" ? snapshot.client_name : null });
+
+        const payRate = formatWorkerPayRateDisplay(candidate?.hourly_rate, candidate?.pay_rate_period);
+
+        // Dynamic Assignment Start Date:
+        const rawStartDate =
+          jobReq?.target_start_date ||
+          shift?.start_time ||
+          assignment?.assigned_at ||
+          row.converted_at ||
+          linkedApp?.hired_at ||
+          linkedApp?.submitted_at ||
+          row.created_at;
+        const assignmentStartDate = formatYMDToSlash(rawStartDate) || "—";
+
+        // Dynamic Assignment End Date:
+        let assignmentEndDate = formatYMDToSlash(shift?.end_time);
+        if (!assignmentEndDate && rawStartDate && jobReq?.duration) {
+          const dur = String(jobReq.duration).toLowerCase();
+          const num = parseInt(dur, 10);
+          if (!Number.isNaN(num) && num > 0) {
+            const d = new Date(rawStartDate);
+            if (dur.includes("week")) {
+              d.setDate(d.getDate() + num * 7);
+            } else if (dur.includes("month")) {
+              d.setMonth(d.getMonth() + num);
+            } else if (dur.includes("year")) {
+              d.setFullYear(d.getFullYear() + num);
+            }
+            assignmentEndDate = formatYMDToSlash(d.toISOString());
+          }
+        }
+        if (!assignmentEndDate) {
+          assignmentEndDate = "Ongoing";
+        }
+
+        // Dynamic Experience: profile → snapshot → resume/CV AI analysis.
+        const experience =
+          resolveEmploymentWorkerExperienceLabel({
+            profileYears: candidate?.experience_years,
+            snapshot,
+            aiAnalysis: linkedApp?.ai_analysis,
+          }) ?? "—";
+
+        // Dynamic Facilities:
+        const facilities: string[] = [];
+        if (facility?.name) facilities.push(facility.name);
+        if (jobReq?.facility_name && !facilities.includes(jobReq.facility_name)) facilities.push(jobReq.facility_name);
+        if (jobReq?.facility && !facilities.includes(jobReq.facility)) facilities.push(jobReq.facility);
+
+        const billRate = jobReq?.bill_rate
+          ? `$${jobReq.bill_rate}/hr`
+          : snapshot.bill_rate
+            ? `$${snapshot.bill_rate}/hr`
+            : null;
+
         return {
           ...normalized,
+          job_role: normalized.job_role || candidate?.job_role || jobReq?.public_title || (typeof snapshot.job_title === "string" ? snapshot.job_title : null),
+          job_id: jobId,
+          assignment_start_date: assignmentStartDate,
+          assignment_end_date: assignmentEndDate,
+          pay_rate: payRate,
+          bill_rate: billRate,
+          client,
+          experience,
+          facilities: facilities.length > 0 ? facilities : null,
+          department:
+            (() => {
+              const orgDepartmentId = String(candidate?.department_id ?? "").trim();
+              if (orgDepartmentId && orgDepartmentNames.has(orgDepartmentId)) {
+                return orgDepartmentNames.get(orgDepartmentId) ?? null;
+              }
+              return jobReq?.department || (snapshot.department as string | null) || null;
+            })(),
+          department_id: String(candidate?.department_id ?? "").trim() || null,
+          specialty: (snapshot.specialty as string | null) || candidate?.specialty || null,
+          profession: (snapshot.profession as string | null) || candidate?.profession || null,
+          shift_type: jobReq?.shift_type || shift?.shift_type || null,
+          shift_details: jobReq?.shift_details || null,
+          hours_per_week: jobReq?.hours_per_week ? String(jobReq.hours_per_week) : null,
+          hired_date: formatYMDToSlash(row.converted_at || linkedApp?.hired_at || row.created_at),
           profile_photo_url: await resolveWorkerProfilePhotoUrl(supabase, row.profile_photo ?? null),
         };
       })
@@ -138,6 +469,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       tab,
       tabLabel: employmentWorkerTabLabel(tab),
+      directoryRole,
       total: workers.length,
       workers,
     });

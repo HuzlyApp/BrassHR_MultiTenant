@@ -135,9 +135,15 @@ export default function WorkflowStepStaffActionModal({
   error,
   onCancel,
   onConfirm,
+  capturePayAndStart = false,
+  captureComplianceEvidence = false,
 }: {
   action: StaffStepAction | null;
   variant?: StaffStepVariant;
+  /** Recruiter must confirm a single agreed pay rate and start date before completing. */
+  capturePayAndStart?: boolean;
+  /** Recruiter must enter vendor + Passed/Failed/Waived for Background Check / Drug / OIG. */
+  captureComplianceEvidence?: boolean;
   /** Optional steps never block the candidate, so reject copy must not say they do. */
   optional?: boolean;
   /** Staff completing a candidate upload step after uploading the documents themselves. */
@@ -148,11 +154,26 @@ export default function WorkflowStepStaffActionModal({
   submitting: boolean;
   error: string | null;
   onCancel: () => void;
-  onConfirm: (input: { note: string; notifyCandidate: boolean }) => void;
+  onConfirm: (input: {
+    note: string;
+    notifyCandidate: boolean;
+    agreedPayRate?: string;
+    agreedStartDate?: string;
+    complianceEvidence?: {
+      status: "passed" | "failed" | "waived" | "not_required";
+      vendorName: string;
+      externalRef?: string | null;
+    };
+  }) => void;
 }) {
   const branding = useTenantBranding();
   const [note, setNote] = useState("");
-  const [notifyCandidate, setNotifyCandidate] = useState(false);
+  const [notifyCandidate, setNotifyCandidate] = useState(true);
+  const [agreedPayRate, setAgreedPayRate] = useState("");
+  const [agreedStartDate, setAgreedStartDate] = useState("");
+  const [complianceVendor, setComplianceVendor] = useState("");
+  const [complianceStatus, setComplianceStatus] = useState<"" | "passed" | "failed" | "waived">("");
+  const [complianceRef, setComplianceRef] = useState("");
 
   // Portal content sits outside the branding wrapper, so re-declare the tenant palette here.
   const brandStyle = useMemo(
@@ -168,7 +189,13 @@ export default function WorkflowStepStaffActionModal({
   useEffect(() => {
     if (!action) return;
     setNote("");
-    setNotifyCandidate(false);
+    // Default on: completing a recruiter step should email when the next step is the candidate's.
+    setNotifyCandidate(true);
+    setAgreedPayRate("");
+    setAgreedStartDate("");
+    setComplianceVendor("");
+    setComplianceStatus("");
+    setComplianceRef("");
   }, [action]);
 
   const baseCopy = action
@@ -188,7 +215,15 @@ export default function WorkflowStepStaffActionModal({
       : baseCopy;
   const showNotify = action === "complete" && !verifySubmission;
   const noteRequired = action === "reject";
-  const canSubmit = !submitting && (!noteRequired || note.trim().length > 0);
+  const payRequired = capturePayAndStart && action === "complete";
+  const payValid = !payRequired || (agreedPayRate.trim().length > 0 && agreedStartDate.trim().length > 0);
+  const complianceRequired = captureComplianceEvidence && action === "complete";
+  const complianceValid =
+    !complianceRequired ||
+    (complianceVendor.trim().length > 0 &&
+      (complianceStatus === "passed" || complianceStatus === "failed" || complianceStatus === "waived"));
+  const canSubmit =
+    !submitting && payValid && complianceValid && (!noteRequired || note.trim().length > 0);
 
   return (
     <Dialog.Root
@@ -209,7 +244,25 @@ export default function WorkflowStepStaffActionModal({
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!canSubmit) return;
-                onConfirm({ note: note.trim(), notifyCandidate: showNotify && notifyCandidate });
+                onConfirm({
+                  note: note.trim(),
+                  notifyCandidate: showNotify && notifyCandidate,
+                  ...(payRequired
+                    ? {
+                        agreedPayRate: agreedPayRate.trim(),
+                        agreedStartDate: agreedStartDate.trim(),
+                      }
+                    : {}),
+                  ...(complianceRequired && complianceStatus
+                    ? {
+                        complianceEvidence: {
+                          status: complianceStatus,
+                          vendorName: complianceVendor.trim(),
+                          externalRef: complianceRef.trim() || null,
+                        },
+                      }
+                    : {}),
+                });
               }}
             >
               <div className="flex items-start justify-between gap-3">
@@ -232,8 +285,82 @@ export default function WorkflowStepStaffActionModal({
                 </Dialog.Close>
               </div>
               <Dialog.Description id="workflow-step-staff-action-desc" className="mt-1 text-sm text-slate-600">
-                {copy.description}
+                {payRequired
+                  ? "Enter the single agreed pay rate and start date for this offer. Use one rate, not a posting range."
+                  : complianceRequired
+                    ? "Enter the vendor and result before marking this compliance step complete."
+                    : copy.description}
               </Dialog.Description>
+
+              {payRequired ? (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm font-medium text-slate-700">
+                    Agreed pay rate ($/hr)
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={agreedPayRate}
+                      onChange={(event) => setAgreedPayRate(event.target.value)}
+                      disabled={submitting}
+                      placeholder="e.g. 28.50"
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                    />
+                  </label>
+                  <label className="block text-sm font-medium text-slate-700">
+                    Agreed start date
+                    <input
+                      type="date"
+                      value={agreedStartDate}
+                      onChange={(event) => setAgreedStartDate(event.target.value)}
+                      disabled={submitting}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                    />
+                  </label>
+                </div>
+              ) : null}
+
+              {complianceRequired ? (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm font-medium text-slate-700 sm:col-span-2">
+                    Vendor
+                    <input
+                      type="text"
+                      value={complianceVendor}
+                      onChange={(event) => setComplianceVendor(event.target.value)}
+                      disabled={submitting}
+                      placeholder="e.g. Checkr, Sterling"
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                    />
+                  </label>
+                  <label className="block text-sm font-medium text-slate-700">
+                    Result
+                    <select
+                      value={complianceStatus}
+                      onChange={(event) =>
+                        setComplianceStatus(event.target.value as "" | "passed" | "failed" | "waived")
+                      }
+                      disabled={submitting}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                    >
+                      <option value="">Select result</option>
+                      <option value="passed">Passed</option>
+                      <option value="failed">Failed</option>
+                      <option value="waived">Waived</option>
+                    </select>
+                  </label>
+                  <label className="block text-sm font-medium text-slate-700">
+                    Reference (optional)
+                    <input
+                      type="text"
+                      value={complianceRef}
+                      onChange={(event) => setComplianceRef(event.target.value)}
+                      disabled={submitting}
+                      placeholder="Order or report ID"
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+                    />
+                  </label>
+                </div>
+              ) : null}
 
               <label className="mt-4 block text-sm font-medium text-slate-700" htmlFor="workflow-step-staff-note">
                 {noteRequired

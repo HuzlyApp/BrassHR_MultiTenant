@@ -7,6 +7,14 @@ const getOrSetCache = vi.fn();
 const invalidateUserCache = vi.fn();
 const loadStaffUserProfileCached = vi.fn();
 const fromMock = vi.fn();
+const requireStaffApiSession = vi.fn();
+const resolveTenant = vi.fn();
+
+// PostgREST filters are chainable regardless of the number of scope predicates.
+function filters<T>(result: T): T & { eq: () => unknown } {
+  const query = { ...result, eq: () => query };
+  return query;
+}
 
 vi.mock("@/lib/auth/cached-staff-auth", () => ({
   getCachedStaffApiSession: (...args: unknown[]) => getCachedStaffApiSession(...args),
@@ -21,8 +29,9 @@ vi.mock("@/lib/cache", () => ({
 }));
 
 vi.mock("@/lib/auth/api-session", () => ({
-  requireStaffApiSession: vi.fn(),
+  requireStaffApiSession: (...args: unknown[]) => requireStaffApiSession(...args),
 }));
+vi.mock("@/lib/email-templates/resolve-effective-tenant", () => ({ resolveEffectiveAdminTenantId: (...args: unknown[]) => resolveTenant(...args) }));
 
 vi.mock("@/lib/auth/staff-user-profile", () => ({
   loadStaffUserProfileCached: (...args: unknown[]) => loadStaffUserProfileCached(...args),
@@ -37,6 +46,21 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 describe("GET /api/admin/header-data", () => {
+  it("displays the selected tenant's HR role even when the home profile is Admin", async () => {
+    getCachedStaffApiSession.mockResolvedValue({ userId: "user-1", role: "hr", authUser: { id: "user-1" } });
+    fromMock.mockImplementation((table: string) => {
+      const result = () => ({ data: table === "users" ? { first_name: "Member", role: "admin", tenant_id: "other-tenant" }
+        : table === "tenants" ? { name: "Selected tenant" }
+        : table === "staff_roles" ? [{ key: "hr", label: "HR", storage_key: "hr", aliases: [], is_staff: true }]
+        : [], count: 0, error: null });
+      const query = { select: () => query, eq: () => query, order: () => query, limit: () => query,
+        maybeSingle: async () => result(), then: (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve) };
+      return query;
+    });
+    const { GET } = await import("./route");
+    const response = await GET(); const data = await response.json();
+    expect(response.status).toBe(200); expect(data.role).toBe("hr"); expect(data.roleLabel).toBe("HR");
+  });
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -46,6 +70,8 @@ describe("GET /api/admin/header-data", () => {
       authUser: { id: "user-1", app_metadata: { tenant_id: "tenant-1" } },
     });
     getCachedStaffTenantScope.mockResolvedValue({ mode: "scoped", tenantId: "tenant-1" });
+    requireStaffApiSession.mockResolvedValue({ userId: "user-1", authUser: { id: "user-1" } });
+    resolveTenant.mockResolvedValue("tenant-1");
     loadStaffUserProfileCached.mockResolvedValue({
       god_admin: false,
       tenant_id: "tenant-1",
@@ -123,14 +149,9 @@ describe("GET /api/admin/header-data", () => {
     };
     notificationsChain.select.mockImplementation((cols: string, opts?: { head?: boolean }) => {
       if (opts?.head) {
-        return {
-          eq: () => ({
-            eq: async () => ({ count: 1, error: null }),
-          }),
-        };
+        return filters({ then: (resolve: (result: unknown) => unknown) => Promise.resolve({ count: 1, error: null }).then(resolve) });
       }
-      return {
-        eq: () => ({
+      return filters({
           order: () => ({
             limit: async () => ({
               data: [
@@ -147,8 +168,7 @@ describe("GET /api/admin/header-data", () => {
               error: null,
             }),
           }),
-        }),
-      };
+      });
     });
     fromMock.mockImplementation((table: string) => {
       if (table === "notifications") return notificationsChain;
@@ -202,27 +222,20 @@ describe("GET /api/admin/header-data", () => {
         return {
           select: (cols: string, opts?: { head?: boolean }) => {
             if (opts?.head) {
-              return {
-                eq: () => ({
-                  eq: async () => ({ count: 0, error: null }),
-                }),
-              };
+              return filters({ then: (resolve: (result: unknown) => unknown) => Promise.resolve({ count: 0, error: null }).then(resolve) });
             }
             if (String(cols).includes("link") && linkAttempt === 0) {
               linkAttempt += 1;
-              return {
-                eq: () => ({
+              return filters({
                   order: () => ({
                     limit: async () => ({
                       data: null,
                       error: { code: "42703", message: "column notifications.link does not exist" },
                     }),
                   }),
-                }),
-              };
+              });
             }
-            return {
-              eq: () => ({
+            return filters({
                 order: () => ({
                   limit: async () => ({
                     data: [
@@ -238,8 +251,7 @@ describe("GET /api/admin/header-data", () => {
                     error: null,
                   }),
                 }),
-              }),
-            };
+            });
           },
         };
       }
@@ -290,5 +302,23 @@ describe("GET /api/admin/header-data", () => {
     const { GET } = await import("@/app/api/admin/header-data/route");
     const res = await GET();
     expect(res.status).toBe(401);
+  });
+
+  it.each(["mark_notification_read", "mark_notifications_read", "clear_notifications", "delete"])("scopes %s to the current tenant and user", async (action) => {
+    const eq = vi.fn();
+    const query = { eq, update: () => query, delete: () => query, select: () => query, maybeSingle: async () => ({ data: { id: "n1" }, error: null }),
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve) };
+    eq.mockReturnValue(query); fromMock.mockReturnValue(query);
+    const { PATCH, DELETE } = await import("./route");
+    const response = action === "delete" ? await DELETE(new Request("http://localhost")) : await PATCH(new Request("http://localhost", { method: "PATCH", body: JSON.stringify({ action, notificationId: "n1" }) }));
+    expect(response.status).toBe(200);
+    expect(eq).toHaveBeenCalledWith("tenant_id", "tenant-1"); expect(eq).toHaveBeenCalledWith("user_id", "user-1");
+  });
+  it("denies notification mutations without a validated tenant", async () => {
+    resolveTenant.mockResolvedValue(null);
+    const { PATCH, DELETE } = await import("./route");
+    expect((await PATCH(new Request("http://localhost", { method: "PATCH", body: '{}' }))).status).toBe(403);
+    expect((await DELETE(new Request("http://localhost"))).status).toBe(403);
+    expect(fromMock).not.toHaveBeenCalled();
   });
 });

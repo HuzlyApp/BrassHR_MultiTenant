@@ -13,6 +13,7 @@ import { loadStaffUserProfileCached } from "@/lib/auth/staff-user-profile";
 import { formatRoleLabel } from "@/lib/account/display-name";
 import { loadStaffRoles } from "@/lib/admin/staff-roles";
 import { randomUUID } from "crypto";
+import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-effective-tenant";
 
 type HeaderNotification = {
   id: string;
@@ -57,12 +58,16 @@ function isMissingColumnError(error: { message?: string; code?: string } | null)
 async function loadNotifications(
   supabase: SupabaseClient,
   userId: string,
-  correlationId: string
+  correlationId: string,
+  tenantId: string | null
 ): Promise<{ notifications: HeaderNotification[]; unreadNotifications: number }> {
+  if (!tenantId) return { notifications: [], unreadNotifications: 0 };
   const withLink = await supabase
     .from("notifications")
     .select("id, title, body, type, link, is_read, sent_at")
     .eq("user_id", userId)
+    .eq("tenant_id", tenantId)
+    .eq("in_app_enabled", true)
     .order("sent_at", { ascending: false })
     .limit(20);
 
@@ -78,6 +83,8 @@ async function loadNotifications(
       .from("notifications")
       .select("id, title, body, type, is_read, sent_at")
       .eq("user_id", userId)
+      .eq("tenant_id", tenantId)
+      .eq("in_app_enabled", true)
       .order("sent_at", { ascending: false })
       .limit(20);
     rows = (withoutLink.data ?? null) as Array<Record<string, unknown>> | null;
@@ -99,6 +106,8 @@ async function loadNotifications(
     .from("notifications")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
+    .eq("tenant_id", tenantId)
+    .eq("in_app_enabled", true)
     .eq("is_read", false);
 
   if (unreadCountRes.error) {
@@ -129,7 +138,8 @@ async function loadHeaderProfile(
   supabase: SupabaseClient,
   userId: string,
   tenantId: string | null,
-  correlationId: string
+  correlationId: string,
+  effectiveRole: string | null
 ): Promise<{
   displayName: string;
   role: string | null;
@@ -188,10 +198,10 @@ async function loadHeaderProfile(
     (typeof userRow?.email === "string" && userRow.email.trim()) ||
     "Account";
 
-  const role =
+  const role = effectiveRole ?? (
     (typeof userRow?.role === "string" && userRow.role) ||
     profile?.role ||
-    null;
+    null);
 
   let roleLabel = formatRoleLabel(role);
   try {
@@ -242,15 +252,16 @@ export async function GET() {
     }
 
     const cacheKey = buildCacheKey("admin_header_data", ["user", userId, "tenant", scopeKey], {
-      v: 4,
+      v: 6,
+      role: auth.role,
     });
 
     const data = await getOrSetCache(
       cacheKey,
       async (): Promise<Omit<AdminHeaderDataResponse, "correlationId">> => {
         const [{ notifications, unreadNotifications }, profile] = await Promise.all([
-          loadNotifications(supabase, userId, correlationId),
-          loadHeaderProfile(supabase, userId, tenantId, correlationId),
+          loadNotifications(supabase, userId, correlationId, tenantId),
+          loadHeaderProfile(supabase, userId, tenantId, correlationId, auth.role ?? null),
         ]);
 
         return {
@@ -297,6 +308,9 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const tenantId = await resolveEffectiveAdminTenantId(supabase, auth);
+  if (!tenantId) return NextResponse.json({ error: "Tenant scope required", correlationId }, { status: 403 });
+
   const body = (await request.json().catch(() => ({}))) as {
     action?: string;
     notificationId?: string;
@@ -316,6 +330,7 @@ export async function PATCH(request: Request) {
       .update({ is_read: true })
       .eq("id", notificationId)
       .eq("user_id", auth.userId)
+      .eq("tenant_id", tenantId)
       .eq("is_read", false)
       .select("id")
       .maybeSingle();
@@ -342,6 +357,7 @@ export async function PATCH(request: Request) {
       .from("notifications")
       .update({ is_read: true })
       .eq("user_id", auth.userId)
+      .eq("tenant_id", tenantId)
       .eq("is_read", false);
 
     if (error) {
@@ -365,7 +381,8 @@ export async function PATCH(request: Request) {
     const { error } = await supabase
       .from("notifications")
       .delete()
-      .eq("user_id", auth.userId);
+      .eq("user_id", auth.userId)
+      .eq("tenant_id", tenantId);
 
     if (error) {
       console.error("[admin/header-data] clear notifications failed", {
@@ -400,10 +417,14 @@ export async function DELETE(request: Request) {
     );
   }
 
+  const tenantId = await resolveEffectiveAdminTenantId(supabase, auth);
+  if (!tenantId) return NextResponse.json({ error: "Tenant scope required", correlationId }, { status: 403 });
+
   const { error } = await supabase
     .from("notifications")
     .delete()
-    .eq("user_id", auth.userId);
+    .eq("user_id", auth.userId)
+    .eq("tenant_id", tenantId);
 
   if (error) {
     console.error("[admin/header-data] delete notifications failed", {

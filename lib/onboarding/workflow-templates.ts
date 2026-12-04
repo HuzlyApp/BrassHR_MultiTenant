@@ -100,6 +100,20 @@ function normalizeName(name: string): string {
   return trimmed.endsWith(".tpl") ? trimmed : `${trimmed}.tpl`;
 }
 
+/** Builder / saved-template title after copy: "Name (copy)" or "Name (copy 2)". */
+export function buildCopiedWorkflowName(sourceName: string): string {
+  const base = sourceName.replace(/\.tpl$/i, "").trim() || "Template";
+  const copyMatch = /^(.*?)(?:\s*\(copy(?:\s+(\d+))?\)\s*)$/i.exec(base);
+  if (!copyMatch) {
+    const suffix = " (copy)";
+    return `${base.slice(0, Math.max(1, 120 - suffix.length)).trimEnd()}${suffix}`;
+  }
+  const stem = (copyMatch[1] ?? base).trimEnd() || "Template";
+  const next = Number(copyMatch[2] ?? "1") + 1;
+  const suffix = ` (copy ${next})`;
+  return `${stem.slice(0, Math.max(1, 120 - suffix.length)).trimEnd()}${suffix}`;
+}
+
 /** Strip preset chrome so tenant copies are distinct from system starters. */
 export function tenantTemplateDisplayName(name: string): string {
   return name.replace(/\.tpl$/i, "").replace(/^Default\s+/i, "").trim();
@@ -384,12 +398,13 @@ export async function duplicatePresetToTenantDraft(
   if (!source) throw new Error("Template not found");
   if (source.type !== "preset") throw new Error("Only presets can be duplicated");
 
+  const copiedName = buildCopiedWorkflowName(source.name);
   const copy = await createWorkflowTemplate(supabase, tenantId, {
-    name: source.name.replace(/\.tpl$/i, ""),
+    name: copiedName,
     description: source.description ?? undefined,
     folder: "saved-templates",
     builderDraft: parseDraft(source.builder_draft),
-    flowName: source.flow_name ?? source.name.replace(/\.tpl$/i, ""),
+    flowName: copiedName,
     createdBy,
     isPreset: false,
     employmentType: normalizeTemplateEmploymentType(source.employment_type),

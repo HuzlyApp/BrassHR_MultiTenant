@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isApplicationFrozen } from "@/lib/onboarding/application-freeze";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access";
 import { loadCandidateWorkflowPhaseView } from "@/lib/onboarding/candidate-workflow-phase-view";
@@ -28,6 +29,10 @@ export async function GET(req: Request, context: RouteContext) {
   }
 
   try {
+    const applicationId = new URL(req.url).searchParams.get("applicationId")?.trim() || null;
+    if (applicationId && !parseRequiredUuid(applicationId, "applicationId").ok) {
+      return NextResponse.json({ error: "Invalid application ID" }, { status: 400 });
+    }
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) {
       return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
@@ -49,21 +54,22 @@ export async function GET(req: Request, context: RouteContext) {
     if (!worker) {
       return NextResponse.json({ error: "Candidate not found" }, { status: 404 });
     }
-    if (!canAccessWorkerRecord(auth, { id: String(worker.id), user_id: worker.user_id })) {
+    if (!(await canAccessWorkerRecord(auth, { id: String(worker.id), user_id: worker.user_id }))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     try {
-      await ensureCandidateConvertedIfAgreementCompleted(supabase, {
+      if (!applicationId || !await isApplicationFrozen(supabase, tenantId, applicationId)) await ensureCandidateConvertedIfAgreementCompleted(supabase, {
         tenantId,
         workerId: idCheck.value,
+        applicationId,
       });
     } catch (conversionErr) {
       console.warn("[workflow-phases] auto conversion check error", conversionErr);
     }
 
     const [baseView, interviews] = await Promise.all([
-      loadCandidateWorkflowPhaseView(supabase, { workerId: idCheck.value, tenantId }),
+      loadCandidateWorkflowPhaseView(supabase, { workerId: idCheck.value, tenantId, applicationId }),
       loadCandidateInterviews(supabase, { tenantId, workerId: idCheck.value }),
     ]);
     const interviewSummary = summarizeInterviews(interviews);

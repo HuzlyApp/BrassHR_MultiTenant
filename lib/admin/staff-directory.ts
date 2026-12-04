@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { emailDeliveryValidationMessage } from "@/lib/email/email-domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { writeActivityLog } from "@/lib/audit/activity-log";
 import { NEXUS_PLATFORM } from "@/lib/auth/platform-shared";
@@ -12,6 +13,7 @@ import {
   toDirectoryInvitationRow,
   toDirectoryMemberRow,
   validateInviteStaffInput,
+  validateStaffNameInput,
 } from "@/lib/admin/staff-directory-status";
 import {
   adminStorageKeys,
@@ -187,20 +189,22 @@ async function findMembership(
   tenantId: string,
   userId: string
 ): Promise<RoleRow | UserRow | null> {
-  const { data: role } = await supabase
+  const { data: role, error: roleError } = await supabase
     .from("user_roles")
     .select("user_id, tenant_id, role, is_active, created_at, created_by")
     .eq("tenant_id", tenantId)
     .eq("user_id", userId)
     .maybeSingle();
+  if (roleError) throw roleError;
   if (role) return role as RoleRow;
 
-  const { data: user } = await supabase
+  const { data: user, error: userError } = await supabase
     .from("users")
     .select("id, email, first_name, last_name, role, is_active, last_login, must_change_password, tenant_id, god_admin")
     .eq("id", userId)
     .eq("tenant_id", tenantId)
     .maybeSingle();
+  if (userError) throw userError;
   return (user as UserRow | null) ?? null;
 }
 
@@ -453,11 +457,12 @@ async function assertInviteEligibility(
   const existingUserId = await findAuthUserIdByEmail(supabase, email);
   let existingProfile: UserRow | null = null;
   if (existingUserId) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("users")
       .select("id, email, first_name, last_name, role, is_active, last_login, must_change_password, tenant_id, god_admin")
       .eq("id", existingUserId)
       .maybeSingle();
+    if (error) throw error;
     existingProfile = (data as UserRow | null) ?? null;
     if (existingProfile?.god_admin) {
       throw new StaffDirectoryError("This email belongs to a platform administrator.", "FORBIDDEN", 409);
@@ -472,7 +477,7 @@ async function assertInviteEligibility(
     }
   }
 
-  const { data: pending } = await supabase
+  const { data: pending, error: pendingError } = await supabase
     .from("staff_invitations")
     .select("id")
     .eq("tenant_id", tenantId)
@@ -480,6 +485,7 @@ async function assertInviteEligibility(
     .ilike("email", email)
     .limit(1)
     .maybeSingle();
+  if (pendingError) throw pendingError;
   if (pending?.id) {
     throw new StaffDirectoryError(
       "An invitation is already pending for this email. Resend it instead.",
@@ -503,6 +509,26 @@ async function upsertMembership(params: {
   email: string;
   mustChangePassword: boolean;
 }): Promise<void> {
+  // Claim the membership once. Concurrent invitations must never update its role.
+  const { error: roleError } = await params.supabase.from("user_roles").insert(
+    {
+      user_id: params.userId,
+      tenant_id: params.tenantId,
+      role: params.dbRole,
+      is_active: true,
+      created_by: params.createdBy,
+    }
+  );
+  if (roleError) {
+    if (roleError.code === "23505") {
+      throw new StaffDirectoryError(
+        "This person already has a login for this organization.",
+        "DUPLICATE_MEMBERSHIP",
+        409
+      );
+    }
+    throw new StaffDirectoryError(roleError.message, "INTERNAL", 500);
+  }
   const now = nowIso();
   if (params.isHomeTenant) {
     const { error: userError } = await params.supabase.from("users").upsert(
@@ -532,27 +558,6 @@ async function upsertMembership(params: {
       }
       throw new StaffDirectoryError(userError.message, "INTERNAL", 500);
     }
-  }
-
-  const { error: roleError } = await params.supabase.from("user_roles").upsert(
-    {
-      user_id: params.userId,
-      tenant_id: params.tenantId,
-      role: params.dbRole,
-      is_active: true,
-      created_by: params.createdBy,
-    },
-    { onConflict: "user_id,tenant_id" }
-  );
-  if (roleError) {
-    if (roleError.code === "23505") {
-      throw new StaffDirectoryError(
-        "This person already has a login for this organization.",
-        "DUPLICATE_MEMBERSHIP",
-        409
-      );
-    }
-    throw new StaffDirectoryError(roleError.message, "INTERNAL", 500);
   }
 }
 
@@ -621,6 +626,9 @@ export async function inviteStaff(
     throw new StaffDirectoryError(parsed.error, "VALIDATION", 400);
   }
 
+  const recipientError = emailDeliveryValidationMessage(parsed.email);
+  if (recipientError) throw new StaffDirectoryError(recipientError, "VALIDATION", 400);
+
   const tenant = await loadTenant(supabase, params.tenantId);
   const invitedRole = matchStaffRole(parsed.role, catalog);
   const dbRole = invitedRole?.storageKey;
@@ -673,18 +681,6 @@ export async function inviteStaff(
       }
       userId = created.user.id;
       createdAuthUser = true;
-    } else {
-      await mergeStaffInviteAppMetadata({
-        supabase,
-        userId,
-        tenantId: params.tenantId,
-        dbRole,
-        roles: catalog,
-        firstName: parsed.firstName,
-        lastName: parsed.lastName,
-        keepHomeTenant: hasHomeTenant,
-        homeTenantId: existingProfile?.tenant_id,
-      });
     }
 
     await upsertMembership({
@@ -699,6 +695,20 @@ export async function inviteStaff(
       email: parsed.email,
       mustChangePassword: needsPasswordSetup,
     });
+    if (!createdAuthUser) {
+      await mergeStaffInviteAppMetadata({
+        supabase,
+        userId,
+        tenantId: params.tenantId,
+        dbRole,
+        roles: catalog,
+        firstName: parsed.firstName,
+        lastName: parsed.lastName,
+        keepHomeTenant: hasHomeTenant,
+        homeTenantId: existingProfile?.tenant_id,
+      });
+    }
+
     if (needsPasswordSetup && hasHomeTenant) {
       await supabase.from("users").update({ must_change_password: true }).eq("id", userId);
     }
@@ -958,6 +968,184 @@ export async function resendStaffInvitation(
   });
   const row = rows.find((item) => item.invitationId === invitation.id);
   if (!row) throw new StaffDirectoryError("Invitation resent but the directory could not be refreshed.", "INTERNAL", 500);
+  return row;
+}
+
+async function applyStaffDisplayName(
+  supabase: SupabaseClient,
+  params: {
+    userId: string;
+    firstName: string;
+    lastName: string;
+    invitationId?: string | null;
+    tenantId: string;
+  }
+): Promise<void> {
+  const { error: userError } = await supabase
+    .from("users")
+    .update({ first_name: params.firstName, last_name: params.lastName })
+    .eq("id", params.userId);
+  if (userError) throw new StaffDirectoryError(userError.message, "INTERNAL", 500);
+
+  const { data: authUser } = await supabase.auth.admin.getUserById(params.userId);
+  if (authUser.user) {
+    const currentMeta =
+      typeof authUser.user.user_metadata === "object" && authUser.user.user_metadata
+        ? authUser.user.user_metadata
+        : {};
+    await supabase.auth.admin.updateUserById(params.userId, {
+      user_metadata: {
+        ...currentMeta,
+        first_name: params.firstName,
+        last_name: params.lastName,
+      },
+    });
+  }
+
+  let inviteQuery = supabase
+    .from("staff_invitations")
+    .update({
+      first_name: params.firstName,
+      last_name: params.lastName,
+      updated_at: nowIso(),
+    })
+    .eq("tenant_id", params.tenantId)
+    .in("status", ["pending", "failed", "expired", "accepted"]);
+
+  if (params.invitationId) {
+    inviteQuery = inviteQuery.eq("id", params.invitationId);
+  } else {
+    inviteQuery = inviteQuery.eq("invited_user_id", params.userId);
+  }
+  const { error: inviteError } = await inviteQuery;
+  if (inviteError) throw new StaffDirectoryError(inviteError.message, "INTERNAL", 500);
+}
+
+export async function updateStaffDisplayName(
+  supabase: SupabaseClient,
+  params: {
+    tenantId: string;
+    actor: DirectoryActor;
+    userId?: string | null;
+    invitationId?: string | null;
+    firstName: unknown;
+    lastName: unknown;
+    request?: Request;
+  }
+): Promise<StaffDirectoryRow> {
+  const parsed = validateStaffNameInput({
+    firstName: params.firstName,
+    lastName: params.lastName,
+  });
+  if ("error" in parsed) {
+    throw new StaffDirectoryError(parsed.error, "VALIDATION", 400);
+  }
+
+  if (params.invitationId && !params.userId) {
+    const { data, error } = await supabase
+      .from("staff_invitations")
+      .select(
+        "id, tenant_id, email, first_name, last_name, role, invited_by, invited_user_id, status, expires_at, sent_at, accepted_at, created_at"
+      )
+      .eq("id", params.invitationId)
+      .eq("tenant_id", params.tenantId)
+      .maybeSingle();
+    if (error) throw new StaffDirectoryError(error.message, "INTERNAL", 500);
+    if (!data) throw new StaffDirectoryError("Invitation not found.", "NOT_FOUND", 404);
+    const invite = data as InvitationRow;
+
+    if (invite.invited_user_id) {
+      return updateStaffDisplayName(supabase, {
+        ...params,
+        userId: invite.invited_user_id,
+        invitationId: invite.id,
+      });
+    }
+
+    const { error: inviteError } = await supabase
+      .from("staff_invitations")
+      .update({
+        first_name: parsed.firstName,
+        last_name: parsed.lastName,
+        updated_at: nowIso(),
+      })
+      .eq("id", invite.id)
+      .eq("tenant_id", params.tenantId);
+    if (inviteError) throw new StaffDirectoryError(inviteError.message, "INTERNAL", 500);
+
+    await audit({
+      actorUserId: params.actor.userId,
+      tenantId: params.tenantId,
+      action: "staff.name.updated",
+      entityId: invite.id,
+      metadata: {
+        invitation_id: invite.id,
+        previous_first_name: invite.first_name,
+        previous_last_name: invite.last_name,
+        first_name: parsed.firstName,
+        last_name: parsed.lastName,
+      },
+      request: params.request,
+    });
+
+    const rows = await listStaffDirectory(supabase, {
+      tenantId: params.tenantId,
+      actorUserId: params.actor.userId,
+    });
+    const row = rows.find((item) => item.invitationId === invite.id);
+    if (!row) throw new StaffDirectoryError("Name updated but the directory could not be refreshed.", "INTERNAL", 500);
+    return row;
+  }
+
+  const userId = params.userId?.trim();
+  if (!userId) throw new StaffDirectoryError("User is required.", "VALIDATION", 400);
+  if (userId === params.actor.userId) {
+    throw new StaffDirectoryError("You cannot change your own name here.", "FORBIDDEN", 403);
+  }
+
+  const membership = await findMembership(supabase, params.tenantId, userId);
+  if (!membership) throw new StaffDirectoryError("User is not a member of this organization.", "NOT_FOUND", 404);
+
+  const { data: profile } = await supabase
+    .from("users")
+    .select("id, email, first_name, last_name, role, is_active, last_login, must_change_password, tenant_id, god_admin")
+    .eq("id", userId)
+    .maybeSingle();
+  const user = profile as UserRow | null;
+  if (!user) throw new StaffDirectoryError("User not found.", "NOT_FOUND", 404);
+  if (user.god_admin) {
+    throw new StaffDirectoryError("Platform administrators cannot be managed here.", "FORBIDDEN", 403);
+  }
+
+  await applyStaffDisplayName(supabase, {
+    userId,
+    firstName: parsed.firstName,
+    lastName: parsed.lastName,
+    invitationId: params.invitationId,
+    tenantId: params.tenantId,
+  });
+
+  await invalidateUserCache("users", userId);
+  await audit({
+    actorUserId: params.actor.userId,
+    tenantId: params.tenantId,
+    action: "staff.name.updated",
+    entityId: userId,
+    metadata: {
+      previous_first_name: user.first_name,
+      previous_last_name: user.last_name,
+      first_name: parsed.firstName,
+      last_name: parsed.lastName,
+    },
+    request: params.request,
+  });
+
+  const rows = await listStaffDirectory(supabase, {
+    tenantId: params.tenantId,
+    actorUserId: params.actor.userId,
+  });
+  const row = rows.find((item) => item.userId === userId);
+  if (!row) throw new StaffDirectoryError("Name updated but the directory could not be refreshed.", "INTERNAL", 500);
   return row;
 }
 

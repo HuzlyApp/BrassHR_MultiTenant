@@ -14,7 +14,9 @@ import {
 } from "@/lib/resume/normalize-resume-text"
 import { createTimer, logResumeTiming } from "@/lib/resume/timing"
 
-export const GROK_RESUME_MODEL = "grok-4-fast"
+export const GROK_RESUME_MODEL = "grok-4.3"
+/** Applicant resume parse — 15s was too short and surfaced "Request timed out." with empty fields. */
+export const GROK_RESUME_DEFAULT_TIMEOUT_MS = 45_000
 
 let client: OpenAI | null = null
 
@@ -23,9 +25,51 @@ function getGrokClient(): OpenAI {
     client = new OpenAI({
       apiKey: process.env.XAI_API_KEY,
       baseURL: "https://api.x.ai/v1",
+      timeout: GROK_RESUME_DEFAULT_TIMEOUT_MS,
+      maxRetries: 0,
     })
   }
   return client
+}
+
+function emptyNormalizedResume(): NormalizedParsedResume {
+  return {
+    first_name: "",
+    last_name: "",
+    email: "",
+    phone: "",
+    address1: "",
+    address2: "",
+    city: "",
+    state: "",
+    zip: "",
+    job_role: "",
+    summary: "",
+    skills: [],
+    experience: [],
+    education: [],
+  }
+}
+
+function finalizeParsedResume(
+  fullText: string,
+  parsed: NormalizedParsedResume,
+  opts?: ResumeFieldExtractOptions,
+): NormalizedParsedResume {
+  let normalized = sanitizeParsedIdentityFields(normalizeParsedResume(parsed), fullText, opts)
+  if (!normalized.city.trim() || !normalized.state.trim()) {
+    const fromText = extractLocationFromResumeText(fullText)
+    normalized = sanitizeParsedIdentityFields(
+      {
+        ...normalized,
+        city: normalized.city.trim() || fromText.city,
+        state: normalized.state.trim() || fromText.state,
+      },
+      fullText,
+      opts,
+    )
+  }
+  return normalized
 }
 
 function mergeParsedFields(
@@ -36,6 +80,9 @@ function mergeParsedFields(
     grokVal.trim() || (preVal?.trim() ?? "")
 
   return {
+    ...fromGrok,
+    summary: fromGrok.summary?.trim() || pre.summary || "",
+    skills: fromGrok.skills?.length ? fromGrok.skills : pre.skills ?? [],
     first_name: pick(fromGrok.first_name, pre.first_name),
     last_name: pick(fromGrok.last_name, pre.last_name),
     email: pick(fromGrok.email, pre.email),
@@ -58,7 +105,7 @@ function buildSystemPrompt(pre: Partial<NormalizedParsedResume>): string {
   return `
 You are an ATS resume parser.
 
-Extract structured contact/profile information from the resume snippet.
+Extract contact/profile information and the professional summary, skills, work experience and education from the resume. Preserve facts from the text; do not invent missing details.
 
 Return JSON ONLY (no markdown, no commentary).
 
@@ -73,7 +120,11 @@ Schema:
   "zip": "",
   "phone": "",
   "email": "",
-  "job_role": ""
+  "job_role": "",
+  "summary": "",
+  "skills": [],
+  "experience": [{ "company": "", "position": "", "start_date": null, "end_date": null, "location": null, "description": null }],
+  "education": [{ "institution": "", "degree": "", "field": null, "start_date": null, "end_date": null, "gpa": null }]
 }
 
 Rules:
@@ -85,7 +136,7 @@ Rules:
 - job_role is the current or most recent title (any industry, not only healthcare).
 - Repair obvious OCR/PDF typos in emails (gmail.cor → gmail.com, .con → .com on well-known providers).
 - If a field is already known below, only change it when the snippet clearly contradicts it; otherwise return the known value or fill missing fields.
-- If a field is missing return an empty string.
+- Use an empty array for missing skills/experience/education and an empty string for missing scalar fields. Dates and optional experience/education attributes may be null. Never use a resume filename, heading or document title as a person's name.
 
 ${known ? `Already extracted (prefer keeping unless snippet contradicts):\n${known}` : ""}
 `.trim()
@@ -102,10 +153,10 @@ export type GrokParseResumeResult = {
 /** Parse resume text with regex pre-extraction + reduced Grok payload. */
 export async function grokParseResume(
   fullText: string,
-  opts?: ResumeFieldExtractOptions,
+  opts?: ResumeFieldExtractOptions & { timeoutMs?: number },
 ): Promise<GrokParseResumeResult> {
   const preExtracted = preExtractResumeFields(fullText, opts)
-  const grokSnippet = buildGrokResumeSnippet(fullText)
+  const grokSnippet = buildGrokResumeSnippet(fullText, 12000)
   const grokSnippetReduced = grokSnippetIsReduced(fullText, grokSnippet)
 
   logResumeTiming("process-resume", "grok-request", {
@@ -117,37 +168,52 @@ export async function grokParseResume(
   })
 
   const timer = createTimer()
-  const completion = await getGrokClient().chat.completions.create({
-    model: GROK_RESUME_MODEL,
-    messages: [
-      { role: "system", content: buildSystemPrompt(preExtracted) },
-      { role: "user", content: grokSnippet },
-    ],
-  })
-  const aiParseMs = timer.elapsedMs()
+  const timeoutMs = opts?.timeoutMs ?? GROK_RESUME_DEFAULT_TIMEOUT_MS
+  let completion: Awaited<ReturnType<OpenAI["chat"]["completions"]["create"]>>
+  try {
+    completion = await getGrokClient().chat.completions.create(
+      {
+        model: GROK_RESUME_MODEL,
+        // Extraction does not need reasoning; legacy aliases now enable it by default.
+        reasoning_effort: "none",
+        messages: [
+          { role: "system", content: buildSystemPrompt(preExtracted) },
+          { role: "user", content: grokSnippet },
+        ],
+      },
+      { timeout: timeoutMs, maxRetries: 0 },
+    )
+  } catch (err) {
+    const aiParseMs = timer.elapsedMs()
+    const message = err instanceof Error ? err.message : String(err)
+    logResumeTiming("process-resume", "grok-fallback-preextract", {
+      aiParseMs,
+      parseError: message.slice(0, 200),
+    })
+    // Keep profile-review usable when the model times out — regex already extracted contact fields.
+    return {
+      normalized: finalizeParsedResume(
+        fullText,
+        mergeParsedFields(preExtracted, emptyNormalizedResume()),
+        opts,
+      ),
+      grokSnippet,
+      grokSnippetReduced,
+      aiParseMs,
+      preExtracted,
+    }
+  }
 
-  const result = completion.choices?.[0]?.message?.content || ""
+  const aiParseMs = timer.elapsedMs()
+  const result =
+    "choices" in completion ? completion.choices?.[0]?.message?.content || "" : ""
   const extracted = extractJsonObjectFromModelText(result)
   const fromGrok = normalizeParsedResume(extracted ?? {})
-  let normalized = sanitizeParsedIdentityFields(
-    normalizeParsedResume(mergeParsedFields(preExtracted, fromGrok)),
+  const normalized = finalizeParsedResume(
     fullText,
+    mergeParsedFields(preExtracted, fromGrok),
     opts,
   )
-
-  // PDF/Grok often miss header location even when city/state are in the text.
-  if (!normalized.city.trim() || !normalized.state.trim()) {
-    const fromText = extractLocationFromResumeText(fullText)
-    normalized = sanitizeParsedIdentityFields(
-      {
-        ...normalized,
-        city: normalized.city.trim() || fromText.city,
-        state: normalized.state.trim() || fromText.state,
-      },
-      fullText,
-      opts,
-    )
-  }
 
   logResumeTiming("process-resume", "grok-response", { aiParseMs })
 

@@ -1,4 +1,7 @@
+import { validateAddCandidateField } from "@/lib/jobs/add-candidate-validation";
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import { randomUUID } from "node:crypto";
+import { resolveApplicantEmailAppOrigin } from "@/lib/resolve-app-origin";
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { createAdminJobApplication, bulkDeleteJobApplications, deleteOrphanWorkersAfterApplicationDelete, parseBulkDeleteIds } from "@/lib/jobs/service";
@@ -31,7 +34,7 @@ import { loadStaffApplicationPage } from "@/lib/admin/load-staff-application-pag
 
 export const runtime = "nodejs";
 
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 const ALLOWED_RESUME_MIME = new Set([
   "application/pdf",
   "application/msword",
@@ -83,7 +86,7 @@ export async function GET(req: NextRequest) {
     const ascending = req.nextUrl.searchParams.get("sortDir") === "asc";
     const PAGE_SIZE = 1000;
 
-    const applicationSelect = `id, status, status_id, source, workflow_phase, post_hire_activated_at, created_at, submitted_at, updated_at, job_requisition_id, workflow_id, applicant_workflow_instance_id, worker_id, assigned_recruiter_user_id, ai_match_status, ai_match_score, ai_match_category, ai_match_action, ai_match_readiness, ai_match_display_category, ai_match_stage, ai_analyzed_at, ai_analysis_error, ai_analysis_progress, application_statuses(id, name, system_key, color), job_requisitions(public_title, profession_id, employment_type, location, facility, facility_name, internal_requisition_number, source_type, msp_name, professions(name)), onboarding_flows(name), ${JOB_APPLICATION_APPLICANT_EMBED}`;
+    const applicationSelect = `id, status, status_id, source, workflow_phase, post_hire_activated_at, created_at, submitted_at, updated_at, job_requisition_id, workflow_id, applicant_workflow_instance_id, worker_id, assigned_recruiter_user_id, ai_match_status, ai_match_score, ai_match_category, ai_match_action, ai_match_readiness, ai_match_display_category, ai_match_stage, ai_analyzed_at, ai_analysis_error, ai_analysis_progress, application_statuses(id, name, system_key, color), job_requisitions(public_title, profession_id, employment_type, location, facility, facility_name, internal_requisition_number, source_type, msp_name, status, professions(name)), onboarding_flows(name), ${JOB_APPLICATION_APPLICANT_EMBED}`;
 
     function buildListQuery() {
       let query = db
@@ -191,7 +194,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    if (!workerId && applications.length > 0) {
+    if (!workerId && !jobId && applications.length > 0) {
       const identities = await loadTenantConvertedWorkerIdentities(db, tenantId);
       applications = applications.filter(
         (app) =>
@@ -360,13 +363,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Phone is required" }, { status: 400 });
     }
 
+    for (const field of ["email", "phone"] as const) {
+      const message = validateAddCandidateField(field, { email, phone });
+      if (message) return NextResponse.json({ error: message }, { status: 400 });
+    }
+
     let resumePath: string | null = null;
     let resumeFileName: string | null = null;
 
     if (resumeFile) {
       if (resumeFile.size > MAX_RESUME_BYTES) {
         return NextResponse.json(
-          { error: "Resume must be 10 MB or smaller." },
+          { error: "Resume must be 5 MB or smaller." },
           { status: 400 }
         );
       }
@@ -405,6 +413,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await createAdminJobApplication(supabase, {
+      portalEmailOrigin: resolveApplicantEmailAppOrigin(req),
       tenantId,
       jobRequisitionId,
       name,
@@ -425,6 +434,7 @@ export async function POST(req: NextRequest) {
         application: result.application,
         applicantProfileId: result.applicantProfileId,
         jobTitle: result.jobTitle,
+        portalEmail: result.portalEmail,
       },
       { status: 201 }
     );

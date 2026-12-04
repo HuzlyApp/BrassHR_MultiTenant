@@ -67,6 +67,7 @@ import {
   buildDropZoneNode,
   countDropZoneChildren,
   createDropZoneId,
+  deleteWorkflowStep,
   findInsertionPointAtPosition,
   onlyStepNodes,
   parallelDropPositions,
@@ -432,42 +433,10 @@ export default function StepsCanvas({
 
       onBeforeChange?.();
 
-      const dropChildren = edges
-        .filter((e) => e.source === id)
-        .map((e) => nodes.find((n) => n.id === e.target))
-        .filter((n) => n && isDropZoneNode(n))
-        .map((n) => n!.id);
-
-      setNodes((prev) =>
-        prev.filter((n) => n.id !== id && !dropChildren.includes(n.id))
-      );
-
-      setEdges((edgePrev) => {
-        const incoming = edgePrev.filter((e) => e.target === id);
-        const outgoing = edgePrev.filter((e) => e.source === id);
-        const cleaned = edgePrev.filter(
-          (e) =>
-            e.source !== id &&
-            e.target !== id &&
-            !dropChildren.includes(e.source) &&
-            !dropChildren.includes(e.target)
-        );
-
-        const bridges: Edge[] = [];
-        for (const inn of incoming) {
-          for (const out of outgoing) {
-            const outTarget = nodes.find((n) => n.id === out.target);
-            if (outTarget && isDropZoneNode(outTarget)) continue;
-            const exists = cleaned.some(
-              (e) => e.source === inn.source && e.target === out.target
-            );
-            if (!exists && inn.source !== out.target) {
-              bridges.push(createWorkflowEdge(inn.source, out.target));
-            }
-          }
-        }
-        return [...cleaned, ...bridges];
-      });
+      const next = deleteWorkflowStep(nodes, edges, id);
+      if (!next) return;
+      setNodes(next.nodes);
+      setEdges(next.edges);
 
       if (selectedNodeId === id) onSelectNode(null);
     },
@@ -838,14 +807,15 @@ export default function StepsCanvas({
         nodesDraggable={!readOnly && !useTouchCanvas}
         deleteKeyCode={null}
         onPaneContextMenu={(e) => e.preventDefault()}
-        fitView={!compactMode}
+        fitView={hasStepNodes}
         fitViewOptions={fitViewOptions}
         minZoom={useTouchCanvas ? 0.08 : 0.5}
         maxZoom={2}
         panOnDrag={!useTouchCanvas}
-        panOnScroll={useTouchCanvas}
+        panOnScroll
         panOnScrollMode={PanOnScrollMode.Free}
         selectNodesOnDrag={false}
+        zoomOnScroll={false}
         zoomOnPinch
         preventScrolling
         defaultEdgeOptions={{

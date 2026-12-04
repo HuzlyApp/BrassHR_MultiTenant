@@ -1,3 +1,8 @@
+import { loadWorkerActivity } from "@/lib/admin/load-worker-activity";
+import {
+  formatActivityDetailSummary,
+  humanizeActivityAction,
+} from "@/lib/admin/humanize-activity-action";
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -21,6 +26,7 @@ import { listWorkerResumesForApplicant } from "@/lib/applicant-portal/worker-res
 import { listWorkerDocumentsForApplicant } from "@/lib/applicant-portal/worker-document-service";
 import { resolveWorkerProfilePhotoUrl } from "@/lib/applicant-portal/worker-profile-photo";
 import { createPerfTimer, logPerf } from "@/lib/perf";
+import { formatWorkerPayRateDisplay } from "@/lib/admin/worker-pay-rate";
 
 function asText(value: unknown): string {
   if (value == null) return "";
@@ -115,7 +121,7 @@ export async function loadCandidateProfile(
   const workerPromise = supabase
     .from("worker")
     .select(
-      "id, first_name, last_name, email, phone, address1, address2, city, state, zip, job_role, status, profile_photo, tenant_id"
+      "id, first_name, last_name, email, phone, address1, address2, city, state, zip, job_role, status, profile_photo, tenant_id, hourly_rate, pay_rate_period"
     )
     .eq("id", input.workerId)
     .maybeSingle();
@@ -131,12 +137,7 @@ export async function loadCandidateProfile(
     ),
     journeyView
       ? Promise.resolve({ data: [], error: null })
-      : supabase
-          .from("activity_logs")
-          .select("id, action, entity_type, details, created_at")
-          .eq("entity_id", input.workerId)
-          .order("created_at", { ascending: false })
-          .limit(500),
+      : loadWorkerActivity(supabase, input.tenantId, input.workerId),
     journeyView
       ? Promise.resolve([])
       : listWorkerResumesForApplicant(supabase, input.workerId, input.tenantId, {
@@ -168,8 +169,16 @@ export async function loadCandidateProfile(
     resolveWorkerProfilePhotoUrl(supabase, worker.profile_photo),
   ]);
 
-  const [applications, activityResult, resumeList, documentList, professionalSummary] = related;
+  const [applicationsRaw, activityResult, resumeList, documentList, professionalSummary] = related;
   const photoUrl = photo;
+  const workerAgreedPay =
+    worker.hourly_rate != null
+      ? formatWorkerPayRateDisplay(worker.hourly_rate, worker.pay_rate_period)
+      : null;
+  const applications =
+    workerAgreedPay != null
+      ? applicationsRaw.map((app) => ({ ...app, agreedPayRate: workerAgreedPay }))
+      : applicationsRaw;
 
   const activityRows = activityResult.error ? [] : (activityResult.data ?? []);
   if (activityResult.error) {
@@ -212,8 +221,10 @@ export async function loadCandidateProfile(
 
   const activity: CandidateProfileActivity[] = (activityRows as Array<Record<string, unknown>>).map(
     (row) => {
-      const title = humanizeAction(asText(row.action) || "Activity");
-      const detail = asDetail(row.details);
+      const action = asText(row.action) || "Activity";
+      const title = humanizeActivityAction(action);
+      const formattedDetail = formatActivityDetailSummary(action, row.details);
+      const detail = formattedDetail || asDetail(row.details);
       const entityType = asText(row.entity_type);
       const showDetail =
         Boolean(detail) &&
@@ -224,6 +235,7 @@ export async function loadCandidateProfile(
         at: asText(row.created_at),
         title,
         detail: showDetail ? detail : entityType && !GENERIC_ACTIVITY_DETAILS.has(entityType.toLowerCase()) ? entityType : "",
+        actorName: asText(row.actor_name) || null,
       };
     }
   );

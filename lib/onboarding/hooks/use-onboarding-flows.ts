@@ -121,9 +121,48 @@ export function useOnboardingFlows(opts?: {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Failed to delete workflow");
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: FLOWS_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: LIBRARIES_QUERY_KEY });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: FLOWS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: LIBRARIES_QUERY_KEY }),
+      ]);
+    },
+  });
+
+  const actionMutation = useMutation({
+    mutationFn: async ({
+      flowId,
+      action,
+      libraryId,
+    }: {
+      flowId: string;
+      action: "duplicate" | "unpublish" | "move";
+      libraryId?: string;
+    }) => {
+      const body =
+        action === "duplicate"
+          ? { duplicate: true }
+          : action === "unpublish"
+            ? { status: "unpublished" }
+            : { libraryId: libraryId?.trim() || null };
+      if (action === "move" && !libraryId?.trim()) {
+        throw new Error("Select a library to move this workflow into");
+      }
+      const response = await fetch(`/api/admin/onboarding-flows/${encodeURIComponent(flowId)}`, {
+        ...(await staffFetchInit({ "Content-Type": "application/json" })),
+        method: "PATCH",
+        cache: "no-store",
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Failed to ${action} workflow`);
+      return data.flow as OnboardingFlowListItem;
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: FLOWS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: LIBRARIES_QUERY_KEY }),
+      ]);
     },
   });
 
@@ -139,9 +178,11 @@ export function useOnboardingFlows(opts?: {
       if (!res.ok) throw new Error(data.error || "Failed to create flow");
       return data.flow!;
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: FLOWS_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: LIBRARIES_QUERY_KEY });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: FLOWS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: LIBRARIES_QUERY_KEY }),
+      ]);
     },
   });
 
@@ -159,6 +200,7 @@ export function useOnboardingFlows(opts?: {
     createFlow: createMutation.mutateAsync,
     isCreating: createMutation.isPending,
     createError: createMutation.error,
+    actOnFlow: actionMutation.mutateAsync,
     deleteFlow: deleteMutation.mutateAsync,
     isDeleting: deleteMutation.isPending,
   };

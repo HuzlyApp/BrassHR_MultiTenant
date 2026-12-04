@@ -7,6 +7,7 @@ import { isHrFinalApprovalStep } from "@/lib/onboarding/lock-post-hire";
 import { requiredPreHireStepsComplete } from "@/lib/onboarding/required-pre-hire-gate";
 import { loadApplicationWorkflowPhase } from "@/lib/onboarding/resolve-application-workflow-phase";
 import { isTerminalApplicationStatus } from "@/lib/onboarding/workflow-phase";
+import { createNotificationsForUsers, listTenantStaffUserIds } from "@/lib/notifications/create-notification";
 
 export type PostHireUnlockResult = {
   unlocked: boolean;
@@ -48,6 +49,16 @@ export async function sendPlacementOfferEmail(
       reason: "HR final approval completed",
       continuationReason: "application_status",
     });
+    if (result.sent === true) {
+      try {
+        await createNotificationsForUsers(supabase, {
+          tenantId: params.tenantId,
+          userIds: await listTenantStaffUserIds(supabase, params.tenantId),
+          type: "offer_sent", title: "Offer sent",
+          link: `/admin_recruiter/candidates/${encodeURIComponent(params.workerId)}/hire-journey`,
+        });
+      } catch (error) { console.error("[placement-offer] notification failed", error); }
+    }
     return result.sent === true;
   } catch (error) {
     const reason = error instanceof SendEmailError || error instanceof Error ? error.message : "EMAIL_FAILED";

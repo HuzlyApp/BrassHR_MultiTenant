@@ -1,7 +1,9 @@
-import type { EmploymentType } from "@/lib/jobs/types";
+import type { EmploymentType, PlacementType } from "@/lib/jobs/types";
+import type { WorkflowMappingEmploymentType } from "@/lib/workflow-mappings/employment-types";
 
 export type WorkflowMappingKey = {
-  employmentType: EmploymentType;
+  employmentType: EmploymentType | WorkflowMappingEmploymentType;
+  placementType?: PlacementType | null;
   professionId?: string | null;
   specialtyId?: string | null;
   location?: string | null;
@@ -22,7 +24,7 @@ export type WorkflowMappingListItem = {
   professionName: string | null;
   specialtyId: string | null;
   specialtyName: string | null;
-  employmentType: EmploymentType;
+  employmentType: WorkflowMappingEmploymentType;
   location: string | null;
   locationType: string | null;
   yearsOfExperience: string | null;

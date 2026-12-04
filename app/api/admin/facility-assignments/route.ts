@@ -1,3 +1,4 @@
+import { FacilityValidationError } from "@/lib/facilities/errors";
 import { NextRequest, NextResponse } from "next/server";
 import {
   assignFacilityToWorker,
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Missing workerId" }, { status: 400 });
     }
 
-    const resolved = await resolveWorkerContext(workerIdRaw);
+    const resolved = await resolveWorkerContext(workerIdRaw, { allowUnlinkedAccount: true });
     if ("error" in resolved && resolved.error) return resolved.error;
 
     const data = await loadFacilityAssignmentsForWorker(
@@ -74,6 +75,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error("[admin/facility-assignments POST]", err);
+    if (err instanceof FacilityValidationError) return NextResponse.json({ error: err.message }, { status: err.status });
     if (err instanceof ServiceAreaDeniedError) {
       return serviceAreaDeniedResponse(err);
     }

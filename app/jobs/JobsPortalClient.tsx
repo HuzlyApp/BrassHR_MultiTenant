@@ -24,7 +24,12 @@ import {
   type JobsBoardUrlState,
   type PublicBoardJob,
 } from "@/lib/jobs/public-jobs-board";
-import { isTenantApplicantPortalSlug } from "@/lib/tenant/tenant-branding";
+import { writeCachedTenantBranding } from "@/lib/tenant/client-branding-cache";
+import { fetchTenantBranding } from "@/lib/tenant/fetch-tenant-branding";
+import {
+  isTenantApplicantPortalSlug,
+  type TenantBranding,
+} from "@/lib/tenant/tenant-branding";
 import { resolveTenantSlugForClient } from "@/lib/tenant/resolve-tenant-context";
 
 type Option = { id: string; name: string; profession_id?: string };
@@ -80,7 +85,9 @@ function useIsDesktopBoard() {
 export default function JobsPortalClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const branding = useTenantBranding();
+  const contextBranding = useTenantBranding();
+  const [liveBranding, setLiveBranding] = useState<TenantBranding | null>(null);
+  const branding = liveBranding ?? contextBranding;
   const isDesktop = useIsDesktopBoard();
   const boardState = useMemo(() => parseJobsBoardSearchParams(searchParams), [searchParams]);
   const landedWithJobRef = useRef(Boolean(boardState.job));
@@ -115,11 +122,33 @@ export default function JobsPortalClient() {
     const slug = resolveJobsBoardTenantSlug(
       window.location.search,
       window.location.pathname,
-      branding.slug
+      contextBranding.slug
     );
     setTenant(slug);
     setTenantReady(true);
-  }, [branding.slug, searchParams]);
+  }, [contextBranding.slug, searchParams]);
+
+  // Re-fetch public branding by subdomain/slug so SSR fallback (Brass gold) cannot stick
+  // when `?tenant=` is a subdomain label rather than tenants.slug.
+  useEffect(() => {
+    if (!tenantReady || !isTenantApplicantPortalSlug(tenant)) {
+      setLiveBranding(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchTenantBranding(
+      `/api/tenant-branding?subdomain=${encodeURIComponent(tenant)}`
+    )
+      .then((payload) => {
+        if (cancelled || !payload.branding?.id) return;
+        setLiveBranding(payload.branding);
+        writeCachedTenantBranding(payload.branding);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant, tenantReady]);
 
   useEffect(() => {
     setQueryTags(mergePublicJobsSearchTags(boardState.q, boardState.location));
@@ -213,6 +242,7 @@ export default function JobsPortalClient() {
     void fetch(`/api/public/jobs?${params}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const payload = await response.json();
+        if (controller.signal.aborted) return;
         if (!response.ok) throw new Error(payload.error || "Failed to load jobs");
         setJobs((payload.jobs ?? []) as PublicBoardJob[]);
         setTotal(payload.total ?? 0);
@@ -223,11 +253,16 @@ export default function JobsPortalClient() {
         listScrollRef.current?.scrollTo({ top: 0 });
       })
       .catch((loadError) => {
-        if (loadError instanceof DOMException && loadError.name === "AbortError") return;
-        setError(loadError instanceof Error ? loadError.message : "Failed to load jobs");
+        if (controller.signal.aborted || (loadError instanceof DOMException && loadError.name === "AbortError")) return;
+        const raw = loadError instanceof Error ? loadError.message : "Failed to load jobs";
+        setError(
+          /tenant not found/i.test(raw)
+            ? "Tenant not found. Check the employer link or tenant name and try again."
+            : raw
+        );
         setJobs([]);
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [
     boardState.employmentType,
@@ -301,8 +336,12 @@ export default function JobsPortalClient() {
   const hasActiveFilters = hasActiveJobsBoardFilters(boardState);
   const showMobileDetail = mobileDetailOpen && !isDesktop;
   const primaryHex = branding.primaryHex || "#0D9488";
+  const tenantMissing =
+    /tenant not found|no tenant|unknown tenant|open this page from your employer/i.test(error);
   const emptyDetailsMessage = error
-    ? "Jobs could not be loaded. Try again in a moment."
+    ? tenantMissing
+      ? error
+      : "Jobs could not be loaded. Try again in a moment."
     : boardState.location.trim()
       ? SERVICE_AREA_COPY.empty_city_search
     : hasActiveFilters
@@ -349,6 +388,7 @@ export default function JobsPortalClient() {
   };
 
   const resetSearch = () => {
+    setLoading(true);
     setQueryTags([]);
     boardStateRef.current = {
       ...boardStateRef.current,
@@ -360,6 +400,7 @@ export default function JobsPortalClient() {
   };
 
   const clearAllSearchAndFilters = () => {
+    setLoading(true);
     setQueryTags([]);
     boardStateRef.current = {
       ...boardStateRef.current,
@@ -470,7 +511,7 @@ export default function JobsPortalClient() {
           >
             <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <p className="text-sm font-medium text-slate-700" aria-live="polite">
-                {total} {total === 1 ? "Job" : "Jobs"}
+                {loading ? "Loading jobs…" : `${total} ${total === 1 ? "Job" : "Jobs"}`}
               </p>
               <JobsBoardSortMenu
                 value={boardState.sort}
@@ -568,7 +609,11 @@ export default function JobsPortalClient() {
               companyName={companyName}
               tenantSlug={tenant}
               stacked={!isDesktop}
-              emptyMessage={!loading && jobs.length === 0 ? emptyDetailsMessage : undefined}
+              emptyMessage={
+                !loading && jobs.length === 0 && !tenantMissing
+                  ? emptyDetailsMessage
+                  : undefined
+              }
               onBack={closeMobileDetail}
               backButtonRef={(node) => {
                 backButtonRef.current = node;

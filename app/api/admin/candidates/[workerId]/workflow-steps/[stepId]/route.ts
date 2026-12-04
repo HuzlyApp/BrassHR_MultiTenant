@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   resolveCandidateStepRequest,
@@ -24,6 +24,18 @@ const actionBodySchema = z.object({
   onBehalfOfCandidate: z.boolean().optional(),
   /** Recruiter verifying a candidate step the candidate already submitted. */
   verifyCandidateSubmission: z.boolean().optional(),
+  agreedPayRate: z.string().trim().max(32).optional(),
+  agreedStartDate: z.string().trim().max(32).optional(),
+  complianceEvidence: z
+    .object({
+      status: z.enum(["passed", "failed", "waived", "not_required"]),
+      vendorName: z.string().trim().min(1).max(200),
+      externalRef: z.string().trim().max(200).optional().nullable(),
+      resultSummary: z.string().trim().max(2000).optional().nullable(),
+      notes: z.string().trim().max(2000).optional().nullable(),
+    })
+    .optional()
+    .nullable(),
 });
 
 /** Staff email asking the candidate to complete one of their own steps. */
@@ -132,10 +144,16 @@ export async function POST(req: Request, context: CandidateStepRouteContext) {
       action: body.action,
       note: body.note ?? null,
       actor: { userId: resolved.auth.userId, email: resolved.auth.email },
-      notifyCandidate: body.action === "complete" && body.notifyCandidate === true,
+      // Auto-email the candidate when completing unlocks their next step.
+      // Callers may pass false to opt out (e.g. welcome-email already sent).
+      notifyCandidate: body.action === "complete" && body.notifyCandidate !== false,
       origin: resolveApplicantEmailAppOrigin(req, body.clientOrigin),
       request: req,
       onBehalfOfCandidate: body.onBehalfOfCandidate === true,
+      agreedPayRate: body.agreedPayRate ?? null,
+      agreedStartDate: body.agreedStartDate ?? null,
+      complianceEvidence: body.complianceEvidence ?? null,
+      scheduleBackgroundTask: (task) => after(task),
     });
     if (!result.ok) {
       return NextResponse.json(

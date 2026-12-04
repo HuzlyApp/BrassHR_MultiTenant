@@ -1,5 +1,6 @@
 "use client"
 
+import { MAX_RESUME_UPLOAD_BYTES, validateResumeUploadFile } from "@/lib/resume/validate-resume-upload"
 import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes"
 import { applicationPath } from "@/lib/tenant/with-tenant"
 import { useEffect, useRef, useState } from "react"
@@ -109,21 +110,8 @@ export default function Step1Upload() {
     tenant: branding.slug || currentOnboardingTenantSlug(),
   })
 
-  const ACCEPTED_RESUME_EXTENSIONS = [".pdf", ".doc", ".docx"]
-
-  function isAcceptedResumeFile(selected: File): boolean {
-    const lower = selected.name.toLowerCase()
-    return ACCEPTED_RESUME_EXTENSIONS.some((ext) => lower.endsWith(ext))
-  }
-
   function validateResumeFile(selected: File): string | null {
-    if (!isAcceptedResumeFile(selected)) {
-      return "Please upload a resume in PDF, DOC, or DOCX format."
-    }
-    if (selected.size > 10 * 1024 * 1024) {
-      return "Max file size is 10MB."
-    }
-    return null
+    return validateResumeUploadFile(selected)
   }
 
   const router = useRouter()
@@ -473,6 +461,9 @@ export default function Step1Upload() {
           ...(storedLocation ? { workLocation: storedLocation } : {}),
         }
 
+        const { applicantAuthHeaders } = await import("@/lib/onboarding/applicant-auth-headers")
+        const uploadAuth = await applicantAuthHeaders({ "Content-Type": "application/json" })
+
         let uploadJson: {
           fileName?: string
           storagePath?: string | null
@@ -485,6 +476,7 @@ export default function Step1Upload() {
             prepareUrl: "/api/upload-resume",
             prepareBody: directBody,
             file,
+            headers: uploadAuth.headers,
             onProgress: (percent) => setUploadPhase(`Uploading resume… ${percent}%`),
           })
         } catch (directError) {
@@ -505,9 +497,10 @@ export default function Step1Upload() {
             fd.append("jobToken", activeJobToken)
             if (storedLocation) fd.append("workLocation", JSON.stringify(storedLocation))
           }
+          const multipartAuth = await applicantAuthHeaders()
           const uploadRes = await fetchWithTimeout(
             "/api/upload-resume",
-            { method: "POST", body: fd },
+            { method: "POST", headers: multipartAuth.headers, body: fd },
             RESUME_UPLOAD_TIMEOUT_MS,
             "Upload timed out. Please check your connection and try again.",
           )
@@ -524,7 +517,7 @@ export default function Step1Upload() {
             "/api/onboarding/worker-requirements",
             {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: uploadAuth.headers,
               body: JSON.stringify({
                 applicantId: session.applicantId,
                 resume_path: uploadJson.storagePath,
@@ -716,14 +709,14 @@ export default function Step1Upload() {
                 </button>
 
                 <p className="text-xs text-[#6B7280] mt-3">
-                  Max 10 MB files are allowed
+                  Max 5 MB files are allowed
                 </p>
               </>
             )}
 
             <input
               type="file"
-              accept=".pdf,.doc,.docx"
+              accept=".pdf,.docx"
               ref={fileInput}
               className="hidden"
               onChange={handleFile}
@@ -731,7 +724,7 @@ export default function Step1Upload() {
           </div>
 
           <div className="mt-3 text-xs text-[#6D6D6D]">
-            Accepted formats: PDF, DOC, and DOCX (max 10 MB)
+            Accepted formats: PDF and DOCX (max 5 MB)
           </div>
 
           {fileRequiredError ? (

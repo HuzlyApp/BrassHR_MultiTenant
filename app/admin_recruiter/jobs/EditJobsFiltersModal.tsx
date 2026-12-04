@@ -7,6 +7,10 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 import { CANDIDATES_PAGE_SUBTITLE_STYLE } from "@/app/admin_recruiter/candidates/candidates-typography";
 import { FilterChipInput } from "@/app/admin_recruiter/components/FilterChipInput";
+import {
+  preventDialogDismissForSearchableFilterMenu,
+  SearchableFilterSelect,
+} from "@/app/admin_recruiter/components/SearchableFilterSelect";
 import { employmentTypeDisplayLabel } from "@/lib/jobs/employment-type";
 import { parseSkillsFilterParam } from "@/lib/jobs/application-skills-filter";
 import { activeUserFacingIndustries } from "@/lib/ai-catalog/industry-catalog";
@@ -226,13 +230,16 @@ export function EditJobsFiltersModal({
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root modal={false} open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/40 data-[state=open]:animate-in fade-in" />
         <Dialog.Content
           style={brandVars}
           className="fixed inset-x-0 bottom-0 top-auto z-[101] flex h-[94dvh] max-h-[94dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col overflow-hidden rounded-t-[16px] bg-white shadow-2xl outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:h-[min(680px,calc(100vh-2rem))] sm:max-h-[calc(100vh-2rem)] sm:w-[min(720px,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[20px] sm:border sm:border-zinc-200"
           onOpenAutoFocus={(event) => event.preventDefault()}
+          onPointerDownOutside={preventDialogDismissForSearchableFilterMenu}
+          onInteractOutside={preventDialogDismissForSearchableFilterMenu}
+          onFocusOutside={preventDialogDismissForSearchableFilterMenu}
         >
           <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-zinc-300 sm:hidden" aria-hidden />
 
@@ -322,17 +329,15 @@ export function EditJobsFiltersModal({
                 ))}
               </ModalFilterField>
 
-              <ModalFilterField
+              <SearchableFilterSelect
                 label="Location"
                 value={draft.location}
                 onChange={(v) => setField("location", v)}
-              >
-                {options.locations.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </ModalFilterField>
+                placeholder="All Locations"
+                searchPlaceholder="Search locations…"
+                emptyMessage="No locations found"
+                options={options.locations.map((item) => ({ value: item, label: item }))}
+              />
 
               <ModalFilterField
                 label="Placement Type"

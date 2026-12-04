@@ -5,18 +5,28 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-// import { FaApple } from "react-icons/fa";
-// import { FaXTwitter } from "react-icons/fa6";
-// import { FcGoogle } from "react-icons/fc";
 import { PasswordVisibilityToggle } from "@/app/components/PasswordVisibilityToggle";
+import { buildGoogleOAuthRedirectTo, rememberOAuthNextPath } from "@/lib/auth/oauth";
 import { ADMIN_RECRUITER_HOME_ROUTE } from "@/app/admin_recruiter/components/sidebar-config";
 import RedirectionProgressModal from "@/app/components/RedirectionProgressModal";
 import { TenantBrandingProvider } from "@/app/components/tenant/TenantBrandingContext";
 import ClassicTenantLogin from "@/app/login/ClassicTenantLogin";
 import { useLoginInitialBranding } from "@/app/login/LoginBrandingBootstrap";
-import { LoginBrandHeader, LoginPageShell, interStyle, loginFieldLabelClass, loginFormOptionsStackClass, loginFormStackClass, loginInputClass, loginPageStackClass, loginPasswordInputClass, loginPrimaryButtonClass } from "@/app/login/BraasLoginShell";
+import {
+  LoginBrandHeader,
+  LoginPageShell,
+  loginFieldLabelClass,
+  loginFieldTypographyStyle,
+  loginFormOptionsStackClass,
+  loginFormStackClass,
+  loginInputClass,
+  loginPageStackClass,
+  loginPasswordInputClass,
+  loginPrimaryButtonClass,
+} from "@/app/login/BraasLoginShell";
 import LoginFormError, { loginInputErrorClass } from "@/app/login/LoginFormError";
 import LoginOtpStep from "@/app/login/LoginOtpStep";
+import AuthenticatorChallengeCard from "@/app/components/auth/AuthenticatorChallengeCard";
 import { isGodAdminUser } from "@/lib/auth/god-admin";
 import { buildForgotPasswordHref } from "@/lib/auth/password-reset-return";
 import {
@@ -60,6 +70,7 @@ import {
   usesBraasFigmaLoginUi,
   type TenantBranding,
 } from "@/lib/tenant/tenant-branding";
+import { readAuthenticatorChallengeState } from "@/lib/auth/authenticator-mfa";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import {
   clearAdminLoginDraft,
@@ -76,7 +87,7 @@ function primaryButtonStyle(enabled: boolean): React.CSSProperties | undefined {
 
 function FieldLabel({ children }: { children: string }) {
   return (
-    <label className={loginFieldLabelClass} style={interStyle}>
+    <label className={loginFieldLabelClass} style={loginFieldTypographyStyle}>
       {children}
       <span className="ml-1 text-[#e11d48]">*</span>
     </label>
@@ -97,11 +108,11 @@ type RecruiterOnboardingStatusResponse = {
   validTenantAccess: boolean;
   tenantOnboardingCompleted: boolean;
   tenantSubdomain: string | null;
-  redirectTarget: "/godadmin/tenants" | typeof ADMIN_RECRUITER_HOME_ROUTE | "/tenant-onboarding";
+  redirectTarget: "/godadmin/tenants" | typeof ADMIN_RECRUITER_HOME_ROUTE | "/admin_recruiter/launch-pad" | "/signup/prepare-workspace";
   redirectUrl?: string;
 };
 
-type LoginStep = "credentials" | "otp";
+type LoginStep = "credentials" | "otp" | "authenticator";
 
 const OTP_SUCCESS_REDIRECT_DELAY_MS = 900;
 
@@ -118,19 +129,32 @@ function LoginLoadingShell({ brand }: { brand?: TenantBranding | null }) {
   return <div className="min-h-screen bg-white" aria-hidden="true" />;
 }
 
-/*
-function SocialButton({ children, label }: { children: React.ReactNode; label: string }) {
+function SocialButton({
+  children,
+  label,
+  onClick,
+  disabled,
+  title,
+}: {
+  children: React.ReactNode;
+  label: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  title?: string;
+}) {
   return (
     <button
       type="button"
       aria-label={label}
-      className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] border border-[#e5e7eb] bg-white text-[18px] text-black transition hover:bg-[#f8fafc]"
+      title={title ?? label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] border border-[#e5e7eb] bg-white text-[18px] text-black transition hover:bg-[#f8fafc] disabled:opacity-60"
     >
       {children}
     </button>
   );
 }
-*/
 
 function LoginPageContent() {
   const router = useRouter();
@@ -166,6 +190,8 @@ function LoginPageContent() {
     agree: false,
   });
   const [draftHydrated, setDraftHydrated] = useState(false);
+  const [oauthStarting, setOauthStarting] = useState(false);
+  const oauthHandledRef = useRef(false);
 
   useEffect(() => {
     if (!serverBranding) return;
@@ -315,6 +341,10 @@ function LoginPageContent() {
         /* ignore storage errors */
       }
     }
+    const signupEmail = searchParams.get("email")?.trim().toLowerCase();
+    if (signupEmail && signupEmail.includes("@")) {
+      setForm((previous) => ({ ...previous, email: signupEmail, password: "" }));
+    }
     setDraftHydrated(true);
   }, [useBraasUi, searchParams, brand?.slug]);
 
@@ -360,6 +390,12 @@ function LoginPageContent() {
     } else if (q === "idle") {
       setAuthError({
         error: "You were signed out after 2 hours of inactivity. Please sign in again.",
+        code: "UNKNOWN",
+        field: null,
+      });
+    } else if (q === "session_replaced") {
+      setAuthError({
+        error: "Your session ended because another account signed in from another tab in this browser. Please sign in again.",
         code: "UNKNOWN",
         field: null,
       });
@@ -427,8 +463,23 @@ function LoginPageContent() {
 
   const finishAuthenticatedSession = async (
     login: PendingLogin,
-    options?: { godAdmin?: boolean }
+    options?: { godAdmin?: boolean; skipOtpBind?: boolean }
   ) => {
+    if (step !== "authenticator") {
+      let challengeState: "ready" | "challenge" | "unavailable" = "unavailable";
+      try {
+        challengeState = await readAuthenticatorChallengeState(supabaseBrowser);
+      } catch {
+        challengeState = "unavailable";
+      }
+      if (challengeState === "challenge") {
+        setShowRedirecting(false);
+        setOtpVerified(false);
+        setStep("authenticator");
+        return false;
+      }
+    }
+
     try {
       if (login.rememberMe) {
         writeHostnameScopedItem("braasLoginEmail", login.email);
@@ -439,6 +490,15 @@ function LoginPageContent() {
       /* ignore storage errors */
     }
     clearAdminLoginDraft();
+
+    if (!options?.skipOtpBind) {
+      const bound = await fetch("/api/auth/login-otp/bind-session", { method: "POST" });
+      if (!bound.ok) {
+        setAuthError({ error: "Please verify your login code again.", code: "OTP_INVALID", field: null });
+        setStep("otp");
+        return false;
+      }
+    }
 
     const { data: userData } = await supabaseBrowser.auth.getUser();
     const godAdmin =
@@ -489,6 +549,10 @@ function LoginPageContent() {
       data: { session },
     } = await supabaseBrowser.auth.getSession();
     const statusParams = new URLSearchParams();
+    const requestedDestination = searchParams.get("next");
+    if (requestedDestination === "/admin_recruiter/launch-pad" || requestedDestination === ADMIN_RECRUITER_HOME_ROUTE) {
+      statusParams.set("next", requestedDestination);
+    }
     if (tenantSlug && tenantSlug.length >= 2) {
       statusParams.set("tenant", tenantSlug);
     }
@@ -675,6 +739,120 @@ function LoginPageContent() {
     await submitCredentialsForOtp(login);
   };
 
+  const buildLoginOAuthNextPath = () => {
+    const params = new URLSearchParams();
+    params.set("oauth", "google");
+    const tenant = searchParams.get("tenant")?.trim();
+    const role = searchParams.get("role")?.trim();
+    const next = searchParams.get("next")?.trim();
+    if (tenant) params.set("tenant", tenant);
+    if (role) params.set("role", role);
+    if (next) params.set("next", next);
+    const base = isAdminRoute ? "/admin" : "/login";
+    return `${base}?${params.toString()}`;
+  };
+
+  const startGoogleLogin = () => {
+    if (oauthStarting || submitting || showRedirecting) return;
+    clearAuthError();
+    setOauthStarting(true);
+    void (async () => {
+      try {
+        rememberOAuthNextPath(buildLoginOAuthNextPath());
+        const redirectTo = buildGoogleOAuthRedirectTo(window.location.origin);
+        const { error } = await supabaseBrowser.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo,
+            queryParams: { prompt: "select_account" },
+          },
+        });
+        if (error) {
+          setAuthError(classifyAuthMessage(error.message));
+          setOauthStarting(false);
+        }
+      } catch (e) {
+        setAuthError(classifyAuthMessage(e instanceof Error ? e.message : undefined));
+        setOauthStarting(false);
+      }
+    })();
+  };
+
+  const completeGoogleLogin = async () => {
+    setSubmitting(true);
+    clearAuthError();
+    setShowRedirecting(true);
+    try {
+      const bindRes = await fetch("/api/auth/oauth/bind-session", { method: "POST" });
+      const bindPayload = (await bindRes.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+        email?: string;
+      };
+      if (!bindRes.ok) {
+        await supabaseBrowser.auth.signOut().catch(() => undefined);
+        setShowRedirecting(false);
+        setSubmitting(false);
+        setAuthError({
+          error:
+            bindPayload.error ||
+            "Google sign-in could not be completed. Sign up first or use email.",
+          code:
+            bindPayload.code === "ACCOUNT_REQUIRED"
+              ? "UNKNOWN"
+              : bindPayload.code === "STAFF_ROLE_REQUIRED"
+                ? "STAFF_ROLE_REQUIRED"
+                : "UNKNOWN",
+          field: null,
+        });
+        return;
+      }
+      const email =
+        bindPayload.email ||
+        (await supabaseBrowser.auth.getUser()).data.user?.email?.trim().toLowerCase() ||
+        "";
+      if (!email) {
+        setShowRedirecting(false);
+        setSubmitting(false);
+        setAuthError({
+          error: "Google sign-in did not return an email. Try again.",
+          code: "UNKNOWN",
+          field: null,
+        });
+        return;
+      }
+      const ok = await finishAuthenticatedSession(
+        { email, password: "", rememberMe: form.rememberMe },
+        { skipOtpBind: true }
+      );
+      if (!ok) {
+        setSubmitting(false);
+      }
+    } catch (e) {
+      setShowRedirecting(false);
+      setSubmitting(false);
+      setAuthError(classifyAuthMessage(e instanceof Error ? e.message : undefined));
+    }
+  };
+
+  useEffect(() => {
+    const oauthError = searchParams.get("error")?.trim();
+    if (oauthError && !oauthHandledRef.current) {
+      setAuthError(
+        classifyAuthMessage(
+          oauthError === "oauth_missing_code" || oauthError === "oauth_config"
+            ? "Google sign-in failed. Please try again."
+            : oauthError
+        )
+      );
+    }
+    if (searchParams.get("oauth") !== "google" || oauthHandledRef.current) return;
+    oauthHandledRef.current = true;
+    void completeGoogleLogin();
+    // Intentionally once per oauth return landing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   const completeLogin = async (credentials?: PendingLogin) => {
     const login = credentials ?? pendingLogin;
     if (!login) return;
@@ -782,6 +960,26 @@ function LoginPageContent() {
     await completeLogin();
   };
 
+  const handleAuthenticatorVerified = async () => {
+    const login = pendingLogin;
+    if (!login) return;
+    setSubmitting(true);
+    clearAuthError();
+    const ok = await finishAuthenticatedSession(login);
+    setSubmitting(false);
+    if (!ok) setShowRedirecting(false);
+  };
+
+  const handleAuthenticatorCancel = async () => {
+    clearAuthError();
+    setShowRedirecting(false);
+    setOtpVerified(false);
+    setSubmitting(false);
+    await supabaseBrowser.auth.signOut();
+    setPendingLogin(null);
+    setStep("credentials");
+  };
+
   const handleClassicSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form.email.trim() || !form.password) return;
@@ -791,6 +989,14 @@ function LoginPageContent() {
       rememberMe: form.rememberMe,
     });
   };
+
+  if (searchParams.get("error") === "forbidden") {
+    return <main role="alert" className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-100 px-4 text-center text-sm text-slate-600">
+      <h1 className="text-lg font-semibold text-slate-900">Access denied</h1>
+      <p>Your account does not have platform administrator access. Your current session is still active.</p>
+      <Link href="/admin_recruiter/dashboard" className="underline">Return to your dashboard</Link>
+    </main>;
+  }
 
   if (!brandLoaded || !brand) {
     return <LoginLoadingShell brand={serverBranding} />;
@@ -806,6 +1012,9 @@ function LoginPageContent() {
           showPassword={showPassword}
           submitting={submitting}
           error={authError?.error ?? null}
+          authenticatorStep={step === "authenticator" && pendingLogin != null}
+          onAuthenticatorVerified={handleAuthenticatorVerified}
+          onAuthenticatorCancel={handleAuthenticatorCancel}
           otpStep={step === "otp" && pendingLogin != null}
           otpEmail={pendingLogin?.email ?? ""}
           otpVerified={otpVerified}
@@ -835,7 +1044,12 @@ function LoginPageContent() {
         {showRedirecting ? <RedirectionProgressModal /> : null}
         <LoginBrandHeader brand={brand} />
 
-        {step === "otp" && pendingLogin ? (
+        {step === "authenticator" && pendingLogin ? (
+          <AuthenticatorChallengeCard
+            onVerified={handleAuthenticatorVerified}
+            onCancel={handleAuthenticatorCancel}
+          />
+        ) : step === "otp" && pendingLogin ? (
           <LoginOtpStep
             email={pendingLogin.email}
             submitting={submitting}
@@ -853,14 +1067,24 @@ function LoginPageContent() {
           <form onSubmit={handleCredentialsSubmit} className={loginPageStackClass}>
             <div>
               <h1
-                className="text-[22px] font-semibold leading-[30px] tracking-normal sm:text-[30px] sm:leading-[36px]"
-                style={{ color: "var(--brand-heading)", fontFamily: "var(--brand-font-heading)" }}
+                className="font-semibold tracking-normal"
+                style={{
+                  color: "var(--brand-heading)",
+                  fontFamily: "var(--brand-font-heading)",
+                  fontSize: "calc(var(--brand-font-size, 16px) * 1.875)",
+                  lineHeight: 1.2,
+                }}
               >
                 {brand.headline}
               </h1>
               <p
-                className="mt-1 text-[14px] font-normal leading-[20px] sm:mt-[8px] sm:text-[16px] sm:leading-[24px]"
-                style={{ color: "var(--brand-muted)", fontFamily: "var(--brand-font-body)" }}
+                className="mt-1 font-normal sm:mt-[8px]"
+                style={{
+                  color: "var(--brand-muted)",
+                  fontFamily: "var(--brand-font-body)",
+                  fontSize: "var(--brand-font-size, 16px)",
+                  lineHeight: 1.5,
+                }}
               >
                 {brand.subtitle}
               </p>
@@ -882,6 +1106,7 @@ function LoginPageContent() {
                   autoComplete="email"
                   aria-invalid={emailHasError}
                   className={`${loginInputClass} ${emailHasError ? loginInputErrorClass : ""}`}
+                  style={loginFieldTypographyStyle}
                   required
                 />
               </div>
@@ -902,6 +1127,7 @@ function LoginPageContent() {
                     autoComplete="current-password"
                     aria-invalid={passwordHasError}
                     className={`${loginPasswordInputClass} ${passwordHasError ? loginInputErrorClass : ""}`}
+                    style={loginFieldTypographyStyle}
                     required
                   />
                   <PasswordVisibilityToggle
@@ -915,7 +1141,7 @@ function LoginPageContent() {
                 <div className="flex items-center justify-between gap-3">
                   <label
                     className="flex cursor-pointer items-center gap-2 text-[13px] font-normal leading-[18px] text-[#374151] sm:gap-[8px] sm:text-[14px] sm:leading-[20px]"
-                    style={interStyle}
+                    style={loginFieldTypographyStyle}
                   >
                     <span
                       className={`relative flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[6px] border ${
@@ -939,7 +1165,7 @@ function LoginPageContent() {
                       tenant: tenantQuery?.trim().toLowerCase() || brand.slug,
                     })}
                     className="text-[14px] font-normal leading-[20px] hover:underline"
-                    style={{ ...interStyle, color: "var(--brand-secondary)" }}
+                    style={{ ...loginFieldTypographyStyle, color: "var(--brand-secondary)" }}
                   >
                     Forgot Password?
                   </Link>
@@ -958,7 +1184,7 @@ function LoginPageContent() {
               </button>
 
               {!recruiterSignIn && !tenantQuery ? (
-                <p className="text-center text-[14px] font-normal leading-[20px] text-[#374151]" style={interStyle}>
+                <p className="text-center text-[14px] font-normal leading-[20px] text-[#374151]" style={loginFieldTypographyStyle}>
                   Don&apos;t have an Account?{" "}
                   <Link href="/signup" className="font-semibold text-black underline">
                     Sign Up
@@ -967,27 +1193,48 @@ function LoginPageContent() {
               ) : null}
             </div>
 
-            {/* Social login — hidden until provider integration is ready
             <div className="flex items-center gap-[14px]">
               <div className="h-px flex-1 bg-[#e7edf4]" />
-              <span className="text-[12px] font-normal leading-[16px] text-[#6b7280]" style={interStyle}>
+              <span className="text-[12px] font-normal leading-[16px] text-[#6b7280]" style={loginFieldTypographyStyle}>
                 OR
               </span>
               <div className="h-px flex-1 bg-[#e7edf4]" />
             </div>
 
             <div className="flex justify-center gap-[15px]">
-              <SocialButton label="Continue with Google">
-                <FcGoogle />
+              <SocialButton
+                label="Continue with Google"
+                title="Continue with Google"
+                disabled={oauthStarting || submitting}
+                onClick={startGoogleLogin}
+              >
+                <Image
+                  src="/icons/braas-HR/tenant-onboarding/social-google.svg"
+                  alt=""
+                  width={20}
+                  height={20}
+                  className="h-5 w-5 object-contain"
+                />
               </SocialButton>
-              <SocialButton label="Continue with Apple">
-                <FaApple />
+              <SocialButton label="Continue with Apple" title="Coming soon">
+                <Image
+                  src="/icons/braas-HR/tenant-onboarding/social-apple.svg"
+                  alt=""
+                  width={20}
+                  height={20}
+                  className="h-5 w-5 object-contain"
+                />
               </SocialButton>
-              <SocialButton label="Continue with X">
-                <FaXTwitter className="h-[15px] w-[15px]" />
+              <SocialButton label="Continue with X" title="Coming soon">
+                <Image
+                  src="/icons/braas-HR/tenant-onboarding/social-x.svg"
+                  alt=""
+                  width={20}
+                  height={20}
+                  className="h-5 w-5 object-contain"
+                />
               </SocialButton>
             </div>
-            */}
           </form>
         )}
       </LoginPageShell>

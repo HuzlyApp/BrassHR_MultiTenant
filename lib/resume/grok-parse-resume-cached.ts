@@ -10,7 +10,7 @@ import type { NormalizedParsedResume } from "@/lib/resumeParseQuality";
 const RESUME_PARSE_CACHE_TTL_SECONDS = 30 * 60;
 
 /** Bump when parse post-processing changes so stale empty city/state caches are not reused. */
-const RESUME_PARSE_CACHE_VERSION = "v2-location";
+const RESUME_PARSE_CACHE_VERSION = "v5-nonreasoning";
 
 function resumeTextKey(text: string): string {
   return createHash("sha256").update(text).digest("hex");
@@ -22,10 +22,10 @@ function resumeTextKey(text: string): string {
  */
 export async function grokParseResumeCached(
   text: string,
-  opts?: ResumeFieldExtractOptions,
+  opts?: ResumeFieldExtractOptions & { timeoutMs?: number },
 ): Promise<NormalizedParsedResume> {
   return getOrSetCache(
-    `resume:grok-parse:${RESUME_PARSE_CACHE_VERSION}:${resumeTextKey(text)}`,
+    `resume:grok-parse:${RESUME_PARSE_CACHE_VERSION}:${resumeTextKey(`${text}\nfilename:${opts?.fileName ?? ""}`)}`,
     async () => (await grokParseResume(text, opts)).normalized,
     RESUME_PARSE_CACHE_TTL_SECONDS
   );

@@ -191,6 +191,7 @@ export async function loadCandidateWorkflowPhaseView(
   params: {
     workerId: string;
     tenantId: string;
+    applicationId?: string | null;
     resumeUrl?: string | null;
     resumePath?: string | null;
     resumePathRaw?: string | null;
@@ -267,8 +268,10 @@ export async function loadCandidateWorkflowPhaseView(
     throw instancesRes.error;
   }
 
-  const applications = (applicationsRes.data ?? []) as Array<Record<string, unknown>>;
-  const instances = (instancesRes.data ?? []) as Array<Record<string, unknown>>;
+  const applications = ((applicationsRes.data ?? []) as Array<Record<string, unknown>>)
+    .filter(row => !params.applicationId || row.id === params.applicationId);
+  const instances = ((instancesRes.data ?? []) as Array<Record<string, unknown>>)
+    .filter(row => !params.applicationId || row.application_id === params.applicationId);
   const primaryApp = applications[0] ?? null;
   const hireGate = resolveCandidateHireGate(applications);
   const isHired = hireGate.isHired;
@@ -616,15 +619,19 @@ export async function loadCandidateWorkflowPhaseView(
       documents: documentsForPhase("pre_hire", preHireSteps),
       assignment: preHireSteps.length ? preHireAssignment : null,
     },
-    postHire: postHireVisible
-      ? {
-          assigned: postHireSteps.length > 0,
-          progress: countsFromAssignedSteps(postHireSteps, "post_hire"),
-          steps: postHireSteps,
-          documents: documentsForPhase("post_hire", postHireSteps),
-          assignment: postHireSteps.length ? postHireAssignment : null,
-        }
-      : null,
+    // Always expose post-hire steps when the workflow has them so staff surfaces
+    // (e.g. profile "View more") can preview the full journey. Journey unlock
+    // still gates on postHireVisible / postHireLocked.
+    postHire:
+      postHireSteps.length > 0
+        ? {
+            assigned: true,
+            progress: countsFromAssignedSteps(postHireSteps, "post_hire"),
+            steps: postHireSteps,
+            documents: documentsForPhase("post_hire", postHireSteps),
+            assignment: postHireAssignment,
+          }
+        : null,
   };
 
   return view;

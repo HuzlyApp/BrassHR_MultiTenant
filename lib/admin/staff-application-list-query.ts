@@ -29,13 +29,15 @@ export function tabCountsFromBuckets(
   for (const bucket of buckets) {
     const n = Number(bucket.count) || 0;
     if (n <= 0) continue;
-    counts.all += n;
 
     const statusId = String(bucket.statusId ?? "").trim();
     const archived =
       bucket.systemKey === "archived" ||
       String(bucket.status ?? "").trim().toLowerCase() === "archived" ||
       bucket.pipeline === "archived";
+
+    // BUG-198: All / Total exclude archived; they live on the Archived tab only.
+    if (!archived) counts.all += n;
 
     if (statusId && statusId in counts) {
       counts[statusId] += n;
@@ -52,6 +54,70 @@ export function tabCountsFromBuckets(
   }
 
   return counts;
+}
+
+function isArchivedBucket(bucket: Pick<ApplicationListBucket, "systemKey" | "status" | "pipeline">): boolean {
+  return (
+    bucket.systemKey === "archived" ||
+    String(bucket.status ?? "").trim().toLowerCase() === "archived" ||
+    bucket.pipeline === "archived"
+  );
+}
+
+/**
+ * Optimistically move one applicant between status buckets after archive/restore/status change.
+ * Keeps the Archived Applicants badge in sync before the next server refresh.
+ */
+export function adjustApplicationListBucketsForStatusMove(
+  buckets: ApplicationListBucket[],
+  input: {
+    fromStatusId: string | null | undefined;
+    fromSystemKey?: string | null;
+    fromStatus?: string | null;
+    toStatusId: string;
+    toSystemKey?: string | null;
+    toStatus?: string | null;
+    toStatusName?: string | null;
+  }
+): ApplicationListBucket[] {
+  const fromId = String(input.fromStatusId ?? "").trim();
+  const toId = String(input.toStatusId ?? "").trim();
+  if (!toId || fromId === toId) return buckets;
+
+  const next = buckets.map((bucket) => ({ ...bucket, count: Number(bucket.count) || 0 }));
+
+  if (fromId) {
+    const fromIndex = next.findIndex((bucket) => String(bucket.statusId ?? "").trim() === fromId);
+    if (fromIndex >= 0) {
+      const current = next[fromIndex]!;
+      const remaining = Math.max(0, current.count - 1);
+      if (remaining === 0) next.splice(fromIndex, 1);
+      else next[fromIndex] = { ...current, count: remaining };
+    }
+  }
+
+  const toIndex = next.findIndex((bucket) => String(bucket.statusId ?? "").trim() === toId);
+  if (toIndex >= 0) {
+    const current = next[toIndex]!;
+    next[toIndex] = { ...current, count: current.count + 1 };
+    return next;
+  }
+
+  const toSystemKey = input.toSystemKey ?? null;
+  const toStatus = input.toStatus ?? toSystemKey ?? "custom";
+  next.push({
+    statusId: toId,
+    systemKey: toSystemKey,
+    status: toStatus,
+    statusName: input.toStatusName ?? null,
+    pipeline: isArchivedBucket({ systemKey: toSystemKey, status: toStatus, pipeline: null })
+      ? "archived"
+      : String(toStatus).toLowerCase(),
+    atMsp: false,
+    onboarding: false,
+    count: 1,
+  });
+  return next;
 }
 
 /** Status id with the most closed or in-process rows, for ?tab= redirects. */

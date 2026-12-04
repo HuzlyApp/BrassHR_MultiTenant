@@ -53,6 +53,12 @@ describe("shouldRequestAddressAutocomplete", () => {
 })
 
 describe("parseAutocompleteFeatures", () => {
+  it("restricts suggestions to the selected state in either name or code form", () => {
+    const feature = addressFeature("100 Main Street, Carrboro, North Carolina 27510, United States", 0.92)
+    expect(parseAutocompleteFeatures([feature], "Texas")).toEqual([])
+    expect(parseAutocompleteFeatures([feature], "NC")).toHaveLength(1)
+    expect(parseAutocompleteFeatures([feature], "North Carolina")).toHaveLength(1)
+  })
   it("returns street-address suggestions with parsed components", () => {
     const suggestions = parseAutocompleteFeatures([
       addressFeature("100 Main Street, Carrboro, North Carolina 27510, United States", 0.92),
@@ -78,5 +84,28 @@ describe("parseAutocompleteFeatures", () => {
     ])
 
     expect(suggestions).toHaveLength(0)
+  })
+
+  it("keeps street-name suggestions before a house number is typed", () => {
+    const suggestions = parseAutocompleteFeatures([
+      {
+        id: "address.reston",
+        place_name: "Reston Drive, Akron, Ohio 44312, United States",
+        relevance: 0.88,
+        center: [-81.5, 41.0],
+        place_type: ["address"],
+        text: "Reston Drive",
+        context: [
+          { id: "place.1", text: "Akron" },
+          { id: "region.1", text: "Ohio", short_code: "US-OH" },
+          { id: "postcode.1", text: "44312" },
+        ],
+      },
+    ])
+
+    expect(suggestions).toHaveLength(1)
+    expect(suggestions[0]?.components.address1).toBe("Reston Drive")
+    expect(suggestions[0]?.components.city).toBe("Akron")
+    expect(suggestions[0]?.components.state).toBe("OH")
   })
 })

@@ -1,5 +1,6 @@
 import type { SidebarIconType } from "@/app/admin_recruiter/components/sidebar-icons";
 import { CANDIDATE_ROUTE_PREFIXES } from "@/app/admin_recruiter/components/candidates-tabs-config";
+import { ADMIN_LAUNCH_PAD_ROUTE as LAUNCH_PAD_ROUTE } from "@/lib/signup/smb-post-signup";
 
 export type SidebarLink = {
   label: string;
@@ -8,6 +9,8 @@ export type SidebarLink = {
   resourceKey?: string;
   matchPrefixes: string[];
   matchExact?: boolean;
+  /** Paths that should not activate this link even if a matchPrefix matches. */
+  matchExcludePrefixes?: string[];
   disabled?: boolean;
   /** Set while rendering so the current page can highlight this row. */
   active?: boolean;
@@ -27,8 +30,11 @@ export type SidebarSection = {
 
 /** Default landing page after admin / recruiter login. */
 export const ADMIN_RECRUITER_HOME_ROUTE = "/admin_recruiter/home";
+/** SMB post-signup / Launch Pad goals screen (Figma). */
+export const ADMIN_LAUNCH_PAD_ROUTE = LAUNCH_PAD_ROUTE;
 
 const ICON = {
+  launchPad: "Launch Pad",
   dashboard: "Dashboard",
   mail: "Mail",
   chat: "Chat",
@@ -119,17 +125,38 @@ const SHIFTS_CHILDREN: SidebarLink[] = [
   { label: "Unclaimed", href: "#", matchPrefixes: [], disabled: true },
 ];
 
+export const WHO_IS_OFF_ROUTE = "/admin_recruiter/scheduling/who-is-off";
+export const SHIFT_CALENDAR_ROUTE = "/admin_recruiter/calendar/shifts";
+export const CLOCK_INS_ROUTE = "/admin_recruiter/attendance";
+export const TIMESHEETS_ROUTE = "/admin_recruiter/timesheets";
+
 const SCHEDULING_CHILDREN: SidebarLink[] = [
   {
-    label: "Schedule",
-    href: "/admin_recruiter/calendar/shifts",
-    matchPrefixes: ["/admin_recruiter/calendar/shifts"],
+    label: "Week View",
+    href: SHIFT_CALENDAR_ROUTE,
+    matchPrefixes: [SHIFT_CALENDAR_ROUTE, "/admin_recruiter/scheduling"],
+    // `/admin_recruiter/scheduling` also prefixes who-is-off / requests — keep only Week View routes active.
+    matchExcludePrefixes: [WHO_IS_OFF_ROUTE, "/admin_recruiter/scheduling/requests"],
   },
   {
-    label: "Time & Attendance",
-    href: "/admin_recruiter/attendance",
-    matchPrefixes: ["/admin_recruiter/attendance"],
+    label: "Who is off",
+    href: WHO_IS_OFF_ROUTE,
+    matchPrefixes: [WHO_IS_OFF_ROUTE],
   },
+];
+
+const TIME_CHILDREN: SidebarLink[] = [
+  {
+    label: "Clock-ins",
+    href: CLOCK_INS_ROUTE,
+    matchPrefixes: [CLOCK_INS_ROUTE],
+  },
+  {
+    label: "Timesheets",
+    href: TIMESHEETS_ROUTE,
+    matchPrefixes: [TIMESHEETS_ROUTE],
+  },
+  { label: "Approvals", href: "#", matchPrefixes: [], disabled: true },
 ];
 
 // Time and Pay are hidden until those screens are built.
@@ -182,21 +209,46 @@ const TEMPLATES_CHILDREN: SidebarLink[] = [
     href: EMAIL_TEMPLATES_ROUTE,
     matchPrefixes: [EMAIL_TEMPLATES_ROUTE],
   },
+  {
+    label: "Onboarding Templates",
+    href: "/admin_recruiter/dashboard/templates",
+    matchPrefixes: ["/admin_recruiter/dashboard/templates"],
+  },
 ];
 
-const TEMPLATES_ACTIVE_PREFIXES = [EMAIL_TEMPLATES_ROUTE, TEMPLATE_BUILDER_ROUTE];
+const TEMPLATES_ACTIVE_PREFIXES = [
+  EMAIL_TEMPLATES_ROUTE,
+  TEMPLATE_BUILDER_ROUTE,
+  "/admin_recruiter/settings/templates",
+  "/admin_recruiter/dashboard/templates",
+];
+
+const JOBS_ROUTE = "/admin_recruiter/jobs";
+export const APPLICATIONS_ROUTE = "/admin_recruiter/applications";
+
 
 const RECRUITMENT_CHILDREN: SidebarLink[] = [
+  // {
+  //   label: "Candidates",
+  //   href: "/admin_recruiter/candidates",
+  //   matchPrefixes: CANDIDATE_ROUTE_PREFIXES,
+  // },
   {
-    label: "Candidates",
-    href: "/admin_recruiter/candidates",
-    matchPrefixes: CANDIDATE_ROUTE_PREFIXES,
+    label: "Applicants",
+    href: APPLICATIONS_ROUTE,
+    matchPrefixes: [APPLICATIONS_ROUTE],
   },
   {
     label: "Interviews",
     href: "/admin_recruiter/calendar",
     matchPrefixes: ["/admin_recruiter/calendar"],
     matchExact: true,
+  },
+  {
+    label: "Jobs",
+    href: JOBS_ROUTE,
+    resourceKey: "jobs",
+    matchPrefixes: [JOBS_ROUTE],
   },
 ];
 
@@ -215,31 +267,24 @@ const WORKFORCE_CHILDREN: SidebarLink[] = [
 
 const WORKFLOW_MAPPINGS_ROUTE = `${DASHBOARD_BASE}/workflow-mappings`;
 
+const LEGAL_DOCUMENTS_ROUTE = "/admin_recruiter/legal-documents";
+
 const AUTOMATION_CHILDREN: SidebarLink[] = [
-  // {
-  //   label: "Onboarding",
-  //   href: ONBOARDING_BUILDER_ROUTE,
-  //   matchPrefixes: [ONBOARDING_BUILDER_ROUTE],
-  // }, // Hidden for now; can be uncommented later
   {
     label: "Workflows",
     href: WORKFLOWS_ROUTE,
-    matchPrefixes: [WORKFLOWS_ROUTE],
-  },
-  {
-    label: "Templates",
-    href: TEMPLATES_ROUTE,
-    matchPrefixes: [TEMPLATES_ROUTE],
-  },
-  {
-    label: "Workflow Mappings",
-    href: WORKFLOW_MAPPINGS_ROUTE,
-    matchPrefixes: [WORKFLOW_MAPPINGS_ROUTE],
+    matchPrefixes: [WORKFLOWS_ROUTE, TEMPLATES_ROUTE, WORKFLOW_MAPPINGS_ROUTE, ONBOARDING_BUILDER_ROUTE],
   },
   {
     label: "Library",
     href: `${DASHBOARD_BASE}/workflowlibrary`,
     matchPrefixes: [`${DASHBOARD_BASE}/workflowlibrary`],
+  },
+  {
+    label: "Legal Documents",
+    href: LEGAL_DOCUMENTS_ROUTE,
+    resourceKey: "settings_company",
+    matchPrefixes: [LEGAL_DOCUMENTS_ROUTE],
   },
 ];
 
@@ -249,19 +294,34 @@ const AUTOMATION_ACTIVE_PREFIXES = [
   TEMPLATES_ROUTE,
   WORKFLOW_MAPPINGS_ROUTE,
   `${DASHBOARD_BASE}/workflowlibrary`,
+  LEGAL_DOCUMENTS_ROUTE,
 ];
 
-const FACILITIES_ROUTE = "/admin_recruiter/facilities";
+export const CLIENTS_ROUTE = "/admin_recruiter/clients";
+export const FACILITIES_ROUTE = "/admin_recruiter/facilities";
 
-const ORGANIZATION_CHILDREN: SidebarLink[] = [
+export const CLIENT_CHILDREN: SidebarLink[] = [
   {
-    label: "Locations",
+    label: "Clients",
+    href: CLIENTS_ROUTE,
+    matchPrefixes: [CLIENTS_ROUTE],
+  },
+  {
+    label: "Facilities",
     href: FACILITIES_ROUTE,
     matchPrefixes: [FACILITIES_ROUTE],
   },
+  {
+    label: "Assignments",
+    href: "#",
+    matchPrefixes: [],
+    disabled: true,
+  },
 ];
 
-const JOBS_ROUTE = "/admin_recruiter/jobs";
+const ORGANIZATION_CHILDREN: SidebarLink[] = CLIENT_CHILDREN;
+
+// Jobs moved under Hiring
 
 const DASHBOARD_ACTIVE_PREFIXES = [DASHBOARD_OVERVIEW_BASE];
 
@@ -292,11 +352,11 @@ const FIGMA_PRIMARY_SECTIONS: SidebarSection[] = [
     children: SHIFTS_CHILDREN,
   },
   {
-    label: "Scheduling",
+    label: "Schedule",
     href: "#",
     resourceKey: "scheduling",
     iconType: ICON.schedule,
-    matchPrefixes: ["/admin_recruiter/calendar/shifts", "/admin_recruiter/attendance"],
+    matchPrefixes: [SHIFT_CALENDAR_ROUTE, WHO_IS_OFF_ROUTE, "/admin_recruiter/scheduling"],
     children: SCHEDULING_CHILDREN,
   },
 ];
@@ -340,77 +400,124 @@ const EXTRA_TOP_SECTIONS: SidebarSection[] = [
   },
 ];
 
-const PROFILE_ROUTE = "/admin_recruiter/account/personal";
 const SETTINGS_ROUTE = "/admin_recruiter/settings";
+const SETTINGS_BRANDING_ROUTE = `${SETTINGS_ROUTE}/branding`;
+const SETTINGS_COMPANY_PROFILE_ROUTE = `${SETTINGS_ROUTE}/company-profile`;
 const HELP_SUPPORT_ROUTE = "/admin_recruiter/help-support";
-const NOTIFICATIONS_ROUTE = "/admin_recruiter/notifications";
 
-/** Admins see Personal Settings > Profile. Recruiters get Profile as a direct Settings item. */
+/** App Settings rail children. Personal Settings live in the header user dropdown. */
 const SETTINGS_CHILDREN: SidebarLink[] = [
   {
-    label: "Company settings",
-    href: SETTINGS_ROUTE,
-    resourceKey: "settings_company",
-    matchPrefixes: [SETTINGS_ROUTE],
-  },
-  {
-    label: "Personal Settings",
+    label: "Company",
     href: "#",
-    resourceKey: "settings_profile",
-    matchPrefixes: ["/admin_recruiter/account"],
+    resourceKey: "settings_company",
+    matchPrefixes: [
+      SETTINGS_COMPANY_PROFILE_ROUTE,
+      SETTINGS_BRANDING_ROUTE,
+      `${SETTINGS_ROUTE}/user-management`,
+      `${SETTINGS_ROUTE}/admin-console`,
+      `${SETTINGS_ROUTE}/roles`,
+      `${SETTINGS_ROUTE}/departments`,
+      `${SETTINGS_ROUTE}/integrations`,
+      `${SETTINGS_ROUTE}/hiring-theme`,
+      "/admin_recruiter/account/business-info",
+    ],
     children: [
       {
-        label: "Profile",
-        href: PROFILE_ROUTE,
-        matchPrefixes: ["/admin_recruiter/account"],
+        label: "Company Profile",
+        href: SETTINGS_COMPANY_PROFILE_ROUTE,
+        matchPrefixes: [SETTINGS_COMPANY_PROFILE_ROUTE, "/admin_recruiter/account/business-info"],
+      },
+      {
+        label: "User Management",
+        href: `${SETTINGS_ROUTE}/user-management`,
+        matchPrefixes: [
+          `${SETTINGS_ROUTE}/user-management`,
+          `${SETTINGS_ROUTE}/admin-console`,
+          `${SETTINGS_ROUTE}/roles`,
+        ],
+      },
+      {
+        label: "Departments",
+        href: `${SETTINGS_ROUTE}/departments`,
+        matchPrefixes: [`${SETTINGS_ROUTE}/departments`],
+      },
+      {
+        label: "Branding",
+        href: SETTINGS_BRANDING_ROUTE,
+        matchPrefixes: [SETTINGS_BRANDING_ROUTE, `${SETTINGS_ROUTE}/hiring-theme`],
+      },
+      {
+        label: "Integrations",
+        href: `${SETTINGS_ROUTE}/integrations`,
+        matchPrefixes: [`${SETTINGS_ROUTE}/integrations`],
       },
     ],
   },
   {
-    label: "Notifications",
-    href: NOTIFICATIONS_ROUTE,
-    resourceKey: "settings_notifications",
-    matchPrefixes: [NOTIFICATIONS_ROUTE],
-  },
-  {
-    label: "Help & Support",
-    href: HELP_SUPPORT_ROUTE,
-    resourceKey: "settings_help",
-    matchPrefixes: [HELP_SUPPORT_ROUTE],
-  },
-  {
-    label: "Reports",
+    label: "Hiring Setup",
     href: "#",
-    resourceKey: "settings_reports",
-    matchPrefixes: [REPORTS_BASE],
-    children: REPORTS_CHILDREN,
+    resourceKey: "settings_company",
+    matchPrefixes: [
+      `${SETTINGS_ROUTE}/profession`,
+      `${SETTINGS_ROUTE}/assessment`,
+      `${SETTINGS_ROUTE}/statuses`,
+      ...TEMPLATES_ACTIVE_PREFIXES,
+    ],
+    children: [
+      {
+        label: "Professions",
+        href: `${SETTINGS_ROUTE}/profession`,
+        matchPrefixes: [`${SETTINGS_ROUTE}/profession`],
+      },
+      {
+        label: "Status Catalog",
+        href: `${SETTINGS_ROUTE}/statuses`,
+        matchPrefixes: [`${SETTINGS_ROUTE}/statuses`],
+      },
+      {
+        label: "Assessment",
+        href: `${SETTINGS_ROUTE}/assessment`,
+        matchPrefixes: [`${SETTINGS_ROUTE}/assessment`],
+      },
+      {
+        label: "Templates",
+        href: "#",
+        matchPrefixes: TEMPLATES_ACTIVE_PREFIXES,
+        children: TEMPLATES_CHILDREN,
+      },
+    ],
+  },
+  {
+    label: "Billing & Subscription",
+    href: `${SETTINGS_ROUTE}/billing`,
+    resourceKey: "settings_company",
+    matchPrefixes: [`${SETTINGS_ROUTE}/billing`],
   },
 ];
 
 const SETTINGS_MATCH_PREFIXES = [
   SETTINGS_ROUTE,
-  "/admin_recruiter/account",
-  HELP_SUPPORT_ROUTE,
-  NOTIFICATIONS_ROUTE,
-  REPORTS_BASE,
+  "/admin_recruiter/account/business-info",
 ];
 
-/** Company admin: Organization, Automation, and Templates live under Settings, with their existing submenus. */
+const HELP_SUPPORT_SECTION: SidebarSection = {
+  label: "Help & Support",
+  href: HELP_SUPPORT_ROUTE,
+  resourceKey: "settings_help",
+  iconType: ICON.help,
+  matchPrefixes: [HELP_SUPPORT_ROUTE],
+};
+
+/** Company admin: Automation lives under Settings (Templates already under Hiring Setup). */
 const ADMIN_SETTINGS_CHILDREN: SidebarLink[] = [
   ...SETTINGS_CHILDREN,
   {
-    label: "Automation",
+    label: "Workflows",
     href: "#",
     resourceKey: "settings_automation",
     matchPrefixes: AUTOMATION_ACTIVE_PREFIXES,
     children: AUTOMATION_CHILDREN,
-  },
-  {
-    label: "Templates",
-    href: "#",
-    resourceKey: "settings_templates",
-    matchPrefixes: TEMPLATES_ACTIVE_PREFIXES,
-    children: TEMPLATES_CHILDREN,
   },
 ];
 
@@ -425,38 +532,37 @@ function settingsSection(children: SidebarLink[], matchPrefixes: string[]): Side
 }
 
 const SHARED_FOOTER_SECTIONS: SidebarSection[] = [
-  // {
-  //   label: "Help & Support",
-  //   href: "/admin_recruiter/help-support",
-  //   iconType: ICON.help,
-  //   matchPrefixes: ["/admin_recruiter/help-support"],
-  // }, // Moved under Settings.
   settingsSection(SETTINGS_CHILDREN, SETTINGS_MATCH_PREFIXES),
+  HELP_SUPPORT_SECTION,
 ];
 
-const ADMIN_SETTINGS_SECTION = settingsSection(ADMIN_SETTINGS_CHILDREN, [
-  ...SETTINGS_MATCH_PREFIXES,
-  ...AUTOMATION_ACTIVE_PREFIXES,
-  ...TEMPLATES_ACTIVE_PREFIXES,
-]);
+const ADMIN_SETTINGS_SECTION = settingsSection(ADMIN_SETTINGS_CHILDREN, SETTINGS_MATCH_PREFIXES);
 
 /** Company owner / admin recruiter (client login). */
 export const CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = [
   {
+    label: "Launch Pad",
+    href: ADMIN_LAUNCH_PAD_ROUTE,
+    resourceKey: "dashboard",
+    iconType: ICON.launchPad,
+    matchPrefixes: [ADMIN_LAUNCH_PAD_ROUTE],
+  },
+  {
     label: "Dashboard",
-    href: "#",
+    href: ADMIN_RECRUITER_HOME_ROUTE,
     resourceKey: "dashboard",
     iconType: ICON.dashboard,
-    matchPrefixes: DASHBOARD_ACTIVE_PREFIXES,
-    children: DASHBOARD_CHILDREN,
+    matchPrefixes: [ADMIN_RECRUITER_HOME_ROUTE, DASHBOARD_OVERVIEW_BASE, "/admin_recruiter/dashboard/home"],
   },
   {
     label: "Hiring",
     href: "#",
-    resourceKey: "hiring",
     iconType: ICON.candidates,
-    matchPrefixes: CANDIDATE_ROUTE_PREFIXES,
-    children: RECRUITMENT_CHILDREN,
+    matchPrefixes: [APPLICATIONS_ROUTE, ...CANDIDATE_ROUTE_PREFIXES, JOBS_ROUTE],
+    children: RECRUITMENT_CHILDREN.map((child) => ({
+      ...child,
+      resourceKey: child.resourceKey ?? "hiring",
+    })),
   },
   {
     label: "People",
@@ -467,70 +573,47 @@ export const CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = [
     children: WORKFORCE_CHILDREN,
   },
   {
-    label: "Organization",
+    label: "Clients",
     href: "#",
     resourceKey: "organization",
-    iconType: ICON.organization,
-    matchPrefixes: ["/admin_recruiter/facilities"],
-    children: ORGANIZATION_CHILDREN,
+    iconType: ICON.clients,
+    matchPrefixes: [CLIENTS_ROUTE, FACILITIES_ROUTE],
+    children: CLIENT_CHILDREN,
   },
   {
-    label: "Jobs",
-    href: JOBS_ROUTE,
-    resourceKey: "jobs",
-    iconType: ICON.jobs,
-    matchPrefixes: [JOBS_ROUTE],
-  },
-  {
-    label: "Scheduling",
+    label: "Schedule",
     href: "#",
     resourceKey: "scheduling",
     iconType: ICON.schedule,
-    matchPrefixes: ["/admin_recruiter/calendar/shifts", "/admin_recruiter/attendance"],
+    matchPrefixes: [SHIFT_CALENDAR_ROUTE, WHO_IS_OFF_ROUTE, "/admin_recruiter/scheduling"],
     children: SCHEDULING_CHILDREN,
   },
-  // {
-  //   label: "Time",
-  //   href: "#",
-  //   iconType: ICON.time,
-  //   matchPrefixes: [],
-  //   children: TIME_CHILDREN,
-  // }, // Hidden for now — routes are not built yet.
+  {
+    label: "Time",
+    href: "#",
+    resourceKey: "scheduling",
+    iconType: ICON.time,
+    matchPrefixes: [CLOCK_INS_ROUTE, TIMESHEETS_ROUTE],
+    children: TIME_CHILDREN,
+  },
   // {
   //   label: "Pay",
   //   href: "#",
   //   iconType: ICON.pay,
   //   matchPrefixes: [],
-  //   children: PAY_CHILDREN,
-  // }, // Hidden for now — routes are not built yet.
-  // {
-  //   label: "Automation",
-  //   href: "#",
-  //   iconType: ICON.automation,
-  //   matchPrefixes: AUTOMATION_ACTIVE_PREFIXES,
-  //   children: AUTOMATION_CHILDREN,
-  // }, // Moved under Settings.
-  // {
-  //   label: "Reports",
-  //   href: "#",
-  //   iconType: ICON.reports,
-  //   matchPrefixes: ["/admin_recruiter/reports"],
-  //   children: REPORTS_CHILDREN,
-  // }, // Moved under Settings.
-  // {
-  //   label: "Templates",
-  //   href: "#",
-  //   iconType: ICON.templateBuilder,
-  //   matchPrefixes: TEMPLATES_ACTIVE_PREFIXES,
-  //   children: TEMPLATES_CHILDREN,
-  // }, // Moved under Settings.
-  // {
-  //   label: "Taskboard",
-  //   href: "#",
-  //   iconType: ICON.taskboard,
-  //   matchPrefixes: TASKBOARD_ACTIVE_PREFIXES,
-  //   children: TASKBOARD_CHILDREN,
-  // }, // Hidden for now — Interviews moved under Candidates.
+  //   children: [
+  //     { label: "Payroll Export", href: "#", matchPrefixes: [], disabled: true },
+  //     { label: "Bill / Pay Rates", href: "#", matchPrefixes: [], disabled: true },
+  //   ],
+  // }, // Hidden for now — keep for future use.
+  {
+    label: "Reports",
+    href: "#",
+    resourceKey: "settings_reports",
+    iconType: ICON.reports,
+    matchPrefixes: [REPORTS_BASE],
+    children: REPORTS_CHILDREN,
+  },
   {
     label: "Mail",
     href: MAIL_ROUTE,
@@ -545,20 +628,28 @@ export const CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = [
     iconType: ICON.chat,
     matchPrefixes: ["/admin_recruiter/messages"],
   },
-  // {
-  //   label: "Profile",
-  //   href: "/admin_recruiter/account/personal",
-  //   iconType: ICON.account,
-  //   matchPrefixes: ["/admin_recruiter/account"],
-  // }, // Moved under Settings.
-  // {
-  //   label: "Notifications",
-  //   href: "/admin_recruiter/notifications",
-  //   iconType: ICON.notifications,
-  //   matchPrefixes: ["/admin_recruiter/notifications"],
-  // }, // Moved under Settings.
+  // Help & Support sits below Settings.
   ADMIN_SETTINGS_SECTION,
+  HELP_SUPPORT_SECTION,
 ];
+
+/** Staffing-only sidebar rows (hidden for SMB edition). */
+const STAFFING_ONLY_SIDEBAR_LABELS = new Set(["Clients", "Mail", "Chat"]);
+
+/**
+ * SMB owner rail (Figma): Launch Pad, Dashboard, Hiring, People, Schedule, Time,
+ * Reports, Settings, Help — without Clients / Mail / Chat.
+ */
+export const SMB_CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = CLIENT_SIDEBAR_SECTIONS.filter(
+  (section) => !STAFFING_ONLY_SIDEBAR_LABELS.has(section.label)
+);
+
+/** Pick the tenant owner sidebar for the classified product edition. */
+export function clientSidebarSectionsForEdition(
+  edition: "smb" | "staffing" | null | undefined
+): SidebarSection[] {
+  return edition === "smb" ? SMB_CLIENT_SIDEBAR_SECTIONS : CLIENT_SIDEBAR_SECTIONS;
+}
 
 /** Brass HR platform god admin viewing admin recruiter. */
 export const GOD_ADMIN_SIDEBAR_SECTIONS: SidebarSection[] = [
@@ -568,7 +659,7 @@ export const GOD_ADMIN_SIDEBAR_SECTIONS: SidebarSection[] = [
     href: "#",
     resourceKey: "hiring",
     iconType: ICON.candidates,
-    matchPrefixes: CANDIDATE_ROUTE_PREFIXES,
+    matchPrefixes: [APPLICATIONS_ROUTE, ...CANDIDATE_ROUTE_PREFIXES, JOBS_ROUTE],
     children: RECRUITMENT_CHILDREN,
   },
   {
@@ -583,11 +674,12 @@ export const GOD_ADMIN_SIDEBAR_SECTIONS: SidebarSection[] = [
     label: "Clients",
     href: "#",
     iconType: ICON.clients,
-    matchPrefixes: ["/godadmin/tenants", "/godadmin"],
+    matchPrefixes: ["/godadmin/tenants", "/godadmin", CLIENTS_ROUTE, FACILITIES_ROUTE],
     children: [
       { label: "All Clients", href: "/godadmin/tenants", matchPrefixes: ["/godadmin/tenants", "/godadmin"] },
-      { label: "Organization", href: "#", matchPrefixes: [], disabled: true },
-      { label: "Facilities", href: "/admin_recruiter/facilities", matchPrefixes: ["/admin_recruiter/facilities"] },
+      { label: "Clients", href: CLIENTS_ROUTE, matchPrefixes: [CLIENTS_ROUTE] },
+      { label: "Facilities", href: FACILITIES_ROUTE, matchPrefixes: [FACILITIES_ROUTE] },
+      { label: "Assignments", href: "#", matchPrefixes: [], disabled: true },
     ],
   },
   {
@@ -597,13 +689,6 @@ export const GOD_ADMIN_SIDEBAR_SECTIONS: SidebarSection[] = [
     iconType: ICON.organization,
     matchPrefixes: ["/admin_recruiter/facilities"],
     children: ORGANIZATION_CHILDREN,
-  },
-  {
-    label: "Jobs",
-    href: JOBS_ROUTE,
-    resourceKey: "jobs",
-    iconType: ICON.jobs,
-    matchPrefixes: [JOBS_ROUTE],
   },
   {
     label: "Automation",

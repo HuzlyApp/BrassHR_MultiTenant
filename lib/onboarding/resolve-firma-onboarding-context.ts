@@ -4,6 +4,7 @@ import {
   isPreviewOnboardingStepId,
   loadApplicantDraftOnboardingConfig,
 } from "@/lib/onboarding/load-applicant-draft-config";
+import { loadApplicantConfigForExistingApplication } from "@/lib/onboarding/load-config-for-job-workflow";
 import {
   findOnboardingStepForFirmaSession,
   stepUsesFirmaSigning,
@@ -23,6 +24,8 @@ export type ResolveFirmaOnboardingContextInput = {
   tenantSlug?: string | null;
   stepId?: string | null;
   preferDraftConfig?: boolean;
+  /** Prefer the job-assigned workflow for this application (BUG-362). */
+  applicationId?: string | null;
 };
 
 export type ResolveFirmaOnboardingContextResult =
@@ -61,8 +64,10 @@ export async function resolveFirmaOnboardingContext(
     ? await resolveTenantIdBySlug(input.supabase, input.tenantSlug)
     : null;
 
+  // Workflow Preview (?preview=draft) must never bind to a live worker, even when a
+  // leftover real applicantId is still in localStorage (BUG-131).
   const isDraftPreview =
-    input.preferDraftConfig && isDraftPreviewApplicantId(input.applicantId);
+    Boolean(input.preferDraftConfig) || isDraftPreviewApplicantId(input.applicantId);
 
   if (isDraftPreview) {
     if (!tenantIdFromSlug) {
@@ -130,14 +135,32 @@ export async function resolveFirmaOnboardingContext(
   }
 
   const configTenantId = tenantIdFromSlug ?? ctx.tenantId;
-  const publishedConfig = await loadTenantOnboardingConfig(input.supabase, configTenantId, {
-    workerFacing: true,
-  });
+  const applicationId = input.applicationId?.trim() || "";
 
-  let step = await resolveFirmaStepFromConfig(publishedConfig?.steps ?? [], {
-    stepKey: input.stepKey,
-    stepId: input.stepId,
-  });
+  // BUG-362: bind Firma to the job-assigned workflow when applicationId is known.
+  let step: TenantOnboardingStep | null = null;
+  if (applicationId) {
+    const jobConfig = await loadApplicantConfigForExistingApplication(input.supabase, {
+      tenantId: configTenantId,
+      tenantSlug: input.tenantSlug,
+      workerId: ctx.workerId,
+      applicationId,
+    });
+    step = await resolveFirmaStepFromConfig(jobConfig?.config.steps ?? [], {
+      stepKey: input.stepKey,
+      stepId: input.stepId,
+    });
+  }
+
+  if (!step) {
+    const publishedConfig = await loadTenantOnboardingConfig(input.supabase, configTenantId, {
+      workerFacing: true,
+    });
+    step = await resolveFirmaStepFromConfig(publishedConfig?.steps ?? [], {
+      stepKey: input.stepKey,
+      stepId: input.stepId,
+    });
+  }
 
   if (!step && input.preferDraftConfig) {
     const draftConfig = await loadApplicantDraftOnboardingConfig(input.supabase, configTenantId);

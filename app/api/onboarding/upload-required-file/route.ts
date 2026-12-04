@@ -1,16 +1,35 @@
+import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
+import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
 import { getSupabaseUrl } from "@/lib/supabase-env"
-import { isAcceptedDocumentFileType } from "@/lib/document-upload-helpers"
+import {
+  isAcceptedDocumentFileType,
+  maxRequiredFileUploadLabel,
+  resolveMaxRequiredFileUploadBytes,
+  validateDocumentUploadBytes,
+} from "@/lib/document-upload-helpers"
+import { isDraftPreviewApplicantId } from "@/lib/onboarding/is-draft-preview"
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets"
 import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit"
 
 export const runtime = "nodejs"
-const MAX_UPLOAD_BYTES = Number(process.env.MAX_REQUIRED_FILE_UPLOAD_BYTES ?? 10 * 1024 * 1024)
-const ALLOWED_UPLOAD_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"]
-const ALLOWED_EXTRA_FILE_TYPES = [
-  ...ALLOWED_UPLOAD_TYPES,
+const MAX_UPLOAD_BYTES = resolveMaxRequiredFileUploadBytes()
+const MAX_UPLOAD_LABEL = maxRequiredFileUploadLabel(MAX_UPLOAD_BYTES)
+const ALLOWED_UPLOAD_TYPES = [
+  "pdf",
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+  "doc",
+  "docx",
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ]
@@ -20,6 +39,9 @@ function sanitizeFileName(name: string): string {
 }
 
 export async function POST(req: Request) {
+  const accessDenied = await authorizeOnboardingRequest(req);
+  if (accessDenied) return accessDenied;
+
   try {
     const limited = await enforceRateLimit(req, {
       namespace: "upload-required-file",
@@ -48,33 +70,35 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing applicantId" }, { status: 400 })
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      return NextResponse.json({ error: "File is too large" }, { status: 400 })
+      return NextResponse.json({ error: `File is too large (max ${MAX_UPLOAD_LABEL}).` }, { status: 400 })
     }
     const allowedFolder = /^(ssn|license|tb|cpr|other)$/
     if (!allowedFolder.test(folder)) {
       return NextResponse.json({ error: "Invalid folder" }, { status: 400 })
     }
-    const allowedTypes = folder === "other" ? ALLOWED_EXTRA_FILE_TYPES : ALLOWED_UPLOAD_TYPES
-    if (!isAcceptedDocumentFileType(file, allowedTypes)) {
+    if (!isAcceptedDocumentFileType(file, ALLOWED_UPLOAD_TYPES)) {
       return NextResponse.json(
         {
-          error:
-            folder === "other"
-              ? "File type not allowed. Upload a PNG, JPG, WebP, PDF, DOC, or DOCX."
-              : "File type not allowed. Upload a PNG, JPG, WebP, or PDF.",
+          error: "File type not allowed. Upload a PNG, JPG, WebP, PDF, DOC, or DOCX.",
         },
         { status: 400 }
       )
     }
-    console.info("[debug-doc-upload] upload-required-file:start", {
-      route: "/api/onboarding/upload-required-file",
-      fileName: file.name,
-      documentType: folder,
-      applicantId,
-      bucket: WORKER_REQUIRED_FILES_BUCKET,
-    })
 
-    const buffer = Buffer.from(await file.arrayBuffer())
+    if (isDraftPreviewApplicantId(applicantId)) {
+      const path = `draft-preview/${folder}/${randomUUID()}-${sanitizeFileName(file.name)}`
+      return NextResponse.json({
+        path,
+        publicUrl: path,
+        fileName: file.name,
+        draftPreview: true,
+      })
+    }
+
+    let buffer: Buffer = Buffer.from(await file.arrayBuffer())
+    const contentError = validateDocumentUploadBytes(file.name, buffer)
+    if (contentError) return NextResponse.json({ error: contentError }, { status: 400 })
+  buffer = await sanitizeDocumentImage(file.name, buffer);
 
     const url = getSupabaseUrl()
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -113,17 +137,8 @@ export async function POST(req: Request) {
 
     const { data: signed } = await supabase.storage
       .from(WORKER_REQUIRED_FILES_BUCKET)
-      .createSignedUrl(path, 60 * 60)
+      .createSignedUrl(path, PRIVATE_DOCUMENT_URL_TTL_SECONDS)
     const accessibleUrl = signed?.signedUrl || path
-    console.info("[debug-doc-upload] upload-required-file:success", {
-      route: "/api/onboarding/upload-required-file",
-      fileName: file.name,
-      documentType: folder,
-      applicantId,
-      bucket: WORKER_REQUIRED_FILES_BUCKET,
-      uploadedPath: path,
-      generatedUrl: accessibleUrl,
-    })
 
     return NextResponse.json({
       path,

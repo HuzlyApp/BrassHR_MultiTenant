@@ -37,10 +37,13 @@ export function validateApplicantProfileInput(
   if (!email) errors.email = "Email is required.";
   else if (!EMAIL_RE.test(email)) errors.email = "Enter a valid email address.";
   if (!phone) errors.phone = "Phone number is required.";
+  else if (!/^[\d\s()+.-]+$/.test(phone) || !/^(?:1)?\d{10}$/.test(phone.replace(/\D/g, ""))) errors.phone = "Enter a valid 10-digit US phone number.";
   if (!address1) errors.address1 = "Street address is required.";
   if (!city) errors.city = "City is required.";
   if (!state) errors.state = "State is required.";
   if (!zip) errors.zip = "ZIP code is required.";
+  else if (!/^\d{5}(?:-\d{4})?$/.test(zip)) errors.zip = "Enter a 5-digit ZIP code or ZIP+4.";
+  if (address2.length > 200) errors.address2 = "Address line 2 must be 200 characters or fewer.";
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 

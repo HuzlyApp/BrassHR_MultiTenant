@@ -57,6 +57,53 @@ function isUnsupportedVanityHost(hostname: string | null | undefined): boolean {
   );
 }
 
+/** Local and Vercel deployment hosts resolve tenants by query, without custom DNS. */
+export function usesTenantQueryUrls(hostname: string): boolean {
+  return isLocalDevHostname(hostname) || isUnsupportedVanityHost(hostname);
+}
+
+export function buildTenantWorkspaceUrl(tenant: { slug: string; subdomain: string }, path: string, options: {
+  origin?: string;
+  rootDomain?: string;
+} = {}): string {
+  if (options.origin && usesTenantQueryUrls(new URL(options.origin).hostname)) {
+    const url = new URL(path, options.origin);
+    // Slugs stay stable even when the production subdomain is edited.
+    url.searchParams.set("tenant", tenant.slug);
+    return url.href;
+  }
+  return buildTenantVanityUrl(tenant.subdomain, path, { rootDomain: options.rootDomain });
+}
+
+/**
+ * Launch Pad domain success / preview label.
+ * Local & staging: `{origin}/?tenant={subdomain}`
+ * Production vanity: `{subdomain}.{rootDomain}`
+ */
+export function buildLaunchPadDomainDisplayUrl(params: {
+  subdomain: string;
+  rootDomain?: string;
+  origin?: string | null;
+}): string {
+  const subdomain = params.subdomain.trim().toLowerCase();
+  if (!subdomain) return "";
+  const rootDomain = params.rootDomain?.trim().toLowerCase() || getEffectiveRootDomain();
+  const origin = params.origin?.trim() || "";
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      if (usesTenantQueryUrls(parsed.hostname)) {
+        const url = new URL("/", parsed.origin);
+        url.searchParams.set("tenant", subdomain);
+        return url.href;
+      }
+    } catch {
+      // Fall through to vanity host label.
+    }
+  }
+  return `${subdomain}.${rootDomain}`;
+}
+
 /** Recruiter dashboard routes should open on the tenant vanity host when available. */
 export function shouldUseTenantVanityHost(path: string): boolean {
   const pathname = path.split("?")[0]?.trim() || "";

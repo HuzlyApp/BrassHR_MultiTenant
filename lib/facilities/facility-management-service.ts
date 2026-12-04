@@ -10,12 +10,14 @@ import type {
 
 type FacilityRow = {
   id: string;
+  client_id: string;
   tenant_id: string;
   name: string | null;
   address: string | null;
   phone: string | null;
   about: string | null;
   created_at: string;
+  archived_at?: string | null;
 };
 
 type ShiftRow = {
@@ -43,6 +45,17 @@ type WorkerRow = {
   email?: string | null;
 };
 
+type EmploymentWorkerRow = {
+  id: string;
+  candidate_id: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
+  job_role: string | null;
+  status: string | null;
+  location: string | null;
+};
+
 async function loadAssignmentCountsByFacility(
   supabase: SupabaseClient,
   tenantId: string
@@ -65,6 +78,7 @@ async function loadAssignmentCountsByFacility(
   const { data: assignmentRows, error: assignmentError } = await supabase
     .from("worker_shift_assignments")
     .select("id, shift_id, worker_id")
+    .neq("status", "cancelled")
     .eq("tenant_id", tenantId)
     .in("shift_id", shiftIds);
   if (assignmentError) throw assignmentError;
@@ -89,21 +103,37 @@ async function loadAssignmentCountsByFacility(
 
 export async function loadFacilitiesForTenant(
   supabase: SupabaseClient,
-  tenantId: string
+  tenantId: string,
+  clientId?: string,
+  archived = false
 ): Promise<FacilitiesListResponse> {
-  const [{ data: facilityRows, error: facilityError }, assignmentCounts] = await Promise.all([
-    supabase
-      .from("facility")
-      .select("id, tenant_id, name, address, phone, about, created_at")
-      .eq("tenant_id", tenantId)
-      .order("created_at", { ascending: false }),
+  let query = supabase.from("facility")
+    .select("id, tenant_id, client_id, name, address, phone, about, created_at, archived_at")
+    .eq("tenant_id", tenantId).order("created_at", { ascending: false });
+  if (clientId) query = query.eq("client_id", clientId);
+  const [assignmentCounts, clientResult] = await Promise.all([
     loadAssignmentCountsByFacility(supabase, tenantId),
+    supabase.from("clients").select("id, company_name, archived_at").eq("tenant_id", tenantId).order("company_name"),
   ]);
-
+  if (clientResult.error) throw clientResult.error;
+  const activeClients = (clientResult.data ?? []).filter(client => !client.archived_at);
+  const archivedClientIds = (clientResult.data ?? []).filter(client => client.archived_at).map(client => String(client.id));
+  query = archived
+    ? query.or(`archived_at.not.is.null${archivedClientIds.length ? `,client_id.in.(${archivedClientIds.join(",")})` : ""}`)
+    : query.is("archived_at", null);
+  const { data: facilityRows, error: facilityError } = await query;
   if (facilityError) throw facilityError;
 
-  const facilities = ((facilityRows ?? []) as FacilityRow[]).map((row) => ({
+  const activeClientIds = new Set(activeClients.map(client => String(client.id)));
+  const visibleFacilityRows = archived
+    ? ((facilityRows ?? []) as FacilityRow[]).filter(row => row.archived_at || archivedClientIds.includes(String(row.client_id)))
+    : ((facilityRows ?? []) as FacilityRow[]).filter(
+        (row) => !row.client_id || activeClientIds.has(String(row.client_id))
+      );
+
+  const facilities = visibleFacilityRows.map((row) => ({
     id: row.id,
+    clientId: row.client_id,
     name: row.name?.trim() || "Unnamed facility",
     address: row.address?.trim() || null,
     phone: row.phone?.trim() || null,
@@ -119,6 +149,7 @@ export async function loadFacilitiesForTenant(
   });
 
   return {
+    clients: activeClients.map((client) => ({ id: String(client.id), name: String(client.company_name || "Client organization") })),
     facilities,
     meta: { tenantId, total: facilities.length },
   };
@@ -183,6 +214,7 @@ export async function loadAssignedWorkersForFacility(
   const { data: assignmentRows, error: assignmentError } = await supabase
     .from("worker_shift_assignments")
     .select("id, shift_id, worker_id, assigned_at, status")
+    .neq("status", "cancelled")
     .eq("tenant_id", tenantId)
     .in("shift_id", shiftIds)
     .order("assigned_at", { ascending: false });
@@ -234,7 +266,7 @@ export async function loadAssignedWorkersForFacility(
 
 function workerDisplayName(worker: Pick<WorkerRow, "first_name" | "last_name">): string {
   const name = `${worker.first_name ?? ""} ${worker.last_name ?? ""}`.trim();
-  return name || "Unnamed candidate";
+  return name || "Unnamed worker";
 }
 
 export async function loadAssignableCandidatesForFacility(
@@ -247,6 +279,7 @@ export async function loadAssignableCandidatesForFacility(
     .select("id")
     .eq("id", facilityId)
     .eq("tenant_id", tenantId)
+    .is("archived_at", null)
     .maybeSingle();
   if (facilityError) throw facilityError;
   if (!facility?.id) {
@@ -267,6 +300,7 @@ export async function loadAssignableCandidatesForFacility(
     const { data: assignmentRows, error: assignmentError } = await supabase
       .from("worker_shift_assignments")
       .select("worker_id")
+      .neq("status", "cancelled")
       .eq("tenant_id", tenantId)
       .in("shift_id", shiftIds);
     if (assignmentError) throw assignmentError;
@@ -277,34 +311,67 @@ export async function loadAssignableCandidatesForFacility(
     }
   }
 
-  const { data: workerRows, error: workerError } = await supabase
-    .from("worker")
-    .select("id, user_id, first_name, last_name, email, job_role, status, city, state")
+  // Facility assignment is for employment workers (People → Workers), not hiring-pipeline candidates.
+  const { data: employmentRows, error: employmentError } = await supabase
+    .from("workers")
+    .select("id, candidate_id, first_name, last_name, email, job_role, status, location")
     .eq("tenant_id", tenantId)
+    .eq("conversion_status", "converted")
+    .is("archived_at", null)
     .order("first_name", { ascending: true })
     .order("last_name", { ascending: true })
     .limit(500);
-  if (workerError) throw workerError;
+  if (employmentError) throw employmentError;
+
+  const employmentWorkers = (employmentRows ?? []) as EmploymentWorkerRow[];
+  const candidateIds = Array.from(
+    new Set(
+      employmentWorkers
+        .map((row) => String(row.candidate_id ?? "").trim())
+        .filter(Boolean)
+    )
+  );
+
+  const linkedWorkerByCandidateId = new Map<string, WorkerRow>();
+  if (candidateIds.length > 0) {
+    const { data: linkedWorkers, error: linkedError } = await supabase
+      .from("worker")
+      .select("id, user_id, first_name, last_name, email, job_role, status, city, state")
+      .eq("tenant_id", tenantId)
+      .in("id", candidateIds);
+    if (linkedError) throw linkedError;
+    for (const row of (linkedWorkers ?? []) as WorkerRow[]) {
+      linkedWorkerByCandidateId.set(String(row.id), row);
+    }
+  }
 
   const candidates: FacilityAssignableCandidate[] = [];
 
-  for (const worker of (workerRows ?? []) as WorkerRow[]) {
-    const workerId = String(worker.id);
-    const userId = worker.user_id ? String(worker.user_id) : "";
+  for (const employment of employmentWorkers) {
+    const candidateId = String(employment.candidate_id ?? "").trim();
+    // Assignment APIs resolve against public.worker via candidate_id.
+    if (!candidateId) continue;
+
+    const linked = linkedWorkerByCandidateId.get(candidateId);
+    const userId = linked?.user_id ? String(linked.user_id).trim() : "";
     const alreadyAssigned =
-      assignedWorkerKeys.has(workerId) || (userId ? assignedWorkerKeys.has(userId) : false);
+      assignedWorkerKeys.has(candidateId) || (userId ? assignedWorkerKeys.has(userId) : false);
     if (alreadyAssigned) continue;
 
-    const city = worker.city?.trim() || null;
-    const state = worker.state?.trim() || null;
-    const location = [city, state].filter(Boolean).join(", ") || "—";
+    const location =
+      employment.location?.trim() ||
+      [linked?.city?.trim() || null, linked?.state?.trim() || null].filter(Boolean).join(", ") ||
+      "—";
 
     candidates.push({
-      workerId,
-      name: workerDisplayName(worker),
-      email: worker.email?.trim() || null,
-      jobRole: worker.job_role?.trim() || null,
-      status: worker.status?.trim() || null,
+      workerId: candidateId,
+      name: workerDisplayName({
+        first_name: employment.first_name,
+        last_name: employment.last_name,
+      }),
+      email: employment.email?.trim() || linked?.email?.trim() || null,
+      jobRole: employment.job_role?.trim() || linked?.job_role?.trim() || null,
+      status: employment.status?.trim() || linked?.status?.trim() || null,
       location,
       hasLinkedAccount: Boolean(userId),
     });

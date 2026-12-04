@@ -20,16 +20,60 @@ const HEADING_AS_PARAGRAPH = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 /** contentEditable often saves lines as <div>; normalize to <p> for safe display. */
 const BLOCK_AS_PARAGRAPH = new Set([...HEADING_AS_PARAGRAPH, "div"]);
 
-function decodeBasicEntities(value: string): string {
+const NAMED_DESCRIPTION_ENTITIES: Record<string, string> = {
+  "&nbsp;": " ",
+  "&rsquo;": "’",
+  "&lsquo;": "‘",
+  "&ldquo;": "“",
+  "&rdquo;": "”",
+  "&ndash;": "–",
+  "&mdash;": "—",
+  "&hellip;": "…",
+  "&bull;": "•",
+  "&copy;": "©",
+  "&reg;": "®",
+  "&trade;": "™",
+  "&quot;": '"',
+  "&apos;": "'",
+};
+
+const NAMED_ENTITY_RE = new RegExp(Object.keys(NAMED_DESCRIPTION_ENTITIES).join("|"), "gi");
+
+function decodeNamedAndNumericEntities(value: string, options?: { keepAngleBrackets?: boolean }): string {
   return value
-    .replace(/&amp;nbsp;/gi, " ")
-    .replace(/&nbsp;/gi, " ")
+    .replace(/&(?:amp;)+(?=(?:amp|nbsp|lt|gt|quot|apos|rsquo|lsquo|ldquo|rdquo|ndash|mdash|hellip|bull|copy|reg|trade|#\d+|#x[0-9a-f]+);)/gi, "&")
+    .replace(/&#(x[0-9a-f]+|\d+);/gi, (entity, digits: string) => {
+      const point = digits[0].toLowerCase() === "x" ? parseInt(digits.slice(1), 16) : Number(digits);
+      if (point === 160) return " ";
+      if (options?.keepAngleBrackets && (point === 60 || point === 62)) return entity;
+      return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+        ? String.fromCodePoint(point)
+        : entity;
+    })
+    .replace(NAMED_ENTITY_RE, (entity) => NAMED_DESCRIPTION_ENTITIES[entity.toLowerCase()] ?? entity);
+}
+
+export function decodeJobDescriptionEntities(value: string): string {
+  return decodeNamedAndNumericEntities(value)
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&nbsp;/gi, " ");
+    .replace(/\u00a0/g, " ");
+}
+
+/** Decode HTML entities in public job descriptions while preserving safe HTML tags when present. */
+export function decodePublicDescriptionEntities(value: string): string {
+  const raw = value ?? "";
+  if (!raw.trim()) return "";
+  if (!/<\/?[a-z][\s\S]*>/i.test(raw)) {
+    return decodeJobDescriptionEntities(raw);
+  }
+  return raw.replace(/<\/?[a-z0-9]+(?:\s[^>]*)?>|([^<]+)/gi, (segment, textChunk: string | undefined) => {
+    if (textChunk == null) return segment;
+    return decodeNamedAndNumericEntities(textChunk, { keepAngleBrackets: true })
+      .replace(/&amp;/gi, "&")
+      .replace(/\u00a0/g, " ");
+  });
 }
 
 function escapeText(value: string): string {
@@ -60,7 +104,7 @@ export function sanitizeJobDescriptionHtml(raw: string): string {
     const textChunk = match[3];
 
     if (textChunk != null) {
-      parts.push(escapeText(decodeBasicEntities(textChunk)));
+      parts.push(escapeText(decodeJobDescriptionEntities(textChunk)));
       continue;
     }
 
@@ -88,7 +132,7 @@ function looksLikeHtml(value: string): boolean {
 
 /** Convert plain text paragraphs/newlines into the same HTML shape the job editor stores. */
 export function plainTextJobDescriptionToHtml(value: string): string {
-  const escaped = value
+  const escaped = decodeJobDescriptionEntities(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");

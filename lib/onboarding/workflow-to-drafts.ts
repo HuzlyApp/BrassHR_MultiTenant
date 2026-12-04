@@ -10,6 +10,7 @@ import { dayFromDatePriority } from "@/lib/onboarding/normalize-workflow-setting
 import type { OnboardingStepType } from "@/lib/onboarding/types";
 import { workflowStepIdToOnboardingType } from "@/lib/onboarding/workflow-step-mapping";
 import { enforceUploadResumeFirstInDrafts } from "@/lib/onboarding/enforce-upload-resume-first";
+import { isAgreementOrSignatureStep } from "@/lib/onboarding/is-agreement-step";
 
 function uniqueStepKey(stepType: string, existingKeys: Set<string>, preferred: string): string {
   if (!existingKeys.has(preferred)) return preferred;
@@ -83,6 +84,27 @@ export function workflowStateToStepDrafts(
     const stepKey = preferredStepKey(stepType, existingKeys, prior);
     existingKeys.add(stepKey);
 
+    const draftMetadata: Record<string, unknown> = {
+      ...base.metadata,
+      workflow_step_id: node.stepId,
+      workflow_node_id: node.id,
+      workflow_day: node.day ?? dayFromDatePriority(node.settings.datePriority),
+      workflow_settings: node.settings,
+    };
+    const draftForSkipCheck = {
+      step_key: stepKey,
+      step_type: stepType,
+      title: node.label.trim() || base.title,
+      is_required: node.required,
+      metadata: draftMetadata,
+    };
+    if (
+      isAgreementOrSignatureStep(draftForSkipCheck) ||
+      Boolean(node.settings.firmaRecruiterTemplateId?.trim())
+    ) {
+      draftMetadata.allow_skip = false;
+    }
+
     drafts.push({
       ...base,
       step_key: stepKey,
@@ -95,13 +117,7 @@ export function workflowStateToStepDrafts(
       sort_order: (index + 1) * 10,
       is_required: node.required,
       is_enabled: true,
-      metadata: {
-        ...base.metadata,
-        workflow_step_id: node.stepId,
-        workflow_node_id: node.id,
-        workflow_day: node.day ?? dayFromDatePriority(node.settings.datePriority),
-        workflow_settings: node.settings,
-      },
+      metadata: draftMetadata,
     });
   });
 

@@ -1,6 +1,8 @@
+import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { sendApplicantPortalAccessEmail, type PortalEmailResult } from "@/lib/applicant-portal/send-access-email";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { extractResumeTextFromUpload } from "@/lib/jobs/match-analysis/extract-resume-text";
 import { createAdminJobApplication, findActiveApplicationForJob } from "@/lib/jobs/service";
@@ -19,6 +21,7 @@ import {
   normalizedResumeToStoredJson,
   RESUME_PARSE_FAILED_USER_MESSAGE,
   type NormalizedParsedResume,
+  type StoredParsedResume,
 } from "@/lib/resumeParseQuality";
 import { resumeTextToPdfBuffer } from "@/lib/resume/resume-text-to-pdf";
 import { sanitizePostgresJson, stripNullBytes } from "@/lib/resume/sanitize-postgres-text";
@@ -30,20 +33,26 @@ import {
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
 import { buildWorkerResumeFileName } from "@/lib/resume/worker-resume-file-name";
 import {
-  runAutoQuickMatchForApplication,
+  scheduleAutoQuickMatchForApplication,
+  queuedAutoQuickMatchResult,
   type AutoQuickMatchResult,
 } from "@/lib/jobs/match-analysis/auto-quick-match";
 import type { AnalysisProvider } from "@/lib/jobs/match-analysis/schema";
 
-const MAX_RESUME_BYTES = Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 10 * 1024 * 1024);
+const MAX_RESUME_BYTES = MAX_RESUME_UPLOAD_BYTES;
 
 export type AdminAddCandidateFromResumeInput = {
+  portalEmailOrigin?: string | null;
+  /** Route handlers use Next after() so email delivery does not delay a saved candidate. */
+  schedulePortalEmail?: (task: () => Promise<void>) => void;
   tenantId: string;
   jobRequisitionId: string;
   staffUserId?: string | null;
   resumeFile?: File | null;
   resumeText?: string | null;
   resumeTitle?: string | null;
+  /** Authenticated recruiter preview; normalized again before persistence. */
+  reviewedResume?: NormalizedParsedResume | null;
   firstName?: string | null;
   lastName?: string | null;
   email?: string | null;
@@ -57,6 +66,7 @@ export type AdminAddCandidateFromResumeInput = {
 };
 
 export type AdminAddCandidateFromResumeResult = {
+  portalEmail: PortalEmailResult | { sent: false; queued: true };
   applicationId: string;
   applicantProfileId: string;
   jobTitle: string;
@@ -237,7 +247,7 @@ export type PreparedResumeCandidate = {
   resumeContentType: string;
   resumeFileType: ReturnType<typeof resolveResumeFileType>;
   parsed: NormalizedParsedResume;
-  parsedJson: Record<string, string>;
+  parsedJson: StoredParsedResume;
   qualityOk: boolean;
   qualityMessage: string | null;
 };
@@ -273,6 +283,11 @@ export function resolveAdminCandidateIdentity(
 async function parseExtractedResumeText(
   extractedText: string,
   fileName?: string | null,
+  options?: {
+    aiTimeoutMs?: number;
+    /** Skip Grok when regex already has name+email (BUG-509 inbound latency). */
+    preferLocalIdentity?: boolean;
+  },
 ): Promise<{
   parsed: NormalizedParsedResume;
   qualityOk: boolean;
@@ -282,17 +297,37 @@ async function parseExtractedResumeText(
   const preExtracted = preExtractResumeFields(extractedText, { fileName });
   const fallback = normalizeParsedResume(preExtracted);
 
+  if (
+    options?.preferLocalIdentity &&
+    !contentError &&
+    hasAdminCandidateIdentity(fallback)
+  ) {
+    return { parsed: fallback, qualityOk: true, qualityMessage: null };
+  }
+
   let parsed = fallback;
+  let aiUnavailable = false;
   if (!contentError) {
     try {
       parsed = normalizeParsedResume(
-        await grokParseResumeCached(extractedText, { fileName }),
+        await grokParseResumeCached(extractedText, {
+          fileName,
+          timeoutMs: options?.aiTimeoutMs ?? 8000,
+        }),
       );
     } catch (parseError) {
       console.error("[admin-add-candidate-from-resume] grok parse failed", parseError);
       parsed = fallback;
+      aiUnavailable = true;
     }
   }
+
+  parsed = normalizeParsedResume({ ...parsed,
+    first_name: parsed.first_name.trim() || fallback.first_name,
+    last_name: parsed.last_name.trim() || fallback.last_name,
+    email: parsed.email.trim() || fallback.email,
+    phone: parsed.phone.trim() || fallback.phone,
+  });
 
   // Cached Grok results can omit city/state even when the text has them — always backfill.
   if (!parsed.city.trim() || !parsed.state.trim()) {
@@ -305,7 +340,7 @@ async function parseExtractedResumeText(
   }
 
   if (hasAdminCandidateIdentity(parsed)) {
-    return { parsed, qualityOk: true, qualityMessage: null };
+    return { parsed, qualityOk: !aiUnavailable, qualityMessage: aiUnavailable ? "AI parsing is temporarily unavailable. Review the extracted fields before adding this candidate." : null };
   }
 
   return {
@@ -324,6 +359,9 @@ export async function prepareResumeCandidate(input: {
   resumeFile?: File | null;
   resumeText?: string | null;
   resumeTitle?: string | null;
+  reviewedResume?: NormalizedParsedResume | null;
+  aiTimeoutMs?: number;
+  preferLocalIdentity?: boolean;
 }): Promise<PreparedResumeCandidate> {
   let extractedText = "";
   let resumeBytes: Buffer | null = null;
@@ -386,10 +424,16 @@ export async function prepareResumeCandidate(input: {
     throw new JobValidationError("Resume content is missing.", {}, "RESUME_REQUIRED");
   }
 
-  const { parsed, qualityOk, qualityMessage } = await parseExtractedResumeText(
-    extractedText,
-    resumeFileName,
-  );
+  const { parsed, qualityOk, qualityMessage } = input.reviewedResume
+    ? { parsed: normalizeParsedResume(input.reviewedResume), qualityOk: true, qualityMessage: null }
+    : await parseExtractedResumeText(
+        extractedText,
+        input.resumeFile?.size ? resumeFileName : null,
+        {
+          aiTimeoutMs: input.aiTimeoutMs,
+          preferLocalIdentity: input.preferLocalIdentity,
+        }
+      );
 
   return {
     extractedText,
@@ -424,6 +468,7 @@ export async function adminAddCandidateFromResume(
     resumeFile: input.resumeFile,
     resumeText: input.resumeText,
     resumeTitle: input.resumeTitle,
+    reviewedResume: input.reviewedResume,
   });
 
   const identity = resolveAdminCandidateIdentity(parsed, input);
@@ -489,6 +534,8 @@ export async function adminAddCandidateFromResume(
   let repairedExistingApplication = false;
   try {
     const result = await createAdminJobApplication(supabase, {
+      deferPortalEmail: true,
+      portalEmailOrigin: input.portalEmailOrigin,
       tenantId: input.tenantId,
       jobRequisitionId,
       name: fullName,
@@ -578,10 +625,22 @@ export async function adminAddCandidateFromResume(
     });
   }
 
+  const emailInput = { tenantId: input.tenantId, workerId, origin: input.portalEmailOrigin };
+  let portalEmail: AdminAddCandidateFromResumeResult["portalEmail"];
+  if (input.schedulePortalEmail) {
+    input.schedulePortalEmail(async () => {
+      const delivery = await sendApplicantPortalAccessEmail(supabase, emailInput);
+      if (!delivery.sent) console.warn("[admin-add-candidate-from-resume] portal email failed", delivery.error);
+    });
+    portalEmail = { sent: false, queued: true };
+  } else {
+    portalEmail = await sendApplicantPortalAccessEmail(supabase, emailInput);
+  }
   let autoQuickMatch: AutoQuickMatchResult | null = null;
   if (applicationId) {
-    // Await Step 1 so Vercel does not kill fire-and-forget work, and the UI can show fit.
-    autoQuickMatch = await runAutoQuickMatchForApplication({
+    // The candidate is saved; AI matching runs after the response via Next after().
+    autoQuickMatch = queuedAutoQuickMatchResult();
+    scheduleAutoQuickMatchForApplication({
       supabase,
       tenantId: input.tenantId,
       jobApplicationId: applicationId,
@@ -593,6 +652,7 @@ export async function adminAddCandidateFromResume(
 
   return {
     applicationId,
+    portalEmail,
     applicantProfileId,
     jobTitle,
     candidateName: fullName,

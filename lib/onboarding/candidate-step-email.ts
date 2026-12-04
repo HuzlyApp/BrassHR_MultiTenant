@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isOfferAcceptanceStep } from "@/lib/onboarding/offer-acceptance";
+import { recordOfferDelivery } from "@/lib/onboarding/offer-delivery";
+import { isApplicationFrozen, APPLICATION_FROZEN_MESSAGE } from "@/lib/onboarding/application-freeze";
 import { writeActivityLog } from "@/lib/audit/activity-log";
 import {
   buildApplicantEmailContext,
@@ -7,6 +10,7 @@ import {
 import { sendOnboardingApplicantEmail } from "@/lib/email/send-templated-email";
 import { EMAIL_TEMPLATE_TYPE } from "@/lib/email-templates/template-keys";
 import { sendStepReadyEmail } from "@/lib/onboarding/step-ready-email";
+import { notifyCandidateStepReadyInPortal } from "@/lib/onboarding/notify-candidate-step-ready";
 import {
   computeCandidateOnboardingFrontier,
   type CandidateOnboardingFrontier,
@@ -111,6 +115,14 @@ async function sendWelcomeEmailFromPostHireStep(
     request: params.request,
   });
 
+  const welcomeCtx = await buildApplicantEmailContext(supabase, {
+    tenantId,
+    workerId,
+    origin: params.origin,
+    continuationReason: "welcome",
+    applicationId: ctx.applicationId,
+  });
+
   return {
     ok: true,
     email: {
@@ -119,6 +131,7 @@ async function sendWelcomeEmailFromPostHireStep(
       reason: sendResult.reason,
       nextStepTitle: ctx.mapped.title,
       lockedStepTitle: null,
+      recipientEmail: welcomeCtx?.applicantEmail ?? null,
     },
   };
 }
@@ -192,6 +205,9 @@ export async function sendCandidateStepEmail(
 
   const ctx = await loadStaffStepContext(supabase, { workerId, tenantId, stepRecordId: params.stepRecordId });
   if (!ctx.ok) return ctx;
+  if (ctx.applicationId && await isApplicationFrozen(supabase, tenantId, ctx.applicationId)) {
+    return { ok: false, status: 409, code: "APPLICATION_FROZEN", error: APPLICATION_FROZEN_MESSAGE };
+  }
 
   const recordStepType = asText(ctx.record.step_type) ?? ctx.mapped.stepType;
   if (isWelcomeEmailWorkflowStep(recordStepType)) {
@@ -310,6 +326,19 @@ export async function sendCandidateStepEmail(
     },
   });
 
+  if (ctx.applicationId && isOfferAcceptanceStep({ stepType: recordStepType, stepKey: emailStep.step_key, title: emailStep.title, metadata: emailStep.metadata })) {
+    await recordOfferDelivery(supabase, { tenantId, workerId, applicationId: ctx.applicationId }, result.sent);
+  }
+
+  void notifyCandidateStepReadyInPortal(supabase, {
+    tenantId,
+    workerId,
+    nextStepTitle: emailStep.title,
+    jobTitle,
+    link: emailCtx.applicantContinuationPath,
+    phase: activePhase,
+  });
+
   await writeActivityLog({
     actorUserId: params.actor.userId,
     action: "workflow_step.candidate_email_sent",
@@ -336,6 +365,7 @@ export async function sendCandidateStepEmail(
       reason: result.reason,
       nextStepTitle: emailStep.title,
       lockedStepTitle,
+      recipientEmail: emailCtx.applicantEmail,
     },
   };
 }

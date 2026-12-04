@@ -1,4 +1,5 @@
 import type {
+  ProfessionAssessmentProfile,
   SkillAssessmentCatalog,
   SkillAssessmentScoring,
   SkillCategoryDraft,
@@ -12,6 +13,14 @@ import {
   SKILL_QUESTION_TYPES,
 } from "@/lib/skill-assessment/types";
 import { createDefaultSkillAssessmentCatalog } from "@/lib/skill-assessment/defaults";
+
+export const EMPTY_PROFESSION_ASSESSMENT_PROFILE: ProfessionAssessmentProfile = {
+  description: null,
+  department: null,
+  level: null,
+  employmentType: null,
+  workLocation: null,
+};
 
 const QUESTION_TYPE_SET = new Set<string>(SKILL_QUESTION_TYPES);
 
@@ -54,7 +63,7 @@ export function slugifySkillCategoryName(name: string, fallback = "category"): s
 }
 
 function uniqueSlug(base: string, used: Set<string>): string {
-  let slug = slugifySkillCategoryName(base);
+  const slug = slugifySkillCategoryName(base);
   if (!used.has(slug)) {
     used.add(slug);
     return slug;
@@ -136,6 +145,7 @@ function normalizeCategory(raw: unknown, index: number, usedSlugs: Set<string>):
   const row = asRecord(raw) ?? {};
   const name = asString(row.name ?? row.title).trim() || `Category ${index + 1}`;
   const questionsRaw = Array.isArray(row.questions) ? row.questions : [];
+  const professionRaw = row.professionId ?? row.profession_id;
   return {
     id: asString(row.id).trim() || crypto.randomUUID(),
     name,
@@ -144,11 +154,26 @@ function normalizeCategory(raw: unknown, index: number, usedSlugs: Set<string>):
     slug: uniqueSlug(asString(row.slug) || name, usedSlugs),
     sortOrder: asNumber(row.sortOrder ?? row.sort_order ?? row.order_number, index + 1),
     isActive: asBoolean(row.isActive ?? row.is_enabled ?? row.is_active, true),
+    professionId: asNullableString(professionRaw),
     questions: questionsRaw
       .map((question, questionIndex) => normalizeQuestion(question, questionIndex))
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((question, questionIndex) => ({ ...question, sortOrder: questionIndex + 1 })),
   };
+}
+
+export function validateSkillAssessmentScoring(raw: unknown): string | null {
+  const scoring = asRecord(asRecord(raw)?.scoring);
+  if (!scoring) return null;
+  const points = scoring.pointsPerQuestion;
+  const passing = scoring.passingScore;
+  if (points !== undefined && (typeof points !== "number" || !Number.isInteger(points) || points < 1 || points > 1000)) {
+    return "Points per question must be a whole number from 1 to 1000.";
+  }
+  if (passing !== undefined && (typeof passing !== "number" || !Number.isInteger(passing) || passing < 0 || passing > 100)) {
+    return "Passing score must be a whole number from 0 to 100.";
+  }
+  return null;
 }
 
 function normalizeScoring(raw: unknown): SkillAssessmentScoring {
@@ -165,6 +190,38 @@ function normalizeScoring(raw: unknown): SkillAssessmentScoring {
   };
 }
 
+function normalizeProfessionProfile(raw: unknown): ProfessionAssessmentProfile {
+  const row = asRecord(raw) ?? {};
+  return {
+    description: asNullableString(row.description),
+    department: asNullableString(row.department),
+    level: asNullableString(row.level),
+    employmentType: asNullableString(row.employmentType ?? row.employment_type),
+    workLocation: asNullableString(row.workLocation ?? row.work_location),
+  };
+}
+
+function normalizeProfessionProfiles(raw: unknown): Record<string, ProfessionAssessmentProfile> {
+  const row = asRecord(raw);
+  if (!row) return {};
+  const out: Record<string, ProfessionAssessmentProfile> = {};
+  for (const [key, value] of Object.entries(row)) {
+    const id = key.trim();
+    if (!id) continue;
+    out[id] = normalizeProfessionProfile(value);
+  }
+  return out;
+}
+
+export function getProfessionAssessmentProfile(
+  catalog: SkillAssessmentCatalog,
+  professionId: string | null | undefined
+): ProfessionAssessmentProfile {
+  const id = professionId?.trim();
+  if (!id) return { ...EMPTY_PROFESSION_ASSESSMENT_PROFILE };
+  return catalog.professionProfiles[id] ?? { ...EMPTY_PROFESSION_ASSESSMENT_PROFILE };
+}
+
 export function normalizeSkillAssessmentCatalog(raw: unknown): SkillAssessmentCatalog {
   const row = asRecord(raw);
   const fallback = createDefaultSkillAssessmentCatalog();
@@ -175,6 +232,7 @@ export function normalizeSkillAssessmentCatalog(raw: unknown): SkillAssessmentCa
     enabled: asBoolean(row.enabled, DEFAULT_SKILL_ASSESSMENT_CATALOG_FLAGS.enabled),
     allowSkip: asBoolean(row.allowSkip, DEFAULT_SKILL_ASSESSMENT_CATALOG_FLAGS.allowSkip),
     scoring: normalizeScoring(row.scoring),
+    professionProfiles: normalizeProfessionProfiles(row.professionProfiles ?? row.profession_profiles),
     categories: categoriesRaw
       .map((category, index) => normalizeCategory(category, index, usedSlugs))
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -186,8 +244,35 @@ export function cloneSkillAssessmentCatalog(catalog: SkillAssessmentCatalog): Sk
   return normalizeSkillAssessmentCatalog(JSON.parse(JSON.stringify(catalog)) as unknown);
 }
 
+export function isPlaceholderSkillCategory(category: SkillCategoryDraft): boolean {
+  const name = category.name.trim();
+  return name === "New category" && category.questions.length === 0;
+}
+
 export function activeSkillCategories(catalog: SkillAssessmentCatalog): SkillCategoryDraft[] {
-  return catalog.categories.filter((category) => category.isActive);
+  return catalog.categories.filter(
+    (category) => category.isActive && category.questions.length > 0 && !isPlaceholderSkillCategory(category)
+  );
+}
+
+/** Drop unsaved placeholder categories before admin publish/save. */
+export function scrubPlaceholderSkillCategories(
+  catalog: SkillAssessmentCatalog
+): SkillAssessmentCatalog {
+  return {
+    ...catalog,
+    categories: catalog.categories.filter((category) => !isPlaceholderSkillCategory(category)),
+  };
+}
+
+/** Categories for one profession. Shared (null professionId) categories stay on the global Assessment page. */
+export function skillCategoriesForProfession(
+  catalog: SkillAssessmentCatalog,
+  professionId: string | null | undefined
+): SkillCategoryDraft[] {
+  const id = professionId?.trim();
+  if (!id) return catalog.categories;
+  return catalog.categories.filter((category) => category.professionId === id);
 }
 
 export function findSkillCategoryBySlug(
@@ -218,7 +303,10 @@ export function catalogsAreEqual(a: SkillAssessmentCatalog, b: SkillAssessmentCa
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function createEmptySkillCategory(sortOrder: number): SkillCategoryDraft {
+export function createEmptySkillCategory(
+  sortOrder: number,
+  professionId: string | null = null
+): SkillCategoryDraft {
   return {
     id: crypto.randomUUID(),
     name: "New category",
@@ -227,6 +315,7 @@ export function createEmptySkillCategory(sortOrder: number): SkillCategoryDraft 
     slug: uniqueSlug(`category-${sortOrder}`, new Set()),
     sortOrder,
     isActive: true,
+    professionId,
     questions: [],
   };
 }

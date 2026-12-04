@@ -8,6 +8,7 @@ import { resolveGodAdminServer } from "@/lib/auth/resolve-god-admin-server";
 import { resolveAppRoleForUser } from "@/lib/auth/resolve-role";
 import { resolveRecruiterOnboardingStatus } from "@/lib/auth/recruiter-onboarding-status.server";
 import { sendSupabaseLoginOtp } from "@/lib/auth/send-login-otp-email";
+import { completeStaffPasswordSetup } from "@/lib/admin/complete-staff-password-setup";
 import { loadStaffAccessFlags, staffAccessDeniedMessage } from "@/lib/admin/staff-access";
 import { createEphemeralAuthClient } from "@/lib/supabase/ephemeral-auth-client";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -45,6 +46,14 @@ export async function POST(req: NextRequest) {
       failClosed: true,
     });
     if (limited) return limited;
+    for (const dimension of [{ name: "ip", key: getClientIp(req), limit: 30 }, { name: "email", key: email || "missing", limit: 10 }]) {
+      const throttled = await enforceRateLimit(req, {
+        namespace: "auth-login-send-" + dimension.name,
+        key: dimension.key, limit: dimension.limit, windowMs: 15 * 60 * 1000, failClosed: true,
+      });
+      if (throttled) return throttled;
+    }
+
 
     if (!email && !password) {
       return loginAuthErrorResponse("Email and password are required.", "VALIDATION_ERROR", 400);
@@ -86,7 +95,21 @@ export async function POST(req: NextRequest) {
         }
         const svc = createServiceRoleClient();
         if (svc) {
-          const flags = await loadStaffAccessFlags(svc, signInData.user.id);
+          let flags = await loadStaffAccessFlags(svc, signInData.user.id);
+          // Password auth succeeded → Auth password is already set. If the invite
+          // completion endpoint failed earlier (OTP gate), clear the stuck flag now.
+          if (flags.mustChangePassword) {
+            try {
+              await completeStaffPasswordSetup(svc, {
+                userId: signInData.user.id,
+                email: signInData.user.email,
+                request: req,
+              });
+              flags = { ...flags, mustChangePassword: false };
+            } catch (setupErr) {
+              console.error("[auth/login-otp/send] password setup completion", setupErr);
+            }
+          }
           const denied = staffAccessDeniedMessage(flags);
           if (denied) {
             await auth.auth.signOut();
@@ -130,16 +153,6 @@ export async function POST(req: NextRequest) {
           500
         );
       }
-    }
-
-    if (godAdmin) {
-      await auth.auth.signOut();
-      return NextResponse.json({
-        ok: true,
-        godAdmin: true,
-        requiresOtp: false,
-        email,
-      });
     }
 
     await auth.auth.signOut();

@@ -21,6 +21,7 @@ export function workflowStepOwnershipCopy(params: {
   staffCanUpload?: boolean;
   /** Recruiter verification state of a submitted candidate step. */
   candidateReview?: keyof typeof CANDIDATE_REVIEW_NOTES | null;
+  completedOnBehalf?: boolean;
 }): WorkflowStepOwnershipCopy {
   if (params.staffCanAct) {
     return {
@@ -31,7 +32,9 @@ export function workflowStepOwnershipCopy(params: {
         : "Complete it here to unlock the candidate's next step.",
     };
   }
-  const reviewNote = params.candidateReview ? CANDIDATE_REVIEW_NOTES[params.candidateReview] : null;
+  const reviewNote = params.completedOnBehalf
+    ? "Completed by a recruiter on the candidate's behalf."
+    : params.candidateReview ? CANDIDATE_REVIEW_NOTES[params.candidateReview] : null;
   if (params.kind === "resume") {
     return {
       badge: "Candidate or recruiter step",
@@ -43,7 +46,7 @@ export function workflowStepOwnershipCopy(params: {
     return {
       badge: "Candidate step",
       stepFor: "Candidate step (recruiter can upload)",
-      note: "The candidate uploads these documents, or you can upload them for the candidate and mark the step complete.",
+      note: reviewNote ?? "The candidate uploads these documents, or you can upload them for the candidate and mark the step complete.",
     };
   }
   return {

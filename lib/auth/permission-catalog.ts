@@ -37,8 +37,9 @@ export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
 /** APIs the signed-in shell needs. They are not a module grant. */
 export const SHELL_API_PREFIXES = [
   "/api/admin/header-data",
+  "/api/admin/notification-settings",
+  "/api/admin/header-search",
   "/api/admin/effective-branding",
-  "/api/admin/recruiter-data",
   "/api/admin/access",
 ] as const;
 
@@ -70,7 +71,11 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     description: "View dashboard and summary.",
     kind: "module",
     parentKey: null,
-    pagePrefixes: ["/admin_recruiter/home", "/admin_recruiter/dashboard"],
+    pagePrefixes: [
+      "/admin_recruiter/home",
+      "/admin_recruiter/dashboard",
+      "/admin_recruiter/launch-pad",
+    ],
     apiPrefixes: ["/api/admin/dashboard-overview", "/api/admin/dashboard-analytics"],
     sortOrder: 10,
     alwaysGranted: true,
@@ -125,11 +130,11 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   {
     key: "organization",
     label: "Organization",
-    description: "Manage facilities and locations.",
+    description: "Manage facilities, clients, and locations.",
     kind: "module",
     parentKey: null,
-    pagePrefixes: ["/admin_recruiter/facilities"],
-    apiPrefixes: ["/api/admin/facilities", "/api/admin/facility-assignments"],
+    pagePrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/clients"],
+    apiPrefixes: ["/api/admin/facilities", "/api/admin/facility-assignments", "/api/admin/clients"],
     sortOrder: 40,
     alwaysGranted: false,
   },
@@ -147,11 +152,22 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   {
     key: "scheduling",
     label: "Scheduling",
-    description: "Manage schedules and shifts.",
+    description: "Manage schedules, shifts, clock-ins, and timesheets.",
     kind: "module",
     parentKey: null,
-    pagePrefixes: ["/admin_recruiter/calendar/shifts", "/admin_recruiter/attendance", "/admin_recruiter/scheduling"],
-    apiPrefixes: ["/api/admin/shift-calendar", "/api/admin/applicant-attendance"],
+    pagePrefixes: [
+      "/admin_recruiter/calendar/shifts",
+      "/admin_recruiter/attendance",
+      "/admin_recruiter/scheduling",
+      "/admin_recruiter/timesheets",
+    ],
+    apiPrefixes: [
+      "/api/admin/shift-calendar",
+      "/api/admin/applicant-attendance",
+      "/api/admin/timesheets",
+      "/api/admin/scheduling",
+      "/api/admin/shifts",
+    ],
     sortOrder: 60,
     alwaysGranted: false,
   },
@@ -183,18 +199,24 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     description: "Manage organization settings, branding, and roles.",
     kind: "settings_section",
     parentKey: "settings",
-    pagePrefixes: ["/admin_recruiter/settings"],
+    pagePrefixes: ["/admin_recruiter/settings", "/admin_recruiter/legal-documents"],
     apiPrefixes: [
       "/api/admin/users",
       "/api/admin/roles",
       "/api/admin/branding",
       "/api/admin/business-info",
+      "/api/admin/launch-pad",
       "/api/admin/assessment-settings",
       "/api/admin/hire-journey-theme",
       "/api/admin/profession-documents",
+      "/api/admin/departments",
       "/api/admin/integrations",
+      "/api/admin/dialpad",
+      "/api/admin/task-settings",
       "/api/admin/tenant-firma-settings",
       "/api/admin/tenants",
+      "/api/admin/tenant-industries",
+      "/api/admin/legal-documents",
     ],
     sortOrder: 110,
     alwaysGranted: false,
@@ -206,7 +228,14 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     kind: "settings_section",
     parentKey: "settings",
     pagePrefixes: ["/admin_recruiter/account"],
-    apiPrefixes: ["/api/account/settings"],
+    apiPrefixes: [
+      "/api/account/settings",
+      "/api/account/profile-photo",
+      "/api/account/deactivate",
+      "/api/account/password-change",
+      "/api/account/email-change",
+      "/api/account/phone-change",
+    ],
     sortOrder: 120,
     alwaysGranted: false,
   },
@@ -228,9 +257,10 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     kind: "settings_section",
     parentKey: "settings",
     pagePrefixes: ["/admin_recruiter/help-support", "/admin_recruiter/support-tickets", "/admin_recruiter/tickets"],
-    apiPrefixes: ["/api/admin/faqs"],
+    apiPrefixes: ["/api/admin/faqs", "/api/support-tickets"],
     sortOrder: 140,
-    alwaysGranted: false,
+    // Settings mini-sidebar only — available to every authenticated staff role.
+    alwaysGranted: true,
   },
   {
     key: "settings_reports",
@@ -239,9 +269,10 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     kind: "settings_section",
     parentKey: "settings",
     pagePrefixes: ["/admin_recruiter/reports"],
-    apiPrefixes: [],
+    apiPrefixes: ["/api/admin/reports"],
     sortOrder: 150,
-    alwaysGranted: false,
+    // Settings mini-sidebar only — available to every authenticated staff role.
+    alwaysGranted: true,
   },
   {
     key: "settings_automation",
@@ -314,7 +345,7 @@ export type PathClass =
   | { kind: "unmapped" };
 
 export function classifyProtectedPath(pathname: string): PathClass {
-  const path = pathname.split("?")[0] || "/";
+  const path = canonicalStaffApiPath(pathname.split("?")[0] || "/");
   if (matchPrefixedKey(path, GOD_ADMIN_API_PREFIXES.map((prefix) => ({ key: prefix, prefixes: [prefix] })))) {
     return { kind: "god_only" };
   }
@@ -340,6 +371,42 @@ export function actionForMethod(method: string): PermissionAction {
   if (normalized === "DELETE") return "delete";
   if (normalized === "GET" || normalized === "HEAD" || normalized === "OPTIONS") return "view";
   return "edit";
+}
+
+/** Legacy URLs must use the same grants as the canonical staff endpoint. */
+export function canonicalStaffApiPath(path: string): string {
+  if (path === "/admin_recruiter" || path === "/admin_recruiter/") return "/admin_recruiter/home";
+  if (path === "/admin_recruiter/workflows") return "/admin_recruiter/dashboard/workflowlibrary";
+  const aliases: Array<[string, string]> = [
+    ["/api/v1/clock-events", "/api/admin/scheduling/clock-events"],
+    ["/api/v1/clock-ins", "/api/admin/scheduling/clock-ins"],
+    ["/api/v1/timesheets", "/api/admin/timesheets"],
+    ["/api/v1/worker-requests", "/api/admin/scheduling/worker-requests"],
+    ["/api/v1/schedules", "/api/admin/scheduling"],
+    ["/api/v1/tenant-holidays", "/api/admin/scheduling/holidays"],
+    ["/api/v1/shifts", "/api/admin/shifts"],
+    ["/api/v1/me/permissions", "/api/admin/access"],
+    ["/api/v1/departments", "/api/admin/departments"],
+    ["/api/v1/tenants/me/features", "/api/admin/access"],
+    ["/api/v1/tenants/me/edition", "/api/admin/users"],
+    ["/api/v1/tenants/me/feature-overrides", "/api/admin/users"],
+    ["/api/v1/admin/edition-features", "/api/admin/users"],
+    ["/api/requisitions", "/api/admin/jobs"],
+    ["/api/onboarding/preview-config", "/api/admin/onboarding"],
+    ["/api/workers", "/api/admin/candidates"],
+    ["/api/search-workers", "/api/admin/candidates"],
+    ["/api/admin/recruiter-data", "/api/admin/candidates"],
+    ["/api/applicant-portal/messages", "/api/admin/messages"],
+    ["/api/auth/recruiter-onboarding-status", "/api/admin/access"],
+    ["/api/service-area/evaluate", "/api/admin/hiring-area"],
+    ["/api/link", "/api/admin/recruiter-templates"],
+    ["/api/send-document", "/api/admin/recruiter-templates"],
+    ["/api/signeasy", "/api/admin/recruiter-templates"],
+  ];
+  for (const [alias, canonical] of aliases) {
+    if (path === alias || path.startsWith(alias + "/")) return canonical + path.slice(alias.length);
+  }
+  return path;
 }
 
 export type StoredGrant = {

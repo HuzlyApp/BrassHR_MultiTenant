@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import {
@@ -13,6 +13,7 @@ import {
 import {
   composeStatusChangeNote,
   normalizeStageStatusLane,
+  resolveAlternatePreselectedStatusId,
   resolveConfiguredStageStatusLanes,
   resolveStageStatusLanes,
   selectWorkflowScopedLaneRows,
@@ -27,6 +28,7 @@ import {
   fetchStaffDetailJson,
   invalidateStaffDetailCache,
 } from "@/lib/admin/staff-detail-fetch-cache";
+import { fetchWithTimeout } from "@/lib/http/fetch-with-timeout";
 import {
   mapApplicationStatusOptions,
   resolveApplicationStatusFromPayload,
@@ -129,6 +131,8 @@ export function StageStatusSequenceButtons({
   const [workflowId, setWorkflowId] = useState<string | null>(null);
   const [statusId, setStatusId] = useState<string | null>(null);
   const [statusName, setStatusName] = useState<string | null>(null);
+  /** Keeps the chip on the just-saved status until parent knownApplication catches up. */
+  const pendingSavedStatusRef = useRef<{ id: string; name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pending, setPending] = useState<{
@@ -187,8 +191,21 @@ export function StageStatusSequenceButtons({
       const flows = Array.isArray(assignPayload.workflows) ? assignPayload.workflows : [];
       const nextWorkflowId = typeof application.workflow_id === "string" ? application.workflow_id : null;
       setOptions(nextOptions);
-      setStatusId(resolved.statusId);
-      setStatusName(resolved.statusName);
+      const pendingSaved = pendingSavedStatusRef.current;
+      if (pendingSaved) {
+        if (resolved.statusId === pendingSaved.id) {
+          pendingSavedStatusRef.current = null;
+          setStatusId(resolved.statusId);
+          setStatusName(resolved.statusName);
+        } else {
+          // Parent still has the pre-save status; keep the chip on the saved value.
+          setStatusId(pendingSaved.id);
+          setStatusName(pendingSaved.name);
+        }
+      } else {
+        setStatusId(resolved.statusId);
+        setStatusName(resolved.statusName);
+      }
       setWorkflowId(nextWorkflowId);
       const matchedFlow = flows.find(
         (row: { id?: unknown; name?: unknown }) => row.id === nextWorkflowId && typeof row.name === "string"
@@ -327,13 +344,14 @@ export function StageStatusSequenceButtons({
       if (lane === "closed" && onException) {
         const handled = await onException(option, note ?? "");
         if (handled) {
+          pendingSavedStatusRef.current = { id: option.id, name: option.name };
           setStatusId(option.id);
           setStatusName(option.name);
           onStatusChanged?.({ statusName: option.name, statusId: option.id });
           return;
         }
       }
-      const response = await fetch(
+      const response = await fetchWithTimeout(
         `/api/admin/job-applications/${encodeURIComponent(applicationId)}/status`,
         {
           method: "PATCH",
@@ -350,6 +368,7 @@ export function StageStatusSequenceButtons({
       invalidateStaffDetailCache(`/api/admin/job-applications/${encodeURIComponent(applicationId)}`);
       const nextName = String(payload.application?.statusName ?? option.name);
       const nextId = String(payload.application?.statusId ?? option.id);
+      pendingSavedStatusRef.current = { id: nextId, name: nextName };
       setStatusId(nextId);
       setStatusName(nextName);
       toast.success(payload.unchanged ? "Status unchanged" : `Status updated to ${nextName}`);
@@ -365,52 +384,74 @@ export function StageStatusSequenceButtons({
     setBusyId(option.id);
     try {
       const known = alternateReasonCodes.some((code) => code.toLowerCase() === reasonCode.toLowerCase());
-      if (!known) {
-        const response = await fetch("/api/admin/application-status-stage-assignments", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "addReasonCode",
-            stageName: stageFilter,
-            workflowId,
-            lane: "alternate",
-            code: reasonCode,
-          }),
-        });
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error || "Failed to save the reason code");
+      const [reasonResult, noteResult] = await Promise.allSettled([
+        known
+          ? Promise.resolve(null)
+          : fetchWithTimeout(
+              "/api/admin/application-status-stage-assignments",
+              {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "addReasonCode",
+                  stageName: stageFilter,
+                  workflowId,
+                  lane: "alternate",
+                  code: reasonCode,
+                }),
+              },
+              { timeoutMs: 8_000 }
+            ),
+        fetchWithTimeout(
+          "/api/admin/application-status-stage-assignments",
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "findOrCreateNote",
+              stageName: stageFilter,
+              workflowId,
+              note,
+            }),
+          },
+          { timeoutMs: 8_000 }
+        ),
+      ]);
+
+      if (reasonResult.status === "fulfilled" && reasonResult.value) {
+        const payload = await reasonResult.value.json();
+        if (!reasonResult.value.ok) throw new Error(payload.error || "Failed to save the reason code");
         invalidateStaffDetailCache(APPLICATION_STAGE_ASSIGNMENTS_URL);
         setReasonRows(mapReasonRows(payload.reasonCodes, stageFilter));
+      } else if (reasonResult.status === "rejected") {
+        throw reasonResult.reason;
       }
-      const noteResponse = await fetch("/api/admin/application-status-stage-assignments", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "findOrCreateNote",
-          stageName: stageFilter,
-          workflowId,
-          note,
-        }),
-      });
-      const notePayload = await noteResponse.json();
-      if (!noteResponse.ok) throw new Error(notePayload.error || "Failed to save the note");
-      invalidateStaffDetailCache(APPLICATION_STAGE_ASSIGNMENTS_URL);
-      const savedNotes = Array.isArray(notePayload.notes) ? notePayload.notes : [];
-      setNoteRows(
-        savedNotes.flatMap((row: { stageName?: unknown; body?: unknown; workflowId?: unknown }) => {
-          if (row.stageName !== stageFilter || typeof row.body !== "string" || !row.body.trim()) return [];
-          return [
-            {
-              body: row.body.trim(),
-              workflowId: typeof row.workflowId === "string" && row.workflowId ? row.workflowId : null,
-            },
-          ];
-        })
-      );
+
+      let persistedNote = note;
+      if (noteResult.status === "fulfilled" && noteResult.value.ok) {
+        const notePayload = await noteResult.value.json();
+        invalidateStaffDetailCache(APPLICATION_STAGE_ASSIGNMENTS_URL);
+        const savedNotes = Array.isArray(notePayload.notes) ? notePayload.notes : [];
+        setNoteRows(
+          savedNotes.flatMap((row: { stageName?: unknown; body?: unknown; workflowId?: unknown }) => {
+            if (row.stageName !== stageFilter || typeof row.body !== "string" || !row.body.trim()) return [];
+            return [
+              {
+                body: row.body.trim(),
+                workflowId: typeof row.workflowId === "string" && row.workflowId ? row.workflowId : null,
+              },
+            ];
+          })
+        );
+        if (typeof notePayload.note?.body === "string" && notePayload.note.body.trim()) {
+          persistedNote = notePayload.note.body;
+        }
+      }
+
       const stored = composeStatusChangeNote({
         lane: "alternate",
         reasonCode,
-        note: typeof notePayload.note?.body === "string" ? notePayload.note.body : note,
+        note: persistedNote,
       });
       setPending(null);
       await progressTo(option, "alternate", stored);
@@ -581,7 +622,12 @@ function StatusChangeDialog({
   const codes = reasonCodes ?? [];
   const [selectedReason, setSelectedReason] = useState("");
   const [note, setNote] = useState("");
-  const [selectedStatusId, setSelectedStatusId] = useState(statuses[0]?.id ?? "");
+  const actionLabel = lane === "closed" ? closedLabel : lane === "alternate" ? alternateLabel : "";
+  const [selectedStatusId, setSelectedStatusId] = useState(() =>
+    lane === "alternate"
+      ? resolveAlternatePreselectedStatusId(statuses, actionLabel)
+      : statuses[0]?.id ?? ""
+  );
   const isAlternate = lane === "alternate";
   const isClosed = lane === "closed";
   const needsReason = isAlternate || isClosed;

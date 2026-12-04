@@ -11,6 +11,9 @@ type TemplateCreateSuccessModalProps = {
   templateName: string;
   templateId?: string | null;
   onClose: () => void;
+  /** Defaults to the create-template success copy. */
+  variant?: "created" | "copied";
+  actionLabel?: string;
 };
 
 function CloseIcon() {
@@ -45,6 +48,8 @@ export default function TemplateCreateSuccessModal({
   templateName,
   templateId,
   onClose,
+  variant = "created",
+  actionLabel = "Open builder",
 }: TemplateCreateSuccessModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -63,7 +68,7 @@ export default function TemplateCreateSuccessModal({
 
   const displayName = templateName.trim() || "Template";
   const builderHref = templateId
-    ? `/admin_recruiter/dashboard/onboarding-builder?template=${templateId}`
+    ? `/admin_recruiter/dashboard/onboarding-builder?template=${encodeURIComponent(templateId)}`
     : "/admin_recruiter/dashboard/onboarding-builder";
 
   return (
@@ -104,8 +109,17 @@ export default function TemplateCreateSuccessModal({
           </h2>
 
           <p className="mt-2 text-sm leading-5" style={{ color: TEXT_SECONDARY }}>
-            New workflow <strong className="font-semibold text-[#101828]">{displayName}</strong> has been
-            created
+            {variant === "copied" ? (
+              <>
+                Workflow <strong className="font-semibold text-[#101828]">{displayName}</strong> has been
+                copied to a draft
+              </>
+            ) : (
+              <>
+                New workflow <strong className="font-semibold text-[#101828]">{displayName}</strong> has been
+                created
+              </>
+            )}
           </p>
 
           <Link
@@ -117,7 +131,7 @@ export default function TemplateCreateSuccessModal({
                 "linear-gradient(90deg, var(--brand-primary) 0%, color-mix(in srgb, var(--brand-primary) 70%, white) 100%)",
             }}
           >
-            Open builder
+            {actionLabel}
           </Link>
         </div>
       </div>

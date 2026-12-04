@@ -5,6 +5,8 @@ import { isGodAdminUser } from "@/lib/auth/god-admin";
 import { fetchTenantVanityLabel } from "@/lib/auth/recruiter-dashboard-redirect";
 import { sameTenantId } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { ADMIN_LAUNCH_PAD_ROUTE, OWNER_WORKSPACE_PREPARATION_ROUTE, isSmbTenantCategory } from "@/lib/signup/smb-post-signup";
+import { getTenantCategory } from "@/lib/tenant/tenant-category";
 import { normalizeTenantEmail } from "@/lib/tenant/tenant-email-uniqueness";
 import { resolveTenantIdBySlugUncached } from "@/lib/tenant/resolve-tenant-id-by-slug";
 
@@ -35,7 +37,11 @@ export type RecruiterOnboardingStatus = {
   validTenantAccess: boolean;
   tenantOnboardingCompleted: boolean;
   tenantSubdomain: string | null;
-  redirectTarget: "/godadmin/tenants" | typeof ADMIN_RECRUITER_HOME_ROUTE | "/tenant-onboarding";
+  redirectTarget:
+    | "/godadmin/tenants"
+    | typeof ADMIN_RECRUITER_HOME_ROUTE
+    | typeof ADMIN_LAUNCH_PAD_ROUTE
+    | typeof OWNER_WORKSPACE_PREPARATION_ROUTE;
 };
 
 function metadataFlag(user: User, key: string): boolean {
@@ -215,11 +221,32 @@ export async function resolveRecruiterOnboardingStatus(
     metadataFlag(user, "tenant_onboarding_completed") ||
     row?.onboarding_completed === true;
 
+  let tenantCategory: string | null = null;
+  if (!godAdmin && activeTenantId) {
+    try {
+      tenantCategory = await getTenantCategory(sb, activeTenantId);
+    } catch {
+      tenantCategory = null;
+    }
+  }
+
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  const effectiveRole = roleForRequestedTenant?.role ?? fallbackRole ?? null;
+  const smbOwner =
+    parseAppRole(effectiveRole) === "admin" && (
+      isSmbTenantCategory(tenantCategory) ||
+      isSmbTenantCategory(meta.tenant_category) ||
+      meta.is_staffing_company === false ||
+      meta.is_staffing_company === "false"
+    );
+
   const redirectTarget = godAdmin
     ? "/godadmin/tenants"
     : tenantOnboardingCompleted
-      ? ADMIN_RECRUITER_HOME_ROUTE
-      : "/tenant-onboarding";
+      ? smbOwner
+        ? ADMIN_LAUNCH_PAD_ROUTE
+        : ADMIN_RECRUITER_HOME_ROUTE
+      : OWNER_WORKSPACE_PREPARATION_ROUTE;
 
   let tenantSubdomain: string | null = null;
   if (!godAdmin && activeTenantId) {
@@ -228,7 +255,7 @@ export async function resolveRecruiterOnboardingStatus(
 
   return {
     userId: user.id,
-    role: roleForRequestedTenant?.role ?? fallbackRole ?? null,
+    role: effectiveRole,
     godAdmin,
     activeTenantId,
     requestedTenantId,

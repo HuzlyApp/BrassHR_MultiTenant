@@ -20,12 +20,16 @@ import {
   type ApplicationListBucket,
 } from "@/lib/admin/staff-application-list-query";
 import { isAnalyzedJobApplication } from "@/lib/jobs/job-list-application-metrics";
+import {
+  isConvertedWorkerApplication,
+  loadConvertedIdentitiesForApplications,
+} from "@/lib/admin/converted-worker-identities";
 
-const APPLICATION_SELECT = `id, status, status_id, source, workflow_phase, post_hire_activated_at, created_at, submitted_at, updated_at, job_requisition_id, workflow_id, applicant_workflow_instance_id, worker_id, assigned_recruiter_user_id, ai_match_status, ai_match_score, ai_match_category, ai_match_action, ai_match_readiness, ai_match_display_category, ai_match_stage, ai_analyzed_at, ai_analysis_error, ai_analysis_progress, application_statuses(id, name, system_key, color), job_requisitions(public_title, profession_id, employment_type, location, facility, facility_name, internal_requisition_number, source_type, msp_name, professions(name)), onboarding_flows(name), ${JOB_APPLICATION_APPLICANT_EMBED}`;
+const APPLICATION_SELECT = `id, status, status_id, source, workflow_phase, post_hire_activated_at, created_at, submitted_at, updated_at, job_requisition_id, workflow_id, applicant_workflow_instance_id, worker_id, assigned_recruiter_user_id, ai_match_status, ai_match_score, ai_match_category, ai_match_action, ai_match_readiness, ai_match_display_category, ai_match_stage, ai_analyzed_at, ai_analysis_error, ai_analysis_progress, application_statuses(id, name, system_key, color), job_requisitions(public_title, profession_id, employment_type, location, facility, facility_name, internal_requisition_number, source_type, msp_name, status, professions(name)), onboarding_flows(name), ${JOB_APPLICATION_APPLICANT_EMBED}`;
 
 const HYDRATE_CHUNK = 80;
 
-type ListId = { id: string; aiMatchStatus: string | null };
+type ListId = { id: string; aiMatchStatus: string | null; appliedJobs?: number | null };
 
 type ListPageJson = {
   ids?: ListId[];
@@ -151,62 +155,75 @@ async function hydrateApplications(
 async function decorateApplications(
   supabase: SupabaseClient,
   tenantId: string,
-  applications: Array<Record<string, unknown>>
+  applications: Array<Record<string, unknown>>,
+  appliedJobsById?: Map<string, number>
 ) {
+  // Prefer RPC email-scoped counts; fall back to worker-scoped counts for older RPCs.
   const countByWorker = new Map<string, number>();
-  const workerIds = Array.from(
-    new Set(
-      applications
-        .map((row) => String(row.worker_id ?? "").trim())
-        .filter(Boolean)
-    )
-  );
-  if (workerIds.length > 0) {
-    for (let offset = 0; offset < workerIds.length; offset += HYDRATE_CHUNK) {
-      const chunk = workerIds.slice(offset, offset + HYDRATE_CHUNK);
-      const { data: workerApps, error } = await supabase
-        .from("job_applications")
-        .select("worker_id")
-        .eq("tenant_id", tenantId)
-        .in("worker_id", chunk)
-        .not("status", "in", JOB_CANDIDATE_LIST_HIDDEN_STATUS_IN_FILTER);
-      if (error) throw error;
-      for (const app of workerApps ?? []) {
-        const workerIdValue = String((app as { worker_id?: string | null }).worker_id ?? "");
-        if (!workerIdValue) continue;
-        countByWorker.set(workerIdValue, (countByWorker.get(workerIdValue) ?? 0) + 1);
-      }
-    }
-  }
-
+  const needsWorkerFallback =
+    !appliedJobsById ||
+    applications.some((row) => {
+      const id = String(row.id ?? "");
+      return id && !appliedJobsById.has(id);
+    });
   const noteByApplication = new Map<string, string>();
   const applicationIds = applications.map((row) => String(row.id ?? "")).filter(Boolean);
-  if (applicationIds.length > 0) {
-    for (let offset = 0; offset < applicationIds.length; offset += HYDRATE_CHUNK) {
-      const chunk = applicationIds.slice(offset, offset + HYDRATE_CHUNK);
-      const { data: historyRows, error } = await supabase
-        .from("application_status_history")
-        .select("application_id, note, created_at")
-        .eq("tenant_id", tenantId)
-        .in("application_id", chunk)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      for (const history of historyRows ?? []) {
-        const applicationId = String((history as { application_id?: string }).application_id ?? "");
-        if (!applicationId || noteByApplication.has(applicationId)) continue;
-        noteByApplication.set(applicationId, String((history as { note?: string | null }).note ?? "").trim());
-      }
-    }
-  }
-
   const recruiterIds = Array.from(
     new Set(applications.map((row) => String(row.assigned_recruiter_user_id ?? "").trim()).filter(Boolean))
   );
-  const recruitersById = await loadStaffUsersByIds(supabase, tenantId, recruiterIds);
-  const requirementCountsByApplication =
+  const [, , recruitersById, requirementCountsByApplication] = await Promise.all([
+    (async () => {
+      if (needsWorkerFallback) {
+        const workerIds = Array.from(
+          new Set(
+            applications
+              .map((row) => String(row.worker_id ?? "").trim())
+              .filter(Boolean)
+          )
+        );
+        if (workerIds.length > 0) {
+          for (let offset = 0; offset < workerIds.length; offset += HYDRATE_CHUNK) {
+            const chunk = workerIds.slice(offset, offset + HYDRATE_CHUNK);
+            const { data: workerApps, error } = await supabase
+              .from("job_applications")
+              .select("worker_id")
+              .eq("tenant_id", tenantId)
+              .in("worker_id", chunk)
+              .not("status", "in", JOB_CANDIDATE_LIST_HIDDEN_STATUS_IN_FILTER);
+            if (error) throw error;
+            for (const app of workerApps ?? []) {
+              const workerIdValue = String((app as { worker_id?: string | null }).worker_id ?? "");
+              if (!workerIdValue) continue;
+              countByWorker.set(workerIdValue, (countByWorker.get(workerIdValue) ?? 0) + 1);
+            }
+          }
+        }
+      }
+    })(),
+    (async () => {
+      if (applicationIds.length > 0) {
+        for (let offset = 0; offset < applicationIds.length; offset += HYDRATE_CHUNK) {
+          const chunk = applicationIds.slice(offset, offset + HYDRATE_CHUNK);
+          const { data: historyRows, error } = await supabase
+            .from("application_status_history")
+            .select("application_id, note, created_at")
+            .eq("tenant_id", tenantId)
+            .in("application_id", chunk)
+            .order("created_at", { ascending: false });
+          if (error) throw error;
+          for (const history of historyRows ?? []) {
+            const applicationId = String((history as { application_id?: string }).application_id ?? "");
+            if (!applicationId || noteByApplication.has(applicationId)) continue;
+            noteByApplication.set(applicationId, String((history as { note?: string | null }).note ?? "").trim());
+          }
+        }
+      }
+    })(),
+    loadStaffUsersByIds(supabase, tenantId, recruiterIds),
     applicationIds.length > 0
-      ? await loadRequirementOutcomeCountsByApplication(supabase, tenantId, applicationIds)
-      : new Map();
+      ? loadRequirementOutcomeCountsByApplication(supabase, tenantId, applicationIds)
+      : Promise.resolve(new Map()),
+  ]);
 
   return applications.map((row) => {
     const statusJoin = Array.isArray(row.application_statuses)
@@ -215,10 +232,17 @@ async function decorateApplications(
     const workerIdValue = String(row.worker_id ?? "").trim();
     const applicationId = String(row.id ?? "");
     const assignedRecruiterUserId = String(row.assigned_recruiter_user_id ?? "").trim();
+    const rpcAppliedJobs = applicationId ? appliedJobsById?.get(applicationId) : undefined;
+    const appliedJobCount =
+      typeof rpcAppliedJobs === "number" && Number.isFinite(rpcAppliedJobs) && rpcAppliedJobs > 0
+        ? rpcAppliedJobs
+        : workerIdValue
+          ? countByWorker.get(workerIdValue) ?? 1
+          : 1;
     return {
       ...row,
       statusName: statusJoin?.name ?? null,
-      appliedJobCount: workerIdValue ? countByWorker.get(workerIdValue) ?? 1 : 1,
+      appliedJobCount,
       statusNote: noteByApplication.get(applicationId) || null,
       assignedRecruiter: assignedRecruiterUserId
         ? recruitersById.get(assignedRecruiterUserId) ?? {
@@ -265,26 +289,31 @@ export async function loadStaffApplicationPage(
   const sort = params.get("sort")?.trim() || "evaluation";
   const sortDir = params.get("sortDir") === "asc" ? "asc" : "desc";
 
+  const emptyPage = {
+    paged: true,
+    idsOnly,
+    applications: [],
+    ids: [],
+    total: 0,
+    unanalyzedCount: 0,
+    scopeUnanalyzedCount: 0,
+    analyzedCount: 0,
+    multiJobApplicantCount: 0,
+    buckets: [],
+    locations: [],
+    workflows: [],
+    stages: [],
+  };
+  const search = params.get("q")?.trim() ?? "";
+  // Punctuation-only text must not normalize into an unfiltered list.
+  if (!scopeOnly && search && !/[\p{L}\p{N}]/u.test(search)) return emptyPage;
+
   let workerIds: string[] | null = null;
   if (skills.length) {
     const scopeIds = await workerIdsInScope(supabase, tenantId, isUuid(jobId) ? jobId : "");
     workerIds = [...(await filterWorkerIdsMatchingSkills(supabase, tenantId, scopeIds, skills))];
     if (workerIds.length === 0) {
-      return {
-        paged: true,
-        idsOnly,
-        applications: [],
-        ids: [],
-        total: 0,
-        unanalyzedCount: 0,
-        scopeUnanalyzedCount: 0,
-        analyzedCount: 0,
-        multiJobApplicantCount: 0,
-        buckets: [],
-        locations: [],
-        workflows: [],
-        stages: [],
-      };
+      return emptyPage;
     }
   }
 
@@ -351,6 +380,15 @@ export async function loadStaffApplicationPage(
 
   let pageIds = ids.map((row) => String(row.id ?? "")).filter(Boolean);
   let total = Number(pageJson.total ?? 0);
+  const appliedJobsById = new Map<string, number>();
+  for (const row of ids) {
+    const id = String(row.id ?? "").trim();
+    if (!id) continue;
+    const appliedJobs = Number(row.appliedJobs ?? 0);
+    if (Number.isFinite(appliedJobs) && appliedJobs > 0) {
+      appliedJobsById.set(id, appliedJobs);
+    }
+  }
 
   // Older list functions treat ?tab=analyzed as a status id and return no rows.
   if (analyzedRequested && !rpcSupportsAnalyzedTab) {
@@ -368,6 +406,14 @@ export async function loadStaffApplicationPage(
     const orderedIds = (Array.isArray(allJson.ids) ? allJson.ids : [])
       .map((row) => String(row.id ?? ""))
       .filter(Boolean);
+    for (const row of Array.isArray(allJson.ids) ? allJson.ids : []) {
+      const id = String(row.id ?? "").trim();
+      if (!id) continue;
+      const appliedJobs = Number(row.appliedJobs ?? 0);
+      if (Number.isFinite(appliedJobs) && appliedJobs > 0) {
+        appliedJobsById.set(id, appliedJobs);
+      }
+    }
     const analyzedIds = await keepAnalyzedIdsInOrder(supabase, tenantId, orderedIds);
     total = analyzedIds.length;
     const start = exporting ? 0 : (page - 1) * pageSize;
@@ -375,10 +421,43 @@ export async function loadStaffApplicationPage(
     pageIds = analyzedIds.slice(start, end);
   }
 
+  let pageIdsForHydrate = pageIds;
+  if (scopedJobId && !isUuid(workerId)) {
+    const { data: jobApps } = await supabase
+      .from("job_applications")
+      .select("id, worker_id")
+      .eq("tenant_id", tenantId)
+      .eq("job_requisition_id", scopedJobId);
+    const identities = await loadConvertedIdentitiesForApplications(supabase, jobApps ?? []);
+    const hiredIds = (jobApps ?? [])
+      .filter((row) =>
+        isConvertedWorkerApplication(
+          { applicationId: row.id, workerId: row.worker_id },
+          identities
+        )
+      )
+      .map((row) => String(row.id));
+    if (hiredIds.length > 0) {
+      const merged = new Set(pageIdsForHydrate);
+      let added = 0;
+      for (const id of hiredIds) {
+        if (!merged.has(id)) {
+          merged.add(id);
+          added += 1;
+        }
+      }
+      if (added > 0) {
+        pageIdsForHydrate = Array.from(merged);
+        total += added;
+      }
+    }
+  }
+
   const applications = await decorateApplications(
     supabase,
     tenantId,
-    await hydrateApplications(supabase, tenantId, pageIds)
+    await hydrateApplications(supabase, tenantId, pageIdsForHydrate),
+    appliedJobsById
   );
 
   return {

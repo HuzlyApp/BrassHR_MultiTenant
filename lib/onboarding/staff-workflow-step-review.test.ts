@@ -119,7 +119,7 @@ describe("staff workflow step review rules", () => {
   it("only offers transitions that change the status", () => {
     expect(allowedStaffActions("pending")).toEqual(["complete", "reject"]);
     expect(allowedStaffActions("in_progress")).toEqual(["complete", "reject"]);
-    expect(allowedStaffActions("failed")).toEqual(["complete", "reopen"]);
+    expect(allowedStaffActions("failed")).toEqual(["reopen"]);
     expect(allowedStaffActions("completed")).toEqual(["reopen"]);
     expect(staffActionTargetStatus("complete")).toBe("completed");
     expect(staffActionTargetStatus("reject")).toBe("failed");
@@ -203,6 +203,10 @@ describe("staff workflow step review rules", () => {
       resolveStaffStepEligibility(null, "pending", { stepType: "document-upload", settings: { completionOwner: "applicant" } })
         .allowed
     ).toBe(false);
+  });
+  it.each(["skill-qualification-assessment", "skill_assessment"])("never lets a legacy recruiter-owned %s bypass candidate answers", stepType => {
+    expect(canReviewUnlinkedRecord({ stepType, settings: { completionOwner: "recruiter_or_hr", clientPerforms: false } })).toBe(false);
+    expect(resolveStaffStepEligibility(null, "in_progress", { stepType, settings: { completionOwner: "recruiter_or_hr" } }).allowed).toBe(false);
   });
 
   it("never blocks the candidate on reference verification, even when rejected", () => {

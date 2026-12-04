@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   CANDIDATES_PAGE_TITLE_CLASS,
   CANDIDATES_PAGE_TITLE_STYLE,
@@ -12,12 +11,12 @@ import { isJobRequisitionOpen } from "@/lib/jobs/public-application-routing";
 import { normalizeJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { closedGroupPickerLabel, groupStatuses } from "@/lib/jobs/application-statuses/groups";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
+import { MobileCollapsibleMetrics } from "@/app/admin_recruiter/components/MobileCollapsibleMetrics";
 import { JobsAdvancedSearchBar } from "./JobsAdvancedSearchBar";
 import { JobsGridView, JOBS_GRID_INFINITE_PAGE_SIZE } from "./JobsGridView";
 import { JobsCardBulkSelectHeader } from "./JobsCardBulkSelectHeader";
 import { JobsBulkSelectionSnackbar } from "./JobsBulkSelectionSnackbar";
 import {
-  applicantCount,
   hiredApplicantCount,
   strongMatchCount,
   type JobListRow,
@@ -25,8 +24,6 @@ import {
 
 const JOBS_ICONS = "/icons/jobs-icons";
 const JOBS_CREATE_PLUS_ICON_SRC = `${JOBS_ICONS}/create-plus.svg`;
-const KPI_TOGGLE_BUTTON_CLASS =
-  "inline-flex items-center gap-1 bg-transparent px-1 py-1 font-[Inter,sans-serif] text-xs font-semibold leading-[18px] text-[color:var(--brand-primary)] transition hover:opacity-80";
 
 type KpiIcon = {
   src: string;
@@ -38,7 +35,7 @@ type KpiIcon = {
 type KpiCard = {
   id?: string;
   label: string;
-  value: number;
+  value: number | string;
   icon: KpiIcon;
   href: string;
   sortOrder?: number;
@@ -52,7 +49,7 @@ const JOBS_LISTING_HREF = "/admin_recruiter/jobs?view=all";
 const JOBS_NEW_HREF = "/admin_recruiter/jobs/new";
 const JOBS_OPEN_HREF = `${JOBS_LISTING_HREF}&tab=open`;
 const APPLICATIONS_HREF = "/admin_recruiter/applications";
-const CANDIDATES_HREF = "/admin_recruiter/candidates";
+const CANDIDATES_HREF = "/admin_recruiter/applications";
 
 const JOBS_VIEW_ALL_BUTTON_CLASS =
   "inline-flex h-8 w-full shrink-0 items-center justify-center rounded-lg border border-[color:var(--brand-primary)] bg-white px-3 font-[Inter,sans-serif] text-xs font-semibold leading-4 text-[color:var(--brand-primary)] no-underline transition hover:bg-[color:color-mix(in_srgb,var(--brand-primary)_6%,white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--brand-primary)_30%,transparent)] sm:w-auto";
@@ -131,6 +128,8 @@ type JobsDashboardProps = {
   onDelete: (jobId: string) => void;
   onArchive: (jobId: string) => void;
   onUnarchive: (jobId: string) => void;
+  canEditJobs?: boolean;
+  canDeleteJobs?: boolean;
 };
 
 function JobsKpiIcon({ src, bg, leafWidth, leafHeight }: KpiIcon) {
@@ -185,8 +184,8 @@ function buildSummaryCards(jobs: JobListRow[], totalCandidateCount?: number | nu
   const visible = jobs.filter(
     (job) => normalizeJobRequisitionStatus(String(job.status ?? "")) !== "archived"
   );
-  const totalCandidates =
-    typeof totalCandidateCount === "number" ? totalCandidateCount : sumMetric(visible, applicantCount);
+  const totalCandidates = typeof totalCandidateCount === "number" && Number.isFinite(totalCandidateCount) && totalCandidateCount >= 0
+    ? totalCandidateCount : "—";
   const strongMatches = sumMetric(visible, strongMatchCount);
   const onboarded = sumMetric(visible, hiredApplicantCount);
 
@@ -198,7 +197,7 @@ function buildSummaryCards(jobs: JobListRow[], totalCandidateCount?: number | nu
       icon: { src: `${JOBS_ICONS}/kpi-bag.svg`, bg: "#DFEBFF", leafWidth: 30, leafHeight: 30 },
     },
     {
-      label: "Total Candidates",
+      label: "Total Applicants",
       value: totalCandidates,
       href: CANDIDATES_HREF,
       icon: {
@@ -249,9 +248,10 @@ export function JobsDashboard({
   onDelete,
   onArchive,
   onUnarchive,
+  canEditJobs = true,
+  canDeleteJobs = true,
 }: JobsDashboardProps) {
   const [appliedSearchTags, setAppliedSearchTags] = useState<string[]>([]);
-  const [kpiCardsExpanded, setKpiCardsExpanded] = useState(false);
   const [statusCards, setStatusCards] = useState<KpiCard[] | null>(null);
   const [cardBulkSelectMode, setCardBulkSelectMode] = useState(false);
   const summaryCards = useMemo(
@@ -315,8 +315,49 @@ export function JobsDashboard({
     workspaceJobs.length > 0 && workspaceJobs.every((job) => selectedIds.has(job.id));
   const someWorkspaceSelected = workspaceJobs.some((job) => selectedIds.has(job.id));
 
-  const hasStatusKpiCards = statusCards !== null && statusCards.length > 0;
-  const showKpiToggle = hasStatusKpiCards;
+  const statusMetricsContent =
+    statusCards === null ? (
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {Array.from({ length: 5 }, (_, index) => (
+          <div
+            key={index}
+            className="min-h-[80px] animate-pulse rounded-lg border border-[#E5E7EB] bg-white p-[14px]"
+          />
+        ))}
+      </div>
+    ) : statusCards.length > 0 ? (
+      <div className="space-y-4">
+        {groupStatuses(
+          statusCards.map((card, index) => ({
+            ...card,
+            id: card.id ?? card.href,
+            name: card.label,
+            sortOrder: card.sortOrder ?? index,
+            groupId: card.groupName ?? null,
+            groupName: card.groupName ?? null,
+            groupDescription: card.groupDescription ?? null,
+            groupSortOrder: card.groupSortOrder ?? null,
+            groupSystemKey: card.groupSystemKey ?? null,
+          }))
+        ).map((section) => (
+          <section key={section.key} className="space-y-2">
+            {section.name !== "Ungrouped" ? (
+              <h2
+                className="text-xs font-semibold uppercase tracking-wide text-[#64748B]"
+                title={section.description ?? undefined}
+              >
+                {section.shared ? closedGroupPickerLabel(section.name) : section.name}
+              </h2>
+            ) : null}
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+              {section.statuses.map((card) => (
+                <JobsKpiCard key={card.href} {...card} />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    ) : null;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
@@ -325,74 +366,15 @@ export function JobsDashboard({
       </h1>
 
       <div className="flex w-full min-w-0 flex-col gap-5">
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <p className="text-xs text-[#64748B]">Total Applicants counts unique people with applications, including closed applications. Candidates also includes profiles without an application.</p>
+        <MobileCollapsibleMetrics
+          className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4"
+          expandedContent={statusMetricsContent}
+        >
           {summaryCards.map((card) => (
             <JobsKpiCard key={card.label} {...card} />
           ))}
-        </div>
-
-        {showKpiToggle ? (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setKpiCardsExpanded((expanded) => !expanded)}
-              className={KPI_TOGGLE_BUTTON_CLASS}
-              aria-expanded={kpiCardsExpanded}
-            >
-              {kpiCardsExpanded ? "Show less" : "Show more"}
-              {kpiCardsExpanded ? (
-                <ChevronUp className="size-4 shrink-0" aria-hidden />
-              ) : (
-                <ChevronDown className="size-4 shrink-0" aria-hidden />
-              )}
-            </button>
-          </div>
-        ) : null}
-
-        {kpiCardsExpanded ? (
-          statusCards === null ? (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-              {Array.from({ length: 5 }, (_, index) => (
-                <div
-                  key={index}
-                  className="min-h-[80px] animate-pulse rounded-lg border border-[#E5E7EB] bg-white p-[14px]"
-                />
-              ))}
-            </div>
-          ) : statusCards.length > 0 ? (
-            <div className="space-y-4">
-              {groupStatuses(
-                statusCards.map((card, index) => ({
-                  ...card,
-                  id: card.id ?? card.href,
-                  name: card.label,
-                  sortOrder: card.sortOrder ?? index,
-                  groupId: card.groupName ?? null,
-                  groupName: card.groupName ?? null,
-                  groupDescription: card.groupDescription ?? null,
-                  groupSortOrder: card.groupSortOrder ?? null,
-                  groupSystemKey: card.groupSystemKey ?? null,
-                }))
-              ).map((section) => (
-                <section key={section.key} className="space-y-2">
-                  {section.name !== "Ungrouped" ? (
-                    <h2
-                      className="text-xs font-semibold uppercase tracking-wide text-[#64748B]"
-                      title={section.description ?? undefined}
-                    >
-                      {section.shared ? closedGroupPickerLabel(section.name) : section.name}
-                    </h2>
-                  ) : null}
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                    {section.statuses.map((card) => (
-                      <JobsKpiCard key={card.href} {...card} />
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          ) : null
-        ) : null}
+        </MobileCollapsibleMetrics>
       </div>
 
       {/* Same white card shell as Jobs listing card view — infinite scroll, no pagination. */}
@@ -406,16 +388,18 @@ export function JobsDashboard({
 
         <div className="flex w-full flex-col gap-3 border-b border-[#E5E7EB] px-[14px] py-3">
           <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:gap-3">
-            <Link href={JOBS_NEW_HREF} className={JOBS_CREATE_BUTTON_CLASS}>
-              <span className="relative size-4 shrink-0 overflow-hidden" aria-hidden>
-                <BrandedSvgIcon
-                  src={JOBS_CREATE_PLUS_ICON_SRC}
-                  className="absolute left-1/2 top-1/2 h-[9.33px] w-[9.33px] -translate-x-1/2 -translate-y-1/2"
-                  color="#FFFFFF"
-                />
-              </span>
-              Create a job
-            </Link>
+            {canEditJobs ? (
+              <Link href={JOBS_NEW_HREF} className={JOBS_CREATE_BUTTON_CLASS}>
+                <span className="relative size-4 shrink-0 overflow-hidden" aria-hidden>
+                  <BrandedSvgIcon
+                    src={JOBS_CREATE_PLUS_ICON_SRC}
+                    className="absolute left-1/2 top-1/2 h-[9.33px] w-[9.33px] -translate-x-1/2 -translate-y-1/2"
+                    color="#FFFFFF"
+                  />
+                </span>
+                Create a job
+              </Link>
+            ) : null}
             <Link href={JOBS_LISTING_HREF} className={JOBS_VIEW_ALL_BUTTON_CLASS}>
               View All Jobs
             </Link>
@@ -431,6 +415,8 @@ export function JobsDashboard({
             unpublishDisabled={selectedPublishedCount === 0}
             archiveDisabled={archiveBusy || selectedArchivableCount === 0}
             exportDisabled={exportDisabled}
+            canEdit={canEditJobs}
+            canDelete={canDeleteJobs}
             busy={archiveBusy || deleteBusy}
             onUnpublish={onBulkUnpublish}
             onArchive={onBulkArchive}
@@ -481,6 +467,8 @@ export function JobsDashboard({
             onDelete={onDelete}
             onArchive={onArchive}
             onUnarchive={onUnarchive}
+            canEditJobs={canEditJobs}
+            canDeleteJobs={canDeleteJobs}
           />
         </div>
       </section>

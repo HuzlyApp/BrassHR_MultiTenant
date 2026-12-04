@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
+import { useStaffModuleAccess } from "@/lib/admin/hooks/use-staff-module-access";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 import type { JobRequisitionInput, PlacementType, SourceType } from "@/lib/jobs/types";
 import type { JobScreeningQuestionInput } from "@/lib/jobs/screening-questions";
@@ -49,7 +50,6 @@ import {
   jobRequisitionInputFromApiRow,
   primaryButtonStyle,
   type JobFormOptionsPayload,
-  type JobFormStep,
   type JobFormUiState,
 } from "./job-form-shared";
 import {
@@ -65,6 +65,19 @@ import {
 } from "@/lib/jobs/job-requisition-form-draft";
 import { legalReturnHref } from "@/lib/signup/tenant-signup-draft";
 import { matchProfessionIdByName } from "@/lib/jobs/profession-text";
+import { validateJobCompensationFields, jobTitleValidationError, jobApplicationDeadlineError } from "@/lib/jobs/validation";
+import { locationFromFreeText } from "@/lib/service-area/normalize";
+import { jobFormStepFromUrl, useJobFormStep } from "./use-job-form-step";
+
+function hasMeaningfulJobDraft(job: JobRequisitionInput): boolean {
+  return Boolean(
+    job.publicTitle?.trim() ||
+      job.publicDescription?.trim() ||
+      job.professionId?.trim() ||
+      job.location?.trim() ||
+      job.employmentType?.trim()
+  );
+}
 
 const initialJob: JobRequisitionInput = {
   sourceType: "" as SourceType,
@@ -84,11 +97,15 @@ const initialJob: JobRequisitionInput = {
 export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const router = useRouter();
   const branding = useTenantBranding();
+  const { canEdit, loading: accessLoading } = useStaffModuleAccess();
+  const canEditJobs = canEdit("jobs");
   const brandVars = brandingToCssVars(branding) as CSSProperties;
   const brandStyle = primaryButtonStyle(brandVars);
 
   const [persistedJobId, setPersistedJobId] = useState(jobId);
-  const [step, setStep] = useState<JobFormStep>(jobId ? "requisition" : "setup");
+  const [baseUpdatedAt, setBaseUpdatedAt] = useState<string | null>(null);
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const { step, setStep, restoreStep } = useJobFormStep(jobId ? "requisition" : "setup", draftHydrated);
   const [job, setJob] = useState<JobRequisitionInput>(initialJob);
   const [ui, setUi] = useState<JobFormUiState>(defaultJobFormUiState);
   const [options, setOptions] = useState<JobFormOptionsPayload | null>(null);
@@ -113,6 +130,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [reviewEditField, setReviewEditField] = useState<ReviewEditFieldId | null>(null);
   const [originalStatus, setOriginalStatus] = useState<"draft" | "published">("draft");
+  const [originalJobStatus, setOriginalJobStatus] = useState<string>("draft");
   const [confirmRoutingChange, setConfirmRoutingChange] = useState(false);
   const [workflowChangeModal, setWorkflowChangeModal] = useState<{
     details: WorkflowChangeConfirmDetails;
@@ -120,10 +138,11 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   } | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [screeningQuestions, setScreeningQuestions] = useState<JobScreeningQuestionInput[]>([]);
-  const [draftHydrated, setDraftHydrated] = useState(false);
   const [serviceAreaBlocked, setServiceAreaBlocked] = useState(false);
   const [serviceAreaBlockMessage, setServiceAreaBlockMessage] = useState<string | null>(null);
   const skipJobLoadRef = useRef(false);
+  /** After a successful save we clear the draft; do not rewrite it when saving flips false. */
+  const draftClearedRef = useRef(false);
 
   const onServiceAreaBlockedChange = useCallback((blocked: boolean, message: string | null) => {
     setServiceAreaBlocked(blocked);
@@ -137,10 +156,14 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const privacyPolicyHref = legalReturnHref(LEGAL_ROUTES.privacyPolicy, returnTo);
 
   useLayoutEffect(() => {
-    const draft = readJobRequisitionFormDraft(jobId ?? null);
+    draftClearedRef.current = false;
+    // Existing jobs reload the saved revision, rather than silently restoring unsaved edits.
+    const draft = jobId ? null : readJobRequisitionFormDraft(null);
     if (draft) {
       skipJobLoadRef.current = Boolean(jobId);
-      setStep(draft.step);
+      setBaseUpdatedAt(draft.baseUpdatedAt ?? null);
+      setOriginalStatus(draft.originalStatus ?? "draft");
+      restoreStep(draft.step);
       setJob(draft.job);
       setUi(draft.ui);
       setMspSourcedByClient(draft.mspSourcedByClient);
@@ -153,12 +176,26 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       setConfirmRoutingChange(draft.confirmRoutingChange);
     }
     setDraftHydrated(true);
-  }, [jobId]);
+  }, [jobId, restoreStep]);
 
   useLayoutEffect(() => {
-    if (!draftHydrated || saving) return;
+    if (!draftHydrated || jobId) return;
+    const urlStep = jobFormStepFromUrl();
+    if (!urlStep || urlStep === "setup" || urlStep === "requisition" || urlStep === "msp-details") return;
+    if (hasMeaningfulJobDraft(job)) return;
+    restoreStep("setup");
+    const url = new URL(window.location.href);
+    url.searchParams.set("step", "setup");
+    window.history.replaceState(null, "", url);
+    setMessage("Continue the job wizard from Setup — unsaved progress was not found for this review link.");
+  }, [draftHydrated, job, jobId, restoreStep]);
+
+  useLayoutEffect(() => {
+    if (jobId || !draftHydrated || saving || draftClearedRef.current) return;
     writeJobRequisitionFormDraft({
       jobId: jobId ?? null,
+      baseUpdatedAt,
+      originalStatus,
       step,
       job,
       ui,
@@ -173,6 +210,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     });
   }, [
     draftHydrated,
+    baseUpdatedAt,
+    originalStatus,
     saving,
     jobId,
     step,
@@ -189,10 +228,13 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   ]);
 
   useEffect(() => {
-    void fetch("/api/admin/job-options", { cache: "no-store" })
+    void fetch("/api/admin/job-options", { cache: "no-store", signal: AbortSignal.timeout(15_000) })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Failed to load options");
+        if (!Array.isArray(payload.professions) || !Array.isArray(payload.specialties)) {
+          throw new Error("Job options are incomplete. Please reload this page and try again.");
+        }
         setOptions(payload);
       })
       .catch((error) => setMessage(error instanceof Error ? error.message : "Failed to load options"));
@@ -208,7 +250,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   useEffect(() => {
     if (jobId) return;
     setReferenceJobsLoading(true);
-    void fetch("/api/admin/jobs", { cache: "no-store" })
+    void fetch("/api/admin/jobs?fields=reference", { cache: "no-store", signal: AbortSignal.timeout(15_000) })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Failed to load jobs");
@@ -229,9 +271,11 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Failed to load job");
         const row = payload.job as Record<string, unknown>;
+        setBaseUpdatedAt(typeof row.updated_at === "string" ? row.updated_at : null);
         setOriginalStatus(
           isLiveJobRequisitionStatus(String(row.status ?? "")) ? "published" : "draft"
         );
+        setOriginalJobStatus(String(row.status ?? "draft").toLowerCase());
         const loadedJob = jobRequisitionInputFromApiRow(row);
         setJob(loadedJob);
         setUi(jobFormUiFromJob(loadedJob));
@@ -246,26 +290,44 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         }
         const mode = row.workflow_assignment_mode === "manual" ? "manual" : "automatic";
         setAssignmentMode(mode);
-        if (mode === "manual" && row.workflow_id) {
-          setOverrideWorkflowId(String(row.workflow_id));
+        if (row.workflow_id) {
           const flow = row.onboarding_flows as { name?: string } | { name?: string }[] | null;
           const flowName = Array.isArray(flow) ? flow[0]?.name : flow?.name;
-          setWorkflow({
-            workflowId: String(row.workflow_id),
-            workflowName: flowName ? String(flowName) : "Manually assigned workflow",
-            mappingCriteria: "Manual override",
-            source: "manual",
-          });
+          if (mode === "manual") {
+            setOverrideWorkflowId(String(row.workflow_id));
+            setWorkflow({
+              workflowId: String(row.workflow_id),
+              workflowName: flowName ? String(flowName) : "Manually assigned workflow",
+              mappingCriteria: "Manual override",
+              source: "manual",
+            });
+          } else {
+            setOverrideWorkflowId(null);
+            setWorkflow({
+              workflowId: String(row.workflow_id),
+              workflowName: flowName ? String(flowName) : "Assigned workflow",
+              source: "mapping",
+            });
+          }
+        } else {
+          setOverrideWorkflowId(null);
+          setWorkflow(null);
         }
-        setStep(loadedJob.sourceType === "MSP" ? "msp-details" : "requisition");
+        const urlStep = jobFormStepFromUrl();
+        if (!urlStep) {
+          setStep(loadedJob.sourceType === "MSP" ? "msp-details" : "requisition");
+        }
         setScreeningQuestions(
           Array.isArray(payload.screeningQuestions)
             ? (payload.screeningQuestions as JobScreeningQuestionInput[])
             : []
         );
       })
-      .catch((error) => setMessage(error instanceof Error ? error.message : "Failed to load job"));
-  }, [jobId]);
+      .catch((error) => {
+        setMessage(error instanceof Error ? error.message : "Failed to load job");
+        setStep("requisition");
+      });
+  }, [jobId, setStep]);
 
   /** MSP R&R locks employment type to Contract; EOR W2/1099 must be chosen by the user. */
   useEffect(() => {
@@ -310,7 +372,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     const params = new URLSearchParams();
     if (job.professionId) params.set("professionId", job.professionId);
     if (job.employmentType) params.set("employmentType", job.employmentType);
-    return `/admin_recruiter/dashboard/workflow-mappings?${params}`;
+    params.set("tab", "mappings");
+    return `/admin_recruiter/dashboard/onboarding-flows?${params}`;
   }, [job.employmentType, job.professionId]);
 
   useEffect(() => {
@@ -332,28 +395,33 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       return;
     }
 
-    if (!job.employmentType) {
+    // Preview must use UI fields (work location type / years) — they live on `ui`
+    // until save via applyUiToJob; reading only `job.*` left the banner on ACTION NEEDED
+    // until those fields were somehow copied onto `job` (BUG-153).
+    const preview = applyUiToJob(job, ui);
+    if (!preview.employmentType) {
       setWorkflow(null);
       setWorkflowWarning("");
       return;
     }
     const params = new URLSearchParams({
-      employmentType: job.employmentType,
+      employmentType: preview.employmentType,
     });
-    if (job.professionId) params.set("professionId", job.professionId);
-    if (job.specialtyId) params.set("specialtyId", job.specialtyId);
-    if (job.location) params.set("location", job.location);
-    if (job.jobLocationType) params.set("locationType", job.jobLocationType);
-    if (job.yearsOfExperience) params.set("yearsOfExperience", job.yearsOfExperience);
+    if (preview.professionId) params.set("professionId", preview.professionId);
+    if (preview.specialtyId) params.set("specialtyId", preview.specialtyId);
+    if (preview.location) params.set("location", preview.location);
+    if (preview.jobLocationType) params.set("locationType", preview.jobLocationType);
+    if (preview.yearsOfExperience) params.set("yearsOfExperience", preview.yearsOfExperience);
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void fetch(`/api/admin/jobs/workflow-preview?${params}`, {
         cache: "no-store",
-        signal: controller.signal,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
       })
         .then(async (response) => {
           const payload = await response.json();
+          if (controller.signal.aborted) return;
           if (response.ok && payload.match) {
             setWorkflow({
               workflowId: payload.match.workflowId,
@@ -374,6 +442,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           }
         })
         .catch((error) => {
+          if (controller.signal.aborted) return;
           if (error instanceof DOMException && error.name === "AbortError") return;
           setWorkflow(null);
           setWorkflowWarning("Workflow assignment could not be checked.");
@@ -395,6 +464,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     job.location,
     job.jobLocationType,
     job.yearsOfExperience,
+    ui.jobLocationType,
+    ui.yearsOfExperience,
     options?.workflows,
     options?.professions,
   ]);
@@ -403,7 +474,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     const name = job.profession?.trim();
     if (!name || !options?.professions?.length) return;
     const nextId = matchProfessionIdByName(options.professions, name);
-    if ((job.professionId || null) === (nextId || null)) return;
+    if (!nextId || (job.professionId || null) === nextId) return;
     setJob((current) => ({
       ...current,
       professionId: nextId ?? "",
@@ -411,7 +482,16 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     }));
   }, [job.profession, job.professionId, options?.professions]);
 
+  const professionChoices = useMemo(() => {
+    const rows = options?.professions ?? [];
+    const currentId = job.professionId?.trim();
+    if (!currentId || rows.some((item) => item.id === currentId)) return rows;
+    const name = job.profession?.trim() || "Selected profession";
+    return [...rows, { id: currentId, name }];
+  }, [job.profession, job.professionId, options?.professions]);
+
   function updateJob<K extends keyof JobRequisitionInput>(key: K, value: JobRequisitionInput[K]) {
+    setMessage("");
     if (
       originalStatus === "published" &&
       (key === "professionId" || key === "employmentType")
@@ -468,13 +548,15 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     const isRemote = isRemoteJobLocationType(current.jobLocationType ?? current.schedule);
 
     const location = current.location?.trim() || current.facility?.trim() || "";
+    const deadlineError = jobApplicationDeadlineError(current.applicationDeadline);
+    if (deadlineError) errors.applicationDeadline = deadlineError;
     if (isRemote) {
       if (ui.remoteStatesScope === "restrict" && !current.remoteAllowedStates?.length) {
         errors.remoteAllowedStates =
           "Select at least one state, or switch back to All States.";
       }
-    } else if (!location) {
-      errors.location = "Location is required.";
+    } else if (!locationFromFreeText(location, current.postalCode).state) {
+      errors.location = "Choose a worksite city and state from the suggestions.";
     }
 
     if (!current.shiftType?.trim()) {
@@ -494,6 +576,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         }
       }
     } else {
+      const titleError = jobTitleValidationError(current.publicTitle);
+      if (titleError) errors.publicTitle = titleError;
       if (!current.publicTitle?.trim()) {
         errors.publicTitle = "Job Title is required.";
       }
@@ -501,7 +585,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         errors.professionId = "Profession is required.";
       }
       if (!current.employmentType) {
-        errors.employmentType = "Employment Type is required.";
+        errors.employmentType = "Payroll Employment Type is required.";
       }
     }
 
@@ -540,15 +624,32 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       updateExistingApplicantsWorkflow: boolean;
     }
   ) {
+    if (saving) return;
+    if (persistedJobId && !baseUpdatedAt) {
+      setMessage("This draft has no saved revision. Use Reload saved job to load the latest version before saving.");
+      return;
+    }
     setSaving(true);
     setMessage("");
     setFieldErrors({});
     const payloadJob = buildPayloadJob();
 
+    const compensationErrors = validateJobCompensationFields(payloadJob, {
+      requireComplete: action === "publish",
+    });
+    if (Object.keys(compensationErrors).length > 0) {
+      setFieldErrors(compensationErrors);
+      setMessage(Object.values(compensationErrors)[0] ?? "Fix pay and hours before saving.");
+      setSaving(false);
+      if (step === "review" || step === "description") setStep("compensation");
+      return;
+    }
+
     if (action === "publish" && serviceAreaBlocked) {
       const blockedMessage = serviceAreaBlockMessage || SERVICE_AREA_COPY.location_not_enabled;
       setFieldErrors({ location: blockedMessage });
       setMessage(blockedMessage);
+      toast.error(blockedMessage);
       setSaving(false);
       // Stay on review when already reviewing — show the error there instead of jumping back.
       if (step !== "review") {
@@ -596,11 +697,13 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     try {
       const response = await fetch("/api/admin/jobs", {
         method: "POST",
+        signal: AbortSignal.timeout(20_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action,
           job: payloadJob,
           jobId: persistedJobId,
+          expectedUpdatedAt: persistedJobId ? baseUpdatedAt ?? undefined : undefined,
           screeningQuestions,
           confirmRoutingChange: confirmRoutingChange || workflowChange?.confirmWorkflowChange === true,
           confirmWorkflowChange: workflowChange?.confirmWorkflowChange === true,
@@ -632,6 +735,14 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           });
           return;
         }
+        if (response.status === 422 || payload.code === "LOCATION_NOT_ENABLED") {
+          const errText = readServiceAreaApiMessage(payload, SERVICE_AREA_COPY.location_not_enabled);
+          setFieldErrors((prev) => ({ ...prev, location: errText }));
+          setMessage(errText);
+          toast.error(errText);
+          setStep(payloadJob.sourceType === "MSP" ? "msp-details" : "requisition");
+          throw new Error(errText);
+        }
         setFieldErrors(payload.fieldErrors ?? {});
         const apiFieldErrors = (payload.fieldErrors ?? {}) as Record<string, string>;
         if (
@@ -653,12 +764,31 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       }
       if (payload.job?.id) {
         setPersistedJobId(String(payload.job.id));
+        setBaseUpdatedAt(typeof payload.job.updated_at === "string" ? payload.job.updated_at : null);
       }
       if (payload.serviceAreaWarning) {
         // Draft was saved with a hold warning — treat as successful save and leave the form.
         setOriginalStatus("draft");
+        setOriginalJobStatus("draft");
       }
+      draftClearedRef.current = true;
       clearJobRequisitionFormDraft();
+      if (!jobId) {
+        setPersistedJobId(undefined);
+        setBaseUpdatedAt(null);
+        setOriginalStatus("draft");
+        setOriginalJobStatus("draft");
+        setJob(initialJob);
+        setUi(defaultJobFormUiState());
+        setMspSourcedByClient(null);
+        setMspPlacementType(null);
+        setReferenceJobId(null);
+        setAssignmentMode("automatic");
+        setOverrideWorkflowId(null);
+        setWorkflow(null);
+        setTermsAccepted(false);
+        setScreeningQuestions([]);
+      }
       invalidateJobsListCache();
       setWorkflowChangeModal(null);
       setConfirmRoutingChange(false);
@@ -677,10 +807,26 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             : `Job updated. Re-analyzing ${reanalysisCount} candidates against the new description.`
         );
       }
+      if (reassigned === 0 && !(Number.isFinite(reanalysisCount) && reanalysisCount > 0)) {
+        const savedStatus = String(payload.job?.status ?? originalJobStatus).toLowerCase();
+        const isDraft = savedStatus === "draft" || (!persistedJobId && !payload.job?.id);
+        const defaultSaveMessage = isDraft ? "Job draft saved successfully." : "Job saved successfully.";
+        toast.success(
+          payload.serviceAreaWarning
+            ? "Draft saved. Review the service area before publishing."
+            : action === "publish"
+              ? "Job saved and published successfully."
+              : defaultSaveMessage
+        );
+      }
       router.push("/admin_recruiter/jobs");
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Failed to save job");
+      const errMsg = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")
+        ? "Saving took too long. Check the Jobs list before trying again, because the server may have saved this job."
+        : error instanceof Error ? error.message : "Failed to save job";
+      setMessage(errMsg);
+      toast.error(errMsg);
     } finally {
       setSaving(false);
     }
@@ -753,17 +899,19 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         setJob(nextJob);
         setUi(jobFormUiFromJob(nextJob));
       } else {
-        setJob((current) => ({
+        // No reference: always start blank. Do not keep a prior session/reference title
+        // that may still be sitting in draft state after leaving create and returning.
+        setJob({
           ...initialJob,
           sourceType: nextSourceType,
           placementType: nextPlacementType,
-          publicTitle: current.publicTitle,
+          publicTitle: "",
           employmentType: mspSourcedByClient
             ? nextPlacementType === "Recruit_and_EOR"
               ? ("" as JobRequisitionInput["employmentType"])
               : ("Contract" as JobRequisitionInput["employmentType"])
             : ("" as JobRequisitionInput["employmentType"]),
-        }));
+        });
         setUi(
           nextPlacementType === "Recruit_and_Release"
             ? {
@@ -774,6 +922,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
               }
             : defaultJobFormUiState()
         );
+        setScreeningQuestions([]);
       }
 
       setStep(mspSourcedByClient ? "msp-details" : "requisition");
@@ -785,6 +934,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   }
 
   function handleNext() {
+    setMessage("");
+    setFieldErrors({});
     if (step === "requisition" || step === "msp-details") {
       const errors = {
         ...validateRequisitionStep(buildPayloadJob()),
@@ -801,6 +952,13 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       return;
     }
     if (step === "compensation") {
+      const compensationErrors = validateJobCompensationFields(buildPayloadJob(), {
+        requireComplete: true,
+      });
+      if (Object.keys(compensationErrors).length > 0) {
+        setFieldErrors((current) => ({ ...current, ...compensationErrors }));
+        return;
+      }
       setStep("description");
       return;
     }
@@ -843,6 +1001,40 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const showPublishActions = step === "review";
   const requiresWorkflow = jobRequiresWorkflow(buildPayloadJob());
 
+  if (accessLoading) {
+    return (
+      <main className="w-full min-w-0 overflow-x-hidden px-2 py-3 min-[700px]:px-4 min-[700px]:py-4 lg:px-5">
+        <div className={JOB_FORM_PAGE_CARD_CLASS} style={brandVars}>
+          <p className="p-6 text-sm text-[#64748B]">Checking permissions…</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!canEditJobs) {
+    return (
+      <main className="w-full min-w-0 overflow-x-hidden px-2 py-3 min-[700px]:px-4 min-[700px]:py-4 lg:px-5">
+        <div className={JOB_FORM_PAGE_CARD_CLASS} style={brandVars}>
+          <div className={`${JOB_FORM_CENTER_COLUMN_CLASS} space-y-4 p-6`}>
+            <h1 className={JOB_POSTING_PAGE_TITLE_CLASS}>
+              {jobId ? "Editing not available" : "Creating jobs not available"}
+            </h1>
+            <p className={JOB_POSTING_HELPER_CLASS}>
+              Your role can view jobs but does not include edit permission for this module.
+            </p>
+            <Link
+              href={jobId ? `/admin_recruiter/jobs/${jobId}` : "/admin_recruiter/jobs"}
+              className="inline-flex text-sm font-medium no-underline transition hover:opacity-80"
+              style={{ color: branding.secondaryHex || "#012352" }}
+            >
+              {jobId ? "Back to job details" : "Back to jobs"}
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="w-full min-w-0 overflow-x-hidden px-2 py-3 min-[700px]:px-4 min-[700px]:py-4 lg:px-5">
       <div className={JOB_FORM_PAGE_CARD_CLASS} style={brandVars}>
@@ -879,6 +1071,12 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           {message ? (
             <div className="mb-5 whitespace-pre-line rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
               {message}
+              {persistedJobId ? <button type="button" className="mt-2 block underline" onClick={() => {
+                if (!window.confirm("Discard local changes and reload the saved job?")) return;
+                draftClearedRef.current = true;
+                clearJobRequisitionFormDraft();
+                window.location.reload();
+              }}>Reload saved job</button> : null}
             </div>
           ) : null}
 
@@ -936,7 +1134,20 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                 jobs={referenceJobOptions}
                 jobsLoading={referenceJobsLoading}
                 selectedReferenceJobId={referenceJobId}
-                onSelectReferenceJob={setReferenceJobId}
+                onSelectReferenceJob={(id) => {
+                  setReferenceJobId(id);
+                  if (!id) {
+                    // Clearing the picker must drop prefilled reference fields (BUG-524 sticky title).
+                    setJob((current) => ({
+                      ...initialJob,
+                      sourceType: current.sourceType,
+                      placementType: current.placementType,
+                      employmentType: current.employmentType,
+                    }));
+                    setUi(defaultJobFormUiState());
+                    setScreeningQuestions([]);
+                  }
+                }}
                 fieldErrors={fieldErrors}
               />
             ) : null}
@@ -947,8 +1158,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   job={job}
                   ui={ui}
                   fieldErrors={fieldErrors}
-                  professions={options?.professions ?? []}
-                  employmentTypes={options?.employmentTypes ?? ["W2", "1099"]}
+                  professions={professionChoices}
+                  employmentTypes={options?.employmentTypes ?? ["W2", "1099", "Contract"]}
                   onJobChange={updateJob}
                   onUiChange={updateUi}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
@@ -988,7 +1199,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   job={job}
                   ui={ui}
                   fieldErrors={fieldErrors}
-                  professions={options?.professions ?? []}
+                  professions={professionChoices}
                   onJobChange={updateJob}
                   onUiChange={updateUi}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
@@ -1048,15 +1259,28 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             ) : null}
 
             {step === "review" ? (
-              <JobFormStepReview
-                job={buildPayloadJob()}
-                ui={ui}
-                professionName={professionLabel}
-                onEditField={setReviewEditField}
-                brandVars={brandVars}
-                fieldErrors={fieldErrors}
-                onServiceAreaBlockedChange={onServiceAreaBlockedChange}
-              />
+              <>
+                <JobFormStepReview
+                  job={buildPayloadJob()}
+                  ui={ui}
+                  professionName={professionLabel}
+                  onEditField={setReviewEditField}
+                  brandVars={brandVars}
+                  fieldErrors={fieldErrors}
+                  onServiceAreaBlockedChange={onServiceAreaBlockedChange}
+                  screeningQuestions={screeningQuestions}
+                />
+                <JobFormWorkflowBanner
+                  workflowName={workflow?.workflowName}
+                  workflowWarning={workflowWarning}
+                  mappingCriteria={workflow?.mappingCriteria}
+                  mappingLink={mappingLink}
+                  canManageWorkflows={false}
+                  assignmentMode={assignmentMode}
+                  hideUnmappedDetails={job.sourceType === "MSP"}
+                  showMappingLink={false}
+                />
+              </>
             ) : null}
           </div>
 
@@ -1088,7 +1312,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
               termsAccepted={termsAccepted}
               brandStyle={brandStyle}
               saveDraftLabel={
-                serviceAreaBlocked || originalStatus === "draft" ? "Save draft" : "Save"
+                serviceAreaBlocked || (!persistedJobId && originalStatus === "draft") ? "Save draft" : "Save"
               }
               onBack={handleBack}
               onNext={handleNext}
@@ -1136,7 +1360,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         ui={ui}
         brandStyle={brandStyle}
         brandVars={brandVars}
-        professions={options?.professions ?? []}
+        professions={professionChoices}
         employmentTypes={options?.employmentTypes ?? ["W2", "1099", "Contract"]}
         sourceTypes={options?.sourceTypes ?? ["Internal", "MSP"]}
         employerOfRecordOptions={options?.employerOfRecordOptions ?? []}
@@ -1162,6 +1386,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         open={previewOpen}
         onOpenChange={setPreviewOpen}
         job={buildPayloadJob()}
+        screeningQuestions={screeningQuestions}
         ui={ui}
         companyName={branding.companyName}
         brandStyle={brandStyle}

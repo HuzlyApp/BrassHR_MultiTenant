@@ -11,6 +11,7 @@ import {
   startOfEasternDay,
   startOfEasternWeek,
 } from "@/lib/datetime/eastern";
+import { useAdminHeaderData } from "@/lib/admin/hooks/use-admin-header-data";
 import { formatSlotLabel } from "@/lib/interviews/format";
 import type { InterviewApplicationOption } from "@/app/api/admin/applicant-appointments/applications/route";
 import type {
@@ -115,6 +116,7 @@ export function ScheduleInterviewModal({
   mode = "create",
 }: ScheduleInterviewModalProps) {
   const isReschedule = mode === "reschedule";
+  const { userId: currentUserId } = useAdminHeaderData();
   const [workerId, setWorkerId] = useState("");
   const [applications, setApplications] = useState<InterviewApplicationOption[]>([]);
   const [applicationsLoading, setApplicationsLoading] = useState(false);
@@ -210,13 +212,15 @@ export function ScheduleInterviewModal({
 
   /** Load the applicant's open applications so the recruiter can pick the job to interview for. */
   useEffect(() => {
-    if (!open || fixedApplicationId || initialValues?.applicationId) {
-      if (initialValues?.applicationId) setApplicationId(initialValues.applicationId);
+    if (!open) return;
+
+    const lockedApplicationId = fixedApplicationId || initialValues?.applicationId || "";
+    if (lockedApplicationId) setApplicationId(lockedApplicationId);
+
+    if (!resolvedWorkerId) {
+      setApplications([]);
       return;
     }
-    setApplications([]);
-    setApplicationId("");
-    if (!resolvedWorkerId) return;
 
     let cancelled = false;
     setApplicationsLoading(true);
@@ -231,7 +235,9 @@ export function ScheduleInterviewModal({
         if (cancelled || !res.ok) return;
         const list = data.applications ?? [];
         setApplications(list);
-        setApplicationId(list.length === 1 ? list[0].id : "");
+        if (!lockedApplicationId) {
+          setApplicationId(list.length === 1 ? list[0].id : "");
+        }
       })
       .finally(() => {
         if (!cancelled) setApplicationsLoading(false);
@@ -282,6 +288,15 @@ export function ScheduleInterviewModal({
       cancelled = true;
     };
   }, [open, initialValues]);
+
+  /** New schedule: default-select the logged-in staff member in Interviewers. */
+  useEffect(() => {
+    if (!open || isReschedule || initialValues?.interviewers?.length) return;
+    if (!currentUserId || teamMembers.length === 0) return;
+    const selfId = teamMembers.find((member) => member.id === currentUserId)?.id;
+    if (!selfId) return;
+    setSelectedInterviewerIds((current) => (current.length > 0 ? current : [selfId]));
+  }, [open, isReschedule, initialValues, currentUserId, teamMembers]);
 
   useEffect(() => {
     if (!open) return;

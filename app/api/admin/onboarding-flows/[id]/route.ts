@@ -5,12 +5,15 @@ import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-eff
 import type { OnboardingDbClient } from "@/lib/onboarding/load-tenant-config";
 import {
   deleteOnboardingFlow,
+  duplicateOnboardingFlow,
   getOnboardingFlowById,
   OnboardingFlowDeleteError,
+  OnboardingFlowConflictError,
   saveOnboardingFlowAsTemplate,
   updateOnboardingFlow,
   type OnboardingFlowStatus,
 } from "@/lib/onboarding/onboarding-flows";
+import { getOnboardingLibraryById } from "@/lib/onboarding/onboarding-libraries";
 import { publishOnboardingFromWorkflow } from "@/lib/onboarding/publish-onboarding-from-workflow";
 import { syncActiveWorkflowInstancesSafely } from "@/lib/onboarding/sync-workflow-instances";
 import {
@@ -35,7 +38,7 @@ async function resolveTenantId(
   });
 }
 
-export async function GET(_req: NextRequest, context: RouteContext) {
+export async function GET(req: NextRequest, context: RouteContext) {
   const auth = await requireStaffApiSession();
   if (auth instanceof NextResponse) return auth;
   const forbidden = requireWorkflowAdmin(auth);
@@ -57,7 +60,9 @@ export async function GET(_req: NextRequest, context: RouteContext) {
       );
     }
 
-    const flow = await getOnboardingFlowById(supabase as OnboardingDbClient, tenantId, id);
+    const flow = await getOnboardingFlowById(supabase as OnboardingDbClient, tenantId, id, {
+      includePendingDraft: req.nextUrl.searchParams.get("includePendingDraft") === "true",
+    });
     if (!flow) {
       return NextResponse.json({ error: "Flow not found" }, { status: 404 });
     }
@@ -70,9 +75,12 @@ export async function GET(_req: NextRequest, context: RouteContext) {
 }
 
 type PatchBody = {
+  expectedUpdatedAt?: string;
+  duplicate?: boolean;
   name?: string;
   status?: OnboardingFlowStatus;
   libraryId?: string | null;
+  employmentType?: "W2" | "1099" | "RNR" | null;
   builderDraft?: SerializableWorkflowState;
   publish?: boolean;
   saveTemplate?: boolean;
@@ -108,6 +116,11 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       );
     }
 
+    if (body.duplicate === true) {
+      const flow = await duplicateOnboardingFlow(supabase as OnboardingDbClient, tenantId, id, auth.userId);
+      return NextResponse.json({ flow }, { status: 201 });
+    }
+
     const builderDraft =
       body.builderDraft && isSerializableWorkflowState(body.builderDraft)
         ? body.builderDraft
@@ -119,12 +132,38 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
     // Do not demote to draft when the client omits publish or sends publish:false on autosave.
 
+    const nextLibraryId =
+      body.libraryId === undefined
+        ? undefined
+        : typeof body.libraryId === "string"
+          ? body.libraryId.trim() || null
+          : body.libraryId;
+    if (typeof nextLibraryId === "string") {
+      const library = await getOnboardingLibraryById(
+        supabase as OnboardingDbClient,
+        tenantId,
+        nextLibraryId
+      );
+      if (!library) {
+        return NextResponse.json({ error: "Library not found for this tenant" }, { status: 404 });
+      }
+    }
+
+    const employmentType =
+      body.employmentType === "W2" || body.employmentType === "1099" || body.employmentType === "RNR"
+        ? body.employmentType
+        : body.employmentType === null
+          ? null
+          : undefined;
+
     const flow = await updateOnboardingFlow(supabase as OnboardingDbClient, tenantId, id, {
       name: body.name,
       status,
-      libraryId: body.libraryId,
+      libraryId: nextLibraryId,
+      employmentType,
       builderDraft,
       updatedBy: auth.userId,
+      expectedUpdatedAt: body.expectedUpdatedAt,
     });
 
     if (body.publish === true) {
@@ -163,6 +202,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ flow, savedTemplate });
   } catch (err: unknown) {
     console.error("[onboarding-flows PATCH]", err);
+    if (err instanceof OnboardingFlowConflictError) return NextResponse.json({ error: err.message, code: "FLOW_CONFLICT" }, { status: 409 });
     const msg = err instanceof Error ? err.message : "Failed to update flow";
     const status = msg.includes("already exists") ? 409 : msg === "Flow not found" ? 404 : 500;
     return NextResponse.json({ error: msg }, { status });

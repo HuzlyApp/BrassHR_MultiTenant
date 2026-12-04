@@ -1,3 +1,5 @@
+import { sanitizeDocumentImage } from "@/lib/security/sanitize-document-image";
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -6,7 +8,13 @@ import {
   readOnboardingTenantSlugFromRequest,
   resolveOnboardingWorker,
 } from "@/lib/onboarding/resolve-onboarding-worker";
-import { isAcceptedDocumentFileType } from "@/lib/document-upload-helpers";
+import {
+  coerceAcceptedFileTypes,
+  isAcceptedDocumentFileType,
+  maxRequiredFileUploadLabel,
+  resolveMaxRequiredFileUploadBytes,
+} from "@/lib/document-upload-helpers";
+import { isDraftPreviewApplicantId } from "@/lib/onboarding/is-draft-preview";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
 import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { hireGateFromApplications } from "@/lib/onboarding/lock-post-hire";
@@ -19,8 +27,30 @@ import type { TenantOnboardingStep } from "@/lib/onboarding/types";
 
 export const runtime = "nodejs";
 
+const DEFAULT_DOCUMENT_FILE_TYPES = [
+  "pdf",
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+  "doc",
+  "docx",
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+];
+
 function sanitizeFileName(name: string): string {
   return name.replace(/[/\\?%*:|"<>]/g, "_").slice(0, 200);
+}
+
+function resolveAcceptedTypes(configured: unknown): string[] {
+  const listed = coerceAcceptedFileTypes(configured);
+  // Keep tenant config, but always allow the standard document set (incl. Word).
+  return [...new Set([...listed, ...DEFAULT_DOCUMENT_FILE_TYPES])];
 }
 
 async function saveWorkflowCredentialUpload(input: {
@@ -44,7 +74,7 @@ async function saveWorkflowCredentialUpload(input: {
     .maybeSingle();
   if (error || !workflowDoc) return null;
 
-  const buffer = Buffer.from(await input.file.arrayBuffer());
+  const buffer = await sanitizeDocumentImage(input.file.name, Buffer.from(await input.file.arrayBuffer()));
   const objectPath = `${input.tenantId}/${input.workerId}/${input.requiredDocumentId}/${randomUUID()}-${sanitizeFileName(input.file.name)}`;
   const { error: uploadError } = await input.supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
@@ -91,25 +121,31 @@ async function saveProfessionDocumentUpload(input: {
   file: File;
   issuedDate: string;
   expiryDate: string;
+  uploadedByUserId?: string | null;
 }): Promise<NextResponse | null> {
   const { data, error } = await input.supabase
     .from("tenant_profession_documents")
     .select("id, has_expiration")
     .eq("id", input.professionDocumentId)
     .eq("tenant_id", input.tenantId)
+    .or(`worker_id.is.null,worker_id.eq.${input.workerId}`)
     .eq("is_active", true)
     .maybeSingle();
   const professionDoc = data as { id: string; has_expiration?: boolean | null } | null;
   if (error || !professionDoc) return null;
 
-  if (!isAcceptedDocumentFileType(input.file, ["pdf", "png", "jpg", "jpeg", "webp"])) {
+  if (!isAcceptedDocumentFileType(input.file, DEFAULT_DOCUMENT_FILE_TYPES)) {
     return NextResponse.json(
-      { error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." },
+      { error: "File type not allowed. Upload a PNG, JPG, WebP, PDF, DOC, or DOCX." },
       { status: 400 }
     );
   }
-  if (input.file.size > 10 * 1024 * 1024) {
-    return NextResponse.json({ error: "File exceeds 10MB limit" }, { status: 400 });
+  const maxBytes = resolveMaxRequiredFileUploadBytes();
+  if (input.file.size > maxBytes) {
+    return NextResponse.json(
+      { error: `File is too large (max ${maxRequiredFileUploadLabel(maxBytes)}).` },
+      { status: 400 }
+    );
   }
 
   const { validateCredentialDates } = await import("@/lib/professions/catalog");
@@ -141,7 +177,7 @@ async function saveProfessionDocumentUpload(input: {
     );
   }
 
-  const buffer = Buffer.from(await input.file.arrayBuffer());
+  const buffer = await sanitizeDocumentImage(input.file.name, Buffer.from(await input.file.arrayBuffer()));
   const objectPath = `${input.tenantId}/${input.workerId}/${input.professionDocumentId}/${randomUUID()}-${sanitizeFileName(input.file.name)}`;
   const { error: uploadError } = await input.supabase.storage
     .from(WORKER_REQUIRED_FILES_BUCKET)
@@ -153,7 +189,7 @@ async function saveProfessionDocumentUpload(input: {
     return NextResponse.json({ error: uploadError.message }, { status: 500 });
   }
 
-  const row = {
+  const rowBase = {
     tenant_id: input.tenantId,
     worker_id: input.workerId,
     profession_document_id: input.professionDocumentId,
@@ -166,10 +202,23 @@ async function saveProfessionDocumentUpload(input: {
     expiry_date: hasExpiration ? input.expiryDate || null : null,
     uploaded_at: new Date().toISOString(),
   };
+  const rowWithUploader = {
+    ...rowBase,
+    uploaded_by_user_id: input.uploadedByUserId ?? null,
+  };
 
-  const { error: writeError } = await input.supabase
-    .from("worker_profession_document_uploads")
-    .insert(row as Record<string, unknown>);
+  let writeError = (
+    await input.supabase
+      .from("worker_profession_document_uploads")
+      .insert(rowWithUploader as Record<string, unknown>)
+  ).error;
+  if (writeError && /uploaded_by_user_id/i.test(writeError.message)) {
+    writeError = (
+      await input.supabase
+        .from("worker_profession_document_uploads")
+        .insert(rowBase as Record<string, unknown>)
+    ).error;
+  }
   if (writeError) {
     return NextResponse.json({ error: writeError.message }, { status: 500 });
   }
@@ -178,6 +227,9 @@ async function saveProfessionDocumentUpload(input: {
 }
 
 export async function POST(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   try {
     const limited = await enforceRateLimit(req, {
       namespace: "onboarding-documents-upload",
@@ -196,6 +248,15 @@ export async function POST(req: NextRequest) {
 
     if (!file || !applicantId || !requiredDocumentId) {
       return NextResponse.json({ error: "Missing file, applicantId, or requiredDocumentId" }, { status: 400 });
+    }
+
+    if (isDraftPreviewApplicantId(applicantId)) {
+      return NextResponse.json({
+        ok: true,
+        draftPreview: true,
+        uploadId: `draft-preview-${randomUUID()}`,
+        fileName: file.name,
+      });
     }
 
     const url = getSupabaseUrl();
@@ -244,6 +305,7 @@ export async function POST(req: NextRequest) {
         file,
         issuedDate: String(formData.get("issuedDate") ?? ""),
         expiryDate: String(formData.get("expiryDate") ?? ""),
+        uploadedByUserId: applicantId,
       });
       if (professionSaved) return professionSaved;
 
@@ -305,23 +367,29 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const maxMb = Number(reqDoc.max_file_size_mb) || 10;
+    const configuredMaxMb = Number(reqDoc.max_file_size_mb);
+    const platformMaxBytes = resolveMaxRequiredFileUploadBytes();
+    const platformMaxMb = Math.max(1, Math.round(platformMaxBytes / (1024 * 1024)));
+    const maxMb =
+      Number.isFinite(configuredMaxMb) && configuredMaxMb > 0
+        ? Math.min(configuredMaxMb, platformMaxMb)
+        : platformMaxMb;
     const maxBytes = maxMb * 1024 * 1024;
     if (file.size > maxBytes) {
       return NextResponse.json({ error: `File exceeds ${maxMb}MB limit` }, { status: 400 });
     }
 
-    const accepted = Array.isArray(reqDoc.accepted_file_types)
-      ? (reqDoc.accepted_file_types as string[])
-      : [];
+    const accepted = resolveAcceptedTypes(
+      Array.isArray(reqDoc.accepted_file_types) ? (reqDoc.accepted_file_types as string[]) : []
+    );
     if (!isAcceptedDocumentFileType(file, accepted)) {
       return NextResponse.json(
-        { error: "File type not allowed. Upload a PNG, JPG, WebP, or PDF." },
+        { error: "File type not allowed. Upload a PNG, JPG, WebP, PDF, DOC, or DOCX." },
         { status: 400 }
       );
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const buffer = await sanitizeDocumentImage(file.name, Buffer.from(await file.arrayBuffer()));
     const objectPath = `${ctx.tenantId}/${ctx.workerId}/${requiredDocumentId}/${randomUUID()}-${sanitizeFileName(file.name)}`;
 
     const { error: uploadError } = await supabase.storage
@@ -372,6 +440,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   try {
     const body = (await req.json()) as {
       applicantId?: string;
@@ -382,6 +453,10 @@ export async function DELETE(req: NextRequest) {
     const uploadId = body.uploadId?.trim() ?? "";
     if (!applicantId || !uploadId) {
       return NextResponse.json({ error: "applicantId and uploadId are required" }, { status: 400 });
+    }
+
+    if (isDraftPreviewApplicantId(applicantId)) {
+      return NextResponse.json({ ok: true, draftPreview: true });
     }
 
     const url = getSupabaseUrl();

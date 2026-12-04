@@ -49,7 +49,7 @@ export function useOnboardingFlow(flowId: string | null) {
       const res = await fetch(`/api/admin/onboarding-flows/${flowId}`, {
         ...(await staffFetchInit({ "Content-Type": "application/json" })),
         method: "PATCH",
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, expectedUpdatedAt: query.data?.updatedAt }),
       });
       const data = (await res.json()) as {
         flow?: OnboardingFlowDetail;

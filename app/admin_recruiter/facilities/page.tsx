@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { Building2, Plus, Search } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
@@ -18,6 +19,7 @@ import {
 import { candidateStatusBadgeClassName } from "@/app/admin_recruiter/candidates/candidate-status-badge";
 import { filterFacilitiesBySearch } from "@/lib/facilities/facility-management-service";
 import type { FacilityAssignedWorker, FacilityManagementItem } from "@/lib/facilities/types";
+import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 
 const BRAND_ICON = "var(--brand-primary)";
 const FACILITY_CARD_GRID_CLASS = "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3";
@@ -321,15 +323,25 @@ function AssignedCandidateCard({ worker }: { worker: FacilityAssignedWorker }) {
 }
 
 export default function FacilitiesPage() {
+  const clientId = useSearchParams().get("client")?.trim() || "";
+  const { canEdit: canEditOrganization } = useModulePermission("organization");
   const [facilities, setFacilities] = useState<FacilityManagementItem[]>([]);
   const [loadingFacilities, setLoadingFacilities] = useState(true);
   const [facilitiesError, setFacilitiesError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(null);
   const [assignedWorkers, setAssignedWorkers] = useState<FacilityAssignedWorker[]>([]);
+  const [assignmentToRemove, setAssignmentToRemove] = useState("");
+  const [unassigning, setUnassigning] = useState(false);
   const [loadingAssignments, setLoadingAssignments] = useState(false);
   const [assignmentsError, setAssignmentsError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [editingFacility, setEditingFacility] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [mutationBusy, setMutationBusy] = useState(false);
+  const [mutationError, setMutationError] = useState<string | null>(null);
   const [showAssignCandidateModal, setShowAssignCandidateModal] = useState(false);
   const [assignedCandidatesView, setAssignedCandidatesView] = useState<"card" | "list">("card");
 
@@ -337,7 +349,10 @@ export default function FacilitiesPage() {
     setLoadingFacilities(true);
     setFacilitiesError(null);
     try {
-      const res = await fetch("/api/admin/facilities", { cache: "no-store" });
+      const query = new URLSearchParams();
+      if (clientId) query.set("client", clientId);
+      if (showArchived) query.set("archived", "1");
+      const res = await fetch(`/api/admin/facilities?${query}`, { cache: "no-store" });
       const json = (await res.json()) as {
         facilities?: FacilityManagementItem[];
         error?: string;
@@ -352,7 +367,7 @@ export default function FacilitiesPage() {
     } finally {
       setLoadingFacilities(false);
     }
-  }, []);
+  }, [clientId, showArchived]);
 
   const loadAssignments = useCallback(async (facilityId: string) => {
     setLoadingAssignments(true);
@@ -379,6 +394,7 @@ export default function FacilitiesPage() {
   }, [loadFacilities]);
 
   useEffect(() => {
+    setAssignmentToRemove("");
     if (!selectedFacilityId) {
       setAssignedWorkers([]);
       setAssignmentsError(null);
@@ -392,10 +408,44 @@ export default function FacilitiesPage() {
     [facilities, searchQuery]
   );
 
+  async function unassignWorker() {
+    if (!selectedFacilityId || !assignmentToRemove || unassigning) return;
+    const worker = assignedWorkers.find((item) => item.assignmentId === assignmentToRemove);
+    if (!worker || !window.confirm(`Unassign ${workerName(worker)} from this facility?`)) return;
+    setUnassigning(true);
+    try {
+      const response = await fetch(`/api/admin/facilities/${encodeURIComponent(selectedFacilityId)}/assignments`, {
+        method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assignmentId: assignmentToRemove }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Could not unassign worker.");
+      setAssignmentToRemove("");
+      await Promise.all([loadFacilities(), loadAssignments(selectedFacilityId)]);
+      toast.success("Worker unassigned from facility.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not unassign worker."); }
+    finally { setUnassigning(false); }
+  }
+
   const selectedFacility = useMemo(
     () => facilities.find((facility) => facility.id === selectedFacilityId) ?? null,
     [facilities, selectedFacilityId]
   );
+
+  async function updateFacility(action: "edit" | "archive" | "restore") {
+    if (!selectedFacility || mutationBusy) return;
+    if (action !== "edit" && !window.confirm(`${action === "archive" ? "Archive" : "Restore"} ${selectedFacility.name}? Existing assignments and history will be preserved.`)) return;
+    setMutationBusy(true);
+    setMutationError(null);
+    try {
+      const response = await fetch(`/api/admin/facilities/${encodeURIComponent(selectedFacility.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, name: editName, phone: editPhone }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Could not update facility.");
+      setEditingFacility(false);
+      await loadFacilities();
+      toast.success(action === "edit" ? "Facility updated." : action === "archive" ? "Facility archived." : "Facility restored.");
+    } catch (error) { setMutationError(error instanceof Error ? error.message : "Could not update facility."); }
+    finally { setMutationBusy(false); }
+  }
 
   useEffect(() => {
     if (selectedFacilityId && !facilities.some((facility) => facility.id === selectedFacilityId)) {
@@ -417,46 +467,64 @@ export default function FacilitiesPage() {
             Locations
           </h1>
           <p className={CANDIDATES_PAGE_SUBTITLE_CLASS} style={CANDIDATES_PAGE_SUBTITLE_STYLE}>
-            View locations and assigned candidates
+            View locations and assigned workers
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreateModal(true)}
-          className="hidden h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-(--brand-primary) px-4 text-sm font-semibold text-white transition hover:opacity-90 sm:inline-flex"
-        >
-          <Plus className="h-4 w-4 shrink-0" />
-          Create Facility
-        </button>
+        {canEditOrganization ? (
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="hidden h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-(--brand-primary) px-4 text-sm font-semibold text-white transition hover:opacity-90 sm:inline-flex"
+          >
+            <Plus className="h-4 w-4 shrink-0" />
+            Create Facility
+          </button>
+        ) : null}
       </div>
 
-      <div className="mb-4 flex flex-col gap-2 min-[500px]:flex-row min-[500px]:items-center sm:mb-5 sm:justify-between sm:gap-3">
-        <div className="relative min-w-0 w-full min-[500px]:flex-1 sm:max-w-md">
+      <div className="mb-4 flex flex-col gap-2 sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        {/* Search first on mobile; middle on desktop */}
+        <div className="relative order-1 min-w-0 w-full sm:order-2 sm:max-w-md sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
           <input
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Search locations"
-            className="h-11 w-full rounded-lg border border-[#D8E0EA] py-2 pl-9 pr-3 text-base text-[#0F172A] outline-none focus:border-(--brand-primary) sm:h-10 sm:text-sm"
+            className="h-11 w-full rounded-lg border border-[#D8E0EA] bg-white py-2 pl-9 pr-3 text-base text-black outline-none placeholder:text-[#94A3B8] focus:border-(--brand-primary) focus:bg-white focus:text-black sm:h-10 sm:text-sm"
           />
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreateModal(true)}
-          className="inline-flex h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-(--brand-primary) px-3 text-sm font-semibold text-white transition hover:opacity-90 min-[500px]:w-auto min-[500px]:px-4 sm:hidden"
-          aria-label="Create Facility"
-        >
-          <Plus className="h-4 w-4 shrink-0" />
-          <span>Create Facility</span>
-        </button>
-        <div className="hidden text-sm text-[#64748B] sm:block sm:shrink-0">
+
+        {/* Mobile: Archive left + Create right on one row. Desktop: Archive only (Create stays in page header). */}
+        <div className="order-2 grid grid-cols-2 gap-2 sm:order-1 sm:contents">
+          <button
+            type="button"
+            aria-pressed={showArchived}
+            className="inline-flex h-11 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-2 text-center text-xs font-medium text-[#0F172A] sm:h-auto sm:justify-start sm:px-3 sm:py-2 sm:text-left sm:text-sm"
+            onClick={() => {
+              setShowArchived((value) => !value);
+              setEditingFacility(false);
+              setMutationError(null);
+            }}
+          >
+            {showArchived ? "Show active facilities" : "Show archived facilities"}
+          </button>
+          {canEditOrganization ? (
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-(--brand-primary) px-2 text-xs font-semibold text-white transition hover:opacity-90 sm:hidden"
+              aria-label="Create Facility"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span>Create Facility</span>
+            </button>
+          ) : null}
+        </div>
+
+        <div className="order-3 text-sm text-[#64748B] sm:shrink-0">
           {loadingFacilities ? "Loading..." : `${filteredFacilities.length} facilities`}
         </div>
-      </div>
-
-      <div className="mb-4 text-sm text-[#64748B] sm:hidden">
-        {loadingFacilities ? "Loading..." : `${filteredFacilities.length} facilities`}
       </div>
 
       {facilitiesError ? (
@@ -487,7 +555,8 @@ export default function FacilitiesPage() {
                   <button
                     key={facility.id}
                     type="button"
-                    onClick={() => setSelectedFacilityId(facility.id)}
+                    disabled={mutationBusy}
+                    onClick={() => { setSelectedFacilityId(facility.id); setEditingFacility(false); setMutationError(null); }}
                     className={`h-auto w-full rounded-xl border p-3.5 text-left transition sm:p-4 ${
                       selected
                         ? "border-(--brand-primary) bg-[#F0FDFA] shadow-[0_0_0_1px_var(--brand-primary)]"
@@ -510,8 +579,8 @@ export default function FacilitiesPage() {
                         <span className="rounded-full bg-[#F3F4F6] px-2 py-1">{facility.facilityType}</span>
                       ) : null}
                       <span className="rounded-full bg-[#ECFDF5] px-2 py-1 text-[#047857]">
-                        <span className="sm:hidden">Candidates: {facility.assignedCount}</span>
-                        <span className="hidden sm:inline">Assigned candidates: {facility.assignedCount}</span>
+                        <span className="sm:hidden">Workers: {facility.assignedCount}</span>
+                        <span className="hidden sm:inline">Assigned workers: {facility.assignedCount}</span>
                       </span>
                       <span className="text-[#94A3B8] sm:text-[#64748B]">Created {formatDate(facility.createdAt)}</span>
                     </div>
@@ -525,41 +594,100 @@ export default function FacilitiesPage() {
         <section className="rounded-xl border border-[#E5E7EB] bg-white p-3 sm:p-4 lg:p-5">
           {!selectedFacility ? (
             <div className="rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-4 py-8 text-center text-sm text-[#6B7280] sm:px-6 sm:py-10">
-              Select a facility to view assigned candidates.
+              Select a facility to view assigned workers.
             </div>
           ) : (
             <>
               <div className="mb-4 border-b border-[#E5E7EB] pb-4 sm:mb-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="min-w-0 w-full flex-1">
                     <h2 className="text-base font-semibold break-words text-[#111827] sm:text-lg">
-                      Assigned Candidates for {selectedFacility.name}
+                      Assigned Workers for {selectedFacility.name}
                     </h2>
                     <p className="mt-1 text-sm leading-snug break-words text-[#6B7280]">
                       {selectedFacility.address || "No address on file"}
                     </p>
                     {!loadingAssignments ? (
                       <p className="mt-2 text-sm text-[#64748B]">
-                        {assignedWorkers.length} candidate{assignedWorkers.length === 1 ? "" : "s"}
+                        {assignedWorkers.length} worker{assignedWorkers.length === 1 ? "" : "s"}
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-                    <button
-                      type="button"
-                      onClick={() => setShowAssignCandidateModal(true)}
-                      className="inline-flex h-9 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-4 text-sm font-semibold text-white transition hover:opacity-90"
-                    >
-                      Assign Candidate
-                    </button>
-                    <CandidatesViewToggle
-                      view={assignedCandidatesView}
-                      onViewChange={setAssignedCandidatesView}
-                      size="sm"
-                    />
+
+                  <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:w-auto lg:justify-end">
+                    {canEditOrganization ? (
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                        {!showArchived ? (
+                          <button
+                            type="button"
+                            disabled={mutationBusy}
+                            className="inline-flex h-10 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#0F172A] disabled:opacity-50 sm:h-auto sm:py-2"
+                            onClick={() => {
+                              setEditName(selectedFacility.name);
+                              setEditPhone(selectedFacility.phone || "");
+                              setEditingFacility(true);
+                              setMutationError(null);
+                            }}
+                          >
+                            Edit facility
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={mutationBusy}
+                          className="inline-flex h-10 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#0F172A] disabled:opacity-50 sm:h-auto sm:py-2"
+                          onClick={() => void updateFacility(showArchived ? "restore" : "archive")}
+                        >
+                          {showArchived ? "Restore facility" : "Archive facility"}
+                        </button>
+                      </div>
+                    ) : null}
+
+                    <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+                      {canEditOrganization && !showArchived ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowAssignCandidateModal(true)}
+                          className="inline-flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-4 text-sm font-semibold text-white transition hover:opacity-90 sm:h-9 sm:flex-none"
+                        >
+                          Assign Worker
+                        </button>
+                      ) : null}
+                      <div className="shrink-0">
+                        <CandidatesViewToggle
+                          view={assignedCandidatesView}
+                          onViewChange={setAssignedCandidatesView}
+                          size="sm"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
+
+              {mutationError ? <p role="alert" className="mb-4 text-sm text-red-700">{mutationError}</p> : null}
+              {editingFacility && canEditOrganization ? <form className="mb-4 space-y-3 rounded-lg border p-4" onSubmit={(event) => { event.preventDefault(); void updateFacility("edit"); }}>
+                <label className="block text-sm">Facility name<input required maxLength={120} className="mt-1 block w-full rounded border px-3 py-2" value={editName} onChange={(event) => { setEditName(event.target.value); setMutationError(null); }} /></label>
+                <label className="block text-sm">Phone<input type="tel" className="mt-1 block w-full rounded border px-3 py-2" value={editPhone} onChange={(event) => { setEditPhone(event.target.value); setMutationError(null); }} /></label>
+                <button type="submit" disabled={mutationBusy} className="rounded border px-3 py-2 text-sm">{mutationBusy ? "Saving…" : "Save facility"}</button>
+                <button type="button" disabled={mutationBusy} className="ml-3 text-sm underline" onClick={() => setEditingFacility(false)}>Cancel</button>
+              </form> : null}
+
+              {canEditOrganization && assignedWorkers.length > 0 ? (
+                <div className="mb-4 flex flex-wrap items-center gap-2">
+                  <label className="min-w-0 flex-1 text-xs text-[#64748B]">
+                    Manage assignment
+                    <select className="mt-1 h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2 text-sm" value={assignmentToRemove} onChange={(event) => setAssignmentToRemove(event.target.value)}>
+                      <option value="">Select a worker to unassign</option>
+                      {assignedWorkers.map((worker) => <option key={worker.assignmentId} value={worker.assignmentId}>{workerName(worker)}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" disabled={!assignmentToRemove || unassigning} onClick={() => void unassignWorker()}
+                    className="mt-4 h-9 rounded-lg border border-red-200 px-3 text-sm text-red-700 disabled:opacity-50">
+                    {unassigning ? "Unassigning…" : "Unassign"}
+                  </button>
+                </div>
+              ) : null}
 
               {assignmentsError ? (
                 <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -579,7 +707,7 @@ export default function FacilitiesPage() {
                 )
               ) : assignedWorkers.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-6 py-10 text-center text-sm text-[#6B7280]">
-                  No candidates assigned to this facility yet.
+                  No workers assigned to this facility yet.
                 </div>
               ) : assignedCandidatesView === "list" ? (
                 <AssignedCandidateList workers={assignedWorkers} />
@@ -598,12 +726,12 @@ export default function FacilitiesPage() {
       {showCreateModal ? (
         <CreateFacilityModal
           open={showCreateModal}
+          initialClientId={clientId}
           onClose={() => setShowCreateModal(false)}
           onSuccess={({ facilityId }) => {
             void loadFacilities().then(() => {
               if (facilityId) setSelectedFacilityId(facilityId);
             });
-            toast.success("Facility created successfully.");
           }}
         />
       ) : null}

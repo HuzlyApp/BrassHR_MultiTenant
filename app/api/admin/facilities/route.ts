@@ -1,6 +1,9 @@
+import { FacilityValidationError } from "@/lib/facilities/errors";
+import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFacilitiesForTenant } from "@/lib/facilities/facility-management-service";
 import { createFacility, validateFacilityFormInput } from "@/lib/facilities/facility-service";
+import { verifyFacilityPostalCityMatch } from "@/lib/facilities/postal-verification";
 import type { CreateFacilityResult, FacilityFormInput } from "@/lib/facilities/types";
 import { resolveWorkerContext } from "@/lib/facilities/worker-access";
 import { resolveStaffFacilityTenantContext } from "@/lib/facilities/staff-tenant-access";
@@ -11,6 +14,7 @@ export const runtime = "nodejs";
 
 function parseFacilityInput(body: Record<string, unknown>): FacilityFormInput {
   return {
+    clientId: String(body.clientId ?? ""),
     name: String(body.name ?? ""),
     streetAddress: String(body.streetAddress ?? ""),
     city: String(body.city ?? ""),
@@ -29,12 +33,14 @@ async function resolveTenantContext(tenantIdFromBody?: string) {
   return resolveStaffFacilityTenantContext(tenantIdFromBody);
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const resolved = await resolveStaffFacilityTenantContext();
     if ("error" in resolved && resolved.error) return resolved.error;
 
-    const data = await loadFacilitiesForTenant(resolved.supabase, resolved.tenantId);
+    const clientId = req.nextUrl.searchParams.get("client")?.trim();
+    if (clientId && !parseRequiredUuid(clientId, "client").ok) return NextResponse.json({ error: "Invalid client" }, { status: 400 });
+    const data = await loadFacilitiesForTenant(resolved.supabase, resolved.tenantId, clientId, req.nextUrl.searchParams.get("archived") === "1");
     return NextResponse.json(data);
   } catch (err) {
     console.error("[admin/facilities GET]", err);
@@ -54,6 +60,13 @@ export async function POST(req: NextRequest) {
     const validationError = validateFacilityFormInput(input);
     if (validationError) {
       return NextResponse.json({ error: validationError }, { status: 400 });
+    }
+    const postalMismatch = await verifyFacilityPostalCityMatch(input);
+    if (postalMismatch && !postalMismatch.unverified) {
+      return NextResponse.json(
+        { error: postalMismatch.error, field: postalMismatch.field },
+        { status: 400 }
+      );
     }
 
     const workerIdRaw = body.workerId?.trim() || "";
@@ -84,6 +97,7 @@ export async function POST(req: NextRequest) {
         facility: created.facility,
         assigned: created.assigned,
         assignmentId: created.assignmentId ?? null,
+        addressWarning: postalMismatch?.unverified ? postalMismatch.error : undefined,
       });
     }
 
@@ -112,9 +126,11 @@ export async function POST(req: NextRequest) {
       facility: created.facility,
       assigned: false,
       assignmentId: null,
+      addressWarning: postalMismatch?.unverified ? postalMismatch.error : undefined,
     });
   } catch (err) {
     console.error("[admin/facilities POST]", err);
+    if (err instanceof FacilityValidationError) return NextResponse.json({ error: err.message }, { status: err.status });
     if (err instanceof ServiceAreaDeniedError) {
       return serviceAreaDeniedResponse(err);
     }

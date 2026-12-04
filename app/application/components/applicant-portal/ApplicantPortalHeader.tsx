@@ -1,19 +1,20 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import SidebarNavIcon from "@/app/admin_recruiter/components/SidebarNavIcon";
 import { HeaderIconCountBadge } from "@/app/components/HeaderIconCountBadge";
-import { applicationPath } from "@/lib/tenant/with-tenant";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { applicationPath, withTenant } from "@/lib/tenant/with-tenant";
+import { signOutPortalAuth } from "@/lib/supabase-applicant-browser";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { WorkerPortalUserAvatar } from "./WorkerPortalUserAvatar";
 import {
   searchWorkerPortal,
   type WorkerPortalSearchItem,
 } from "./worker-portal-search";
+import { isCandidatePortalPath } from "./worker-sidebar-config";
 
 const SIDEBAR_TOGGLE_ICON = "/icons/sidebar-on-off-icon.svg";
 
@@ -57,13 +58,17 @@ export function ApplicantPortalHeader({
   onOpenMessages,
 }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const candidatePortal = isCandidatePortalPath(pathname);
+  const roleLabel = candidatePortal ? "Candidate" : "Worker";
   const tenantQuery = searchParams?.get("tenant");
   const { profilePhotoUrl, authHeaders } = useApplicantPortal();
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState<WorkerNotification[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -99,8 +104,12 @@ export function ApplicantPortalHeader({
     };
     if (!res.ok) return;
 
-    setNotifications(payload.notifications ?? []);
+    const nextNotifications = payload.notifications ?? [];
+    setNotifications(nextNotifications);
     setUnreadNotifications(Math.max(0, payload.unreadNotifications ?? 0));
+    setUnreadMessages(
+      nextNotifications.filter((item) => !item.is_read && item.type === "message").length
+    );
   }, [authHeaders]);
 
   const markNotificationRead = useCallback(
@@ -115,6 +124,9 @@ export function ApplicantPortalHeader({
         current.map((item) => (item.id === notificationId ? { ...item, is_read: true } : item))
       );
       setUnreadNotifications((current) => Math.max(0, current - 1));
+      if (target?.type === "message") {
+        setUnreadMessages((current) => Math.max(0, current - 1));
+      }
 
       try {
         const headers = await authHeaders();
@@ -128,6 +140,9 @@ export function ApplicantPortalHeader({
       } catch {
         setNotifications(previousNotifications);
         setUnreadNotifications(previousUnread);
+        setUnreadMessages(
+          previousNotifications.filter((item) => !item.is_read && item.type === "message").length
+        );
       }
     },
     [authHeaders, notifications, unreadNotifications]
@@ -140,6 +155,7 @@ export function ApplicantPortalHeader({
     const previousUnread = unreadNotifications;
 
     setUnreadNotifications(0);
+    setUnreadMessages(0);
     setNotifications([]);
 
     try {
@@ -154,6 +170,9 @@ export function ApplicantPortalHeader({
     } catch {
       setNotifications(previousNotifications);
       setUnreadNotifications(previousUnread);
+      setUnreadMessages(
+        previousNotifications.filter((item) => !item.is_read && item.type === "message").length
+      );
     } finally {
       setClearingAll(false);
     }
@@ -166,6 +185,7 @@ export function ApplicantPortalHeader({
     const previousUnread = unreadNotifications;
 
     setUnreadNotifications(0);
+    setUnreadMessages(0);
     setNotifications((current) => current.map((item) => ({ ...item, is_read: true })));
 
     try {
@@ -180,6 +200,9 @@ export function ApplicantPortalHeader({
     } catch {
       setNotifications(previousNotifications);
       setUnreadNotifications(previousUnread);
+      setUnreadMessages(
+        previousNotifications.filter((item) => !item.is_read && item.type === "message").length
+      );
     } finally {
       setMarkingAllRead(false);
     }
@@ -271,8 +294,18 @@ export function ApplicantPortalHeader({
     if (loggingOut) return;
     setLoggingOut(true);
     try {
-      await supabaseBrowser.auth.signOut();
-      router.replace("/");
+      await fetch("/api/onboarding/continuation-session", {
+        method: "DELETE",
+        cache: "no-store",
+      }).catch(() => undefined);
+      const { clearApplicantDeviceIdentity } = await import(
+        "@/lib/onboarding/restart-public-apply-session"
+      );
+      await clearApplicantDeviceIdentity().catch(() => undefined);
+      await signOutPortalAuth();
+      const tenant = tenantQuery ?? null;
+      const signInPath = candidatePortal ? "/candidate-signin" : "/worker-signin";
+      router.replace(withTenant(signInPath, tenant));
     } catch (error) {
       console.error("[ApplicantPortalHeader] logout failed", error);
       setLoggingOut(false);
@@ -327,79 +360,88 @@ export function ApplicantPortalHeader({
         </div>
 
         <div className="min-w-0 flex-1 justify-center px-1 max-[319px]:px-0.5">
-          <div ref={searchAreaRef} className="relative mx-auto w-full max-w-[520px]">
-            <label className="relative block w-full">
-              <span className="sr-only">Search anything</span>
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8] min-[1000px]:left-3 min-[1000px]:h-4 min-[1000px]:w-4" />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={searchQuery}
-                onChange={(event) => {
-                  setSearchQuery(event.target.value);
-                  setSearchOpen(true);
-                }}
-                onFocus={() => setSearchOpen(true)}
-                onKeyDown={handleSearchKeyDown}
-                placeholder="Search anything"
-                autoComplete="off"
-                aria-expanded={searchOpen}
-                aria-controls="worker-portal-search-results"
-                className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-2.5 text-[13px] text-[#012352] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] min-[1000px]:h-10 min-[1000px]:pl-10 min-[1000px]:pr-4 min-[1000px]:text-[14px]"
-              />
-            </label>
+          {candidatePortal ? null : (
+            <div ref={searchAreaRef} className="relative mx-auto w-full max-w-[520px]">
+              <label className="relative block w-full">
+                <span className="sr-only">Search anything</span>
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8] min-[1000px]:left-3 min-[1000px]:h-4 min-[1000px]:w-4" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => {
+                    setSearchQuery(event.target.value);
+                    setSearchOpen(true);
+                  }}
+                  onFocus={() => setSearchOpen(true)}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Search anything"
+                  autoComplete="off"
+                  aria-expanded={searchOpen}
+                  aria-controls="worker-portal-search-results"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-2.5 text-[13px] text-[#012352] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] min-[1000px]:h-10 min-[1000px]:pl-10 min-[1000px]:pr-4 min-[1000px]:text-[14px]"
+                />
+              </label>
 
-            {searchOpen ? (
-              <div
-                id="worker-portal-search-results"
-                role="listbox"
-                className="worker-portal-search-results absolute left-0 right-0 top-[calc(100%+6px)] z-[130] max-h-[min(360px,70vh)] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-xl"
-              >
-                <div className="max-h-[min(360px,70vh)] overflow-y-auto py-1">
-                  {flatResults.length === 0 ? (
-                    <p className="px-3 py-3 text-sm text-[#64748B] min-[1000px]:px-4">No matches found.</p>
-                  ) : (
-                    flatResults.map((item, index) => {
-                      const active = index === activeIndex;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          role="option"
-                          aria-selected={active}
-                          onMouseEnter={() => setActiveIndex(index)}
-                          onClick={() => navigateToSearchItem(item)}
-                          className={`flex w-full min-w-0 flex-col gap-0.5 px-3 py-2.5 text-left transition min-[1000px]:px-4 ${
-                            active ? "bg-[#F8FAFC]" : "bg-white hover:bg-[#F8FAFC]"
-                          }`}
-                        >
-                          <span className="truncate text-sm font-semibold text-[#0F172A]">{item.label}</span>
-                          <span className="truncate text-xs text-[#64748B]">{item.description}</span>
-                        </button>
-                      );
-                    })
-                  )}
+              {searchOpen ? (
+                <div
+                  id="worker-portal-search-results"
+                  role="listbox"
+                  className="worker-portal-search-results absolute left-0 right-0 top-[calc(100%+6px)] z-[130] max-h-[min(360px,70vh)] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-xl"
+                >
+                  <div className="max-h-[min(360px,70vh)] overflow-y-auto py-1">
+                    {flatResults.length === 0 ? (
+                      <p className="px-3 py-3 text-sm text-[#64748B] min-[1000px]:px-4">No matches found.</p>
+                    ) : (
+                      flatResults.map((item, index) => {
+                        const active = index === activeIndex;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            onMouseEnter={() => setActiveIndex(index)}
+                            onClick={() => navigateToSearchItem(item)}
+                            className={`flex w-full min-w-0 flex-col gap-0.5 px-3 py-2.5 text-left transition min-[1000px]:px-4 ${
+                              active ? "bg-[#F8FAFC]" : "bg-white hover:bg-[#F8FAFC]"
+                            }`}
+                          >
+                            <span className="truncate text-sm font-semibold text-[#0F172A]">{item.label}</span>
+                            <span className="truncate text-xs text-[#64748B]">{item.description}</span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                  <div className="border-t border-[#F1F5F9] px-3 py-2 text-[11px] text-[#94A3B8] min-[1000px]:px-4">
+                    Enter to open · Esc to close
+                  </div>
                 </div>
-                <div className="border-t border-[#F1F5F9] px-3 py-2 text-[11px] text-[#94A3B8] min-[1000px]:px-4">
-                  Enter to open · Esc to close
-                </div>
-              </div>
-            ) : null}
-          </div>
+              ) : null}
+            </div>
+          )}
         </div>
 
         <div className="ml-0 flex shrink-0 items-center gap-1 sm:gap-3">
-          <div ref={actionsAreaRef} className="relative flex items-center gap-0">
+          <div ref={actionsAreaRef} className={`relative items-center gap-0 ${candidatePortal ? "hidden" : "flex"}`}>
             <button
               type="button"
               onClick={() => {
                 setNotificationsOpen(false);
                 onOpenMessages?.();
               }}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-md transition hover:bg-[#F8FAFC]"
-              aria-label="Open messages"
+              className="relative inline-flex h-11 w-11 items-center justify-center rounded-md transition hover:bg-[#F8FAFC]"
+              aria-label={
+                unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : "Open messages"
+              }
             >
-              <SidebarNavIcon iconType="Chat" active={false} />
+              <SidebarNavIcon
+                iconType="Chat"
+                active={false}
+                colorHex={unreadMessages > 0 ? "#EF4444" : undefined}
+              />
+              <HeaderIconCountBadge count={unreadMessages} />
             </button>
             <button
               ref={notificationsButtonRef}
@@ -470,6 +512,8 @@ export function ApplicantPortalHeader({
                         type="button"
                         onClick={() => {
                           void markNotificationRead(notification.id);
+                          setNotificationsOpen(false);
+                          if (notification.link) router.push(applicationPath(notification.link, tenantQuery));
                         }}
                         className={`block w-full border-b border-[#F1F5F9] px-4 py-3 text-left transition hover:bg-[#F8FAFC] ${
                           notification.is_read ? "opacity-70" : "bg-[#F8FAFC]"
@@ -501,29 +545,71 @@ export function ApplicantPortalHeader({
                 setNotificationsOpen(false);
                 setProfileOpen((prev) => !prev);
               }}
-              className="flex max-w-full items-center gap-1 rounded-xl border border-[#E5E7EB] bg-white px-1.5 py-1 transition hover:bg-[#F8FAFC] max-[319px]:gap-0.5 max-[319px]:px-1 sm:gap-2 sm:px-2.5 sm:py-1.5"
+              className={`flex max-w-full items-center gap-1 rounded-xl border ${candidatePortal ? "border-transparent" : "border-[#E5E7EB]"} bg-white px-1.5 py-1 transition hover:bg-[#F8FAFC] max-[319px]:gap-0.5 max-[319px]:px-1 sm:gap-2 sm:px-2.5 sm:py-1.5`}
               aria-label="Open profile menu"
               aria-expanded={profileOpen}
             >
-              <WorkerPortalUserAvatar name={applicantName} photoUrl={profilePhotoUrl} size={30} />
+              <span className="relative inline-flex shrink-0">
+                <WorkerPortalUserAvatar name={applicantName} photoUrl={profilePhotoUrl} size={30} />
+                {candidatePortal ? <span className="absolute right-[3px] bottom-0"><Image src="/icons/candidate-portal/online.svg" alt="" width={6} height={6} /></span> : null}
+              </span>
               <div className="hidden min-w-0 leading-tight text-left sm:block">
                 <p className="max-w-[88px] truncate text-sm font-semibold text-[#0F172A] md:max-w-[140px]">
                   {applicantName}
                 </p>
-                <p className="max-w-[88px] truncate text-[11px] text-[#64748B] md:max-w-[140px]">Worker</p>
+                <p className="max-w-[88px] truncate text-[11px] text-[#64748B] md:max-w-[140px]">{roleLabel}</p>
               </div>
-              <ChevronDown className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden />
+              {candidatePortal ? <Image src="/icons/candidate-portal/profile-chevron.svg" alt="" width={12} height={12} /> : <ChevronDown className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden />}
             </button>
 
             {profileOpen ? (
               <div className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border border-[#E2E8F0] bg-white p-2 shadow-lg">
                 <p className="px-2 py-1 text-[12px] font-semibold text-[#012352]">{applicantName}</p>
-                <p className="px-2 pb-2 text-[11px] text-[#64748B]">Worker</p>
+                <p className="px-2 pb-2 text-[11px] text-[#64748B]">{roleLabel}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    router.push(
+                      applicationPath(
+                        candidatePortal
+                          ? "/application/candidate/profile"
+                          : "/application/applicant-dashboard/settings/profile",
+                        tenantQuery
+                      )
+                    );
+                  }}
+                  className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
+                >
+                  {candidatePortal ? "Profile & Account" : "Profile"}
+                </button>
+                {candidatePortal ? null : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      router.push(applicationPath("/application/applicant-dashboard/settings/account", tenantQuery));
+                    }}
+                    className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
+                  >
+                    Account
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    router.push(applicationPath("/application/applicant-dashboard/help", tenantQuery));
+                  }}
+                  className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
+                >
+                  {candidatePortal ? "Help & Support" : "Help"}
+                </button>
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
                   disabled={loggingOut}
-                  className="mt-1 block w-full rounded-md px-2 py-1 text-left text-xs text-[#0F172A] hover:bg-[#f2f8f7] disabled:opacity-60"
+                  className="mt-1 block w-full rounded-md px-2 py-1.5 text-left text-xs text-[#0F172A] hover:bg-[#f2f8f7] disabled:opacity-60"
                 >
                   {loggingOut ? "Logging out..." : "Logout"}
                 </button>

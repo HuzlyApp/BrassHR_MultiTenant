@@ -1,3 +1,4 @@
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase-env";
@@ -57,6 +58,7 @@ import {
   readOfferDecision,
 } from "@/lib/onboarding/offer-acceptance";
 import { notifyRecruiterOnAgreementStepCompletion } from "@/lib/onboarding/notify-recruiter-on-agreement-step";
+import { wasApplicationOfferSent } from "@/lib/onboarding/offer-delivery";
 
 export const runtime = "nodejs";
 
@@ -79,7 +81,12 @@ const ALLOWED: OnboardingStepStatus[] = [
   "failed",
 ];
 
+import { isApplicationFrozen, APPLICATION_FROZEN_MESSAGE } from "@/lib/onboarding/application-freeze";
+
 export async function POST(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   try {
     const body = (await req.json()) as Body;
     const applicantId = typeof body.applicantId === "string" ? body.applicantId.trim() : "";
@@ -119,6 +126,9 @@ export async function POST(req: NextRequest) {
       applicationId = phaseRecord.applicationId;
     }
     const unscopedOnly = Boolean(jobToken) && !applicationId;
+    if (applicationId && await isApplicationFrozen(supabase, ctx.tenantId, applicationId)) {
+      return NextResponse.json({ error: APPLICATION_FROZEN_MESSAGE, code: "APPLICATION_FROZEN" }, { status: 409 });
+    }
 
     const payload = await ensureWorkerOnboardingProgress(
       supabase,
@@ -333,6 +343,16 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
 
     const existingStatus = existingRow?.status as OnboardingStepStatus | undefined;
+    if (status === "completed" && readOfferDecision(body.data, status)?.decision === "accepted" && existingStatus !== "completed" && isOfferAcceptanceStep({
+      stepKey: stepRow?.step_key ?? body.stepKey,
+      stepType: stepRow?.step_type,
+      title: stepRow?.title,
+      metadata: stepRow?.metadata,
+    }) && (!applicationId || !(await wasApplicationOfferSent(supabase, {
+      tenantId: ctx.tenantId, workerId: ctx.workerId, applicationId,
+    })))) {
+      return NextResponse.json({ error: "Your offer has not been sent yet. Please contact your recruiter.", code: "OFFER_NOT_SENT" }, { status: 409 });
+    }
     const terminalStatuses: OnboardingStepStatus[] = ["completed", "skipped"];
     const downgradeStatuses: OnboardingStepStatus[] = ["pending", "in_progress"];
     if (
@@ -659,6 +679,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
     console.error("[onboarding/progress/step]", err);
-    return NextResponse.json({ error: formatApiError(err) }, { status: 500 });
+    const message = formatApiError(err);
+    const agreedPayMissing = message.includes("A single agreed pay rate is required before accepting this offer");
+    return NextResponse.json({ error: message, ...(agreedPayMissing ? {code: "AGREED_PAY_REQUIRED"} : {}) }, { status: agreedPayMissing ? 409 : 500 });
   }
 }

@@ -8,6 +8,8 @@ const authState = vi.hoisted(() => ({
 const insertPayload = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
 const categoryWrites = vi.hoisted(() => ({ current: [] as Record<string, unknown>[] }));
 
+const ownerWrites = vi.hoisted(() => ({ user: vi.fn(), role: vi.fn(), auth: vi.fn() }));
+
 const provisionMock = vi.hoisted(() =>
   vi.fn(async () => ({
     status: "created" as const,
@@ -93,7 +95,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
               }),
             }),
           }),
-          upsert: async () => ({ error: null }),
+          upsert: async (row: unknown) => { ownerWrites.user(row); return { error: null }; },
           update: () => ({
             eq: async () => ({ error: null }),
           }),
@@ -120,7 +122,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
         return { upsert: async () => ({ error: null }) };
       }
       if (table === "user_roles") {
-        return { upsert: async () => ({ error: null }) };
+        return { upsert: async (row: unknown) => { ownerWrites.role(row); return { error: null }; } };
       }
       throw new Error(`Unexpected table ${table}`);
     },
@@ -131,7 +133,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
           data: { users: [{ id: authState.userId, email: authState.email }] },
           error: null,
         }),
-        updateUserById: async () => ({ error: null }),
+        updateUserById: async (id: string, values: unknown) => { ownerWrites.auth(id, values); return { error: null }; },
         createUser: async () => ({
           data: { user: { id: authState.userId } },
           error: null,
@@ -170,6 +172,8 @@ describe("tenant-onboarding complete route", () => {
   const originalApiKey = process.env.FIRMA_API_KEY;
 
   beforeEach(() => {
+    authState.userId = "user-new";
+    authState.email = "admin@newco.example";
     insertPayload.current = null;
     categoryWrites.current = [];
     process.env.ROOT_DOMAIN = "braashr.test";
@@ -193,6 +197,11 @@ describe("tenant-onboarding complete route", () => {
 
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
+    expect(insertPayload.current).toMatchObject({ domain: null });
+    expect(body.vercelDomainRegistered).toBe(false);
+    expect(body.vercelDomainSkipped).toBe(true);
+    const { registerTenantDomain } = await import("@/lib/vercel");
+    expect(registerTenantDomain).not.toHaveBeenCalled();
     expect(provisionMock).toHaveBeenCalledWith(
       expect.objectContaining({
         tenantId: "tenant-new-1",
@@ -211,6 +220,15 @@ describe("tenant-onboarding complete route", () => {
     ]);
     expect(JSON.stringify(body)).not.toMatch(/api_key/);
     expect(JSON.stringify(body)).not.toMatch(/firma_test_key/);
+  });
+
+  it("assigns the signup identity as tenant admin without changing its password", async () => {
+    const response = await completeTenant({ adminPassword: "must-not-replace-the-signup-password" });
+    expect(response.status).toBe(200);
+    expect(ownerWrites.user).toHaveBeenCalledWith(expect.objectContaining({ id: "user-new", email: "admin@newco.example", tenant_id: "tenant-new-1", role: "admin" }));
+    expect(ownerWrites.role).toHaveBeenCalledWith({ user_id: "user-new", tenant_id: "tenant-new-1", role: "admin" });
+    expect(ownerWrites.auth).toHaveBeenCalledWith("user-new", { app_metadata: expect.objectContaining({ tenant_id: "tenant-new-1", role: "admin" }) });
+    expect(ownerWrites.auth.mock.calls[0][1]).not.toHaveProperty("password");
   });
 
   it("still succeeds when Firma provisioning fails", async () => {
@@ -293,5 +311,17 @@ describe("tenant-onboarding complete route", () => {
     expect(body.error).toMatch(/Staffing or SMB/);
     expect(insertPayload.current).toBeNull();
     expect(categoryWrites.current).toEqual([]);
+  });
+  it("rejects unauthenticated signup completion before any tenant write", async () => {
+    authState.userId = "";
+    authState.email = "";
+    const response = await completeTenant({ adminEmail: "victim@example.test", adminPassword: "attacker-chosen-password" });
+    expect(response.status).toBe(401);
+    expect(insertPayload.current).toBeNull();
+    expect(provisionMock).not.toHaveBeenCalled();
+  });
+  it("rejects an attempt to attach a different email to the session", async () => {
+    expect((await completeTenant({ adminEmail: "victim@example.test" })).status).toBe(403);
+    expect(insertPayload.current).toBeNull();
   });
 });

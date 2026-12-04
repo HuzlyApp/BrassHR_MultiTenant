@@ -169,7 +169,7 @@ export function attachWorkflowDocuments(
     description: null,
     is_required: doc.is_required,
     sort_order: doc.sort_order,
-    accepted_file_types: ["pdf", "png", "jpg", "jpeg", "webp"],
+    accepted_file_types: ["pdf", "png", "jpg", "jpeg", "webp", "doc", "docx"],
     max_file_size_mb: 10,
     source: "workflow",
     code: doc.code,
@@ -371,5 +371,65 @@ export async function loadApplicantConfigForJobToken(
     tenantId: validated.tenantId,
     tenantSlug: validated.tenantSlug,
     jobToken: validated.jobToken,
+  };
+}
+
+/**
+ * Loads the job workflow config for an applicant's existing application even when
+ * the public job requisition is no longer open (paused, filled, or closed).
+ */
+export async function loadApplicantConfigForExistingApplication(
+  supabase: OnboardingDbClient,
+  params: {
+    tenantId: string;
+    tenantSlug?: string | null;
+    workerId?: string | null;
+    applicationId: string;
+  }
+): Promise<JobWorkflowConfigResult | null> {
+  const applicationId = params.applicationId.trim();
+  if (!applicationId || !params.tenantId.trim()) return null;
+
+  const { data: appRow, error: appErr } = await supabase
+    .from("job_applications")
+    .select("id, worker_id, job_requisition_id, job_requisitions(workflow_id, public_job_token)")
+    .eq("id", applicationId)
+    .eq("tenant_id", params.tenantId)
+    .maybeSingle();
+
+  if (appErr || !appRow) return null;
+  const typedRow = appRow as {
+    id?: string | null;
+    worker_id?: string | null;
+    job_requisitions?:
+      | { workflow_id?: string | null; public_job_token?: string | null }
+      | { workflow_id?: string | null; public_job_token?: string | null }[]
+      | null;
+  };
+  if (params.workerId && String(typedRow.worker_id ?? "") !== params.workerId) {
+    return null;
+  }
+
+  const jobRow = Array.isArray(typedRow.job_requisitions)
+    ? typedRow.job_requisitions[0]
+    : typedRow.job_requisitions;
+  const workflowId = String(jobRow?.workflow_id ?? "").trim();
+  if (!workflowId) return null;
+
+  const flow = await getOnboardingFlowById(supabase, params.tenantId, workflowId);
+  if (!flow) return null;
+
+  const loaded = await loadApplicantConfigFromFlow(
+    supabase,
+    params.tenantId,
+    flow,
+    "The workflow assigned to this job is unavailable."
+  );
+
+  return {
+    ...loaded,
+    tenantId: params.tenantId,
+    tenantSlug: params.tenantSlug?.trim() || "",
+    jobToken: normalizeJobToken(jobRow?.public_job_token ?? null) ?? "",
   };
 }

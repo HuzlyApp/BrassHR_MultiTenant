@@ -18,6 +18,12 @@ import { locationFromFreeText } from "@/lib/service-area/normalize";
  * Omitted JSON keys then fail with "expected nonoptional, received undefined".
  * `.optional()` marks the key as omittable; the transform stores null.
  */
+export function jobTitleValidationError(value: string | null | undefined): string | null {
+  if ((value?.trim().length ?? 0) > 200) return "Job title must be 200 characters or fewer.";
+  if (value && /<\/?[a-z][^>]*>/i.test(value)) return "Job title must be plain text without HTML tags.";
+  return null;
+}
+
 const optionalText = z
   .union([z.string(), z.null()])
   .optional()
@@ -31,6 +37,24 @@ const optionalNumber = z
     const parsed = typeof value === "number" ? value : Number(value);
     if (!Number.isFinite(parsed)) {
       ctx.addIssue({ code: "custom", message: "Must be a valid number" });
+      return z.NEVER;
+    }
+    return parsed;
+  });
+
+/** Pay, hours, and similar amounts must be finite and not negative when provided. */
+const optionalNonNegativeNumber = z
+  .union([z.number(), z.string(), z.null()])
+  .optional()
+  .transform((value, ctx) => {
+    if (value == null || value === "") return null;
+    const parsed = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(parsed)) {
+      ctx.addIssue({ code: "custom", message: "Must be a valid number" });
+      return z.NEVER;
+    }
+    if (parsed < 0) {
+      ctx.addIssue({ code: "custom", message: "Cannot be negative" });
       return z.NEVER;
     }
     return parsed;
@@ -54,17 +78,20 @@ export const jobRequisitionInputSchema = z.object({
   employerOfRecord: optionalText,
   department: optionalText,
   facility: optionalText,
-  billRate: optionalNumber,
-  payRateMin: optionalNumber,
-  payRateMax: optionalNumber,
-  commissionPercent: optionalNumber,
-  commissionFixedAmount: optionalNumber,
+  billRate: optionalNonNegativeNumber,
+  payRateMin: optionalNonNegativeNumber,
+  payRateMax: optionalNonNegativeNumber,
+  commissionPercent: optionalNonNegativeNumber,
+  commissionFixedAmount: optionalNonNegativeNumber,
   targetStartDate: optionalText,
   duration: optionalText,
   shiftType: optionalText,
   shiftDetails: optionalText,
-  hoursPerWeek: optionalNumber,
-  publicTitle: optionalText,
+  hoursPerWeek: optionalNonNegativeNumber,
+  publicTitle: optionalText.superRefine((value, ctx) => {
+    const message = jobTitleValidationError(value);
+    if (message) ctx.addIssue({ code: "custom", message });
+  }),
   publicDescription: optionalText,
   industryKey: optionalText,
   location: optionalText,
@@ -85,7 +112,7 @@ export const jobRequisitionInputSchema = z.object({
   responsibilities: optionalText,
   benefits: optionalText,
   applicationDeadline: optionalText,
-  numberOfPositions: optionalNumber,
+  numberOfPositions: optionalNonNegativeNumber,
   yearsOfExperience: optionalText,
   additionalLocations: z
     .union([z.array(z.string()), z.null()])
@@ -113,13 +140,21 @@ export const jobRequisitionInputSchema = z.object({
   sourceJobTitle: optionalText,
   sourceJobUrl: optionalText,
   sourceJobDetails: optionalText,
-  suggestedPayRate: optionalNumber,
+  suggestedPayRate: optionalNonNegativeNumber,
   requiredCredentials: optionalText,
   specialRequirements: optionalText,
   internalNotes: optionalText,
+}).superRefine((job, ctx) => {
+  if (job.numberOfPositions != null && (!Number.isInteger(job.numberOfPositions) || job.numberOfPositions < 1 || job.numberOfPositions > 999)) {
+    ctx.addIssue({ code: "custom", path: ["numberOfPositions"], message: "Number of positions must be a whole number from 1 to 999." });
+  }
+  if (job.payRateMin != null && job.payRateMax != null && job.payRateMin > job.payRateMax) {
+    ctx.addIssue({ code: "custom", path: ["payRateMax"], message: "Maximum pay rate must be greater than or equal to minimum pay rate." });
+  }
 });
 
 export const jobMutationSchema = z.object({
+  expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
   job: jobRequisitionInputSchema,
   action: z.enum(["save_draft", "publish", "update", "unpublish", "close", "archive"]),
 });
@@ -173,12 +208,26 @@ export function formatJobMutationFailure(error: z.ZodError): {
 
 export const jobStatusSchema = z.enum(JOB_STATUSES);
 
+export function jobApplicationDeadlineError(value: string | null | undefined): string | undefined {
+  if (!value) return;
+  const date = new Date(`${value}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const latest = new Date(today);
+  latest.setMonth(latest.getMonth() + 6);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(date.getTime())) return "Enter a valid application deadline.";
+  if (date < today) return "Application deadline cannot be in the past.";
+  if (date > latest) return "Application deadline must be within the next six months.";
+}
+
 export function validatePublishableJob(
   input: JobRequisitionInput,
   workflowId: string | null
 ): FieldErrors {
   const errors: FieldErrors = {};
   const isMsp = input.sourceType === "MSP";
+  const deadlineError = jobApplicationDeadlineError(input.applicationDeadline);
+  if (deadlineError) errors.applicationDeadline = deadlineError;
   const isMspEor = isMsp && input.placementType === "Recruit_and_EOR";
   const isMspRnr = isMsp && input.placementType === "Recruit_and_Release";
   const requiresWorkflow = jobRequiresWorkflow(input);
@@ -242,16 +291,72 @@ export function validatePublishableJob(
     errors.placementType = "Select Recruit & Release or Recruit & EOR.";
   }
 
-  if (
-    input.payRateMin !== null &&
-    input.payRateMin !== undefined &&
-    input.payRateMax !== null &&
-    input.payRateMax !== undefined &&
-    input.payRateMin > input.payRateMax
-  ) {
+  Object.assign(errors, validateJobCompensationFields(input, { requireComplete: true }));
+
+  return errors;
+}
+
+export type ValidateJobCompensationOptions = {
+  /** Require pay type and min/max before wizard advance or publish. */
+  requireComplete?: boolean;
+};
+
+/** Compensation validation shared by wizard steps, draft saves, and publishing. */
+export function validateJobCompensationFields(
+  input: JobRequisitionInput,
+  options?: ValidateJobCompensationOptions
+): FieldErrors {
+  const errors: FieldErrors = {};
+  if (options?.requireComplete) {
+    const payPeriod = input.payRatePeriod?.trim() || input.compensationType?.trim() || "";
+    if (!payPeriod) {
+      errors.compensationType = "Compensation type is required.";
+    }
+    const showPayBy = input.showPayBy?.trim() || "Exact amount";
+    const isRange = showPayBy === "Range";
+    if (input.payRateMin == null || !Number.isFinite(input.payRateMin)) {
+      errors.payRateMin = isRange ? "Minimum pay rate is required." : "Pay rate is required.";
+    }
+    if (isRange && (input.payRateMax == null || !Number.isFinite(input.payRateMax))) {
+      errors.payRateMax = "Maximum pay rate is required.";
+    }
+  }
+  if (input.payRateMin != null && input.payRateMax != null && input.payRateMin > input.payRateMax) {
     errors.payRateMax = "Maximum pay rate must be greater than or equal to minimum pay rate.";
   }
-
+  const checks: Array<[keyof JobRequisitionInput, number | null | undefined, string]> = [
+    ["payRateMin", input.payRateMin, "Pay rate cannot be negative."],
+    ["payRateMax", input.payRateMax, "Maximum pay rate cannot be negative."],
+    ["suggestedPayRate", input.suggestedPayRate, "Suggested pay rate cannot be negative."],
+    ["billRate", input.billRate, "Bill rate cannot be negative."],
+    ["hoursPerWeek", input.hoursPerWeek, "Hours per week cannot be negative."],
+    ["commissionPercent", input.commissionPercent, "Commission percentage cannot be negative."],
+    [
+      "commissionFixedAmount",
+      input.commissionFixedAmount,
+      "Fixed commission amount cannot be negative.",
+    ],
+    ["numberOfPositions", input.numberOfPositions, "Number of positions cannot be negative."],
+  ];
+  for (const [key, value, message] of checks) {
+    if (typeof value === "number" && Number.isFinite(value) && value < 0) {
+      errors[key] = message;
+    }
+  }
+  if (
+    typeof input.numberOfPositions === "number" &&
+    Number.isFinite(input.numberOfPositions) &&
+    input.numberOfPositions > 999
+  ) {
+    errors.numberOfPositions = "Number of positions cannot exceed 999.";
+  }
+  if (
+    typeof input.commissionPercent === "number" &&
+    Number.isFinite(input.commissionPercent) &&
+    input.commissionPercent > 100
+  ) {
+    errors.commissionPercent = "Commission percentage must be between 0 and 100.";
+  }
   return errors;
 }
 

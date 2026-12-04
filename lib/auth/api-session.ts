@@ -1,5 +1,6 @@
+import { hasVerifiedStaffSession } from "@/lib/auth/staff-session-verification";
 import type { User } from "@supabase/supabase-js";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { headers, cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { loadStaffUserProfileCached } from "@/lib/auth/staff-user-profile";
@@ -7,6 +8,7 @@ import { isGodAdminUser } from "@/lib/auth/god-admin";
 import { isStaffRole, parseAppRole, type AppRole } from "@/lib/auth/app-role";
 import { resolveAppRoleForUser } from "@/lib/auth/resolve-role";
 import { clientIpFromHeaders, noteAuthFailure } from "@/lib/auth/auth-failure-guard";
+import { rethrowDynamicServerUsage } from "@/lib/auth/dynamic-server-usage";
 import { authorizeStaffHttpAccess } from "@/lib/auth/module-access.server";
 import { ONBOARDING_TENANT_SLUG_COOKIE } from "@/lib/tenant/constants";
 import {
@@ -16,10 +18,18 @@ import {
   jsonUnauthorized,
   logAuthDebug,
 } from "@/lib/auth/platform";
+import {
+  completeHandlerTiming,
+  enterHandlerServerTiming,
+  installHandlerResponseTiming,
+  recordServerTiming,
+  timeSpan,
+} from "@/lib/perf/server-timing";
 
 const DEV_BYPASS_USER = "00000000-0000-0000-0000-000000000001";
 
 export type ApiAuthContext = {
+  authUser?: User;
   userId: string;
   email: string | null;
   role: AppRole;
@@ -28,26 +38,11 @@ export type ApiAuthContext = {
   devBypass: boolean;
 };
 
-function isAdminRbacEnforced() {
-  return (
-    process.env.ADMIN_RBAC_ENFORCE === "true" ||
-    process.env.NEXT_PUBLIC_ADMIN_AUTH_REQUIRED === "true"
-  );
-}
-
 function devBypassAuth(): ApiAuthContext | null {
   if (process.env.NODE_ENV === "production") return null;
-  /**
-   * Local DX default:
-   * - If RBAC is not explicitly enforced, allow recruiter/admin pages and APIs
-   *   to function without wiring a full auth+role seed.
-   * - You can still force strict behavior by setting ADMIN_RBAC_ENFORCE=true.
-   * - Explicit DEV_ADMIN_AUTH_BYPASS=false disables this fallback.
-   */
+  // Explicit local opt-in only; never enabled in production.
   const bypassFlag = process.env.DEV_ADMIN_AUTH_BYPASS;
-  const allowByDefault = !isAdminRbacEnforced();
-  const enabled =
-    bypassFlag === "true" || (bypassFlag !== "false" && allowByDefault);
+  const enabled = bypassFlag === "true";
   if (!enabled) return null;
   return {
     userId: DEV_BYPASS_USER,
@@ -100,6 +95,7 @@ async function rejectAuth(
     });
     if (limited) return limited;
   } catch (error) {
+    rethrowDynamicServerUsage(error);
     console.error("[security-auth] failure log skipped", error instanceof Error ? error.message : "unknown");
   }
   return NextResponse.json(
@@ -117,21 +113,21 @@ async function getSessionUser(): Promise<{ user: User | null; error: unknown }> 
   const bearer = await extractBearerToken();
 
   if (bearer) {
-    const bearerResult = await supabase.auth.getUser(bearer);
+    const bearerResult = await timeSpan("session", () => supabase.auth.getUser(bearer));
     const bearerUser = bearerResult.data.user ?? null;
     if (bearerUser?.id && !isAnonymousAuthUser(bearerUser)) {
       return { user: bearerUser, error: bearerResult.error };
     }
   }
 
-  const cookieResult = await supabase.auth.getUser();
+  const cookieResult = await timeSpan("session", () => supabase.auth.getUser());
   const cookieUser = cookieResult.data.user ?? null;
   if (cookieUser?.id) {
     return { user: cookieUser, error: cookieResult.error };
   }
 
   if (bearer) {
-    const bearerResult = await supabase.auth.getUser(bearer);
+    const bearerResult = await timeSpan("session", () => supabase.auth.getUser(bearer));
     return { user: bearerResult.data.user ?? null, error: bearerResult.error ?? cookieResult.error };
   }
 
@@ -177,6 +173,10 @@ export async function requireNexusSessionUser(): Promise<User | NextResponse> {
  */
 export async function requireApiSession(): Promise<ApiAuthContext | NextResponse> {
   try {
+    const requestHeaders = await headers();
+    if (requestHeaders.get("x-brass-pathname")?.startsWith("/api/admin/")) {
+      return requireStaffApiSession();
+    }
     const { user, error } = await getSessionUser();
     if (error || !user?.id) {
       const bypass = devBypassAuth();
@@ -196,12 +196,16 @@ export async function requireApiSession(): Promise<ApiAuthContext | NextResponse
     }
     const role = await resolveAppRoleForUser(user);
     const godAdmin = isGodAdminUser(user) || (await hasGodAdminDbFlag(user.id));
+    if ((isStaffRole(role) || godAdmin) && !(await hasVerifiedStaffSession(user))) {
+      return rejectAuth(403, "verification_required", user.id, "Login verification required", false, "VERIFICATION_REQUIRED");
+    }
     logAuthDebug("requireApiSession:ok", {
       userId: user.id,
       platform: getUserPlatform(user),
       role,
     });
     return {
+      authUser: user,
       userId: user.id,
       email: typeof user.email === "string" ? user.email : null,
       role,
@@ -220,7 +224,31 @@ export function requireRole(ctx: ApiAuthContext, allowed: AppRole[]): NextRespon
 }
 
 /** Recruiter, support, or admin — pipeline / roster APIs. */
-export async function requireStaffApiSession(): Promise<StaffApiAuthContext | NextResponse> {
+export async function requireStaffApiSession(request?: Request): Promise<StaffApiAuthContext | NextResponse> {
+  let route = "";
+  let method = "GET";
+  let tenantSlug: string | null = null;
+  try {
+    const requestHeaders = await headers();
+    route = requestHeaders.get("x-brass-pathname") ?? "";
+    method = requestHeaders.get("x-brass-method") ?? "GET";
+    const jar = await cookies();
+    tenantSlug = jar.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null;
+  } catch {
+    /* Request context can be missing in tests and scripts. */
+  }
+  const timingStore = enterHandlerServerTiming({ route, method, tenantSlug });
+  let finishAfterResponse = false;
+  if (timingStore) {
+    installHandlerResponseTiming();
+    try {
+      after(() => completeHandlerTiming(timingStore));
+      finishAfterResponse = true;
+    } catch (error) {
+      console.error("[server-timing] handler finish skipped", error instanceof Error ? error.message : "unknown");
+    }
+  }
+  const authStarted = performance.now();
   try {
     const { user, error } = await getSessionUser();
     if (error || !user?.id) {
@@ -258,6 +286,9 @@ export async function requireStaffApiSession(): Promise<StaffApiAuthContext | Ne
 
     const role = await resolveAppRoleForUser(user);
     const godAdmin = isGodAdminUser(user) || (await hasGodAdminDbFlag(user.id));
+    if ((isStaffRole(role) || godAdmin) && !(await hasVerifiedStaffSession(user))) {
+      return rejectAuth(403, "verification_required", user.id, "Login verification required", false, "VERIFICATION_REQUIRED");
+    }
     const ctx: ApiAuthContext = {
       userId: user.id,
       email: typeof user.email === "string" ? user.email : null,
@@ -304,7 +335,12 @@ export async function requireStaffApiSession(): Promise<StaffApiAuthContext | Ne
       } catch {
         return rejectAuth(403, "unavailable", user.id, "Permission data unavailable", false);
       }
-      if (pathname.startsWith("/api/admin")) {
+      if (request) {
+        pathname = new URL(request.url).pathname;
+        method = request.method;
+      }
+      if (!pathname) return rejectAuth(403, "unavailable", user.id, "Request context unavailable", false);
+      {
         const jar = await cookies();
         const decision = await authorizeStaffHttpAccess({
           user,
@@ -333,7 +369,11 @@ export async function requireStaffApiSession(): Promise<StaffApiAuthContext | Ne
 
     return { ...ctx, authUser: user };
   } catch (e) {
+    rethrowDynamicServerUsage(e);
     console.error("[auth] requireStaffApiSession", e);
     return rejectAuth(401, "auth_check_failed");
+  } finally {
+    recordServerTiming("handler-auth", performance.now() - authStarted);
+    if (timingStore && !finishAfterResponse) completeHandlerTiming(timingStore);
   }
 }

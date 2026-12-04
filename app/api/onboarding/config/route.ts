@@ -1,3 +1,5 @@
+import { rethrowDynamicServerUsage } from "@/lib/auth/dynamic-server-usage";
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase-env";
@@ -5,7 +7,11 @@ import { loadTenantOnboardingConfig } from "@/lib/onboarding/load-tenant-config"
 import { loadOnboardingBuilderMeta } from "@/lib/onboarding/load-onboarding-builder-meta";
 import { resolveTenantIdBySlug } from "@/lib/onboarding/resolve-worker-context";
 import { getEnabledTenantSteps } from "@/lib/onboarding/tenant-step-navigation";
-import { loadApplicantConfigForJobToken, loadApplicantConfigForTenantDefault } from "@/lib/onboarding/load-config-for-job-workflow";
+import {
+  loadApplicantConfigForExistingApplication,
+  loadApplicantConfigForJobToken,
+  loadApplicantConfigForTenantDefault,
+} from "@/lib/onboarding/load-config-for-job-workflow";
 import { JobApplicationGateError } from "@/lib/jobs/validate-job-application";
 import { normalizeJobToken } from "@/lib/jobs/public-application-routing";
 import { phaseGateApplicantConfig } from "@/lib/onboarding/phase-gate-applicant-config";
@@ -16,12 +22,32 @@ export const runtime = "nodejs";
 
 /** Public/worker-safe onboarding config (no correct_answer on questions). */
 export async function GET(req: NextRequest) {
+  const slug = req.nextUrl.searchParams.get("slug")?.trim() || "";
+  const tenantIdParam = req.nextUrl.searchParams.get("tenantId")?.trim() || "";
+  const jobToken = normalizeJobToken(req.nextUrl.searchParams.get("job_token"));
+  let applicantId = req.nextUrl.searchParams.get("applicantId")?.trim() || "";
+  let applicationId = req.nextUrl.searchParams.get("applicationId")?.trim() || "";
+
+  if (applicantId) {
+    let accessDenied: NextResponse | null = null;
+    try {
+      accessDenied = await authorizeOnboardingRequest(req);
+    } catch (error) {
+      rethrowDynamicServerUsage(error);
+      console.error(
+        "[onboarding/config] applicant access check failed",
+        error instanceof Error ? error.message : "unknown"
+      );
+      accessDenied = NextResponse.json({ error: "Unable to verify access" }, { status: 403 });
+    }
+    if (accessDenied) {
+      // A public job application must still load when the stored applicant id cannot be verified.
+      if (!jobToken) return accessDenied;
+      applicantId = "";
+      applicationId = "";
+    }
+  }
   try {
-    const slug = req.nextUrl.searchParams.get("slug")?.trim() || "";
-    const tenantIdParam = req.nextUrl.searchParams.get("tenantId")?.trim() || "";
-    const jobToken = normalizeJobToken(req.nextUrl.searchParams.get("job_token"));
-    const applicantId = req.nextUrl.searchParams.get("applicantId")?.trim() || "";
-    const applicationId = req.nextUrl.searchParams.get("applicationId")?.trim() || "";
 
     const url = getSupabaseUrl();
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -72,6 +98,36 @@ export async function GET(req: NextRequest) {
         });
       } catch (err: unknown) {
         if (!(err instanceof JobApplicationGateError)) throw err;
+        if (workerCtx && effectiveApplicationId) {
+          const existingConfig = await loadApplicantConfigForExistingApplication(supabase, {
+            tenantId: workerCtx.tenantId,
+            tenantSlug: slug || null,
+            workerId: workerCtx.workerId,
+            applicationId: effectiveApplicationId,
+          });
+          if (existingConfig) {
+            const gated = await phaseGateApplicantConfig(supabase, {
+              tenantId: existingConfig.tenantId,
+              config: existingConfig.config,
+              workerId: workerCtx.workerId,
+              applicationId: effectiveApplicationId,
+              jobToken: existingConfig.jobToken || effectiveJobToken,
+            });
+            return NextResponse.json({
+              config: gated.config,
+              tenantSlug: existingConfig.tenantSlug || slug,
+              publishStatus: "published",
+              source: "job-workflow",
+              workflowId: existingConfig.workflowId,
+              workflowName: existingConfig.workflowName,
+              jobToken: existingConfig.jobToken || effectiveJobToken,
+              workflowPhase: gated.workflowPhase,
+              applicationId: gated.applicationId,
+              postHireActivatedAt: gated.postHireActivatedAt,
+              allWorkflowSteps: gated.allWorkflowSteps,
+            });
+          }
+        }
         if (jobToken) {
           const status =
             err.code === "TENANT_NOT_FOUND" || err.code === "JOB_NOT_FOUND" ? 404 : 403;

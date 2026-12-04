@@ -1,6 +1,8 @@
+import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
 import { writeActivityLog } from "@/lib/audit/activity-log"
+import { loadWorkerActivity } from "@/lib/admin/load-worker-activity"
 import { requireApiSession } from "@/lib/auth/api-session"
 import { isStaffRole } from "@/lib/auth/app-role"
 import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access"
@@ -119,7 +121,7 @@ export async function GET(req: NextRequest) {
     }
 
     const wr = worker as { id: string; user_id?: unknown }
-    if (!canAccessWorkerRecord(auth, { id: String(wr.id), user_id: wr.user_id })) {
+    if (!(await canAccessWorkerRecord(auth, { id: String(wr.id), user_id: wr.user_id }))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
@@ -165,7 +167,7 @@ export async function GET(req: NextRequest) {
     if (resumePath) {
       const { data: signed } = await supabase.storage
         .from(WORKER_RESUMES_BUCKET)
-        .createSignedUrl(resumePath, 3600)
+        .createSignedUrl(resumePath, PRIVATE_DOCUMENT_URL_TTL_SECONDS)
       resumeUrl = signed?.signedUrl ?? null
     }
 
@@ -180,7 +182,7 @@ export async function GET(req: NextRequest) {
 
     const tenantId = checklistTenantId
 
-    let attachmentRequirements = tenantId
+    const attachmentRequirements = tenantId
       ? await loadAdminAttachmentRequirements({
           supabase,
           workerId,
@@ -304,7 +306,7 @@ export async function GET(req: NextRequest) {
 
     const pipelineRowsByKey = await loadWorkerPipelineChecklistItems(supabase, workerId)
 
-    const callLogs = await loadWorkerCallLogs(supabase, workerId).catch(() => [])
+    const callLogs = checklistTenantId ? await loadWorkerCallLogs(supabase, workerId, checklistTenantId).catch(() => []) : []
     const callLogOutcomeById = new Map<string, CallLogOutcome>(
       callLogs.map((log) => [log.id, log.outcome])
     )
@@ -494,18 +496,21 @@ export async function GET(req: NextRequest) {
       pipelineSectionComplete("final", pipelineRowsByKey),
     ]
 
-    const { data: activityRows } = await supabase
-      .from("activity_logs")
-      .select("*")
-      .eq("entity_id", workerId)
-      .order("created_at", { ascending: false })
-      .limit(10)
-    const activityHistory = ((activityRows ?? []) as Record<string, unknown>[]).map((row) => ({
+    const activityHistoryResult = checklistTenantId
+      ? await loadWorkerActivity(supabase, checklistTenantId, workerId)
+      : await supabase
+          .from("activity_logs")
+          .select("id, action, entity_type, entity_id, user_id, details, created_at")
+          .eq("entity_id", workerId)
+          .order("created_at", { ascending: false })
+          .limit(20)
+    const activityHistory = ((activityHistoryResult.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
       id: row.id != null ? String(row.id) : null,
       action: asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
       entity_id: row.entity_id != null ? String(row.entity_id) : null,
       details: row.details ?? null,
+      actor_name: asTrimmedString(row.actor_name) || null,
       created_at: asTrimmedString(row.created_at) || null,
     }))
 

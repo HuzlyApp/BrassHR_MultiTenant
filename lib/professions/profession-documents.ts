@@ -4,12 +4,41 @@ import type { TenantOnboardingConfig, TenantRequiredDocument } from "@/lib/onboa
 export const PROFESSION_DOCUMENT_KINDS = ["certificate", "license", "vaccination", "other"] as const;
 export type ProfessionDocumentKind = (typeof PROFESSION_DOCUMENT_KINDS)[number];
 
+/** Profession settings detail dropdown: Certificate and License only. */
+export const SETTINGS_PROFESSION_DOCUMENT_KINDS = ["certificate", "license"] as const satisfies readonly ProfessionDocumentKind[];
+
 const PROFESSION_DOCUMENT_KIND_LABELS: Record<ProfessionDocumentKind, string> = {
   certificate: "Certificate",
   license: "License",
   vaccination: "Vaccination",
   other: "Other",
 };
+
+/** Unified Documents table type tags (License / Certification / Resume / identity / Other). */
+export function unifiedDocumentTypeLabel(
+  kind: ProfessionDocumentKind | "resume" | "ssn_card" | "drivers_license" | "i9" | null | undefined
+): string {
+  if (kind === "resume") return "Resume";
+  if (kind === "license") return "License";
+  if (kind === "certificate") return "Certification";
+  if (kind === "ssn_card") return "SSN card";
+  if (kind === "drivers_license") return "Driver's license";
+  if (kind === "i9") return "I-9";
+  return "Other";
+}
+
+/** Applicant Documents tab sort: Resume → License → Certification → identity → Other. */
+export function unifiedDocumentTypeSortOrder(
+  kind: ProfessionDocumentKind | "resume" | "ssn_card" | "drivers_license" | "i9" | null | undefined
+): number {
+  if (kind === "resume") return 0;
+  if (kind === "license") return 1;
+  if (kind === "certificate") return 2;
+  if (kind === "ssn_card") return 3;
+  if (kind === "drivers_license") return 4;
+  if (kind === "i9") return 5;
+  return 6;
+}
 
 export function isProfessionDocumentKind(value: unknown): value is ProfessionDocumentKind {
   return (PROFESSION_DOCUMENT_KINDS as readonly string[]).includes(String(value ?? ""));
@@ -22,6 +51,8 @@ export type ProfessionUploadDocument = {
   isRequired: boolean;
   hasExpiration: boolean;
   sortOrder: number;
+  /** Auth user who created the field; null/undefined means legacy / admin-owned. */
+  createdBy?: string | null;
 };
 
 export type ProfessionUploadDraft = {
@@ -99,7 +130,7 @@ export function attachProfessionDocuments(
     description: professionDocumentKindLabel(doc.documentKind),
     is_required: doc.isRequired,
     sort_order: doc.sortOrder,
-    accepted_file_types: ["pdf", "png", "jpg", "jpeg", "webp"],
+    accepted_file_types: ["pdf", "png", "jpg", "jpeg", "webp", "doc", "docx"],
     max_file_size_mb: 10,
     source: "profession",
     has_expiration: doc.hasExpiration,
@@ -124,6 +155,8 @@ type ProfessionDocumentRow = {
   is_required: boolean;
   has_expiration?: boolean | null;
   sort_order: number;
+  created_by?: string | null;
+  worker_id?: string | null;
 };
 
 function mapRow(row: ProfessionDocumentRow): ProfessionUploadDocument {
@@ -134,23 +167,55 @@ function mapRow(row: ProfessionDocumentRow): ProfessionUploadDocument {
     isRequired: row.is_required !== false,
     hasExpiration: row.has_expiration === true,
     sortOrder: row.sort_order,
+    createdBy: row.created_by ? String(row.created_by) : null,
   };
 }
 
 const PROFESSION_DOCUMENT_SELECT =
-  "id, profession_id, name, document_kind, is_required, has_expiration, sort_order";
+  "id, profession_id, name, document_kind, is_required, has_expiration, sort_order, created_by, worker_id";
 
-export async function listProfessionDocuments(supabase: Db, tenantId: string) {
-  const { data, error } = await supabase
-    .from("tenant_profession_documents")
-    .select(PROFESSION_DOCUMENT_SELECT)
-    .eq("tenant_id", tenantId)
-    .eq("is_active", true)
-    .order("sort_order", { ascending: true });
-  if (error) throw error;
+const PROFESSION_DOCUMENT_SELECT_LEGACY =
+  "id, profession_id, name, document_kind, is_required, has_expiration, sort_order, worker_id";
+
+async function selectProfessionDocumentRows(
+  query: PromiseLike<{ data: unknown; error: { message?: string } | null }>
+) {
+  const result = await query;
+  if (
+    result.error &&
+    /created_by/i.test(String(result.error.message ?? ""))
+  ) {
+    return null;
+  }
+  if (result.error) throw result.error;
+  return (result.data ?? []) as ProfessionDocumentRow[];
+}
+
+export async function listProfessionDocuments(supabase: Db, tenantId: string, workerId?: string) {
+  let rows = await selectProfessionDocumentRows(
+    supabase
+      .from("tenant_profession_documents")
+      .select(PROFESSION_DOCUMENT_SELECT)
+      .eq("tenant_id", tenantId)
+      .or(workerId ? `worker_id.is.null,worker_id.eq.${workerId}` : "worker_id.is.null")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+  );
+  if (!rows) {
+    rows = await selectProfessionDocumentRows(
+      supabase
+        .from("tenant_profession_documents")
+        .select(PROFESSION_DOCUMENT_SELECT_LEGACY)
+        .eq("tenant_id", tenantId)
+        .or(workerId ? `worker_id.is.null,worker_id.eq.${workerId}` : "worker_id.is.null")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+    );
+    if (!rows) throw new Error("Could not load profession documents.");
+  }
 
   const byProfession = new Map<string, ProfessionUploadDocument[]>();
-  for (const row of (data ?? []) as ProfessionDocumentRow[]) {
+  for (const row of rows) {
     const list = byProfession.get(row.profession_id) ?? [];
     list.push(mapRow(row));
     byProfession.set(row.profession_id, list);
@@ -161,17 +226,33 @@ export async function listProfessionDocuments(supabase: Db, tenantId: string) {
 export async function listActiveProfessionDocuments(
   supabase: Db,
   tenantId: string,
-  professionId: string
+  professionId: string,
+  workerId?: string
 ): Promise<ProfessionUploadDocument[]> {
-  const { data, error } = await supabase
-    .from("tenant_profession_documents")
-    .select(PROFESSION_DOCUMENT_SELECT)
-    .eq("tenant_id", tenantId)
-    .eq("profession_id", professionId)
-    .eq("is_active", true)
-    .order("sort_order", { ascending: true });
-  if (error) throw error;
-  return ((data ?? []) as ProfessionDocumentRow[]).map(mapRow);
+  let rows = await selectProfessionDocumentRows(
+    supabase
+      .from("tenant_profession_documents")
+      .select(PROFESSION_DOCUMENT_SELECT)
+      .eq("tenant_id", tenantId)
+      .or(workerId ? `worker_id.is.null,worker_id.eq.${workerId}` : "worker_id.is.null")
+      .eq("profession_id", professionId)
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+  );
+  if (!rows) {
+    rows = await selectProfessionDocumentRows(
+      supabase
+        .from("tenant_profession_documents")
+        .select(PROFESSION_DOCUMENT_SELECT_LEGACY)
+        .eq("tenant_id", tenantId)
+        .or(workerId ? `worker_id.is.null,worker_id.eq.${workerId}` : "worker_id.is.null")
+        .eq("profession_id", professionId)
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+    );
+    if (!rows) throw new Error("Could not load profession documents.");
+  }
+  return rows.map(mapRow);
 }
 
 export async function readFlowProfessionId(
@@ -190,12 +271,28 @@ export async function readFlowProfessionId(
   return professionId || null;
 }
 
+export type SaveProfessionDocumentsOptions = {
+  actorUserId?: string | null;
+  actorIsAdmin?: boolean;
+  workerId?: string;
+};
+
 export async function saveProfessionDocuments(
   supabase: Db,
   tenantId: string,
   professionId: string,
-  drafts: ProfessionUploadDraft[]
+  drafts: ProfessionUploadDraft[],
+  options: SaveProfessionDocumentsOptions = {}
 ): Promise<ProfessionUploadDocument[]> {
+  const actorUserId = options.actorUserId?.trim() || null;
+  const actorIsAdmin = options.actorIsAdmin === true;
+  const workerId = options.workerId || null;
+  if (workerId) {
+    const { data, error } = await supabase.from("worker").select("id").eq("id", workerId).eq("tenant_id", tenantId).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error("Candidate was not found for this organization.");
+  }
+
   const { data: profession, error: professionError } = await supabase
     .from("tenant_professions")
     .select("id")
@@ -206,18 +303,54 @@ export async function saveProfessionDocuments(
   if (professionError) throw professionError;
   if (!profession) throw new Error("Profession was not found for this organization.");
 
-  const { data: existing, error: existingError } = await supabase
-    .from("tenant_profession_documents")
-    .select("id")
-    .eq("tenant_id", tenantId)
-    .eq("profession_id", professionId)
-    .eq("is_active", true);
-  if (existingError) throw existingError;
+  let supportsCreatedBy = true;
+  let existingRows: Array<{ id: string; created_by?: string | null; worker_id?: string | null }> = [];
+  {
+    const withCreatedBy = await supabase
+      .from("tenant_profession_documents")
+      .select("id, created_by, worker_id")
+      .eq("tenant_id", tenantId)
+      .eq("profession_id", professionId)
+      .or(workerId ? `worker_id.is.null,worker_id.eq.${workerId}` : "worker_id.is.null")
+      .eq("is_active", true);
+    if (withCreatedBy.error && /created_by/i.test(withCreatedBy.error.message)) {
+      supportsCreatedBy = false;
+      const legacy = await supabase
+        .from("tenant_profession_documents")
+        .select("id, worker_id")
+        .eq("tenant_id", tenantId)
+        .eq("profession_id", professionId)
+        .or(workerId ? `worker_id.is.null,worker_id.eq.${workerId}` : "worker_id.is.null")
+        .eq("is_active", true);
+      if (legacy.error) throw legacy.error;
+      existingRows = (legacy.data ?? []).map((row) => ({ id: String(row.id), worker_id: row.worker_id }));
+    } else if (withCreatedBy.error) {
+      throw withCreatedBy.error;
+    } else {
+      existingRows = (withCreatedBy.data ?? []).map((row) => ({
+        id: String(row.id),
+        worker_id: row.worker_id,
+        created_by: row.created_by ? String(row.created_by) : null,
+      }));
+    }
+  }
 
+  const existingById = new Map(
+    existingRows.filter((row) => (row.worker_id || null) === workerId).map((row) => [row.id, row.created_by ?? null] as const)
+  );
+
+  if (drafts.some((draft) => draft.id && !existingRows.some((row) => row.id === draft.id))) {
+    throw new Error("Document does not belong to this candidate or profession.");
+  }
   const kept = new Set(drafts.map((doc) => doc.id).filter((id): id is string => Boolean(id)));
-  const removed = (existing ?? [])
-    .map((row) => String(row.id))
-    .filter((id) => !kept.has(id));
+  const removed = [...existingById.keys()].filter((id) => !kept.has(id));
+
+  if (!actorIsAdmin && removed.length) {
+    const forbidden = removed.some((id) => existingById.get(id) !== actorUserId);
+    if (forbidden || !actorUserId) {
+      throw new Error("You can only delete license or certification fields that you added.");
+    }
+  }
 
   if (removed.length) {
     const { error } = await supabase
@@ -238,6 +371,13 @@ export async function saveProfessionDocuments(
       is_active: true,
     };
     if (draft.id) {
+      // Candidate edits never change profession-wide requirements included by the UI.
+      if (!existingById.has(draft.id)) continue;
+      const ownerId = existingById.get(draft.id) ?? null;
+      if (!actorIsAdmin && ownerId !== actorUserId) {
+        // Non-admins may keep admin/other fields in the payload, but not edit them.
+        continue;
+      }
       const { error } = await supabase
         .from("tenant_profession_documents")
         .update(row)
@@ -246,16 +386,19 @@ export async function saveProfessionDocuments(
         .eq("profession_id", professionId);
       if (error) throw error;
     } else {
-      const { error } = await supabase.from("tenant_profession_documents").insert({
+      const insertPayload = {
         ...row,
         tenant_id: tenantId,
         profession_id: professionId,
-      });
+        worker_id: workerId,
+        ...(supportsCreatedBy && actorUserId ? { created_by: actorUserId } : {}),
+      };
+      const { error } = await supabase.from("tenant_profession_documents").insert(insertPayload);
       if (error) throw error;
     }
   }
 
-  return listActiveProfessionDocuments(supabase, tenantId, professionId);
+  return listActiveProfessionDocuments(supabase, tenantId, professionId, workerId || undefined);
 }
 
 export async function savedWorkerProfessionId(
@@ -389,4 +532,48 @@ export async function renameWorkerDocumentFile(
   }
 
   throw new Error("Choose a document file to rename.");
+}
+
+/** Delete one uploaded file (not the document type catalog row). */
+export async function deleteWorkerDocumentFile(
+  supabase: Db,
+  tenantId: string,
+  workerId: string,
+  input: {
+    professionUploadId?: string | null;
+    submittedDocumentId?: string | null;
+  }
+) {
+  const worker = workerId.trim();
+  if (!worker) throw new Error("Worker is required.");
+
+  if (input.professionUploadId) {
+    const { data, error } = await supabase
+      .from("worker_profession_document_uploads")
+      .delete()
+      .eq("tenant_id", tenantId)
+      .eq("worker_id", worker)
+      .eq("id", input.professionUploadId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (data?.id) return;
+    if (!input.submittedDocumentId) throw new Error("Uploaded file was not found.");
+  }
+
+  if (input.submittedDocumentId) {
+    const { data, error } = await supabase
+      .from("worker_submitted_documents")
+      .delete()
+      .eq("tenant_id", tenantId)
+      .eq("worker_id", worker)
+      .eq("id", input.submittedDocumentId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!data?.id) throw new Error("Uploaded file was not found.");
+    return;
+  }
+
+  throw new Error("Choose a document file to delete.");
 }

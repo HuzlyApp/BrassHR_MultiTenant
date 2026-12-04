@@ -1,16 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
-import { ChevronDown, ExternalLink, Save, Send, Upload } from "lucide-react";
+import { ArrowLeft, ChevronDown, ExternalLink, Save, Send, Upload } from "lucide-react";
 import FirmaTemplateBuilderFrame from "@/app/admin_recruiter/components/FirmaTemplateBuilderFrame";
 import { recruiterTemplateFetch } from "@/app/admin_recruiter/components/recruiter-template-auth";
-import { prepareFirmaPdfWorker } from "@/lib/firma/pdf-worker-patch";
+import { NAVY, statusBadgeClass } from "@/app/admin_recruiter/components/RecruiterTemplateCards";
+import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import {
   RECRUITER_TEMPLATE_CATEGORIES,
   RECRUITER_TEMPLATE_CATEGORY_LABELS,
+  RECRUITER_TEMPLATE_DOCUMENT_MAX_BYTES,
 } from "@/lib/recruiter-templates/constants";
+import {
+  assignTemplateToFolder,
+  findFolderForTemplate,
+  readTemplateFolders,
+  resolveFolderStorageScope,
+  type RecruiterTemplateFolder,
+} from "@/lib/recruiter-templates/template-folders-storage";
 import type {
   RecruiterTemplateDetail,
   RecruiterTemplateRoleInput,
@@ -25,8 +35,18 @@ type DetailResponse = {
   template?: RecruiterTemplateDetail;
   error?: string;
   code?: string;
+  issues?: { path: string; message: string }[];
   details?: { issues?: string[] };
 };
+
+const TEMPLATE_NAME_MAX_LENGTH = 200;
+
+function formatValidationIssues(body: DetailResponse): string | undefined {
+  if (body.issues?.length) {
+    return body.issues.map((issue) => issue.message).join(", ");
+  }
+  return body.details?.issues?.join(", ");
+}
 
 const DEFAULT_ROLES: RecruiterTemplateRoleInput[] = [
   { role_key: "candidate", label: "Candidate", designation: "Signer", signing_order: 1 },
@@ -67,10 +87,15 @@ export default function RecruiterTemplateBuilderForm({
   initialPreview = false,
 }: BuilderProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const branding = useTenantBranding();
+  const primary = branding.primaryHex || NAVY;
+  const folderScope = resolveFolderStorageScope(branding.id, branding.slug);
   const isNew = !templateId;
 
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(initialPreview);
   const [uploading, setUploading] = useState(false);
@@ -85,22 +110,43 @@ export default function RecruiterTemplateBuilderForm({
   const [firmaTemplateId, setFirmaTemplateId] = useState<string | null>(null);
   const [currentTemplateId, setCurrentTemplateId] = useState<string | undefined>(templateId);
   const [firmaDocumentUrl, setFirmaDocumentUrl] = useState<string | null>(null);
+  const [folders, setFolders] = useState<RecruiterTemplateFolder[]>([]);
+  const [folderId, setFolderId] = useState<string>("");
 
-  const applyTemplate = useCallback((template: RecruiterTemplateDetail) => {
-    setName(template.name);
-    setDescription(template.description ?? "");
-    setCategory(template.category);
-    setExpirationHours(template.expiration_hours);
-    setStatus(template.status);
-    setDocumentFileName(template.document_file_name);
-    setDocumentStoragePath(template.document_storage_path);
-    setFirmaTemplateId(template.firma_template_id);
-  }, []);
+  useEffect(() => {
+    const list = readTemplateFolders(folderScope);
+    setFolders(list);
+    const fromQuery = searchParams.get("folder")?.trim() ?? "";
+    if (isNew && fromQuery && list.some((f) => f.id === fromQuery)) {
+      setFolderId(fromQuery);
+    }
+  }, [folderScope, isNew, searchParams]);
 
-  const handleTemplateSynced = useCallback((template: RecruiterTemplateDetail) => {
-    applyTemplate(template);
-    setFirmaDocumentUrl(null);
-  }, [applyTemplate]);
+  const applyTemplate = useCallback(
+    (template: RecruiterTemplateDetail) => {
+      setName(template.name);
+      setDescription(template.description ?? "");
+      setCategory(template.category);
+      setExpirationHours(template.expiration_hours);
+      setStatus(template.status);
+      setDocumentFileName(template.document_file_name);
+      setDocumentStoragePath(template.document_storage_path);
+      setFirmaTemplateId(template.firma_template_id);
+      const list = readTemplateFolders(folderScope);
+      setFolders(list);
+      const existing = findFolderForTemplate(list, template.id);
+      setFolderId(existing?.id ?? "");
+    },
+    [folderScope]
+  );
+
+  const handleTemplateSynced = useCallback(
+    (template: RecruiterTemplateDetail) => {
+      applyTemplate(template);
+      setFirmaDocumentUrl(null);
+    },
+    [applyTemplate]
+  );
 
   const loadTemplate = useCallback(async () => {
     if (!templateId) return;
@@ -123,11 +169,24 @@ export default function RecruiterTemplateBuilderForm({
     if (templateId) void loadTemplate();
   }, [loadTemplate, templateId]);
 
-  const TEMPLATE_LIST_PATH = "/admin_recruiter/template-builder";
+  const backHref = useMemo(() => {
+    if (folderId) return `/admin_recruiter/template-builder/folder/${folderId}`;
+    return "/admin_recruiter/template-builder";
+  }, [folderId]);
+
+  const persistFolderAssignment = (savedTemplateId: string) => {
+    assignTemplateToFolder(folderScope, savedTemplateId, folderId || null);
+    setFolders(readTemplateFolders(folderScope));
+  };
 
   const saveDraft = async (options?: {
     redirectToListing?: boolean;
   }): Promise<RecruiterTemplateDetail | null> => {
+    if (!name.trim()) {
+      setSaveError("Template name is required.");
+      return null;
+    }
+    setSaveError(null);
     setSaving(true);
     try {
       const payload = buildPayload(
@@ -151,20 +210,23 @@ export default function RecruiterTemplateBuilderForm({
 
       const body = (await res.json()) as DetailResponse;
       if (!res.ok || !body.template) {
-        const issues = body.details?.issues?.join(", ");
+        const issues = formatValidationIssues(body);
         throw new Error(issues ?? body.error ?? "Save failed");
       }
 
       applyTemplate(body.template);
       setCurrentTemplateId(body.template.id);
+      persistFolderAssignment(body.template.id);
       toast.success("Template saved");
       if (options?.redirectToListing) {
-        router.push(TEMPLATE_LIST_PATH);
+        router.push(backHref);
       } else if (isNew) {
-        router.replace(`/admin_recruiter/template-builder/${body.template.id}`);
+        const qs = folderId ? `?folder=${encodeURIComponent(folderId)}` : "";
+        router.replace(`/admin_recruiter/template-builder/${body.template.id}${qs}`);
       }
       return body.template;
     } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Save failed");
       toast.error(err instanceof Error ? err.message : "Save failed");
       return null;
     } finally {
@@ -173,7 +235,6 @@ export default function RecruiterTemplateBuilderForm({
   };
 
   const openBuilder = async () => {
-    void prepareFirmaPdfWorker();
     const saved = await saveDraft();
     const id = saved?.id ?? currentTemplateId;
     if (!id) return;
@@ -187,7 +248,6 @@ export default function RecruiterTemplateBuilderForm({
 
   useEffect(() => {
     if (!builderOpen || !currentTemplateId) return;
-    // Form stays above; scroll so the Firma embed is in view.
     const timer = window.setTimeout(() => {
       document
         .querySelector("[data-firma-builder-frame]")
@@ -213,18 +273,21 @@ export default function RecruiterTemplateBuilderForm({
       });
       const body = (await res.json()) as DetailResponse;
       if (!res.ok || !body.template) {
-        const issues = body.details?.issues?.join(", ");
+        const issues = formatValidationIssues(body);
         throw new Error(issues ?? body.error ?? "Publish failed");
       }
       applyTemplate(body.template);
+      persistFolderAssignment(body.template.id);
       toast.success("Template marked active");
-      router.push(TEMPLATE_LIST_PATH);
+      router.push(backHref);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Publish failed");
     } finally {
       setPublishing(false);
     }
   };
+
+  const templateDocMaxMb = Math.round(RECRUITER_TEMPLATE_DOCUMENT_MAX_BYTES / (1024 * 1024));
 
   const uploadDocument = async (file: File) => {
     let id = currentTemplateId;
@@ -234,6 +297,11 @@ export default function RecruiterTemplateBuilderForm({
     }
     if (!id) return;
 
+    if (file.size > RECRUITER_TEMPLATE_DOCUMENT_MAX_BYTES) {
+      toast.error(`Document must be ${templateDocMaxMb}MB or smaller.`);
+      return;
+    }
+
     setUploading(true);
     try {
       const formData = new FormData();
@@ -242,8 +310,26 @@ export default function RecruiterTemplateBuilderForm({
         method: "POST",
         body: formData,
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Upload failed");
+      const raw = await res.text();
+      let body: { error?: string; document_file_name?: string; document_storage_path?: string } = {};
+      if (raw.trim()) {
+        try {
+          body = JSON.parse(raw) as typeof body;
+        } catch {
+          if (res.status === 413 || /request entity too large/i.test(raw)) {
+            throw new Error(`Document must be ${templateDocMaxMb}MB or smaller.`);
+          }
+          throw new Error(`Upload failed (${res.status}). The file may be too large (max ${templateDocMaxMb}MB).`);
+        }
+      }
+      if (!res.ok) {
+        throw new Error(
+          body.error ??
+            (res.status === 413
+              ? `Document must be ${templateDocMaxMb}MB or smaller.`
+              : "Upload failed"),
+        );
+      }
       setDocumentFileName(body.document_file_name ?? file.name);
       setDocumentStoragePath(body.document_storage_path ?? null);
       setBuilderOpen(false);
@@ -257,56 +343,74 @@ export default function RecruiterTemplateBuilderForm({
 
   if (loading) {
     return (
-      <div className="border border-[#EAECF0] bg-white p-10 text-center text-sm text-[#667085]">
+      <div className="rounded-xl border border-[#EAECF0] bg-white p-10 text-center text-sm text-[#667085]">
         Loading template...
       </div>
     );
   }
 
+  const title =
+    isNew && !currentTemplateId ? "New recruiting template" : name || "Template builder";
+
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="flex flex-col gap-4 min-[480px]:flex-row min-[480px]:items-start min-[480px]:justify-between lg:items-center">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="min-w-0">
-            <h1 className="text-lg font-semibold leading-7 text-[#101828] min-[700px]:text-xl">
-              {isNew && !currentTemplateId ? "New recruiting template" : name || "Template builder"}
-            </h1>
-            <p className="mt-1 text-[13px] leading-5 text-[#667085] min-[700px]:text-sm">
-              Secure e-signature field placement and role assignment for recruiting documents.
-            </p>
-          </div>
+      <Link
+        href={backHref}
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#475569] hover:text-[#0F172A] hover:underline"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back
+      </Link>
+
+      <div className="flex flex-col gap-4 min-[480px]:flex-row min-[480px]:items-start min-[480px]:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold leading-7 text-[#101828] min-[700px]:text-xl">
+            {title}
+          </h1>
+          <p className="mt-1 text-[13px] leading-5 text-[#667085] min-[700px]:text-sm">
+            Secure e-signature field placement and role assignment for recruiting documents.
+          </p>
         </div>
         <div className="flex w-full shrink-0 flex-wrap gap-2 min-[480px]:w-auto min-[480px]:justify-end">
           <button
             type="button"
-            disabled={saving}
-            onClick={() => void saveDraft({ redirectToListing: true })}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-[#D0D5DD] px-4 text-sm font-medium text-[#344054] disabled:opacity-50 min-[480px]:flex-none"
-          >
-            <Save className="h-4 w-4" />
-            Save draft
-          </button>
-          <button
-            type="button"
             disabled={publishing || status === "archived"}
             onClick={() => void publishTemplate()}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[color:var(--brand-primary)] px-4 text-sm font-semibold text-white disabled:opacity-50 min-[480px]:flex-none"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50 min-[480px]:flex-none"
+            style={{ backgroundColor: primary }}
           >
             <Send className="h-4 w-4" />
             Publish
           </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void saveDraft()}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-[#D0D5DD] px-4 text-sm font-medium text-[#344054] disabled:opacity-50 min-[480px]:flex-none"
+          >
+            <Save className="h-4 w-4" />
+            Save as draft
+          </button>
         </div>
       </div>
 
-      <section className="border border-[#EAECF0] bg-white p-4 sm:p-5">
+      <section className="rounded-xl border border-[#EAECF0] bg-white p-4 sm:p-5">
+        {saveError ? <p role="alert" className="mb-3 text-sm text-red-700">{saveError}</p> : null}
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(220px,260px)] lg:items-start">
           <div className="grid gap-4">
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2">
               <label className="block min-w-0">
-                <span className="text-sm font-medium text-[#344054]">Template name</span>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-medium text-[#344054]">Template Name</span>
+                  <span className="text-xs text-[#667085]">
+                    {name.length}/{TEMPLATE_NAME_MAX_LENGTH}
+                  </span>
+                </div>
                 <input
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => { setName(e.target.value); setSaveError(null); }}
+                  maxLength={TEMPLATE_NAME_MAX_LENGTH}
+                  aria-invalid={Boolean(saveError && !name.trim())}
                   className={fieldClassName}
                   placeholder="Offer letter - full time"
                 />
@@ -332,44 +436,75 @@ export default function RecruiterTemplateBuilderForm({
                 </div>
               </label>
               <label className="block min-w-0">
-                <span className="text-sm font-medium text-[#344054]">Expiration hours</span>
+                <span className="text-sm font-medium text-[#344054]">Save templates to</span>
+                <div className="relative mt-1">
+                  <select
+                    value={folderId}
+                    onChange={(e) => setFolderId(e.target.value)}
+                    className={selectClassName}
+                  >
+                    <option value="">Uncategorized</option>
+                    {folders.map((folder) => (
+                      <option key={folder.id} value={folder.id}>
+                        {folder.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#667085]"
+                    aria-hidden
+                  />
+                </div>
+              </label>
+              <label className="block min-w-0">
+                <span className="text-sm font-medium text-[#344054]">Subject</span>
                 <input
-                  type="number"
-                  min={1}
-                  max={8760}
-                  value={expirationHours}
-                  onChange={(e) => setExpirationHours(Number(e.target.value))}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
                   className={fieldClassName}
+                  placeholder="Short subject or description"
                 />
               </label>
             </div>
-            <label className="block min-w-0">
-              <span className="text-sm font-medium text-[#344054]">Description</span>
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-                className={fieldClassName}
-              />
-            </label>
           </div>
 
-          <aside className="border border-[#EAECF0] p-4">
+          <aside className="rounded-xl border border-[#EAECF0] bg-[#F9FAFB] p-4">
             <h2 className="text-sm font-semibold text-[#101828]">Status</h2>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex justify-between gap-3">
+            <dl className="mt-3 space-y-2.5 text-sm">
+              <div className="flex items-center justify-between gap-3">
                 <dt className="text-[#667085]">Status</dt>
-                <dd className="font-medium capitalize text-[#101828]">{status}</dd>
+                <dd>
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ring-1 ring-inset ${statusBadgeClass(status)}`}
+                  >
+                    {status}
+                  </span>
+                </dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="shrink-0 text-[#667085]">E-Signature</dt>
-                <dd className="truncate font-medium text-[#101828]">{firmaTemplateId ?? "-"}</dd>
+                <dd className="truncate font-medium text-[#101828]">{firmaTemplateId ?? "—"}</dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="shrink-0 text-[#667085]">Document</dt>
-                <dd className="truncate font-medium text-[#101828]">{documentFileName ?? "-"}</dd>
+                <dd className="truncate font-medium text-[#101828]">{documentFileName ?? "—"}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="shrink-0 text-[#667085]">Expiration</dt>
+                <dd className="font-medium text-[#101828]">{expirationHours}h</dd>
               </div>
             </dl>
+            <label className="mt-4 block">
+              <span className="text-xs font-medium text-[#667085]">Expiration hours</span>
+              <input
+                type="number"
+                min={1}
+                max={8760}
+                value={expirationHours}
+                onChange={(e) => setExpirationHours(Number(e.target.value))}
+                className={`${fieldClassName} bg-white`}
+              />
+            </label>
             {firmaDocumentUrl ? (
               <a
                 href={firmaDocumentUrl}
@@ -387,7 +522,11 @@ export default function RecruiterTemplateBuilderForm({
         <div className="mt-5 flex flex-col gap-3 border-t border-[#EAECF0] pt-5 min-[480px]:flex-row min-[480px]:flex-wrap min-[480px]:items-center">
           <label className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#D0D5DD] px-3 py-2 text-sm font-medium text-[#344054] hover:bg-[#F9FAFB] min-[480px]:w-auto min-[480px]:justify-start">
             <Upload className="h-4 w-4" />
-            {uploading ? "Uploading..." : documentFileName ? "Replace document" : "Upload PDF or DOCX"}
+            {uploading
+              ? "Uploading..."
+              : documentFileName
+                ? "Replace document"
+                : `Upload PDF or DOCX (max ${templateDocMaxMb}MB)`}
             <input
               type="file"
               accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -395,7 +534,12 @@ export default function RecruiterTemplateBuilderForm({
               disabled={uploading}
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) void uploadDocument(file);
+                const input = e.currentTarget;
+                if (file) {
+                  void uploadDocument(file).finally(() => {
+                    input.value = "";
+                  });
+                }
               }}
             />
           </label>
@@ -403,7 +547,8 @@ export default function RecruiterTemplateBuilderForm({
             type="button"
             onClick={() => void openBuilder()}
             disabled={saving || uploading}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[color:var(--brand-secondary)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 min-[480px]:w-auto"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 min-[480px]:w-auto"
+            style={{ backgroundColor: "var(--brand-secondary, #BC8B41)" }}
           >
             <ExternalLink className="h-4 w-4" />
             Open signature template builder

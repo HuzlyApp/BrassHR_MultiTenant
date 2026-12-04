@@ -102,7 +102,8 @@ export type JobRequisitionInput = {
 };
 
 export type WorkflowMatchKey = {
-  employmentType: EmploymentType;
+  employmentType: EmploymentType | "EOR";
+  placementType?: PlacementType | null;
   professionId?: string | null;
   specialtyId?: string | null;
   location?: string | null;
@@ -152,6 +153,7 @@ export type FieldErrors = Partial<
     | "workflowId"
     | "name"
     | "email"
+    | "phone"
     | "status"
     | "assignee"
     | "tags"
@@ -185,5 +187,6 @@ export class JobValidationError extends Error {
 
 /** Invalid industry keys are HTTP 400; other job validation stays 422. */
 export function jobValidationHttpStatus(error: JobValidationError): number {
+  if (error.code === "JOB_CONFLICT") return 409;
   return error.fieldErrors.industryKey ? 400 : 422;
 }

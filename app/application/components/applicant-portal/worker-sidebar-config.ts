@@ -1,4 +1,5 @@
 import type { SidebarIconType } from "@/app/admin_recruiter/components/sidebar-icons";
+import { isCandidatePortalPath as isCandidatePortalPathCanonical } from "@/lib/auth/portal-rbac";
 
 export type WorkerSidebarLink = {
   label: string;
@@ -29,115 +30,76 @@ export type WorkerSidebarSection = {
 
 const ICON = {
   dashboard: "Dashboard",
-  mail: "Mail",
-  chat: "Chat",
   schedule: "Schedule",
-  shifts: "Shifts",
-  tickets: "Tickets",
-  finance: "Finance",
-  taskboard: "Taskboard",
-  teams: "Teams",
-  organization: "Organization",
-  jobs: "Jobs",
-  profile: "My Profile",
-  notifications: "Notifications",
   help: "Help & Support",
-  settings: "Settings",
   logout: "Logout",
+  time: "Time",
+  // pay: "Pay", // Hidden for now — keep for future use.
+  taskboard: "Taskboard",
 } as const satisfies Record<string, SidebarIconType>;
 
 const PORTAL_HOME = "/application/applicant-dashboard";
 const WORKER_HOME = "/application/home";
 const SCHEDULE_HOME = `${PORTAL_HOME}/schedule`;
 const TIMESHEETS_HOME = `${SCHEDULE_HOME}/timesheets`;
-const JOBS_HOME = `${PORTAL_HOME}/jobs`;
+// Pay routes — hidden for now; keep for future use.
+// const PAY_HOME = `${PORTAL_HOME}/pay`;
+// const PAYSLIPS_HOME = `${PAY_HOME}/payslips`;
+// const EARNINGS_HOME = `${PAY_HOME}/earnings`;
+const TASKBOARD_HOME = `${PORTAL_HOME}/taskboard`;
 const SCHEDULE_ACTIVE_PREFIXES = [SCHEDULE_HOME, TIMESHEETS_HOME];
+// const PAY_ACTIVE_PREFIXES = [PAY_HOME, PAYSLIPS_HOME, EARNINGS_HOME];
 
-const MY_SHIFTS_CHILDREN: WorkerSidebarLink[] = [
-  { label: "Active Shifts", href: "#", matchPrefixes: [], disabled: true },
+/** Figma worker Schedule menu — Calendar (month/list schedule). */
+const SCHEDULE_CHILDREN: WorkerSidebarLink[] = [
   {
-    label: "Applications",
-    href: "/application/applicant-dashboard/applications",
-    matchPrefixes: ["/application/applicant-dashboard/applications"],
-    matchExact: true,
-  },
-  { label: "Interviews", href: "#", matchPrefixes: [], disabled: true },
-];
-
-const MY_SCHEDULE_CHILDREN: WorkerSidebarLink[] = [
-  {
-    label: "Schedule",
+    label: "Calendar",
     href: `${SCHEDULE_HOME}?view=calendar`,
     matchPrefixes: [SCHEDULE_HOME],
     matchExact: true,
     scheduleView: "calendar",
     scheduleTab: "schedule",
   },
-  {
-    label: "Attendance",
-    href: "#",
-    matchPrefixes: [],
-    disabled: true,
-  },
+];
+
+/** Figma worker Time menu — Time Tracking (clock) + Timesheets. */
+const TIME_CHILDREN: WorkerSidebarLink[] = [
   {
     label: "Time Tracking",
-    href: `${SCHEDULE_HOME}?view=calendar&tab=timesheets`,
+    href: SCHEDULE_HOME,
+    matchPrefixes: SCHEDULE_ACTIVE_PREFIXES,
+    scheduleView: "attendance",
+    scheduleTab: "schedule",
+  },
+  {
+    label: "Timesheets",
+    href: `${SCHEDULE_HOME}?tab=timesheets`,
     matchPrefixes: SCHEDULE_ACTIVE_PREFIXES,
     scheduleTab: "timesheets",
   },
 ];
 
-const PAYROLL_CHILDREN: WorkerSidebarLink[] = [
-  { label: "Payslips", href: "#", matchPrefixes: [], disabled: true },
-  { label: "Earnings", href: "#", matchPrefixes: [], disabled: true },
-];
+/** Figma worker Pay menu — Payslips + Earnings. Hidden for now. */
+// const PAY_CHILDREN: WorkerSidebarLink[] = [
+//   {
+//     label: "Payslips",
+//     href: PAYSLIPS_HOME,
+//     matchPrefixes: [PAYSLIPS_HOME],
+//     matchExact: true,
+//   },
+//   {
+//     label: "Earnings",
+//     href: EARNINGS_HOME,
+//     matchPrefixes: [EARNINGS_HOME],
+//     matchExact: true,
+//   },
+// ];
 
-const TEAMS_CHILDREN: WorkerSidebarLink[] = [
-  { label: "Teams", href: "#", matchPrefixes: [], disabled: true },
-  { label: "Managers", href: "#", matchPrefixes: [], disabled: true },
-];
-
-const LOCATIONS_HOME = "/application/applicant-dashboard/locations";
-
-const ORGANIZATION_CHILDREN: WorkerSidebarLink[] = [
-  {
-    label: "Locations",
-    href: LOCATIONS_HOME,
-    matchPrefixes: [LOCATIONS_HOME],
-    matchExact: true,
-  },
-];
-
-const PROFILE_CHILDREN: WorkerSidebarLink[] = [
-  {
-    label: "Personal Information",
-    href: "/application/applicant-dashboard/profile?tab=personal",
-    matchPrefixes: ["/application/applicant-dashboard/profile"],
-    matchExact: true,
-    accountTab: "personal",
-  },
-  {
-    label: "Applications",
-    href: "/application/applicant-dashboard/profile?tab=applications",
-    matchPrefixes: ["/application/applicant-dashboard/profile"],
-    matchExact: true,
-    accountTab: "applications",
-  },
-  {
-    label: "Documents",
-    href: "/application/applicant-dashboard/documents",
-    matchPrefixes: ["/application/applicant-dashboard/documents"],
-    matchExact: true,
-  },
-  {
-    label: "Certifications",
-    href: "/application/applicant-dashboard/licenses",
-    matchPrefixes: ["/application/applicant-dashboard/licenses"],
-    matchExact: true,
-  },
-];
-
-/** Worker portal sidebar — Figma worker menu order and hierarchy. */
+/**
+ * Worker portal sidebar — Figma "Dashboard - Main (Worker)" only:
+ * Dashboard, Schedule, Time, Taskboard, Help & Support.
+ * Pay is hidden for now.
+ */
 export const WORKER_SIDEBAR_SECTIONS: WorkerSidebarSection[] = [
   {
     label: "Dashboard",
@@ -149,104 +111,106 @@ export const WORKER_SIDEBAR_SECTIONS: WorkerSidebarSection[] = [
     preventNavigation: true,
   },
   {
-    label: "My Shifts",
-    href: "#",
-    iconType: ICON.shifts,
-    matchPrefixes: ["/application/applicant-dashboard/applications"],
-    disabled: true,
-    children: MY_SHIFTS_CHILDREN,
-  },
-  {
-    label: "My Schedule",
-    href: SCHEDULE_HOME,
+    label: "Schedule",
+    href: `${SCHEDULE_HOME}?view=calendar`,
     iconType: ICON.schedule,
-    matchPrefixes: SCHEDULE_ACTIVE_PREFIXES,
-    children: MY_SCHEDULE_CHILDREN,
+    // Shared /schedule path with Time — activate only via children (view/tab).
+    matchPrefixes: [],
+    children: SCHEDULE_CHILDREN,
   },
   {
-    label: "Payroll",
-    href: "#",
-    iconType: ICON.finance,
+    label: "Time",
+    href: SCHEDULE_HOME,
+    iconType: ICON.time,
+    // Shared /schedule path with Schedule — activate only via children (view/tab).
     matchPrefixes: [],
-    disabled: true,
-    children: PAYROLL_CHILDREN,
+    children: TIME_CHILDREN,
   },
+  // {
+  //   label: "Pay",
+  //   href: PAYSLIPS_HOME,
+  //   iconType: ICON.pay,
+  //   matchPrefixes: PAY_ACTIVE_PREFIXES,
+  //   children: PAY_CHILDREN,
+  // }, // Hidden for now — keep for future use.
   {
     label: "Taskboard",
-    href: "#",
+    href: TASKBOARD_HOME,
     iconType: ICON.taskboard,
-    matchPrefixes: [],
-    disabled: true,
-  },
-  {
-    label: "Teams",
-    href: "#",
-    iconType: ICON.teams,
-    matchPrefixes: [],
-    disabled: true,
-    children: TEAMS_CHILDREN,
-  },
-  {
-    label: "Organization",
-    href: "#",
-    iconType: ICON.organization,
-    matchPrefixes: [LOCATIONS_HOME],
-    children: ORGANIZATION_CHILDREN,
-  },
-  {
-    label: "Jobs",
-    href: JOBS_HOME,
-    iconType: ICON.jobs,
-    matchPrefixes: [JOBS_HOME],
+    matchPrefixes: [TASKBOARD_HOME],
     matchExact: true,
   },
   {
-    label: "Mail",
-    href: "#",
-    iconType: ICON.mail,
-    matchPrefixes: [],
-    disabled: true,
+    label: "Help & Support",
+    href: `${PORTAL_HOME}/help`,
+    iconType: ICON.help,
+    matchPrefixes: [`${PORTAL_HOME}/help`, `${PORTAL_HOME}/tickets`],
+  },
+];
+
+/**
+ * Candidate portal sidebar — Figma "Candidate Portal":
+ * Find Jobs, Applications, Resumes, Job Alerts, Notifications, Profile.
+ */
+export const CANDIDATE_SIDEBAR_SECTIONS: WorkerSidebarSection[] = [
+  {
+    label: "Messages",
+    href: "/application/candidate/messages",
+    iconType: "Mail",
+    matchPrefixes: ["/application/candidate/messages"],
+    matchExact: true,
   },
   {
-    label: "Chat",
-    href: "/application/applicant-dashboard/group-chat",
-    iconType: ICON.chat,
-    matchPrefixes: ["/application/applicant-dashboard/group-chat"],
+    label: "Find Jobs",
+    href: "/application/candidate/jobs",
+    iconType: "Jobs",
+    matchPrefixes: ["/application/candidate/jobs"],
+    matchExact: true,
+  },
+  {
+    label: "Applications & tasks",
+    href: "/application/candidate/applications",
+    iconType: "Applicant",
+    matchPrefixes: ["/application/candidate/applications"],
+    matchExact: true,
+  },
+  {
+    label: "Resumes",
+    href: "/application/candidate/resumes",
+    iconType: "Legal Documents",
+    matchPrefixes: ["/application/candidate/resumes"],
+    matchExact: true,
+  },
+  {
+    label: "Job Alerts",
+    href: "/application/candidate/job-alerts",
+    iconType: "Mail",
+    matchPrefixes: ["/application/candidate/job-alerts"],
+    matchExact: true,
+  },
+  {
+    label: "Notifications",
+    href: "/application/candidate/notifications",
+    iconType: "Notifications",
+    matchPrefixes: ["/application/candidate/notifications"],
     matchExact: true,
   },
   {
     label: "Profile",
-    href: "#",
-    iconType: ICON.profile,
-    matchPrefixes: [
-      "/application/applicant-dashboard/profile",
-      "/application/applicant-dashboard/documents",
-      "/application/applicant-dashboard/licenses",
-    ],
-    children: PROFILE_CHILDREN,
-  },
-  {
-    label: "Notifications",
-    href: "#",
-    iconType: ICON.notifications,
-    matchPrefixes: [],
-    disabled: true,
-  },
-  {
-    label: "Help & Support",
-    href: "/application/applicant-dashboard/help",
-    iconType: ICON.help,
-    matchPrefixes: ["/application/applicant-dashboard/help"],
-    matchExact: true,
-  },
-  {
-    label: "Settings",
-    href: "#",
-    iconType: ICON.settings,
-    matchPrefixes: [],
-    disabled: true,
+    href: "/application/candidate/profile",
+    iconType: "My Profile",
+    matchPrefixes: ["/application/candidate/profile", "/application/candidate/account"],
   },
 ];
+
+/**
+ * Delegates to the canonical `/application/candidate` prefix check in `lib/auth/portal-rbac`
+ * so the sidebar/header/logout agree with route-level role enforcement, instead of relying on
+ * the sidebar's own link list (which can drift and miss candidate-only pages).
+ */
+export function isCandidatePortalPath(pathname: string | null | undefined): boolean {
+  return isCandidatePortalPathCanonical(pathname ?? "");
+}
 
 export { ICON as WORKER_SIDEBAR_ICON_TYPES };
 

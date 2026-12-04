@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { emailDeliveryValidationMessage } from "@/lib/email/email-domain";
 import { Loader2, Send } from "lucide-react";
 import { communicationDirectionFromRow } from "@/lib/communication/direction";
 
@@ -114,6 +115,9 @@ export function EmailComposeForm({
   templateRow,
   hideToRow = false,
   emptyHint,
+  composeReady = false,
+  editableTo = false,
+  onToEmailChange,
 }: {
   toName: string;
   toEmail: string | null;
@@ -129,8 +133,13 @@ export function EmailComposeForm({
   templateRow?: ReactNode;
   hideToRow?: boolean;
   emptyHint?: string;
+  composeReady?: boolean;
+  editableTo?: boolean;
+  onToEmailChange?: (value: string) => void;
 }) {
-  const canSend = Boolean(toEmail?.trim()) && subject.trim().length > 0 && body.trim().length > 0 && !sending;
+  const recipientError = emailDeliveryValidationMessage(toEmail ?? "");
+  const canSend = Boolean(toEmail?.trim()) && !recipientError && subject.trim().length > 0 && body.trim().length > 0 && !sending;
+  const showComposer = composeReady || Boolean(toEmail?.trim());
   const fieldLabelWidth = leadingRow || templateRow ? "w-20" : "w-12";
 
   return (
@@ -144,7 +153,7 @@ export function EmailComposeForm({
             </div>
           ) : null}
 
-          {!toEmail ? (
+          {!showComposer ? (
             <p className="px-4 py-8 text-center text-sm text-[#6B7280]">
               {emptyHint ?? "This candidate does not have an email address on file."}
             </p>
@@ -153,10 +162,22 @@ export function EmailComposeForm({
               {!hideToRow ? (
                 <div className="flex items-center gap-3 border-b border-[#E5E7EB] bg-[#FAFBFC] px-4 py-2.5">
                   <span className={`${fieldLabelWidth} shrink-0 text-xs font-medium text-[#64748B]`}>To</span>
-                  <p className="min-w-0 truncate text-sm text-[#111827]">
-                    <span className="font-medium">{toName}</span>
-                    <span className="text-[#64748B]"> · {toEmail}</span>
-                  </p>
+                  {editableTo ? (
+                    <input
+                      type="email"
+                      value={toEmail ?? ""}
+                      onChange={(event) => onToEmailChange?.(event.target.value)}
+                      disabled={sending}
+                      placeholder="recipient@example.com"
+                      aria-label="Recipient email"
+                      className="min-w-0 flex-1 border-0 bg-transparent py-1.5 text-sm text-[#111827] outline-none placeholder:text-[#94A3B8] focus:ring-0"
+                    />
+                  ) : (
+                    <p className="min-w-0 truncate text-sm text-[#111827]">
+                      <span className="font-medium">{toName}</span>
+                      <span className="text-[#64748B]"> · {toEmail}</span>
+                    </p>
+                  )}
                 </div>
               ) : null}
 
@@ -188,6 +209,7 @@ export function EmailComposeForm({
       </div>
 
       <div className="border-t border-[#E5E7EB] bg-white px-5 py-3">
+        {recipientError ? <p role="alert" className="mb-3 text-sm text-red-700">{recipientError}</p> : null}
         <div className="flex flex-wrap items-center justify-end gap-3">
           {sendError ? (
             <p className="mr-auto rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">

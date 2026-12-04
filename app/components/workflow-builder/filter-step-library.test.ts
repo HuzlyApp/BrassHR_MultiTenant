@@ -130,6 +130,96 @@ describe("excludeUsedLibrarySteps", () => {
     expect(flattenStepLibrary(filtered).map((s) => s.id)).toEqual(["offer-prep"]);
   });
 
+  it("keeps other Submission catalog steps available after one is placed", () => {
+    const submissionLibrary: StepCategory[] = [
+      {
+        id: "submission",
+        label: "Submission",
+        steps: [
+          { id: "submit-to-msp", label: "Submit to MSP", icon: null },
+          { id: "submit-to-client", label: "Submit to client", icon: null },
+          {
+            id: "manager-facility-approval",
+            label: "Client / facility approval",
+            icon: null,
+          },
+          { id: "release-to-client", label: "Released to client", icon: null },
+        ],
+      },
+      {
+        id: "offer-agreement",
+        label: "Offer and agreement",
+        steps: [
+          { id: "manager-approval", label: "Manager approval", icon: null },
+          { id: "offer-prep", label: "Offer prep", icon: null },
+        ],
+      },
+    ];
+
+    const { stepIds, labels } = collectUsedLibrarySteps([
+      { type: "step", data: { stepId: "submit-to-msp", label: "Submit to MSP" } },
+    ]);
+
+    const filtered = excludeUsedLibrarySteps(submissionLibrary, stepIds, {
+      usedLabels: labels,
+      retainEmptyCategories: true,
+    });
+
+    expect(flattenStepLibrary(filtered).map((s) => s.id).sort()).toEqual([
+      "manager-approval",
+      "manager-facility-approval",
+      "offer-prep",
+      "release-to-client",
+      "submit-to-client",
+    ]);
+  });
+
+  it("keeps Offer manager-approval available after Client/facility approval is placed", () => {
+    const libraryWithApprovals: StepCategory[] = [
+      {
+        id: "submission",
+        label: "Submission",
+        steps: [
+          {
+            id: "manager-facility-approval",
+            label: "Client / facility approval",
+            icon: null,
+          },
+          { id: "release-to-client", label: "Released to client", icon: null },
+        ],
+      },
+      {
+        id: "offer-agreement",
+        label: "Offer and agreement",
+        steps: [
+          { id: "manager-approval", label: "Manager approval", icon: null },
+          { id: "offer-prep", label: "Offer prep", icon: null },
+        ],
+      },
+    ];
+
+    const { stepIds, labels } = collectUsedLibrarySteps([
+      {
+        type: "step",
+        data: {
+          stepId: "manager-facility-approval",
+          label: "Client / facility approval",
+        },
+      },
+    ]);
+
+    const filtered = excludeUsedLibrarySteps(libraryWithApprovals, stepIds, {
+      usedLabels: labels,
+      retainEmptyCategories: true,
+    });
+
+    expect(flattenStepLibrary(filtered).map((s) => s.id).sort()).toEqual([
+      "manager-approval",
+      "offer-prep",
+      "release-to-client",
+    ]);
+  });
+
   it("keeps a stage visible and empty when every step in it is already used", () => {
     const filtered = excludeUsedLibrarySteps(
       library,

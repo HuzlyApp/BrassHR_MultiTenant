@@ -58,7 +58,9 @@ import {
   JOB_FORM_LOCATION_TYPES,
   JOB_FORM_ACCEPTABLE_MATCH_RATES,
   JOB_FORM_MSP_JOB_DETAIL_OPTIONS,
+  JOB_FORM_MAX_NUMBER_OF_POSITIONS,
   JOB_FORM_NUMBER_OF_POSITION_OPTIONS,
+  clampJobFormNumberOfPositions,
   JOB_FORM_OUTLINE_BUTTON_CLASS,
   JOB_FORM_PAY_PERIODS,
   JOB_FORM_RATE_OPTIONS,
@@ -330,8 +332,9 @@ export function JobFormStepRequisition({
   onUiChange: (patch: Partial<JobFormUiState>) => void;
   onServiceAreaBlockedChange?: (blocked: boolean, message: string | null) => void;
 }) {
+  // Staffing edition: include RNR (stored as Contract) so RnR jobs can be created (BUG-315).
   const requisitionEmploymentTypes = employmentTypes.filter(
-    (type) => type === "W2" || type === "1099"
+    (type) => type === "W2" || type === "1099" || type === "Contract"
   );
   const employmentLabels = requisitionEmploymentTypes.map((type) => employmentTypeLabel(type));
   const deadlineBounds = applicationDeadlineBounds();
@@ -362,10 +365,12 @@ export function JobFormStepRequisition({
             </label>
             <input
               id="job-title"
+              aria-describedby="job-title-limit"
               className={JOB_FORM_INPUT_CLASS}
               value={job.publicTitle ?? ""}
               onChange={(event) => onJobChange("publicTitle", event.target.value)}
             />
+            <p id="job-title-limit" className="mt-1 text-xs text-slate-500">{(job.publicTitle ?? "").length}/200 characters</p>
             <FieldError error={fieldErrors.publicTitle} />
           </div>
         </div>
@@ -425,7 +430,7 @@ export function JobFormStepRequisition({
         <div>
           <div className="flex flex-col gap-3 min-[700px]:flex-row min-[700px]:flex-wrap min-[700px]:items-center min-[700px]:gap-x-10 min-[700px]:gap-y-3">
             <span className={`${JOB_FORM_LABEL_CLASS} mb-0 shrink-0`}>
-              Employment Type
+              Payroll Employment Type
               <JobFormRequiredMark />
             </span>
             <div className={JOB_FORM_RADIO_OPTIONS_CLASS}>
@@ -537,7 +542,7 @@ export function JobFormStepRequisition({
           />
           <div>
             <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-location-type">
-              Placement type
+              Work location type
             </label>
             <select
               id="job-location-type"
@@ -546,7 +551,7 @@ export function JobFormStepRequisition({
               value={ui.jobLocationType}
               onChange={(event) => onUiChange({ jobLocationType: event.target.value })}
             >
-              <option value="">Select Placement type</option>
+              <option value="">Select work location type</option>
               {JOB_FORM_LOCATION_TYPES.map((value) => (
                 <option key={value} value={value}>
                   {value}
@@ -576,20 +581,26 @@ export function JobFormStepRequisition({
                 id="number-of-positions"
                 type="number"
                 min={1}
+                max={JOB_FORM_MAX_NUMBER_OF_POSITIONS}
                 inputMode="numeric"
                 className="h-full min-w-0 flex-1 cursor-pointer border-0 bg-transparent px-3 text-sm text-[#334155] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 value={ui.numberOfPositions}
                 onChange={(event) => {
-                  const next = Math.max(1, Math.trunc(Number(event.target.value) || 1));
-                  onUiChange({ numberOfPositions: next });
+                  onUiChange({ numberOfPositions: clampJobFormNumberOfPositions(Number(event.target.value) || 1) });
                 }}
                 aria-label="Number of Positions"
+                aria-describedby="number-of-positions-limit"
+                onFocus={(event) => event.target.select()}
               />
               <div className="flex shrink-0 border-l border-[#CBD5E1]">
                 <button
                   type="button"
                   className="inline-flex h-full w-10 cursor-pointer items-center justify-center bg-[#EEF2F6] text-[#64748B] transition hover:bg-[#E2E8F0] hover:text-[#334155]"
-                  onClick={() => onUiChange({ numberOfPositions: ui.numberOfPositions + 1 })}
+                  onClick={() =>
+                    onUiChange({
+                      numberOfPositions: clampJobFormNumberOfPositions(ui.numberOfPositions + 1),
+                    })
+                  }
                   aria-label="Increase positions"
                 >
                   <Plus className="h-4 w-4" />
@@ -608,6 +619,9 @@ export function JobFormStepRequisition({
                 </button>
               </div>
             </div>
+            <p id="number-of-positions-limit" className="mt-1 text-xs text-[#64748B]">
+              Enter 1–{JOB_FORM_MAX_NUMBER_OF_POSITIONS} positions. Decimals are rounded down; values outside this range are adjusted to the limit.
+            </p>
           </div>
           <div>
             <label className={JOB_FORM_LABEL_CLASS} htmlFor="years-experience">
@@ -648,12 +662,6 @@ export function JobFormStepRequisition({
                 value={job.applicationDeadline ?? ""}
                 onChange={(event) => {
                   const next = event.target.value || null;
-                  if (
-                    next &&
-                    (next < deadlineBounds.min || next > deadlineBounds.max)
-                  ) {
-                    return;
-                  }
                   onJobChange("applicationDeadline", next);
                 }}
               />
@@ -662,6 +670,7 @@ export function JobFormStepRequisition({
                 aria-hidden
               />
             </div>
+            <FieldError error={fieldErrors.applicationDeadline} />
           </PublicField>
         </div>
       </div>
@@ -977,7 +986,7 @@ export function JobFormStepMspDetails({
             value={ui.numberOfPositions}
             onChange={(event) =>
               onUiChange({
-                numberOfPositions: Math.max(1, Math.trunc(Number(event.target.value) || 1)),
+                numberOfPositions: clampJobFormNumberOfPositions(Number(event.target.value) || 1),
               })
             }
           >
@@ -986,7 +995,8 @@ export function JobFormStepMspDetails({
                 {value}
               </option>
             ))}
-            {ui.numberOfPositions > JOB_FORM_NUMBER_OF_POSITION_OPTIONS.length ? (
+            {ui.numberOfPositions > JOB_FORM_NUMBER_OF_POSITION_OPTIONS.length &&
+            ui.numberOfPositions <= JOB_FORM_MAX_NUMBER_OF_POSITIONS ? (
               <option value={ui.numberOfPositions}>{ui.numberOfPositions}</option>
             ) : null}
           </select>
@@ -1121,6 +1131,17 @@ export function JobFormStepMspDetails({
   );
 }
 
+function PayRateReviewWarning({ job }: { job: JobRequisitionInput }) {
+  const needsReview = [job.payRateMin, job.payRateMax].some(
+    (rate) => typeof rate === "number" && (rate === 0 || rate > 1_000_000)
+  );
+  return needsReview ? (
+    <p role="alert" className="text-sm font-medium text-rose-600">
+      Please review this pay rate before publishing: zero or unusually high amounts may be incorrect.
+    </p>
+  ) : null;
+}
+
 export function JobFormStepCompensation({
   job,
   ui,
@@ -1139,6 +1160,8 @@ export function JobFormStepCompensation({
   const isMspRnr = isMspRecruitAndRelease(job);
   const hoursShowBy = ui.hoursShowBy || "Fixed Hours";
   const showFixedHours = hoursShowBy === "Fixed Hours";
+  const hoursError = fieldErrors.hoursPerWeek ||
+    (job.hoursPerWeek != null && job.hoursPerWeek < 0 ? "Hours per week cannot be negative." : undefined);
 
   const benefitOptions = [
     ...JOB_FORM_BENEFIT_OPTIONS,
@@ -1251,6 +1274,7 @@ export function JobFormStepCompensation({
                       }
                     />
                   </div>
+                  <FieldError error={fieldErrors.payRateMin} />
                 </div>
                 <span className="hidden pb-2 text-sm text-[#64748B] min-[700px]:block">to</span>
                 <div className="min-w-0">
@@ -1299,6 +1323,7 @@ export function JobFormStepCompensation({
                     }
                   />
                 </div>
+                  <FieldError error={fieldErrors.payRateMin} />
               </div>
             )}
 
@@ -1322,6 +1347,10 @@ export function JobFormStepCompensation({
                 ))}
               </select>
             </div>
+          </div>
+
+          <div className="mt-3">
+            <PayRateReviewWarning job={job} />
           </div>
 
           <div className="mt-4 grid gap-4 min-[700px]:grid-cols-2">
@@ -1397,6 +1426,8 @@ export function JobFormStepCompensation({
                   </label>
                   <input
                     id="rnr-hours-per-week"
+                    aria-invalid={Boolean(hoursError)}
+                    aria-describedby={hoursError ? "rnr-hours-per-week-error" : undefined}
                     type="number"
                     min="0"
                     step="1"
@@ -1409,6 +1440,7 @@ export function JobFormStepCompensation({
                       )
                     }
                   />
+                  {hoursError ? <p id="rnr-hours-per-week-error" role="alert" className="mt-1 text-sm text-rose-600">{hoursError}</p> : null}
                 </div>
                 <span className="hidden pb-2 text-sm text-[#64748B] min-[700px]:block">
                   Hours per week
@@ -1682,6 +1714,7 @@ export function JobFormStepCompensation({
                     }
                   />
                 </div>
+                  <FieldError error={fieldErrors.payRateMin} />
               </div>
               <span className="hidden pb-2 text-sm text-[#64748B] min-[700px]:block">to</span>
               <div className="min-w-0">
@@ -1730,6 +1763,7 @@ export function JobFormStepCompensation({
                   }
                 />
               </div>
+                  <FieldError error={fieldErrors.payRateMin} />
             </div>
           )}
 
@@ -1757,6 +1791,10 @@ export function JobFormStepCompensation({
             </select>
           </div>
           */}
+        </div>
+
+        <div className="mt-3">
+          <PayRateReviewWarning job={job} />
         </div>
 
         <div className="mt-4 grid gap-4 min-[700px]:grid-cols-2">
@@ -1832,6 +1870,8 @@ export function JobFormStepCompensation({
                 </label>
                 <input
                   id="hours-per-week"
+                  aria-invalid={Boolean(hoursError)}
+                  aria-describedby={hoursError ? "hours-per-week-error" : undefined}
                   type="number"
                   min="0"
                   step="1"
@@ -1844,6 +1884,7 @@ export function JobFormStepCompensation({
                     )
                   }
                 />
+                {hoursError ? <p id="hours-per-week-error" role="alert" className="mt-1 text-sm text-rose-600">{hoursError}</p> : null}
               </div>
               <span className="hidden pb-2 text-sm text-[#64748B] min-[700px]:block">
                 Hours per week
@@ -2201,6 +2242,7 @@ export function JobFormStepReview({
   brandVars,
   fieldErrors = {},
   onServiceAreaBlockedChange,
+  screeningQuestions = [],
 }: {
   job: JobRequisitionInput;
   ui: JobFormUiState;
@@ -2209,6 +2251,7 @@ export function JobFormStepReview({
   brandVars?: CSSProperties;
   fieldErrors?: Record<string, string>;
   onServiceAreaBlockedChange?: (blocked: boolean, message: string | null) => void;
+  screeningQuestions?: JobScreeningQuestionInput[];
 }) {
   const [descriptionViewOpen, setDescriptionViewOpen] = useState(false);
   const descriptionHtml = job.publicDescription?.trim() || "";
@@ -2226,10 +2269,11 @@ export function JobFormStepReview({
   const compensationValue = (() => {
     const paySummary = formatPaySummary(job, ui);
     const payLine = [ui.showPayBy, paySummary !== "—" ? paySummary : ""].filter(Boolean).join(", ");
+    const hoursFallback = ui.hoursShowBy || (job.hoursPerWeek != null ? "Fixed Hours" : "");
     const hoursLine =
-      ui.hoursShowBy === "Fixed Hours" && job.hoursPerWeek != null
-        ? `${ui.hoursShowBy}: ${job.hoursPerWeek} hrs/week`
-        : ui.hoursShowBy || "";
+      hoursFallback === "Fixed Hours" && job.hoursPerWeek != null
+        ? `${hoursFallback}: ${job.hoursPerWeek} hrs/week`
+        : hoursFallback;
     const durationLine = [job.duration, job.targetStartDate ? formatReviewDate(job.targetStartDate) : ""]
       .filter(Boolean)
       .join(", ");
@@ -2242,6 +2286,14 @@ export function JobFormStepReview({
       .filter(Boolean)
       .join("\n");
   })();
+  const screeningQuestionsValue = screeningQuestions
+    .map((question, index) => {
+      const text = question.question?.trim() || "";
+      if (!text) return "";
+      return `${index + 1}. ${text}`;
+    })
+    .filter(Boolean)
+    .join("\n");
   const mspPayRateValue = formatPaySummary(job, ui);
   const isMspRnr = isMspRecruitAndRelease(job);
   const isMspEor = isMspRecruitAndEor(job);
@@ -2382,6 +2434,7 @@ export function JobFormStepReview({
       */}
       {job.sourceType === "MSP" ? (
         <>
+          <ReviewRow label="Employer of record" value={job.placementType === "Recruit_and_EOR" ? "Your company (Tenant)" : `${job.mspClient?.trim() || "MSP"} (MSP)`} readOnly />
           <ReviewRow
             label="MSP Placement"
             value={
@@ -2588,6 +2641,21 @@ export function JobFormStepReview({
           onEdit={() => onEditField("benefits")}
         />
       ) : null}
+      {job.sourceType !== "MSP" ? (
+        <ReviewRow
+          label="Expected Hours"
+          value={expectedHoursValue}
+          addLabel="expected hours"
+          onEdit={() => onEditField("expectedHours")}
+        />
+      ) : null}
+      <PayRateReviewWarning job={job} />
+      <ReviewRow
+        label="Screening Questions"
+        value={screeningQuestionsValue}
+        addLabel="screening questions"
+        onEdit={() => onEditField("jobDescription")}
+      />
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-3 min-[700px]:grid-cols-[220px_1fr_auto] min-[700px]:gap-x-2 min-[700px]:gap-y-0">
         <div className="col-span-2 text-sm font-medium text-[#64748B] min-[700px]:col-span-1">Job Description</div>
         <div className="min-w-0">

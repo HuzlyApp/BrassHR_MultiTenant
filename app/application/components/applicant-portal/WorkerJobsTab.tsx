@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import { useSearchParams } from "next/navigation";
 import { MapPin, Search, X } from "lucide-react";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
@@ -95,6 +96,7 @@ type PublicJob = {
   source_type?: string | null;
   public_description: string | null;
   location: string | null;
+  location_type?: string | null;
   schedule: string | null;
   employment_type: string | null;
   published_at: string | null;
@@ -326,12 +328,15 @@ function JobGridCard({
   );
 }
 
+import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
+
 type RelocateChoice = "onsite" | "relocate" | "remote";
 
 function ApplyConfirmModal({
   open,
   jobTitle,
   jobLocation,
+  remoteJob,
   submitting,
   error,
   workCity,
@@ -351,6 +356,7 @@ function ApplyConfirmModal({
   open: boolean;
   jobTitle: string;
   jobLocation: string;
+  remoteJob: boolean;
   submitting: boolean;
   error: string | null;
   workCity: string;
@@ -486,7 +492,7 @@ function ApplyConfirmModal({
             />
           </div>
 
-          <fieldset>
+          {remoteJob ? <p className="text-sm text-[#64748B]">This is a remote position. Enter the location where you will work remotely.</p> : <fieldset>
             <legend className="text-sm font-medium text-[#0F172A]">
               Will you work on-site{jobLocation ? ` at ${jobLocation}` : ""}?
             </legend>
@@ -512,7 +518,7 @@ function ApplyConfirmModal({
                 {option.label}
               </label>
             ))}
-          </fieldset>
+          </fieldset>}
           {previewMessage ? (
             <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
               {previewMessage}
@@ -652,13 +658,16 @@ export function WorkerJobsTab() {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  const applicationByJobId = useMemo(() => {
-    const map = new Map<string, WorkerJobApplicationListItem>();
+  const { applicationByJobId, applicationByToken } = useMemo(() => {
+    const byId = new Map<string, WorkerJobApplicationListItem>();
+    const byToken = new Map<string, WorkerJobApplicationListItem>();
     for (const app of applications) {
-      const key = app.jobRequisitionId.trim();
-      if (key && !map.has(key)) map.set(key, app);
+      const idKey = app.jobRequisitionId.trim();
+      if (idKey && !byId.has(idKey)) byId.set(idKey, app);
+      const tokenKey = app.jobPublicToken?.trim() ?? "";
+      if (tokenKey && !byToken.has(tokenKey)) byToken.set(tokenKey, app);
     }
-    return map;
+    return { applicationByJobId: byId, applicationByToken: byToken };
   }, [applications]);
 
   const rows = useMemo<WorkerJobRow[]>(() => {
@@ -666,7 +675,10 @@ export function WorkerJobsTab() {
       .map((job) => {
         const token = normalizeJobToken(job.public_job_token) || "";
         const jobId = String(job.id ?? "").trim();
-        const application = jobId ? applicationByJobId.get(jobId) ?? null : null;
+        const application =
+          (token ? applicationByToken.get(token) : undefined) ??
+          (jobId ? applicationByJobId.get(jobId) : undefined) ??
+          null;
         return {
           job,
           token,
@@ -682,7 +694,7 @@ export function WorkerJobsTab() {
         };
       })
       .filter((row) => Boolean(row.token));
-  }, [applicationByJobId, jobs]);
+  }, [applicationByJobId, applicationByToken, jobs]);
 
   const appliedRows = useMemo<WorkerJobRow[]>(() => {
     // Source of truth = applications API (keeps closed/unpublished/removed-from-board jobs).
@@ -691,11 +703,18 @@ export function WorkerJobsTab() {
         .map((row) => [String(row.job.id ?? "").trim(), row] as const)
         .filter(([id]) => Boolean(id))
     );
+    const activeByToken = new Map(
+      rows
+        .map((row) => [row.token.trim(), row] as const)
+        .filter(([token]) => Boolean(token))
+    );
     const q = query.trim().toLowerCase();
 
     return applications
       .map((app) => {
-        const active = activeByJobId.get(app.jobRequisitionId.trim());
+        const active =
+          (app.jobPublicToken?.trim() ? activeByToken.get(app.jobPublicToken.trim()) : undefined) ??
+          activeByJobId.get(app.jobRequisitionId.trim());
         // Prefer live active-job details when still published; otherwise use application snapshot.
         if (active) {
           return {
@@ -763,7 +782,7 @@ export function WorkerJobsTab() {
     setWorkCity("");
     setWorkState("");
     setWorkPostal("");
-    setRelocate("");
+    setRelocate(isRemoteJobLocationType(row.job.location_type || row.job.schedule) ? "remote" : "");
   }
 
   async function submitApplication() {
@@ -792,6 +811,7 @@ export function WorkerJobsTab() {
         throw new Error(message);
       }
       setApplyJob(null);
+      toast.success("Application submitted.");
       await load();
     } catch (err) {
       setApplyError(err instanceof Error ? err.message : "Could not apply for this job.");
@@ -1013,6 +1033,7 @@ export function WorkerJobsTab() {
         open={Boolean(applyJob)}
         jobTitle={applyJob?.title || ""}
         jobLocation={applyJob?.location || ""}
+        remoteJob={isRemoteJobLocationType(applyJob?.job.location_type || applyJob?.job.schedule)}
         submitting={applying}
         error={applyError}
         workCity={workCity}

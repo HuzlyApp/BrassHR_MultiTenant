@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { workflowStepOwnershipCopy } from "@/lib/onboarding/workflow-step-ownership-copy";
 
 describe("workflowStepOwnershipCopy", () => {
+  it.each(["form", "resume", "upload"])("BUG-444 identifies on-behalf completion for %s without claiming candidate submission", kind => {
+    const copy = workflowStepOwnershipCopy({ kind, staffCanAct:false, staffCanUpload:kind==="upload", candidateReview:"verified", completedOnBehalf:true });
+    expect(copy.note).toBe("Completed by a recruiter on the candidate's behalf.");
+    expect(copy.note).not.toMatch(/Submitted by the candidate/);
+  });
   it("says candidate or recruiter can upload for resume steps", () => {
     const copy = workflowStepOwnershipCopy({ kind: "resume", staffCanAct: false });
     expect(copy.stepFor).toBe("Candidate or recruiter can upload resume");

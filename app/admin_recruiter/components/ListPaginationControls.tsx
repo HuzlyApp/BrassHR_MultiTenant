@@ -7,10 +7,10 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 
 const SURFACE =
-  "box-border inline-flex h-8 min-h-8 min-w-8 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white text-center text-sm leading-none tabular-nums text-[#334155] transition hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50";
+  "box-border inline-flex h-8 min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-lg border border-[#CBD5E1] bg-white text-center text-sm leading-none tabular-nums text-[#334155] transition hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50";
 
 const PAGE_SIZE_SELECT_BOX_CLASS =
-  "relative inline-flex h-8 min-w-[3.5rem] items-center justify-center rounded-lg border border-[#CBD5E1] bg-white transition hover:bg-[#F8FAFC] focus-within:border-[#CBD5E1]";
+  "relative inline-flex h-8 min-w-[3.5rem] cursor-pointer items-center justify-center rounded-lg border border-[#CBD5E1] bg-white transition hover:bg-[#F8FAFC] focus-within:border-[#CBD5E1]";
 
 const PAGE_SIZE_SELECT_TRIGGER_CLASS =
   "flex h-8 w-full min-w-[3.5rem] cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent px-6 text-center text-sm leading-none tabular-nums text-[#334155] outline-none focus:outline-none focus:ring-0";
@@ -36,29 +36,44 @@ type Props = {
 
 const MAX_VISIBLE_PAGES = 7;
 
-/** Build a compact page list: all pages when few, else window + ellipsis. */
+/**
+ * Compact page list for large totals.
+ * Always keeps the first two and last two page numbers, plus a window around the current page.
+ * Examples:
+ *   page 1 → 1 2 … 898 899
+ *   page 4 → 1 2 3 4 5 … 898 899
+ *   page 450 → 1 2 … 449 450 451 … 898 899
+ */
 function getVisiblePageItems(currentPage: number, totalPages: number): Array<number | "ellipsis"> {
   if (totalPages <= MAX_VISIBLE_PAGES) {
     return Array.from({ length: totalPages }, (_, i) => i + 1);
   }
 
-  const items: Array<number | "ellipsis"> = [1];
-  const windowStart = Math.max(2, currentPage - 1);
-  const windowEnd = Math.min(totalPages - 1, currentPage + 1);
+  const pages = new Set<number>();
 
-  if (windowStart > 2) {
-    items.push("ellipsis");
-  }
+  // First two + last two (required for large lists)
+  pages.add(1);
+  pages.add(2);
+  pages.add(totalPages - 1);
+  pages.add(totalPages);
 
-  for (let page = windowStart; page <= windowEnd; page += 1) {
+  // Current page ± 1 so users can step nearby
+  pages.add(currentPage);
+  if (currentPage - 1 >= 1) pages.add(currentPage - 1);
+  if (currentPage + 1 <= totalPages) pages.add(currentPage + 1);
+
+  const sorted = Array.from(pages)
+    .filter((page) => page >= 1 && page <= totalPages)
+    .sort((a, b) => a - b);
+
+  const items: Array<number | "ellipsis"> = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    const page = sorted[i]!;
+    if (i > 0 && page - sorted[i - 1]! > 1) {
+      items.push("ellipsis");
+    }
     items.push(page);
   }
-
-  if (windowEnd < totalPages - 1) {
-    items.push("ellipsis");
-  }
-
-  items.push(totalPages);
   return items;
 }
 
@@ -91,7 +106,7 @@ export function ListPaginationControls({
         className={`${SURFACE} gap-1 px-2.5`}
       >
         <ChevronLeft className="h-4 w-4" />
-        <span className="hidden min-[480px]:inline">Previous</span>
+        <span className="hidden sm:inline">Previous</span>
       </button>
 
       {pageItems.map((item, index) => {
@@ -99,7 +114,7 @@ export function ListPaginationControls({
           return (
             <span
               key={`ellipsis-${index}`}
-              className="inline-flex h-8 min-w-8 items-center justify-center text-sm text-[#94A3B8]"
+              className="hidden h-8 min-w-8 items-center justify-center text-sm text-[#94A3B8] sm:inline-flex"
               aria-hidden
             >
               …
@@ -113,8 +128,10 @@ export function ListPaginationControls({
             key={item}
             type="button"
             onClick={() => onPageChange(item)}
-            className={`${SURFACE} min-w-8 px-0 ${
-              active ? "border-transparent text-white hover:opacity-95" : ""
+            className={`${SURFACE} min-w-8 px-1.5 ${
+              active
+                ? "border-transparent text-white hover:opacity-95"
+                : "hidden sm:inline-flex"
             }`}
             style={active ? resolvedActiveStyle : undefined}
             aria-current={active ? "page" : undefined}
@@ -130,7 +147,7 @@ export function ListPaginationControls({
         disabled={safePage >= safeTotal}
         className={`${SURFACE} gap-1 px-2.5`}
       >
-        <span className="hidden min-[480px]:inline">Next</span>
+        <span className="hidden sm:inline">Next</span>
         <ChevronRight className="h-4 w-4" />
       </button>
     </div>

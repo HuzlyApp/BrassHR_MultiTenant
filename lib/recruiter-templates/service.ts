@@ -15,6 +15,7 @@ import {
   updateFirmaTemplate,
 } from "@/lib/firma/client";
 import { isFirmaDocumentUrlStale } from "@/lib/firma/document-access";
+import { ensureBrassHrFirmaWorkspaceSigningCustomFields } from "@/lib/firma/ensure-workspace-signing-custom-fields";
 import { FirmaError } from "@/lib/firma/errors";
 import {
   isStoredFirmaWorkspaceMismatch,
@@ -585,6 +586,13 @@ async function ensureFirmaTemplateForBuilder(
         );
       } catch (err) {
         if (isMissingFirmaTemplateError(err)) {
+          console.warn("[firma-template-builder] provider template missing; recreating", {
+            tenantId,
+            templateId,
+            firmaTemplateId: template.firma_template_id,
+            workspaceId,
+            message: err instanceof Error ? err.message : String(err),
+          });
           return createAndPersistFirmaTemplate();
         }
         throw err;
@@ -595,6 +603,33 @@ async function ensureFirmaTemplateForBuilder(
   } catch (err) {
     if (err instanceof RecruiterTemplateError) throw err;
     if (err instanceof FirmaError) {
+      // Last-chance heal: some Firma endpoints surface missing templates as generic API errors.
+      if (
+        template.firma_template_id &&
+        !options.forceRecreate &&
+        isMissingFirmaTemplateError(err)
+      ) {
+        console.warn("[firma-template-builder] recreating after outer missing-template error", {
+          tenantId,
+          templateId,
+          firmaTemplateId: template.firma_template_id,
+          message: err.message,
+        });
+        try {
+          return await createAndPersistFirmaTemplate();
+        } catch (recreateErr) {
+          if (recreateErr instanceof RecruiterTemplateError) throw recreateErr;
+          if (recreateErr instanceof FirmaError) {
+            throw new RecruiterTemplateError(
+              "FIRMA_ERROR",
+              recreateErr.message,
+              recreateErr.status,
+              recreateErr.details
+            );
+          }
+          throw recreateErr;
+        }
+      }
       throw new RecruiterTemplateError("FIRMA_ERROR", err.message, err.status, err.details);
     }
     throw err;
@@ -660,6 +695,30 @@ export async function createRecruiterTemplateBuilderSession(
         },
         brandingErr
       );
+    }
+
+    // Best-effort: seed Field Types palette options (First Name, address, pay, etc.)
+    // before minting the editor JWT so they appear when the embed loads.
+    try {
+      const customFields = await ensureBrassHrFirmaWorkspaceSigningCustomFields(workspaceId);
+      if (customFields.created > 0 || customFields.skippedConflict > 0) {
+        console.info("[firma-template-builder] workspace signing custom fields ensured", {
+          tenantId,
+          workspaceId,
+          templateId,
+          existing: customFields.existing,
+          created: customFields.created,
+          skippedConflict: customFields.skippedConflict,
+        });
+      }
+    } catch (customFieldsErr) {
+      console.error("[firma-template-builder] workspace signing custom fields ensure failed", {
+        tenantId,
+        workspaceId,
+        templateId,
+        error:
+          customFieldsErr instanceof Error ? customFieldsErr.message : customFieldsErr,
+      });
     }
 
     await updateFirmaTemplate(
@@ -774,6 +833,35 @@ export async function syncRecruiterTemplateFromFirma(
     });
   }
 
+  if (
+    (input.event === "editor.saved" || input.event === "editor.published") &&
+    firmaTemplateId &&
+    isFirmaConfigured()
+  ) {
+    try {
+      const workspaceId = await resolveFirmaWorkspace(supabase, tenantId);
+      const firmaFields = await listFirmaTemplateFields(firmaTemplateId, workspaceId);
+      await supabase.from("recruiter_template_fields").delete().eq("template_id", templateId);
+      if (firmaFields.length > 0) {
+        await supabase.from("recruiter_template_fields").insert(
+          firmaFields.map((field, index) => ({
+            template_id: templateId,
+            variable_name: (field.variable_name ?? field.id ?? `field_${index + 1}`).trim(),
+            label: (field.variable_name ?? field.type ?? `Field ${index + 1}`).trim(),
+            field_type: field.type ?? "text",
+            app_data_source: null,
+            assigned_role_key: null,
+            required: field.required === true,
+            sort_order: index,
+            firma_field_id: field.id ?? null,
+          }))
+        );
+      }
+    } catch (fieldSyncErr) {
+      console.warn("[recruiter-templates] Firma field sync after save", fieldSyncErr);
+    }
+  }
+
   return getRecruiterTemplateDetail(supabase, tenantId, templateId);
 }
 
@@ -812,6 +900,19 @@ export async function publishRecruiterTemplate(
     const firmaTemplateId = template.firma_template_id;
     if (!firmaTemplateId) {
       throw new RecruiterTemplateError("FIRMA_ERROR", "Signature template was not created", 502);
+    }
+
+    const signingFields = await listFirmaTemplateFields(
+      firmaTemplateId,
+      await resolveFirmaWorkspace(supabase, tenantId)
+    );
+    if (!signingFields.some(field => field.required && field.assigned_to_user_id &&
+      ["signature", "initial", "initials"].includes(String(field.type).toLowerCase()))) {
+      throw new RecruiterTemplateError(
+        "PUBLISH_BLOCKED",
+        "Add a required signature or initials field assigned to a signer before publishing.",
+        409
+      );
     }
 
     const { error: updateError } = await supabase

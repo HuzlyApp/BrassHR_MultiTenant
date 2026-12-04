@@ -188,17 +188,50 @@ export function cityValidationMessage(
   return null;
 }
 
+const BARE_STATE_AS_STREET_RE =
+  /^(?:n\.?\s*)?carolina|north\s+carolina|south\s+carolina$/i;
+
+function isManualUsStreetAddressVerified(
+  address: string,
+  context?: { city?: string; state?: string; zipCode?: string }
+): boolean {
+  if (addressValidationMessage(address)) return false;
+  if (BARE_STATE_AS_STREET_RE.test(address.trim())) return false;
+
+  const city = context?.city?.trim() ?? "";
+  const state = context?.state?.trim() ?? "";
+  const zip = context?.zipCode?.trim() ?? "";
+  if (!city || !state || !zip) return false;
+  if (cityValidationMessage(city, { requireAllFields: false })) return false;
+  if (stateValidationMessage(state, { requireAllFields: false })) return false;
+  if (!/^\d{5}(?:-\d{4})?$/.test(zip)) return false;
+  return true;
+}
+
 export function addressVerificationMessage(
   address: string,
-  options: { isAddressVerified: boolean; showError: boolean }
+  options: {
+    isAddressVerified: boolean;
+    showError: boolean;
+    city?: string;
+    state?: string;
+    zipCode?: string;
+  }
 ): string | null {
   if (!options.showError) return null
   const formatError = addressValidationMessage(address)
-  if (formatError) return null
-  if (!options.isAddressVerified) {
-    return "Select a street address from the suggestions to continue."
+  if (formatError) return formatError
+  if (
+    options.isAddressVerified ||
+    isManualUsStreetAddressVerified(address, {
+      city: options.city,
+      state: options.state,
+      zipCode: options.zipCode,
+    })
+  ) {
+    return null;
   }
-  return null
+  return "Select a street address from the suggestions to continue."
 }
 
 export function addressValidationMessage(
@@ -225,8 +258,9 @@ export function phoneValidationMessage(
   const required = options?.required !== false;
   if (!trimmed) return required ? "Business phone is required." : null;
   if (/[a-zA-Z]/.test(trimmed)) return "Phone number cannot contain letters.";
-  const digits = normalizeBusinessPhoneDigits(trimmed);
-  if (digits.length !== 10) {
+  const rawDigits = trimmed.replace(/\D/g, "");
+  const digits = rawDigits.length === 11 && rawDigits.startsWith("1") ? rawDigits.slice(1) : rawDigits;
+  if (!/^\+?[\d() .-]+$/.test(trimmed) || digits.length !== 10) {
     return "Enter a valid 10-digit US phone number.";
   }
   if (FAKE_PHONE_PATTERNS.some((pattern) => pattern.test(digits))) {

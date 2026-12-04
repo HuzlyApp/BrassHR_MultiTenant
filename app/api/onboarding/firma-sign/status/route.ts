@@ -1,7 +1,9 @@
+import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase-env";
 import {
+  assertFirmaTemplateHasSigningFields,
   FirmaOnboardingSigningError,
   shouldCompleteOnboardingStepFromFirmaStatus,
   syncFirmaSigningSessionStatus,
@@ -23,6 +25,9 @@ import { notifyRecruiterOnAgreementStepCompletion } from "@/lib/onboarding/notif
 export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
+  const accessDenied = await authorizeOnboardingRequest(req as NextRequest);
+  if (accessDenied) return accessDenied;
+
   try {
     const applicantId = req.nextUrl.searchParams.get("applicantId")?.trim() || "";
     const stepKey = req.nextUrl.searchParams.get("stepKey")?.trim() || "";
@@ -48,6 +53,7 @@ export async function GET(req: NextRequest) {
       stepId: stepId || null,
       tenantSlug: tenantSlug || null,
       preferDraftConfig,
+      applicationId: applicationId || null,
     });
 
     if (!resolved.ok) {
@@ -127,7 +133,30 @@ export async function GET(req: NextRequest) {
     });
 
     const onboardingStatus = mapFirmaStatusToOnboardingStatus(session.firma_status);
-    const completed = shouldCompleteOnboardingStepFromFirmaStatus(session.firma_status);
+    let completed = shouldCompleteOnboardingStepFromFirmaStatus(session.firma_status);
+    // BUG-362: refuse to mark Signed when the bound Firma template has 0 fields.
+    if (completed) {
+      try {
+        const wsId =
+          (await resolveTenantFirmaWorkspaceId(supabase, resolved.tenantId).catch(() => null)) ||
+          "";
+        if (wsId) {
+          await assertFirmaTemplateHasSigningFields({
+            firmaTemplateId: session.firma_template_id,
+            workspaceId: wsId,
+          });
+        }
+      } catch (fieldError) {
+        if (
+          fieldError instanceof FirmaOnboardingSigningError &&
+          fieldError.code === "TEMPLATE_HAS_NO_FIELDS"
+        ) {
+          completed = false;
+        } else {
+          throw fieldError;
+        }
+      }
+    }
 
     const progressPayload = await ensureWorkerOnboardingProgress(
       supabase,

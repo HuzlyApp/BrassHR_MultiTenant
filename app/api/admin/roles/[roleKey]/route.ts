@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { loadFreshViewerStaffAccess } from "@/lib/auth/cached-session-grants";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { requireUserManagement } from "@/lib/auth/user-management";
-import { withRequiredView, type StoredGrant } from "@/lib/auth/permission-catalog";
+import { seededGrantForRole } from "@/lib/auth/permission-catalog";
+import { parseRolePermissionGrants } from "@/lib/auth/parse-role-permissions";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadStaffRoles, matchStaffRole } from "@/lib/admin/staff-roles";
@@ -10,13 +12,6 @@ export const runtime = "nodejs";
 
 type RouteContext = { params: Promise<{ roleKey: string }> };
 
-type PermissionBody = {
-  resourceKey?: unknown;
-  canView?: unknown;
-  canEdit?: unknown;
-  canDelete?: unknown;
-};
-
 function cleanText(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
   return value.trim().slice(0, max);
@@ -24,31 +19,23 @@ function cleanText(value: unknown, max: number): string {
 
 async function readPermissions(
   supabase: ReturnType<typeof createServiceRoleClient>,
-  value: unknown
-): Promise<Array<{ resourceKey: string } & StoredGrant> | null> {
-  if (!supabase || !Array.isArray(value)) return null;
+  value: unknown,
+  isAdmin: boolean
+) {
+  if (!supabase) return null;
   const { data, error } = await supabase.from("permission_resources").select("key").eq("always_granted", false);
   if (error || !data?.length) return null;
   const allowed = new Set((data as { key: string }[]).map((row) => row.key));
-  const seen = new Set<string>();
-  const grants = [];
-  for (const item of value as PermissionBody[]) {
-    const resourceKey = typeof item?.resourceKey === "string" ? item.resourceKey.trim() : "";
-    if (!allowed.has(resourceKey) || seen.has(resourceKey)) return null;
-    seen.add(resourceKey);
-    grants.push({
-      resourceKey,
-      ...withRequiredView({
-        canView: item.canView === true,
-        canEdit: item.canEdit === true,
-        canDelete: item.canDelete === true,
-      }),
-    });
-  }
-  for (const key of allowed) {
-    if (!seen.has(key)) grants.push({ resourceKey: key, canView: false, canEdit: false, canDelete: false });
-  }
-  return grants;
+  // Missing keys use the seed matrix so a partial save cannot silently revoke
+  // newly added resources as all-false. Always-granted / unknown keys are ignored.
+  return parseRolePermissionGrants(value, allowed, (resourceKey) => {
+    const seeded = seededGrantForRole(isAdmin, resourceKey);
+    return {
+      canView: seeded?.canView === true,
+      canEdit: seeded?.canEdit === true,
+      canDelete: seeded?.canDelete === true,
+    };
+  });
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
@@ -80,10 +67,10 @@ export async function PATCH(request: Request, context: RouteContext) {
   } | null;
   const label = cleanText(body?.label, 80);
   const description = cleanText(body?.description, 240);
-  const permissions = await readPermissions(supabase, body?.permissions);
+  const role = existing as { is_admin?: boolean; is_system?: boolean };
+  const permissions = await readPermissions(supabase, body?.permissions, role.is_admin === true);
   if (!label || !permissions) return NextResponse.json({ error: "Role details are invalid." }, { status: 400 });
 
-  const role = existing as { is_admin?: boolean; is_system?: boolean };
   const company = permissions.find((permission) => permission.resourceKey === "settings_company");
   if (role.is_admin && role.is_system && (!company?.canView || !company.canEdit)) {
     return NextResponse.json(
@@ -92,33 +79,18 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
   }
 
-  const { error: updateError } = await supabase
-    .from("tenant_roles")
-    .update({ label, description })
-    .eq("tenant_id", tenantId)
-    .eq("role_key", key);
-  if (updateError) return NextResponse.json({ error: "Forbidden", detail: "Permission data unavailable" }, { status: 403 });
+  const { error: saveError } = await supabase.rpc("update_tenant_role_permissions", {
+    p_tenant_id: tenantId,
+    p_role_key: key,
+    p_label: label,
+    p_description: description,
+    p_permissions: permissions.map((permission) => ({ resource_key: permission.resourceKey,
+      can_view: permission.canView, can_edit: permission.canEdit, can_delete: permission.canDelete })),
+  });
+  if (saveError) return NextResponse.json({ error: "Unable to save role permissions. Please try again." }, { status: 500 });
 
-  const { error: deleteError } = await supabase
-    .from("tenant_role_permissions")
-    .delete()
-    .eq("tenant_id", tenantId)
-    .eq("role_key", key);
-  if (deleteError) return NextResponse.json({ error: "Forbidden", detail: "Permission data unavailable" }, { status: 403 });
-
-  const { error: insertError } = await supabase.from("tenant_role_permissions").insert(
-    permissions.map((permission) => ({
-      tenant_id: tenantId,
-      role_key: key,
-      resource_key: permission.resourceKey,
-      can_view: permission.canView,
-      can_edit: permission.canEdit,
-      can_delete: permission.canDelete,
-    }))
-  );
-  if (insertError) return NextResponse.json({ error: "Forbidden", detail: "Permission data unavailable" }, { status: 403 });
-
-  return NextResponse.json({ ok: true });
+  const access = await loadFreshViewerStaffAccess();
+  return NextResponse.json({ ok: true, ...(access ? { access } : {}) });
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {

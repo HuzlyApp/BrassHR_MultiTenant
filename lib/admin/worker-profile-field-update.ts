@@ -1,6 +1,9 @@
+import { normalizeWorkerPayRateAmount } from "@/lib/admin/worker-pay-rate"
+import { validateCandidateFieldInput } from "@/lib/admin/worker-profile-field-client"
 import "server-only"
 
 import { LICENSE_TYPES, type LicenseType } from "@/lib/applicant-portal/documents"
+import { titleCaseCity } from "@/lib/location/city-state"
 import { validatePersonName } from "@/lib/person-name"
 
 export type WorkerProfileFieldKey =
@@ -17,6 +20,9 @@ export type WorkerProfileFieldKey =
   | "hourly_rate"
   | "ssn_last_four"
   | "job_role"
+  | "allied_health_role"
+  | "specialty"
+  | "about_me"
 
 export type ReferenceFieldValue = {
   first: string
@@ -39,6 +45,9 @@ const WORKER_COLUMN_MAP: Record<WorkerProfileFieldKey, string> = {
   hourly_rate: "hourly_rate",
   ssn_last_four: "ssn_last_four",
   job_role: "job_role",
+  allied_health_role: "allied_health_role",
+  specialty: "specialty",
+  about_me: "about_me",
 }
 
 export function isWorkerProfileFieldKey(value: string): value is WorkerProfileFieldKey {
@@ -46,40 +55,14 @@ export function isWorkerProfileFieldKey(value: string): value is WorkerProfileFi
 }
 
 function parseDobToIso(value: string): string | null {
-  const trimmed = value.trim()
-  if (!trimmed) return null
-
-  const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed)
-  if (slash) {
-    const month = Number(slash[1])
-    const day = Number(slash[2])
-    const year = Number(slash[3])
-    const d = new Date(year, month - 1, day)
-    if (
-      d.getFullYear() !== year ||
-      d.getMonth() !== month - 1 ||
-      d.getDate() !== day
-    ) {
-      return null
-    }
-    const mm = String(month).padStart(2, "0")
-    const dd = String(day).padStart(2, "0")
-    return `${year}-${mm}-${dd}`
-  }
-
-  const iso = /^\d{4}-\d{2}-\d{2}$/.exec(trimmed)
-  if (iso) {
-    const d = new Date(`${trimmed}T12:00:00`)
-    if (Number.isNaN(d.getTime())) return null
-    return trimmed
-  }
-
-  const d = new Date(trimmed)
-  if (Number.isNaN(d.getTime())) return null
-  const year = d.getFullYear()
-  const month = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value)
+  const parts = iso ? [iso[2], iso[3], iso[1]] : slash ? [slash[1], slash[2], slash[3]] : null
+  if (!parts) return null
+  const [month, day, year] = parts
+  const formatted = `${month.padStart(2, "0")}/${day.padStart(2, "0")}/${year}`
+  if (!validateCandidateFieldInput("date_of_birth", formatted).ok) return null
+  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`
 }
 
 export function normalizeWorkerFieldValue(
@@ -108,7 +91,7 @@ export function normalizeWorkerFieldValue(
       if (!/^[a-zA-Z\s'.-]+$/.test(value)) {
         return { ok: false, error: "Use letters only." }
       }
-      return { ok: true, dbValue: value }
+      return { ok: true, dbValue: titleCaseCity(value) }
 
     case "state": {
       if (!value) return { ok: false, error: "State is required." }
@@ -136,21 +119,14 @@ export function normalizeWorkerFieldValue(
     }
 
     case "zip": {
-      if (!value) return { ok: false, error: "Zip code is required." }
-      const digits = value.replace(/\D/g, "")
-      if (digits.length === 0) return { ok: false, error: "Zip code is required." }
-      if (digits.length > 9) {
-        return { ok: false, error: "Enter a valid 5-digit zip code." }
-      }
-      const normalized =
-        digits.length <= 5 ? digits.padStart(5, "0") : `${digits.slice(0, 5)}-${digits.slice(5, 9)}`
-      return { ok: true, dbValue: normalized }
+      const parsed = validateCandidateFieldInput("zip", value)
+      return parsed.ok ? { ok: true, dbValue: parsed.value } : parsed
     }
 
     case "date_of_birth": {
       if (!value) return { ok: true, dbValue: null }
       const iso = parseDobToIso(value)
-      if (!iso) return { ok: false, error: "Use MM/DD/YYYY format." }
+      if (!iso) return { ok: false, error: "Enter a valid date of birth on or before today (MM/DD/YYYY)." }
       return { ok: true, dbValue: iso }
     }
 
@@ -165,12 +141,8 @@ export function normalizeWorkerFieldValue(
 
     case "hourly_rate": {
       if (!value) return { ok: true, dbValue: null }
-      const cleaned = value.replace(/[^0-9.]/g, "")
-      const n = Number(cleaned)
-      if (!Number.isFinite(n) || n < 0) {
-        return { ok: false, error: "Enter a valid hourly rate." }
-      }
-      return { ok: true, dbValue: n.toFixed(2) }
+      const parsed = normalizeWorkerPayRateAmount(value)
+      return parsed.ok ? { ok: true, dbValue: parsed.value } : parsed
     }
 
     case "ssn_last_four": {
@@ -184,6 +156,23 @@ export function normalizeWorkerFieldValue(
 
     case "job_role": {
       if (!value) return { ok: false, error: "Role is required." }
+      return { ok: true, dbValue: value }
+    }
+
+    case "allied_health_role":
+    case "specialty": {
+      if (!value) return { ok: false, error: "This field cannot be empty." }
+      if (value.length > 120) {
+        return { ok: false, error: "Keep under 120 characters." }
+      }
+      return { ok: true, dbValue: value }
+    }
+
+    case "about_me": {
+      if (!value) return { ok: true, dbValue: null }
+      if (value.length > 1000) {
+        return { ok: false, error: "About Me must be 1000 characters or fewer." }
+      }
       return { ok: true, dbValue: value }
     }
 
@@ -278,4 +267,19 @@ export function normalizeLicenseExpiresValue(
   if (iso) return { ok: true, value }
 
   return { ok: false, error: "Use MM/DD/YYYY format." }
+}
+
+export function normalizeCityWithStateValue(
+  raw: unknown
+): { ok: true; city: string; state: string } | { ok: false; error: string } {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {}
+  const cityCheck = normalizeWorkerFieldValue("city", obj.city)
+  if (!cityCheck.ok) return cityCheck
+  const stateCheck = normalizeWorkerFieldValue("state", obj.state)
+  if (!stateCheck.ok) return stateCheck
+  return {
+    ok: true,
+    city: String(cityCheck.dbValue),
+    state: String(stateCheck.dbValue),
+  }
 }

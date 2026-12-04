@@ -6,6 +6,7 @@ import { CurrentStageCell } from "@/app/admin_recruiter/components/CurrentStageC
 import { CandidateProfileIconLink } from "./CandidateProfileIconLink"
 import { candidateMailHref, candidateProfileHref } from "./candidate-links"
 import { prefetchWorkerProfile } from "@/lib/admin/staff-detail-fetch-cache"
+import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client"
 import type { CandidateColumnId } from "./column-config"
 import type { CandidateRow } from "./types"
 import { candidateStatusBadgeClassName } from "./candidate-status-badge"
@@ -144,7 +145,7 @@ export function renderListCell(
     }
     case "contact": {
       const email = c.email?.trim() ?? ""
-      const phone = c.phone?.trim() ?? ""
+      const phone = c.phone?.trim() ? formatPhoneForDisplay(c.phone) : ""
       return (
         <div className="flex min-w-0 flex-col gap-1 text-left">
           {email ? (
@@ -419,6 +420,12 @@ export function renderListCell(
       return <span className="text-sm text-[#4B5563]">{c.firstName || "—"}</span>
     case "lastName":
       return <span className="text-sm text-[#4B5563]">{c.lastName || "—"}</span>
+    case "department":
+      return (
+        <span className="text-sm text-[#4B5563]" title={c.departmentSource === "candidate" ? "Assigned on the candidate" : c.departmentSource === "job" ? "From the job" : undefined}>
+          {c.department?.trim() || "—"}
+        </span>
+      )
     default:
       return <span className="text-sm text-[#4B5563]">—</span>
   }

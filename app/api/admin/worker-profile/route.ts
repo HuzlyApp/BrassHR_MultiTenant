@@ -1,8 +1,14 @@
+import { dedupeNoteCreatedActivityRows, loadWorkerActivity, resolveActivityActorNames } from "@/lib/admin/load-worker-activity"
+import { collapseRepeatedProfileViews } from "@/lib/admin/humanize-activity-action"
+import { maskSensitiveIdentifier } from "@/lib/security/pii";
+import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
+import { resolveWorkerLocationFields } from "@/lib/admin/resolve-worker-location-fields"
 import {
   buildWorkerUpdatePayload,
   isWorkerProfileFieldKey,
+  normalizeCityWithStateValue,
   normalizeLicenseExpiresValue,
   normalizeLicenseTypeValue,
   normalizeReferenceFieldValue,
@@ -21,9 +27,10 @@ import {
 import { mapAdminOnboardingProgress } from "@/lib/admin-onboarding-progress"
 import { loadAdminAttachmentRequirements } from "@/lib/onboarding/load-admin-attachment-requirements"
 import { loadOnboardingApplicationSubmission } from "@/lib/onboarding/load-onboarding-application-submission"
-import { requireApiSession, requireStaffApiSession } from "@/lib/auth/api-session"
+import { requireStaffApiSession } from "@/lib/auth/api-session"
 import { isStaffRole } from "@/lib/auth/app-role"
-import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access"
+import { resolveStaffTenantId } from "@/lib/jobs/tenant"
+import { canAccessWorkerRecord, canAccessWorkerSensitiveData } from "@/lib/auth/worker-record-access"
 import { normalizeResumeStorageObjectPath } from "@/lib/onboarding/normalize-resume-storage-path"
 import {
   getLatestWorkerResumeStoragePath,
@@ -33,7 +40,10 @@ import { getSupabaseUrl } from "@/lib/supabase-env"
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets"
 import { resolveStorageAccessibleUrl } from "@/lib/supabase/resolve-storage-accessible-url"
 import { resolveWorkerProfilePhotoUrl } from "@/lib/applicant-portal/worker-profile-photo"
+import { loadWorkerProfileEducation } from "@/lib/admin/worker-profile-education"
+import { loadWorkerProfileExperience } from "@/lib/admin/worker-profile-experience"
 import { loadWorkerProfileSkills } from "@/lib/worker-profile-skills"
+import { resolveExperienceYearsNumber } from "@/lib/admin/employment-workers"
 import { parseRequiredUuid } from "@/lib/validation/uuid"
 import {
   findWorkerTenantEmailConflict,
@@ -45,10 +55,14 @@ import {
   shouldPromoteToForApproval,
 } from "@/lib/admin/promote-for-approval"
 import { isEligibleForFinalApprovalView } from "@/lib/admin/final-approval"
+import {
+  normalizeWorkerPayRateAmount,
+  normalizeWorkerPayRatePeriod,
+} from "@/lib/admin/worker-pay-rate"
 
 export const runtime = "nodejs"
 
-type WorkerProfileSupabaseClient = ReturnType<typeof createClient<any, "public", any>>
+type WorkerProfileSupabaseClient = import("@supabase/supabase-js").SupabaseClient
 
 function hasUrl(v: unknown): boolean {
   return typeof v === "string" && v.trim().length > 0
@@ -105,7 +119,7 @@ export async function GET(req: NextRequest) {
     const applicationId =
       applicationIdCheck && applicationIdCheck.ok ? applicationIdCheck.value : null
 
-    const auth = await requireApiSession()
+    const auth = await requireStaffApiSession()
     if (auth instanceof NextResponse) return auth
 
     const url = getSupabaseUrl()
@@ -115,11 +129,16 @@ export async function GET(req: NextRequest) {
     }
 
     const supabase = createClient(url, key)
+    const selectedTenantId = await resolveStaffTenantId(supabase, auth)
+    if (!selectedTenantId) return NextResponse.json({ error: "Select a company first." }, { status: 400 })
+    const compactHeader = req.nextUrl.searchParams.get("view") === "header"
+    const resumeOnly = compactHeader || req.nextUrl.searchParams.get("view") === "resume"
 
     const { data: worker, error: wErr } = await supabase
       .from("worker")
       .select("*")
       .eq("id", workerId)
+      .eq("tenant_id", selectedTenantId)
       .maybeSingle()
 
     if (wErr) throw wErr
@@ -127,8 +146,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Worker not found" }, { status: 404 })
     }
 
+    const sensitiveAccess = canAccessWorkerSensitiveData(auth)
     const w = worker as Record<string, unknown>
-    if (!canAccessWorkerRecord(auth, { id: String(w.id), user_id: w.user_id })) {
+    if (!(await canAccessWorkerRecord(auth, { id: String(w.id), user_id: w.user_id }))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
     const userIdForLegacy =
@@ -139,7 +159,7 @@ export async function GET(req: NextRequest) {
     const workerEmail = w.email != null ? String(w.email).trim().toLowerCase() : ""
 
     const [tenantResult, reqResult, docResult] = await Promise.all([
-      tenantIdForWorker
+      tenantIdForWorker && !resumeOnly
         ? supabase
             .from("tenants")
             .select("onboarding_config_version")
@@ -149,13 +169,14 @@ export async function GET(req: NextRequest) {
       supabase
         .from("worker_requirements")
         .select("resume_path")
+        .eq("tenant_id", selectedTenantId)
         .or(
           userIdForLegacy
             ? `worker_id.eq.${workerId},worker_id.eq.${userIdForLegacy}`
             : `worker_id.eq.${workerId}`
         )
         .limit(1),
-      supabase.from("worker_documents").select("*").eq("worker_id", workerId).maybeSingle(),
+      resumeOnly ? Promise.resolve({ data: null }) : supabase.from("worker_documents").select("*").eq("tenant_id", selectedTenantId).eq("worker_id", workerId).maybeSingle(),
     ])
 
     let onboardingConfigVersion = 0
@@ -237,12 +258,34 @@ export async function GET(req: NextRequest) {
     if (resumePathCanonical) {
       const { data: signed, error: signErr } = await supabase.storage
         .from(WORKER_RESUMES_BUCKET)
-        .createSignedUrl(resumePathCanonical, 3600)
+        .createSignedUrl(resumePathCanonical, PRIVATE_DOCUMENT_URL_TTL_SECONDS)
       if (signErr) {
         console.warn("[admin/worker-profile] resume signed URL", signErr)
       } else {
         resumeUrl = signed?.signedUrl ?? null
       }
+    }
+
+    if (resumeOnly) {
+      const summary = compactHeader ? await (await import("@/lib/jobs/application-statuses/attach-worker-application-status")).getApplicationStatusSummaryForWorker(supabase, { tenantId: selectedTenantId, workerId }) : null
+      void writeActivityLog({ actorUserId: auth.devBypass ? null : auth.userId, tenantId: selectedTenantId, action: "worker.profile.view", entityType: "worker", entityId: workerId, metadata: { route: "GET /api/admin/worker-profile", view: "resume" }, request: req })
+      return NextResponse.json({
+        worker: {
+          id: workerId,
+          first_name: asTrimmedString(w.first_name), last_name: asTrimmedString(w.last_name),
+          email: asTrimmedString(w.email), phone: asTrimmedString(w.phone),
+          city: asTrimmedString(w.city), state: asTrimmedString(w.state),
+          job_role: asTrimmedString(w.job_role), status: asTrimmedString(w.status),
+          created_at: asTrimmedString(w.created_at), updated_at: asTrimmedString(w.updated_at),
+          status_label: asTrimmedString(w.status) ? formatPipelineStatusLabel(String(w.status)) : null,
+          profile_photo_url: await resolveWorkerProfilePhotoUrl(supabase, asTrimmedString(w.profile_photo)),
+        },
+        requirements: { resume_path: resumePathCanonical, resume_url: resumeUrl },
+        job_id: summary?.sourceJobId ?? null,
+        job_title: summary?.jobTitle ?? null,
+        job_requisition_id: summary?.jobRequisitionId ?? null,
+        application_applied_at: summary?.appliedAt ?? null,
+      }, { headers: { "Cache-Control": "private, no-store" } })
     }
 
     const { data: docRow } = docResult
@@ -307,7 +350,7 @@ export async function GET(req: NextRequest) {
       if (publicBucketSet.has(hit.bucket)) {
         return supabase.storage.from(hit.bucket).getPublicUrl(hit.path).data.publicUrl
       }
-      const { data, error } = await supabase.storage.from(hit.bucket).createSignedUrl(hit.path, 3600)
+      const { data, error } = await supabase.storage.from(hit.bucket).createSignedUrl(hit.path, PRIVATE_DOCUMENT_URL_TTL_SECONDS)
       if (error) return null
       return data?.signedUrl ?? null
     }
@@ -407,7 +450,7 @@ export async function GET(req: NextRequest) {
       toAccessibleUrlIfAny(newestHit(byType.agreement_i9)),
     ])
     const attachmentFiles = await Promise.all(
-      listHits.slice(0, 12).map(async (hit) => ({
+      (sensitiveAccess ? listHits : []).slice(0, 12).map(async (hit) => ({
         bucket: hit.bucket,
         path: hit.path,
         name: hit.name,
@@ -443,6 +486,7 @@ export async function GET(req: NextRequest) {
       mapped,
       onboardingSubmissionResult,
       profilePhotoUrl,
+      jobApplicationsForActivityResult,
     ] = await Promise.all([
       supabase
         .from("worker_references")
@@ -451,12 +495,7 @@ export async function GET(req: NextRequest) {
         .order("created_at", { ascending: true })
         .limit(10),
       supabase.from("worker_category_roles").select("*").eq("worker_id", workerId),
-      supabase
-        .from("activity_logs")
-        .select("id, action, entity_type, entity_id, details, created_at")
-        .eq("entity_id", workerId)
-        .order("created_at", { ascending: false })
-        .limit(50),
+      loadWorkerActivity(supabase, selectedTenantId, workerId),
       supabase
         .from("worker_notes")
         .select("id, body, created_at, updated_at, created_by_user_id")
@@ -477,16 +516,16 @@ export async function GET(req: NextRequest) {
       resolveDocUrl(docs?.nursing_license_url, storageNursingUrl),
       resolveDocUrl(docs?.tb_test_url, storageTbUrl),
       resolveDocUrl(docs?.cpr_certification_url, storageCprUrl),
-      resolveDocUrl(docs?.ssn_url, null),
-      resolveDocUrl(docs?.ssn_back_url, null),
-      resolveDocUrl(docs?.drivers_license_url, null),
-      resolveDocUrl(docs?.drivers_license_back_url, null),
-      resolveDocUrl(docs?.agreement_w2_url, storageAgreementW2Url),
-      resolveDocUrl(docs?.agreement_i9_url, storageAgreementI9Url),
+      resolveDocUrl(sensitiveAccess ? docs?.ssn_url : null, null),
+      resolveDocUrl(sensitiveAccess ? docs?.ssn_back_url : null, null),
+      resolveDocUrl(sensitiveAccess ? docs?.drivers_license_url : null, null),
+      resolveDocUrl(sensitiveAccess ? docs?.drivers_license_back_url : null, null),
+      resolveDocUrl(sensitiveAccess ? docs?.agreement_w2_url : null, sensitiveAccess ? storageAgreementW2Url : null),
+      resolveDocUrl(sensitiveAccess ? docs?.agreement_i9_url : null, sensitiveAccess ? storageAgreementI9Url : null),
       supabase
         .from("worker_license_records")
         .select(
-          "id, license_type, certification_name, license_number, expires_at, file_url, storage_path, status, uploaded_at"
+          "id, license_type, certification_name, license_number, license_number_last_four, expires_at, file_url, storage_path, status, uploaded_at"
         )
         .eq("worker_id", workerId)
         .order("uploaded_at", { ascending: false })
@@ -514,6 +553,13 @@ export async function GET(req: NextRequest) {
           )
         : Promise.resolve(null),
       resolveWorkerProfilePhotoUrl(supabase, w.profile_photo),
+      supabase
+        .from("job_applications")
+        .select("id, ai_analysis, created_at")
+        .eq("worker_id", workerId)
+        .eq("tenant_id", selectedTenantId)
+        .order("created_at", { ascending: false })
+        .limit(5),
     ])
 
     const nursingLicenseUrl = nursingLicenseUrlResolved ?? storageNursingUrl
@@ -549,7 +595,7 @@ export async function GET(req: NextRequest) {
         license_type: licenseType,
         certification_name: certificationName,
         license_type_label: licenseTypeDisplayLabel(licenseType, certificationName),
-        license_number: asTrimmedString(row.license_number),
+        license_number: maskSensitiveIdentifier(row.license_number, row.license_number_last_four),
         expires_at: row.expires_at != null ? String(row.expires_at) : null,
         has_file: Boolean(asTrimmedString(row.storage_path) || asTrimmedString(row.file_url)),
         status: asTrimmedString(row.status),
@@ -565,12 +611,26 @@ export async function GET(req: NextRequest) {
 
     const positions = toStringArray(w.positions)
     const experienceYearsRaw = w.experience_years ?? w.years_experience
-    const experienceYears =
+    const profileExperienceYears =
       typeof experienceYearsRaw === "number"
         ? experienceYearsRaw
         : experienceYearsRaw != null && String(experienceYearsRaw).trim() !== ""
           ? Number(experienceYearsRaw)
           : null
+    const latestApplicationAiAnalysis = (() => {
+      const apps = (jobApplicationsForActivityResult?.data ?? []) as Array<{ ai_analysis?: unknown }>
+      for (const app of apps) {
+        if (app?.ai_analysis != null) return app.ai_analysis
+      }
+      return null
+    })()
+    // Recruiter/admin profile value wins; otherwise fall back to resume/CV AI years.
+    const experienceYears = resolveExperienceYearsNumber({
+      profileYears: Number.isFinite(profileExperienceYears as number)
+        ? profileExperienceYears
+        : null,
+      aiAnalysis: latestApplicationAiAnalysis,
+    })
 
     const { data: workerRoleRows } = workerRoleResult
     const workerRoles = ((workerRoleRows ?? []) as Record<string, unknown>[]).filter(
@@ -647,14 +707,50 @@ export async function GET(req: NextRequest) {
     }
 
     const { data: activityRows } = activityResult
-    const activityLogs = ((activityRows ?? []) as Record<string, unknown>[]).map((row) => ({
+    const jobApplicationIds = ((jobApplicationsForActivityResult.data ?? []) as { id?: string | null }[])
+      .map((row) => String(row.id ?? "").trim())
+      .filter((id) => id.length > 0)
+    let jobApplicationActivityRows: Record<string, unknown>[] = []
+    if (jobApplicationIds.length > 0) {
+      const { data: applicationActivity } = await supabase
+        .from("activity_logs")
+        .select("id, action, entity_type, entity_id, user_id, details, created_at")
+        .eq("entity_type", "job_application")
+        .in("entity_id", jobApplicationIds)
+        .order("created_at", { ascending: false })
+        .limit(50)
+      jobApplicationActivityRows = (applicationActivity ?? []).map((row) => ({
+        ...row,
+        actor_user_id: (row as { user_id?: unknown }).user_id ?? null,
+      })) as Record<string, unknown>[]
+    }
+    const mergedActivityRows = dedupeNoteCreatedActivityRows(
+      [...((activityRows ?? []) as Record<string, unknown>[]), ...jobApplicationActivityRows]
+        .map((row): Record<string, unknown> & { action?: string | null; details?: Record<string, unknown> | null; metadata?: Record<string, unknown> | null } => ({
+          ...row,
+          // Normalize so note_id dedupe works for both activity_log.metadata and activity_logs.details.
+          details:
+            (row.details as Record<string, unknown> | null | undefined) ??
+            (row.metadata as Record<string, unknown> | null | undefined) ??
+            null,
+        }))
+        .sort((a, b) => {
+          const aTime = Date.parse(String(a.created_at ?? ""))
+          const bTime = Date.parse(String(b.created_at ?? ""))
+          return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0)
+        })
+    ).slice(0, 50)
+    const activityWithActors = await resolveActivityActorNames(supabase, mergedActivityRows, selectedTenantId)
+    const activityLogs = collapseRepeatedProfileViews(activityWithActors.map((row) => ({
       id: row.id ?? null,
       action: asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
       entity_id: row.entity_id ?? null,
       details: row.details ?? null,
+      actor_name: (row as { actor_name?: string | null }).actor_name ?? null,
       created_at: asTrimmedString(row.created_at),
-    }))
+      actor_user_id: asTrimmedString(row.actor_user_id),
+    })))
 
     const { data: noteRows, error: notesErr } = noteResult
     if (notesErr) {
@@ -780,7 +876,151 @@ export async function GET(req: NextRequest) {
       console.warn("[admin/worker-profile] for_approval promotion", promoteErr)
     }
 
-    const statusLabel = formatPipelineStatusLabel(statusNorm)
+    let appSummary: import("@/lib/jobs/application-statuses/attach-worker-application-status").WorkerApplicationStatusSummary | null = null
+    if (tenantIdForWorker) {
+      try {
+        const { getApplicationStatusSummaryForWorker } = await import(
+          "@/lib/jobs/application-statuses/attach-worker-application-status"
+        )
+        appSummary = await getApplicationStatusSummaryForWorker(supabase, {
+          tenantId: tenantIdForWorker,
+          workerId,
+        })
+      } catch (appErr) {
+        console.warn("[admin/worker-profile] application summary lookup", appErr)
+      }
+    }
+
+    const { formatApplicationReferenceSourceLabel } = await import(
+      "@/lib/jobs/application-reference-source"
+    )
+    // Prefer job_applications.source (onboarding self-apply vs staff resume upload).
+    // Do not fall back to job requisition source_type (MSP/Internal).
+    const resolvedSource =
+      formatApplicationReferenceSourceLabel(appSummary?.referenceSource) ||
+      asTrimmedString(w.source) ||
+      asTrimmedString(w.lead_source) ||
+      null
+    const resolvedJobTitle = asTrimmedString(appSummary?.jobTitle) || null
+    const resolvedJobRequisitionId =
+      asTrimmedString(appSummary?.jobRequisitionId) ||
+      asTrimmedString(w.job_requisition_id) ||
+      null
+    // Job ID is MSP-only (source job / external requisition). Hidden for Internal jobs.
+    let jobSourceType =
+      asTrimmedString(appSummary?.sourceType)?.toLowerCase() || null
+    let resolvedJobId: string | null = null
+
+    let jobIndustryKey: string | null = null
+    let professionIndustryKey: string | null = null
+    let jobSpecialtyName: string | null = null
+    if (resolvedJobRequisitionId) {
+      try {
+        // professions has no industry_key — resolve via tenant_professions / catalog.
+        const { data: jobIndustryRow, error: jobIndustryErr } = await supabase
+          .from("job_requisitions")
+          .select(
+            "industry_key, source_type, profession_id, specialty_id, specialty, internal_requisition_number, external_requisition_id, professions(name)"
+          )
+          .eq("id", resolvedJobRequisitionId)
+          .maybeSingle()
+        if (jobIndustryErr) {
+          console.warn("[admin/worker-profile] job industry lookup", jobIndustryErr)
+        } else if (jobIndustryRow) {
+          const row = jobIndustryRow as {
+            industry_key?: string | null
+            source_type?: string | null
+            profession_id?: string | null
+            specialty_id?: string | null
+            specialty?: string | null
+            internal_requisition_number?: string | null
+            external_requisition_id?: string | null
+            professions?: { name?: string | null } | { name?: string | null }[] | null
+          }
+          jobIndustryKey = asTrimmedString(row.industry_key)
+          jobSpecialtyName = asTrimmedString(row.specialty)
+          jobSourceType =
+            asTrimmedString(row.source_type)?.toLowerCase() || jobSourceType
+          if (jobSourceType === "msp") {
+            resolvedJobId =
+              asTrimmedString(row.external_requisition_id) ||
+              asTrimmedString(appSummary?.sourceJobId) ||
+              asTrimmedString(row.internal_requisition_number) ||
+              resolvedJobRequisitionId.slice(0, 8).toUpperCase()
+          }
+
+          const professionJoin = row.professions
+          const professionRow = Array.isArray(professionJoin)
+            ? professionJoin[0]
+            : professionJoin
+          const professionName = asTrimmedString(professionRow?.name)
+          const professionId = asTrimmedString(row.profession_id)
+
+          if (tenantIdForWorker && (professionId || professionName)) {
+            if (professionId) {
+              const { data: byId } = await supabase
+                .from("tenant_professions")
+                .select("industry_key")
+                .eq("tenant_id", tenantIdForWorker)
+                .eq("id", professionId)
+                .maybeSingle()
+              professionIndustryKey = asTrimmedString(
+                (byId as { industry_key?: string | null } | null)?.industry_key
+              )
+            }
+            if (!professionIndustryKey && professionName) {
+              const { data: byName } = await supabase
+                .from("tenant_professions")
+                .select("industry_key")
+                .eq("tenant_id", tenantIdForWorker)
+                .ilike("name", professionName)
+                .limit(1)
+                .maybeSingle()
+              professionIndustryKey = asTrimmedString(
+                (byName as { industry_key?: string | null } | null)?.industry_key
+              )
+            }
+            if (!professionIndustryKey && professionName) {
+              const { data: catalog } = await supabase
+                .from("profession_catalog")
+                .select("industry_key")
+                .ilike("name", professionName)
+                .limit(1)
+                .maybeSingle()
+              professionIndustryKey = asTrimmedString(
+                (catalog as { industry_key?: string | null } | null)?.industry_key
+              )
+            }
+          }
+
+          if (!jobSpecialtyName && row.specialty_id) {
+            const { data: specialtyRow } = await supabase
+              .from("specialties")
+              .select("name")
+              .eq("id", row.specialty_id)
+              .maybeSingle()
+            jobSpecialtyName = asTrimmedString(
+              (specialtyRow as { name?: string | null } | null)?.name
+            )
+          }
+        }
+      } catch (jobIndustryLookupErr) {
+        console.warn("[admin/worker-profile] job industry lookup", jobIndustryLookupErr)
+      }
+    }
+
+    if (!resolvedJobId && jobSourceType === "msp") {
+      resolvedJobId =
+        asTrimmedString(appSummary?.sourceJobId) ||
+        (resolvedJobRequisitionId
+          ? resolvedJobRequisitionId.slice(0, 8).toUpperCase()
+          : null)
+    }
+
+    const rawWorkerStatus = asTrimmedString(w.status) ?? asTrimmedString(w.worker_status)
+    const statusLabel =
+      asTrimmedString(appSummary?.statusName) ||
+      (rawWorkerStatus ? formatPipelineStatusLabel(statusNorm) : null)
 
     let appSummary: import("@/lib/jobs/application-statuses/attach-worker-application-status").WorkerApplicationStatusSummary | null = null
     if (tenantIdForWorker) {
@@ -844,10 +1084,13 @@ export async function GET(req: NextRequest) {
             supabase,
             workerId,
             tenantId: tenantIdForWorker,
+            jobApplicationId: applicationId,
             resumeUrl,
             resumePath: resumePathCanonical,
             resumePathRaw: resumePathStored,
             legacyUrls,
+            candidateName: applicantName,
+            workerUserId: userIdForLegacy,
           },
           { onboardingConfigVersion, legacyReviewRows: legacyReviewRows ?? [] }
         )
@@ -856,31 +1099,47 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    console.info("[debug-doc-upload] admin-worker-profile:attachment-mapping", {
-      route: "GET /api/admin/worker-profile",
-      workerId,
-      workerUserId: userIdForLegacy,
-      bucketCandidates: candidateBuckets,
-      storageHits: listHits.length,
-      classifiedCounts: {
-        license: byType.license.length,
-        tb: byType.tb.length,
-        cpr: byType.cpr.length,
-        authorization: byType.authorization.length,
-      },
-      dbUrls: {
-        nursing_license_url: urlOrNull(docs?.nursing_license_url),
-        tb_test_url: urlOrNull(docs?.tb_test_url),
-        cpr_certification_url: urlOrNull(docs?.cpr_certification_url),
-        document_url: urlOrNull(docs?.document_url),
-      },
-      resolvedUrls: {
-        nursing_license_url: nursingLicenseUrl,
-        tb_test_url: tbTestUrl,
-        cpr_certification_url: cprCertUrl,
-        authorization_document_url: storageAuthUrl,
-      },
+
+    let applicantLocationFallback: string | null = null
+    if (tenantIdForWorker) {
+      const { data: profileRows } = await supabase
+        .from("applicant_profiles")
+        .select("city_state_zip")
+        .eq("tenant_id", tenantIdForWorker)
+        .eq("worker_id", workerId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+      applicantLocationFallback = asTrimmedString(
+        (profileRows?.[0] as { city_state_zip?: string | null } | undefined)?.city_state_zip
+      )
+    }
+
+    const resolvedLocation = resolveWorkerLocationFields({
+      city: asTrimmedString(w.city),
+      state: asTrimmedString(w.state),
+      zip: asTrimmedString(w.zip),
+      fallbackLocation: applicantLocationFallback,
     })
+
+    let educationItems: Awaited<ReturnType<typeof loadWorkerProfileEducation>>["items"] = []
+    try {
+      const loadedEducation = await loadWorkerProfileEducation(supabase, workerId, {
+        jobApplicationId: applicationId,
+      })
+      educationItems = loadedEducation.items
+    } catch (educationErr) {
+      console.warn("[admin/worker-profile] education load", educationErr)
+    }
+
+    let experienceItems: Awaited<ReturnType<typeof loadWorkerProfileExperience>>["items"] = []
+    try {
+      const loadedExperience = await loadWorkerProfileExperience(supabase, workerId, {
+        jobApplicationId: applicationId,
+      })
+      experienceItems = loadedExperience.items
+    } catch (experienceErr) {
+      console.warn("[admin/worker-profile] experience load", experienceErr)
+    }
 
     void writeActivityLog({
       actorUserId: auth.devBypass ? null : auth.userId,
@@ -905,18 +1164,23 @@ export async function GET(req: NextRequest) {
         phone: w.phone != null ? String(w.phone) : null,
         address1: w.address1 != null ? String(w.address1) : null,
         address2: w.address2 != null ? String(w.address2) : null,
-        city: w.city != null ? String(w.city) : null,
-        state: w.state != null ? String(w.state) : null,
-        zip: w.zip != null ? String(w.zip) : null,
+        city: resolvedLocation.city,
+        state: resolvedLocation.state ?? (w.state != null ? String(w.state) : null),
+        zip: resolvedLocation.zip,
         job_role: w.job_role != null ? String(w.job_role) : null,
         created_at: createdAt,
         updated_at: updatedAt,
         status: statusNorm,
         status_label: statusLabel,
+        job_id: resolvedJobId,
         date_of_birth: w.date_of_birth != null ? String(w.date_of_birth) : null,
         years_experience:
           experienceYears,
         hourly_rate: w.hourly_rate != null ? String(w.hourly_rate) : null,
+        pay_rate_period:
+          w.pay_rate_period != null ? normalizeWorkerPayRatePeriod(String(w.pay_rate_period)) : "Hourly",
+        allied_health_role: asTrimmedString(w.allied_health_role),
+        specialty: asTrimmedString(w.specialty) ?? jobSpecialtyName,
         ssn_last_four: w.ssn_last_four != null ? String(w.ssn_last_four) : null,
         positions,
         profile_photo_url: profilePhotoUrl,
@@ -926,6 +1190,7 @@ export async function GET(req: NextRequest) {
         reports_to: asTrimmedString(w.reports_to) ?? asTrimmedString(w.manager_name),
         converted_worker_type: asTrimmedString(w.converted_worker_type),
         converted_at: w.converted_at != null ? String(w.converted_at) : null,
+        about_me: asTrimmedString(w.about_me),
       },
       requirements: {
         resume_path: resumePathCanonical,
@@ -994,13 +1259,16 @@ export async function GET(req: NextRequest) {
       education: {
         source: resumeSource,
         resume_available: Boolean(resumePathCanonical),
-        items: [] as Array<Record<string, unknown>>,
+        items: educationItems,
       },
       experience: {
         years: experienceYears,
         job_role: asTrimmedString(w.job_role),
         positions,
         role_assignments: roleAssignments,
+        source: resumeSource,
+        resume_available: Boolean(resumePathCanonical),
+        items: experienceItems,
       },
       skills: {
         positions,
@@ -1019,6 +1287,14 @@ export async function GET(req: NextRequest) {
       legacy_document_reviews: legacyDocumentReviews,
       activity_logs: activityLogs,
       activity_history: activityLogs,
+      job_id: resolvedJobId,
+      job_title: resolvedJobTitle,
+      job_requisition_id: resolvedJobRequisitionId,
+      job_source_type: jobSourceType,
+      job_industry_key: jobIndustryKey,
+      profession_industry_key: professionIndustryKey,
+      /** Application submit/create time — header Application Date (not worker.created_at). */
+      application_applied_at: asTrimmedString(appSummary?.appliedAt) || null,
       activity: {
         source: resolvedSource,
         created_at: createdAt,
@@ -1033,10 +1309,18 @@ export async function GET(req: NextRequest) {
 }
 
 function isMissingColumnErr(e: unknown) {
-  const err = e as { code?: string; message?: string } | null
+  const err = e as { code?: string; message?: string; details?: string } | null
   if (!err) return false
+  // Postgres undefined_column
   if (err.code === "42703") return true
-  return typeof err.message === "string" && err.message.includes(" does not exist")
+  // PostgREST schema cache miss for unknown column
+  if (err.code === "PGRST204") return true
+  const message = `${err.message ?? ""} ${err.details ?? ""}`
+  return (
+    /does not exist/i.test(message) ||
+    /Could not find the '[^']+' column/i.test(message) ||
+    /schema cache/i.test(message)
+  )
 }
 
 async function upsertWorkerReference(
@@ -1130,6 +1414,7 @@ export async function PATCH(req: NextRequest) {
       field?: string
       value?: unknown
       referenceIndex?: number
+      expectedUpdatedAt?: string
     }
 
     const idCheck = parseRequiredUuid(body.workerId?.trim() ?? "", "workerId")
@@ -1148,7 +1433,7 @@ export async function PATCH(req: NextRequest) {
 
     const { data: worker, error: workerErr } = await supabase
       .from("worker")
-      .select("id, user_id, tenant_id, email")
+      .select("id, user_id, tenant_id, email, updated_at")
       .eq("id", workerId)
       .maybeSingle()
 
@@ -1157,11 +1442,54 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Worker not found" }, { status: 404 })
     }
 
-    if (!canAccessWorkerRecord(auth, { id: String(worker.id), user_id: worker.user_id })) {
+    if (!(await canAccessWorkerRecord(auth, { id: String(worker.id), user_id: worker.user_id }))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
     const tenantId = String(worker.tenant_id)
+    const expectedUpdatedAt =
+      typeof body.expectedUpdatedAt === "string" ? body.expectedUpdatedAt.trim() : ""
+    if (body.expectedUpdatedAt !== undefined && (!expectedUpdatedAt || !Number.isFinite(Date.parse(expectedUpdatedAt)))) {
+      return NextResponse.json({ error: "Invalid profile revision. Reload before saving." }, { status: 400 })
+    }
+    if (expectedUpdatedAt) {
+      const currentUpdatedAt = worker.updated_at == null ? "" : String(worker.updated_at)
+      if (
+        currentUpdatedAt &&
+        Date.parse(currentUpdatedAt) !== Date.parse(expectedUpdatedAt)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "This profile changed in another tab. Reload before saving to keep the latest changes.",
+          },
+          { status: 409 }
+        )
+      }
+    }
+
+    try {
+      const { getApplicationStatusSummaryForWorker } = await import(
+        "@/lib/jobs/application-statuses/attach-worker-application-status"
+      )
+      const { isArchivedApplicationStatus } = await import("@/lib/jobs/application-status")
+      const appSummary = await getApplicationStatusSummaryForWorker(supabase, {
+        tenantId,
+        workerId,
+      })
+      if (appSummary && isArchivedApplicationStatus(appSummary.systemKey, appSummary.systemKey)) {
+        return NextResponse.json(
+          {
+            error:
+              "This application is archived. Reload the profile — edits from a stale tab are not saved.",
+          },
+          { status: 409 }
+        )
+      }
+    } catch (archiveCheckErr) {
+      console.warn("[admin/worker-profile] archive guard", archiveCheckErr)
+    }
+
     const field = typeof body.field === "string" ? body.field.trim() : ""
 
     if (field === "reference") {
@@ -1201,6 +1529,110 @@ export async function PATCH(req: NextRequest) {
       })
 
       return NextResponse.json({ ok: true, reference: saved })
+    }
+
+    if (field === "pay_rate") {
+      const payload =
+        body.value && typeof body.value === "object"
+          ? (body.value as { amount?: unknown; period?: unknown })
+          : null
+      const amountParsed = normalizeWorkerPayRateAmount(payload?.amount)
+      if (!amountParsed.ok) {
+        return NextResponse.json({ error: amountParsed.error }, { status: 400 })
+      }
+      const period = normalizeWorkerPayRatePeriod(
+        payload?.period == null ? "Hourly" : String(payload.period)
+      )
+
+      const { data: existingPayRow } = await supabase
+        .from("worker")
+        .select("hourly_rate, pay_rate_period")
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle()
+      const previousRate =
+        existingPayRow && (existingPayRow as { hourly_rate?: unknown }).hourly_rate != null
+          ? Number((existingPayRow as { hourly_rate?: unknown }).hourly_rate)
+          : null
+      const previousPeriod =
+        existingPayRow && (existingPayRow as { pay_rate_period?: unknown }).pay_rate_period
+          ? normalizeWorkerPayRatePeriod(
+              String((existingPayRow as { pay_rate_period?: unknown }).pay_rate_period)
+            )
+          : null
+
+      let updated: { id?: string } | null = null
+      let updateErr: unknown = null
+      let payUpdate = supabase
+        .from("worker")
+        .update({
+          hourly_rate: amountParsed.value,
+          pay_rate_period: period,
+          updated_at: new Date().toISOString(),
+        } as never)
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+      if (expectedUpdatedAt) payUpdate = payUpdate.eq("updated_at", expectedUpdatedAt)
+      ;({ data: updated, error: updateErr } = await payUpdate.select("id").maybeSingle())
+
+      // Older DBs may not have pay_rate_period yet — still save the amount.
+      if (updateErr && isMissingColumnErr(updateErr)) {
+        let legacyPayUpdate = supabase
+          .from("worker")
+          .update({
+            hourly_rate: amountParsed.value,
+            updated_at: new Date().toISOString(),
+          } as never)
+          .eq("id", workerId)
+          .eq("tenant_id", tenantId)
+        if (expectedUpdatedAt) legacyPayUpdate = legacyPayUpdate.eq("updated_at", expectedUpdatedAt)
+        ;({ data: updated, error: updateErr } = await legacyPayUpdate.select("id").maybeSingle())
+      }
+
+      if (updateErr) {
+        console.error("[admin/worker-profile] pay_rate update", updateErr)
+        const message =
+          updateErr instanceof Error
+            ? updateErr.message
+            : typeof updateErr === "object" &&
+                updateErr &&
+                "message" in updateErr &&
+                typeof (updateErr as { message?: unknown }).message === "string"
+              ? (updateErr as { message: string }).message
+              : "Could not save pay rate"
+        const locked = message.includes("Agreed pay is locked for a sent or accepted offer");
+        return NextResponse.json({ error: message, ...(locked ? { code: "OFFER_PAY_LOCKED" } : {}) }, { status: locked ? 409 : 500 })
+      }
+      if (!updated?.id) {
+        if (expectedUpdatedAt) return NextResponse.json({ error: "This profile changed in another tab. Reload before saving." }, { status: 409 })
+        return NextResponse.json({ error: "Update failed" }, { status: 500 })
+      }
+
+      await Promise.all([
+        invalidateResourceCache("worker", workerId),
+        invalidateTenantCache("worker_search", tenantId),
+        invalidateTenantCache("worker", tenantId),
+        invalidateTableCache("worker_search"),
+      ])
+
+      void writeActivityLog({
+        actorUserId: auth.devBypass ? null : auth.userId,
+        tenantId,
+        action: "worker.profile.pay_rate_update",
+        entityType: "worker",
+        entityId: workerId,
+        metadata: {
+          route: "PATCH /api/admin/worker-profile",
+          field: "pay_rate",
+          previous_rate: Number.isFinite(previousRate) ? previousRate : null,
+          previous_period: previousPeriod,
+          new_rate: Number(amountParsed.value),
+          period,
+        },
+        request: req,
+      })
+
+      return NextResponse.json({ ok: true, field: "pay_rate", workerId })
     }
 
     if (field === "license_type") {
@@ -1249,6 +1681,49 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ ok: true, license: saved })
     }
 
+    if (field === "city_with_state") {
+      const parsed = normalizeCityWithStateValue(body.value)
+      if (!parsed.ok) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 })
+      }
+      let cityUpdate = supabase
+        .from("worker")
+        .update({
+          city: parsed.city,
+          state: parsed.state,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", workerId)
+        .eq("tenant_id", tenantId)
+      if (expectedUpdatedAt) cityUpdate = cityUpdate.eq("updated_at", expectedUpdatedAt)
+      const { data: cityUpdated, error: updateError } = await cityUpdate.select("id").maybeSingle()
+      if (updateError) throw updateError
+      if (!cityUpdated?.id) {
+        return NextResponse.json(
+          {
+            error:
+              "This profile changed in another tab. Reload before saving to keep the latest changes.",
+          },
+          { status: 409 }
+        )
+      }
+      await syncApplicantProfileFromWorkerField({
+        supabase,
+        tenantId,
+        workerId,
+        field: "city",
+        dbValue: parsed.city,
+      }).catch(() => undefined)
+      await syncApplicantProfileFromWorkerField({
+        supabase,
+        tenantId,
+        workerId,
+        field: "state",
+        dbValue: parsed.state,
+      }).catch(() => undefined)
+      return NextResponse.json({ ok: true, field: "city_with_state", workerId })
+    }
+
     if (!isWorkerProfileFieldKey(field)) {
       return NextResponse.json({ error: "Invalid field" }, { status: 400 })
     }
@@ -1274,12 +1749,13 @@ export async function PATCH(req: NextRequest) {
       normalized.dbValue
     )
 
-    const { data: updated, error: updateErr } = await supabase
+    let fieldUpdate = supabase
       .from("worker")
       .update(updatePayload as never)
       .eq("id", workerId)
-      .select("id")
-      .maybeSingle()
+      .eq("tenant_id", tenantId)
+    if (expectedUpdatedAt) fieldUpdate = fieldUpdate.eq("updated_at", expectedUpdatedAt)
+    const { data: updated, error: updateErr } = await fieldUpdate.select("id").maybeSingle()
 
     if (updateErr) {
       if (isMissingColumnErr(updateErr)) {
@@ -1294,6 +1770,15 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (!updated?.id) {
+      if (expectedUpdatedAt) {
+        return NextResponse.json(
+          {
+            error:
+              "This profile changed in another tab. Reload before saving to keep the latest changes.",
+          },
+          { status: 409 }
+        )
+      }
       return NextResponse.json({ error: "Update failed" }, { status: 500 })
     }
 

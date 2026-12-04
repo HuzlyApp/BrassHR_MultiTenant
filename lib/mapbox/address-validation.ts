@@ -5,6 +5,7 @@ import type {
 } from "@/lib/mapbox/address-validation-types"
 import {
   parseMapboxFeatureToSuggestion,
+  isStreetAddressFeature,
   type MapboxGeocodeFeature,
 } from "@/lib/mapbox/parse-mapbox-feature"
 
@@ -45,6 +46,7 @@ export function buildAddressQuery(parts: AddressQueryParts): string {
 
 function rankSuggestions(features: MapboxGeocodeFeature[]): AddressSuggestion[] {
   return features
+    .filter(isStreetAddressFeature)
     .map(parseMapboxFeatureToSuggestion)
     .filter((s): s is AddressSuggestion => s !== null)
     .filter((s) => s.confidence >= MAPBOX_MIN_SUGGESTION_RELEVANCE)
