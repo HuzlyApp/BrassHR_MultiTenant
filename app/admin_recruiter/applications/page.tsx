@@ -3385,6 +3385,22 @@ export default function JobApplicationsPage() {
           </div>
         );
       }
+      case "source": {
+        const label = formatApplicationReferenceSourceLabel(row.source);
+        if (!label) {
+          return <span className="text-xs text-[#94A3B8]">—</span>;
+        }
+        return (
+          <div className="inline-flex justify-center">
+            <span
+              className={`inline-flex max-w-[180px] truncate items-center justify-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold leading-[15px] ${applicationReferenceSourceTagClassName(row.source)}`}
+              title={label}
+            >
+              {label}
+            </span>
+          </div>
+        );
+      }
       case "clientName": {
         const clientName = applicationClientName(row);
         if (!clientName) {
