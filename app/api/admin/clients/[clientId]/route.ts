@@ -5,6 +5,15 @@ import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 
+const CLIENT_STALE_REVISION_MESSAGE =
+  "This client changed in another tab. Reload before saving to keep the latest changes.";
+
+function parseExpectedUpdatedAt(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const expectedUpdatedAt = value.trim();
+  return expectedUpdatedAt && Number.isFinite(Date.parse(expectedUpdatedAt)) ? expectedUpdatedAt : null;
+}
+
 async function clientContext(context: { params: Promise<{ clientId: string }> }) {
   const auth = await requireStaffApiSession();
   if (auth instanceof NextResponse) return auth;
@@ -22,8 +31,18 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ client
   if (scope instanceof NextResponse) return scope;
   const { db, tenantId, clientId } = scope;
   const [client, facilities] = await Promise.all([
-    db.from("clients").select("id, company_name, address, city, state, zip_code, archived_at, created_at").eq("tenant_id", tenantId).eq("id", clientId).maybeSingle(),
-    db.from("facility").select("id, name, address, phone, about, archived_at").eq("tenant_id", tenantId).eq("client_id", clientId).order("name"),
+    db
+      .from("clients")
+      .select("id, company_name, address, city, state, zip_code, archived_at, updated_at, created_at")
+      .eq("tenant_id", tenantId)
+      .eq("id", clientId)
+      .maybeSingle(),
+    db
+      .from("facility")
+      .select("id, name, address, phone, about, archived_at")
+      .eq("tenant_id", tenantId)
+      .eq("client_id", clientId)
+      .order("name"),
   ]);
   if (client.error || facilities.error) return NextResponse.json({ error: "Could not load the client." }, { status: 500 });
   if (!client.data) return NextResponse.json({ error: "Client not found" }, { status: 404 });
@@ -34,12 +53,17 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ clien
   const scope = await clientContext(context);
   if (scope instanceof NextResponse) return scope;
   const body = await req.json().catch(() => null);
-  if (typeof body?.expectedCompanyName !== "string" || !(body.expectedArchivedAt === null || typeof body.expectedArchivedAt === "string")) {
+  const expectedUpdatedAt = parseExpectedUpdatedAt(body?.expectedUpdatedAt);
+  if (!expectedUpdatedAt) {
     return NextResponse.json({ error: "Reload this client before saving changes." }, { status: 409 });
   }
-  const patch: { company_name?: string; archived_at?: string | null } = {};
-  if (body?.action === "archive" || body?.action === "restore") patch.archived_at = body.action === "archive" ? new Date().toISOString() : null;
-  else if (body?.action === "edit") {
+
+  const patch: { company_name?: string; archived_at?: string | null; updated_at: string } = {
+    updated_at: new Date().toISOString(),
+  };
+  if (body?.action === "archive" || body?.action === "restore") {
+    patch.archived_at = body.action === "archive" ? patch.updated_at : null;
+  } else if (body?.action === "edit") {
     const name = typeof body.companyName === "string" ? body.companyName.trim() : "";
     const nameError = validateClientCompanyName(name);
     if (nameError) return NextResponse.json({ error: nameError }, { status: 400 });
@@ -54,14 +78,23 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ clien
     if (duplicateError) return NextResponse.json({ error: "Could not check the company name. Try again." }, { status: 500 });
     if (duplicate) return NextResponse.json({ error: CLIENT_COMPANY_NAME_CONFLICT_MESSAGE }, { status: 409 });
     patch.company_name = name;
-  } else return NextResponse.json({ error: "Choose edit, archive or restore." }, { status: 400 });
-  let update = scope.db.from("clients").update(patch).eq("tenant_id", scope.tenantId).eq("id", scope.clientId).eq("company_name", body.expectedCompanyName);
-  update = body.expectedArchivedAt === null ? update.is("archived_at", null) : update.eq("archived_at", body.expectedArchivedAt);
-  const { data, error } = await update.select("id, company_name, archived_at").maybeSingle();
+  } else {
+    return NextResponse.json({ error: "Choose edit, archive or restore." }, { status: 400 });
+  }
+
+  const { data, error } = await scope.db
+    .from("clients")
+    .update(patch)
+    .eq("tenant_id", scope.tenantId)
+    .eq("id", scope.clientId)
+    .eq("updated_at", expectedUpdatedAt)
+    .select("id, company_name, archived_at, updated_at")
+    .maybeSingle();
+
   if (error?.code === "23505" && error.message === CLIENT_COMPANY_NAME_CONFLICT_MESSAGE) {
     return NextResponse.json({ error: CLIENT_COMPANY_NAME_CONFLICT_MESSAGE }, { status: 409 });
   }
   if (error) return NextResponse.json({ error: "Could not update client." }, { status: 500 });
-  if (!data) return NextResponse.json({ error: "This client changed in another tab. Reload before saving to keep the latest changes." }, { status: 409 });
+  if (!data) return NextResponse.json({ error: CLIENT_STALE_REVISION_MESSAGE }, { status: 409 });
   return NextResponse.json({ client: data });
 }

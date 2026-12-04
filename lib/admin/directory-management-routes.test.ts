@@ -11,9 +11,25 @@ vi.mock("@/lib/facilities/staff-tenant-access", () => ({ resolveStaffFacilityTen
 } }));
 function database() {
   return { from: () => {
-    const query = { update: (patch: unknown) => { mocks.update(patch); return query; }, select: () => query, order: () => query, is: () => query,
-      eq: (...args: unknown[]) => { mocks.eq(...args); return query; }, maybeSingle: async () => mocks.result,
-      then: (resolve: (value: unknown) => unknown) => Promise.resolve(mocks.result).then(resolve) };
+    let mode: "read" | "write" = "read";
+    let selected = "";
+    const query = {
+      update: (patch: unknown) => { mode = "write"; mocks.update(patch); return query; },
+      select: (columns?: string) => { selected = columns ?? ""; return query; },
+      order: () => query,
+      is: () => query,
+      neq: () => query,
+      ilike: () => query,
+      limit: () => query,
+      eq: (...args: unknown[]) => { mocks.eq(...args); return query; },
+      maybeSingle: async () => {
+        if (mode === "write") return mocks.result;
+        // Duplicate-name probe selects only id; detail loads select broader columns.
+        if (selected === "id") return { data: null, error: null };
+        return mocks.result;
+      },
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve(mocks.result).then(resolve),
+    };
     return query;
   } };
 }
@@ -25,7 +41,7 @@ beforeEach(() => { vi.clearAllMocks(); mocks.auth.mockResolvedValue({ userId: "s
 const targets = [
   { label: "facility", patch: (req: NextRequest, recordId = id) => facilityPatch(req, { params: Promise.resolve({ facilityId: recordId }) }) },
   { label: "worker", patch: (req: NextRequest, recordId = id) => workerPatch(req, { params: Promise.resolve({ workerId: recordId }) }) },
-  { label: "client", patch: async (req: NextRequest, recordId = id) => clientPatch(new NextRequest(req.url, {method: "PATCH", body: JSON.stringify({...JSON.parse(await req.text()), expectedCompanyName: "Original client", expectedArchivedAt: null})}), { params: Promise.resolve({ clientId: recordId }) }) },
+  { label: "client", patch: async (req: NextRequest, recordId = id) => clientPatch(new NextRequest(req.url, {method: "PATCH", body: JSON.stringify({...JSON.parse(await req.text()), expectedUpdatedAt: "2026-12-01T00:00:00.000Z"})}), { params: Promise.resolve({ clientId: recordId }) }) },
 ];
 const request = (body: unknown) => new NextRequest("https://app.test/api/admin/directory", { method: "PATCH", body: JSON.stringify(body) });
 describe.each(targets)("$label directory management", ({ patch, label }) => {
@@ -33,11 +49,17 @@ describe.each(targets)("$label directory management", ({ patch, label }) => {
     expect((await patch(request({ action: "archive", tenantId: "other-tenant", status: "active" }))).status).toBe(200);
     expect(mocks.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
     expect(mocks.eq).toHaveBeenCalledWith("id", id);
-    expect(mocks.update).toHaveBeenCalledWith({ archived_at: expect.any(String) });
+    expect(mocks.update).toHaveBeenCalledWith(
+      label === "client"
+        ? { archived_at: expect.any(String), updated_at: expect.any(String) }
+        : { archived_at: expect.any(String) },
+    );
   });
   it("restores only the archive timestamp", async () => {
     expect((await patch(request({ action: "restore" }))).status).toBe(200);
-    expect(mocks.update).toHaveBeenCalledWith({ archived_at: null });
+    expect(mocks.update).toHaveBeenCalledWith(
+      label === "client" ? { archived_at: null, updated_at: expect.any(String) } : { archived_at: null },
+    );
   });
   it("returns 404 when the tenant-scoped update finds no record", async () => {
     mocks.result.data = null;
@@ -62,7 +84,7 @@ describe("directory edits", () => {
   });
   it("renames a client without overwriting its billing or location data", async () => {
     expect((await targets[2].patch(request({ action: "edit", companyName: " Updated ", address: "unvalidated" }))).status).toBe(200);
-    expect(mocks.update).toHaveBeenCalledWith({ company_name: "Updated" });
+    expect(mocks.update).toHaveBeenCalledWith({ company_name: "Updated", updated_at: expect.any(String) });
   });
   it("scopes both client details and facility contacts to the selected tenant", async () => {
     expect((await clientGet(new NextRequest("https://app.test/api/admin/clients/" + id), { params: Promise.resolve({ clientId: id }) })).status).toBe(200);

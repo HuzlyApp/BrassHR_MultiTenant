@@ -81,6 +81,12 @@ const legacyOnboardingRedirects = [
     permanent: false,
   },
   {
+    // Old candidates list — Applicants is the canonical hiring list now.
+    source: "/admin_recruiter/candidates",
+    destination: "/admin_recruiter/applications",
+    permanent: false,
+  },
+  {
     source: "/admin_recruiter/candidates/:workerId/hire-journey",
     destination: "/admin_recruiter/new/pre-hire/:workerId",
     permanent: false,

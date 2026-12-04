@@ -7,9 +7,9 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { withTenant } from "@/lib/tenant/with-tenant";
 import { currentOnboardingTenantSlug } from "@/lib/tenant/with-tenant";
 
-const TITLE = "Thanks — your application has been submitted.";
+const TITLE = "You're all caught up for now";
 const MESSAGE =
-  "You don't need to do anything else right now. If we decide to move forward, we'll be in touch.";
+  "There's nothing you need to do right now. Your recruiter is reviewing your application, and we'll notify you when the next step is ready.";
 
 /**
  * In-place replacement for the applicant left panel when the next step is recruiter-owned.

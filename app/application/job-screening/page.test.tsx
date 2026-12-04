@@ -31,6 +31,20 @@ describe("job application context and completion", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
     expect(mocks.update).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
   });
+  it("shows a readable message when the API returns a nested service-area error object", async () => {
+    mocks.params.set("job_token", "job-a");
+    localStorage.setItem("applicantId", "applicant-a");
+    mocks.fetch.mockResolvedValue({
+      ok: false,
+      json: async () => ({
+        error: { code: "location_not_available", messageKey: "location_not_enabled", field: "work_state" },
+      }),
+    });
+    render(<Page />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This work location isn’t available yet.");
+    expect(alert).not.toHaveTextContent("[object Object]");
+  });
   it("selects a preview job, requires its answers, and submits no live application", async () => {
     mocks.params.set("preview", "draft");
     mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("/api/public/jobs") ? { jobs: [{ public_job_token: "job-a", public_title: "Remote engineer" }], total: 1 } : { jobTitle: "Remote engineer", hasQuestions: true, questions: [{ id: "question-a", question: "Can you work this schedule?", questionType: "yes_no", isRequired: true }] } }));

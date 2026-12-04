@@ -16,6 +16,7 @@ import {
   readStoredApplyLocation,
   storedApplyLocationSearchParams,
 } from "@/lib/service-area/apply-location-client";
+import { readServiceAreaApiMessage } from "@/lib/service-area/copy";
 import {
   APPLICANT_ACTION_ROW,
   APPLICANT_BTN_BACK,
@@ -137,7 +138,9 @@ export default function JobScreeningPage() {
         const payload = await response.json().catch(() => ({}));
         if (controller.signal.aborted) return;
         if (!response.ok) {
-          throw new Error(payload.error || "Failed to load screening questions");
+          throw new Error(
+            readServiceAreaApiMessage(payload, "Failed to load screening questions")
+          );
         }
         setQuestionsLoaded(true);
         setJobTitle(payload.jobTitle || "");
@@ -155,7 +158,9 @@ export default function JobScreeningPage() {
       })
       .catch((loadError) => {
         if (controller.signal.aborted) return;
-        setError(loadError instanceof Error ? loadError.message : "Failed to load screening questions");
+        setError(
+          loadError instanceof Error ? loadError.message : "Failed to load screening questions"
+        );
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -181,7 +186,9 @@ export default function JobScreeningPage() {
       body: JSON.stringify({ applicantId, tenantSlug, jobToken, workLocation: readStoredApplyLocation(tenantSlug, jobToken), answers: values }),
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || "Failed to save screening answers.");
+    if (!response.ok) {
+      throw new Error(readServiceAreaApiMessage(payload, "Failed to save screening answers."));
+    }
   }
 
   async function handleSkip() {
