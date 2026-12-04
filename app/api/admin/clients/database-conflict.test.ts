@@ -17,7 +17,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
 beforeEach(() => { state.error = { code: "23505", message: CLIENT_COMPANY_NAME_CONFLICT_MESSAGE }; });
 const requests = {
   create: () => POST(new NextRequest("https://qa.test/api/admin/clients", { method: "POST", body: JSON.stringify({ companyName: "QA Client" }) })),
-  edit: () => PATCH(new NextRequest("https://qa.test/api/admin/clients/id", { method: "PATCH", body: JSON.stringify({ action: "edit", companyName: "QA Client", expectedCompanyName: "Original", expectedArchivedAt: null }) }), { params: Promise.resolve({ clientId: "11111111-1111-4111-8111-111111111111" }) }),
+  edit: () => PATCH(new NextRequest("https://qa.test/api/admin/clients/id", { method: "PATCH", body: JSON.stringify({ action: "edit", companyName: "QA Client", expectedUpdatedAt: "2026-12-01T00:00:00.000Z" }) }), { params: Promise.resolve({ clientId: "11111111-1111-4111-8111-111111111111" }) }),
 };
 describe("BUG-391 concurrent database conflicts", () => {
   it.each(["create", "edit"] as const)("returns a clear conflict when %s loses the database race", async action => {

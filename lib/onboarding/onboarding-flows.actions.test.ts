@@ -23,6 +23,25 @@ describe("workflow configuration actions", () => {
     expect(calls.find(([method]) => method === "update")?.[1]).toMatchObject({builder_draft: {...mocks.draft, pending_builder_draft: edited}});
     expect(mocks.replace).not.toHaveBeenCalled();
   });
+  it("stores customized step titles in pending_builder_draft so the editor can reload them (BUG-466)", async () => {
+    const customized = {
+      nodes: [{ id: "skill-1", stepId: "skill-qualification-assessment", label: "Custom skill name" }],
+      edges: [],
+    } as never;
+    const { client, calls } = db();
+    const saved = await updateOnboardingFlow(client, "tenant-a", "flow-a", {
+      builderDraft: customized,
+      updatedBy: "staff-a",
+    });
+    expect(saved.builderDraft).toEqual(customized);
+    expect(calls.find(([method]) => method === "update")?.[1]).toMatchObject({
+      builder_draft: {
+        ...mocks.draft,
+        pending_builder_draft: customized,
+      },
+    });
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
   it("reloads pending edits only in the editor while runtime readers keep the published draft", async () => {
     const edited = {nodes: [{id: "edited-node"}], edges: []};
     const {client} = db(true, false, {...source, builder_draft: {...mocks.draft, pending_builder_draft: edited}});

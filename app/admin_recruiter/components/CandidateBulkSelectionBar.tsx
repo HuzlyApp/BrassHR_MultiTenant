@@ -133,10 +133,10 @@ export function CandidateBulkSelectionBar({
             onClick={onAnalyze}
             disabled={busy || analyzeDisabled}
             className={BULK_SELECTION_SNACKBAR_ACTION_CLASS}
-            title="Analyze selected candidates that have not been analyzed yet"
+            title="Run Quick Match on selected applicants that have not been matched yet"
           >
             <Sparkles className="size-4 shrink-0" aria-hidden />
-            {analyzeBusy ? "Analyzing…" : "Analyze"}
+            {analyzeBusy ? "Matching…" : "Quick match"}
           </button>
         ) : null}
         {showEditActions && onReanalyze ? (
@@ -145,10 +145,10 @@ export function CandidateBulkSelectionBar({
             onClick={onReanalyze}
             disabled={busy || reanalyzeDisabled}
             className={BULK_SELECTION_SNACKBAR_ACTION_CLASS}
-            title="Reanalyze selected candidates that already have a match score"
+            title="Re-run Quick Match on selected applicants that already have a match score"
           >
             <RefreshCw className="size-4 shrink-0" aria-hidden />
-            Reanalyze
+            Re-quick match
           </button>
         ) : null}
         {showEditActions && onArchive ? (

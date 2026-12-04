@@ -1907,13 +1907,16 @@ export async function startOrResumeJobApplication(
     .maybeSingle();
   if (existingError) throw existingError;
   if (existingApplication) {
-    await requireApplyWorkLocation(supabase, {
-      tenantId: input.tenantId,
-      jobId: String(job.id),
-      applicantId: profileId,
-      createdBy: input.applicantAuthUserId,
-      location: input.workLocation ?? null,
-    });
+    // Portal "continue" often has no session work-location; don't re-block an already-started application.
+    if (input.workLocation) {
+      await requireApplyWorkLocation(supabase, {
+        tenantId: input.tenantId,
+        jobId: String(job.id),
+        applicantId: profileId,
+        createdBy: input.applicantAuthUserId,
+        location: input.workLocation,
+      });
+    }
     return { application: existingApplication, resumed: true };
   }
 
@@ -1929,13 +1932,15 @@ export async function startOrResumeJobApplication(
       .maybeSingle();
     if (byWorkerError) throw byWorkerError;
     if (byWorker) {
-      await requireApplyWorkLocation(supabase, {
-        tenantId: input.tenantId,
-        jobId: String(job.id),
-        applicantId: profileId,
-        createdBy: input.applicantAuthUserId,
-        location: input.workLocation ?? null,
-      });
+      if (input.workLocation) {
+        await requireApplyWorkLocation(supabase, {
+          tenantId: input.tenantId,
+          jobId: String(job.id),
+          applicantId: profileId,
+          createdBy: input.applicantAuthUserId,
+          location: input.workLocation,
+        });
+      }
       return { application: byWorker, resumed: true };
     }
   }

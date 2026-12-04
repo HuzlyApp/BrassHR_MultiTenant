@@ -2057,7 +2057,7 @@ export default function AdminRecruiterJobsPage() {
                   />
                 </span>
                 {activeAttributeFilterCount > 0 ? (
-                  <span className="absolute -right-1 -top-1 inline-flex min-w-[16px] items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1 text-[9px] font-semibold leading-4 text-white">
+                  <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1 text-[9px] font-semibold leading-none tabular-nums text-white">
                     {activeAttributeFilterCount}
                   </span>
                 ) : null}

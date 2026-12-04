@@ -77,6 +77,8 @@ export type WorkflowBuilderProps = {
   editableTitle?: boolean;
   titleCentered?: boolean;
   onChange?: (state: WorkflowState) => void;
+  /** Immediate step save (bypasses autosave debounce). Return false to skip the success modal. */
+  onSaveStep?: (state: WorkflowState) => void | boolean | Promise<void | boolean>;
   onSaveAsTemplate?: (state: WorkflowState) => void;
   onPreview?: (state: WorkflowState) => void;
   onPublish?: (state: WorkflowState) => void;
@@ -137,6 +139,7 @@ function WorkflowBuilderInner({
   editableTitle = false,
   titleCentered = false,
   onChange,
+  onSaveStep,
   onSaveAsTemplate,
   onPreview,
   onPublish,
@@ -895,8 +898,15 @@ function WorkflowBuilderInner({
           panelOpen={settingsPanelOpen}
           onPanelClose={closeSettingsPanel}
           onSaveStep={() => {
-            onChange?.(currentState);
-            setSuccessOpen(true);
+            void (async () => {
+              if (onSaveStep) {
+                const result = await onSaveStep(currentState);
+                if (result !== false) setSuccessOpen(true);
+                return;
+              }
+              onChange?.(currentState);
+              setSuccessOpen(true);
+            })();
           }}
         />
       </div>

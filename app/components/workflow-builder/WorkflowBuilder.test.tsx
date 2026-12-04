@@ -8,8 +8,42 @@ vi.mock("@xyflow/react", async () => {
 });
 vi.mock("./StepsCanvas", () => ({ default: () => null }));
 vi.mock("./StepsLibrary", () => ({ default: ({compactMode, panelOpen}: {compactMode: boolean; panelOpen: boolean}) => <div data-testid="library" data-compact={compactMode} data-open={panelOpen} /> }));
-vi.mock("./StepsSettingsPanel", () => ({ default: ({compactMode, panelOpen}: {compactMode: boolean; panelOpen: boolean}) => <div data-testid="settings" data-compact={compactMode} data-open={panelOpen} /> }));
+vi.mock("./StepsSettingsPanel", () => ({
+  default: ({
+    compactMode,
+    panelOpen,
+    onSaveStep,
+  }: {
+    compactMode: boolean;
+    panelOpen: boolean;
+    onSaveStep?: () => void;
+  }) => (
+    <div data-testid="settings" data-compact={compactMode} data-open={panelOpen}>
+      <button type="button" onClick={() => onSaveStep?.()}>
+        Save Step
+      </button>
+    </div>
+  ),
+}));
 afterEach(() => vi.restoreAllMocks());
+
+it("flushes onSaveStep instead of only debounced onChange (BUG-466)", async () => {
+  const onSaveStep = vi.fn(async () => true);
+  const onChange = vi.fn();
+  render(
+    <WorkflowBuilder
+      title="Rename step"
+      stepLibrary={[]}
+      initialNodes={[]}
+      initialEdges={[]}
+      onChange={onChange}
+      onSaveStep={onSaveStep}
+    />
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save Step" }));
+  await vi.waitFor(() => expect(onSaveStep).toHaveBeenCalledTimes(1));
+  expect(onChange).not.toHaveBeenCalled();
+});
 
 it.each([390, 768, 1280])("keeps panels accessible without covering the canvas at %spx (BUG-465)", width => {
   const compact = width <= 999;

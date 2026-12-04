@@ -102,6 +102,7 @@ import {
   applicationStatusDotClassName,
   applicationStatusLabel,
   normalizeApplicationStatus,
+  resolveApproveStatusOption,
   type ApplicationPipelineStatus,
 } from "@/lib/jobs/application-status";
 import {
@@ -160,6 +161,7 @@ import { JobPublicViewLink } from "@/app/admin_recruiter/jobs/JobPublicViewLink"
 import AddCandidateModal from "./AddCandidateModal";
 import { matchesApplicationListSearch } from "@/lib/admin/candidate-list-search";
 import {
+  adjustApplicationListBucketsForStatusMove,
   bestPipelineStatusId,
   tabCountsFromBuckets,
   type ApplicationListBucket,
@@ -755,6 +757,19 @@ function applicantEmail(row: ApplicationRow): string {
   return resolveApplicationApplicantEmail(row);
 }
 
+function applicationJobTitle(row: ApplicationRow): string {
+  return (
+    String(one(row.job_requisitions).public_title ?? "").trim() ||
+    row.job_role?.trim() ||
+    "Untitled job"
+  );
+}
+
+type DeleteJobChoice = {
+  applicationId: string;
+  jobTitle: string;
+};
+
 function applicantLocation(row: ApplicationRow): string {
   return resolveApplicationApplicantLocation(row);
 }
@@ -951,6 +966,11 @@ export default function JobApplicationsPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
+  const [deleteJobChoices, setDeleteJobChoices] = useState<DeleteJobChoice[]>([]);
+  const [deleteSelectedApplicationId, setDeleteSelectedApplicationId] = useState("");
+  const [deleteAllForCandidate, setDeleteAllForCandidate] = useState(false);
+  const [deleteScopeLoading, setDeleteScopeLoading] = useState(false);
+  const [deleteCandidateLabel, setDeleteCandidateLabel] = useState("");
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [pendingArchiveIds, setPendingArchiveIds] = useState<string[]>([]);
@@ -1038,6 +1058,14 @@ export default function JobApplicationsPage() {
   }, [searchParams]);
 
   useEffect(() => {
+    // Header search deep-links with ?q=; only apply when present so tab URL updates don't wipe local typing.
+    const next = searchParams.get("q")?.trim() || "";
+    if (!next) return;
+    setCandidateSearchQuery((current) => (current === next ? current : next));
+    setDebouncedCandidateSearchQuery((current) => (current === next ? current : next));
+  }, [searchParams]);
+
+  useEffect(() => {
     void (async () => {
       try {
         const [statusRes, stageRes] = await Promise.all([
@@ -1085,13 +1113,17 @@ export default function JobApplicationsPage() {
 
   useEffect(() => {
     if (!jobMenuOpen) return;
+    function closeJobMenu() {
+      setJobMenuOpen(false);
+      setJobSearch("");
+    }
     function onPointerDown(event: MouseEvent) {
       if (!jobMenuRef.current?.contains(event.target as Node)) {
-        setJobMenuOpen(false);
+        closeJobMenu();
       }
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setJobMenuOpen(false);
+      if (event.key === "Escape") closeJobMenu();
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -1125,6 +1157,7 @@ export default function JobApplicationsPage() {
       setRows([]);
       setSelectedIds(new Set());
       setLocationFilter("");
+      setJobSearch("");
       setJobMenuOpen(false);
       setLoading(true);
 
@@ -1140,6 +1173,7 @@ export default function JobApplicationsPage() {
     setRows([]);
     setSelectedIds(new Set());
     setLocationFilter("");
+    setJobSearch("");
     setJobMenuOpen(false);
     setLoading(true);
 
@@ -1192,7 +1226,14 @@ export default function JobApplicationsPage() {
       } else if (keywordQuery.trim()) {
         params.set("q", keywordQuery.trim());
       }
-      if (roleFilter && roleFilter !== "All" && roleFilter !== "All Roles" && roleFilter !== "All IT") {
+      if (
+        roleFilter &&
+        roleFilter !== "All" &&
+        roleFilter !== "All jobs" &&
+        roleFilter !== "All Jobs" &&
+        roleFilter !== "All Roles" &&
+        roleFilter !== "All IT"
+      ) {
         const matchedJob = jobOptions.find(
           (j) => j.public_title?.trim().toLowerCase() === roleFilter.trim().toLowerCase()
         );
@@ -1657,6 +1698,7 @@ export default function JobApplicationsPage() {
 
   const dynamicRoleOptions = useMemo(() => {
     const set = new Set<string>();
+    // All created jobs from /api/admin/jobs (every status), then any titles on current rows.
     for (const job of jobOptions) {
       const title = job.public_title?.trim();
       if (title) set.add(title);
@@ -1666,7 +1708,7 @@ export default function JobApplicationsPage() {
       if (role && role !== "—" && role !== "-") set.add(role);
     }
     const sorted = Array.from(set).sort((a, b) => a.localeCompare(b));
-    return ["All", ...sorted];
+    return ["All jobs", ...sorted];
   }, [jobOptions, rows]);
 
   const dynamicClientOptions = useMemo(() => {
@@ -1975,7 +2017,12 @@ export default function JobApplicationsPage() {
   // Keyword/applicant search are server-paged via `q`. Only keep filters that still
   // narrow the current page in the browser so we don't trust listMeta.total blindly.
   const hasClientFilters = Boolean(
-    (roleFilter && roleFilter !== "All" && roleFilter !== "All Roles" && roleFilter !== "All IT") ||
+    (roleFilter &&
+      roleFilter !== "All" &&
+      roleFilter !== "All jobs" &&
+      roleFilter !== "All Jobs" &&
+      roleFilter !== "All Roles" &&
+      roleFilter !== "All IT") ||
     (clientFilter && clientFilter !== "All") ||
     (matchFilter && matchFilter !== "All") ||
     (ownerFilter && ownerFilter !== "All" && ownerFilter !== "All Recruiters")
@@ -2026,8 +2073,15 @@ export default function JobApplicationsPage() {
       }
     }
 
-    // Role filter
-    if (roleFilter && roleFilter !== "All" && roleFilter !== "All Roles" && roleFilter !== "All IT") {
+    // Role filter (job title — options come from all created jobs)
+    if (
+      roleFilter &&
+      roleFilter !== "All" &&
+      roleFilter !== "All jobs" &&
+      roleFilter !== "All Jobs" &&
+      roleFilter !== "All Roles" &&
+      roleFilter !== "All IT"
+    ) {
       const normRole = roleFilter.toLowerCase().trim();
       next = next.filter((row) => {
         const r = (row.job_role || String(one(row.job_requisitions).public_title ?? "")).toLowerCase().trim();
@@ -2323,10 +2377,121 @@ export default function JobApplicationsPage() {
     });
   }
 
+  function resetDeleteScopeState() {
+    setDeleteJobChoices([]);
+    setDeleteSelectedApplicationId("");
+    setDeleteAllForCandidate(false);
+    setDeleteScopeLoading(false);
+    setDeleteCandidateLabel("");
+  }
+
+  async function loadApplicationsForDeleteScope(row: ApplicationRow): Promise<ApplicationRow[]> {
+    const local = row.groupedApplications?.length ? row.groupedApplications : [row];
+    const expected = Math.max(Number(row.appliedJobCount ?? 1) || 1, local.length);
+    if (local.length >= expected && expected > 1) {
+      return [...local].sort((a, b) => {
+        const aTime = new Date(a.submitted_at || a.created_at).getTime();
+        const bTime = new Date(b.submitted_at || b.created_at).getTime();
+        return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+      });
+    }
+
+    const email = applicantEmail(row).trim().toLowerCase();
+    const workerId = resolveApplicationWorkerId(row) || row.worker_id?.trim() || "";
+    if (!workerId && !email) return local;
+
+    try {
+      const params = new URLSearchParams();
+      if (workerId) {
+        params.set("workerId", workerId);
+      } else {
+        params.set("page", "1");
+        params.set("pageSize", "50");
+        params.set("q", email);
+      }
+      const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Failed to load applications");
+      let applications = (payload.applications ?? []) as ApplicationRow[];
+      if (!workerId && email) {
+        applications = applications.filter(
+          (item) => applicantEmail(item).trim().toLowerCase() === email
+        );
+      }
+      if (!applications.length) applications = local;
+      if (workerId && local.length) {
+        const byId = new Map(applications.map((item) => [item.id, item]));
+        for (const item of local) {
+          if (!byId.has(item.id)) byId.set(item.id, item);
+        }
+        applications = Array.from(byId.values());
+      }
+      return [...applications].sort((a, b) => {
+        const aTime = new Date(a.submitted_at || a.created_at).getTime();
+        const bTime = new Date(b.submitted_at || b.created_at).getTime();
+        return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+      });
+    } catch {
+      return local;
+    }
+  }
+
+  async function prepareDeleteConfirm(seedIds: string[]) {
+    const uniqueSeedIds = [...new Set(seedIds.map(String).filter(Boolean))];
+    setPendingDeleteIds(uniqueSeedIds);
+    setDeleteError(null);
+    resetDeleteScopeState();
+    setDeleteConfirmOpen(true);
+
+    if (uniqueSeedIds.length !== 1) return;
+
+    const seedRow = findApplicationRow(uniqueSeedIds[0]!);
+    if (!seedRow) return;
+
+    const maybeMulti = Number(seedRow.appliedJobCount ?? 1) > 1 || (seedRow.groupedApplications?.length ?? 0) > 1;
+    if (!maybeMulti) {
+      setDeleteCandidateLabel(applicantName(seedRow));
+      setDeleteJobChoices([
+        { applicationId: seedRow.id, jobTitle: applicationJobTitle(seedRow) },
+      ]);
+      setDeleteSelectedApplicationId(seedRow.id);
+      return;
+    }
+
+    setDeleteCandidateLabel(applicantName(seedRow));
+    setDeleteScopeLoading(true);
+    try {
+      const applications = await loadApplicationsForDeleteScope(seedRow);
+      // Keep the currently selected/listed application first, then remaining jobs.
+      const ordered = [
+        ...applications.filter((item) => item.id === seedRow.id),
+        ...applications.filter((item) => item.id !== seedRow.id),
+      ];
+      const choices = (ordered.length ? ordered : applications).map((item) => ({
+        applicationId: item.id,
+        jobTitle: applicationJobTitle(item),
+      }));
+      setDeleteJobChoices(choices);
+      setDeleteSelectedApplicationId(choices[0]?.applicationId ?? seedRow.id);
+      setDeleteAllForCandidate(false);
+    } finally {
+      setDeleteScopeLoading(false);
+    }
+  }
+
   async function handleConfirmDeleteCandidates() {
-    const idsToDelete =
+    let idsToDelete =
       pendingDeleteIds.length > 0 ? pendingDeleteIds : [...selectedIds];
-    if (deleteBusy || idsToDelete.length === 0) return;
+
+    if (deleteJobChoices.length > 1) {
+      idsToDelete = deleteAllForCandidate
+        ? deleteJobChoices.map((choice) => choice.applicationId)
+        : deleteSelectedApplicationId
+          ? [deleteSelectedApplicationId]
+          : idsToDelete.slice(0, 1);
+    }
+
+    if (deleteBusy || deleteScopeLoading || idsToDelete.length === 0) return;
     setDeleteBusy(true);
     setDeleteError(null);
     try {
@@ -2352,19 +2517,27 @@ export default function JobApplicationsPage() {
         ...current,
         total: Math.max(0, Number(current.total) - deletedCount),
       }));
+      // Clear search so the list does not stay on an empty "No data found" filter.
+      setCandidateSearchQuery("");
+      setDebouncedCandidateSearchQuery("");
+      setKeywordQuery("");
       setLoading(true);
       setMetricsLoading(true);
       setPage(1);
       setApplicationsRefreshNonce((current) => current + 1);
-      setSelectedIds((current) => {
-        const next = new Set(current);
-        for (const id of deletedIds) next.delete(id);
-        return next;
-      });
+      const multiJobDelete = deleteJobChoices.length > 1;
+      const deletedAllApps = deleteAllForCandidate;
+      const candidateLabel = deleteCandidateLabel;
+      setSelectedIds(new Set());
       setPendingDeleteIds([]);
+      resetDeleteScopeState();
       setDeleteConfirmOpen(false);
       toast.success(
-        `Deleted ${deletedCount} candidate${deletedCount === 1 ? "" : "s"}`,
+        multiJobDelete
+          ? deletedAllApps
+            ? `Deleted all ${deletedCount} applications${candidateLabel ? ` for ${candidateLabel}` : ""}`
+            : `Deleted 1 application${candidateLabel ? ` for ${candidateLabel}` : ""}`
+          : `Deleted ${deletedCount} candidate${deletedCount === 1 ? "" : "s"}`,
         { duration: ACTION_TOAST_DURATION_MS }
       );
     } catch (deleteErr) {
@@ -2393,9 +2566,7 @@ export default function JobApplicationsPage() {
   }
 
   function beginDeleteCandidate(applicationId: string) {
-    setPendingDeleteIds([applicationId]);
-    setDeleteError(null);
-    setDeleteConfirmOpen(true);
+    void prepareDeleteConfirm([applicationId]);
   }
 
   function beginBulkArchiveSelected() {
@@ -2712,6 +2883,12 @@ export default function JobApplicationsPage() {
       const viewingArchivedTab =
         statusOptions.find((option) => option.id === activeTab)?.systemKey === "archived" ||
         activeTab === "archived";
+      const previousStatusId = previousRow ? rowStatusId(previousRow) : null;
+      const previousSystemKey =
+        oneStatusJoin(previousRow?.application_statuses)?.system_key?.trim() ||
+        statusOptions.find((option) => option.id === previousStatusId)?.systemKey ||
+        null;
+
       setRows((current) => {
         // BUG-198: drop archived rows from All/active tabs immediately.
         if (toOption.systemKey === "archived" && !viewingArchivedTab) {
@@ -2738,6 +2915,30 @@ export default function JobApplicationsPage() {
             : row
         );
       });
+
+      // Keep Archived Applicants badge / status tab counts in sync before the refetch lands.
+      if (!payload.unchanged) {
+        setListMeta((current) => {
+          const buckets = adjustApplicationListBucketsForStatusMove(current.buckets, {
+            fromStatusId: previousStatusId,
+            fromSystemKey: previousSystemKey,
+            fromStatus: previousRow?.status ?? null,
+            toStatusId: nextStatusId,
+            toSystemKey: toOption.systemKey ?? null,
+            toStatus: nextStatus,
+            toStatusName: nextStatusName,
+          });
+          let total = current.total;
+          if (toOption.systemKey === "archived" && !wasArchived) {
+            total = Math.max(0, total - 1);
+          } else if (wasArchived && toOption.systemKey !== "archived") {
+            total = total + 1;
+          }
+          return { ...current, buckets, total };
+        });
+        setApplicationsRefreshNonce((value) => value + 1);
+      }
+
       setPendingStatusChange(null);
       setStatusChangeNote("");
       if (toOption.systemKey === "archived") {
@@ -2876,6 +3077,15 @@ export default function JobApplicationsPage() {
     beginStatusChange(applicationId, option);
   }
 
+  function beginApproveStatusChange(applicationId: string) {
+    const option = resolveApproveStatusOption(statusOptions);
+    if (!option) {
+      toast.error("Approved status is not configured for this organization.");
+      return;
+    }
+    beginStatusChange(applicationId, option);
+  }
+
   async function confirmStatusChange() {
     if (!pendingStatusChange || statusBusyId) return;
     const { applicationId, toOption } = pendingStatusChange;
@@ -2942,16 +3152,16 @@ export default function JobApplicationsPage() {
 
   async function runBulkMatchAnalyze(
     ids: string[],
-    label: "Analyze" | "Reanalyze" = "Analyze",
+    label: "Quick match" | "Re-quick match" = "Quick match",
     options?: { emptyMessage?: string }
   ) {
     const uniqueIds = [...new Set(ids.filter(Boolean))];
     if (!uniqueIds.length) {
       toast.error(
         options?.emptyMessage ??
-          (label === "Reanalyze"
-            ? "None of the selected candidates have been analyzed yet"
-            : "Selected candidates are already analyzed — use Reanalyze")
+          (label === "Re-quick match"
+            ? "None of the selected applicants have a Quick Match yet"
+            : "Selected applicants already have a Quick Match — use Re-quick match")
       );
       return;
     }
@@ -3418,15 +3628,16 @@ export default function JobApplicationsPage() {
       case "interest": {
         const currentStatus = normalizeApplicationStatus(row.status);
         const busy = statusBusyId === row.id;
+        const approveStatus = resolveApproveStatusOption(statusOptions);
         return (
           <div className="inline-flex items-center gap-1 rounded-lg bg-[#F1F5F9] px-1.5 py-1">
             <button
               type="button"
               className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#16A34A] transition hover:bg-white"
-              aria-label="Accept candidate"
-              title="Accept"
-              onClick={() => beginStatusChangeBySystemKey(row.id, "hired")}
-              disabled={busy || currentStatus === "hired"}
+              aria-label="Approve candidate"
+              title="Approve"
+              onClick={() => beginApproveStatusChange(row.id)}
+              disabled={busy || Boolean(approveStatus && applicationRowStatusId(row) === approveStatus.id)}
             >
               <Check className="h-4 w-4" strokeWidth={2.25} />
             </button>
@@ -3601,7 +3812,7 @@ export default function JobApplicationsPage() {
           </p>
         </div>
 
-        {/* Optional Job selector */}
+        {/* Header "All jobs" selector hidden on Applicants — use Role / Filters Jobs instead.
         {jobOptions.length > 0 && (
           <div className="relative w-full min-w-0 sm:w-auto" ref={jobMenuRef}>
             <button
@@ -3616,38 +3827,75 @@ export default function JobApplicationsPage() {
             </button>
             {jobMenuOpen && (
               <div
-                className="absolute left-0 right-0 z-40 mt-2 max-h-80 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-2 shadow-xl sm:left-auto sm:right-0 sm:w-72"
+                className="absolute left-0 right-0 z-40 mt-2 flex max-h-80 flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-xl sm:left-auto sm:right-0 sm:w-80"
                 role="listbox"
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    selectAllJobs();
-                    setJobMenuOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
-                >
-                  <span>All jobs</span>
-                  {!jobId && <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />}
-                </button>
-                {filteredJobOptions.map((opt) => (
+                <div className="sticky top-0 z-10 border-b border-[#E5E7EB] bg-white p-2">
+                  <div className="flex items-center gap-2">
+                    <label className="sr-only" htmlFor="applicants-job-dropdown-search">
+                      Search jobs
+                    </label>
+                    <input
+                      id="applicants-job-dropdown-search"
+                      type="search"
+                      value={jobSearch}
+                      onChange={(event) => setJobSearch(event.target.value)}
+                      placeholder="Search jobs…"
+                      autoFocus
+                      className="h-9 min-w-0 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          if (jobSearch.trim()) setJobSearch("");
+                          else setJobMenuOpen(false);
+                        }
+                      }}
+                    />
+                    {jobSearch.trim() ? (
+                      <button
+                        type="button"
+                        onClick={() => setJobSearch("")}
+                        className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#475569] transition hover:bg-[#F8FAFC]"
+                      >
+                        Reset
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="overflow-y-auto p-2">
                   <button
-                    key={opt.id}
                     type="button"
-                    onClick={() => {
-                      selectJob(opt);
-                      setJobMenuOpen(false);
-                    }}
+                    onClick={() => selectAllJobs()}
                     className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
                   >
-                    <span className="truncate">{opt.public_title || "Untitled job"}</span>
-                    {jobId === opt.id && <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />}
+                    <span>All jobs</span>
+                    {!jobId && <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />}
                   </button>
-                ))}
+                  {filteredJobOptions.length ? (
+                    filteredJobOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => selectJob(opt)}
+                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                      >
+                        <span className="truncate">{opt.public_title || "Untitled job"}</span>
+                        {jobId === opt.id && (
+                          <Check className="h-3.5 w-3.5" style={{ color: primaryColor }} />
+                        )}
+                      </button>
+                    ))
+                  ) : (
+                    <p className="px-3 py-6 text-center text-xs text-[#94A3B8]">
+                      No jobs match “{jobSearch.trim()}”.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
           </div>
         )}
+        */}
       </div>
 
       {/* 4 Metric Stat Cards matching Figma */}
@@ -3731,12 +3979,10 @@ export default function JobApplicationsPage() {
           analyzeBusy={bulkAnalyzeBusy}
           onArchive={() => beginBulkArchiveSelected()}
           onDelete={() => {
-            setPendingDeleteIds([]);
-            setDeleteError(null);
-            setDeleteConfirmOpen(true);
+            void prepareDeleteConfirm([...selectedIds]);
           }}
-          onAnalyze={() => void runBulkMatchAnalyze(selectedAnalyzeIds, "Analyze")}
-          onReanalyze={() => void runBulkMatchAnalyze(selectedReanalyzeIds, "Reanalyze")}
+          onAnalyze={() => void runBulkMatchAnalyze(selectedAnalyzeIds, "Quick match")}
+          onReanalyze={() => void runBulkMatchAnalyze(selectedReanalyzeIds, "Re-quick match")}
           analyzeDisabled={selectedAnalyzeIds.length === 0 || Boolean(matchAnalyzingId)}
           reanalyzeDisabled={selectedReanalyzeIds.length === 0 || Boolean(matchAnalyzingId)}
           onExportCsv={handleExportApplicationsCsv}
@@ -4193,14 +4439,124 @@ export default function JobApplicationsPage() {
       <BulkDeleteConfirmModal
         open={deleteConfirmOpen}
         entity="candidate"
-        count={pendingDeleteIds.length > 0 ? pendingDeleteIds.length : selectedIds.size}
-        busy={deleteBusy}
+        count={
+          deleteJobChoices.length > 1
+            ? deleteAllForCandidate
+              ? deleteJobChoices.length
+              : 1
+            : pendingDeleteIds.length > 0
+              ? pendingDeleteIds.length
+              : selectedIds.size
+        }
+        title={
+          deleteJobChoices.length > 1
+            ? deleteAllForCandidate
+              ? "Delete all applications?"
+              : "Delete application?"
+            : undefined
+        }
+        description={
+          deleteJobChoices.length > 1 ? (
+            <p>
+              {deleteAllForCandidate ? (
+                <>
+                  Are you sure you want to delete{" "}
+                  <span className="font-semibold text-[#101828]">
+                    all {deleteJobChoices.length} applications
+                    {deleteCandidateLabel ? ` for ${deleteCandidateLabel}` : ""}
+                  </span>
+                  ? This action cannot be undone.
+                </>
+              ) : (
+                <>
+                  Are you sure you want to delete the application for{" "}
+                  <span className="font-semibold text-[#101828]">
+                    {deleteJobChoices.find((c) => c.applicationId === deleteSelectedApplicationId)
+                      ?.jobTitle || "this job"}
+                  </span>
+                  {deleteCandidateLabel ? (
+                    <>
+                      {" "}
+                      (
+                      <span className="font-semibold text-[#101828]">{deleteCandidateLabel}</span>)
+                    </>
+                  ) : null}
+                  ? This action cannot be undone.
+                </>
+              )}
+            </p>
+          ) : undefined
+        }
+        busy={deleteBusy || deleteScopeLoading}
         error={deleteError}
+        extraContent={
+          deleteJobChoices.length > 1 || deleteScopeLoading ? (
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="delete-application-job"
+                  className="mb-1.5 block text-sm font-medium text-[#475569]"
+                >
+                  Job
+                </label>
+                <select
+                  id="delete-application-job"
+                  value={deleteAllForCandidate ? "all" : deleteSelectedApplicationId}
+                  disabled={deleteBusy || deleteScopeLoading || deleteAllForCandidate}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (next === "all") {
+                      setDeleteAllForCandidate(true);
+                      return;
+                    }
+                    setDeleteAllForCandidate(false);
+                    setDeleteSelectedApplicationId(next);
+                  }}
+                  className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#334155] outline-none focus:border-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-80"
+                >
+                  {deleteAllForCandidate ? (
+                    <option value="all">All</option>
+                  ) : (
+                    deleteJobChoices.map((choice) => (
+                      <option key={choice.applicationId} value={choice.applicationId}>
+                        {choice.jobTitle}
+                      </option>
+                    ))
+                  )}
+                </select>
+                {deleteScopeLoading ? (
+                  <p className="mt-1.5 text-xs text-[#94A3B8]">Loading jobs…</p>
+                ) : null}
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[#334155]">
+                <input
+                  type="checkbox"
+                  checked={deleteAllForCandidate}
+                  disabled={deleteBusy || deleteScopeLoading}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setDeleteAllForCandidate(checked);
+                    if (!checked && !deleteSelectedApplicationId && deleteJobChoices[0]) {
+                      setDeleteSelectedApplicationId(deleteJobChoices[0].applicationId);
+                    }
+                  }}
+                  className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#DC2626] focus:ring-[#DC2626]"
+                />
+                <span>
+                  Delete all applications
+                  {deleteCandidateLabel ? ` for ${deleteCandidateLabel}` : " for this candidate"}
+                  {deleteJobChoices.length > 1 ? ` (${deleteJobChoices.length})` : ""}
+                </span>
+              </label>
+            </div>
+          ) : null
+        }
         onCancel={() => {
           if (deleteBusy) return;
           setDeleteConfirmOpen(false);
           setPendingDeleteIds([]);
           setDeleteError(null);
+          resetDeleteScopeState();
         }}
         onConfirm={() => void handleConfirmDeleteCandidates()}
       />

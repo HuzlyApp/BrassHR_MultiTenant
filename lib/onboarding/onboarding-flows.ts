@@ -758,9 +758,23 @@ export async function updateOnboardingFlow(
     : undefined);
   const savePendingOnly = existing.status === "published" && !publishing;
   if (nextDraft !== undefined) {
-    patch.builder_draft = savePendingOnly
-      ? { ...existing.builderDraft, pending_builder_draft: nextDraft }
-      : nextDraft;
+    if (savePendingOnly) {
+      // Nest under the published JSON canvas (strip any prior pending envelope).
+      const { data: rawDraftRow } = await supabase
+        .from("onboarding_flows")
+        .select("builder_draft")
+        .eq("id", flowId)
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      const fromRaw = publishedBuilderDraft(rawDraftRow?.builder_draft);
+      const published =
+        fromRaw.nodes.length > 0
+          ? fromRaw
+          : { nodes: existing.builderDraft.nodes, edges: existing.builderDraft.edges };
+      patch.builder_draft = { ...published, pending_builder_draft: nextDraft };
+    } else {
+      patch.builder_draft = nextDraft;
+    }
   }
 
   const { data, error } = await supabase

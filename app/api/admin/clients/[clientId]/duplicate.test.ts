@@ -20,7 +20,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
 
 const clientId = "11111111-1111-4111-8111-111111111111";
 const edit = () => PATCH(new NextRequest("https://qa.test/api/admin/clients/" + clientId, {
-  method: "PATCH", body: JSON.stringify({ action: "edit", companyName: "  QA_100% Client  ", expectedCompanyName: "Original", expectedArchivedAt: null }),
+  method: "PATCH", body: JSON.stringify({ action: "edit", companyName: "  QA_100% Client  ", expectedUpdatedAt: "2026-12-01T00:00:00.000Z" }),
 }), { params: Promise.resolve({ clientId }) });
 
 beforeEach(() => { state.duplicate = false; state.error = false; state.updates = 0; state.filters = []; });

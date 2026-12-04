@@ -1,15 +1,85 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes";
+import { applicantStepHasNavigableScreen } from "@/lib/onboarding/applicant-step-navigability";
+import { computeCandidateOnboardingFrontier } from "@/lib/onboarding/candidate-onboarding-projection";
+import {
+  buildProgressStatusMaps,
+  computeMaxAllowedStepIndexFromProgress,
+} from "@/lib/onboarding/compute-max-allowed-from-progress";
 import { ensureWorkerOnboardingProgress } from "@/lib/onboarding/ensure-worker-progress";
+import { isUploadResumeStep } from "@/lib/onboarding/enforce-upload-resume-first";
 import { resolveApplicantNavBoundaries } from "@/lib/onboarding/farthest-reached-step";
-import { computeMaxAllowedStepIndexFromProgress } from "@/lib/onboarding/compute-max-allowed-from-progress";
 import { loadTenantOnboardingConfig } from "@/lib/onboarding/load-tenant-config";
 import { routeForApplicantStep } from "@/lib/onboarding/step-routes";
 import { getEnabledTenantSteps } from "@/lib/onboarding/tenant-step-navigation";
-import type { OnboardingStepType } from "@/lib/onboarding/types";
+import type { OnboardingStepType, TenantOnboardingStep } from "@/lib/onboarding/types";
+import { isWorkerPerformableStep } from "@/lib/onboarding/workflow-settings";
 import { resolveApplicantEmailOrigin } from "@/lib/email/applicant-public-origin";
 import { withTenant } from "@/lib/tenant/with-tenant";
 import { pickTenantVanityLabel } from "@/lib/tenant/tenant-vanity-url";
+
+function candidateStepIncomplete(status: string | null | undefined): boolean {
+  const value = String(status ?? "pending").trim().toLowerCase();
+  return value !== "completed" && value !== "skipped" && value !== "not_applicable";
+}
+
+async function applicationHasResumeFile(
+  supabase: SupabaseClient,
+  params: { tenantId: string; workerId: string; applicationId: string }
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("worker_resumes")
+    .select("id")
+    .eq("tenant_id", params.tenantId)
+    .eq("worker_id", params.workerId)
+    .eq("job_application_id", params.applicationId)
+    .is("deleted_at", null)
+    .limit(1)
+    .maybeSingle();
+  if (error) return false;
+  return Boolean(data?.id);
+}
+
+function waitingOrDonePath(
+  params: {
+    activePhase: string;
+    tenantSlug?: string | null;
+    applicationId?: string | null;
+    jobToken?: string | null;
+  }
+): ApplicantContinuationTarget {
+  const completion =
+    params.activePhase === "post_hire" || params.activePhase === "completed"
+      ? "post_hire"
+      : "pre_hire";
+  const search = new URLSearchParams({ completion });
+  if (params.tenantSlug?.trim()) search.set("tenant", params.tenantSlug.trim().toLowerCase());
+  const path = withApplicationQuery(
+    `${APPLICATION_ROUTES.applicationStatus}?${search.toString()}`,
+    {
+      applicationId: params.applicationId,
+      jobToken: params.jobToken,
+    }
+  );
+  return { path, stepKey: null, stepType: null };
+}
+
+function firstActionableCandidateStep(params: {
+  enabled: TenantOnboardingStep[];
+  statusById: Map<string, string>;
+  maxAllowedStepIndex: number;
+}): TenantOnboardingStep | null {
+  for (let index = 0; index < params.enabled.length; index++) {
+    if (index + 1 > params.maxAllowedStepIndex) break;
+    const step = params.enabled[index]!;
+    if (!isWorkerPerformableStep(step)) continue;
+    if (!applicantStepHasNavigableScreen(step, params.enabled)) continue;
+    if (!candidateStepIncomplete(params.statusById.get(step.id))) continue;
+    return step;
+  }
+  return null;
+}
 
 const DEFAULT_EXPIRY_HOURS = 72;
 const TOKEN_BYTES = 32;
@@ -106,9 +176,6 @@ export async function resolveApplicantContinuationTarget(
     "@/lib/onboarding/resolve-application-workflow-phase"
   );
   const { applyApplicantConfigFilters } = await import("@/lib/onboarding/filter-applicant-steps");
-  const { loadApplicantConfigForJobToken } = await import(
-    "@/lib/onboarding/load-config-for-job-workflow"
-  );
 
   const phaseRecord = await resolveApplicationWorkflowPhase(supabase, {
     tenantId: params.tenantId,
@@ -155,19 +222,71 @@ export async function resolveApplicantContinuationTarget(
   }
   config = config ? applyApplicantConfigFilters(config, { activePhase }) : config;
   const enabled = getEnabledTenantSteps(config);
+  const applicationId = params.applicationId ?? phaseRecord?.applicationId ?? null;
   const progress = await ensureWorkerOnboardingProgress(
     supabase,
     params.workerId,
     params.tenantId,
-    params.applicationId ?? phaseRecord?.applicationId ?? null
+    applicationId
   );
-  const byStep = new Map(progress.steps.map((step) => [step.onboarding_step_id, step]));
-  const naturalFrontier = computeMaxAllowedStepIndexFromProgress(enabled, progress);
+  const statusById = buildProgressStatusMaps(enabled, progress);
+
+  // Portal resume uploads can attach a file without marking the workflow resume step complete.
+  // Treat that evidence as done so "Open required tasks" never reopens Step 1.
+  if (applicationId) {
+    const hasResume = await applicationHasResumeFile(supabase, {
+      tenantId: params.tenantId,
+      workerId: params.workerId,
+      applicationId,
+    });
+    if (hasResume) {
+      for (const step of enabled) {
+        if (isUploadResumeStep(step) && candidateStepIncomplete(statusById.get(step.id))) {
+          statusById.set(step.id, "completed");
+        }
+      }
+    }
+  }
+
+  const progressForFrontier = {
+    ...progress,
+    steps: progress.steps.map((row) => {
+      const override = statusById.get(row.onboarding_step_id);
+      return override && override !== row.status ? { ...row, status: override as typeof row.status } : row;
+    }),
+  };
+  for (const step of enabled) {
+    if (!statusById.has(step.id)) continue;
+    const status = statusById.get(step.id)!;
+    if (!progressForFrontier.steps.some((row) => row.onboarding_step_id === step.id)) {
+      progressForFrontier.steps.push({
+        onboarding_step_id: step.id,
+        status: status as "completed",
+        completed_at: status === "completed" ? new Date().toISOString() : null,
+        data: {},
+      });
+    }
+  }
+
+  const frontier = config?.candidateEngineOrder?.length
+    ? computeCandidateOnboardingFrontier({
+        engineOrder: config.candidateEngineOrder,
+        candidateSteps: enabled,
+        progress: progressForFrontier,
+      })
+    : {
+        maxAllowedStepIndex: computeMaxAllowedStepIndexFromProgress(enabled, progressForFrontier),
+        waitingOnInternal: false,
+      };
   const { farthestReachedIndex } = resolveApplicantNavBoundaries(
     enabled,
-    progress,
-    naturalFrontier
+    progressForFrontier,
+    frontier.maxAllowedStepIndex
   );
+  // Recruiter gates must not be bypassed by a previously reached farther index.
+  const maxAllowedStepIndex = frontier.waitingOnInternal
+    ? frontier.maxAllowedStepIndex
+    : Math.max(frontier.maxAllowedStepIndex, farthestReachedIndex, 1);
 
   const requestedKey = params.targetStepKey?.trim();
   const requestedKeyBare = requestedKey?.replace(/^step-/, "") ?? "";
@@ -181,48 +300,36 @@ export async function resolveApplicantContinuationTarget(
           step.id === requestedKey
       )
     : undefined;
-  const requestedStatus = requestedStep
-    ? byStep.get(requestedStep.id)?.status ?? "pending"
-    : null;
   // Honor the emailed step only while it is still incomplete; otherwise advance to the
   // live frontier so refresh / re-open never dumps the candidate on a finished step.
   const honorRequested =
     requestedStep &&
-    requestedStatus !== "completed" &&
-    requestedStatus !== "skipped"
+    candidateStepIncomplete(statusById.get(requestedStep.id)) &&
+    isWorkerPerformableStep(requestedStep)
       ? requestedStep
       : undefined;
 
   const target =
     honorRequested ??
-    enabled.find((step, index) => {
-      const status = byStep.get(step.id)?.status ?? "pending";
-      return index + 1 <= farthestReachedIndex && status !== "completed" && status !== "skipped";
-    }) ??
-    enabled.find(
-      (step, index) =>
-        index + 1 <= farthestReachedIndex &&
-        (step.step_key === "review_submit" || step.step_type === "review_submit")
-    ) ??
-    enabled[Math.min(Math.max(farthestReachedIndex, 1), enabled.length) - 1] ??
-    enabled[0] ??
-    null;
+    firstActionableCandidateStep({
+      enabled,
+      statusById,
+      maxAllowedStepIndex,
+    });
 
   const applicationQuery = {
-    applicationId: params.applicationId ?? phaseRecord?.applicationId ?? null,
+    applicationId,
     jobToken: jobToken || null,
   };
 
+  // No remaining candidate-owned work (or blocked on recruiter): never reopen a completed step.
   if (!target) {
-    const fallbackPath =
-      activePhase === "post_hire" || activePhase === "completed"
-        ? "/application/onboarding"
-        : "/application/add-resume";
-    return {
-      path: withApplicationQuery(withTenant(fallbackPath, params.tenantSlug), applicationQuery),
-      stepKey: null,
-      stepType: null,
-    };
+    return waitingOrDonePath({
+      activePhase,
+      tenantSlug: params.tenantSlug,
+      applicationId,
+      jobToken: jobToken || null,
+    });
   }
 
   return {

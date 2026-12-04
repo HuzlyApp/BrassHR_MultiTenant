@@ -257,7 +257,7 @@ export function WorkersFilterBar({
               {activeFilterCount > 0 && (
                 <span
                   style={{ backgroundColor: primaryColor }}
-                  className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full text-[10px] font-bold text-white shadow-xs"
+                  className="absolute -top-1 -right-1 inline-flex size-4 items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums text-white shadow-xs"
                 >
                   {activeFilterCount}
                 </span>

@@ -31,6 +31,22 @@ describe("CandidateBulkSelectionBar", () => {
     expect(onArchive).toHaveBeenCalledOnce();
     expect(onDelete).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Export" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /analyze/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /quick match/i })).toBeNull();
+  });
+
+  it("labels match actions as Quick match and Re-quick match", () => {
+    render(
+      <CandidateBulkSelectionBar
+        selectedCount={2}
+        eligibleCount={2}
+        hideClaim
+        onAnalyze={() => undefined}
+        onReanalyze={() => undefined}
+        onClear={() => undefined}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "Quick match" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Re-quick match" })).toBeTruthy();
   });
 });
