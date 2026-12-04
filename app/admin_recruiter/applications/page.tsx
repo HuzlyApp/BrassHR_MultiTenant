@@ -756,6 +756,19 @@ function applicantEmail(row: ApplicationRow): string {
   return resolveApplicationApplicantEmail(row);
 }
 
+function applicationJobTitle(row: ApplicationRow): string {
+  return (
+    String(one(row.job_requisitions).public_title ?? "").trim() ||
+    row.job_role?.trim() ||
+    "Untitled job"
+  );
+}
+
+type DeleteJobChoice = {
+  applicationId: string;
+  jobTitle: string;
+};
+
 function applicantLocation(row: ApplicationRow): string {
   return resolveApplicationApplicantLocation(row);
 }
@@ -952,6 +965,11 @@ export default function JobApplicationsPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
+  const [deleteJobChoices, setDeleteJobChoices] = useState<DeleteJobChoice[]>([]);
+  const [deleteSelectedApplicationId, setDeleteSelectedApplicationId] = useState("");
+  const [deleteAllForCandidate, setDeleteAllForCandidate] = useState(false);
+  const [deleteScopeLoading, setDeleteScopeLoading] = useState(false);
+  const [deleteCandidateLabel, setDeleteCandidateLabel] = useState("");
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [pendingArchiveIds, setPendingArchiveIds] = useState<string[]>([]);
@@ -2358,10 +2376,121 @@ export default function JobApplicationsPage() {
     });
   }
 
+  function resetDeleteScopeState() {
+    setDeleteJobChoices([]);
+    setDeleteSelectedApplicationId("");
+    setDeleteAllForCandidate(false);
+    setDeleteScopeLoading(false);
+    setDeleteCandidateLabel("");
+  }
+
+  async function loadApplicationsForDeleteScope(row: ApplicationRow): Promise<ApplicationRow[]> {
+    const local = row.groupedApplications?.length ? row.groupedApplications : [row];
+    const expected = Math.max(Number(row.appliedJobCount ?? 1) || 1, local.length);
+    if (local.length >= expected && expected > 1) {
+      return [...local].sort((a, b) => {
+        const aTime = new Date(a.submitted_at || a.created_at).getTime();
+        const bTime = new Date(b.submitted_at || b.created_at).getTime();
+        return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+      });
+    }
+
+    const email = applicantEmail(row).trim().toLowerCase();
+    const workerId = resolveApplicationWorkerId(row) || row.worker_id?.trim() || "";
+    if (!workerId && !email) return local;
+
+    try {
+      const params = new URLSearchParams();
+      if (workerId) {
+        params.set("workerId", workerId);
+      } else {
+        params.set("page", "1");
+        params.set("pageSize", "50");
+        params.set("q", email);
+      }
+      const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Failed to load applications");
+      let applications = (payload.applications ?? []) as ApplicationRow[];
+      if (!workerId && email) {
+        applications = applications.filter(
+          (item) => applicantEmail(item).trim().toLowerCase() === email
+        );
+      }
+      if (!applications.length) applications = local;
+      if (workerId && local.length) {
+        const byId = new Map(applications.map((item) => [item.id, item]));
+        for (const item of local) {
+          if (!byId.has(item.id)) byId.set(item.id, item);
+        }
+        applications = Array.from(byId.values());
+      }
+      return [...applications].sort((a, b) => {
+        const aTime = new Date(a.submitted_at || a.created_at).getTime();
+        const bTime = new Date(b.submitted_at || b.created_at).getTime();
+        return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+      });
+    } catch {
+      return local;
+    }
+  }
+
+  async function prepareDeleteConfirm(seedIds: string[]) {
+    const uniqueSeedIds = [...new Set(seedIds.map(String).filter(Boolean))];
+    setPendingDeleteIds(uniqueSeedIds);
+    setDeleteError(null);
+    resetDeleteScopeState();
+    setDeleteConfirmOpen(true);
+
+    if (uniqueSeedIds.length !== 1) return;
+
+    const seedRow = findApplicationRow(uniqueSeedIds[0]!);
+    if (!seedRow) return;
+
+    const maybeMulti = Number(seedRow.appliedJobCount ?? 1) > 1 || (seedRow.groupedApplications?.length ?? 0) > 1;
+    if (!maybeMulti) {
+      setDeleteCandidateLabel(applicantName(seedRow));
+      setDeleteJobChoices([
+        { applicationId: seedRow.id, jobTitle: applicationJobTitle(seedRow) },
+      ]);
+      setDeleteSelectedApplicationId(seedRow.id);
+      return;
+    }
+
+    setDeleteCandidateLabel(applicantName(seedRow));
+    setDeleteScopeLoading(true);
+    try {
+      const applications = await loadApplicationsForDeleteScope(seedRow);
+      // Keep the currently selected/listed application first, then remaining jobs.
+      const ordered = [
+        ...applications.filter((item) => item.id === seedRow.id),
+        ...applications.filter((item) => item.id !== seedRow.id),
+      ];
+      const choices = (ordered.length ? ordered : applications).map((item) => ({
+        applicationId: item.id,
+        jobTitle: applicationJobTitle(item),
+      }));
+      setDeleteJobChoices(choices);
+      setDeleteSelectedApplicationId(choices[0]?.applicationId ?? seedRow.id);
+      setDeleteAllForCandidate(false);
+    } finally {
+      setDeleteScopeLoading(false);
+    }
+  }
+
   async function handleConfirmDeleteCandidates() {
-    const idsToDelete =
+    let idsToDelete =
       pendingDeleteIds.length > 0 ? pendingDeleteIds : [...selectedIds];
-    if (deleteBusy || idsToDelete.length === 0) return;
+
+    if (deleteJobChoices.length > 1) {
+      idsToDelete = deleteAllForCandidate
+        ? deleteJobChoices.map((choice) => choice.applicationId)
+        : deleteSelectedApplicationId
+          ? [deleteSelectedApplicationId]
+          : idsToDelete.slice(0, 1);
+    }
+
+    if (deleteBusy || deleteScopeLoading || idsToDelete.length === 0) return;
     setDeleteBusy(true);
     setDeleteError(null);
     try {
@@ -2395,11 +2524,19 @@ export default function JobApplicationsPage() {
       setMetricsLoading(true);
       setPage(1);
       setApplicationsRefreshNonce((current) => current + 1);
+      const multiJobDelete = deleteJobChoices.length > 1;
+      const deletedAllApps = deleteAllForCandidate;
+      const candidateLabel = deleteCandidateLabel;
       setSelectedIds(new Set());
       setPendingDeleteIds([]);
+      resetDeleteScopeState();
       setDeleteConfirmOpen(false);
       toast.success(
-        `Deleted ${deletedCount} candidate${deletedCount === 1 ? "" : "s"}`,
+        multiJobDelete
+          ? deletedAllApps
+            ? `Deleted all ${deletedCount} applications${candidateLabel ? ` for ${candidateLabel}` : ""}`
+            : `Deleted 1 application${candidateLabel ? ` for ${candidateLabel}` : ""}`
+          : `Deleted ${deletedCount} candidate${deletedCount === 1 ? "" : "s"}`,
         { duration: ACTION_TOAST_DURATION_MS }
       );
     } catch (deleteErr) {
@@ -2428,9 +2565,7 @@ export default function JobApplicationsPage() {
   }
 
   function beginDeleteCandidate(applicationId: string) {
-    setPendingDeleteIds([applicationId]);
-    setDeleteError(null);
-    setDeleteConfirmOpen(true);
+    void prepareDeleteConfirm([applicationId]);
   }
 
   function beginBulkArchiveSelected() {
@@ -3859,9 +3994,7 @@ export default function JobApplicationsPage() {
           analyzeBusy={bulkAnalyzeBusy}
           onArchive={() => beginBulkArchiveSelected()}
           onDelete={() => {
-            setPendingDeleteIds([]);
-            setDeleteError(null);
-            setDeleteConfirmOpen(true);
+            void prepareDeleteConfirm([...selectedIds]);
           }}
           onAnalyze={() => void runBulkMatchAnalyze(selectedAnalyzeIds, "Quick match")}
           onReanalyze={() => void runBulkMatchAnalyze(selectedReanalyzeIds, "Re-quick match")}
@@ -4321,14 +4454,124 @@ export default function JobApplicationsPage() {
       <BulkDeleteConfirmModal
         open={deleteConfirmOpen}
         entity="candidate"
-        count={pendingDeleteIds.length > 0 ? pendingDeleteIds.length : selectedIds.size}
-        busy={deleteBusy}
+        count={
+          deleteJobChoices.length > 1
+            ? deleteAllForCandidate
+              ? deleteJobChoices.length
+              : 1
+            : pendingDeleteIds.length > 0
+              ? pendingDeleteIds.length
+              : selectedIds.size
+        }
+        title={
+          deleteJobChoices.length > 1
+            ? deleteAllForCandidate
+              ? "Delete all applications?"
+              : "Delete application?"
+            : undefined
+        }
+        description={
+          deleteJobChoices.length > 1 ? (
+            <p>
+              {deleteAllForCandidate ? (
+                <>
+                  Are you sure you want to delete{" "}
+                  <span className="font-semibold text-[#101828]">
+                    all {deleteJobChoices.length} applications
+                    {deleteCandidateLabel ? ` for ${deleteCandidateLabel}` : ""}
+                  </span>
+                  ? This action cannot be undone.
+                </>
+              ) : (
+                <>
+                  Are you sure you want to delete the application for{" "}
+                  <span className="font-semibold text-[#101828]">
+                    {deleteJobChoices.find((c) => c.applicationId === deleteSelectedApplicationId)
+                      ?.jobTitle || "this job"}
+                  </span>
+                  {deleteCandidateLabel ? (
+                    <>
+                      {" "}
+                      (
+                      <span className="font-semibold text-[#101828]">{deleteCandidateLabel}</span>)
+                    </>
+                  ) : null}
+                  ? This action cannot be undone.
+                </>
+              )}
+            </p>
+          ) : undefined
+        }
+        busy={deleteBusy || deleteScopeLoading}
         error={deleteError}
+        extraContent={
+          deleteJobChoices.length > 1 || deleteScopeLoading ? (
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="delete-application-job"
+                  className="mb-1.5 block text-sm font-medium text-[#475569]"
+                >
+                  Job
+                </label>
+                <select
+                  id="delete-application-job"
+                  value={deleteAllForCandidate ? "all" : deleteSelectedApplicationId}
+                  disabled={deleteBusy || deleteScopeLoading || deleteAllForCandidate}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (next === "all") {
+                      setDeleteAllForCandidate(true);
+                      return;
+                    }
+                    setDeleteAllForCandidate(false);
+                    setDeleteSelectedApplicationId(next);
+                  }}
+                  className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#334155] outline-none focus:border-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-80"
+                >
+                  {deleteAllForCandidate ? (
+                    <option value="all">All</option>
+                  ) : (
+                    deleteJobChoices.map((choice) => (
+                      <option key={choice.applicationId} value={choice.applicationId}>
+                        {choice.jobTitle}
+                      </option>
+                    ))
+                  )}
+                </select>
+                {deleteScopeLoading ? (
+                  <p className="mt-1.5 text-xs text-[#94A3B8]">Loading jobs…</p>
+                ) : null}
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[#334155]">
+                <input
+                  type="checkbox"
+                  checked={deleteAllForCandidate}
+                  disabled={deleteBusy || deleteScopeLoading}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setDeleteAllForCandidate(checked);
+                    if (!checked && !deleteSelectedApplicationId && deleteJobChoices[0]) {
+                      setDeleteSelectedApplicationId(deleteJobChoices[0].applicationId);
+                    }
+                  }}
+                  className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] text-[#DC2626] focus:ring-[#DC2626]"
+                />
+                <span>
+                  Delete all applications
+                  {deleteCandidateLabel ? ` for ${deleteCandidateLabel}` : " for this candidate"}
+                  {deleteJobChoices.length > 1 ? ` (${deleteJobChoices.length})` : ""}
+                </span>
+              </label>
+            </div>
+          ) : null
+        }
         onCancel={() => {
           if (deleteBusy) return;
           setDeleteConfirmOpen(false);
           setPendingDeleteIds([]);
           setDeleteError(null);
+          resetDeleteScopeState();
         }}
         onConfirm={() => void handleConfirmDeleteCandidates()}
       />

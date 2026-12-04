@@ -9,7 +9,10 @@ import {
   BRAAS_SECONDARY,
   brandingToCssVars,
 } from "@/lib/tenant/tenant-branding";
-import { SearchableFilterSelect } from "@/app/admin_recruiter/components/SearchableFilterSelect";
+import {
+  preventDialogDismissForSearchableFilterMenu,
+  SearchableFilterSelect,
+} from "@/app/admin_recruiter/components/SearchableFilterSelect";
 
 export type WorkersExtendedFilterValues = {
   role: string;
@@ -149,13 +152,16 @@ export function EditWorkersFiltersModal({
   const activeCount = countActiveWorkersFilters(draft);
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root modal={false} open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content
           style={brandVars}
           className="fixed inset-x-0 bottom-0 top-auto z-50 flex h-[94dvh] max-h-[94dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:inset-auto sm:left-1/2 sm:top-1/2 sm:h-[min(680px,calc(100vh-2rem))] sm:max-h-[calc(100vh-2rem)] sm:w-[min(720px,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:data-[state=closed]:slide-out-to-bottom-0 sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95"
           onOpenAutoFocus={(e) => e.preventDefault()}
+          onPointerDownOutside={preventDialogDismissForSearchableFilterMenu}
+          onInteractOutside={preventDialogDismissForSearchableFilterMenu}
+          onFocusOutside={preventDialogDismissForSearchableFilterMenu}
         >
           {/* Header */}
           <div className="flex shrink-0 items-center justify-between border-b border-[#E5E7EB] px-4 py-4 sm:px-6">

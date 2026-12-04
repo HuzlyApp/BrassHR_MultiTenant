@@ -4,6 +4,8 @@ import { Check, ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+export const SEARCHABLE_FILTER_MENU_ATTR = "data-searchable-filter-menu";
+
 export type SearchableFilterOption = {
   value: string;
   label: string;
@@ -25,7 +27,6 @@ type MenuPosition = {
   left: number;
   width: number;
   maxHeight: number;
-  openUpward: boolean;
 };
 
 /**
@@ -81,7 +82,6 @@ export function SearchableFilterSelect({
       left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
       width: rect.width,
       maxHeight,
-      openUpward,
     });
   }
 
@@ -91,7 +91,9 @@ export function SearchableFilterSelect({
       return;
     }
     updatePosition();
-    function onReposition() {
+    function onReposition(event?: Event) {
+      const target = event?.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
       updatePosition();
     }
     window.addEventListener("resize", onReposition);
@@ -113,6 +115,7 @@ export function SearchableFilterSelect({
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        event.stopPropagation();
         if (query.trim()) {
           setQuery("");
           return;
@@ -143,15 +146,19 @@ export function SearchableFilterSelect({
             id={listId}
             role="listbox"
             aria-label={label}
+            {...{ [SEARCHABLE_FILTER_MENU_ATTR]: "" }}
             style={{
               position: "fixed",
               top: position.top,
               left: position.left,
               width: position.width,
               maxHeight: position.maxHeight,
-              zIndex: 300,
+              zIndex: 400,
             }}
             className="flex flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-xl"
+            onMouseDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onWheel={(event) => event.stopPropagation()}
           >
             <div className="shrink-0 border-b border-[#E5E7EB] bg-white p-2">
               <div className="flex items-center gap-2">
@@ -165,6 +172,7 @@ export function SearchableFilterSelect({
                     type="search"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => event.stopPropagation()}
                     placeholder={searchPlaceholder}
                     className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white py-1.5 pl-8 pr-3 text-xs text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
                   />
@@ -182,7 +190,10 @@ export function SearchableFilterSelect({
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+            <div
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5"
+              onWheel={(event) => event.stopPropagation()}
+            >
               <button
                 type="button"
                 role="option"
@@ -259,4 +270,15 @@ export function SearchableFilterSelect({
       {menu}
     </div>
   );
+}
+
+/** Use on Radix Dialog.Content so portaled filter menus stay interactive. */
+export function preventDialogDismissForSearchableFilterMenu(
+  event: { target: EventTarget; preventDefault: () => void },
+) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest(`[${SEARCHABLE_FILTER_MENU_ATTR}]`)) {
+    event.preventDefault();
+  }
 }

@@ -18,6 +18,8 @@ type BulkDeleteConfirmModalProps = {
   error?: string | null;
   /** When set, the user must type this exact string before Delete is enabled. */
   requireConfirmationText?: string;
+  /** Optional controls below the description (e.g. multi-job application picker). */
+  extraContent?: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
 };
@@ -36,6 +38,7 @@ export function BulkDeleteConfirmModal({
   busy = false,
   error = null,
   requireConfirmationText,
+  extraContent,
   onCancel,
   onConfirm,
 }: BulkDeleteConfirmModalProps) {
@@ -116,6 +119,7 @@ export function BulkDeleteConfirmModal({
                 All candidates linked to {count === 1 ? "this job" : "these jobs"} will also be removed.
               </p>
             ) : null}
+            {extraContent ? <div className="mt-4">{extraContent}</div> : null}
             {requireConfirmationText ? (
               <div className="mt-4">
                 <label htmlFor="bulk-delete-confirmation" className="text-sm leading-5 text-[#475569]">
