@@ -160,6 +160,7 @@ import { JobPublicViewLink } from "@/app/admin_recruiter/jobs/JobPublicViewLink"
 import AddCandidateModal from "./AddCandidateModal";
 import { matchesApplicationListSearch } from "@/lib/admin/candidate-list-search";
 import {
+  adjustApplicationListBucketsForStatusMove,
   bestPipelineStatusId,
   tabCountsFromBuckets,
   type ApplicationListBucket,
@@ -2720,6 +2721,12 @@ export default function JobApplicationsPage() {
       const viewingArchivedTab =
         statusOptions.find((option) => option.id === activeTab)?.systemKey === "archived" ||
         activeTab === "archived";
+      const previousStatusId = previousRow ? rowStatusId(previousRow) : null;
+      const previousSystemKey =
+        oneStatusJoin(previousRow?.application_statuses)?.system_key?.trim() ||
+        statusOptions.find((option) => option.id === previousStatusId)?.systemKey ||
+        null;
+
       setRows((current) => {
         // BUG-198: drop archived rows from All/active tabs immediately.
         if (toOption.systemKey === "archived" && !viewingArchivedTab) {
@@ -2746,6 +2753,30 @@ export default function JobApplicationsPage() {
             : row
         );
       });
+
+      // Keep Archived Applicants badge / status tab counts in sync before the refetch lands.
+      if (!payload.unchanged) {
+        setListMeta((current) => {
+          const buckets = adjustApplicationListBucketsForStatusMove(current.buckets, {
+            fromStatusId: previousStatusId,
+            fromSystemKey: previousSystemKey,
+            fromStatus: previousRow?.status ?? null,
+            toStatusId: nextStatusId,
+            toSystemKey: toOption.systemKey ?? null,
+            toStatus: nextStatus,
+            toStatusName: nextStatusName,
+          });
+          let total = current.total;
+          if (toOption.systemKey === "archived" && !wasArchived) {
+            total = Math.max(0, total - 1);
+          } else if (wasArchived && toOption.systemKey !== "archived") {
+            total = total + 1;
+          }
+          return { ...current, buckets, total };
+        });
+        setApplicationsRefreshNonce((value) => value + 1);
+      }
+
       setPendingStatusChange(null);
       setStatusChangeNote("");
       if (toOption.systemKey === "archived") {
@@ -2959,16 +2990,16 @@ export default function JobApplicationsPage() {
 
   async function runBulkMatchAnalyze(
     ids: string[],
-    label: "Analyze" | "Reanalyze" = "Analyze",
+    label: "Quick match" | "Re-quick match" = "Quick match",
     options?: { emptyMessage?: string }
   ) {
     const uniqueIds = [...new Set(ids.filter(Boolean))];
     if (!uniqueIds.length) {
       toast.error(
         options?.emptyMessage ??
-          (label === "Reanalyze"
-            ? "None of the selected candidates have been analyzed yet"
-            : "Selected candidates are already analyzed — use Reanalyze")
+          (label === "Re-quick match"
+            ? "None of the selected applicants have a Quick Match yet"
+            : "Selected applicants already have a Quick Match — use Re-quick match")
       );
       return;
     }
@@ -3769,8 +3800,8 @@ export default function JobApplicationsPage() {
             setDeleteError(null);
             setDeleteConfirmOpen(true);
           }}
-          onAnalyze={() => void runBulkMatchAnalyze(selectedAnalyzeIds, "Analyze")}
-          onReanalyze={() => void runBulkMatchAnalyze(selectedReanalyzeIds, "Reanalyze")}
+          onAnalyze={() => void runBulkMatchAnalyze(selectedAnalyzeIds, "Quick match")}
+          onReanalyze={() => void runBulkMatchAnalyze(selectedReanalyzeIds, "Re-quick match")}
           analyzeDisabled={selectedAnalyzeIds.length === 0 || Boolean(matchAnalyzingId)}
           reanalyzeDisabled={selectedReanalyzeIds.length === 0 || Boolean(matchAnalyzingId)}
           onExportCsv={handleExportApplicationsCsv}
