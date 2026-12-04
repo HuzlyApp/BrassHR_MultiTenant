@@ -1,4 +1,5 @@
 import { dedupeNoteCreatedActivityRows, loadWorkerActivity, resolveActivityActorNames } from "@/lib/admin/load-worker-activity"
+import { collapseRepeatedProfileViews } from "@/lib/admin/humanize-activity-action"
 import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
@@ -40,6 +41,7 @@ import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets"
 import { resolveStorageAccessibleUrl } from "@/lib/supabase/resolve-storage-accessible-url"
 import { resolveWorkerProfilePhotoUrl } from "@/lib/applicant-portal/worker-profile-photo"
 import { loadWorkerProfileEducation } from "@/lib/admin/worker-profile-education"
+import { loadWorkerProfileExperience } from "@/lib/admin/worker-profile-experience"
 import { loadWorkerProfileSkills } from "@/lib/worker-profile-skills"
 import { resolveExperienceYearsNumber } from "@/lib/admin/employment-workers"
 import { parseRequiredUuid } from "@/lib/validation/uuid"
@@ -739,7 +741,7 @@ export async function GET(req: NextRequest) {
         })
     ).slice(0, 50)
     const activityWithActors = await resolveActivityActorNames(supabase, mergedActivityRows, selectedTenantId)
-    const activityLogs = activityWithActors.map((row) => ({
+    const activityLogs = collapseRepeatedProfileViews(activityWithActors.map((row) => ({
       id: row.id ?? null,
       action: asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
@@ -747,7 +749,8 @@ export async function GET(req: NextRequest) {
       details: row.details ?? null,
       actor_name: (row as { actor_name?: string | null }).actor_name ?? null,
       created_at: asTrimmedString(row.created_at),
-    }))
+      actor_user_id: asTrimmedString(row.actor_user_id),
+    })))
 
     const { data: noteRows, error: notesErr } = noteResult
     if (notesErr) {
@@ -1128,6 +1131,16 @@ export async function GET(req: NextRequest) {
       console.warn("[admin/worker-profile] education load", educationErr)
     }
 
+    let experienceItems: Awaited<ReturnType<typeof loadWorkerProfileExperience>>["items"] = []
+    try {
+      const loadedExperience = await loadWorkerProfileExperience(supabase, workerId, {
+        jobApplicationId: applicationId,
+      })
+      experienceItems = loadedExperience.items
+    } catch (experienceErr) {
+      console.warn("[admin/worker-profile] experience load", experienceErr)
+    }
+
     void writeActivityLog({
       actorUserId: auth.devBypass ? null : auth.userId,
       tenantId: tenantIdForWorker,
@@ -1253,6 +1266,9 @@ export async function GET(req: NextRequest) {
         job_role: asTrimmedString(w.job_role),
         positions,
         role_assignments: roleAssignments,
+        source: resumeSource,
+        resume_available: Boolean(resumePathCanonical),
+        items: experienceItems,
       },
       skills: {
         positions,

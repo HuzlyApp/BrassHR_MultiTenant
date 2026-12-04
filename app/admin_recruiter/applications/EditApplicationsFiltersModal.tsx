@@ -8,6 +8,10 @@ import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 import { CANDIDATES_PAGE_SUBTITLE_STYLE } from "@/app/admin_recruiter/candidates/candidates-typography";
 import { GroupedFilterOptions } from "@/app/admin_recruiter/components/GroupedStatusMenu";
 import {
+  preventDialogDismissForSearchableFilterMenu,
+  SearchableFilterSelect,
+} from "@/app/admin_recruiter/components/SearchableFilterSelect";
+import {
   candidateMatchesMatchScoreFilter,
   encodeCustomMatchScoreRange,
   isCustomMatchScoreFilter,
@@ -436,13 +440,16 @@ export function EditApplicationsFiltersModal({
   );
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root modal={false} open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/40 data-[state=open]:animate-in fade-in" />
         <Dialog.Content
           style={brandVars}
           className="fixed inset-x-0 bottom-0 top-auto z-[101] flex h-[94dvh] max-h-[94dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col overflow-hidden rounded-t-[16px] bg-white shadow-2xl outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:h-auto sm:max-h-[calc(100vh-2rem)] sm:w-[min(760px,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[16px] sm:border sm:border-[#E5E7EB]"
           onOpenAutoFocus={(event) => event.preventDefault()}
+          onPointerDownOutside={preventDialogDismissForSearchableFilterMenu}
+          onInteractOutside={preventDialogDismissForSearchableFilterMenu}
+          onFocusOutside={preventDialogDismissForSearchableFilterMenu}
         >
           <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-zinc-300 sm:hidden" aria-hidden />
 
@@ -488,18 +495,15 @@ export function EditApplicationsFiltersModal({
               </ModalFilterField>
 
               {options.showJobFilter ? (
-                <ModalFilterField
+                <SearchableFilterSelect
                   label="Jobs"
                   value={draft.job}
                   onChange={(v) => setField("job", v)}
                   placeholder="All Jobs"
-                >
-                  {options.jobs.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </ModalFilterField>
+                  searchPlaceholder="Search jobs…"
+                  emptyMessage="No jobs found"
+                  options={options.jobs}
+                />
               ) : null}
 
               <ModalFilterField
@@ -520,18 +524,15 @@ export function EditApplicationsFiltersModal({
                 onChange={(v) => setField("matchScore", v)}
               />
 
-              <ModalFilterField
+              <SearchableFilterSelect
                 label="Multiple Location"
                 value={draft.location}
                 onChange={(v) => setField("location", v)}
                 placeholder="All Locations"
-              >
-                {options.locations.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </ModalFilterField>
+                searchPlaceholder="Search locations…"
+                emptyMessage="No locations found"
+                options={options.locations.map((item) => ({ value: item, label: item }))}
+              />
 
               <ModalFilterField
                 label="Current Stage"

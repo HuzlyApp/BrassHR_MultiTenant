@@ -9,7 +9,7 @@ import {
   dispatchCandidatePipelineRefresh,
   type CandidatePipelineRefreshDetail,
 } from "@/lib/admin/candidate-pipeline-events";
-import { useCandidateDetailChromeActive } from "../../../components/CandidateDetailChrome";
+import { useCandidateDetailChrome, useCandidateDetailChromeActive } from "../../../components/CandidateDetailChrome";
 import CandidateCommunicationDialog from "../../../components/CandidateCommunicationDialog";
 import DetailedCandidateHeader from "../../../components/DetailedCandidateHeader";
 import DetailedTabs from "../../../components/DetailedTabs";
@@ -18,6 +18,12 @@ import CandidateDetailLoader from "../../../components/CandidateDetailLoader";
 import AssignFacilityModal from "../../../components/AssignFacilityModal";
 import AddWorkerSkillModal from "../../../components/AddWorkerSkillModal";
 import UpdateEducationModal from "../../../components/UpdateEducationModal";
+import UpdateExperienceModal from "../../../components/UpdateExperienceModal";
+import {
+  experienceDescriptionBullets,
+  workerProfileExperienceTitle,
+} from "@/lib/admin/worker-profile-experience";
+import { workerProfileEducationTitle } from "@/lib/admin/worker-profile-education";
 import { CandidateApplicationStatusControl, CandidateStatusHistoryPanel } from "../../../components/CandidateApplicationStatusControl";
 import CandidateNotesPanel from "../../../components/CandidateNotesPanel";
 import CandidateDetailEditableField from "../../../components/CandidateDetailEditableField";
@@ -49,7 +55,6 @@ import {
 } from "@/lib/admin/humanize-activity-action";
 import { activityNoteSnippet } from "@/lib/admin/load-worker-activity";
 import {
-  buildProfileEducationLines,
   candidateProfileSectionHref,
   PROFILE_YEARS_EXPERIENCE_ANCHOR_ID,
   scrollToProfileField,
@@ -68,6 +73,7 @@ import BrandedStepperCompleteIcon from "../../../components/BrandedStepperComple
 import {
   Briefcase,
   Calendar,
+  FileText,
   LogOut,
   Menu,
   Settings,
@@ -198,6 +204,17 @@ type ProfilePayload = {
     job_role: string | null;
     positions: string[];
     role_assignments: Array<{ role: string | null; job_category_name: string | null }>;
+    source?: string;
+    resume_available?: boolean;
+    items?: Array<{
+      company?: string;
+      position?: string;
+      start_date?: string | null;
+      end_date?: string | null;
+      location?: string | null;
+      description?: string | null;
+      achievements?: string[];
+    }>;
   };
   skills?: {
     positions: string[];
@@ -330,6 +347,7 @@ export default function NewApplicantProfilePage() {
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
   const chromeActive = useCandidateDetailChromeActive();
+  const detailChrome = useCandidateDetailChrome();
 
   const isWorkerRoute = pathname?.startsWith("/admin_recruiter/workers/") ?? false;
   const base = "/admin_recruiter/new";
@@ -355,6 +373,7 @@ export default function NewApplicantProfilePage() {
   const [showAssignFacilityModal, setShowAssignFacilityModal] = useState(false);
   const [showAddSkillModal, setShowAddSkillModal] = useState(false);
   const [showUpdateEducationModal, setShowUpdateEducationModal] = useState(false);
+  const [showUpdateExperienceModal, setShowUpdateExperienceModal] = useState(false);
   const [unassignedFacilityCount, setUnassignedFacilityCount] = useState(0);
   const [showPostHireOnboardingSteps, setShowPostHireOnboardingSteps] = useState(false);
 
@@ -366,6 +385,7 @@ export default function NewApplicantProfilePage() {
     );
     if (!ok) throw new Error(json.error || "Failed to reload profile");
     setData(json);
+    detailChrome?.refresh();
   }
 
   async function reloadFacilityMeta() {
@@ -754,27 +774,13 @@ export default function NewApplicantProfilePage() {
 
   const profileSectionLinks = useMemo(
     () => ({
-      experience: candidateProfileSectionHref("experience", id, isWorkerRoute),
       facilities: candidateProfileSectionHref("facilities", id, isWorkerRoute),
     }),
     [id, isWorkerRoute]
   );
 
-  const educationSummaryLines = useMemo(
-    () =>
-      buildProfileEducationLines({
-        education: data?.education,
-      }),
-    [data?.education]
-  );
-
-  const experienceRoleLabels = useMemo(() => {
-    const fromAssignments = (data?.experience?.role_assignments ?? [])
-      .map((item) => item.role || item.job_category_name)
-      .filter(Boolean) as string[];
-    if (fromAssignments.length > 0) return fromAssignments;
-    return (data?.experience?.positions ?? []).filter(Boolean);
-  }, [data?.experience]);
+  const educationItems = useMemo(() => data?.education?.items ?? [], [data?.education?.items]);
+  const experienceItems = useMemo(() => data?.experience?.items ?? [], [data?.experience?.items]);
 
   const profileSkills = data?.profile_skills ?? [];
   const canAssignMoreFacilities = unassignedFacilityCount > 0;
@@ -1009,6 +1015,15 @@ export default function NewApplicantProfilePage() {
                 onSaved={reloadProfile}
               />
             ) : null}
+            {applicantId ? (
+              <UpdateExperienceModal
+                open={showUpdateExperienceModal}
+                workerId={applicantId}
+                initialItems={data?.experience?.items}
+                onClose={() => setShowUpdateExperienceModal(false)}
+                onSaved={reloadProfile}
+              />
+            ) : null}
 
             <div className="w-full min-w-0 admin-recruiter-content-width overflow-x-hidden">
               <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -1132,8 +1147,8 @@ export default function NewApplicantProfilePage() {
                             workerId={applicantId}
                             fallbackStatus={w?.status_label}
                             actionLabel={/closed|rejected|disapproved|archived/i.test(w?.status_label || w?.status || "") ? "Reactivate" : undefined}
-                            onStatusChanged={() => {
-                              dispatchCandidatePipelineRefresh(applicantId);
+                            onStatusChanged={(status) => {
+                              dispatchCandidatePipelineRefresh(applicantId, status);
                               void reloadProfile().catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Could not refresh the candidate."));
                             }}
                           />
@@ -1313,51 +1328,142 @@ export default function NewApplicantProfilePage() {
                           type="button"
                           onClick={() => setShowUpdateEducationModal(true)}
                           className={PROFILE_ADD_LINK_CLASS}
-                          aria-label="Update education"
+                          aria-label="Add education"
                         >
-                          Update Education
+                          + Add
                         </button>
                       </div>
-                      <div className="px-5 pb-5 pt-4">
-                      {educationSummaryLines.length > 0 ? (
-                        <div className="space-y-2">
-                          {educationSummaryLines.map((line) => (
-                            <div key={`${line.label}-${line.value}`} className="break-words text-xs text-gray-600">
-                              <span className="font-medium text-[#374151]">{line.label}: </span>
-                              {line.value}
-                            </div>
-                          ))}
+                      <div className="space-y-3 px-5 pb-5 pt-4">
+                        <div className="flex items-center gap-2 text-xs text-[#6B7280]">
+                          <span>Source</span>
+                          <span className="inline-flex h-7 min-w-[72px] items-center rounded-md border border-[#E5E7EB] bg-white px-2.5 text-[#334155]">
+                            All
+                          </span>
                         </div>
-                      ) : (
-                        <div className="text-xs text-[#6B7280]">No education details on file yet.</div>
-                      )}
+                        {educationItems.length > 0 ? (
+                          <div className="space-y-2.5">
+                            {educationItems.map((item, index) => {
+                              const title =
+                                item.institution?.trim() ||
+                                workerProfileEducationTitle(
+                                  { title: item.title ?? null, degree: item.degree ?? "" },
+                                  `Education ${index + 1}`
+                                );
+                              const subtitle = [item.degree?.trim(), item.field?.trim()]
+                                .filter(Boolean)
+                                .join(" · ");
+                              const graduated = item.end_date?.trim();
+                              return (
+                                <div
+                                  key={`education-${index}-${title}`}
+                                  className="flex items-start gap-3 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-3"
+                                >
+                                  <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white text-[#64748B] ring-1 ring-[#E5E7EB]">
+                                    <FileText className="h-4 w-4" aria-hidden />
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                                      <div className="min-w-0">
+                                        <div className="truncate text-sm font-semibold text-[#0F172A]">
+                                          {title}
+                                        </div>
+                                        {subtitle ? (
+                                          <div className="mt-0.5 break-words text-xs text-[#64748B]">
+                                            {subtitle}
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                      {graduated ? (
+                                        <div className="shrink-0 text-xs text-[#64748B]">
+                                          Year Graduated {graduated}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="text-xs text-[#6B7280]">No education details on file yet.</div>
+                        )}
                       </div>
                   </div>
 
                     <div className={PROFILE_CARD_CLASS}>
                       <div className={PROFILE_CARD_HEADER_CLASS}>
                         <h2 className={PROFILE_CARD_TITLE_CLASS}>Experience</h2>
-                        <ProfileSectionNavLink
-                          href={profileSectionLinks.experience}
-                          ariaLabel="Edit years of experience"
-                          openEditAnchorId={PROFILE_YEARS_EXPERIENCE_ANCHOR_ID}
-                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowUpdateExperienceModal(true)}
+                          className={PROFILE_ADD_LINK_CLASS}
+                          aria-label="Add experience"
+                        >
+                          + Add
+                        </button>
                       </div>
-                      <div className="px-5 pb-5 pt-4">
-                      <div className="text-xs text-[#6B7280]">Job role</div>
-                      <div className="mt-2 break-words text-sm text-[#111827]">
-                        {data?.experience?.job_role ?? candidateRole}
-                      </div>
-                      <div className="mt-3 text-xs text-[#6B7280]">Years in profession</div>
-                      <div className="mt-2 text-sm text-[#111827]">
-                        {data?.experience?.years != null
-                          ? formatYearsExperience(data.experience.years)
-                          : formatYearsExperience(w?.years_experience)}
-                      </div>
-                      <div className="mt-3 text-xs text-[#6B7280]">Roles</div>
-                      <div className="mt-2 break-words text-sm text-[#111827]">
-                        {experienceRoleLabels.length > 0 ? experienceRoleLabels.join(", ") : "N/A"}
-                      </div>
+                      <div className="space-y-3 px-5 pb-5 pt-4">
+                        <div className="flex items-center gap-2 text-xs text-[#6B7280]">
+                          <span>Source</span>
+                          <span className="inline-flex h-7 min-w-[72px] items-center rounded-md border border-[#E5E7EB] bg-white px-2.5 text-[#334155]">
+                            All
+                          </span>
+                        </div>
+                        {experienceItems.length > 0 ? (
+                          <div className="space-y-2.5">
+                            {experienceItems.map((item, index) => {
+                              const title = workerProfileExperienceTitle(
+                                {
+                                  position: item.position ?? "",
+                                  company: item.company ?? "",
+                                },
+                                `Experience ${index + 1}`
+                              );
+                              const bullets = experienceDescriptionBullets({
+                                description: item.description ?? null,
+                                achievements: item.achievements,
+                              });
+                              const meta = [
+                                item.company?.trim(),
+                                [item.start_date, item.end_date].filter(Boolean).join(" – "),
+                                item.location?.trim(),
+                              ]
+                                .filter(Boolean)
+                                .join(" · ");
+                              return (
+                                <div
+                                  key={`experience-${index}-${title}`}
+                                  className="flex items-start gap-3 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-3"
+                                >
+                                  <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white text-[#64748B] ring-1 ring-[#E5E7EB]">
+                                    <FileText className="h-4 w-4" aria-hidden />
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-sm font-semibold text-[#0F172A]">{title}</div>
+                                    {meta ? (
+                                      <div className="mt-0.5 break-words text-xs text-[#64748B]">
+                                        {meta}
+                                      </div>
+                                    ) : null}
+                                    {bullets.length > 0 ? (
+                                      <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-5 text-[#475569]">
+                                        {bullets.map((bullet) => (
+                                          <li key={bullet} className="break-words">
+                                            {bullet}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="text-xs text-[#6B7280]">
+                            No experience from resume parsing yet. Click + Add to enter roles.
+                          </div>
+                        )}
                       </div>
                     </div>
 

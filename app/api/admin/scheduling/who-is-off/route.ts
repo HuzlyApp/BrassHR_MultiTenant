@@ -140,7 +140,7 @@ export async function GET(req: NextRequest) {
     const [{ data: timeOffData, error: timeOffError }, { data: facilityData, error: facilityError }, scheduledTimeOff] =
       await Promise.all([
         timeOffQuery,
-        supabase.from("facility").select("id, name").eq("tenant_id", scope.tenantId).order("name", { ascending: true }),
+        supabase.from("facility").select("id, name, client_id, clients(tenant_id, archived_at)").eq("tenant_id", scope.tenantId).eq("clients.tenant_id", scope.tenantId).is("archived_at", null).order("name", { ascending: true }),
         loadScheduledTimeOff(supabase, scope.tenantId, startCheck.value, endCheck.value,
           UUID_RE.test(facilityFilter) ? facilityFilter : undefined,
           isOffType(offTypeFilter) ? offTypeFilter : undefined),
@@ -149,7 +149,11 @@ export async function GET(req: NextRequest) {
     if (timeOffError) throw timeOffError;
     if (facilityError) throw facilityError;
 
-    const facilities = (facilityData ?? []).map((facility) => ({
+    const facilities = (facilityData ?? []).filter(facility => {
+      if (!facility.client_id) return true;
+      const client = (Array.isArray(facility.clients) ? facility.clients[0] : facility.clients) as { tenant_id?: string; archived_at?: string | null } | null;
+      return client?.tenant_id === scope.tenantId && !client.archived_at;
+    }).map((facility) => ({
       id: String(facility.id),
       name: facility.name?.trim() || "Facility",
     }));

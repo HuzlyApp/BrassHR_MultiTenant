@@ -187,6 +187,7 @@ export function ApplicantsMetricsCards({
 
   return (
     <div ref={containerRef} className="w-full min-w-0">
+    <p className="mb-2 text-xs text-[#64748B]">Each card counts unique applicants within its own selected period. Select the same period to compare counts. Candidates also includes profiles without an application.</p>
     <MobileCollapsibleMetrics className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4">
       {CARDS.map((card) => {
         const val = cardValues[card.id] ?? 0;

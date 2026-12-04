@@ -801,7 +801,7 @@ export function CandidatesListShell({
                 <MoreFiltersIcon />
                 Filters
                 {activeFilterCount > 0 ? (
-                  <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1.5 text-[10px] font-semibold leading-4 text-white">
+                  <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1.5 text-[10px] font-semibold leading-none tabular-nums text-white">
                     {activeFilterCount}
                   </span>
                 ) : null}
@@ -829,12 +829,15 @@ export function CandidatesListShell({
                     />
                   </>
                 ) : null}
-                <CompactFilterSelect
+                <ScrollableFilterSelect
                   ariaLabel="Jobs"
                   placeholder="All Jobs"
                   value={jobFilter}
                   onChange={setJobFilter}
                   options={jobOptions.map((job) => ({ value: job, label: job }))}
+                  searchable
+                  searchPlaceholder="Search jobs…"
+                  triggerClassName="w-[180px]"
                 />
                 <MatchScoreRangeFilter compact value={matchScoreFilter} onChange={setMatchScoreFilter} />
                 <ScrollableFilterSelect
@@ -864,7 +867,7 @@ export function CandidatesListShell({
                 <MoreFiltersIcon />
                 More Filters
                 {activeFilterCount > 0 ? (
-                  <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1.5 text-[10px] font-semibold leading-4 text-white">
+                  <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1.5 text-[10px] font-semibold leading-none tabular-nums text-white">
                     {activeFilterCount}
                   </span>
                 ) : null}

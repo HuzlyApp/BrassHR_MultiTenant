@@ -1,11 +1,11 @@
 /**
  * Turn audit/activity action keys (e.g. worker.profile.view) into readable labels.
  */
-export function collapseRepeatedProfileViews<T extends { action: string | null; created_at: string | null }>(rows: T[]): T[] {
+export function collapseRepeatedProfileViews<T extends { action: string | null; created_at: string | null; actor_user_id?: string | null }>(rows: T[]): T[] {
   const seen = new Set<string>();
   return rows.filter((row) => {
     if (humanizeActivityAction(row.action) !== "Viewed profile" || !row.created_at) return true;
-    const minute = row.created_at.slice(0, 16);
+    const minute = `${row.actor_user_id ?? ""}:${row.created_at.slice(0, 16)}`;
     if (seen.has(minute)) return false;
     seen.add(minute);
     return true;

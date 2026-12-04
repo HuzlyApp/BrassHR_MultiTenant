@@ -6,12 +6,13 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
-import { Check } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import {
@@ -116,9 +117,16 @@ const MENU_GAP = 6;
 const MENU_ESTIMATED_HEIGHT = 256;
 
 function isAllOption(opt: string, kind: FilterMenuId): boolean {
-  if (opt === "All") return true;
-  if (kind === "role") return opt === "All Roles" || opt === "All IT";
-  if (kind === "owner") return opt === "All Recruiters";
+  const normalized = opt.trim().toLowerCase();
+  if (normalized === "all") return true;
+  if (kind === "role") {
+    return (
+      normalized === "all jobs" ||
+      normalized === "all roles" ||
+      normalized === "all it"
+    );
+  }
+  if (kind === "owner") return normalized === "all recruiters";
   return false;
 }
 
@@ -129,6 +137,8 @@ function FilterMenuPortal({
   options,
   selectedValue,
   kind,
+  searchable = false,
+  searchPlaceholder = "Search…",
   onClose,
   onSelect,
 }: {
@@ -138,11 +148,30 @@ function FilterMenuPortal({
   options: string[];
   selectedValue: string;
   kind: FilterMenuId;
+  searchable?: boolean;
+  searchPlaceholder?: string;
   onClose: () => void;
   onSelect: (value: string) => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
   const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" });
+
+  const allOption = useMemo(
+    () => options.find((opt) => isAllOption(opt, kind)) ?? (kind === "role" ? "All jobs" : "All"),
+    [kind, options],
+  );
+
+  const filteredOptions = useMemo(() => {
+    const rest = options.filter((opt) => !isAllOption(opt, kind));
+    const needle = query.trim().toLowerCase();
+    if (!searchable || !needle) return [allOption, ...rest];
+    return [
+      allOption,
+      ...rest.filter((opt) => opt.toLowerCase().includes(needle)),
+    ];
+  }, [allOption, kind, options, query, searchable]);
 
   const updatePosition = useCallback(() => {
     const rect = anchor.getBoundingClientRect();
@@ -172,7 +201,7 @@ function FilterMenuPortal({
 
   useLayoutEffect(() => {
     updatePosition();
-  }, [updatePosition]);
+  }, [updatePosition, filteredOptions.length, query]);
 
   useEffect(() => {
     window.addEventListener("resize", updatePosition);
@@ -184,6 +213,12 @@ function FilterMenuPortal({
   }, [updatePosition]);
 
   useEffect(() => {
+    if (!searchable) return;
+    const timer = window.setTimeout(() => searchRef.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [searchable]);
+
+  useEffect(() => {
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (anchor.contains(target)) return;
@@ -191,7 +226,12 @@ function FilterMenuPortal({
       onClose();
     };
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      if (searchable && query.trim()) {
+        setQuery("");
+        return;
+      }
+      onClose();
     };
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleEscape);
@@ -199,7 +239,7 @@ function FilterMenuPortal({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [anchor, onClose]);
+  }, [anchor, onClose, query, searchable]);
 
   if (typeof document === "undefined") return null;
 
@@ -209,30 +249,69 @@ function FilterMenuPortal({
       role="listbox"
       data-filter-dropdown-menu=""
       style={style}
-      className="z-[220] max-h-64 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white py-1 shadow-lg"
+      className="z-[220] flex max-h-72 flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-lg"
     >
-      {options.map((opt) => {
-        const all = isAllOption(opt, kind);
-        const isSelected = selectedValue ? selectedValue === opt : all;
-        return (
-          <button
-            key={opt}
-            type="button"
-            role="option"
-            aria-selected={isSelected}
-            onClick={() => {
-              onSelect(all ? "" : opt);
-              onClose();
-            }}
-            className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs text-[#334155] hover:bg-[#F8FAFC]"
-          >
-            <span className="min-w-0 truncate pr-2">{opt}</span>
-            {isSelected ? (
-              <Check className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} />
+      {searchable ? (
+        <div className="shrink-0 border-b border-[#E5E7EB] bg-white p-2">
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]"
+                aria-hidden
+              />
+              <input
+                ref={searchRef}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={searchPlaceholder}
+                className="h-8 w-full rounded-lg border border-[#CBD5E1] bg-white py-1.5 pl-8 pr-2 text-xs text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
+              />
+            </div>
+            {query.trim() ? (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] font-semibold text-[#475569] transition hover:bg-[#F8FAFC]"
+              >
+                <X className="h-3 w-3" aria-hidden />
+                Reset
+              </button>
             ) : null}
-          </button>
-        );
-      })}
+          </div>
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1 overflow-y-auto py-1">
+        {filteredOptions.length ? (
+          filteredOptions.map((opt) => {
+            const all = isAllOption(opt, kind);
+            const isSelected = selectedValue ? selectedValue === opt : all;
+            return (
+              <button
+                key={opt}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                title={opt}
+                onClick={() => {
+                  onSelect(all ? "" : opt);
+                  onClose();
+                }}
+                className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs text-[#334155] hover:bg-[#F8FAFC]"
+              >
+                <span className="min-w-0 truncate pr-2">{opt}</span>
+                {isSelected ? (
+                  <Check className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} />
+                ) : null}
+              </button>
+            );
+          })
+        ) : (
+          <p className="px-3 py-4 text-center text-xs text-[#94A3B8]">
+            {query.trim() ? `No jobs for “${query.trim()}”.` : "No options"}
+          </p>
+        )}
+      </div>
     </div>,
     document.body
   );
@@ -247,6 +326,9 @@ function FilterSelect({
   menuWidth,
   accentColor,
   buttonClassName,
+  emptyLabel = "All",
+  searchable = false,
+  searchPlaceholder = "Search…",
   onOpen,
   onClose,
   onChange,
@@ -259,6 +341,9 @@ function FilterSelect({
   menuWidth: number;
   accentColor: string;
   buttonClassName: string;
+  emptyLabel?: string;
+  searchable?: boolean;
+  searchPlaceholder?: string;
   onOpen: () => void;
   onClose: () => void;
   onChange: (next: string) => void;
@@ -279,7 +364,7 @@ function FilterSelect({
         className={buttonClassName}
       >
         <span className="truncate">
-          {label} • {value || "All"}
+          {label} • {value || emptyLabel}
         </span>
         <img src="/icons/applicants/icon-chevron-down.svg" alt="" className="shrink-0" />
       </button>
@@ -291,6 +376,8 @@ function FilterSelect({
           options={options}
           selectedValue={value}
           kind={id}
+          searchable={searchable}
+          searchPlaceholder={searchPlaceholder}
           onClose={onClose}
           onSelect={onChange}
         />
@@ -327,7 +414,7 @@ export function ApplicantsFilterBar({
   viewMode,
   onViewModeChange,
   searching = false,
-  roleOptions = ["All", "IT Project Manager", "Software Engineer", "ERP Admin", "QA Analyst", "Data Analyst"],
+  roleOptions = ["All jobs", "IT Project Manager", "Software Engineer", "ERP Admin", "QA Analyst", "Data Analyst"],
   clientOptions = ["All", "ZippyCorp", "HealthTech", "Nexus Medical", "Apex Systems"],
   ownerOptions = ["All", "Me", "Unassigned"],
   matchOptions = ["All", "Strong", "Review", "Not Match"],
@@ -428,8 +515,11 @@ export function ApplicantsFilterBar({
             value={roleFilter}
             options={roleOptions}
             open={openMenu === "role"}
-            menuWidth={240}
+            menuWidth={280}
             accentColor={primaryColor}
+            emptyLabel="All jobs"
+            searchable
+            searchPlaceholder="Search jobs…"
             buttonClassName={`${chipClass} w-full max-w-none justify-between sm:w-auto sm:max-w-[220px] sm:justify-start`}
             onOpen={() => setOpenMenu("role")}
             onClose={closeMenus}
@@ -441,8 +531,10 @@ export function ApplicantsFilterBar({
             value={clientFilter}
             options={clientOptions}
             open={openMenu === "client"}
-            menuWidth={208}
+            menuWidth={240}
             accentColor={primaryColor}
+            searchable
+            searchPlaceholder="Search clients…"
             buttonClassName={`${chipClass} w-full max-w-none justify-between sm:w-auto sm:max-w-[200px] sm:justify-start`}
             onOpen={() => setOpenMenu("client")}
             onClose={closeMenus}
@@ -502,7 +594,7 @@ export function ApplicantsFilterBar({
               <img src="/icons/applicants/icon-filters.svg" alt="" />
               {activeFilterCount > 0 && (
                 <span
-                  className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                  className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold leading-none tabular-nums"
                   style={{ backgroundColor: primaryColor, color: textOnPrimary }}
                 >
                   {activeFilterCount}
