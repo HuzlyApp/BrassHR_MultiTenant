@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { INDUSTRY_CATALOG } from "./industry-catalog";
 
 const migration = readFileSync(resolve("supabase/migrations/20261203171504_seed_dec2_industry_profession_masters.sql"), "utf8");
+const recordedSeed = readFileSync(resolve("supabase/migrations/20261203171640_seed_dec2_industry_profession_masters.sql"), "utf8");
 const schemaFile = (name: string) => readFileSync(resolve("supabase/migrations", name), "utf8");
 const tableDefinition = (sql: string, table: string) => {
   const definition = sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table} \\([\\s\\S]*?\\n\\);`))?.[0];
@@ -63,7 +64,8 @@ describe("industry and profession master migration", () => {
 
   it("can be reapplied without duplicate entries or changing existing tenant records", async () => {
     const before = (await db.query("SELECT * FROM public.tenant_professions")).rows;
-    await db.exec(migration);
+    expect(recordedSeed.replace(/\r\n/g, "\n").trim()).toBe(migration.replace(/\r\n/g, "\n").trim());
+    await db.exec(recordedSeed);
     expect((await db.query("SELECT count(*)::integer AS total FROM public.profession_catalog")).rows).toEqual([{ total: 24 }]);
     expect((await db.query("SELECT * FROM public.tenant_professions")).rows).toEqual(before);
   });
