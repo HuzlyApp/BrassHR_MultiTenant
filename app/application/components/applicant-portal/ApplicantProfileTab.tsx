@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
+import { openApplicantPortalFile } from "./open-portal-file";
 import { useWorkerAccountOverview } from "./WorkerAccountContext";
 import { WorkerAccountApplicationsTab } from "./WorkerAccountApplicationsTab";
 // import { WorkerAccountEmploymentTab } from "./WorkerAccountEmploymentTab";
@@ -19,13 +20,7 @@ export function ApplicantProfileTab() {
   async function handleDownloadDocument(source: "portal" | "required", id: string) {
     const headers = await authHeaders();
     if (!headers) return;
-    const res = await fetch(
-      `/api/applicant-portal/files?source=${encodeURIComponent(source)}&id=${encodeURIComponent(id)}`,
-      { headers }
-    );
-    const payload = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-    if (!res.ok || !payload.url) return;
-    window.open(payload.url, "_blank", "noopener,noreferrer");
+    await openApplicantPortalFile(headers, source, id);
   }
 
   if (activeTab === "overview") {
