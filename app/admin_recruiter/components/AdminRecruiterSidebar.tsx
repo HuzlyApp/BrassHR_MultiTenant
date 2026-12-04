@@ -46,7 +46,11 @@ import { clearStaffAccessCache, useStaffModuleAccess } from "@/lib/admin/hooks/u
 import { sidebarLinkIsActive } from "@/lib/admin/sidebar-nav-state";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { recruiterLogoutLoginHref } from "@/lib/auth/recruiter-sign-in";
-import { SIDEBAR_NAV_ACTIVE_TEXT_CLASS } from "@/lib/sidebar/sidebar-nav-styles";
+import {
+  SIDEBAR_NAV_ACTIVE_TEXT_CLASS,
+  SIDEBAR_NAV_GROUP_LABEL_CLASS,
+  SIDEBAR_NAV_LABEL_CLASS,
+} from "@/lib/sidebar/sidebar-nav-styles";
 
 /** Figma `text/text-brass-navy` — inactive admin sidebar labels. */
 const ADMIN_SIDEBAR_INACTIVE_TEXT_CLASS = "text-[#012352]";
@@ -679,7 +683,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                       colorHex={iconTintHex}
                     />
                     {!isCollapsed && !isMobileRail ? (
-                      <span className="truncate font-normal text-[14px] leading-5 tracking-normal">
+                      <span className={`truncate font-normal ${SIDEBAR_NAV_LABEL_CLASS}`}>
                         {section.label}
                       </span>
                     ) : null}
@@ -705,7 +709,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                             <button
                               type="button"
                               onClick={(event) => handleSectionToggleClick(child.label, event)}
-                              className={`admin-recruiter-sidebar-submenu-item flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent text-left font-normal text-[14px] leading-5 tracking-normal ${submenuTextClass(child.active)}`}
+                              className={`admin-recruiter-sidebar-submenu-item flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent text-left font-normal ${SIDEBAR_NAV_LABEL_CLASS} ${submenuTextClass(child.active)}`}
                               aria-expanded={groupOpen}
                               aria-label={`${groupOpen ? "Collapse" : "Expand"} ${child.label}`}
                             >
@@ -719,7 +723,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                                     <div
                                       key={`${child.label}-${nested.label}`}
                                       title={nested.disabled ? `${nested.label} (Coming soon)` : nested.label}
-                                      className={`admin-recruiter-sidebar-submenu-item group relative block cursor-default overflow-hidden rounded-md font-normal text-[14px] leading-5 tracking-normal ${submenuTextClass(false, true)}`}
+                                      className={`admin-recruiter-sidebar-submenu-item group relative block cursor-default overflow-hidden rounded-md font-normal ${SIDEBAR_NAV_LABEL_CLASS} ${submenuTextClass(false, true)}`}
                                       aria-disabled
                                     >
                                       <span>{nested.label}</span>
@@ -730,7 +734,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                                       href={nested.href}
                                       onClick={() => handleNavClick(nested.href)}
                                       aria-current={nested.active ? "page" : undefined}
-                                      className={`admin-recruiter-sidebar-submenu-item group relative block overflow-hidden rounded-md font-normal text-[14px] leading-5 tracking-normal transition-colors hover:text-[color:var(--brand-primary)] ${submenuTextClass(nested.active)}`}
+                                      className={`admin-recruiter-sidebar-submenu-item group relative block overflow-hidden rounded-md font-normal ${SIDEBAR_NAV_LABEL_CLASS} transition-colors hover:text-[color:var(--brand-primary)] ${submenuTextClass(nested.active)}`}
                                     >
                                       <span>{nested.label}</span>
                                       {nested.active ? (
@@ -750,7 +754,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                         <div
                           key={`${section.label}-${child.label}`}
                           title={child.disabled ? `${child.label} (Coming soon)` : child.label}
-                          className={`admin-recruiter-sidebar-submenu-item group relative block cursor-default overflow-hidden rounded-md font-normal text-[14px] leading-5 tracking-normal ${submenuTextClass(false, true)}`}
+                          className={`admin-recruiter-sidebar-submenu-item group relative block cursor-default overflow-hidden rounded-md font-normal ${SIDEBAR_NAV_LABEL_CLASS} ${submenuTextClass(false, true)}`}
                           aria-disabled
                         >
                           <span>{child.label}</span>
@@ -761,7 +765,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                           href={child.href}
                           onClick={() => handleNavClick(child.href)}
                           aria-current={child.active ? "page" : undefined}
-                          className={`admin-recruiter-sidebar-submenu-item group relative block overflow-hidden rounded-md font-normal text-[14px] leading-5 tracking-normal transition-colors hover:text-[color:var(--brand-primary)] ${submenuTextClass(child.active)}`}
+                          className={`admin-recruiter-sidebar-submenu-item group relative block overflow-hidden rounded-md font-normal ${SIDEBAR_NAV_LABEL_CLASS} transition-colors hover:text-[color:var(--brand-primary)] ${submenuTextClass(child.active)}`}
                         >
                           <span>{child.label}</span>
                           {child.active ? (
@@ -789,7 +793,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                   colorHex={iconTintHex}
                 />
                 {!isCollapsed ? (
-                  <span className="font-normal text-[14px] leading-5 tracking-normal transition-colors">{section.label}</span>
+                  <span className={`font-normal ${SIDEBAR_NAV_LABEL_CLASS} transition-colors`}>{section.label}</span>
                 ) : null}
               </div>
             ) : (
@@ -809,7 +813,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                   colorHex={iconTintHex}
                 />
                 {!isCollapsed ? (
-                  <span className="font-normal text-[14px] leading-5 tracking-normal transition-colors">
+                  <span className={`font-normal ${SIDEBAR_NAV_LABEL_CLASS} transition-colors`}>
                     {section.label}
                   </span>
                 ) : null}
@@ -850,15 +854,17 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                 name={profileName}
                 photoUrl={profilePhoto}
                 size="sm"
-                className="text-[14px]!"
+                className={`${SIDEBAR_NAV_LABEL_CLASS}!`}
               />
               <NavPendingCue />
             </Link>
           ) : null}
           {!isCollapsed ? (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[14px] leading-5 font-semibold text-[#012352]">{profileName}</p>
-              <p className="truncate text-[10px] leading-[15px] font-normal text-[#94A3B8]">{profileRole}</p>
+              <p className={`truncate font-semibold text-[#012352] ${SIDEBAR_NAV_LABEL_CLASS}`}>{profileName}</p>
+              <p className={`truncate font-normal text-[#94A3B8] ${SIDEBAR_NAV_GROUP_LABEL_CLASS} normal-case`}>
+                {profileRole}
+              </p>
             </div>
           ) : null}
           <button
@@ -971,7 +977,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
               setSettingsMiniOpen(false);
               onOpenMainSidebar?.();
             }}
-            className="mb-3 w-full text-left text-xs font-medium text-[color:var(--brand-primary)] underline-offset-2 hover:underline"
+            className={`mb-3 w-full text-left font-medium text-[color:var(--brand-primary)] underline-offset-2 hover:underline ${SIDEBAR_NAV_LABEL_CLASS}`}
           >
             Open main sidebar
           </button>
@@ -980,7 +986,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
               <div key={group.id} className="flex flex-col gap-3">
                 {groupIndex > 0 ? <div className="h-px w-full bg-[#E5E7EB]" role="separator" /> : null}
                 {group.label ? (
-                  <p className="text-xs font-semibold uppercase leading-[18px] text-[#4B5563]">
+                  <p className={`${SIDEBAR_NAV_GROUP_LABEL_CLASS} text-[#4B5563]`}>
                     {group.label}
                   </p>
                 ) : null}
@@ -1000,7 +1006,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                           setSettingsMiniOpen(false);
                         }}
                         aria-current={active ? "page" : undefined}
-                        className={`flex w-full items-center gap-1.5 overflow-hidden rounded px-2 py-1.5 text-xs leading-4 transition-colors ${
+                        className={`flex w-full items-center gap-1.5 overflow-hidden rounded px-2 py-1.5 transition-colors ${SIDEBAR_NAV_LABEL_CLASS} ${
                           active
                             ? "border border-[color:var(--brand-primary)] bg-white text-[color:var(--brand-primary)]"
                             : "border border-transparent text-[#012352] hover:bg-[#F8FAFC]"

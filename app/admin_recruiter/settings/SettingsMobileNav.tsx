@@ -8,6 +8,7 @@ import {
   isSettingsNavItemActive,
   visibleSettingsNavGroups,
 } from "@/app/admin_recruiter/settings/settings-nav";
+import { SIDEBAR_NAV_LABEL_CLASS } from "@/lib/sidebar/sidebar-nav-styles";
 
 /** Compact horizontal nav for viewports where the Figma sidebar is hidden. */
 export default function SettingsMobileNav() {
@@ -55,7 +56,7 @@ export default function SettingsMobileNav() {
             key={item.id}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded px-2.5 py-1.5 text-xs transition-colors ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded px-2.5 py-1.5 transition-colors ${SIDEBAR_NAV_LABEL_CLASS} ${
               active
                 ? "border border-[color:var(--brand-primary)] text-[color:var(--brand-primary)]"
                 : "border border-[#E5E7EB] text-[#012352]"
