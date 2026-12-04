@@ -23,7 +23,7 @@ import {
   RESUME_PARSE_FAILED_USER_MESSAGE,
 } from "@/lib/resumeParseQuality"
 import { useOnboardingConfigOptional } from "@/app/components/onboarding/OnboardingConfigProvider"
-import { findResumeUploadStep, markResumeUploadStepComplete } from "@/lib/onboarding/mark-resume-upload-step-complete"
+import { findResumeUploadStep, markResumeUploadStepInProgress } from "@/lib/onboarding/mark-resume-upload-step-complete"
 import { ensureApplicantWorker } from "@/lib/onboarding/ensure-applicant-worker"
 import { useResumeParsePoll } from "@/lib/resume/use-resume-parse-poll"
 
@@ -146,8 +146,6 @@ export default function Step1Success() {
           return
         }
 
-        localStorage.setItem("step1ReviewCompleted", "true")
-
         const resumeStep = findResumeUploadStep(onboarding?.config)
 
         try {
@@ -156,7 +154,7 @@ export default function Step1Success() {
                 (row) => row.onboarding_step_id === resumeStep.id
               )?.status
             : undefined
-          await markResumeUploadStepComplete({
+          await markResumeUploadStepInProgress({
             updateStepStatus: onboarding?.updateStepStatus,
             config: onboarding?.config,
             resumePath: localStorage.getItem("resumeStoragePath")?.trim() || null,

@@ -54,7 +54,7 @@ import { persistStepProgress } from "@/lib/onboarding/use-mark-step-in-progress-
 import {
   findResumeUploadStep,
   hasLocalResumeUpload,
-  markResumeUploadStepComplete,
+  markResumeUploadStepInProgress,
 } from "@/lib/onboarding/mark-resume-upload-step-complete"
 import {
   adjacentStepRoute,
@@ -433,8 +433,8 @@ function Step1ReviewContent() {
       ? onboarding.progress?.steps?.find((row) => row.onboarding_step_id === resumeStep.id)
           ?.status
       : undefined
-    if (resumeStepStatus === "completed" || resumeStepStatus === "skipped") return
-    void markResumeUploadStepComplete({
+    if (resumeStepStatus === "completed" || resumeStepStatus === "skipped" || resumeStepStatus === "in_progress") return
+    void markResumeUploadStepInProgress({
       updateStepStatus: onboarding.updateStepStatus,
       config: onboarding.config,
       currentStatus: resumeStepStatus,
@@ -909,34 +909,32 @@ function Step1ReviewContent() {
       // async React state-update timing issue where onboarding.waitingOnInternal
       // still reflects the pre-completion state at this point.
       const configForFrontier = nav.config
-      const simulatedProgress = onboarding?.progress
-        ? {
-            ...onboarding.progress,
-            steps: (
-              onboarding.progress.steps?.some(
-                (r) =>
-                  (resumeStep && r.onboarding_step_id === resumeStep.id) ||
-                  r.step_key === resumeStep?.step_key
-              )
-                ? onboarding.progress.steps.map((r) =>
-                    (resumeStep && r.onboarding_step_id === resumeStep.id) ||
-                    r.step_key === resumeStep?.step_key
-                      ? { ...r, status: "completed" as const }
-                      : r
-                  )
-                : [
-                    ...(onboarding.progress.steps ?? []),
-                    {
-                      onboarding_step_id: resumeStep?.id ?? "",
-                      step_key: resumeStep?.step_key ?? "resume_upload",
-                      status: "completed" as const,
-                      completed_at: new Date().toISOString(),
-                      data: {},
-                    },
-                  ]
-            ),
-          }
-        : null
+      const completedStepRow = {
+        onboarding_step_id: resumeStep?.id ?? "",
+        step_key: resumeStepKey,
+        status: "completed" as const,
+        completed_at: new Date().toISOString(),
+        data: {},
+      }
+      const existingSteps = onboarding?.progress?.steps ?? []
+      const hasResumeStepRow = existingSteps.some(
+        (r) =>
+          (resumeStep && r.onboarding_step_id === resumeStep.id) ||
+          r.step_key === resumeStepKey
+      )
+      const simulatedProgress = {
+        progressId: onboarding?.progress?.progressId ?? "",
+        status: onboarding?.progress?.status ?? ("in_progress" as const),
+        ...(onboarding?.progress ?? {}),
+        steps: hasResumeStepRow
+          ? existingSteps.map((r) =>
+              (resumeStep && r.onboarding_step_id === resumeStep.id) ||
+              r.step_key === resumeStepKey
+                ? { ...r, status: "completed" as const }
+                : r
+            )
+          : [...existingSteps, completedStepRow],
+      }
 
       const willWaitOnInternal =
         configForFrontier?.candidateEngineOrder != null

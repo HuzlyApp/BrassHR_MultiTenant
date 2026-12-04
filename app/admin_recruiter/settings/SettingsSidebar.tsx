@@ -10,6 +10,10 @@ import {
   type SettingsNavItem,
 } from "@/app/admin_recruiter/settings/settings-nav";
 import { useStaffModuleAccess } from "@/lib/admin/hooks/use-staff-module-access";
+import {
+  SIDEBAR_NAV_GROUP_LABEL_CLASS,
+  SIDEBAR_NAV_LABEL_CLASS,
+} from "@/lib/sidebar/sidebar-nav-styles";
 
 function NavItemLink({
   item,
@@ -26,7 +30,7 @@ function NavItemLink({
       href={item.href}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      className={`flex w-full items-center gap-1.5 overflow-hidden rounded px-2 py-1.5 text-xs leading-4 transition-colors ${
+      className={`flex w-full items-center gap-1.5 overflow-hidden rounded px-2 py-1.5 transition-colors ${SIDEBAR_NAV_LABEL_CLASS} ${
         active
           ? "border border-[color:var(--brand-primary)] bg-white text-[color:var(--brand-primary)]"
           : "border border-transparent text-[#012352] hover:bg-[#F8FAFC]"
@@ -83,14 +87,14 @@ export default function SettingsSidebar() {
     >
       <nav className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain">
         {loading && groups.length === 0 ? (
-          <p className="px-2 text-xs text-[#6B7280]">Loading…</p>
+          <p className={`px-2 text-[#6B7280] ${SIDEBAR_NAV_LABEL_CLASS}`}>Loading…</p>
         ) : null}
         {groups.map((group, groupIndex) => (
           <div key={group.id} className="flex flex-col gap-3">
             {groupIndex > 0 ? <div className="h-px w-full bg-[#E5E7EB]" role="separator" /> : null}
             <div className="flex flex-col gap-3">
               {group.label ? (
-                <p className="text-xs font-semibold uppercase leading-[18px] text-[#4B5563]">
+                <p className={`${SIDEBAR_NAV_GROUP_LABEL_CLASS} text-[#4B5563]`}>
                   {group.label}
                 </p>
               ) : null}
