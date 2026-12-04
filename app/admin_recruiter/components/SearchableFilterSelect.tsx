@@ -274,7 +274,7 @@ export function SearchableFilterSelect({
 
 /** Use on Radix Dialog.Content so portaled filter menus stay interactive. */
 export function preventDialogDismissForSearchableFilterMenu(
-  event: { target: EventTarget; preventDefault: () => void },
+  event: { target: EventTarget | null; preventDefault: () => void },
 ) {
   const target = event.target;
   if (!(target instanceof Element)) return;
