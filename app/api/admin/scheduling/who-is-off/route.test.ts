@@ -11,7 +11,7 @@ vi.mock("@/lib/scheduling/time-off-service", () => ({
   },
 }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ from: (table: string) => {
-  const query: object = new Proxy({}, { get: (_, key) => key === "then" ? (resolve: (value: unknown) => void) => resolve({ data: state.filters.some(f => f[1] === "is" && f[2] === "archived_at" && f[3] === null) ? [{ id: "active", name: "Active" }] : [{ id: "archived", name: "Archived" }], error: null }) : (...args: unknown[]) => { state.filters.push([table, key, ...args]); return query; } });
+  const query: object = new Proxy({}, { get: (_, key) => key === "then" ? (resolve: (value: unknown) => void) => resolve({ data: state.filters.some(f => f[1] === "is" && f[2] === "archived_at" && f[3] === null) ? [{ id: "active", name: "Active" }, { id: "hidden", name: "Archived client facility", client_id: "client-a", clients: { tenant_id: "tenant-a", archived_at: "2026-01-01" } }] : [{ id: "archived", name: "Archived" }], error: null }) : (...args: unknown[]) => { state.filters.push([table, key, ...args]); return query; } });
   return query;
 } }) }));
 import { GET } from "./route";

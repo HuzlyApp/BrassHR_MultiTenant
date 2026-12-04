@@ -17,6 +17,7 @@ type FacilityRow = {
   phone: string | null;
   about: string | null;
   created_at: string;
+  archived_at?: string | null;
 };
 
 type ShiftRow = {
@@ -107,22 +108,25 @@ export async function loadFacilitiesForTenant(
   archived = false
 ): Promise<FacilitiesListResponse> {
   let query = supabase.from("facility")
-    .select("id, tenant_id, client_id, name, address, phone, about, created_at")
+    .select("id, tenant_id, client_id, name, address, phone, about, created_at, archived_at")
     .eq("tenant_id", tenantId).order("created_at", { ascending: false });
-  query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (clientId) query = query.eq("client_id", clientId);
-  const [{ data: facilityRows, error: facilityError }, assignmentCounts, clientResult] = await Promise.all([
-    query,
+  const [assignmentCounts, clientResult] = await Promise.all([
     loadAssignmentCountsByFacility(supabase, tenantId),
-    supabase.from("clients").select("id, company_name").eq("tenant_id", tenantId).is("archived_at", null).order("company_name"),
+    supabase.from("clients").select("id, company_name, archived_at").eq("tenant_id", tenantId).order("company_name"),
   ]);
   if (clientResult.error) throw clientResult.error;
-
+  const activeClients = (clientResult.data ?? []).filter(client => !client.archived_at);
+  const archivedClientIds = (clientResult.data ?? []).filter(client => client.archived_at).map(client => String(client.id));
+  query = archived
+    ? query.or(`archived_at.not.is.null${archivedClientIds.length ? `,client_id.in.(${archivedClientIds.join(",")})` : ""}`)
+    : query.is("archived_at", null);
+  const { data: facilityRows, error: facilityError } = await query;
   if (facilityError) throw facilityError;
 
-  const activeClientIds = new Set((clientResult.data ?? []).map((client) => String(client.id)));
+  const activeClientIds = new Set(activeClients.map(client => String(client.id)));
   const visibleFacilityRows = archived
-    ? ((facilityRows ?? []) as FacilityRow[])
+    ? ((facilityRows ?? []) as FacilityRow[]).filter(row => row.archived_at || archivedClientIds.includes(String(row.client_id)))
     : ((facilityRows ?? []) as FacilityRow[]).filter(
         (row) => !row.client_id || activeClientIds.has(String(row.client_id))
       );
@@ -145,7 +149,7 @@ export async function loadFacilitiesForTenant(
   });
 
   return {
-    clients: (clientResult.data ?? []).map((client) => ({ id: String(client.id), name: String(client.company_name || "Client organization") })),
+    clients: activeClients.map((client) => ({ id: String(client.id), name: String(client.company_name || "Client organization") })),
     facilities,
     meta: { tenantId, total: facilities.length },
   };
