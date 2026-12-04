@@ -3,6 +3,7 @@ import {
   addDaysToIsoDate,
   formatEmployeeShiftOverlapMessage,
   formatShiftRange,
+  shiftIntervalMinutes,
   parseEmployeeScheduleShiftInput,
   shiftsOverlap,
   calendarViewRange,
