@@ -1,9 +1,9 @@
 import {
+  APPLICATIONS_ROUTE,
   CLIENT_SIDEBAR_SECTIONS,
   type SidebarLink,
   type SidebarSection,
 } from "@/app/admin_recruiter/components/sidebar-config";
-import { candidatesListPath, emptyCandidatesListUrlState } from "@/lib/workers/candidates-list-url";
 
 export type AdminHeaderSearchItem = {
   id: string;
@@ -90,7 +90,7 @@ const PAGE_CATALOG = flattenSections(CLIENT_SIDEBAR_SECTIONS);
 
 const FEATURED_HREFS = [
   "/admin_recruiter/home",
-  "/admin_recruiter/candidates",
+  APPLICATIONS_ROUTE,
   "/admin_recruiter/jobs",
   "/admin_recruiter/workers",
   "/admin_recruiter/messages",
@@ -151,10 +151,10 @@ export function adminHeaderSearchShortcuts(query: string): AdminHeaderSearchItem
   const encoded = encodeURIComponent(trimmed);
   return [
     {
-      id: `shortcut:candidates:${trimmed.toLowerCase()}`,
-      label: `Search candidates for “${trimmed}”`,
-      description: "Open Candidates with this query",
-      href: candidatesListPath({ ...emptyCandidatesListUrlState(), q: trimmed }),
+      id: `shortcut:applicants:${trimmed.toLowerCase()}`,
+      label: `Search applicants for “${trimmed}”`,
+      description: "Open Applicants with this query",
+      href: applicantsResultsHref(trimmed),
       kind: "shortcut",
     },
     {
@@ -174,6 +174,13 @@ export function adminHeaderSearchShortcuts(query: string): AdminHeaderSearchItem
   ];
 }
 
+export function applicantsResultsHref(query: string): string {
+  const trimmed = query.trim();
+  if (!trimmed) return APPLICATIONS_ROUTE;
+  return `${APPLICATIONS_ROUTE}?q=${encodeURIComponent(trimmed)}`;
+}
+
+/** @deprecated Use applicantsResultsHref — old Candidates list is retired. */
 export function candidatesResultsHref(query: string): string {
-  return candidatesListPath({ ...emptyCandidatesListUrlState(), q: query.trim() });
+  return applicantsResultsHref(query);
 }

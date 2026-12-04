@@ -1038,6 +1038,14 @@ export default function JobApplicationsPage() {
   }, [searchParams]);
 
   useEffect(() => {
+    // Header search deep-links with ?q=; only apply when present so tab URL updates don't wipe local typing.
+    const next = searchParams.get("q")?.trim() || "";
+    if (!next) return;
+    setCandidateSearchQuery((current) => (current === next ? current : next));
+    setDebouncedCandidateSearchQuery((current) => (current === next ? current : next));
+  }, [searchParams]);
+
+  useEffect(() => {
     void (async () => {
       try {
         const [statusRes, stageRes] = await Promise.all([

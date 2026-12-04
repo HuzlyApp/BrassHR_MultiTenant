@@ -15,7 +15,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   adminHeaderSearchShortcuts,
-  candidatesResultsHref,
+  applicantsResultsHref,
   searchAdminHeaderPages,
   type AdminHeaderSearchItem,
 } from "@/lib/admin/admin-header-search";
@@ -257,7 +257,7 @@ export default function AdminHeaderSearch() {
       return;
     }
     setOpen(false);
-    router.push(candidatesResultsHref(trimmed));
+    router.push(applicantsResultsHref(trimmed));
     setQuery("");
   }, [activeIndex, flatResults, navigateTo, query, router]);
 
