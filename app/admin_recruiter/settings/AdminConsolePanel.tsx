@@ -271,31 +271,48 @@ function RowActionMenu({
     const button = buttonRef.current;
     if (!button) return;
     const rect = button.getBoundingClientRect();
-    const width = 208;
-    const estimatedHeight = 148;
-    const openUp = window.innerHeight - rect.bottom < estimatedHeight && rect.top > estimatedHeight;
+    const width = 224;
+    const pad = 8;
+    const gap = 4;
+    const measured = menuRef.current?.getBoundingClientRect().height;
+    const height = measured && measured > 0 ? measured : 280;
+    const spaceBelow = window.innerHeight - rect.bottom - pad;
+    const spaceAbove = rect.top - pad;
+    const openUp = spaceBelow < height && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(160, openUp ? spaceAbove - gap : spaceBelow - gap);
+    const top = openUp
+      ? Math.max(pad, rect.top - Math.min(height, maxHeight) - gap)
+      : rect.bottom + gap;
+    const left = Math.min(
+      Math.max(pad, rect.right - width),
+      window.innerWidth - width - pad
+    );
     setMenuStyle({
       position: "fixed",
-      top: openUp ? rect.top - estimatedHeight - 4 : rect.bottom + 4,
-      left: Math.max(8, rect.right - width),
+      top,
+      left,
       width,
-      zIndex: 40,
+      maxHeight,
+      zIndex: 200,
     });
   }, []);
 
   useLayoutEffect(() => {
-    if (!open) {
+    if (!open || disabled) {
       setMenuStyle(null);
       return;
     }
+    // First paint uses an estimate; second pass uses the real menu height.
     placeMenu();
+    const raf = window.requestAnimationFrame(() => placeMenu());
     window.addEventListener("resize", placeMenu);
     window.addEventListener("scroll", placeMenu, true);
     return () => {
+      window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", placeMenu);
       window.removeEventListener("scroll", placeMenu, true);
     };
-  }, [open, placeMenu]);
+  }, [open, disabled, placeMenu, children]);
 
   useEffect(() => {
     if (!open) return;
@@ -329,13 +346,13 @@ function RowActionMenu({
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>
-      {open && !disabled && menuStyle
+      {open && !disabled
         ? createPortal(
             <div
               ref={menuRef}
               role="menu"
-              style={menuStyle}
-              className="overflow-hidden rounded-lg border border-[#E5E7EB] bg-white py-1 shadow-lg"
+              style={menuStyle ?? { position: "fixed", top: -9999, left: -9999, width: 224, visibility: "hidden" }}
+              className="overflow-y-auto overscroll-contain rounded-lg border border-[#E5E7EB] bg-white py-1 shadow-[0_12px_30px_rgba(15,23,42,0.18)]"
             >
               {children}
             </div>,
