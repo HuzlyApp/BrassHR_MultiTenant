@@ -975,6 +975,8 @@ export default function JobApplicationsPage() {
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [pendingArchiveIds, setPendingArchiveIds] = useState<string[]>([]);
   const [pendingArchiveLabel, setPendingArchiveLabel] = useState("this candidate");
+  /** Sync lock so sequential bulk archives are not blocked by stale React state. */
+  const statusBusyIdRef = useRef<string | null>(null);
   const [actionTargetRowId, setActionTargetRowId] = useState<string | null>(null);
   const [messageOpen, setMessageOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
@@ -2600,25 +2602,34 @@ export default function JobApplicationsPage() {
       return;
     }
     setArchiveBusy(true);
-    let archived = 0;
+    const archivedIds: string[] = [];
     try {
       for (const id of ids) {
-        const row = rows.find((item) => item.id === id);
+        const row = findApplicationRow(id);
         if (!row || isRowArchived(row, statusOptions)) continue;
         const ok = await applyApplicationStatus(
           id,
           archivedOption,
-          "Archived from candidates list"
+          "Archived from candidates list",
+          { switchToArchivedTab: false, quiet: true, skipListRefresh: true }
         );
-        if (ok) archived += 1;
+        if (ok) archivedIds.push(id);
       }
-      if (archived > 0) {
-        toast.success(`Archived ${archived} candidate${archived === 1 ? "" : "s"}`, {
-          duration: ACTION_TOAST_DURATION_MS,
-        });
+      if (archivedIds.length > 0) {
+        const archivedSet = new Set(archivedIds);
+        // Drop archived people from the current page immediately (same pattern as delete).
+        // Bucket/total counts were already adjusted inside applyApplicationStatus.
+        setRows((current) => current.filter((row) => !archivedSet.has(row.id)));
         setSelectedIds(new Set());
+        setLoading(true);
+        setApplicationsRefreshNonce((value) => value + 1);
+        toast.success(
+          `Archived ${archivedIds.length} candidate${archivedIds.length === 1 ? "" : "s"}`,
+          { duration: ACTION_TOAST_DURATION_MS }
+        );
       } else {
         toast.success("No candidates needed archiving");
+        setSelectedIds(new Set());
       }
     } finally {
       setArchiveBusy(false);
@@ -2787,27 +2798,8 @@ export default function JobApplicationsPage() {
       setArchiveConfirmOpen(false);
       return;
     }
-    if (ids.length > 1) {
-      await handleBulkArchiveSelected(ids);
-      return;
-    }
-    const archivedOption = statusOptions.find((option) => option.systemKey === "archived");
-    if (!archivedOption) {
-      toast.error("Archived status is not configured for this organization.");
-      setArchiveConfirmOpen(false);
-      setPendingArchiveIds([]);
-      return;
-    }
-    setArchiveBusy(true);
-    try {
-      await applyApplicationStatus(ids[0]!, archivedOption, "Archived from candidates list", {
-        switchToArchivedTab: false,
-      });
-    } finally {
-      setArchiveBusy(false);
-      setArchiveConfirmOpen(false);
-      setPendingArchiveIds([]);
-    }
+    // One or many: same path so selection snackbar clears and the table refreshes.
+    await handleBulkArchiveSelected(ids);
   }
 
   function openArchivedApplicantsView() {
@@ -2850,14 +2842,17 @@ export default function JobApplicationsPage() {
     applicationId: string,
     toOption: ApplicationStatusOption,
     note?: string,
-    options?: { switchToArchivedTab?: boolean }
+    options?: { switchToArchivedTab?: boolean; quiet?: boolean; skipListRefresh?: boolean }
   ) {
-    if (statusBusyId) {
-      toast.error("Please wait — a status update is already in progress.");
+    if (statusBusyIdRef.current) {
+      if (!options?.quiet) {
+        toast.error("Please wait — a status update is already in progress.");
+      }
       return false;
     }
-    const previousRow = rows.find((item) => item.id === applicationId);
+    const previousRow = findApplicationRow(applicationId);
     const wasArchived = previousRow ? isRowArchived(previousRow, statusOptions) : false;
+    statusBusyIdRef.current = applicationId;
     setStatusBusyId(applicationId);
     try {
       const response = await fetch(
@@ -2881,8 +2876,8 @@ export default function JobApplicationsPage() {
       const nextStatusId = String(payload.application?.statusId ?? toOption.id);
       const nextStatusName = String(payload.application?.statusName ?? toOption.name);
       const viewingArchivedTab =
-        statusOptions.find((option) => option.id === activeTab)?.systemKey === "archived" ||
-        activeTab === "archived";
+        statusOptions.find((option) => option.id === resolvedActiveTab)?.systemKey === "archived" ||
+        resolvedActiveTab === "archived";
       const previousStatusId = previousRow ? rowStatusId(previousRow) : null;
       const previousSystemKey =
         oneStatusJoin(previousRow?.application_statuses)?.system_key?.trim() ||
@@ -2936,44 +2931,66 @@ export default function JobApplicationsPage() {
           }
           return { ...current, buckets, total };
         });
-        setApplicationsRefreshNonce((value) => value + 1);
+        if (!options?.skipListRefresh) {
+          setApplicationsRefreshNonce((value) => value + 1);
+        }
       }
+
+      // Clear checkbox selection when this row was part of a bulk selection.
+      setSelectedIds((current) => {
+        if (!current.has(applicationId)) return current;
+        const next = new Set(current);
+        next.delete(applicationId);
+        return next;
+      });
 
       setPendingStatusChange(null);
       setStatusChangeNote("");
-      if (toOption.systemKey === "archived") {
-        const candidateLabel = previousRow ? applicantName(previousRow) : "Candidate";
-        toast.success(`${candidateLabel} archived successfully`, { duration: ACTION_TOAST_DURATION_MS });
-        if (options?.switchToArchivedTab) {
-          window.setTimeout(() => {
-            setActiveTab(toOption.id);
-            const params = new URLSearchParams(searchParams.toString());
-            params.set("tab", toOption.id);
-            router.replace(`${pathname}?${params.toString()}`);
-          }, 300);
+      if (!options?.quiet) {
+        if (toOption.systemKey === "archived") {
+          const candidateLabel = previousRow ? applicantName(previousRow) : "Candidate";
+          toast.success(`${candidateLabel} archived successfully`, { duration: ACTION_TOAST_DURATION_MS });
+          if (options?.switchToArchivedTab) {
+            window.setTimeout(() => {
+              setActiveTab(toOption.id);
+              const params = new URLSearchParams(searchParams.toString());
+              params.set("tab", toOption.id);
+              router.replace(`${pathname}?${params.toString()}`);
+            }, 300);
+          }
+        } else if (wasArchived && toOption.systemKey !== "archived") {
+          const candidateLabel = previousRow ? applicantName(previousRow) : "Candidate";
+          toast.success(`${candidateLabel} restored from archive`, { duration: ACTION_TOAST_DURATION_MS });
+        } else if (payload.unchanged) {
+          toast.success("Status unchanged");
+        } else {
+          const candidateLabel = previousRow ? applicantName(previousRow) : "Candidate";
+          toast.success(
+            statusChangeSuccessMessage(toOption.systemKey, nextStatusName, candidateLabel),
+            { duration: ACTION_TOAST_DURATION_MS }
+          );
         }
-      } else if (wasArchived && toOption.systemKey !== "archived") {
-        const candidateLabel = previousRow ? applicantName(previousRow) : "Candidate";
-        toast.success(`${candidateLabel} restored from archive`, { duration: ACTION_TOAST_DURATION_MS });
-      } else if (payload.unchanged) {
-        toast.success("Status unchanged");
-      } else {
-        const candidateLabel = previousRow ? applicantName(previousRow) : "Candidate";
-        toast.success(
-          statusChangeSuccessMessage(toOption.systemKey, nextStatusName, candidateLabel),
-          { duration: ACTION_TOAST_DURATION_MS }
-        );
+      } else if (options?.switchToArchivedTab && toOption.systemKey === "archived") {
+        window.setTimeout(() => {
+          setActiveTab(toOption.id);
+          const params = new URLSearchParams(searchParams.toString());
+          params.set("tab", toOption.id);
+          router.replace(`${pathname}?${params.toString()}`);
+        }, 300);
       }
       if (historyDialog?.applicationId === applicationId) {
         void loadStatusHistory(applicationId);
       }
       return true;
     } catch (updateError) {
-      toast.error(
-        updateError instanceof Error ? updateError.message : "Failed to update status"
-      );
+      if (!options?.quiet) {
+        toast.error(
+          updateError instanceof Error ? updateError.message : "Failed to update status"
+        );
+      }
       return false;
     } finally {
+      statusBusyIdRef.current = null;
       setStatusBusyId(null);
     }
   }
