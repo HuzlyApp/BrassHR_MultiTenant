@@ -199,6 +199,17 @@ describe("POST /api/upload-resume", () => {
     )
   })
 
+  it.each(["application/zip", "application/octet-stream", ""])("stores a public DOCX upload with canonical MIME when the browser supplies %s", async type => {
+    const fd = new FormData();
+    fd.append("file", new File([new Uint8Array([80, 75, 3, 4])], "resume.docx", { type }));
+    fd.append("applicantId", "applicant-1");
+    const response = await POST(new Request("http://localhost/api/upload-resume", { method: "POST", body: fd }));
+    expect(response.status).toBe(200);
+    expect(storageUploadMock).toHaveBeenCalledWith(expect.any(String), expect.anything(), expect.objectContaining({
+      contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }));
+  });
+
   it("returns a clear error when resume DB persistence fails", async () => {
     persistRecordMock.mockRejectedValueOnce(new Error("worker_resumes insert failed"))
     const fd = new FormData()

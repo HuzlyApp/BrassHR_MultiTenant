@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadEmployeeTimesheets } from "./employee-timesheets";
 
-function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1", status: "submitted" }], error: unknown = null, approvalGate = Promise.resolve()) {
+function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1", status: "submitted" }], error: unknown = null, approvalGate = Promise.resolve(), entryCount = 1) {
   const calls: Array<[string, string, ...unknown[]]> = [];
   const records: Record<string, unknown[]> = {
     employee_timesheet_entries: [{ id: "entry", worker_id: "employee-1", facility_id: "facility", department_id: "department", work_date: "2026-11-16", regular_minutes: 480, overtime_minutes: 0, break_minutes: 30, clock_in: "08:00", clock_out: "16:30" }],
@@ -10,17 +10,32 @@ function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1",
     departments: [{ id: "department", name: "Nursing" }],
     timesheets: sheets,
   };
+  records.employee_timesheet_entries = Array.from({ length: entryCount }, (_, index) => ({
+    ...(records.employee_timesheet_entries[0] as object), id: `entry-${index}`, worker_id: `employee-${index % 101 + 1}`,
+  }));
   const supabase = { from(table: string) {
     const result = { data: records[table] ?? [], error: table === "timesheets" ? error : null };
     const chain: object = new Proxy({}, { get: (_, method: string) => method === "then"
       ? async (resolve: (value: unknown) => unknown) => { if (table === "timesheets") await approvalGate; return resolve(result); }
-      : (...args: unknown[]) => { calls.push([table, method, ...args]); return chain; } });
+      : (...args: unknown[]) => {
+        calls.push([table, method, ...args]);
+        if (method === "range") result.data = (records[table] ?? []).slice(args[0] as number, (args[1] as number) + 1);
+        return chain;
+      } });
     return chain;
   } };
   return { supabase: supabase as never, calls };
 }
 
 describe("weekly timesheet approval identity", () => {
+  it("loads a full large week with bounded ID lists and a shared request deadline", async () => {
+    const { supabase, calls } = database([], null, undefined, 501);
+    const result = await loadEmployeeTimesheets(supabase, "tenant-a", "2026-11-16", "2026-11-22", { page: 1, limit: 5 });
+    expect(result.metrics.totalHours).toBe("4008h");
+    expect(calls).toContainEqual(["employee_timesheet_entries", "range", 500, 999]);
+    expect(calls.filter(call => call[1] === "in").every(call => (call[3] as string[]).length <= 100)).toBe(true);
+    expect(calls.filter(call => call[1] === "abortSignal").length).toBeGreaterThan(4);
+  });
   it("starts the independent employee lookup while approval status is still pending", async () => {
     let release!: () => void;
     const pending = new Promise<void>((resolve) => { release = resolve; });

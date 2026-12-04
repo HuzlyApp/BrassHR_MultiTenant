@@ -5,6 +5,7 @@ import {
   idleLogoutRedirectPath,
   isIdleSessionExpired,
   parseLastActivityMs,
+  idleSessionCookieOptions,
 } from "@/lib/auth/idle-session";
 
 describe("parseLastActivityMs", () => {
@@ -23,6 +24,10 @@ describe("parseLastActivityMs", () => {
 
 describe("isIdleSessionExpired", () => {
   const now = 1_700_000_000_000;
+
+  it("retains the timestamp after the idle window so returning tabs cannot reset expiry", () => {
+    expect(idleSessionCookieOptions().maxAge * 1000).toBeGreaterThan(IDLE_TIMEOUT_MS * 24);
+  });
 
   it("is false when no activity has been recorded yet", () => {
     expect(isIdleSessionExpired(null, now)).toBe(false);
