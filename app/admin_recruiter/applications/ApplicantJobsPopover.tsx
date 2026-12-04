@@ -244,7 +244,7 @@ export function ApplicantJobsPopover({
   onOpenRowActions,
 }: ApplicantJobsPopoverProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
+  const [position, setPosition] = useState({ top: 0, left: 0, maxBodyHeight: 360 });
   const firstName =
     applicantName.trim().split(/\s+/)[0] ||
     resolveApplicationApplicantName(applications[0] ?? {}) ||
@@ -256,19 +256,25 @@ export function ApplicantJobsPopover({
     if (!anchor) return;
     const width = 720;
     const rect = anchor.getBoundingClientRect();
+    const viewportPad = 16;
+    const gap = 8;
+    const headerHeight = 57;
+    // Cap the panel so long job lists scroll inside the modal instead of clipping.
+    const maxPanelHeight = Math.min(480, window.innerHeight - viewportPad * 2);
+    const maxBodyHeight = Math.max(160, maxPanelHeight - headerHeight);
 
     // Position aligned with anchor, nicely bounded within screen
-    let left = Math.max(16, rect.left - 100);
-    if (left + width > window.innerWidth - 16) {
-      left = Math.max(16, window.innerWidth - width - 16);
+    let left = Math.max(viewportPad, rect.left - 100);
+    if (left + width > window.innerWidth - viewportPad) {
+      left = Math.max(viewportPad, window.innerWidth - width - viewportPad);
     }
 
-    const estimatedHeight = Math.min(480, 120 + Math.max(1, count) * 60);
-    let top = rect.bottom + 8;
-    if (top + estimatedHeight > window.innerHeight - 16 && rect.top > estimatedHeight + 16) {
-      top = rect.top - estimatedHeight - 8;
+    let top = rect.bottom + gap;
+    if (top + maxPanelHeight > window.innerHeight - viewportPad) {
+      const above = rect.top - maxPanelHeight - gap;
+      top = above >= viewportPad ? above : Math.max(viewportPad, window.innerHeight - maxPanelHeight - viewportPad);
     }
-    setPosition({ top, left });
+    setPosition({ top, left, maxBodyHeight });
   }, [anchor, count]);
 
   useEffect(() => {
@@ -298,11 +304,11 @@ export function ApplicantJobsPopover({
       ref={panelRef}
       role="dialog"
       aria-label={`${firstName}’s applications`}
-      className="fixed z-[80] w-[720px] max-w-[calc(100vw-32px)] overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_20px_50px_rgba(15,23,42,0.16)] animate-in fade-in zoom-in-95 duration-150"
+      className="fixed z-[80] flex w-[720px] max-w-[calc(100vw-32px)] max-h-[min(480px,calc(100vh-32px))] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_20px_50px_rgba(15,23,42,0.16)] animate-in fade-in zoom-in-95 duration-150"
       style={{ top: position.top, left: position.left }}
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-3 border-b border-[#F1F5F9] px-6 py-4 bg-white">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#F1F5F9] bg-white px-6 py-4">
         <p className="truncate text-base sm:text-lg font-bold text-[#0F172A]">
           {firstName}’s applications
         </p>
@@ -311,11 +317,14 @@ export function ApplicantJobsPopover({
         </p>
       </div>
 
-      {/* Table Content */}
-      <div className="overflow-x-auto">
+      {/* Table Content — vertical scroll so long multi-job lists stay reachable */}
+      <div
+        className="min-h-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain"
+        style={{ maxHeight: position.maxBodyHeight }}
+      >
         <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="bg-[#F8FAFC] border-b border-[#F1F5F9] text-xs font-semibold text-[#475569]">
+          <thead className="sticky top-0 z-[1]">
+            <tr className="border-b border-[#F1F5F9] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
               <th className="px-5 py-2.5 font-semibold text-left">Job</th>
               <th className="px-4 py-2.5 font-semibold text-left">Client</th>
               <th className="px-4 py-2.5 font-semibold text-center whitespace-nowrap">Stage</th>

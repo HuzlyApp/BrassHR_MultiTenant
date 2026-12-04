@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireLaunchPadContext, loadLaunchPadProgress, saveLaunchPadStep } from "@/lib/launch-pad/server";
 
 export async function GET(request: Request) {
-  const ctx = await requireLaunchPadContext(request, { allowStaffRead: true });
+  const ctx = await requireLaunchPadContext(request);
   if (ctx instanceof NextResponse) return ctx;
   try {
     return NextResponse.json({ tenantId: ctx.tenantId, progress: await loadLaunchPadProgress(ctx) }, { headers: { "Cache-Control": "no-store" } });
