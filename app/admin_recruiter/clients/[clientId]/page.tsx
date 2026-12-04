@@ -10,7 +10,16 @@ import { parseContactPersonFromAbout } from "@/lib/facilities/address";
 import { notFoundMessage } from "@/lib/ui/not-found-message";
 import ClientMessages from "../ClientMessages";
 
-type Client = { id: string; company_name: string; address: string | null; city: string | null; state: string | null; zip_code: string | null; archived_at: string | null };
+type Client = {
+  id: string;
+  company_name: string;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  zip_code: string | null;
+  archived_at: string | null;
+  updated_at: string;
+};
 type Facility = { id: string; name: string; address: string | null; phone: string | null; about: string | null; archived_at: string | null };
 
 export default function ClientDetailPage() {
@@ -46,10 +55,16 @@ export default function ClientDetailPage() {
     if (action !== "edit" && !window.confirm(`${action === "archive" ? "Archive" : "Restore"} ${client.company_name}? Facilities and history will be preserved.`)) return;
     setBusy(true); setError(null);
     try {
-      const response = await fetch(`/api/admin/clients/${encodeURIComponent(clientId)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, companyName: name, expectedCompanyName: client.company_name, expectedArchivedAt: client.archived_at ?? null }) });
+      const response = await fetch(`/api/admin/clients/${encodeURIComponent(clientId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, companyName: name, expectedUpdatedAt: client.updated_at }),
+      });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not update client.");
-      setEditing(false); await load();
+      setEditing(false);
+      if (payload.client) setClient(payload.client);
+      await load();
       toast.success(action === "edit" ? "Client updated." : action === "archive" ? "Client archived." : "Client restored.");
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not update client."); }
     finally { setBusy(false); }

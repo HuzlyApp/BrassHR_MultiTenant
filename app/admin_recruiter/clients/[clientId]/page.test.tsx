@@ -10,7 +10,18 @@ vi.mock("react-hot-toast", () => ({ default: { success: mocks.success } }));
 import ClientDetailPage from "./page";
 beforeEach(() => {
   mocks.success.mockReset();
-  mocks.fetch.mockReset().mockImplementation(async (_url: string, init?: RequestInit) => ({ ok: true, json: async () => ({ client: { id: "client-a", company_name: "Clinic A", archived_at: init?.method === "PATCH" ? "2026-11-28" : null }, facilities: [] }) }));
+  mocks.fetch.mockReset().mockImplementation(async (_url: string, init?: RequestInit) => ({
+    ok: true,
+    json: async () => ({
+      client: {
+        id: "client-a",
+        company_name: "Clinic A",
+        archived_at: init?.method === "PATCH" ? "2026-11-28" : null,
+        updated_at: init?.method === "PATCH" ? "2026-11-28T12:00:00.000Z" : "2026-11-27T12:00:00.000Z",
+      },
+      facilities: [],
+    }),
+  }));
   vi.stubGlobal("fetch", mocks.fetch);
   window.confirm = vi.fn(() => true);
 });
@@ -28,6 +39,47 @@ describe("client update feedback", () => {
     render(<ClientDetailPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Archive client" }));
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Client archived."));
-    expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/clients/client-a", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ action: "archive", companyName: "Clinic A", expectedCompanyName: "Clinic A", expectedArchivedAt: null }) }));
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "/api/admin/clients/client-a",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "archive",
+          companyName: "Clinic A",
+          expectedUpdatedAt: "2026-11-27T12:00:00.000Z",
+        }),
+      }),
+    );
+  });
+
+  it("surfaces a stale-tab conflict instead of overwriting", async () => {
+    mocks.fetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        return {
+          ok: false,
+          json: async () => ({
+            error: "This client changed in another tab. Reload before saving to keep the latest changes.",
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          client: {
+            id: "client-a",
+            company_name: "Clinic A",
+            archived_at: null,
+            updated_at: "2026-11-27T12:00:00.000Z",
+          },
+          facilities: [],
+        }),
+      };
+    });
+    render(<ClientDetailPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit client" }));
+    fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Clinic B" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Save client" }).closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/another tab/i);
+    expect(mocks.success).not.toHaveBeenCalled();
   });
 });
