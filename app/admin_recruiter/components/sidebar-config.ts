@@ -543,7 +543,8 @@ export const CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = [
   {
     label: "Launch Pad",
     href: ADMIN_LAUNCH_PAD_ROUTE,
-    resourceKey: "dashboard",
+    // Shown only for tenant admin / god admin in AdminRecruiterSidebar (not module grants).
+    resourceKey: "settings_company",
     iconType: ICON.launchPad,
     matchPrefixes: [ADMIN_LAUNCH_PAD_ROUTE],
   },
