@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { FileSpreadsheet } from "lucide-react";
 import {
   CANDIDATES_PAGE_TITLE_CLASS,
   CANDIDATES_PAGE_TITLE_STYLE,
@@ -127,6 +128,7 @@ type JobsDashboardProps = {
   onExportCsv: () => void;
   onExportXls: () => void;
   onImportFromMsp: () => void;
+  onImportJobsCsv?: () => void;
   onAddCandidate: (job: JobListRow) => void;
   onImportCandidates: (job: JobListRow) => void;
   onDelete: (jobId: string) => void;
@@ -247,6 +249,7 @@ export function JobsDashboard({
   onExportCsv,
   onExportXls,
   onImportFromMsp,
+  onImportJobsCsv,
   onAddCandidate,
   onImportCandidates,
   onDelete,
@@ -404,6 +407,16 @@ export function JobsDashboard({
 
         <div className="flex w-full flex-col gap-3 border-b border-[#E5E7EB] px-[14px] py-3">
           <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:gap-3">
+            {canEditJobs && onImportJobsCsv ? (
+              <button
+                type="button"
+                onClick={onImportJobsCsv}
+                className={`${JOBS_VIEW_ALL_BUTTON_CLASS} cursor-pointer gap-1.5`}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                Import CSV
+              </button>
+            ) : null}
             {canEditJobs ? (
               <Link href={JOBS_NEW_HREF} className={JOBS_CREATE_BUTTON_CLASS}>
                 <span className="relative size-4 shrink-0 overflow-hidden" aria-hidden>

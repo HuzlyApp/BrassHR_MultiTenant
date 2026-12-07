@@ -193,32 +193,35 @@ export default function DetailedCandidateHeader({
   const displayStatus = statusLabel?.trim() || null;
   const percent = Math.max(0, Math.min(100, Math.round(progressPercent ?? 0)));
 
+  const hasBreadcrumb = Boolean(breadcrumbPage && workerId?.trim() && !loading);
+
   return (
     <div
       className="mb-5 w-full min-w-0 max-w-full space-y-3 overflow-x-hidden"
       {...(persistent ? { "data-candidate-detail-chrome": "header" } : { "data-candidate-page-header": "" })}
     >
-      {breadcrumbPage && workerId?.trim() && !loading ? (
-        <JobsBreadcrumb
-          page={breadcrumbPage}
-          jobId={contextJobId}
-          jobTitle={contextJobTitle}
-          applicantId={workerId.trim()}
-          applicantName={displayName}
-          applicantHref={applicantProfileBreadcrumbHref}
-          currentKey={currentBreadcrumbKey}
-          className="mb-0"
-        />
-      ) : null}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <Link
-          href={resolvedBackHref}
-          className="inline-flex items-center gap-1 text-sm font-medium text-[#6B7280] transition-colors hover:text-[color:var(--brand-primary)]"
-          title={contextJobTitle ? `Back to ${contextJobTitle} applicants` : "Back to Applicants"}
-        >
-          <ChevronLeft className="size-4" aria-hidden />
-          Back
-        </Link>
+        {hasBreadcrumb && breadcrumbPage && workerId?.trim() ? (
+          <JobsBreadcrumb
+            page={breadcrumbPage}
+            jobId={contextJobId}
+            jobTitle={contextJobTitle}
+            applicantId={workerId.trim()}
+            applicantName={displayName}
+            applicantHref={applicantProfileBreadcrumbHref}
+            currentKey={currentBreadcrumbKey}
+            className="mb-0 min-w-0"
+          />
+        ) : (
+          <Link
+            href={resolvedBackHref}
+            className="inline-flex items-center gap-1 text-sm font-medium text-[#6B7280] transition-colors hover:text-[color:var(--brand-primary)]"
+            title={contextJobTitle ? `Back to ${contextJobTitle} applicants` : "Back to Applicants"}
+          >
+            <ChevronLeft className="size-4" aria-hidden />
+            Back
+          </Link>
+        )}
         <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
         {workerId?.trim() && !loading && hasApplication ? (
           <UpdateAssignedWorkflowControl

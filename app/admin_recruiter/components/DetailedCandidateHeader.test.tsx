@@ -28,7 +28,7 @@ describe("candidate offer entry points", () => {
     expect(screen.queryByRole("button", { name: /^Offer$/i })).not.toBeInTheDocument();
   });
 
-  it("preserves job context in Back link, breadcrumb, and Hiring journey link", () => {
+  it("preserves job context in breadcrumb and Hiring journey link and hides redundant Back button", () => {
     render(
       <DetailedCandidateHeader
         name="Abhishek N Karla"
@@ -41,10 +41,7 @@ describe("candidate offer entry points", () => {
         contextJobTitle="Barista"
       />
     );
-    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
-      "href",
-      "/admin_recruiter/applications?jobId=job-barista"
-    );
+    expect(screen.queryByRole("link", { name: "Back" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Barista" })).toHaveAttribute(
       "href",
       "/admin_recruiter/jobs/job-barista"

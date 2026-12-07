@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   CalendarClock,
   ChevronDown,
-  ChevronLeft,
   ChevronUp,
   Copy,
   FileText,
@@ -1501,42 +1500,29 @@ export function AiAnalysisOverviewClient({
   return (
     <div className={shellClass} style={brandStyle} data-application-id={applicationId}>
       {!embedded ? (
-        <div className="space-y-2">
-          {effectiveBackHref.includes("/admin_recruiter/applications") || effectiveContextJobId ? (
-            <JobsBreadcrumb
-              page="ai-analysis"
-              jobId={effectiveContextJobId || undefined}
-              jobTitle={effectiveContextJobTitle}
-              applicantId={workerId || undefined}
-              applicantName={candidateName !== "Candidate" ? candidateName : undefined}
-              applicantHref={
-                workerId
-                  ? candidateProfileHrefForAnalysisContext(
-                      workerId,
-                      effectiveBackHref,
-                      effectiveContextJobId,
-                      effectiveContextJobTitle
-                    )
-                  : undefined
-              }
-              jobCandidatesHref={effectiveBackHref}
-              currentKey={`ai-analysis:${workerId || applicationId}`}
-              className="mb-0"
-            />
-          ) : (
-            <CandidatesBreadcrumb currentLabel="AI Analysis" backHref={effectiveBackHref} className="mb-0" />
-          )}
-          <div>
-            <Link
-              href={effectiveBackHref}
-              className="inline-flex items-center gap-1 text-sm font-medium text-[#6B7280] transition-colors hover:text-[color:var(--brand-primary)]"
-              title={effectiveContextJobTitle ? `Back to ${effectiveContextJobTitle} applicants` : "Back to Applicants"}
-            >
-              <ChevronLeft className="size-4" aria-hidden />
-              Back
-            </Link>
-          </div>
-        </div>
+        effectiveBackHref.includes("/admin_recruiter/applications") || effectiveContextJobId ? (
+          <JobsBreadcrumb
+            page="ai-analysis"
+            jobId={effectiveContextJobId || undefined}
+            jobTitle={effectiveContextJobTitle}
+            applicantId={workerId || undefined}
+            applicantName={candidateName !== "Candidate" ? candidateName : undefined}
+            applicantHref={
+              workerId
+                ? candidateProfileHrefForAnalysisContext(
+                    workerId,
+                    effectiveBackHref,
+                    effectiveContextJobId,
+                    effectiveContextJobTitle
+                  )
+                : undefined
+            }
+            jobCandidatesHref={effectiveBackHref}
+            currentKey={`ai-analysis:${workerId || applicationId}`}
+          />
+        ) : (
+          <CandidatesBreadcrumb currentLabel="AI Analysis" backHref={effectiveBackHref} />
+        )
       ) : null}
 
       <div
