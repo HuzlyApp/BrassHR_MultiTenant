@@ -21,13 +21,20 @@ describe("candidate offer entry points", () => {
     expect(screen.getByText("Alexandra Candidate Long Name")).toHaveClass("break-words");
     expect(screen.getByText("Registered Nurse Critical Care and Emergency Department")).toHaveClass("break-words");
   });
-  it.each(["Offer", "Send Offer"])("%s opens the assigned offer for review without sending an email", async action => {
+  it("links to the hiring journey screen and does not render the Offer button", () => {
+    render(<DetailedCandidateHeader name="QA Candidate" role="RN" workerId="worker-a" />);
+    const link = screen.getByRole("link", { name: "Hiring journey" });
+    expect(link).toHaveAttribute("href", "/admin_recruiter/new/pre-hire/worker-a");
+    expect(screen.queryByRole("button", { name: /^Offer$/i })).not.toBeInTheDocument();
+  });
+
+  it("Send Offer opens the assigned offer for review without sending an email", async () => {
     const fetcher = vi.fn(async (url: string) => Response.json(url.endsWith("workflow-phases")
       ? { preHire: { steps: [offer] } } : { kind: "offer", step: offer }));
     vi.stubGlobal("fetch", fetcher);
     render(<DetailedCandidateHeader name="QA Candidate" role="RN" workerId="worker-a" />);
     expect(fetcher).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: action, exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Send Offer", exact: true }));
     expect(await screen.findByText("Offer Acceptance")).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledWith("/api/admin/candidates/worker-a/workflow-steps/offer-step", expect.objectContaining({ credentials: "include" }));
     expect(fetcher.mock.calls).toHaveLength(2);

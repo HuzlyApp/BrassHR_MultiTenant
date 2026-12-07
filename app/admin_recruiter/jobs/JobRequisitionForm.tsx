@@ -42,6 +42,8 @@ import {
   applyUiToJob,
   defaultJobFormUiState,
   JOB_FORM_CENTER_COLUMN_CLASS,
+  JOB_FORM_DESCRIPTION_CARD_CLASS,
+  JOB_FORM_DESCRIPTION_COLUMN_CLASS,
   JOB_FORM_OUTLINE_BUTTON_CLASS,
   JOB_FORM_PAGE_CARD_CLASS,
   JOB_FORM_PRIMARY_BUTTON_CLASS,
@@ -1037,9 +1039,26 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
 
   return (
     <main className="w-full min-w-0 overflow-x-hidden px-2 py-3 min-[700px]:px-4 min-[700px]:py-4 lg:px-5">
-      <div className={JOB_FORM_PAGE_CARD_CLASS} style={brandVars}>
-        <div className={JOB_FORM_CENTER_COLUMN_CLASS}>
-          <div className="mb-5 flex flex-col gap-2 min-[700px]:mb-6 min-[700px]:gap-1">
+      <div
+        className={
+          step === "description" ? JOB_FORM_DESCRIPTION_CARD_CLASS : JOB_FORM_PAGE_CARD_CLASS
+        }
+        style={brandVars}
+      >
+        <div
+          className={
+            step === "description"
+              ? JOB_FORM_DESCRIPTION_COLUMN_CLASS
+              : JOB_FORM_CENTER_COLUMN_CLASS
+          }
+        >
+          <div
+            className={
+              step === "description"
+                ? "mb-3 flex shrink-0 flex-col gap-1.5 min-[700px]:mb-4 min-[700px]:gap-1"
+                : "mb-5 flex flex-col gap-2 min-[700px]:mb-6 min-[700px]:gap-1"
+            }
+          >
             <div className="flex items-start justify-between gap-3 min-[700px]:gap-4">
               <h1 className={`min-w-0 flex-1 ${JOB_POSTING_PAGE_TITLE_CLASS}`}>
                 {pageTitle}
@@ -1084,7 +1103,9 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             className={
               step === "requisition" || step === "setup"
                 ? "flex min-h-0 flex-1 flex-col gap-5"
-                : "flex-1 space-y-5"
+                : step === "description"
+                  ? "job-form-scroll min-h-0 flex-1 space-y-3 min-[700px]:overflow-y-auto min-[700px]:pr-1"
+                  : "flex-1 space-y-5"
             }
           >
             {step === "setup" ? (

@@ -1995,7 +1995,7 @@ export function JobFormStepDescription({
   onScreeningQuestionsChange?: (questions: JobScreeningQuestionInput[]) => void;
 }) {
   return (
-    <section className="space-y-4">
+    <section className="space-y-3">
       <JobDescriptionWithAiSuggest
         value={job.publicDescription ?? ""}
         onChange={(next) => onJobChange("publicDescription", next)}
@@ -2974,7 +2974,13 @@ export function JobFormFooter({
   const primaryButtonClass = `${JOB_FORM_PRIMARY_BUTTON_CLASS} w-full min-[700px]:w-auto`;
 
   return (
-    <div className="mt-8 border-t border-[#E5E7EB] pt-5">
+    <div
+      className={
+        isDescription
+          ? "mt-4 shrink-0 border-t border-[#E5E7EB] pt-4"
+          : "mt-8 border-t border-[#E5E7EB] pt-5"
+      }
+    >
       {isReview ? (
         <div className="mb-5 flex flex-col gap-3 min-[700px]:flex-row min-[700px]:items-start min-[700px]:justify-between min-[700px]:gap-6">
           <BrandedCheckbox

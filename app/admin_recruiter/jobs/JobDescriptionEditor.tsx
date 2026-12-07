@@ -220,7 +220,7 @@ export function JobDescriptionEditor({ value, onChange, error }: Props) {
           {isEmpty ? (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 whitespace-pre-wrap px-3 py-3 text-sm leading-6 text-[#94A3B8]"
+              className="pointer-events-none absolute inset-0 whitespace-pre-wrap px-4 py-3 text-sm leading-6 text-[#94A3B8]"
             >
               {"About the Role\n\nKey Responsibilities\n• ...\n\nQualifications\n• ..."}
             </div>
@@ -232,7 +232,7 @@ export function JobDescriptionEditor({ value, onChange, error }: Props) {
             aria-label="Job description"
             contentEditable
             suppressContentEditableWarning
-            className="job-description-editor relative min-h-[320px] cursor-pointer px-3 py-3 text-sm leading-6 text-[#334155] outline-none"
+            className="job-description-editor relative min-h-[200px] max-h-[clamp(200px,36dvh,420px)] cursor-text overflow-y-auto px-4 py-3 text-sm leading-6 text-[#334155] outline-none"
             onInput={emitChange}
             onPaste={handlePaste}
             onBlur={emitChange}
@@ -241,6 +241,26 @@ export function JobDescriptionEditor({ value, onChange, error }: Props) {
       </div>
       {error ? <span className="mt-1 block text-sm text-rose-600">{error}</span> : null}
       <style>{`
+        .job-description-editor {
+          scrollbar-width: thin;
+          scrollbar-color: #94a3b8 #f1f5f9;
+          scrollbar-gutter: stable;
+        }
+        .job-description-editor::-webkit-scrollbar {
+          width: 8px;
+        }
+        .job-description-editor::-webkit-scrollbar-track {
+          background: #f1f5f9;
+          border-radius: 999px;
+        }
+        .job-description-editor::-webkit-scrollbar-thumb {
+          background-color: #cbd5e1;
+          border-radius: 999px;
+          border: 2px solid #f1f5f9;
+        }
+        .job-description-editor::-webkit-scrollbar-thumb:hover {
+          background-color: #94a3b8;
+        }
         .job-description-editor ul,
         .job-description-html ul {
           list-style: disc;

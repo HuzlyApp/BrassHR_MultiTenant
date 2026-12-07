@@ -276,11 +276,13 @@ export function JobReviewEditModal({
         <Dialog.Overlay className="fixed inset-0 z-[200] bg-black/40" />
         <Dialog.Content
           className={`fixed left-1/2 top-1/2 z-[201] flex ${
-            field === "compensation" && isMspRnr
-              ? "w-[min(720px,calc(100vw-24px))]"
-              : isRemoteStatesField
+            field === "jobDescription"
+              ? "w-[min(920px,calc(100vw-24px))]"
+              : field === "compensation" && isMspRnr
                 ? "w-[min(720px,calc(100vw-24px))]"
-              : "w-[min(560px,calc(100vw-24px))]"
+                : isRemoteStatesField
+                  ? "w-[min(720px,calc(100vw-24px))]"
+                  : "w-[min(560px,calc(100vw-24px))]"
           } -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-[#E5E7EB] bg-white shadow-xl outline-none [&_input]:border-[#CBD5E1] [&_input]:outline-none [&_input]:focus:border-[color:var(--brand-primary)] [&_input]:focus:ring-2 [&_input]:focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_20%,transparent)] [&_select]:border-[#CBD5E1] [&_select]:outline-none [&_select]:focus:border-[color:var(--brand-primary)] [&_select]:focus:ring-2 [&_select]:focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_20%,transparent)] [&_textarea]:border-[#CBD5E1] [&_textarea]:outline-none [&_textarea]:focus:border-[color:var(--brand-primary)] [&_textarea]:focus:ring-2 [&_textarea]:focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_20%,transparent)] ${
             isLocationField
               ? "min-h-[min(480px,85dvh)] max-h-[92dvh] overflow-visible"
