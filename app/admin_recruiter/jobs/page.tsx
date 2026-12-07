@@ -2092,7 +2092,7 @@ export default function AdminRecruiterJobsPage() {
                   className={`${JOBS_OUTLINE_ACTION_BUTTON_CLASS} cursor-pointer gap-1.5 max-[419px]:hidden`}
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  Import CSV
+                  Import Bulk Jobs
                 </button>
               ) : null}
               {canEditJobs ? (
