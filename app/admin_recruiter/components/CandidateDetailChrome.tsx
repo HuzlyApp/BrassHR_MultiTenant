@@ -205,16 +205,13 @@ function CandidateDetailChromeInner({
   const workerStatus = worker?.status ?? null;
 
   const contextJobId = navContext.jobId?.trim() || undefined;
-  const contextJobTitle = useMemo(() => {
-    if (!contextJobId) return undefined;
-    if (navContext.jobTitle?.trim()) return navContext.jobTitle.trim();
-    const remembered = getRememberedJobTitle(contextJobId);
-    if (remembered) return remembered;
-    if (contextJobId === profile?.job_requisition_id?.trim() && profile?.job_title?.trim()) {
-      return profile.job_title.trim();
-    }
-    return undefined;
-  }, [contextJobId, navContext.jobTitle, profile?.job_requisition_id, profile?.job_title]);
+  const profileJobReqId = profile?.job_requisition_id?.trim();
+  const profileJobTitle = profile?.job_title?.trim();
+  const contextJobTitle = !contextJobId
+    ? undefined
+    : navContext.jobTitle?.trim() ||
+      getRememberedJobTitle(contextJobId) ||
+      (contextJobId === profileJobReqId && profileJobTitle ? profileJobTitle : undefined);
 
   const effectiveNavContext = useMemo<RecruiterNavContext>(
     () => ({

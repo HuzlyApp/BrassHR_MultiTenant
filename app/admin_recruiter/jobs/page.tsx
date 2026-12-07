@@ -1849,6 +1849,16 @@ export default function AdminRecruiterJobsPage() {
     canEditJobs,
   ]);
 
+  useEffect(() => {
+    if (!showListing) return;
+    recordRecentBreadcrumb({
+      key: "jobs",
+      label: "Jobs",
+      href: "/admin_recruiter/jobs?view=all",
+      kind: "jobs",
+    });
+  }, [showListing]);
+
   if (!showListing) {
     return (
       <div className="box-border w-full min-w-0 max-w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-8" style={brandStyle}>
@@ -1965,16 +1975,6 @@ export default function AdminRecruiterJobsPage() {
       </div>
     );
   }
-
-  useEffect(() => {
-    if (!showAllJobs) return;
-    recordRecentBreadcrumb({
-      key: "jobs",
-      label: "Jobs",
-      href: "/admin_recruiter/jobs?view=all",
-      kind: "jobs",
-    });
-  }, [showAllJobs]);
 
   return (
     <div className="box-border w-full min-w-0 max-w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-8" style={brandStyle}>
