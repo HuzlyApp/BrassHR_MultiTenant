@@ -1567,6 +1567,7 @@ export function JobReviewEditModal({
                 <JobDescriptionEditor
                   value={draft.job.publicDescription ?? ""}
                   onChange={(next) => patchJob("publicDescription", next)}
+                  expandMode="inline"
                 />
               </div>
             ) : null}
