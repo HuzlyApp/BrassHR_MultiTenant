@@ -215,14 +215,14 @@ export const JOB_FORM_SURFACE_CLASS =
 export const JOB_FORM_CENTER_COLUMN_CLASS =
   "mx-auto flex w-full min-w-0 max-w-[720px] flex-1 flex-col px-3 py-4 sm:px-4 sm:py-5 min-[700px]:max-w-[760px] min-[700px]:px-10 min-[700px]:py-8 lg:px-12";
 
-/** Wide column for the Job Description step so the editor uses the full card width. */
+/** Wide column for the Job Description and Review steps so content uses the full card width. */
 export const JOB_FORM_DESCRIPTION_COLUMN_CLASS =
   "mx-auto flex w-full min-h-0 min-w-0 max-w-none flex-1 flex-col px-3 py-4 sm:px-6 sm:py-5 min-[700px]:px-8 min-[700px]:py-5 lg:px-10";
 
 export const JOB_FORM_PAGE_CARD_CLASS =
   "flex min-h-[calc(100dvh-6.5rem)] w-full min-w-0 flex-col overflow-x-hidden rounded-lg border border-[#E5E7EB] bg-white shadow-sm";
 
-/** Viewport-fitted card for the Job Description step so internal sections scroll without expanding the page. */
+/** Viewport-fitted card for the Job Description and Review steps so internal sections scroll without expanding the page. */
 export const JOB_FORM_DESCRIPTION_CARD_CLASS =
   `${JOB_FORM_PAGE_CARD_CLASS} min-[700px]:h-[calc(100dvh-6.5rem)] min-[700px]:max-h-[calc(100dvh-6.5rem)] min-[700px]:overflow-hidden`;
 

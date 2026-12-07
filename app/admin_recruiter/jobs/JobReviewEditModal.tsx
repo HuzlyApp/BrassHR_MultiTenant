@@ -4,9 +4,14 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Minus, Plus, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import type { EmploymentType, JobRequisitionInput, SourceType } from "@/lib/jobs/types";
+import type { JobScreeningQuestionInput } from "@/lib/jobs/screening-questions";
 import { isMspRecruitAndRelease } from "@/lib/jobs/placement";
 import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
+import {
+  createEmptyScreeningQuestion,
+  JobScreeningQuestionsEditor,
+} from "./JobScreeningQuestionsEditor";
 import { JobTypeChipSelect } from "./JobTypeChipSelect";
 import { BenefitsChipSelect } from "./BenefitsChipSelect";
 import JobLocationAutocompleteField from "./JobLocationAutocompleteField";
@@ -81,11 +86,13 @@ export type ReviewEditFieldId =
   | "internalNotes"
   | "compensation"
   | "benefits"
+  | "screeningQuestions"
   | "jobDescription";
 
 type DraftState = {
   job: JobRequisitionInput;
   ui: JobFormUiState;
+  screeningQuestions: JobScreeningQuestionInput[];
 };
 
 type Props = {
@@ -93,6 +100,7 @@ type Props = {
   field: ReviewEditFieldId | null;
   job: JobRequisitionInput;
   ui: JobFormUiState;
+  screeningQuestions?: JobScreeningQuestionInput[];
   brandStyle: CSSProperties;
   /** CSS vars for portal (Radix mounts outside tenant branding wrapper). */
   brandVars?: CSSProperties;
@@ -101,7 +109,11 @@ type Props = {
   sourceTypes: SourceType[];
   employerOfRecordOptions: JobFormOption[];
   onOpenChange: (open: boolean) => void;
-  onUpdate: (next: { job: JobRequisitionInput; ui: JobFormUiState }) => void;
+  onUpdate: (next: {
+    job: JobRequisitionInput;
+    ui: JobFormUiState;
+    screeningQuestions?: JobScreeningQuestionInput[];
+  }) => void;
   onServiceAreaBlockedChange?: (blocked: boolean, message: string | null) => void;
 };
 
@@ -148,7 +160,47 @@ function ModalRadio({
   );
 }
 
-function cloneDraft(job: JobRequisitionInput, ui: JobFormUiState): DraftState {
+function cloneScreeningQuestions(
+  items: JobScreeningQuestionInput[] = [],
+  seedEmptyWhenNoneActive = false
+): JobScreeningQuestionInput[] {
+  const cloned = items.map((item) => ({
+    ...item,
+    options: item.options ? item.options.map((opt) => ({ ...opt })) : item.options ?? null,
+  }));
+  if (seedEmptyWhenNoneActive && cloned.every((item) => item.isActive === false)) {
+    cloned.push(createEmptyScreeningQuestion(cloned.length));
+  }
+  return cloned;
+}
+
+function sanitizeScreeningQuestions(
+  items: JobScreeningQuestionInput[]
+): JobScreeningQuestionInput[] {
+  let activeSortOrder = 0;
+  return items
+    .map((item) => {
+      const trimmedQuestion = item.question.trim();
+      if (!item.id && !trimmedQuestion) return null;
+      if (item.id && !trimmedQuestion) {
+        return { ...item, question: "", isActive: false };
+      }
+      const next: JobScreeningQuestionInput = {
+        ...item,
+        question: item.question,
+        sortOrder: item.isActive === false ? item.sortOrder : activeSortOrder++,
+      };
+      return next;
+    })
+    .filter((item): item is JobScreeningQuestionInput => Boolean(item));
+}
+
+function cloneDraft(
+  job: JobRequisitionInput,
+  ui: JobFormUiState,
+  screeningQuestions: JobScreeningQuestionInput[] = [],
+  field: ReviewEditFieldId | null = null
+): DraftState {
   return {
     job: { ...job },
     ui: {
@@ -157,6 +209,10 @@ function cloneDraft(job: JobRequisitionInput, ui: JobFormUiState): DraftState {
       selectedBenefits: [...ui.selectedBenefits],
       customBenefits: [...ui.customBenefits],
     },
+    screeningQuestions: cloneScreeningQuestions(
+      screeningQuestions,
+      field === "screeningQuestions"
+    ),
   };
 }
 
@@ -184,6 +240,7 @@ export function JobReviewEditModal({
   field,
   job,
   ui,
+  screeningQuestions = [],
   brandStyle,
   brandVars,
   professions,
@@ -194,7 +251,9 @@ export function JobReviewEditModal({
   onUpdate,
   onServiceAreaBlockedChange,
 }: Props) {
-  const [draft, setDraft] = useState<DraftState>(() => cloneDraft(job, ui));
+  const [draft, setDraft] = useState<DraftState>(() =>
+    cloneDraft(job, ui, screeningQuestions, field)
+  );
   const [customBenefitName, setCustomBenefitName] = useState("");
   const [serviceAreaBlocked, setServiceAreaBlocked] = useState(false);
   const [serviceAreaBlockMessage, setServiceAreaBlockMessage] = useState<string | null>(null);
@@ -202,13 +261,13 @@ export function JobReviewEditModal({
 
   useEffect(() => {
     if (open && field) {
-      setDraft(cloneDraft(job, ui));
+      setDraft(cloneDraft(job, ui, screeningQuestions, field));
       setCustomBenefitName("");
       setServiceAreaBlocked(false);
       setServiceAreaBlockMessage(null);
       setLocationFieldError("");
     }
-  }, [open, field, job, ui]);
+  }, [open, field, job, ui, screeningQuestions]);
 
   const employmentLabels = employmentTypes.map((type) => employmentTypeLabel(type));
   const isMsp = draft.job.sourceType === "MSP";
@@ -251,7 +310,13 @@ export function JobReviewEditModal({
           : null
       );
     }
-    onUpdate(draft);
+    onUpdate({
+      job: draft.job,
+      ui: draft.ui,
+      ...(field === "screeningQuestions"
+        ? { screeningQuestions: sanitizeScreeningQuestions(draft.screeningQuestions) }
+        : {}),
+    });
     onOpenChange(false);
   }
 
@@ -278,11 +343,13 @@ export function JobReviewEditModal({
           className={`fixed left-1/2 top-1/2 z-[201] flex ${
             field === "jobDescription"
               ? "w-[min(920px,calc(100vw-24px))]"
-              : field === "compensation" && isMspRnr
-                ? "w-[min(720px,calc(100vw-24px))]"
-                : isRemoteStatesField
+              : field === "screeningQuestions"
+                ? "w-[min(780px,calc(100vw-24px))]"
+                : field === "compensation" && isMspRnr
                   ? "w-[min(720px,calc(100vw-24px))]"
-                  : "w-[min(560px,calc(100vw-24px))]"
+                  : isRemoteStatesField
+                    ? "w-[min(720px,calc(100vw-24px))]"
+                    : "w-[min(560px,calc(100vw-24px))]"
           } -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-[#E5E7EB] bg-white shadow-xl outline-none [&_input]:border-[#CBD5E1] [&_input]:outline-none [&_input]:focus:border-[color:var(--brand-primary)] [&_input]:focus:ring-2 [&_input]:focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_20%,transparent)] [&_select]:border-[#CBD5E1] [&_select]:outline-none [&_select]:focus:border-[color:var(--brand-primary)] [&_select]:focus:ring-2 [&_select]:focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_20%,transparent)] [&_textarea]:border-[#CBD5E1] [&_textarea]:outline-none [&_textarea]:focus:border-[color:var(--brand-primary)] [&_textarea]:focus:ring-2 [&_textarea]:focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_20%,transparent)] ${
             isLocationField
               ? "min-h-[min(480px,85dvh)] max-h-[92dvh] overflow-visible"
@@ -1556,6 +1623,15 @@ export function JobReviewEditModal({
                   </button>
                 </div>
               </div>
+            ) : null}
+
+            {field === "screeningQuestions" ? (
+              <JobScreeningQuestionsEditor
+                questions={draft.screeningQuestions}
+                onChange={(nextQuestions) =>
+                  setDraft((current) => ({ ...current, screeningQuestions: nextQuestions }))
+                }
+              />
             ) : null}
 
             {field === "jobDescription" ? (

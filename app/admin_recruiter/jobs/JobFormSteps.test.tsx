@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { JobFormStepCompensation, JobFormStepRequisition, JobFormStepReview } from "./JobFormSteps";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import { JobScreeningQuestionsEditor } from "./JobScreeningQuestionsEditor";
+import { JobReviewEditModal } from "./JobReviewEditModal";
 import { defaultJobFormUiState } from "./job-form-shared";
 import type { JobRequisitionInput } from "@/lib/jobs/types";
 
@@ -98,5 +99,111 @@ describe("job description editor layout", () => {
     );
     const list = container.querySelector("ol");
     expect(list).toHaveClass("job-form-scroll", "min-[700px]:overflow-y-auto", "min-[700px]:max-h-[clamp(220px,34dvh,360px)]");
+  });
+});
+
+describe("review screening questions modal", () => {
+  it("opens screeningQuestions field instead of jobDescription when editing screening questions on review", () => {
+    const onEditField = vi.fn();
+    const job: JobRequisitionInput = { sourceType: "Internal", professionId: "profession-a", employmentType: "W2" };
+    const ui = defaultJobFormUiState();
+    const { rerender } = render(
+      <JobFormStepReview job={job} ui={ui} professionName="Nursing" onEditField={onEditField} screeningQuestions={[]} />
+    );
+
+    const addButtons = screen.getAllByRole("button", { name: "Add screening questions" });
+    expect(addButtons).toHaveLength(2);
+    for (const button of addButtons) {
+      onEditField.mockClear();
+      fireEvent.click(button);
+      expect(onEditField).toHaveBeenLastCalledWith("screeningQuestions");
+    }
+
+    rerender(
+      <JobFormStepReview
+        job={job}
+        ui={ui}
+        professionName="Nursing"
+        onEditField={onEditField}
+        screeningQuestions={[
+          { id: "q-removed", question: "Old question", questionType: "yes_no", isRequired: true, sortOrder: 0, isActive: false },
+          { id: "q-active", question: "Do you hold an active RN license?", questionType: "yes_no", isRequired: true, sortOrder: 1, isActive: true },
+        ]}
+      />
+    );
+    expect(screen.getByText(/1\. Do you hold an active RN license\?/)).toBeInTheDocument();
+    expect(screen.queryByText(/Old question/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Screening Questions" }));
+    expect(onEditField).toHaveBeenLastCalledWith("screeningQuestions");
+  });
+
+  it("seeds a blank question when empty, shows existing questions when present, and saves updates", () => {
+    const onUpdate = vi.fn();
+    const job: JobRequisitionInput = { sourceType: "Internal", professionId: "profession-a", employmentType: "W2" };
+    const ui = defaultJobFormUiState();
+    const { rerender } = render(
+      <JobReviewEditModal
+        open
+        field="screeningQuestions"
+        job={job}
+        ui={ui}
+        screeningQuestions={[]}
+        brandStyle={{}}
+        professions={[]}
+        employmentTypes={["W2"]}
+        sourceTypes={["Internal"]}
+        employerOfRecordOptions={[]}
+        onOpenChange={vi.fn()}
+        onUpdate={onUpdate}
+      />
+    );
+
+    const textarea = screen.getByPlaceholderText("Do you have at least 2 years of outpatient experience?");
+    fireEvent.change(textarea, { target: { value: "Can you start within 2 weeks?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    expect(onUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        screeningQuestions: [
+          expect.objectContaining({ question: "Can you start within 2 weeks?", isActive: true, sortOrder: 0 }),
+        ],
+      })
+    );
+
+    rerender(
+      <JobReviewEditModal
+        open
+        field="screeningQuestions"
+        job={job}
+        ui={ui}
+        screeningQuestions={[
+          { id: "q-1", question: "Existing question 1", questionType: "yes_no", isRequired: true, sortOrder: 0, isActive: true },
+        ]}
+        brandStyle={{}}
+        professions={[]}
+        employmentTypes={["W2"]}
+        sourceTypes={["Internal"]}
+        employerOfRecordOptions={[]}
+        onOpenChange={vi.fn()}
+        onUpdate={onUpdate}
+      />
+    );
+
+    expect(screen.getByDisplayValue("Existing question 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add question" }));
+    const textareas = screen.getAllByPlaceholderText("Do you have at least 2 years of outpatient experience?");
+    expect(textareas).toHaveLength(2);
+    fireEvent.change(textareas[1], { target: { value: "Added question 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    expect(onUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        screeningQuestions: [
+          expect.objectContaining({ id: "q-1", question: "Existing question 1", sortOrder: 0 }),
+          expect.objectContaining({ question: "Added question 2", sortOrder: 1 }),
+        ],
+      })
+    );
   });
 });
