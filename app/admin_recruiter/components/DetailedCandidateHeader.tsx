@@ -15,9 +15,12 @@ const CandidateWorkflowStepModal = dynamic(() => import("./CandidateWorkflowStep
 import CandidateAvatarIcon from "./CandidateAvatarIcon";
 import UpdateAssignedWorkflowControl from "./UpdateAssignedWorkflowControl";
 import {
+  candidateApplicantProfileHref,
   candidateDetailPreHireHref,
   candidateLegacyProfileHref,
 } from "@/app/admin_recruiter/candidates/candidate-links";
+import { JobsBreadcrumb, type JobsBreadcrumbPage } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
+import type { RecruiterNavContext } from "@/lib/admin/recruiter-navigation-context";
 // import { useResendApplicationStatusLink } from "@/app/admin_recruiter/hooks/useResendApplicationStatusLink";
 // import {
 //   candidateDetailAiAnalysisHref,
@@ -58,6 +61,12 @@ type DetailedCandidateHeaderProps = {
   aiAnalysisHref?: string | null;
   /** Shell-owned chrome; page-level copies are hidden when shell chrome is active. */
   persistent?: boolean;
+  backHref?: string | null;
+  navContext?: RecruiterNavContext;
+  breadcrumbPage?: Extract<JobsBreadcrumbPage, "applicant" | "ai-analysis" | "hiring-journey">;
+  contextJobId?: string | null;
+  contextJobTitle?: string | null;
+  currentBreadcrumbKey?: string;
 };
 
 const outlineBtn =
@@ -86,6 +95,12 @@ export default function DetailedCandidateHeader({
   messageDisabled = false,
   hasApplication = true,
   persistent = false,
+  backHref = null,
+  navContext,
+  breadcrumbPage,
+  contextJobId = null,
+  contextJobTitle = null,
+  currentBreadcrumbKey,
   // onResendStatusClick,
   // resendStatusDisabled,
   // resendingStatus,
@@ -149,7 +164,11 @@ export default function DetailedCandidateHeader({
   //       ? candidateDetailAiAnalysisHref(workerId.trim())
   //       : null;
   const hiringJourneyHref = workerId?.trim()
-    ? candidateDetailPreHireHref(workerId.trim())
+    ? candidateDetailPreHireHref(workerId.trim(), navContext)
+    : null;
+  const resolvedBackHref = backHref?.trim() || "/admin_recruiter/applications";
+  const applicantProfileBreadcrumbHref = workerId?.trim()
+    ? candidateApplicantProfileHref(workerId.trim(), navContext)
     : null;
 
   const displayName = loading ? "Loading..." : name.trim() || "Applicant";
@@ -159,7 +178,10 @@ export default function DetailedCandidateHeader({
     if (typeof nameHref === "string" && nameHref.trim()) return nameHref.trim();
     const id = workerId?.trim();
     if (!id) return null;
-    return candidateLegacyProfileHref(id, { from: "candidates" });
+    return candidateLegacyProfileHref(id, {
+      from: navContext?.from || "candidates",
+      jobId: navContext?.jobId,
+    });
   })();
   const resolvedRoleHref =
     !loading && displayRole !== "—" && typeof roleHref === "string" && roleHref.trim()
@@ -171,19 +193,35 @@ export default function DetailedCandidateHeader({
   const displayStatus = statusLabel?.trim() || null;
   const percent = Math.max(0, Math.min(100, Math.round(progressPercent ?? 0)));
 
+  const hasBreadcrumb = Boolean(breadcrumbPage && workerId?.trim() && !loading);
+
   return (
     <div
       className="mb-5 w-full min-w-0 max-w-full space-y-3 overflow-x-hidden"
       {...(persistent ? { "data-candidate-detail-chrome": "header" } : { "data-candidate-page-header": "" })}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <Link
-          href="/admin_recruiter/applications"
-          className="inline-flex items-center gap-1 text-sm font-medium text-[#6B7280] transition-colors hover:text-[color:var(--brand-primary)]"
-        >
-          <ChevronLeft className="size-4" aria-hidden />
-          Back
-        </Link>
+        {hasBreadcrumb && breadcrumbPage && workerId?.trim() ? (
+          <JobsBreadcrumb
+            page={breadcrumbPage}
+            jobId={contextJobId}
+            jobTitle={contextJobTitle}
+            applicantId={workerId.trim()}
+            applicantName={displayName}
+            applicantHref={applicantProfileBreadcrumbHref}
+            currentKey={currentBreadcrumbKey}
+            className="mb-0 min-w-0"
+          />
+        ) : (
+          <Link
+            href={resolvedBackHref}
+            className="inline-flex items-center gap-1 text-sm font-medium text-[#6B7280] transition-colors hover:text-[color:var(--brand-primary)]"
+            title={contextJobTitle ? `Back to ${contextJobTitle} applicants` : "Back to Applicants"}
+          >
+            <ChevronLeft className="size-4" aria-hidden />
+            Back
+          </Link>
+        )}
         <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
         {workerId?.trim() && !loading && hasApplication ? (
           <UpdateAssignedWorkflowControl

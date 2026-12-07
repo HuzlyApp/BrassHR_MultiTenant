@@ -62,13 +62,34 @@ export function patchHireJourneyThemeCache(
   );
 }
 
+export class BrandingRequestError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "BrandingRequestError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 async function fetchEffectiveBranding(): Promise<EffectiveBrandingPayload> {
   const res = await fetch("/api/admin/effective-branding", {
     ...(await staffFetchInit()),
     cache: "no-store",
   });
   if (!res.ok) {
-    throw new Error(`Branding request failed (${res.status})`);
+    const errPayload = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      detail?: string;
+      code?: string;
+    };
+    throw new BrandingRequestError(
+      errPayload.detail || `Branding request failed (${res.status})`,
+      res.status,
+      errPayload.code
+    );
   }
   const payload = (await res.json()) as EffectiveBrandingPayload & { error?: string };
   if (!payload.branding) {
@@ -89,6 +110,12 @@ export function useEffectiveBranding() {
     ),
     queryFn: fetchEffectiveBranding,
     staleTime: 60_000,
+    retry: (failureCount, err) => {
+      if (err instanceof BrandingRequestError && (err.status === 401 || err.status === 403)) {
+        return false;
+      }
+      return failureCount < 3;
+    },
   });
 
   useEffect(() => {

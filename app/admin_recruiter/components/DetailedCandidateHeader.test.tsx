@@ -28,6 +28,34 @@ describe("candidate offer entry points", () => {
     expect(screen.queryByRole("button", { name: /^Offer$/i })).not.toBeInTheDocument();
   });
 
+  it("preserves job context in breadcrumb and Hiring journey link and hides redundant Back button", () => {
+    render(
+      <DetailedCandidateHeader
+        name="Abhishek N Karla"
+        role="Barista"
+        workerId="worker-a"
+        backHref="/admin_recruiter/applications?jobId=job-barista"
+        navContext={{ from: "applications", jobId: "job-barista", jobTitle: "Barista" }}
+        breadcrumbPage="applicant"
+        contextJobId="job-barista"
+        contextJobTitle="Barista"
+      />
+    );
+    expect(screen.queryByRole("link", { name: "Back" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Barista" })).toHaveAttribute(
+      "href",
+      "/admin_recruiter/jobs/job-barista"
+    );
+    expect(screen.getByRole("link", { name: "Applicants" })).toHaveAttribute(
+      "href",
+      "/admin_recruiter/applications?jobId=job-barista"
+    );
+    expect(screen.getByRole("link", { name: "Hiring journey" })).toHaveAttribute(
+      "href",
+      "/admin_recruiter/new/pre-hire/worker-a?from=applications&jobId=job-barista&jobTitle=Barista"
+    );
+  });
+
   it("Send Offer opens the assigned offer for review without sending an email", async () => {
     const fetcher = vi.fn(async (url: string) => Response.json(url.endsWith("workflow-phases")
       ? { preHire: { steps: [offer] } } : { kind: "offer", step: offer }));
