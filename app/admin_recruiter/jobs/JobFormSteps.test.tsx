@@ -68,10 +68,22 @@ describe("job compensation feedback", () => {
 });
 
 describe("job description editor layout", () => {
-  it("constrains height with an internal vertical scrollbar so the page stays compact", () => {
+  it("constrains height with an internal vertical scrollbar and toggles expand view", () => {
     render(<JobDescriptionEditor value="<p>Long job description</p>" onChange={vi.fn()} />);
     const editor = screen.getByRole("textbox", { name: "Job description" });
-    expect(editor).toHaveClass("overflow-y-auto", "min-h-[200px]", "max-h-[clamp(200px,36dvh,420px)]");
+    expect(editor).toHaveClass("overflow-y-auto", "min-h-[180px]", "max-h-[clamp(180px,33dvh,390px)]");
+
+    const expandButton = screen.getByRole("button", { name: "Expand job description" });
+    fireEvent.click(expandButton);
+
+    const dialog = screen.getByRole("dialog", { name: "Expanded job description editor" });
+    expect(dialog).toBeInTheDocument();
+    const expandedEditor = screen.getByRole("textbox", { name: "Job description" });
+    expect(expandedEditor).toHaveClass("overflow-y-auto", "flex-1");
+    expect(expandedEditor.innerHTML).toContain("Long job description");
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse job description" }));
+    expect(screen.queryByRole("dialog", { name: "Expanded job description editor" })).not.toBeInTheDocument();
   });
 
   it("constrains the screening questions list with an internal scrollbar", () => {
