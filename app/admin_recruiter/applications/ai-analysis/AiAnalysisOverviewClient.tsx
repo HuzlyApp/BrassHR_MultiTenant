@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   CalendarClock,
   ChevronDown,
+  ChevronLeft,
   ChevronUp,
   Copy,
   FileText,
@@ -34,8 +35,15 @@ import {
 import {
   CandidatesBreadcrumb,
   JobsBreadcrumb,
-  jobCandidatesHrefForJob,
 } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
+import {
+  getRememberedApplicantsListUrl,
+  getRememberedJobTitle,
+  readClientNavContext,
+  recordRecentBreadcrumb,
+  rememberJobTitle,
+  type RecruiterNavContext,
+} from "@/lib/admin/recruiter-navigation-context";
 import {
   formatMatchCategory,
   formatMatchModelLabel,
@@ -231,6 +239,7 @@ type AiAnalysisOverviewClientProps = {
   applicationId: string;
   backHref: string;
   jobId?: string;
+  jobTitle?: string;
   /** Hide breadcrumb when rendered inside candidate detail tabs. */
   embedded?: boolean;
 };
@@ -238,10 +247,15 @@ type AiAnalysisOverviewClientProps = {
 function candidateProfileHrefForAnalysisContext(
   workerId: string,
   backHref: string,
-  jobId?: string
+  jobId?: string,
+  jobTitle?: string
 ): string {
   if (backHref.includes("/admin_recruiter/new/profile")) {
-    return candidateProfileHref(workerId);
+    return candidateApplicantProfileHref(workerId, {
+      from: jobId ? "applications" : "candidates",
+      jobId: jobId || undefined,
+      jobTitle: jobTitle || undefined,
+    });
   }
   return candidateApplicantProfileHref(workerId, {
     from: backHref.includes("/admin_recruiter/candidates")
@@ -250,6 +264,7 @@ function candidateProfileHrefForAnalysisContext(
         ? "new"
         : "applications",
     jobId: jobId || undefined,
+    jobTitle: jobTitle || undefined,
   });
 }
 
@@ -667,11 +682,16 @@ export function AiAnalysisOverviewClient({
   applicationId,
   backHref,
   jobId,
+  jobTitle: initialJobTitle,
   embedded = false,
 }: AiAnalysisOverviewClientProps) {
   const router = useRouter();
   const branding = useTenantBranding();
   const brandStyle = brandingToCssVars(branding) as CSSProperties;
+  const [clientNavContext, setClientNavContext] = useState<RecruiterNavContext>({});
+  useEffect(() => {
+    setClientNavContext(readClientNavContext());
+  }, [applicationId]);
   const [workspaceReloadToken, setWorkspaceReloadToken] = useState(0);
   const [analysisProvider, setAnalysisProvider] = useMatchAnalysisProvider();
   const workspace = useMatchAnalysisWorkspace(applicationId, workspaceReloadToken);
@@ -974,6 +994,59 @@ export function AiAnalysisOverviewClient({
     analysis?.job?.job_title?.trim() ||
     "";
   const jobDetailsId = data?.job?.id?.trim() || jobId?.trim() || "";
+  const effectiveContextJobId =
+    jobId?.trim() ||
+    clientNavContext.jobId?.trim() ||
+    (backHref.includes("/admin_recruiter/applications") ? jobDetailsId : "");
+  const effectiveContextJobTitle =
+    initialJobTitle?.trim() ||
+    clientNavContext.jobTitle?.trim() ||
+    (effectiveContextJobId ? getRememberedJobTitle(effectiveContextJobId) : null) ||
+    jobTitle ||
+    undefined;
+  const effectiveBackHref =
+    backHref.includes("/admin_recruiter/new/")
+      ? backHref
+      : effectiveContextJobId
+        ? getRememberedApplicantsListUrl(effectiveContextJobId)
+        : backHref.includes("/admin_recruiter/applications")
+          ? getRememberedApplicantsListUrl(null)
+          : backHref;
+  const analysisNavContext: RecruiterNavContext = {
+    from: effectiveContextJobId ? "applications" : "candidates",
+    jobId: effectiveContextJobId || undefined,
+    jobTitle: effectiveContextJobTitle,
+  };
+  const standaloneAiHref = useMemo(() => {
+    const base = `/admin_recruiter/applications/ai-analysis/${encodeURIComponent(applicationId)}`;
+    return effectiveContextJobId
+      ? `${base}?jobId=${encodeURIComponent(effectiveContextJobId)}`
+      : base;
+  }, [applicationId, effectiveContextJobId]);
+
+  useEffect(() => {
+    if (embedded || loading || !data) return;
+    if (effectiveContextJobId && effectiveContextJobTitle) {
+      rememberJobTitle(effectiveContextJobId, effectiveContextJobTitle);
+    }
+    recordRecentBreadcrumb({
+      key: `ai-analysis:${workerId || applicationId}`,
+      label: candidateName !== "Candidate" ? candidateName : "AI Analysis",
+      sublabel: "AI Analysis",
+      href: standaloneAiHref,
+      kind: "ai-analysis",
+    });
+  }, [
+    applicationId,
+    candidateName,
+    data,
+    effectiveContextJobId,
+    effectiveContextJobTitle,
+    embedded,
+    loading,
+    standaloneAiHref,
+    workerId,
+  ]);
   const jobDetailsHref = jobDetailsId
     ? `/admin_recruiter/jobs/${encodeURIComponent(jobDetailsId)}`
     : "";
@@ -1428,14 +1501,42 @@ export function AiAnalysisOverviewClient({
   return (
     <div className={shellClass} style={brandStyle} data-application-id={applicationId}>
       {!embedded ? (
-        backHref.includes("/admin_recruiter/applications") ? (
-          <JobsBreadcrumb
-            page="ai-analysis"
-            jobCandidatesHref={jobCandidatesHrefForJob(jobId) || backHref}
-          />
-        ) : (
-          <CandidatesBreadcrumb currentLabel="AI Analysis" backHref={backHref} />
-        )
+        <div className="space-y-2">
+          {effectiveBackHref.includes("/admin_recruiter/applications") || effectiveContextJobId ? (
+            <JobsBreadcrumb
+              page="ai-analysis"
+              jobId={effectiveContextJobId || undefined}
+              jobTitle={effectiveContextJobTitle}
+              applicantId={workerId || undefined}
+              applicantName={candidateName !== "Candidate" ? candidateName : undefined}
+              applicantHref={
+                workerId
+                  ? candidateProfileHrefForAnalysisContext(
+                      workerId,
+                      effectiveBackHref,
+                      effectiveContextJobId,
+                      effectiveContextJobTitle
+                    )
+                  : undefined
+              }
+              jobCandidatesHref={effectiveBackHref}
+              currentKey={`ai-analysis:${workerId || applicationId}`}
+              className="mb-0"
+            />
+          ) : (
+            <CandidatesBreadcrumb currentLabel="AI Analysis" backHref={effectiveBackHref} className="mb-0" />
+          )}
+          <div>
+            <Link
+              href={effectiveBackHref}
+              className="inline-flex items-center gap-1 text-sm font-medium text-[#6B7280] transition-colors hover:text-[color:var(--brand-primary)]"
+              title={effectiveContextJobTitle ? `Back to ${effectiveContextJobTitle} applicants` : "Back to Applicants"}
+            >
+              <ChevronLeft className="size-4" aria-hidden />
+              Back
+            </Link>
+          </div>
+        </div>
       ) : null}
 
       <div
@@ -1523,7 +1624,12 @@ export function AiAnalysisOverviewClient({
                     {workerId ? (
                       <div className="mt-3 flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
                         <Link
-                          href={candidateProfileHrefForAnalysisContext(workerId, backHref, jobId)}
+                          href={candidateProfileHrefForAnalysisContext(
+                            workerId,
+                            effectiveBackHref,
+                            effectiveContextJobId,
+                            effectiveContextJobTitle
+                          )}
                           className="inline-flex w-full items-center justify-center rounded-lg border border-[color:var(--brand-primary)] bg-white px-4 py-2 text-sm font-semibold text-[color:var(--brand-primary)] shadow-sm transition hover:bg-[color:color-mix(in_srgb,var(--brand-primary)_4%,white)] sm:w-auto sm:py-1.5"
                         >
                           View Profile
@@ -1531,8 +1637,8 @@ export function AiAnalysisOverviewClient({
                         <Link
                           href={
                             embedded
-                              ? candidateDetailPreHireHref(workerId)
-                              : candidateHireJourneyHref(workerId)
+                              ? candidateDetailPreHireHref(workerId, analysisNavContext)
+                              : candidateHireJourneyHref(workerId, analysisNavContext)
                           }
                           className="inline-flex w-full items-center justify-center rounded-lg border border-[color:var(--brand-secondary)] bg-[color:var(--brand-secondary)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-95 sm:w-auto sm:py-1.5"
                         >
@@ -1656,8 +1762,8 @@ export function AiAnalysisOverviewClient({
                 hiringJourneyHref={
                   workerId
                     ? embedded
-                      ? candidateDetailPreHireHref(workerId)
-                      : candidateHireJourneyHref(workerId)
+                      ? candidateDetailPreHireHref(workerId, analysisNavContext)
+                      : candidateHireJourneyHref(workerId, analysisNavContext)
                     : null
                 }
                 onStatusChanged={(next) => {

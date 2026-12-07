@@ -12,6 +12,10 @@ import { normalizeJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { closedGroupPickerLabel, groupStatuses } from "@/lib/jobs/application-statuses/groups";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { MobileCollapsibleMetrics } from "@/app/admin_recruiter/components/MobileCollapsibleMetrics";
+import {
+  recordRecentBreadcrumb,
+} from "@/lib/admin/recruiter-navigation-context";
+import { JobsBreadcrumb } from "./JobsBreadcrumb";
 import { JobsAdvancedSearchBar } from "./JobsAdvancedSearchBar";
 import { JobsGridView, JOBS_GRID_INFINITE_PAGE_SIZE } from "./JobsGridView";
 import { JobsCardBulkSelectHeader } from "./JobsCardBulkSelectHeader";
@@ -260,6 +264,15 @@ export function JobsDashboard({
   );
 
   useEffect(() => {
+    recordRecentBreadcrumb({
+      key: "dashboard",
+      label: "Jobs Dashboard",
+      href: "/admin_recruiter/jobs",
+      kind: "dashboard",
+    });
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
@@ -361,9 +374,12 @@ export function JobsDashboard({
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
-      <h1 className={`${CANDIDATES_PAGE_TITLE_CLASS} shrink-0`} style={CANDIDATES_PAGE_TITLE_STYLE}>
-        Jobs Dashboard
-      </h1>
+      <div>
+        <JobsBreadcrumb page="dashboard" currentKey="dashboard" className="mb-2" />
+        <h1 className={`${CANDIDATES_PAGE_TITLE_CLASS} shrink-0`} style={CANDIDATES_PAGE_TITLE_STYLE}>
+          Jobs Dashboard
+        </h1>
+      </div>
 
       <div className="flex w-full min-w-0 flex-col gap-5">
         <p className="text-xs text-[#64748B]">Total Applicants counts unique people with applications, including closed applications. Candidates also includes profiles without an application.</p>

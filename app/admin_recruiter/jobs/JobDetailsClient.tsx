@@ -27,6 +27,10 @@ import {
   JobDescriptionHtml,
 } from "@/lib/jobs/job-description-html";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
+import {
+  recordRecentBreadcrumb,
+  rememberJobTitle,
+} from "@/lib/admin/recruiter-navigation-context";
 import { JobsBreadcrumb } from "./JobsBreadcrumb";
 import {
   JOB_FORM_OUTLINE_BUTTON_CLASS,
@@ -469,6 +473,18 @@ export default function JobDetailsClient({ jobId }: Props) {
     }
     return job.public_title?.trim() || "Untitled job";
   })();
+
+  useEffect(() => {
+    if (!job?.id) return;
+    rememberJobTitle(job.id, title);
+    recordRecentBreadcrumb({
+      key: `job:${job.id}`,
+      label: title,
+      sublabel: "Job",
+      href: `/admin_recruiter/jobs/${encodeURIComponent(job.id)}`,
+      kind: "job",
+    });
+  }, [job?.id, title]);
   const location = job ? formatJobDetailsLocation(job) : "—";
   const mspName = job ? formatJobDetailsMspName(job) : "";
   const clientName = job ? formatJobDetailsClientName(job) : "";
@@ -757,7 +773,13 @@ export default function JobDetailsClient({ jobId }: Props) {
       style={brandVars}
     >
       <div className="mb-3 flex flex-col gap-3 min-[500px]:mb-4 min-[500px]:flex-row min-[500px]:flex-wrap min-[500px]:items-center min-[500px]:justify-between">
-        <JobsBreadcrumb page="job-details" className="mb-0 min-w-0" />
+        <JobsBreadcrumb
+          page="job-details"
+          jobId={job?.id ?? jobId}
+          jobTitle={job ? title : undefined}
+          currentKey={`job:${job?.id ?? jobId}`}
+          className="mb-0 min-w-0"
+        />
         {statusAndActions}
       </div>
       {loading ? (

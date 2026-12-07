@@ -70,6 +70,7 @@ import {
 import { exportJobsCsv, exportJobsXls } from "./export-jobs";
 import { JobsDashboard } from "./JobsDashboard";
 import { JobsBreadcrumb } from "./JobsBreadcrumb";
+import { recordRecentBreadcrumb } from "@/lib/admin/recruiter-navigation-context";
 import { JobsGridView } from "./JobsGridView";
 import { JobsBulkSelectionSnackbar } from "./JobsBulkSelectionSnackbar";
 import { JobsCardBulkSelectHeader } from "./JobsCardBulkSelectHeader";
@@ -1965,11 +1966,21 @@ export default function AdminRecruiterJobsPage() {
     );
   }
 
+  useEffect(() => {
+    if (!showAllJobs) return;
+    recordRecentBreadcrumb({
+      key: "jobs",
+      label: "Jobs",
+      href: "/admin_recruiter/jobs?view=all",
+      kind: "jobs",
+    });
+  }, [showAllJobs]);
+
   return (
     <div className="box-border w-full min-w-0 max-w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-8" style={brandStyle}>
       {canEditJobs ? <BulkDataImport kind="jobs" onSuccess={() => { invalidateJobsListCache(); void load("refresh"); }} /> : null}
       <div className="mb-8">
-        <JobsBreadcrumb page="jobs" />
+        <JobsBreadcrumb page="jobs" currentKey="jobs" />
         <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
           Jobs
         </h1>

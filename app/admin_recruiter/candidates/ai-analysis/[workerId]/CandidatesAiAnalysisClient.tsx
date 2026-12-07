@@ -66,9 +66,11 @@ export function CandidatesAiAnalysisClient({
   embedded = false,
 }: CandidatesAiAnalysisClientProps) {
   const searchParams = useSearchParams();
-    const preferredApplicationId = searchParams.get("applicationId")?.trim() || "";
+  const preferredApplicationId = searchParams.get("applicationId")?.trim() || "";
+  const queryJobId = searchParams.get("jobId")?.trim() || "";
+  const queryJobTitle = searchParams.get("jobTitle")?.trim() || "";
   const [applicationId, setApplicationId] = useState<string | null>(null);
-  const [jobId, setJobId] = useState<string | undefined>();
+  const [jobId, setJobId] = useState<string | undefined>(queryJobId || undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -147,13 +149,19 @@ export function CandidatesAiAnalysisClient({
     );
   }
 
-  const resolvedBackHref = backHref?.trim() || "/admin_recruiter/candidates";
+  const resolvedJobId = queryJobId || jobId;
+  const resolvedBackHref =
+    backHref?.trim() ||
+    (resolvedJobId
+      ? `/admin_recruiter/applications?jobId=${encodeURIComponent(resolvedJobId)}`
+      : "/admin_recruiter/applications");
 
   return (
     <AiAnalysisOverviewClient
       applicationId={applicationId}
       backHref={resolvedBackHref}
-      jobId={jobId}
+      jobId={resolvedJobId}
+      jobTitle={queryJobTitle || undefined}
       embedded={embedded}
     />
   );

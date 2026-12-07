@@ -3,10 +3,18 @@
 import Link from "next/link";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 
-export function applicationAiAnalysisHref(applicationId: string, jobId?: string) {
+import { appendNavContextParams, type RecruiterNavContext } from "@/lib/admin/recruiter-navigation-context";
+
+export function applicationAiAnalysisHref(
+  applicationId: string,
+  jobId?: string,
+  opts?: Omit<RecruiterNavContext, "jobId">
+) {
   const path = `/admin_recruiter/applications/ai-analysis/${encodeURIComponent(applicationId)}`;
-  if (!jobId) return path;
-  return `${path}?jobId=${encodeURIComponent(jobId)}`;
+  return appendNavContextParams(path, {
+    ...opts,
+    jobId: jobId?.trim() || undefined,
+  });
 }
 
 type CandidateAiAnalysisButtonProps = {

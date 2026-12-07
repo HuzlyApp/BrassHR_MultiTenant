@@ -2,6 +2,14 @@
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  getRememberedApplicantsListUrl,
+  getRememberedJobTitle,
+  readRecentBreadcrumbs,
+  RECENT_BREADCRUMBS_EVENT,
+  type RecentBreadcrumbItem,
+} from "@/lib/admin/recruiter-navigation-context";
 
 export const JOBS_DASHBOARD_HREF = "/admin_recruiter/jobs";
 export const JOBS_LISTING_HREF = "/admin_recruiter/jobs?view=all";
@@ -11,9 +19,11 @@ export type JobsBreadcrumbPage =
   | "dashboard"
   | "jobs"
   | "job-candidates"
+  | "applicants"
   | "job-details"
   | "applicant"
-  | "ai-analysis";
+  | "ai-analysis"
+  | "hiring-journey";
 
 type Crumb = {
   label: string;
@@ -22,13 +32,43 @@ type Crumb = {
 
 type JobsBreadcrumbProps = {
   page: JobsBreadcrumbPage;
-  /** Overrides the Job Candidates link when drilling into a specific job. */
+  /** Overrides the Applicants link when drilling into a specific job. */
   jobCandidatesHref?: string;
+  jobId?: string | null;
+  jobTitle?: string | null;
+  applicantId?: string | null;
+  applicantName?: string | null;
+  applicantHref?: string | null;
+  /** Current page key excluded from the recent-pages strip. */
+  currentKey?: string;
+  showRecent?: boolean;
   className?: string;
 };
 
-function buildCrumbs(page: JobsBreadcrumbPage, jobCandidatesHref: string): Crumb[] {
-  const jobCandidates: Crumb = { label: "Job Candidates", href: jobCandidatesHref };
+function buildCrumbs(params: {
+  page: JobsBreadcrumbPage;
+  jobCandidatesHref: string;
+  jobId?: string | null;
+  jobTitle?: string | null;
+  applicantName?: string | null;
+  applicantHref?: string | null;
+}): Crumb[] {
+  const { page, jobCandidatesHref, jobId, jobTitle, applicantName, applicantHref } = params;
+  const trimmedJobId = jobId?.trim() || "";
+  const resolvedJobLabel = jobTitle?.trim() || (trimmedJobId ? getRememberedJobTitle(trimmedJobId) : null);
+  const resolvedApplicantLabel = applicantName?.trim() || "Applicant";
+
+  const jobCrumb: Crumb | null = trimmedJobId
+    ? {
+        label: resolvedJobLabel || "Job Details",
+        href: `/admin_recruiter/jobs/${encodeURIComponent(trimmedJobId)}`,
+      }
+    : null;
+
+  const applicantsCrumb: Crumb = {
+    label: "Applicants",
+    href: jobCandidatesHref,
+  };
 
   switch (page) {
     case "dashboard":
@@ -38,32 +78,68 @@ function buildCrumbs(page: JobsBreadcrumbPage, jobCandidatesHref: string): Crumb
         { label: "Jobs Dashboard", href: JOBS_DASHBOARD_HREF },
         { label: "Jobs" },
       ];
-    case "job-candidates":
-      return [
-        { label: "Jobs Dashboard", href: JOBS_DASHBOARD_HREF },
-        { label: "Jobs", href: JOBS_LISTING_HREF },
-        { label: "Job Candidates" },
-      ];
     case "job-details":
       return [
         { label: "Jobs Dashboard", href: JOBS_DASHBOARD_HREF },
         { label: "Jobs", href: JOBS_LISTING_HREF },
-        { label: "Job Details" },
+        { label: resolvedJobLabel || "Job Details" },
       ];
+    case "job-candidates":
+      return [
+        { label: "Jobs Dashboard", href: JOBS_DASHBOARD_HREF },
+        { label: "Jobs", href: JOBS_LISTING_HREF },
+        ...(jobCrumb ? [jobCrumb] : []),
+        { label: "Applicants" },
+      ];
+    case "applicants":
+      return [{ label: "Applicants" }];
     case "applicant":
-      return [
-        { label: "Jobs Dashboard", href: JOBS_DASHBOARD_HREF },
-        { label: "Jobs", href: JOBS_LISTING_HREF },
-        jobCandidates,
-        { label: "Applicant" },
-      ];
+      return trimmedJobId
+        ? [
+            { label: "Jobs Dashboard", href: JOBS_DASHBOARD_HREF },
+            { label: "Jobs", href: JOBS_LISTING_HREF },
+            ...(jobCrumb ? [jobCrumb] : []),
+            applicantsCrumb,
+            { label: resolvedApplicantLabel },
+          ]
+        : [
+            applicantsCrumb,
+            { label: resolvedApplicantLabel },
+          ];
+    case "hiring-journey":
+      return trimmedJobId
+        ? [
+            { label: "Jobs Dashboard", href: JOBS_DASHBOARD_HREF },
+            { label: "Jobs", href: JOBS_LISTING_HREF },
+            ...(jobCrumb ? [jobCrumb] : []),
+            applicantsCrumb,
+            { label: resolvedApplicantLabel, href: applicantHref || undefined },
+            { label: "Hiring Journey" },
+          ]
+        : [
+            applicantsCrumb,
+            { label: resolvedApplicantLabel, href: applicantHref || undefined },
+            { label: "Hiring Journey" },
+          ];
     case "ai-analysis":
-      return [
-        { label: "Jobs Dashboard", href: JOBS_DASHBOARD_HREF },
-        { label: "Jobs", href: JOBS_LISTING_HREF },
-        jobCandidates,
-        { label: "AI Analysis" },
-      ];
+      return trimmedJobId
+        ? [
+            { label: "Jobs Dashboard", href: JOBS_DASHBOARD_HREF },
+            { label: "Jobs", href: JOBS_LISTING_HREF },
+            ...(jobCrumb ? [jobCrumb] : []),
+            applicantsCrumb,
+            ...(applicantName?.trim() || applicantHref
+              ? [{ label: resolvedApplicantLabel, href: applicantHref || undefined }]
+              : []),
+            { label: "AI Analysis" },
+          ]
+        : [
+            applicantsCrumb,
+            ...(applicantName?.trim() || applicantHref
+              ? [{ label: resolvedApplicantLabel, href: applicantHref || undefined }]
+              : []),
+            { label: "AI Analysis" },
+          ];
     default:
       return [];
   }
@@ -71,41 +147,106 @@ function buildCrumbs(page: JobsBreadcrumbPage, jobCandidatesHref: string): Crumb
 
 export function JobsBreadcrumb({
   page,
-  jobCandidatesHref = JOB_CANDIDATES_HREF,
+  jobCandidatesHref,
+  jobId,
+  jobTitle,
+  applicantName,
+  applicantHref,
+  currentKey,
+  showRecent = true,
   className = "mb-4",
 }: JobsBreadcrumbProps) {
-  const crumbs = buildCrumbs(page, jobCandidatesHref);
-  if (crumbs.length <= 1) return null;
+  const [recentItems, setRecentItems] = useState<RecentBreadcrumbItem[]>([]);
+
+  useEffect(() => {
+    if (!showRecent) {
+      setRecentItems([]);
+      return;
+    }
+    const sync = () => setRecentItems(readRecentBreadcrumbs(currentKey));
+    sync();
+    window.addEventListener(RECENT_BREADCRUMBS_EVENT, sync);
+    return () => window.removeEventListener(RECENT_BREADCRUMBS_EVENT, sync);
+  }, [currentKey, showRecent]);
+
+  const resolvedApplicantsHref =
+    jobCandidatesHref?.trim() ||
+    (jobId?.trim() ? getRememberedApplicantsListUrl(jobId) : JOB_CANDIDATES_HREF);
+
+  const crumbs = buildCrumbs({
+    page,
+    jobCandidatesHref: resolvedApplicantsHref,
+    jobId,
+    jobTitle,
+    applicantName,
+    applicantHref,
+  });
+
+  const showHierarchy = crumbs.length > 1;
+  const showRecentStrip = showRecent && recentItems.length > 0;
+
+  if (!showHierarchy && !showRecentStrip) return null;
 
   return (
-    <nav className={`flex flex-wrap items-center gap-2 text-sm text-[#64748B] ${className}`} aria-label="Breadcrumb">
-      {crumbs.map((crumb, index) => {
-        const isLast = index === crumbs.length - 1;
-        return (
-          <span key={`${crumb.label}-${index}`} className="inline-flex items-center gap-2">
-            {index > 0 ? <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
-            {crumb.href && !isLast ? (
-              <Link
-                href={crumb.href}
-                className="cursor-pointer transition hover:text-[color:var(--brand-primary)] hover:underline"
-              >
-                {crumb.label}
-              </Link>
-            ) : (
-              <span className="font-medium text-[#0F172A]">{crumb.label}</span>
-            )}
-          </span>
-        );
-      })}
-    </nav>
+    <div className={`space-y-1.5 ${className}`}>
+      {showHierarchy ? (
+        <nav className="flex flex-wrap items-center gap-1.5 text-sm text-[#64748B]" aria-label="Breadcrumb">
+          {crumbs.map((crumb, index) => {
+            const isLast = index === crumbs.length - 1;
+            return (
+              <span key={`${crumb.label}-${index}`} className="inline-flex min-w-0 items-center gap-1.5">
+                {index > 0 ? <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
+                {crumb.href && !isLast ? (
+                  <Link
+                    href={crumb.href}
+                    className="max-w-[220px] truncate cursor-pointer transition hover:text-[color:var(--brand-primary)] hover:underline"
+                    title={crumb.label}
+                  >
+                    {crumb.label}
+                  </Link>
+                ) : (
+                  <span
+                    className="max-w-[260px] truncate font-medium text-[#0F172A]"
+                    title={crumb.label}
+                  >
+                    {crumb.label}
+                  </span>
+                )}
+              </span>
+            );
+          })}
+        </nav>
+      ) : null}
+
+      {showRecentStrip ? (
+        <nav className="flex flex-wrap items-center gap-1.5 text-xs text-[#64748B]" aria-label="Recent pages">
+          <span className="shrink-0 font-medium text-[#94A3B8]">Recent:</span>
+          {recentItems.map((item) => (
+            <Link
+              key={item.key}
+              href={item.href}
+              title={item.sublabel ? `${item.label} (${item.sublabel})` : item.label}
+              className="inline-flex max-w-[200px] items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 text-xs font-medium text-[#475569] transition hover:border-[color:var(--brand-primary)] hover:text-[color:var(--brand-primary)]"
+            >
+              <span className="truncate">{item.label}</span>
+              {item.sublabel ? (
+                <span className="shrink-0 text-[10px] font-normal text-[#94A3B8]">
+                  · {item.sublabel}
+                </span>
+              ) : null}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+    </div>
   );
 }
 
 /** Candidates listing trail (non-jobs entry). */
 export function CandidatesBreadcrumb({
   currentLabel,
-  backHref = "/admin_recruiter/candidates",
-  backLabel = "Candidates",
+  backHref = "/admin_recruiter/applications",
+  backLabel = "Applicants",
   className = "mb-4",
 }: {
   currentLabel: string;

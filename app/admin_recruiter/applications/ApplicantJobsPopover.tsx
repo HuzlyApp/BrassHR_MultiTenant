@@ -220,16 +220,30 @@ function appliedTime(row: ApplicantJobRow): number {
 
 function aiAnalysisHrefForRow(row: ApplicantJobRow): string {
   const workerId = resolveApplicationWorkerId(row) || row.worker_id?.trim() || "";
-  if (workerId) return candidateAiAnalysisHref(workerId, { applicationId: row.id });
-  return applicationAiAnalysisHref(row.id, row.job_requisition_id);
+  const title = jobTitle(row);
+  const resolvedTitle = title !== "Untitled job" ? title : undefined;
+  if (workerId) {
+    return candidateAiAnalysisHref(workerId, {
+      applicationId: row.id,
+      from: "applications",
+      jobId: row.job_requisition_id || undefined,
+      jobTitle: resolvedTitle,
+    });
+  }
+  return applicationAiAnalysisHref(row.id, row.job_requisition_id, {
+    from: "applications",
+    jobTitle: resolvedTitle,
+  });
 }
 
 function candidateProfileHrefForRow(row: ApplicantJobRow): string | null {
   const workerId = resolveApplicationWorkerId(row) || row.worker_id?.trim() || "";
   if (!workerId) return null;
+  const title = jobTitle(row);
   return candidateApplicantProfileHref(workerId, {
-    from: "candidates",
+    from: "applications",
     jobId: row.job_requisition_id || undefined,
+    jobTitle: title !== "Untitled job" ? title : undefined,
   });
 }
 

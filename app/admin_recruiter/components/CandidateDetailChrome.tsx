@@ -22,6 +22,19 @@ import {
 } from "@/lib/admin/staff-detail-fetch-cache";
 import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client";
 import type { CandidateDetailTab } from "@/lib/onboarding/candidate-detail-tabs";
+import {
+  getRememberedApplicantsListUrl,
+  getRememberedJobTitle,
+  readClientNavContext,
+  recordRecentBreadcrumb,
+  rememberJobTitle,
+  type RecruiterNavContext,
+} from "@/lib/admin/recruiter-navigation-context";
+import {
+  candidateApplicantProfileHref,
+  candidateDetailAiAnalysisHref,
+  candidateDetailPreHireHref,
+} from "@/app/admin_recruiter/candidates/candidate-links";
 import CandidateCommunicationDialog from "./CandidateCommunicationDialog";
 import DetailedCandidateHeader from "./DetailedCandidateHeader";
 import DetailedTabs from "./DetailedTabs";
@@ -109,17 +122,27 @@ function formatHeaderDate(iso: string | null | undefined): string | null {
 function CandidateDetailChromeInner({
   applicantId,
   activeTab,
+  pathname,
   children,
 }: {
   applicantId: string;
   activeTab: CandidateDetailTab;
+  pathname: string;
   children: ReactNode;
 }) {
   const [profile, setProfile] = useState<ChromeProfilePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
   const [commOpen, setCommOpen] = useState(false);
+  const [navContext, setNavContext] = useState<RecruiterNavContext>({});
   const headerView = activeTab === "Resume" ? "header" : undefined;
+
+  useEffect(() => {
+    const sync = () => setNavContext(readClientNavContext());
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, [pathname, applicantId]);
 
   const refresh = useCallback(() => {
     setRefreshToken((value) => value + 1);
@@ -180,6 +203,99 @@ function CandidateDetailChromeInner({
     : null;
   const location = [worker?.city ?? "", worker?.state ?? ""].filter(Boolean).join(", ") || null;
   const workerStatus = worker?.status ?? null;
+
+  const contextJobId = navContext.jobId?.trim() || undefined;
+  const contextJobTitle = useMemo(() => {
+    if (!contextJobId) return undefined;
+    if (navContext.jobTitle?.trim()) return navContext.jobTitle.trim();
+    const remembered = getRememberedJobTitle(contextJobId);
+    if (remembered) return remembered;
+    if (contextJobId === profile?.job_requisition_id?.trim() && profile?.job_title?.trim()) {
+      return profile.job_title.trim();
+    }
+    return undefined;
+  }, [contextJobId, navContext.jobTitle, profile?.job_requisition_id, profile?.job_title]);
+
+  const effectiveNavContext = useMemo<RecruiterNavContext>(
+    () => ({
+      from: navContext.from || (contextJobId ? "applications" : "candidates"),
+      jobId: contextJobId,
+      jobTitle: contextJobTitle,
+    }),
+    [navContext.from, contextJobId, contextJobTitle]
+  );
+
+  const backHref = useMemo(() => {
+    if (navContext.from === "job-details" && contextJobId) {
+      return `/admin_recruiter/jobs/${encodeURIComponent(contextJobId)}`;
+    }
+    if (contextJobId) {
+      return getRememberedApplicantsListUrl(contextJobId);
+    }
+    if (navContext.from === "messages") {
+      return `/admin_recruiter/messages/${encodeURIComponent(applicantId)}`;
+    }
+    return getRememberedApplicantsListUrl(null);
+  }, [applicantId, contextJobId, navContext.from]);
+
+  const breadcrumbPage =
+    activeTab === "Pre-Hire" || activeTab === "Post-Hire"
+      ? ("hiring-journey" as const)
+      : activeTab === "AI Analysis"
+        ? ("ai-analysis" as const)
+        : ("applicant" as const);
+
+  const currentBreadcrumbKey =
+    breadcrumbPage === "hiring-journey"
+      ? `hiring-journey:${applicantId}`
+      : breadcrumbPage === "ai-analysis"
+        ? `ai-analysis:${applicantId}`
+        : `applicant:${applicantId}`;
+
+  useEffect(() => {
+    if (contextJobId && contextJobTitle) {
+      rememberJobTitle(contextJobId, contextJobTitle);
+    }
+  }, [contextJobId, contextJobTitle]);
+
+  useEffect(() => {
+    if (loading || !profile?.worker) return;
+    if (breadcrumbPage === "hiring-journey") {
+      recordRecentBreadcrumb({
+        key: `hiring-journey:${applicantId}`,
+        label: name,
+        sublabel: "Hiring Journey",
+        href: candidateDetailPreHireHref(applicantId, effectiveNavContext),
+        kind: "hiring-journey",
+      });
+      return;
+    }
+    if (breadcrumbPage === "ai-analysis") {
+      recordRecentBreadcrumb({
+        key: `ai-analysis:${applicantId}`,
+        label: name,
+        sublabel: "AI Analysis",
+        href: candidateDetailAiAnalysisHref(applicantId, effectiveNavContext),
+        kind: "ai-analysis",
+      });
+      return;
+    }
+    recordRecentBreadcrumb({
+      key: `applicant:${applicantId}`,
+      label: name,
+      sublabel: contextJobTitle || "Applicant",
+      href: candidateApplicantProfileHref(applicantId, effectiveNavContext),
+      kind: "applicant",
+    });
+  }, [
+    applicantId,
+    breadcrumbPage,
+    contextJobTitle,
+    effectiveNavContext,
+    loading,
+    name,
+    profile?.worker,
+  ]);
 
   // Match hire-journey / legacy profile: Overall Hiring Progress on Profile (and other
   // non-phase tabs) counts pre-hire only — not pre+post (BUG-169).
@@ -263,12 +379,19 @@ function CandidateDetailChromeInner({
             onMessageClick={() => setCommOpen(true)}
             messageDisabled={!worker?.email?.trim() && !worker?.phone?.trim()}
             hasApplication={chromeHasApplication(profile)}
+            backHref={backHref}
+            navContext={effectiveNavContext}
+            breadcrumbPage={breadcrumbPage}
+            contextJobId={contextJobId}
+            contextJobTitle={contextJobTitle}
+            currentBreadcrumbKey={currentBreadcrumbKey}
           />
           <DetailedTabs
             persistent
             applicantId={applicantId}
             activeTab={activeTab}
             workerStatus={workerStatus}
+            navContext={effectiveNavContext}
           />
           <CandidateCommunicationDialog
             open={commOpen}
@@ -302,6 +425,7 @@ export default function CandidateDetailChrome({ children }: { children: ReactNod
       key={parsed.applicantId}
       applicantId={parsed.applicantId}
       activeTab={parsed.activeTab}
+      pathname={pathname}
     >
       {children}
     </CandidateDetailChromeInner>
