@@ -164,7 +164,7 @@ function cloneScreeningQuestions(
   items: JobScreeningQuestionInput[] = [],
   seedEmptyWhenNoneActive = false
 ): JobScreeningQuestionInput[] {
-  const cloned = items.map((item) => ({
+  const cloned: JobScreeningQuestionInput[] = items.map((item) => ({
     ...item,
     options: item.options ? item.options.map((opt) => ({ ...opt })) : item.options ?? null,
   }));
