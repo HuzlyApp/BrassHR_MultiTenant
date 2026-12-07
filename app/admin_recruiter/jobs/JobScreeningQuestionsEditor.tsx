@@ -27,7 +27,7 @@ const QUESTION_TYPE_LABELS: Record<JobScreeningQuestionType, string> = {
 
 const QUESTION_TEXTAREA_CLASS = `${JOB_FORM_SURFACE_CLASS} min-h-[7rem] w-full resize-y px-3 py-2 text-sm outline-none transition focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_12%,transparent)]`;
 
-function emptyQuestion(sortOrder: number): JobScreeningQuestionInput {
+export function createEmptyScreeningQuestion(sortOrder: number): JobScreeningQuestionInput {
   return {
     question: "",
     questionType: "yes_no",
@@ -76,7 +76,7 @@ export function JobScreeningQuestionsEditor({ questions, onChange }: Props) {
 
   function addQuestion() {
     shouldScrollToAddedRef.current = true;
-    onChange([...questions, emptyQuestion(questions.length)]);
+    onChange([...questions, createEmptyScreeningQuestion(questions.length)]);
   }
 
   function addOption(index: number) {
@@ -122,6 +122,7 @@ export function JobScreeningQuestionsEditor({ questions, onChange }: Props) {
         >
           {questions.map((item, index) => {
             if (item.isActive === false) return null;
+            const activePosition = activeQuestions.indexOf(item) + 1;
             const showOptions =
               item.questionType === "single_select" || item.questionType === "multiple_select";
             return (
@@ -132,7 +133,7 @@ export function JobScreeningQuestionsEditor({ questions, onChange }: Props) {
                 <div className="mb-2 flex items-center gap-2">
                   <GripVertical className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden />
                   <span className="min-w-0 flex-1 text-sm font-medium text-[#64748B]">
-                    Question {index + 1}
+                    Question {activePosition}
                   </span>
                   <button
                     type="button"
