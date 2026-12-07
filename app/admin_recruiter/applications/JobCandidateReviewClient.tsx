@@ -22,6 +22,7 @@ import {
   MapPin,
   MoreVertical,
   Phone,
+  Search,
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -132,6 +133,7 @@ type JobOption = {
   location: string | null;
   facility: string | null;
   facility_name: string | null;
+  internal_requisition_number?: string | null;
 };
 
 type WorkerProfilePayload = {
@@ -218,13 +220,17 @@ export default function JobCandidateReviewClient() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const jobMenuRef = useRef<HTMLDivElement>(null);
+  const jobSearchInputRef = useRef<HTMLInputElement>(null);
 
-  const jobId = searchParams.get("jobId")?.trim() ?? "";
+  const rawJobId = searchParams.get("jobId")?.trim() ?? "";
+  const isAllJobs = !rawJobId || rawJobId.toLowerCase() === "all";
+  const jobId = isAllJobs ? "" : rawJobId;
   const applicationId = searchParams.get("applicationId")?.trim() ?? "";
 
   const [rows, setRows] = useState<ApplicationRow[]>([]);
   const [jobOptions, setJobOptions] = useState<JobOption[]>([]);
   const [jobMenuOpen, setJobMenuOpen] = useState(false);
+  const [jobSearchQuery, setJobSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [statusBusy, setStatusBusy] = useState(false);
@@ -297,14 +303,39 @@ export default function JobCandidateReviewClient() {
       null
     : null;
 
-  const jobTitle =
+  const selectedCandidateJobRecord = one(selected?.job_requisitions ?? null);
+  const selectedCandidateJobTitle =
+    String(selectedCandidateJobRecord.public_title ?? "").trim() ||
     selectedJob?.public_title?.trim() ||
-    String(one(selected?.job_requisitions ?? null).public_title ?? "").trim() ||
-    (jobId ? "Job" : "Select a job");
-  const jobLocation = formatJobLocation(
-    selectedJob,
-    one(selected?.job_requisitions ?? null)
-  );
+    "Job";
+  const jobTitle = isAllJobs
+    ? "All Jobs"
+    : selectedJob?.public_title?.trim() ||
+      String(selectedCandidateJobRecord.public_title ?? "").trim() ||
+      "Job";
+  const jobLocation = isAllJobs
+    ? loading
+      ? "Loading applicants across all jobs…"
+      : `${rows.length} ${rows.length === 1 ? "applicant" : "applicants"} across ${jobOptions.length || "all"} jobs`
+    : formatJobLocation(selectedJob, selectedCandidateJobRecord);
+  const effectivePublicJobId = jobId || selected?.job_requisition_id || "";
+
+  const normalizedJobSearch = jobSearchQuery.trim().toLowerCase();
+  const filteredJobOptions = useMemo(() => {
+    if (!normalizedJobSearch) return jobOptions;
+    return jobOptions.filter((option) => {
+      const title = (option.public_title || "").toLowerCase();
+      const location = formatJobLocation(option).toLowerCase();
+      const reqNum = (option.internal_requisition_number || "").toLowerCase();
+      return (
+        title.includes(normalizedJobSearch) ||
+        location.includes(normalizedJobSearch) ||
+        reqNum.includes(normalizedJobSearch)
+      );
+    });
+  }, [jobOptions, normalizedJobSearch]);
+  const showAllJobsOption =
+    !normalizedJobSearch || "all jobs".includes(normalizedJobSearch);
 
   const workerId = selected ? resolveWorkerId(selected) : null;
   const profileName = [
@@ -376,9 +407,9 @@ export default function JobCandidateReviewClient() {
 
   const setApplicationId = useCallback(
     (nextId: string) => {
-      if (!jobId || !nextId) return;
+      if (!nextId) return;
       const params = new URLSearchParams(searchParams.toString());
-      params.set("jobId", jobId);
+      params.set("jobId", jobId || "all");
       params.set("applicationId", nextId);
       router.replace(`${pathname}?${params.toString()}`);
     },
@@ -386,23 +417,33 @@ export default function JobCandidateReviewClient() {
   );
 
   const selectJob = useCallback(
-    (nextJob: JobOption) => {
+    (nextJob: JobOption | null) => {
       setJobMenuOpen(false);
+      setJobSearchQuery("");
       const params = new URLSearchParams();
-      params.set("jobId", nextJob.id);
+      params.set("jobId", nextJob ? nextJob.id : "all");
       router.replace(`${pathname}?${params.toString()}`);
     },
     [pathname, router]
   );
 
   useEffect(() => {
-    if (!jobMenuOpen) return;
+    if (!jobMenuOpen) {
+      setJobSearchQuery("");
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      jobSearchInputRef.current?.focus();
+    });
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Node;
       if (!jobMenuRef.current?.contains(target)) setJobMenuOpen(false);
     }
     document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
   }, [jobMenuOpen]);
 
   useEffect(() => {
@@ -421,7 +462,7 @@ export default function JobCandidateReviewClient() {
   useEffect(() => {
     let cancelled = false;
     async function run() {
-      if (!jobId) {
+      if (!effectivePublicJobId) {
         setPublicJobPath(null);
         return;
       }
@@ -429,7 +470,7 @@ export default function JobCandidateReviewClient() {
         const { ok, payload } = await fetchStaffDetailJson<{
           publicJobPath?: string;
           error?: string;
-        }>(jobDetailsApiUrl(jobId));
+        }>(jobDetailsApiUrl(effectivePublicJobId));
         if (cancelled) return;
         if (!ok) {
           setPublicJobPath(null);
@@ -446,29 +487,26 @@ export default function JobCandidateReviewClient() {
     return () => {
       cancelled = true;
     };
-  }, [jobId]);
+  }, [effectivePublicJobId]);
 
   useEffect(() => {
     let cancelled = false;
     async function run() {
-      if (!jobId) {
-        setRows([]);
-        setLoading(false);
-        setError("");
-        return;
-      }
       setLoading(true);
       try {
         const response = await fetch(
-          `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,
+          isAllJobs
+            ? "/api/admin/job-applications"
+            : `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,
           { cache: "no-store" }
         );
         const payload = await response.json();
         if (cancelled) return;
         if (!response.ok) throw new Error(payload.error || "Failed to load applications");
-        const applications = ((payload.applications ?? []) as ApplicationRow[]).filter(
-          (row) => row.job_requisition_id === jobId
-        );
+        const rawApplications = (payload.applications ?? []) as ApplicationRow[];
+        const applications = isAllJobs
+          ? rawApplications
+          : rawApplications.filter((row) => row.job_requisition_id === jobId);
         setRows(applications);
         setError("");
         if (!applicationId && applications[0]) {
@@ -492,7 +530,7 @@ export default function JobCandidateReviewClient() {
     return () => {
       cancelled = true;
     };
-  }, [jobId]); // eslint-disable-line react-hooks/exhaustive-deps -- only reload list when job changes
+  }, [jobId, isAllJobs]); // eslint-disable-line react-hooks/exhaustive-deps -- only reload list when job scope changes
 
   useEffect(() => {
     let cancelled = false;
@@ -606,7 +644,7 @@ export default function JobCandidateReviewClient() {
       if (!response.ok) {
         throw new Error(payload.error || "Could not load resume history.");
       }
-      setResumeHistoryJobTitle(payload.jobTitle?.trim() || jobTitle);
+      setResumeHistoryJobTitle(payload.jobTitle?.trim() || selectedCandidateJobTitle);
       setResumeHistoryItems(payload.resumes ?? []);
       setAdminResumeUploadCount(payload.adminUploadCount ?? 0);
     } catch (err) {
@@ -616,7 +654,7 @@ export default function JobCandidateReviewClient() {
     } finally {
       setResumeHistoryLoading(false);
     }
-  }, [jobTitle]);
+  }, [selectedCandidateJobTitle]);
 
   function openResumeHistory() {
     if (!selected?.id) return;
@@ -989,7 +1027,7 @@ export default function JobCandidateReviewClient() {
 
   async function handleRemoveFromJob() {
     if (!selected) return;
-    if (!window.confirm(`Remove ${displayName} from ${jobTitle}? This does not delete the candidate or other job applications.`)) {
+    if (!window.confirm(`Remove ${displayName} from ${selectedCandidateJobTitle}? This does not delete the candidate or other job applications.`)) {
       return;
     }
     setRemovingFromJob(true);
@@ -1154,30 +1192,96 @@ export default function JobCandidateReviewClient() {
             <JobPublicViewLink href={publicJobPath} />
           </div>
           {jobMenuOpen ? (
-            <div className="absolute left-0 z-40 mt-2 w-[min(100vw-2rem,360px)] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-lg">
+            <div className="absolute left-0 z-40 mt-2 w-[min(100vw-2rem,380px)] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-lg">
+              <div className="border-b border-[#E5E7EB] p-2.5">
+                <div className="relative flex items-center">
+                  <Search
+                    className="pointer-events-none absolute left-2.5 h-4 w-4 text-[#94A3B8]"
+                    aria-hidden
+                  />
+                  <input
+                    ref={jobSearchInputRef}
+                    type="search"
+                    value={jobSearchQuery}
+                    onChange={(event) => setJobSearchQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        if (jobSearchQuery) {
+                          setJobSearchQuery("");
+                        } else {
+                          setJobMenuOpen(false);
+                        }
+                      }
+                    }}
+                    placeholder="Search jobs by title or location..."
+                    aria-label="Search jobs"
+                    className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-8 pr-8 text-sm text-[#1E293B] outline-none transition placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:bg-white"
+                  />
+                  {jobSearchQuery ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJobSearchQuery("");
+                        jobSearchInputRef.current?.focus();
+                      }}
+                      className="absolute right-2 inline-flex h-5 w-5 items-center justify-center rounded text-[#94A3B8] hover:text-[#475569]"
+                      aria-label="Clear job search"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
               <div className="max-h-72 overflow-y-auto py-1">
-                {jobOptions.map((option) => (
+                {showAllJobsOption ? (
                   <button
-                    key={option.id}
                     type="button"
-                    onClick={() => selectJob(option)}
-                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[#F8FAFC]"
+                    onClick={() => selectJob(null)}
+                    className="flex w-full items-center gap-2 border-b border-[#F1F5F9] px-3 py-2.5 text-left text-sm hover:bg-[#F8FAFC]"
                   >
-                    <span className="inline-flex h-4 w-4 items-center justify-center">
-                      {option.id === jobId ? (
+                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+                      {isAllJobs ? (
                         <Check className="h-4 w-4" style={{ color: branding.primaryHex }} />
                       ) : null}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate font-medium text-[#1E293B]">
-                        {option.public_title || "Untitled job"}
+                      <span className="block truncate font-semibold text-[#1E293B]">
+                        All Jobs
                       </span>
                       <span className="block truncate text-xs text-[#64748B]">
-                        {formatJobLocation(option)}
+                        Show applicants across all jobs ({jobOptions.length})
                       </span>
                     </span>
                   </button>
-                ))}
+                ) : null}
+                {filteredJobOptions.length === 0 && !showAllJobsOption ? (
+                  <p className="px-4 py-6 text-center text-xs text-[#64748B]">
+                    No jobs match “{jobSearchQuery.trim()}”.
+                  </p>
+                ) : (
+                  filteredJobOptions.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => selectJob(option)}
+                      className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[#F8FAFC]"
+                    >
+                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+                        {option.id === jobId ? (
+                          <Check className="h-4 w-4" style={{ color: branding.primaryHex }} />
+                        ) : null}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-[#1E293B]">
+                          {option.public_title || "Untitled job"}
+                        </span>
+                        <span className="block truncate text-xs text-[#64748B]">
+                          {formatJobLocation(option)}
+                        </span>
+                      </span>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           ) : null}
@@ -1239,12 +1343,7 @@ export default function JobCandidateReviewClient() {
         </div>
       ) : null}
 
-      {!jobId ? (
-        <p className="mt-4 rounded-xl border border-[#E5E7EB] bg-white px-4 py-12 text-center text-sm text-[#64748B]">
-          Select a job to review candidates.
-        </p>
-      ) : (
-        <div className="mt-4 grid min-h-0 grid-cols-1 gap-3 sm:gap-4 xl:min-h-[calc(100vh-260px)] xl:grid-cols-[240px_minmax(0,1fr)_280px]">
+      <div className="mt-4 grid min-h-0 grid-cols-1 gap-3 sm:gap-4 xl:min-h-[calc(100vh-260px)] xl:grid-cols-[240px_minmax(0,1fr)_280px]">
           {/* Left — rounded candidate cards */}
           <aside className="min-h-0 min-w-0 order-1 xl:order-none">
             <div className="-mx-1 flex max-h-[28vh] snap-x snap-mandatory gap-2 overflow-x-auto overflow-y-hidden px-1 pb-1 sm:max-h-[32vh] sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto sm:snap-none sm:pb-0 sm:pr-0.5 xl:max-h-[calc(100vh-260px)]">
@@ -1259,6 +1358,7 @@ export default function JobCandidateReviewClient() {
               ) : (
                 rows.map((row) => {
                   const active = selected?.id === row.id;
+                  const rowJobTitle = String(one(row.job_requisitions).public_title ?? "").trim();
                   return (
                     <button
                       key={row.id}
@@ -1283,6 +1383,11 @@ export default function JobCandidateReviewClient() {
                       >
                         {applicantName(row)}
                       </p>
+                      {isAllJobs && rowJobTitle ? (
+                        <p className="mt-0.5 truncate text-xs font-medium text-[#475569]">
+                          {rowJobTitle}
+                        </p>
+                      ) : null}
                       <p className="mt-0.5 truncate text-xs text-[#64748B]">
                         {applicantEmail(row) || jobLocation}
                       </p>
@@ -1323,7 +1428,7 @@ export default function JobCandidateReviewClient() {
                       >
                         {displayName}
                       </h2>
-                      <p className="mt-1 text-sm font-medium text-[#334155]">{jobTitle}</p>
+                      <p className="mt-1 text-sm font-medium text-[#334155]">{selectedCandidateJobTitle}</p>
                       <p className="mt-1 flex min-w-0 items-start gap-1.5 text-sm text-[#64748B]">
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
                         <span className="min-w-0 break-words">{displayLocation}</span>
@@ -1893,7 +1998,6 @@ export default function JobCandidateReviewClient() {
             </div>
           </aside>
         </div>
-      )}
 
       {workerId ? (
         <>

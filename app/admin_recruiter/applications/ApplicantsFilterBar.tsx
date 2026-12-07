@@ -11,8 +11,9 @@ import React, {
   useState,
   type CSSProperties,
 } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
-import { Check, Search, X } from "lucide-react";
+import { Check, LayoutList, Search, X } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import {
@@ -98,6 +99,8 @@ export type ApplicantsFilterBarProps = {
   onViewArchivedApplicants?: () => void;
   viewingArchivedApplicants?: boolean;
   archivedApplicantsCount?: number | null;
+  /** Opens the Applicant Overview (/admin_recruiter/applications/review) detail workspace. */
+  applicantOverviewHref?: string | null;
   onOpenAllFilters?: () => void;
   onEditColumns?: () => void;
   activeFilterCount?: number;
@@ -408,6 +411,7 @@ export function ApplicantsFilterBar({
   onViewArchivedApplicants,
   viewingArchivedApplicants = false,
   archivedApplicantsCount = null,
+  applicantOverviewHref = null,
   onOpenAllFilters,
   onEditColumns,
   activeFilterCount = 0,
@@ -612,6 +616,20 @@ export function ApplicantsFilterBar({
         </div>
 
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-2.5">
+          {applicantOverviewHref ? (
+            <Link
+              href={applicantOverviewHref}
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 text-xs font-semibold leading-4 text-[#475569] no-underline transition hover:bg-[#F8FAFC] active:scale-[0.98] sm:h-8 sm:w-auto"
+            >
+              <LayoutList
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: primaryColor }}
+                aria-hidden
+              />
+              <span>Applicant Overview</span>
+            </Link>
+          ) : null}
+
           {onViewArchivedApplicants ? (
             <button
               type="button"

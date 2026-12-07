@@ -2288,6 +2288,44 @@ export default function JobApplicationsPage() {
   // Keep a flat id list for selection helpers that still expect ApplicationRow[].
   const paginatedRows = displayRows;
 
+  const applicantOverviewHref = useMemo(() => {
+    const matchedRoleJobId =
+      roleFilter &&
+      roleFilter !== "All" &&
+      roleFilter !== "All jobs" &&
+      roleFilter !== "All Jobs" &&
+      roleFilter !== "All Roles" &&
+      roleFilter !== "All IT"
+        ? jobOptions.find(
+            (jobOption) =>
+              jobOption.public_title?.trim().toLowerCase() === roleFilter.trim().toLowerCase()
+          )?.id ?? ""
+        : "";
+    const scopedJobId = jobId || listingJobFilter || matchedRoleJobId;
+    const isValidApplicationRow = (
+      row: ApplicationRow | undefined
+    ): row is ApplicationRow => Boolean(row?.id && row?.job_requisition_id);
+    const singleSelectedRow =
+      selectedIds.size === 1
+        ? displayRows.find((row) => selectedIds.has(row.id) && isValidApplicationRow(row)) ??
+          rows.find((row) => selectedIds.has(row.id) && isValidApplicationRow(row))
+        : undefined;
+    const targetRow =
+      singleSelectedRow ??
+      (scopedJobId
+        ? displayRows.find(
+            (row) => row.job_requisition_id === scopedJobId && isValidApplicationRow(row)
+          )
+        : undefined) ??
+      displayRows.find(isValidApplicationRow);
+    const params = new URLSearchParams();
+    if (targetRow) {
+      params.set("applicationId", targetRow.id);
+    }
+    params.set("jobId", scopedJobId || "all");
+    return `/admin_recruiter/applications/review?${params.toString()}`;
+  }, [roleFilter, jobOptions, jobId, listingJobFilter, selectedIds, displayRows, rows]);
+
   const listColumns = ensureActionsLast(
     listColumnOrder.length ? listColumnOrder : DEFAULT_APPLICATION_COLUMNS
   );
@@ -4011,6 +4049,7 @@ export default function JobApplicationsPage() {
         onViewArchivedApplicants={openArchivedApplicantsView}
         viewingArchivedApplicants={viewingArchivedApplicants}
         archivedApplicantsCount={archivedApplicantsCount}
+        applicantOverviewHref={applicantOverviewHref}
         roleFilter={roleFilter}
         onRoleFilterChange={(role) => {
           setRoleFilter(role);
