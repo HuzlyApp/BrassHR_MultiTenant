@@ -221,20 +221,22 @@ export function JobsBreadcrumb({
       {showRecentStrip ? (
         <nav className="flex flex-wrap items-center gap-1.5 text-xs text-[#64748B]" aria-label="Recent pages">
           <span className="shrink-0 font-medium text-[#94A3B8]">Recent:</span>
-          {recentItems.map((item) => (
-            <Link
-              key={item.key}
-              href={item.href}
-              title={item.sublabel ? `${item.label} (${item.sublabel})` : item.label}
-              className="inline-flex max-w-[200px] items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 text-xs font-medium text-[#475569] transition hover:border-[color:var(--brand-primary)] hover:text-[color:var(--brand-primary)]"
-            >
-              <span className="truncate">{item.label}</span>
-              {item.sublabel ? (
-                <span className="shrink-0 text-[10px] font-normal text-[#94A3B8]">
-                  · {item.sublabel}
-                </span>
-              ) : null}
-            </Link>
+          {recentItems.map((item, index) => (
+            <span key={item.key} className="inline-flex min-w-0 items-center gap-1.5">
+              {index > 0 ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" aria-hidden /> : null}
+              <Link
+                href={item.href}
+                title={item.sublabel ? `${item.label} (${item.sublabel})` : item.label}
+                className="inline-flex max-w-[220px] cursor-pointer items-center gap-1 text-xs font-medium text-[#475569] transition hover:text-[color:var(--brand-primary)] hover:underline"
+              >
+                <span className="truncate">{item.label}</span>
+                {item.sublabel ? (
+                  <span className="shrink-0 font-normal text-[#94A3B8]">
+                    ({item.sublabel})
+                  </span>
+                ) : null}
+              </Link>
+            </span>
           ))}
         </nav>
       ) : null}

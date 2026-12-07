@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { createPortal } from "react-dom";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -67,6 +69,7 @@ import { applicationAiAnalysisHref } from "./CandidateAiAnalysisButton";
 // Overview match/screening/candidate form lives on AI Analysis Overview.
 // import { CandidateAnalysisWorkspace } from "./CandidateAnalysisWorkspace";
 import { CandidateActivityTimeline } from "./CandidateActivityTimeline";
+import { GroupedStatusMenuList } from "@/app/admin_recruiter/components/GroupedStatusMenu";
 import { MspSubmissionPanel } from "./MspSubmissionPanel";
 import { readStatusGroupFields } from "@/lib/jobs/application-statuses/groups";
 import { ReplaceResumeConfirmModal } from "./ReplaceResumeConfirmModal";
@@ -221,6 +224,8 @@ export default function JobCandidateReviewClient() {
   const searchParams = useSearchParams();
   const jobMenuRef = useRef<HTMLDivElement>(null);
   const jobSearchInputRef = useRef<HTMLInputElement>(null);
+  const statusMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const statusMenuPortalRef = useRef<HTMLDivElement>(null);
 
   const rawJobId = searchParams.get("jobId")?.trim() ?? "";
   const isAllJobs = !rawJobId || rawJobId.toLowerCase() === "all";
@@ -231,6 +236,7 @@ export default function JobCandidateReviewClient() {
   const [jobOptions, setJobOptions] = useState<JobOption[]>([]);
   const [jobMenuOpen, setJobMenuOpen] = useState(false);
   const [jobSearchQuery, setJobSearchQuery] = useState("");
+  const [candidateSearchQuery, setCandidateSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [statusBusy, setStatusBusy] = useState(false);
@@ -265,6 +271,8 @@ export default function JobCandidateReviewClient() {
   const [chatPreferExpanded, setChatPreferExpanded] = useState(false);
   const [publicJobPath, setPublicJobPath] = useState<string | null>(null);
   const [statusOptions, setStatusOptions] = useState<StatusOption[]>([]);
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const [statusMenuStyle, setStatusMenuStyle] = useState<CSSProperties>({ visibility: "hidden" });
   const [pendingStatus, setPendingStatus] = useState<StatusOption | null>(null);
   const [statusChangeNote, setStatusChangeNote] = useState("");
   const [statusHistory, setStatusHistory] = useState<StatusHistoryItem[]>([]);
@@ -275,15 +283,32 @@ export default function JobCandidateReviewClient() {
   const [workerApplicationsLoading, setWorkerApplicationsLoading] = useState(false);
   const [removingFromJob, setRemovingFromJob] = useState(false);
 
+  const normalizedCandidateSearch = candidateSearchQuery.trim().toLowerCase();
+  const visibleRows = useMemo(() => {
+    if (!normalizedCandidateSearch) return rows;
+    return rows.filter((row) => {
+      const name = applicantName(row).toLowerCase();
+      const email = applicantEmail(row).toLowerCase();
+      const rowJobTitle = String(one(row.job_requisitions).public_title ?? "").toLowerCase();
+      const statusText = (row.statusName?.trim() || applicationStatusLabel(row.status)).toLowerCase();
+      return (
+        name.includes(normalizedCandidateSearch) ||
+        email.includes(normalizedCandidateSearch) ||
+        rowJobTitle.includes(normalizedCandidateSearch) ||
+        statusText.includes(normalizedCandidateSearch)
+      );
+    });
+  }, [rows, normalizedCandidateSearch]);
+
   const selected = useMemo(
-    () => rows.find((row) => row.id === applicationId) ?? rows[0] ?? null,
-    [rows, applicationId]
+    () => visibleRows.find((row) => row.id === applicationId) ?? visibleRows[0] ?? null,
+    [visibleRows, applicationId]
   );
 
   const selectedIndex = useMemo(() => {
     if (!selected) return -1;
-    return rows.findIndex((row) => row.id === selected.id);
-  }, [rows, selected]);
+    return visibleRows.findIndex((row) => row.id === selected.id);
+  }, [visibleRows, selected]);
 
   const selectedJob = useMemo(
     () => jobOptions.find((option) => option.id === jobId) ?? null,
@@ -313,6 +338,7 @@ export default function JobCandidateReviewClient() {
     : selectedJob?.public_title?.trim() ||
       String(selectedCandidateJobRecord.public_title ?? "").trim() ||
       "Job";
+  const pageHeadingTitle = isAllJobs ? "All Applicants" : `${jobTitle}'s Applicants`;
   const jobLocation = isAllJobs
     ? loading
       ? "Loading applicants across all jobs…"
@@ -357,7 +383,7 @@ export default function JobCandidateReviewClient() {
   ]
     .map((part) => String(part ?? "").trim())
     .filter(Boolean)
-    .join(", ") || jobLocation;
+    .join(", ") || formatJobLocation(isAllJobs ? null : selectedJob, selectedCandidateJobRecord);
 
   const resumePath = profile?.requirements?.resume_path?.trim() || null;
   const resumeUrl = profile?.requirements?.resume_url?.trim() || null;
@@ -420,12 +446,70 @@ export default function JobCandidateReviewClient() {
     (nextJob: JobOption | null) => {
       setJobMenuOpen(false);
       setJobSearchQuery("");
+      setCandidateSearchQuery("");
       const params = new URLSearchParams();
       params.set("jobId", nextJob ? nextJob.id : "all");
       router.replace(`${pathname}?${params.toString()}`);
     },
     [pathname, router]
   );
+
+  useEffect(() => {
+    setStatusMenuOpen(false);
+  }, [selected?.id]);
+
+  const updateStatusMenuPosition = useCallback(() => {
+    const trigger = statusMenuTriggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(280, window.innerWidth - 16);
+    const measuredHeight = statusMenuPortalRef.current?.offsetHeight || 340;
+    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+    let top = rect.bottom + 6;
+    if (top + measuredHeight > window.innerHeight - 8) {
+      const above = rect.top - measuredHeight - 6;
+      top = above >= 8 ? above : Math.max(8, window.innerHeight - measuredHeight - 8);
+    }
+    setStatusMenuStyle({
+      position: "fixed",
+      top,
+      left,
+      width,
+      visibility: "visible",
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!statusMenuOpen) return;
+    updateStatusMenuPosition();
+  }, [statusMenuOpen, statusOptions.length, updateStatusMenuPosition]);
+
+  useEffect(() => {
+    if (!statusMenuOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (
+        statusMenuTriggerRef.current?.contains(target) ||
+        statusMenuPortalRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setStatusMenuOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setStatusMenuOpen(false);
+    }
+    window.addEventListener("resize", updateStatusMenuPosition);
+    window.addEventListener("scroll", updateStatusMenuPosition, true);
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", updateStatusMenuPosition);
+      window.removeEventListener("scroll", updateStatusMenuPosition, true);
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [statusMenuOpen, updateStatusMenuPosition]);
 
   useEffect(() => {
     if (!jobMenuOpen) {
@@ -1143,7 +1227,7 @@ export default function JobCandidateReviewClient() {
 
   function goRelative(delta: number) {
     if (selectedIndex < 0) return;
-    const next = rows[selectedIndex + delta];
+    const next = visibleRows[selectedIndex + delta];
     if (next) setApplicationId(next.id);
   }
 
@@ -1154,19 +1238,8 @@ export default function JobCandidateReviewClient() {
     >
       <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB] py-5">
         <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
-          Candidates
+          {pageHeadingTitle}
         </h1>
-        <Link
-          href={
-            jobId
-              ? `/admin_recruiter/applications?jobId=${encodeURIComponent(jobId)}`
-              : "/admin_recruiter/applications"
-          }
-          className="admin-recruiter-action-chip inline-flex h-7 items-center rounded-lg px-2.5 text-xs font-semibold text-white"
-          style={{ backgroundColor: branding.primaryHex }}
-        >
-          All Candidates
-        </Link>
       </div>
 
       <div className="flex min-w-0 flex-col gap-1 border-b border-[#E5E7EB] py-5">
@@ -1323,12 +1396,12 @@ export default function JobCandidateReviewClient() {
             <ChevronLeft className="h-4 w-4" />
           </button>
           <span className="min-w-[4.5rem] text-center tabular-nums">
-            {rows.length === 0 ? "0 of 0" : `${selectedIndex + 1} of ${rows.length}`}
+            {visibleRows.length === 0 ? "0 of 0" : `${selectedIndex + 1} of ${visibleRows.length}`}
           </span>
           <button
             type="button"
             onClick={() => goRelative(1)}
-            disabled={selectedIndex < 0 || selectedIndex >= rows.length - 1}
+            disabled={selectedIndex < 0 || selectedIndex >= visibleRows.length - 1}
             className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white disabled:opacity-40 sm:h-8 sm:w-8"
             aria-label="Next candidate"
           >
@@ -1344,9 +1417,33 @@ export default function JobCandidateReviewClient() {
       ) : null}
 
       <div className="mt-4 grid min-h-0 grid-cols-1 gap-3 sm:gap-4 xl:min-h-[calc(100vh-260px)] xl:grid-cols-[240px_minmax(0,1fr)_280px]">
-          {/* Left — rounded candidate cards */}
-          <aside className="min-h-0 min-w-0 order-1 xl:order-none">
-            <div className="-mx-1 flex max-h-[28vh] snap-x snap-mandatory gap-2 overflow-x-auto overflow-y-hidden px-1 pb-1 sm:max-h-[32vh] sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto sm:snap-none sm:pb-0 sm:pr-0.5 xl:max-h-[calc(100vh-260px)]">
+          {/* Left — search + rounded candidate cards */}
+          <aside className="order-1 flex min-h-0 min-w-0 flex-col gap-2.5 xl:order-none xl:max-h-[calc(100vh-260px)]">
+            <div className="relative shrink-0">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={candidateSearchQuery}
+                onChange={(event) => setCandidateSearchQuery(event.target.value)}
+                placeholder="Search applicants..."
+                aria-label="Search applicants"
+                className="h-9 w-full rounded-xl border border-[#E5E7EB] bg-white pl-9 pr-8 text-sm text-[#1E293B] outline-none transition placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
+              />
+              {candidateSearchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setCandidateSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-[#94A3B8] hover:text-[#475569]"
+                  aria-label="Clear applicant search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+            <div className="-mx-1 flex min-h-0 max-h-[28vh] flex-1 snap-x snap-mandatory gap-2 overflow-x-auto overflow-y-hidden px-1 pb-1 sm:max-h-[32vh] sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto sm:snap-none sm:pb-0 sm:pr-0.5 xl:max-h-none">
               {loading ? (
                 <p className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-8 text-center text-sm text-[#64748B]">
                   Loading…
@@ -1355,10 +1452,18 @@ export default function JobCandidateReviewClient() {
                 <p className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-8 text-center text-sm text-[#64748B]">
                   No candidates yet.
                 </p>
+              ) : visibleRows.length === 0 ? (
+                <p className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-8 text-center text-sm text-[#64748B]">
+                  No applicants match “{candidateSearchQuery.trim()}”.
+                </p>
               ) : (
-                rows.map((row) => {
+                visibleRows.map((row) => {
                   const active = selected?.id === row.id;
-                  const rowJobTitle = String(one(row.job_requisitions).public_title ?? "").trim();
+                  const rowJobRecord = one(row.job_requisitions);
+                  const rowJobTitle = String(rowJobRecord.public_title ?? "").trim();
+                  const rowSubline =
+                    applicantEmail(row) ||
+                    (isAllJobs ? formatJobLocation(null, rowJobRecord) : jobLocation);
                   return (
                     <button
                       key={row.id}
@@ -1389,7 +1494,7 @@ export default function JobCandidateReviewClient() {
                         </p>
                       ) : null}
                       <p className="mt-0.5 truncate text-xs text-[#64748B]">
-                        {applicantEmail(row) || jobLocation}
+                        {rowSubline}
                       </p>
                       <p className="mt-1.5 text-[11px] leading-4 text-[#94A3B8]">
                         {applicationStatusLabel(row.status)} •{" "}
@@ -1469,20 +1574,80 @@ export default function JobCandidateReviewClient() {
                       >
                         <X className="h-4 w-4" strokeWidth={2.25} />
                       </button>
-                      <label className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F8FAFC] sm:h-8 sm:w-8">
-                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
-                        <select aria-label="More" title="Change application status" value="" disabled={statusBusy}
-                          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                          onChange={(event) => {
-                            const option = statusOptions.find((status) => status.id === event.target.value);
-                            if (option) beginStatusChange(option);
-                          }}>
-                          <option value="" disabled>Change application status</option>
-                          {statusOptions.filter((status) => status.id !== selected?.status_id).map((status) => (
-                            <option key={status.id} value={status.id}>{status.name}</option>
-                          ))}
-                        </select>
-                      </label>
+                      <div className="relative inline-flex">
+                        <button
+                          ref={statusMenuTriggerRef}
+                          type="button"
+                          disabled={statusBusy}
+                          aria-label="More"
+                          title="Change application status"
+                          aria-haspopup="menu"
+                          aria-expanded={statusMenuOpen}
+                          onClick={() => setStatusMenuOpen((open) => !open)}
+                          className={`inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] transition hover:bg-[#F8FAFC] disabled:opacity-50 sm:h-8 sm:w-8 ${
+                            statusMenuOpen ? "bg-[#F1F5F9] text-[#0F172A]" : ""
+                          }`}
+                        >
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                      {statusMenuOpen && typeof document !== "undefined"
+                        ? createPortal(
+                            <div
+                              ref={statusMenuPortalRef}
+                              role="menu"
+                              aria-label="Change application status"
+                              style={{ ...brandStyle, ...statusMenuStyle }}
+                              className="z-[220] overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xl"
+                            >
+                              <div className="border-b border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-2.5">
+                                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                                  Change application status
+                                </p>
+                              </div>
+                              <div className="max-h-[min(360px,60vh)] overflow-y-auto py-1">
+                                {statusOptions.length === 0 ? (
+                                  <p className="px-3.5 py-3 text-xs text-[#94A3B8]">
+                                    No statuses available.
+                                  </p>
+                                ) : (
+                                  <GroupedStatusMenuList
+                                    options={statusOptions}
+                                    renderOption={(status) => {
+                                      const isCurrent = status.id === selected?.status_id;
+                                      return (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={isCurrent || statusBusy}
+                                          onClick={() => {
+                                            setStatusMenuOpen(false);
+                                            beginStatusChange(status);
+                                          }}
+                                          className={`flex min-h-9 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition ${
+                                            isCurrent
+                                              ? "cursor-default bg-[#F8FAFC] font-semibold text-[#0F172A]"
+                                              : "cursor-pointer text-[#334155] hover:bg-[#F8FAFC] hover:text-[color:var(--brand-primary)]"
+                                          }`}
+                                        >
+                                          <span className="min-w-0 truncate">{status.name}</span>
+                                          {isCurrent ? (
+                                            <Check
+                                              className="h-3.5 w-3.5 shrink-0"
+                                              style={{ color: branding.primaryHex }}
+                                              aria-hidden
+                                            />
+                                          ) : null}
+                                        </button>
+                                      );
+                                    }}
+                                  />
+                                )}
+                              </div>
+                            </div>,
+                            document.body
+                          )
+                        : null}
                     </div>
                   </div>
                   <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
