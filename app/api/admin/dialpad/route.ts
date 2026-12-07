@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import {
   DialpadError,
-  dialpadApiKey,
+  getDialpadTranscript,
   initiateDialpadCall,
   listDialpadCalls,
   listDialpadUsers,
@@ -11,6 +11,10 @@ import {
 } from "@/lib/dialpad/client";
 import { toE164 } from "@/lib/dialpad/phone";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
+import { createClient } from "@/lib/supabase/server";
+import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-effective-tenant";
+import { dialpadConfig } from "@/lib/dialpad/config";
+import { listDialpadEvents, saveDialpadEvent } from "@/lib/dialpad/events";
 
 export const runtime = "nodejs";
 
@@ -42,7 +46,10 @@ export async function GET(req: NextRequest) {
   });
   if (limited) return limited;
 
-  const apiKey = dialpadApiKey();
+  const tenantId = await resolveEffectiveAdminTenantId(await createClient(), auth);
+  if (!tenantId) return NextResponse.json({ error: "Tenant scope required" }, { status: 403 });
+  const config = dialpadConfig(tenantId);
+  const apiKey = config?.apiKey;
   if (!apiKey) {
     return NextResponse.json({
       configured: false,
@@ -50,12 +57,36 @@ export async function GET(req: NextRequest) {
       defaultUserId: null,
       calls: [],
       callsError: null,
+      captureError: null,
+      events: [],
     });
   }
 
   try {
+    const callId = req.nextUrl.searchParams.get("callId");
+    if (callId) {
+      if (!/^\d{1,20}$/.test(callId)) return NextResponse.json({ error: "Invalid call ID" }, { status: 400 });
+      const events = await listDialpadEvents(tenantId, callId);
+      // Never use an arbitrary client-provided ID to read a company-wide transcript.
+      if (!events.some((event) => event.kind === "call")) {
+        return NextResponse.json({ error: "Captured call not found" }, { status: 404 });
+      }
+      const saved = events.find((event) => event.kind === "transcript");
+      let transcriptError: string | null = null;
+      if (!saved && events.some((event) => event.payload.state === "call_transcription")) {
+        try {
+          const transcript = await getDialpadTranscript(apiKey, callId);
+          const event = { kind: "transcript" as const, external_id: callId, payload: transcript };
+          await saveDialpadEvent(tenantId, event);
+          events.unshift(event);
+        } catch {
+          transcriptError = "Transcript retrieval is pending. Check transcript permissions and refresh this AI log to retry.";
+        }
+      }
+      return NextResponse.json({ events, transcriptError }, { headers: { "Cache-Control": "no-store" } });
+    }
     const startedAfter = Date.now() - 14 * 24 * 60 * 60 * 1000;
-    const [callers, callLogs] = await Promise.all([
+    const [callers, callLogs, captured] = await Promise.all([
       listDialpadUsers(apiKey),
       listDialpadCalls(apiKey, startedAfter).then(
         (calls) => ({ calls, callsError: null as string | null }),
@@ -69,6 +100,10 @@ export async function GET(req: NextRequest) {
                 : "Could not load Dialpad call logs.",
         })
       ),
+      listDialpadEvents(tenantId).then(
+        (events) => ({ events, captureError: null as string | null }),
+        () => ({ events: [], captureError: "Could not load captured messages and AI logs. Check Dialpad storage setup." }),
+      ),
     ]);
     return NextResponse.json({
       configured: true,
@@ -76,7 +111,9 @@ export async function GET(req: NextRequest) {
       defaultUserId: defaultCallerId(callers, auth.email),
       calls: callLogs.calls,
       callsError: callLogs.callsError,
-    });
+      events: captured.events,
+      captureError: captured.captureError,
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("[admin/dialpad GET]", error instanceof Error ? error.message : "unknown");
     if (error instanceof DialpadError) {
@@ -104,7 +141,9 @@ export async function POST(req: NextRequest) {
   });
   if (limited) return limited;
 
-  const apiKey = dialpadApiKey();
+  const tenantId = await resolveEffectiveAdminTenantId(await createClient(), auth);
+  if (!tenantId) return NextResponse.json({ error: "Tenant scope required" }, { status: 403 });
+  const apiKey = dialpadConfig(tenantId)?.apiKey;
   if (!apiKey) {
     return NextResponse.json({ error: "Dialpad is not configured." }, { status: 503 });
   }

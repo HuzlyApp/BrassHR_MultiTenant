@@ -3,10 +3,16 @@ import { NextRequest, NextResponse } from "next/server";
 
 const requireStaffApiSession = vi.fn();
 const enforceRateLimit = vi.fn();
-const dialpadApiKey = vi.fn();
 const listDialpadUsers = vi.fn();
 const listDialpadCalls = vi.fn();
 const initiateDialpadCall = vi.fn();
+const resolveTenant = vi.hoisted(() => vi.fn());
+const listEvents = vi.hoisted(() => vi.fn());
+const transcript = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
+vi.mock("@/lib/email-templates/resolve-effective-tenant", () => ({ resolveEffectiveAdminTenantId: resolveTenant }));
+vi.mock("@/lib/dialpad/config", () => ({ dialpadConfig: () => ({ apiKey: "test-key", webhookSecret: "secret" }) }));
+vi.mock("@/lib/dialpad/events", () => ({ listDialpadEvents: listEvents, saveDialpadEvent: vi.fn() }));
 
 vi.mock("@/lib/auth/api-session", () => ({
   requireStaffApiSession: (...args: unknown[]) => requireStaffApiSession(...args),
@@ -24,10 +30,10 @@ vi.mock("@/lib/dialpad/client", () => ({
       this.status = status;
     }
   },
-  dialpadApiKey: (...args: unknown[]) => dialpadApiKey(...args),
   listDialpadUsers: (...args: unknown[]) => listDialpadUsers(...args),
   listDialpadCalls: (...args: unknown[]) => listDialpadCalls(...args),
   initiateDialpadCall: (...args: unknown[]) => initiateDialpadCall(...args),
+  getDialpadTranscript: transcript,
 }));
 
 const auth = {
@@ -52,8 +58,9 @@ describe("/api/admin/dialpad", () => {
     vi.resetModules();
     vi.clearAllMocks();
     requireStaffApiSession.mockResolvedValue(auth);
+    resolveTenant.mockResolvedValue("tenant-a");
+    listEvents.mockResolvedValue([]);
     enforceRateLimit.mockResolvedValue(null);
-    dialpadApiKey.mockReturnValue("test-key");
     listDialpadUsers.mockResolvedValue(callers);
     listDialpadCalls.mockResolvedValue([
       {
@@ -115,5 +122,36 @@ describe("/api/admin/dialpad", () => {
     const { POST } = await import("./route");
     const response = await POST(new NextRequest("http://localhost/api/admin/dialpad", { method: "POST" }));
     expect(response.status).toBe(403);
+  });
+
+  it("rejects unvalidated tenant context before calling Dialpad", async () => {
+    resolveTenant.mockResolvedValue(null);
+    const { GET } = await import("./route");
+    const response = await GET(new NextRequest("http://localhost/api/admin/dialpad"));
+    expect(response.status).toBe(403);
+    expect(listDialpadUsers).not.toHaveBeenCalled();
+  });
+
+  it("does not retrieve an arbitrary call transcript from the company key", async () => {
+    const { GET } = await import("./route");
+    const response = await GET(new NextRequest("http://localhost/api/admin/dialpad?callId=123"));
+    expect(response.status).toBe(404);
+    expect(listEvents).toHaveBeenCalledWith("tenant-a", "123");
+    expect(transcript).not.toHaveBeenCalled();
+  });
+
+  it("keeps the captured recap readable when transcript retrieval fails", async () => {
+    listEvents.mockResolvedValue([
+      { kind: "call", external_id: "123", payload: { state: "call_transcription" } },
+      { kind: "call", external_id: "123", payload: { state: "recap_summary", recap_summary: "Discussed availability" } },
+    ]);
+    transcript.mockRejectedValue(new Error("Permission denied"));
+    const { GET } = await import("./route");
+    const response = await GET(new NextRequest("http://localhost/api/admin/dialpad?callId=123"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      events: expect.arrayContaining([expect.objectContaining({ payload: { state: "recap_summary", recap_summary: "Discussed availability" } })]),
+      transcriptError: expect.stringContaining("refresh"),
+    });
   });
 });
