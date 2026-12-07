@@ -120,12 +120,22 @@ describe("Applicant Overview entrypoint & review screen", () => {
         );
       }
       if (url.startsWith("/api/admin/application-statuses")) {
-        return Promise.resolve(Response.json({ statuses: [] }));
-      }
-      if (url.startsWith("/api/admin/worker-profile")) {
         return Promise.resolve(
           Response.json({
-            worker: { id: "w-1", first_name: "Alice", last_name: "Jones", email: "alice@example.com" },
+            statuses: [
+              { id: "st-1", name: "Attempted Contact", systemKey: null, sortOrder: 1 },
+              { id: "st-2", name: "Screening Complete", systemKey: null, sortOrder: 2 },
+            ],
+          })
+        );
+      }
+      if (url.startsWith("/api/admin/worker-profile")) {
+        const isBob = url.includes("workerId=w-2");
+        return Promise.resolve(
+          Response.json({
+            worker: isBob
+              ? { id: "w-2", first_name: "Bob", last_name: "Smith", email: "bob@example.com" }
+              : { id: "w-1", first_name: "Alice", last_name: "Jones", email: "alice@example.com" },
             requirements: null,
           })
         );
@@ -179,6 +189,19 @@ describe("Applicant Overview entrypoint & review screen", () => {
       expect(screen.getByText("Bob Smith")).toBeInTheDocument();
     });
 
+    expect(screen.getByRole("heading", { name: "All Applicants" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "All Candidates" })).not.toBeInTheDocument();
+
+    const applicantSearch = screen.getByRole("searchbox", { name: "Search applicants" });
+    fireEvent.change(applicantSearch, { target: { value: "Bob" } });
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Bob Smith" })).toBeInTheDocument();
+      expect(screen.queryByText("Alice Jones")).not.toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Clear applicant search" }));
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+
     expect(screen.getByRole("button", { name: /All Jobs/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /All Jobs/i }));
@@ -198,5 +221,26 @@ describe("Applicant Overview entrypoint & review screen", () => {
     expect(mocks.replace).toHaveBeenCalledWith(
       "/admin_recruiter/applications/review?jobId=job-2"
     );
+  });
+
+  it("shows '<Job Title>\\'s Applicants' when a specific job is selected", async () => {
+    mocks.searchParams = new URLSearchParams("jobId=job-2");
+    render(<JobCandidateReviewClient />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Senior Oracle Apps DBA's Applicants" })
+      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Bob Smith" })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("link", { name: "All Candidates" })).not.toBeInTheDocument();
+    expect(screen.getByText("Jacksonville, Florida")).toBeInTheDocument();
+
+    const moreButton = screen.getByRole("button", { name: "More" });
+    fireEvent.click(moreButton);
+    const statusMenu = screen.getByRole("menu", { name: "Change application status" });
+    expect(statusMenu).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Attempted Contact" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Screening Complete" })).toBeInTheDocument();
   });
 });
