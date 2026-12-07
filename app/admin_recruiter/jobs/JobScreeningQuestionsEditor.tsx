@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Check, GripVertical, Plus } from "lucide-react";
 import BrandedDeleteIcon from "@/app/admin_recruiter/components/BrandedDeleteIcon";
 import type { JobScreeningQuestionInput, JobScreeningQuestionType } from "@/lib/jobs/screening-questions";
@@ -44,6 +45,17 @@ type Props = {
 
 export function JobScreeningQuestionsEditor({ questions, onChange }: Props) {
   const activeQuestions = questions.filter((item) => item.isActive !== false);
+  const listRef = useRef<HTMLOListElement>(null);
+  const shouldScrollToAddedRef = useRef(false);
+
+  useEffect(() => {
+    if (!shouldScrollToAddedRef.current) return;
+    shouldScrollToAddedRef.current = false;
+    const list = listRef.current;
+    if (list && typeof list.scrollTo === "function") {
+      list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+    }
+  }, [activeQuestions.length]);
 
   function updateQuestion(index: number, patch: Partial<JobScreeningQuestionInput>) {
     onChange(
@@ -63,6 +75,7 @@ export function JobScreeningQuestionsEditor({ questions, onChange }: Props) {
   }
 
   function addQuestion() {
+    shouldScrollToAddedRef.current = true;
     onChange([...questions, emptyQuestion(questions.length)]);
   }
 
@@ -103,7 +116,10 @@ export function JobScreeningQuestionsEditor({ questions, onChange }: Props) {
       {activeQuestions.length === 0 ? (
         <p className="text-sm text-[#64748B]">No screening questions added yet.</p>
       ) : (
-        <ol className="space-y-2.5">
+        <ol
+          ref={listRef}
+          className="job-form-scroll space-y-2.5 min-[700px]:max-h-[clamp(220px,34dvh,360px)] min-[700px]:overflow-y-auto min-[700px]:pr-1"
+        >
           {questions.map((item, index) => {
             if (item.isActive === false) return null;
             const showOptions =

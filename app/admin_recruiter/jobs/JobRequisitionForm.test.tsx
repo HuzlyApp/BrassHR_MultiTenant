@@ -62,6 +62,21 @@ it("does not treat an automatically stored empty draft as a reviewable job", asy
   expect(new URLSearchParams(window.location.search).get("step")).toBe("setup");
 });
 
+it("uses the wide column layout on the description step and centered column on other steps", () => {
+  window.history.replaceState(null, "", "/admin_recruiter/jobs/new?step=description");
+  writeJobRequisitionFormDraft({jobId:null,step:"description",job:{sourceType:"Internal",publicTitle:"QA-TEST Nurse",publicDescription:"Nursing care",employmentType:"W2",location:"Charlotte, NC"},ui:defaultJobFormUiState(),mspSourcedByClient:false,mspPlacementType:null,referenceJobId:null,assignmentMode:"automatic",overrideWorkflowId:null,termsAccepted:false,screeningQuestions:[],confirmRoutingChange:false});
+  mocks.fetch.mockImplementation(() => new Promise(() => {}));
+  const { container } = render(<JobRequisitionForm />);
+  const heading = screen.getByRole("heading", { name: "Describe the job" });
+  expect(heading.closest(".max-w-none")).toBeTruthy();
+  expect(container.querySelector(".min-\\[700px\\]\\:overflow-hidden")).toBeTruthy();
+  expect(container.querySelector(".job-form-scroll.min-\\[700px\\]\\:overflow-y-auto")).toBeTruthy();
+  expect(container.querySelector(".min-\\[700px\\]\\:max-w-\\[760px\\]")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Continue to Review" }));
+  expect(screen.getByRole("heading", { name: "Review" }).closest(".min-\\[700px\\]\\:max-w-\\[760px\\]")).toBeTruthy();
+});
+
 it("continues to Review immediately while metadata requests remain pending", async () => {
   window.history.replaceState(null,"","/admin_recruiter/jobs/new?step=description");
   writeJobRequisitionFormDraft({jobId:null,step:"description",job:{sourceType:"Internal",publicTitle:"QA-TEST Nurse",publicDescription:"Nursing care",employmentType:"W2",location:"Charlotte, NC"},ui:defaultJobFormUiState(),mspSourcedByClient:false,mspPlacementType:null,referenceJobId:null,assignmentMode:"automatic",overrideWorkflowId:null,termsAccepted:false,screeningQuestions:[],confirmRoutingChange:false});

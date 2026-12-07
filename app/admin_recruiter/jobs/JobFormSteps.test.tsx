@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { JobFormStepCompensation, JobFormStepRequisition, JobFormStepReview } from "./JobFormSteps";
+import { JobDescriptionEditor } from "./JobDescriptionEditor";
+import { JobScreeningQuestionsEditor } from "./JobScreeningQuestionsEditor";
 import { defaultJobFormUiState } from "./job-form-shared";
 import type { JobRequisitionInput } from "@/lib/jobs/types";
 
@@ -62,5 +64,27 @@ describe("job compensation feedback", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("review this pay rate before publishing");
     view.rerender(<JobFormStepReview job={{ ...job, payRateMin: 40, payRateMax: 50 }} ui={ui} professionName="Nursing" onEditField={vi.fn()} />);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("job description editor layout", () => {
+  it("constrains height with an internal vertical scrollbar so the page stays compact", () => {
+    render(<JobDescriptionEditor value="<p>Long job description</p>" onChange={vi.fn()} />);
+    const editor = screen.getByRole("textbox", { name: "Job description" });
+    expect(editor).toHaveClass("overflow-y-auto", "min-h-[200px]", "max-h-[clamp(200px,36dvh,420px)]");
+  });
+
+  it("constrains the screening questions list with an internal scrollbar", () => {
+    const { container } = render(
+      <JobScreeningQuestionsEditor
+        questions={[
+          { question: "Q1", questionType: "yes_no", isRequired: true, sortOrder: 0, isActive: true, options: null },
+          { question: "Q2", questionType: "yes_no", isRequired: true, sortOrder: 1, isActive: true, options: null },
+        ]}
+        onChange={vi.fn()}
+      />
+    );
+    const list = container.querySelector("ol");
+    expect(list).toHaveClass("job-form-scroll", "min-[700px]:overflow-y-auto", "min-[700px]:max-h-[clamp(220px,34dvh,360px)]");
   });
 });

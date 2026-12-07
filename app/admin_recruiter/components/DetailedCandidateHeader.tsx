@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronLeft, /* ClipboardList, Link2, Loader2, */ Mail, MapPin, Phone } from "lucide-react";
+import { ChevronLeft, ClipboardList, /* Link2, Loader2, */ Mail, MapPin, Phone } from "lucide-react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
@@ -14,11 +14,13 @@ const CandidateWorkflowStepModal = dynamic(() => import("./CandidateWorkflowStep
 // import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import CandidateAvatarIcon from "./CandidateAvatarIcon";
 import UpdateAssignedWorkflowControl from "./UpdateAssignedWorkflowControl";
-import { candidateLegacyProfileHref } from "@/app/admin_recruiter/candidates/candidate-links";
+import {
+  candidateDetailPreHireHref,
+  candidateLegacyProfileHref,
+} from "@/app/admin_recruiter/candidates/candidate-links";
 // import { useResendApplicationStatusLink } from "@/app/admin_recruiter/hooks/useResendApplicationStatusLink";
 // import {
 //   candidateDetailAiAnalysisHref,
-//   candidateHireJourneyHref,
 // } from "@/app/admin_recruiter/candidates/candidate-links";
 
 type DetailedCandidateHeaderProps = {
@@ -132,7 +134,7 @@ export default function DetailedCandidateHeader({
       if (!controller.signal.aborted) setOfferLoading(false);
     }
   }
-  // Figma header actions: Offer / Message / Send Offer.
+  // Header actions: Update assigned workflow / Hiring journey / Message / Send Offer.
   // Resend status link + AI analysis overview stay available on their tabs; commented here to match Figma.
   // const internalResend = useResendApplicationStatusLink(workerId);
   // const showResendStatus = Boolean(workerId?.trim());
@@ -146,9 +148,9 @@ export default function DetailedCandidateHeader({
   //     : workerId?.trim()
   //       ? candidateDetailAiAnalysisHref(workerId.trim())
   //       : null;
-  // const hireJourneyHref = workerId?.trim()
-  //   ? candidateHireJourneyHref(workerId.trim())
-  //   : null;
+  const hiringJourneyHref = workerId?.trim()
+    ? candidateDetailPreHireHref(workerId.trim())
+    : null;
 
   const displayName = loading ? "Loading..." : name.trim() || "Applicant";
   const displayRole = loading ? "—" : role.trim() || "—";
@@ -189,12 +191,15 @@ export default function DetailedCandidateHeader({
             buttonClassName={outlineBtn}
           />
         ) : null}
-        {/* Both actions open the existing offer review; email requires its explicit send action. */}
-        {hasApplication && !loading ? (
-          <button type="button" disabled={!workerId || !canEdit || offerLoading} onClick={() => void openOffer()} className={outlineBtn} title={!canEdit ? "Offer actions require edit access" : undefined}>
-            Offer
-            <ChevronDown className="size-3.5 opacity-60" aria-hidden />
-          </button>
+        {hiringJourneyHref && !loading ? (
+          <Link
+            href={hiringJourneyHref}
+            className={outlineBtn}
+            title="View hiring journey"
+          >
+            <ClipboardList className="size-3.5" aria-hidden />
+            Hiring journey
+          </Link>
         ) : null}
         <button
           type="button"
