@@ -51,6 +51,7 @@ import {
   normalizeApplicationStatus,
   resolveApproveStatusOption,
 } from "@/lib/jobs/application-status";
+import { filterApplicationStatusesForSource } from "@/lib/jobs/msp-submission";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
 import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
 import { adminWorkerResumePreviewHref } from "@/lib/resume/worker-resume-file-name";
@@ -407,6 +408,15 @@ export default function JobCandidateReviewClient() {
     ? normalizeApplicationStatus(selected.status)
     : "new";
   const jobSourceType = String(one(selected?.job_requisitions ?? null).source_type ?? "").trim();
+  const availableStatusOptions = useMemo(
+    () =>
+      filterApplicationStatusesForSource(
+        statusOptions,
+        jobSourceType || null,
+        selected?.status_id
+      ),
+    [statusOptions, jobSourceType, selected?.status_id]
+  );
 
   const secondaryColor = branding.secondaryHex || "#012352";
 
@@ -482,7 +492,7 @@ export default function JobCandidateReviewClient() {
   useLayoutEffect(() => {
     if (!statusMenuOpen) return;
     updateStatusMenuPosition();
-  }, [statusMenuOpen, statusOptions.length, updateStatusMenuPosition]);
+  }, [statusMenuOpen, availableStatusOptions.length, updateStatusMenuPosition]);
 
   useEffect(() => {
     if (!statusMenuOpen) return;
@@ -1464,6 +1474,10 @@ export default function JobCandidateReviewClient() {
                   const rowSubline =
                     applicantEmail(row) ||
                     (isAllJobs ? formatJobLocation(null, rowJobRecord) : jobLocation);
+                  const rowStatusLabel =
+                    row.statusName?.trim() ||
+                    statusOptions.find((option) => option.id === row.status_id)?.name ||
+                    applicationStatusLabel(row.status);
                   return (
                     <button
                       key={row.id}
@@ -1497,7 +1511,7 @@ export default function JobCandidateReviewClient() {
                         {rowSubline}
                       </p>
                       <p className="mt-1.5 text-[11px] leading-4 text-[#94A3B8]">
-                        {applicationStatusLabel(row.status)} •{" "}
+                        {rowStatusLabel} •{" "}
                         {formatAppliedMeta(row.submitted_at || row.created_at)}
                       </p>
                       {formatApplicationReferenceSourceLabel(row.source) ? (
@@ -1538,13 +1552,18 @@ export default function JobCandidateReviewClient() {
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
                         <span className="min-w-0 break-words">{displayLocation}</span>
                       </p>
-                      {formatApplicationReferenceSourceLabel(selected.source) ? (
-                        <span
-                          className={`mt-2 inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold leading-[15px] ${applicationReferenceSourceTagClassName(selected.source)}`}
-                        >
-                          {formatApplicationReferenceSourceLabel(selected.source)}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold leading-4 text-[#334155]">
+                          {currentStatusLabel}
                         </span>
-                      ) : null}
+                        {formatApplicationReferenceSourceLabel(selected.source) ? (
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold leading-[15px] ${applicationReferenceSourceTagClassName(selected.source)}`}
+                          >
+                            {formatApplicationReferenceSourceLabel(selected.source)}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="inline-flex w-full shrink-0 items-center justify-end gap-0.5 sm:w-auto">
                       <button
@@ -1604,15 +1623,20 @@ export default function JobCandidateReviewClient() {
                                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                                   Change application status
                                 </p>
+                                {selected ? (
+                                  <p className="mt-0.5 truncate text-xs text-[#475569]">
+                                    Current: <span className="font-semibold text-[#0F172A]">{currentStatusLabel}</span>
+                                  </p>
+                                ) : null}
                               </div>
                               <div className="max-h-[min(360px,60vh)] overflow-y-auto py-1">
-                                {statusOptions.length === 0 ? (
+                                {availableStatusOptions.length === 0 ? (
                                   <p className="px-3.5 py-3 text-xs text-[#94A3B8]">
                                     No statuses available.
                                   </p>
                                 ) : (
                                   <GroupedStatusMenuList
-                                    options={statusOptions}
+                                    options={availableStatusOptions}
                                     renderOption={(status) => {
                                       const isCurrent = status.id === selected?.status_id;
                                       return (
