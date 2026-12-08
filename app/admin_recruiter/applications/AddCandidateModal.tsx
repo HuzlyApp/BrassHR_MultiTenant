@@ -303,6 +303,10 @@ export default function AddCandidateModal({
   /** Ignore responses from parses the recruiter has already superseded. */
   const parseRequestRef = useRef(0);
   const stagedResumeRef = useRef<{ file: File; path: string } | null>(null);
+  /** Track the delayed onSuccess callback so we can clear it if modal closes early */
+  const successCallbackTimeoutRef = useRef<number | null>(null);
+  /** Track if onSuccess has already been called to avoid calling twice */
+  const successCallbackFiredRef = useRef(false);
 
   const stageResume = useCallback(async (file: File) => {
     if (stagedResumeRef.current?.file === file) return stagedResumeRef.current.path;
@@ -828,7 +832,15 @@ export default function AddCandidateModal({
       // Ensure database changes are fully committed before refreshing the list
       // Small delay helps avoid race conditions with database replication or caching
       if (onSuccess) {
-        setTimeout(() => {
+        // Clear any existing timeout
+        if (successCallbackTimeoutRef.current !== null) {
+          window.clearTimeout(successCallbackTimeoutRef.current);
+        }
+        successCallbackFiredRef.current = false;
+        // Store the timeout ID so we can clear it if user closes modal early
+        successCallbackTimeoutRef.current = window.setTimeout(() => {
+          successCallbackTimeoutRef.current = null;
+          successCallbackFiredRef.current = true;
           onSuccess();
         }, 300);
       }
@@ -845,6 +857,19 @@ export default function AddCandidateModal({
   function handleSuccessDismiss() {
     setSuccessOpen(false);
     resetForm();
+    
+    // Clear the delayed onSuccess timeout if it hasn't fired yet
+    if (successCallbackTimeoutRef.current !== null) {
+      window.clearTimeout(successCallbackTimeoutRef.current);
+      successCallbackTimeoutRef.current = null;
+    }
+    
+    // Call onSuccess immediately when closing, but only if it hasn't already been called
+    if (!successCallbackFiredRef.current && onSuccess) {
+      successCallbackFiredRef.current = true;
+      onSuccess();
+    }
+    
     onClose();
   }
 
