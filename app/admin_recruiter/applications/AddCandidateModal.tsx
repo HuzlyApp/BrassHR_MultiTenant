@@ -824,7 +824,14 @@ export default function AddCandidateModal({
       setSuccessCandidateName(candidateName);
       resetCandidateEntry();
       setSuccessOpen(true);
-      onSuccess?.();
+      
+      // Ensure database changes are fully committed before refreshing the list
+      // Small delay helps avoid race conditions with database replication or caching
+      if (onSuccess) {
+        setTimeout(() => {
+          onSuccess();
+        }, 300);
+      }
     } catch (uploadError) {
       setErrorMessage(
         uploadError instanceof Error ? uploadError.message : "Failed to add candidate"
