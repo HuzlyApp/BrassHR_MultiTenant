@@ -107,10 +107,10 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
         <button type="button" className={button} onClick={exportPeople}>Export visible records</button>
       </div>
       {editable && <div className="flex flex-wrap gap-2">
-        <button type="button" className={button} disabled={busy} onClick={loadOptions}>Find {manager ? "authorized" : "existing"} {tab === "applicant" ? "applicants" : "workers"}</button>
+        <button type="button" className={`${button} bg-[var(--brand-primary)] text-white`} disabled={busy} onClick={loadOptions}>Assign {tab === "applicant" ? "applicant" : "worker"}</button>
         {options.length > 0 && <select aria-label="Choose person to assign" className={`${button} max-w-full`} value={selection} onChange={e => setSelection(e.target.value)}>
           <option value="">Select a person</option>{options.filter(o => o.kind === tab && (!status || o.status === status) && !data.people.some(p => p.kind === o.kind && p.person_id === o.id)).filter(o => [name(o),o.job_role].join(" ").toLowerCase().includes(query.toLowerCase())).map(o => <option key={o.id} value={o.id}>{name(o)} · {o.job_role || "No role"}</option>)}</select>}
-        <button type="button" className={button} disabled={!selection || busy} onClick={() => void mutate("POST", { kind: tab, personId: selection })}>Assign</button>
+        <button type="button" className={button} disabled={!selection || busy} onClick={() => void mutate("POST", { kind: tab, personId: selection })}>Confirm assignment</button>
       </div>}
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b">{["Name", "Role", "Status", "Location", "Assignment", "Assigned date", ...(deletable ? ["Action"] : [])].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
         <tbody>{people.map((p: RosterPerson) => <tr key={p.id} className="border-b"><td className="p-2">{name(p)}</td><td className="p-2">{p.job_role || "—"}</td><td className="p-2">{p.status || "—"}</td><td className="p-2">{p.location || "—"}</td><td className="p-2">{p.assignment_status}</td><td className="p-2">{new Date(p.assigned_at).toLocaleDateString()}</td>

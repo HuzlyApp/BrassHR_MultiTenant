@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import Page from "./page";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), editable: true, archived: false }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
-vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useModulePermission: () => ({ canEdit: mocks.editable }) }));
+vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useModulePermission: () => ({ canEdit: mocks.editable, canDelete: mocks.editable }) }));
 vi.mock("@/app/admin_recruiter/components/CreateFacilityModal", () => ({ default: () => null }));
 vi.mock("@/app/admin_recruiter/components/AssignCandidateToFacilityModal", () => ({ default: () => null }));
 vi.mock("@/app/admin_recruiter/components/CandidatesListShell", () => ({ CandidatesViewToggle: () => null }));
@@ -19,6 +19,8 @@ beforeEach(() => {
       if (body.action === "restore") mocks.archived = false;
       return { ok: true, json: async () => ({ facility }) };
     }
+    if (url.includes("/roster?options=1")) return { ok: true, json: async () => ({ people: [{ id: "22222222-2222-4222-8222-222222222222", kind: "applicant", first_name: "Existing", last_name: "Applicant", job_role: "Nurse", status: "new" }] }) };
+    if (url.includes("/roster")) return { ok: true, json: async () => ({ facilities: [{ ...facility, client_id: "client", can_manage_assignments: false }], people: [], managers: [], activity: [], isManager: false }) };
     return { ok: true, json: async () => url.includes("/assignments") ? { workers: [] } : { facilities: url.includes("archived=1") === mocks.archived ? [facility] : [] } };
   });
   vi.stubGlobal("fetch", mocks.fetch);
@@ -26,6 +28,18 @@ beforeEach(() => {
 });
 async function selectFacility() { fireEvent.click((await screen.findByText("Facility One")).closest("button")!); }
 describe("facility management actions", () => {
+  it("shows applicant assignment in the selected facility panel before shift assignments", async () => {
+    render(<Page />); await selectFacility();
+    const action = await screen.findByRole("button", { name: "Assign applicant", exact: true });
+    expect(screen.getByRole("tab", { name: "Applicants" })).toHaveAttribute("aria-selected", "true");
+    const panel = action.closest("section")!.parentElement!;
+    expect(panel).toContainElement(screen.getByText("Shift worker assignments (0)"));
+    expect(screen.getByText("Shift worker assignments (0)").closest("details")?.open).toBe(false);
+    fireEvent.click(action);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Choose person to assign" }), { target: { value: "22222222-2222-4222-8222-222222222222" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm assignment" }));
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith(`/api/admin/facilities/${facility.id}/roster`, expect.objectContaining({ method: "POST", body: JSON.stringify({ kind: "applicant", personId: "22222222-2222-4222-8222-222222222222" }) })));
+  });
   it("saves a rename and phone edit through the scoped facility endpoint", async () => {
     render(<Page />); await selectFacility();
     fireEvent.click(screen.getByRole("button", { name: "Edit facility" }));
@@ -40,7 +54,7 @@ describe("facility management actions", () => {
     await screen.findByRole("button", { name: "Show archived facilities" });
     fireEvent.click(screen.getByRole("button", { name: "Show archived facilities" }));
     await selectFacility();
-    expect(screen.queryByRole("button", { name: "Assign Worker" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Assign shift worker" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Restore facility" }));
     expect(mocks.fetch).toHaveBeenCalledWith(`/api/admin/facilities/${facility.id}`, expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"restore"') }));
   });
