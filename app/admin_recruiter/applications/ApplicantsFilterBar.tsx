@@ -606,11 +606,7 @@ export function ApplicantsFilterBar({
               href={applicantOverviewHref}
               className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 text-xs font-semibold leading-4 text-[#475569] no-underline transition hover:bg-[#F8FAFC] active:scale-[0.98] sm:h-8 sm:w-auto"
             >
-              <LayoutList
-                className="h-3.5 w-3.5 shrink-0"
-                style={{ color: primaryColor }}
-                aria-hidden
-              />
+              <LayoutList className="h-3.5 w-3.5 shrink-0 text-[#64748B]" aria-hidden />
               <span>Applicant Overview</span>
             </Link>
           ) : null}
