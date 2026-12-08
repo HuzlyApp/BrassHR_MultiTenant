@@ -79,7 +79,12 @@ export default function SettingsSidebar() {
   return (
     <aside
       aria-label="Settings sections"
-      className="z-10 flex h-full min-h-0 w-[195px] shrink-0 flex-col overflow-hidden border-x border-[#E5E7EB] bg-white px-3.5 py-5"
+      className="z-10 flex h-full min-h-0 w-max min-w-[195px] shrink-0 flex-col overflow-hidden border-x border-[#E5E7EB] bg-white px-3.5 py-5"
+      style={{
+        // Fit the longest label; at 12px/14px base this stays 195px (design), and the cap
+        // grows with the tenant base font size so 16px/18px labels are not truncated.
+        maxWidth: "max(195px, calc(195px + var(--brand-font-delta, 0px) * 48))",
+      }}
     >
       <nav className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain">
         {loading && groups.length === 0 ? (
