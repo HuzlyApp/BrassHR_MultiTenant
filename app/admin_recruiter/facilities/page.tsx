@@ -20,6 +20,7 @@ import { candidateStatusBadgeClassName } from "@/app/admin_recruiter/candidates/
 import { filterFacilitiesBySearch } from "@/lib/facilities/facility-management-service";
 import type { FacilityAssignedWorker, FacilityManagementItem } from "@/lib/facilities/types";
 import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
+import FacilityRoster from "./FacilityRoster";
 
 const BRAND_ICON = "var(--brand-primary)";
 const FACILITY_CARD_GRID_CLASS = "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3";
@@ -324,7 +325,7 @@ function AssignedCandidateCard({ worker }: { worker: FacilityAssignedWorker }) {
 
 export default function FacilitiesPage() {
   const clientId = useSearchParams().get("client")?.trim() || "";
-  const { canEdit: canEditOrganization } = useModulePermission("organization");
+  const { canEdit: canEditOrganization, canDelete: canDeleteOrganization } = useModulePermission("organization");
   const [facilities, setFacilities] = useState<FacilityManagementItem[]>([]);
   const [loadingFacilities, setLoadingFacilities] = useState(true);
   const [facilitiesError, setFacilitiesError] = useState<string | null>(null);
@@ -722,6 +723,8 @@ export default function FacilitiesPage() {
           )}
         </section>
       </div>
+
+      {selectedFacility && !showArchived ? <FacilityRoster key={selectedFacility.id} facilityId={selectedFacility.id} canEdit={canEditOrganization} canDelete={canDeleteOrganization} /> : null}
 
       {showCreateModal ? (
         <CreateFacilityModal

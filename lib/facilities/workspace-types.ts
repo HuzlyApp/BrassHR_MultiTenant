@@ -1,0 +1,17 @@
+export type RosterPerson = {
+  id: string; facility_id: string; person_id: string; kind: "applicant" | "worker";
+  first_name: string | null; last_name: string | null; job_role: string | null;
+  status: string | null; location: string | null; assigned_at: string; assignment_status: string;
+};
+export type WorkspaceFacility = { id: string; client_id: string; name: string; address: string | null; phone: string | null; can_manage_assignments: boolean };
+export type FacilityWorkspace = {
+  facilities: WorkspaceFacility[]; people: RosterPerson[]; isManager: boolean;
+  managers: { user_id: string; first_name: string | null; last_name: string | null; can_manage_assignments: boolean; assigned_at: string }[];
+  activity: { id: string; facility_id: string; occurred_at: string; action: string }[];
+};
+export type FacilityAccess = {
+  clientId: string | null;
+  facilities: { facilityId: string; canManageAssignments: boolean }[];
+  clients: { id: string; name: string }[];
+  availableFacilities: { id: string; name: string; clientId: string }[];
+};

@@ -13,6 +13,7 @@ export type StaffRole = {
 
 /** Seeded catalog used by unit tests. Runtime invite and access checks load staff_roles. */
 export const SEEDED_STAFF_ROLES: StaffRole[] = [
+  { key: "facility_manager", label: "Facility Manager", storageKey: "facility_manager", aliases: [], isAdmin: false, isStaff: true, isAssignable: true, sortOrder: 55 },
   { key: "hr", label: "HR", storageKey: "hr", aliases: [], isAdmin: false, isStaff: true, isAssignable: true, sortOrder: 10 },
   { key: "recruiter", label: "Recruiter", storageKey: "client", aliases: [], isAdmin: false, isStaff: true, isAssignable: true, sortOrder: 20 },
   { key: "manager", label: "Manager", storageKey: "manager", aliases: [], isAdmin: false, isStaff: true, isAssignable: true, sortOrder: 30 },

@@ -58,6 +58,7 @@ function emptyGrants(resources: ResourceRow[]): Grant[] {
 }
 
 function grantsForRole(role: RoleRow, resources: ResourceRow[]): Grant[] {
+  if (role.roleKey === "facility_manager") return emptyGrants(resources);
   return resources.map((resource) => {
     const existing = role.permissions.find((permission) => permission.resourceKey === resource.key);
     if (existing) {
@@ -338,6 +339,7 @@ export default function RoleEditorClient({
 
         <div className="mt-8">
           <h2 className="text-base font-semibold text-[#0F172A]">Permissions</h2>
+          {editing?.roleKey === "facility_manager" && <p className="mt-2 text-sm text-slate-600">Facility Managers have read-only access to explicitly assigned facilities. Manage individual facilities and optional assignment permissions in User Management.</p>}
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
             <label className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 sm:max-w-[320px]">
               <Search className="h-4 w-4 text-[#94A3B8]" aria-hidden />
@@ -390,7 +392,7 @@ export default function RoleEditorClient({
                           <input
                             type="checkbox"
                             checked={grant?.[action.key] === true}
-                            disabled={!canEdit || alwaysOn || (!enabled && action.key !== "canView")}
+                            disabled={!canEdit || editing?.roleKey === "facility_manager" || alwaysOn || (!enabled && action.key !== "canView")}
                             onChange={(event) => toggle(resource.key, action.key, event.target.checked)}
                             className="h-4 w-4 rounded border-[#CBD5E1] text-[#012352] accent-[#012352]"
                           />
@@ -402,7 +404,7 @@ export default function RoleEditorClient({
                         role="switch"
                         aria-checked={enabled || alwaysOn}
                         aria-label={`Enable ${resource.label}`}
-                        disabled={!canEdit || alwaysOn}
+                        disabled={!canEdit || editing?.roleKey === "facility_manager" || alwaysOn}
                         onClick={() => setModuleEnabled(resource.key, !(enabled || alwaysOn))}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
                           enabled || alwaysOn ? "bg-[#012352]" : "bg-[#CBD5E1]"

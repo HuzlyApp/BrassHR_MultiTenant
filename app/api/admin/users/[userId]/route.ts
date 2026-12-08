@@ -33,6 +33,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const body = (await req.json().catch(() => null)) as {
       action?: unknown;
       role?: unknown;
+      facilityAccess?: unknown;
       firstName?: unknown;
       lastName?: unknown;
     } | null;
@@ -64,6 +65,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       userId,
       action,
       role: action === "change_role" && typeof body?.role === "string" ? body.role : undefined,
+      ...(action === "change_role" && body?.role === "facility_manager" ? { facilityAccess: body.facilityAccess } : {}),
       request: req,
     });
 

@@ -6,6 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase-env";
 import { clientIpFromHeaders, noteAuthFailure } from "@/lib/auth/auth-failure-guard";
 import { authorizeStaffHttpAccess } from "@/lib/auth/module-access.server";
+import { facilityManagerApiDenial } from "@/lib/facilities/manager-api-boundary.server";
 import { supabaseAuthCookieOptions } from "@/lib/auth/session-cookie";
 import { isGodAdminUser } from "@/lib/auth/god-admin";
 import { isStaffRole, parseAppRole } from "@/lib/auth/app-role";
@@ -474,8 +475,18 @@ async function proxyInner(request: NextRequest) {
 
   const platformOn = isPlatformEnforcementEnabled();
   const isApi = pathname.startsWith("/api/");
+  if (isApi) {
+    const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+    // Integration API keys keep their route-level authentication; only JWTs go to Supabase Auth.
+    const apiUser = token && token.split(".").length === 3 ? (await supabase.auth.getUser(token)).data.user ?? user : user;
+    if (apiUser && !isAnonymousAuthUser(apiUser)) {
+      const denied = await facilityManagerApiDenial(apiUser, pathname, request.method);
+      if (denied) return denied;
+    }
+  }
   /** In development, rely on route handlers (incl. dev bypass); in production, gate APIs here so session always matches UI. */
-  const gateApiInMiddleware = process.env.NODE_ENV === "production";
+  const gateApiInMiddleware = process.env.NODE_ENV === "production" &&
+    ["/api/admin", "/api/godadmin", "/api/workers", "/api/search-workers"].some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
   logAuthDebug("middleware", {
     userId: user?.id ?? null,
@@ -869,7 +880,7 @@ export async function proxy(request: NextRequest) {
       method: request.method,
       tenantSlug: request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null,
     },
-    async () => usesSessionProxy(request.nextUrl.pathname) ? proxyInner(request) : NextResponse.next({ request: { headers: request.headers } }),
+    async () => (usesSessionProxy(request.nextUrl.pathname) || request.nextUrl.pathname.startsWith("/api/")) ? proxyInner(request) : NextResponse.next({ request: { headers: request.headers } }),
   );
   result.headers.set("Content-Security-Policy", policy);
   result.headers.set("Permissions-Policy", APP_PERMISSIONS_POLICY);
