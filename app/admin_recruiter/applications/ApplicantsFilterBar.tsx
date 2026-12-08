@@ -513,22 +513,7 @@ export function ApplicantsFilterBar({
 
         {/* Dropdown Filters — 2-col grid on phones; wrap row from sm+ */}
         <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-          <FilterSelect
-            id="role"
-            label="Role"
-            value={roleFilter}
-            options={roleOptions}
-            open={openMenu === "role"}
-            menuWidth={280}
-            accentColor={primaryColor}
-            emptyLabel="All jobs"
-            searchable
-            searchPlaceholder="Search jobs…"
-            buttonClassName={`${chipClass} w-full max-w-none justify-between sm:w-auto sm:max-w-[220px] sm:justify-start`}
-            onOpen={() => setOpenMenu("role")}
-            onClose={closeMenus}
-            onChange={onRoleFilterChange}
-          />
+          {/* Role filter removed - using job selector at top-right instead */}
           <FilterSelect
             id="client"
             label="Client"
