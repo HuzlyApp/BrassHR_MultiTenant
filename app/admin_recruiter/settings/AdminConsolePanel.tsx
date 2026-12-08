@@ -401,6 +401,11 @@ export default function AdminConsolePanel({
   const [facilityAccess, setFacilityAccess] = useState<FacilityAccessValue>({ clientId: null, facilities: [] });
   const [accessUser, setAccessUser] = useState<StaffDirectoryRow | null>(null);
   const [accessChangingRole, setAccessChangingRole] = useState(false);
+  const changeInviteFacilityAccess = useCallback((next: FacilityAccessValue) => {
+    setFacilityAccess(next);
+    setFormError(null);
+  }, []);
+
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -482,6 +487,10 @@ export default function AdminConsolePanel({
     const recipientError = inviteEmailValidationMessage(email);
     if (recipientError) {
       setFormError(recipientError);
+      return;
+    }
+    if (role === "facility_manager" && !facilityAccess.clientId) {
+      setFormError("Choose a client before sending a Facility Manager invitation.");
       return;
     }
     setSubmitting(true);
@@ -1106,7 +1115,7 @@ export default function AdminConsolePanel({
             }}
             noValidate
             onSubmit={submitInvite}
-            className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl"
           >
             <h3 id="invite-user-title" className="text-base font-semibold text-[#0F172A]">Invite User</h3>
             <p className="mt-1 text-sm text-[#64748B]">
@@ -1166,7 +1175,7 @@ export default function AdminConsolePanel({
                 disabled={submitting}
               />
             </div>
-            {role === "facility_manager" && <FacilityAccessEditor value={facilityAccess} onChange={setFacilityAccess} />}
+            {role === "facility_manager" && <FacilityAccessEditor value={facilityAccess} onChange={changeInviteFacilityAccess} />}
             <p className="mt-3 text-sm text-[#334155]">
               Require password setup before first login
             </p>
@@ -1192,7 +1201,7 @@ export default function AdminConsolePanel({
               </button>
               <button
                 type="submit"
-                disabled={submitting || !firstName.trim() || !lastName.trim() || Boolean(inviteEmailValidationMessage(email)) || Boolean(duplicateInvite)}
+                disabled={submitting || !firstName.trim() || !lastName.trim() || Boolean(inviteEmailValidationMessage(email)) || Boolean(duplicateInvite) || (role === "facility_manager" && !facilityAccess.clientId)}
                 title="Enter first name, last name, and a valid email address."
                 className="rounded-lg bg-[#012352] px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
               >
