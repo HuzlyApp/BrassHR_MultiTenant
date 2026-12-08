@@ -375,6 +375,8 @@ a[href] {
  * Tenant "Base font size" = the size of normal body text (design body is 14px:
  * text-sm / text-[14px]). Every other text size moves by the same pixel delta so
  * hierarchy is kept, and nothing at or above 11px in the design drops below 11px.
+ * Fixed line heights (leading-N / leading-[Npx]) grow by the same delta (never shrink)
+ * so stacked title + subtitle lines keep their spacing at 16px / 18px.
  * Layout (rem spacing) is NOT scaled - only text. Inline styles use
  * brandScaledFontSize() from lib/tenant/tenant-branding.ts with the same formula.
  *
@@ -501,6 +503,84 @@ a[href] {
 :is(.tenant-branded-surface, .tenant-branded-text) .text-4xl {
   font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
 }
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-3 {
+  line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-4 {
+  line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-5 {
+  line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-6 {
+  line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-7 {
+  line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-8 {
+  line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-9 {
+  line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-10 {
+  line-height: max(40px, calc(40px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[12px\] {
+  line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[13px\] {
+  line-height: max(13px, calc(13px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[15px\] {
+  line-height: max(15px, calc(15px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[16px\] {
+  line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[18px\] {
+  line-height: max(18px, calc(18px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[19px\] {
+  line-height: max(19px, calc(19px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[20px\] {
+  line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[22px\] {
+  line-height: max(22px, calc(22px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[24px\] {
+  line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[26px\] {
+  line-height: max(26px, calc(26px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[28px\] {
+  line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[30px\] {
+  line-height: max(30px, calc(30px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[31px\] {
+  line-height: max(31px, calc(31px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[32px\] {
+  line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[34px\] {
+  line-height: max(34px, calc(34px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[36px\] {
+  line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[38px\] {
+  line-height: max(38px, calc(38px + var(--brand-font-delta))) !important;
+}
+:is(.tenant-branded-surface, .tenant-branded-text) .leading-\[44px\] {
+  line-height: max(44px, calc(44px + var(--brand-font-delta))) !important;
+}
 
 @media (min-width: 640px) {
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[8px\] {
@@ -610,6 +690,84 @@ a[href] {
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-4xl {
     font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-3 {
+    line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-4 {
+    line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-5 {
+    line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-6 {
+    line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-7 {
+    line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-8 {
+    line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-9 {
+    line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-10 {
+    line-height: max(40px, calc(40px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[12px\] {
+    line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[13px\] {
+    line-height: max(13px, calc(13px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[15px\] {
+    line-height: max(15px, calc(15px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[16px\] {
+    line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[18px\] {
+    line-height: max(18px, calc(18px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[19px\] {
+    line-height: max(19px, calc(19px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[20px\] {
+    line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[22px\] {
+    line-height: max(22px, calc(22px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[24px\] {
+    line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[26px\] {
+    line-height: max(26px, calc(26px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[28px\] {
+    line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[30px\] {
+    line-height: max(30px, calc(30px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[31px\] {
+    line-height: max(31px, calc(31px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[32px\] {
+    line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[34px\] {
+    line-height: max(34px, calc(34px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[36px\] {
+    line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[38px\] {
+    line-height: max(38px, calc(38px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-\[44px\] {
+    line-height: max(44px, calc(44px + var(--brand-font-delta))) !important;
   }
 }
 
@@ -722,6 +880,84 @@ a[href] {
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-4xl {
     font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
   }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-3 {
+    line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-4 {
+    line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-5 {
+    line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-6 {
+    line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-7 {
+    line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-8 {
+    line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-9 {
+    line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-10 {
+    line-height: max(40px, calc(40px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[12px\] {
+    line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[13px\] {
+    line-height: max(13px, calc(13px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[15px\] {
+    line-height: max(15px, calc(15px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[16px\] {
+    line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[18px\] {
+    line-height: max(18px, calc(18px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[19px\] {
+    line-height: max(19px, calc(19px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[20px\] {
+    line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[22px\] {
+    line-height: max(22px, calc(22px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[24px\] {
+    line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[26px\] {
+    line-height: max(26px, calc(26px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[28px\] {
+    line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[30px\] {
+    line-height: max(30px, calc(30px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[31px\] {
+    line-height: max(31px, calc(31px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[32px\] {
+    line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[34px\] {
+    line-height: max(34px, calc(34px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[36px\] {
+    line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[38px\] {
+    line-height: max(38px, calc(38px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-\[44px\] {
+    line-height: max(44px, calc(44px + var(--brand-font-delta))) !important;
+  }
 }
 
 @media (min-width: 1024px) {
@@ -833,6 +1069,84 @@ a[href] {
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-4xl {
     font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
   }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-3 {
+    line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-4 {
+    line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-5 {
+    line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-6 {
+    line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-7 {
+    line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-8 {
+    line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-9 {
+    line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-10 {
+    line-height: max(40px, calc(40px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[12px\] {
+    line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[13px\] {
+    line-height: max(13px, calc(13px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[15px\] {
+    line-height: max(15px, calc(15px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[16px\] {
+    line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[18px\] {
+    line-height: max(18px, calc(18px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[19px\] {
+    line-height: max(19px, calc(19px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[20px\] {
+    line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[22px\] {
+    line-height: max(22px, calc(22px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[24px\] {
+    line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[26px\] {
+    line-height: max(26px, calc(26px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[28px\] {
+    line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[30px\] {
+    line-height: max(30px, calc(30px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[31px\] {
+    line-height: max(31px, calc(31px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[32px\] {
+    line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[34px\] {
+    line-height: max(34px, calc(34px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[36px\] {
+    line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[38px\] {
+    line-height: max(38px, calc(38px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-\[44px\] {
+    line-height: max(44px, calc(44px + var(--brand-font-delta))) !important;
+  }
 }
 
 @media (min-width: 1280px) {
@@ -943,6 +1257,84 @@ a[href] {
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-4xl {
     font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-3 {
+    line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-4 {
+    line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-5 {
+    line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-6 {
+    line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-7 {
+    line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-8 {
+    line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-9 {
+    line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-10 {
+    line-height: max(40px, calc(40px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[12px\] {
+    line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[13px\] {
+    line-height: max(13px, calc(13px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[15px\] {
+    line-height: max(15px, calc(15px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[16px\] {
+    line-height: max(16px, calc(16px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[18px\] {
+    line-height: max(18px, calc(18px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[19px\] {
+    line-height: max(19px, calc(19px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[20px\] {
+    line-height: max(20px, calc(20px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[22px\] {
+    line-height: max(22px, calc(22px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[24px\] {
+    line-height: max(24px, calc(24px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[26px\] {
+    line-height: max(26px, calc(26px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[28px\] {
+    line-height: max(28px, calc(28px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[30px\] {
+    line-height: max(30px, calc(30px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[31px\] {
+    line-height: max(31px, calc(31px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[32px\] {
+    line-height: max(32px, calc(32px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[34px\] {
+    line-height: max(34px, calc(34px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[36px\] {
+    line-height: max(36px, calc(36px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[38px\] {
+    line-height: max(38px, calc(38px + var(--brand-font-delta))) !important;
+  }
+  :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-\[44px\] {
+    line-height: max(44px, calc(44px + var(--brand-font-delta))) !important;
   }
 }
 
