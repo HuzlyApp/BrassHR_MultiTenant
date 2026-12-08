@@ -6,7 +6,7 @@ import { exportRowsAsCsv } from "@/lib/admin/export-list-download";
 
 type Option = { id: string; kind: "applicant" | "worker"; first_name: string | null; last_name: string | null; job_role: string | null; status: string | null };
 const name = (p: { first_name: string | null; last_name: string | null }) => [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unnamed person";
-const button = "rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50";
+const button = "rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm disabled:opacity-50";
 
 export default function FacilityRoster({ facilityId, manager = false, canEdit = false, canDelete = false }: {
   facilityId?: string; manager?: boolean; canEdit?: boolean; canDelete?: boolean;
@@ -85,8 +85,8 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
     ], "facility-assignments.csv");
   }
   if (!data) return <p role={error ? "alert" : "status"} className="p-4 text-sm">{error || "Loading facility assignments…"}</p>;
-  return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
-    <h2 className="text-lg font-semibold">{manager ? "Facility dashboard" : "Facility roster"}</h2>
+  return <section className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-3 sm:p-4 lg:p-5">
+    <h2 className="text-lg font-semibold">Assigned People</h2>
     <p className="text-sm text-slate-600">{facilityId ? 1 : data.facilities.length} {manager ? "authorized" : "active"} facilities · {data.people.filter(p => p.kind === "applicant").length} applicants · {data.people.filter(p => p.kind === "worker").length} workers</p>
     <div className="flex flex-wrap gap-2" role="tablist" aria-label="Facility records">
       {(["applicant", "worker", ...(!manager ? ["managers"] : [])] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value}
@@ -112,7 +112,7 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
           <option value="">Select a person</option>{options.filter(o => o.kind === tab && (!status || o.status === status) && !data.people.some(p => p.kind === o.kind && p.person_id === o.id)).filter(o => [name(o),o.job_role].join(" ").toLowerCase().includes(query.toLowerCase())).map(o => <option key={o.id} value={o.id}>{name(o)} · {o.job_role || "No role"}</option>)}</select>}
         <button type="button" className={button} disabled={!selection || busy} onClick={() => void mutate("POST", { kind: tab, personId: selection })}>Confirm assignment</button>
       </div>}
-      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b">{["Name", "Role", "Status", "Location", "Assignment", "Assigned date", ...(deletable ? ["Action"] : [])].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
+      <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-collapse text-left text-sm"><thead className="bg-[#F3F4F6]"><tr className="border-b border-[#E5E7EB]">{["Name", "Role", "Status", "Location", "Assignment", "Assigned date", ...(deletable ? ["Action"] : [])].map(h => <th className="border-r border-[#E5E7EB] px-4 py-3 text-sm font-medium uppercase tracking-[0.08em] text-black" key={h}>{h}</th>)}</tr></thead>
         <tbody>{people.map((p: RosterPerson) => <tr key={p.id} className="border-b"><td className="p-2">{name(p)}</td><td className="p-2">{p.job_role || "—"}</td><td className="p-2">{p.status || "—"}</td><td className="p-2">{p.location || "—"}</td><td className="p-2">{p.assignment_status}</td><td className="p-2">{new Date(p.assigned_at).toLocaleDateString()}</td>
           {deletable && <td className="p-2"><button type="button" className={button} disabled={busy} onClick={() => { if (window.confirm(`Unassign ${name(p)}?`)) void mutate("DELETE", { assignmentId: p.id }); }}>Unassign</button></td>}</tr>)}</tbody></table></div>
       {people.length === 0 && <p className="text-sm text-slate-500">No assigned records match your filters.</p>}

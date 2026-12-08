@@ -80,7 +80,7 @@ async function fetchEffectiveBranding(): Promise<EffectiveBrandingPayload> {
   };
 }
 
-export function useEffectiveBranding() {
+export function useEffectiveBranding(enabled = true) {
   const queryClient = useQueryClient();
 
   const query = useQuery({
@@ -88,6 +88,7 @@ export function useEffectiveBranding() {
       typeof window !== "undefined" ? window.location.hostname : null
     ),
     queryFn: fetchEffectiveBranding,
+    enabled,
     staleTime: 60_000,
   });
 

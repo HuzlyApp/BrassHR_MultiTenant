@@ -28,3 +28,13 @@ it("uses one scrollable phone drawer and closes it with Escape (BUG-148)", () =>
   fireEvent.keyDown(window, {key: "Escape"});
   expect(close).toHaveBeenCalledOnce();
 });
+
+it("uses the existing navigation for assigned facilities without showing broad staff grants", () => {
+  render(<QueryClientProvider client={new QueryClient()}><AdminRecruiterSidebar facilityManager /></QueryClientProvider>);
+  expect(screen.getAllByRole("link", { name: "Facilities" }).every(link => link.getAttribute("href") === "/admin_recruiter/facilities")).toBe(true);
+  expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Hiring" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "People" })).not.toBeInTheDocument();
+  expect(screen.getAllByText("Facility Manager").length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("button", { name: "Logout" }).length).toBeGreaterThan(0);
+});

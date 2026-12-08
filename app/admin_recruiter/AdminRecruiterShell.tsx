@@ -81,9 +81,11 @@ function CandidateDetailFrame({ children }: { children: ReactNode }) {
 export default function AdminRecruiterShell({
   children,
   initialAccess,
+  facilityManager,
 }: {
   children: ReactNode;
   initialAccess?: StaffAccessRecord | null;
+  facilityManager?: { branding: import("@/lib/tenant/tenant-branding").TenantBranding; account: import("@/lib/account/types").AccountData };
 }) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
@@ -176,12 +178,12 @@ export default function AdminRecruiterShell({
   const showSettingsSecondColumn = inSettingsArea && !isMobileViewport;
 
   return (
-    <AdminTenantBrandingProvider>
+    <AdminTenantBrandingProvider initialBranding={facilityManager?.branding}>
       <StaffAccessSeed initialAccess={initialAccess ?? null}>
         <AdminStaffAuthGuard>
-          <AccountDataProvider>
+          <AccountDataProvider initialData={facilityManager?.account}>
             <AccessDeniedNotice />
-            <AnalyticsSessionTracker />
+            {!facilityManager && <AnalyticsSessionTracker />}
             <CloseMobileNavOnNavigate onClose={closeMobileNav} />
             <div
               className="admin-recruiter-shell min-h-screen text-gray-600"
@@ -194,6 +196,7 @@ export default function AdminRecruiterShell({
               }}
             >
               <AdminRecruiterSidebar
+                facilityManager={Boolean(facilityManager)}
                 collapsed={sidebarCollapsed}
                 isMobileOpen={mobileSidebarOpen}
                 onMobileClose={closeMobileNav}
@@ -210,15 +213,16 @@ export default function AdminRecruiterShell({
                 data-mobile-nav-open={mobileSidebarOpen ? "true" : "false"}
                 data-settings-area={inSettingsArea ? "true" : "false"}
               >
-                <GodAdminImpersonationBanner />
+                {!facilityManager && <GodAdminImpersonationBanner />}
                 <AdminRecruiterHeader
+                  facilityManager={Boolean(facilityManager)}
                   onMenuClick={() => setMobileSidebarOpen(true)}
                   mobileNavOpen={mobileSidebarOpen}
                   sidebarCollapsed={sidebarCollapsed}
                   onSidebarToggle={toggleSidebarCollapsed}
                 />
                 <WorkflowDashboardHeaderProvider>
-                  <AdminRecruiterDashboardSubNav />
+                  {!facilityManager && <AdminRecruiterDashboardSubNav />}
                   {inSettingsArea ? (
                     <div className="flex min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-hidden">
                       {showSettingsSecondColumn ? <SettingsSidebar /> : null}

@@ -35,6 +35,7 @@ import { useDesktopNotifications } from "@/lib/notifications/use-desktop-notific
 type ConversationItem = StaffConversation;
 
 type AdminRecruiterHeaderProps = {
+  facilityManager?: boolean;
   onMenuClick?: () => void;
   mobileNavOpen?: boolean;
   sidebarCollapsed?: boolean;
@@ -55,6 +56,7 @@ const HEADER_ICON_BUTTON_CLASS =
 /** Static count removed — use live unreadNotifications from header data API. */
 
 export function AdminRecruiterHeader({
+  facilityManager = false,
   onMenuClick,
   mobileNavOpen = false,
   sidebarCollapsed = false,
@@ -73,7 +75,7 @@ export function AdminRecruiterHeader({
     isError: headerDataError,
     error: headerDataErrorObj,
     refetch: refetchHeaderData,
-  } = useAdminHeaderData();
+  } = useAdminHeaderData(!facilityManager);
   const queryClient = useQueryClient();
   const markConversationRead = useMarkConversationRead();
   const {
@@ -82,8 +84,8 @@ export function AdminRecruiterHeader({
     unreadMessages,
     isLoading: conversationsLoading,
     refetch: refetchConversations,
-  } = useStaffConversations();
-  useDesktopNotifications(headerUserId, headerTenantId ?? null);
+  } = useStaffConversations(!facilityManager);
+  useDesktopNotifications(facilityManager ? null : headerUserId, facilityManager ? null : headerTenantId ?? null);
   const router = useRouter();
   const pathname = usePathname();
   const [showNotifications, setShowNotifications] = useState(false);
@@ -238,7 +240,7 @@ export function AdminRecruiterHeader({
   useApplicantConversationsRealtime(
     tenantId,
     handleConversationInsert,
-    !headerDataLoading && !conversationsLoading
+    !facilityManager && !headerDataLoading && !conversationsLoading
   );
 
   useEffect(() => {
@@ -251,6 +253,7 @@ export function AdminRecruiterHeader({
     ? trustedHeader ? headerDisplayName?.trim() || null : null
     : accountName;
   const displayRole = (() => {
+    if (facilityManager) return "Facility Manager";
     const fromHeader = headerRoleLabel?.trim() || null;
     const fromProfile = profile?.role_label?.trim() || null;
     if (trustedHeader) return fromHeader || "—";
@@ -337,15 +340,15 @@ export function AdminRecruiterHeader({
         {/* Center: search takes remaining width on mobile; stays centered on desktop */}
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2 sm:gap-3">
           <div className="hidden min-[900px]:block">
-            <GodAdminTenantSwitcher />
+            {!facilityManager && <GodAdminTenantSwitcher />}
           </div>
-          <AdminHeaderSearch />
+          {!facilityManager && <AdminHeaderSearch />}
         </div>
 
         {/* Right: actions stay fixed-size so they never overlap search */}
         <div className="relative flex shrink-0 items-center justify-end min-[1000px]:min-w-0 min-[1000px]:flex-1">
           <div className="flex items-center gap-0">
-            <div ref={messagesAreaRef} className="relative flex items-center gap-0 sm:gap-0.5">
+            {!facilityManager && <div ref={messagesAreaRef} className="relative flex items-center gap-0 sm:gap-0.5">
               <button
                 type="button"
                 onClick={() => {
@@ -524,10 +527,10 @@ export function AdminRecruiterHeader({
                   </div>
                 </div>
               ) : null}
-            </div>
+            </div>}
 
             {/* Help is also in the profile menu — hide the icon on narrow phones to free space */}
-            <Link
+            {!facilityManager && <Link
               href="/admin_recruiter/help-support"
               onClick={() => {
                 setShowMessages(false);
@@ -547,7 +550,7 @@ export function AdminRecruiterHeader({
                 className="size-[17px] shrink-0"
                 aria-hidden
               />
-            </Link>
+            </Link>}
 
             <div ref={profileAreaRef} className="relative ml-1.5 sm:ml-3 min-[1000px]:ml-5">
             <button
@@ -604,6 +607,7 @@ export function AdminRecruiterHeader({
               </div>
               <p className="px-2 py-1 text-xs font-semibold text-[#0F172A]">{displayName}</p>
               <p className="px-2 pb-2 text-[11px] text-[#64748B]">{displayRole}</p>
+              {!facilityManager && <>
               <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]">
                 Personal Settings
               </p>
@@ -644,6 +648,7 @@ export function AdminRecruiterHeader({
               >
                 Help &amp; Support
               </Link>
+              </>}
               <button
                 type="button"
                 onClick={async () => {

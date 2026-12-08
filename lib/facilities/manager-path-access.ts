@@ -3,7 +3,7 @@ export function facilityManagerPathAllows(pathname: string, method: string): boo
   const path = pathname.split("?")[0].replace(/\/$/, "");
   if (path === "/api/admin/facility-portal") return ["GET", "POST", "DELETE"].includes(method.toUpperCase());
   return method.toUpperCase() === "GET" && [
-    "/admin_recruiter/home", "/admin_recruiter/my-facilities", "/api/admin/access",
+    "/admin_recruiter/home", "/admin_recruiter/my-facilities", "/admin_recruiter/facilities", "/api/admin/access",
     "/api/auth/recruiter-onboarding-status",
   ].includes(path);
 }
