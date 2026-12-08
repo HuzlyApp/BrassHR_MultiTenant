@@ -54,12 +54,6 @@ import {
   type ApplicationsExtendedFilterValues,
 } from "@/app/admin_recruiter/applications/EditApplicationsFiltersModal";
 import { JobsBreadcrumb } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
-import {
-  recordRecentBreadcrumb,
-  rememberApplicantsListUrl,
-  rememberJobTitle,
-  type RecruiterNavContext,
-} from "@/lib/admin/recruiter-navigation-context";
 import { CandidateListAvatar } from "@/app/admin_recruiter/components/CandidateListAvatar";
 import { ColumnsEditorModal } from "@/app/admin_recruiter/components/ColumnsEditorModal";
 import { BulkDeleteConfirmModal } from "@/app/admin_recruiter/components/BulkDeleteConfirmModal";
@@ -1646,45 +1640,6 @@ export default function JobApplicationsPage() {
     job?.public_title?.trim() ||
     selectedJobOption?.public_title?.trim() ||
     (jobId ? "Job" : "All jobs");
-  const resolvedJobTitle =
-    jobId && jobTitle !== "Job" && jobTitle !== "All jobs" ? jobTitle : undefined;
-  const applicantNavContext = useMemo<RecruiterNavContext>(
-    () => ({
-      from: jobId ? "applications" : "candidates",
-      jobId: jobId || undefined,
-      jobTitle: resolvedJobTitle,
-    }),
-    [jobId, resolvedJobTitle]
-  );
-  const currentApplicationsHref = useMemo(() => {
-    const query = searchParams.toString();
-    return query
-      ? `/admin_recruiter/applications?${query}`
-      : "/admin_recruiter/applications";
-  }, [searchParams]);
-
-  useEffect(() => {
-    if (jobId && resolvedJobTitle) {
-      rememberJobTitle(jobId, resolvedJobTitle);
-    }
-    rememberApplicantsListUrl(jobId || null, currentApplicationsHref);
-    recordRecentBreadcrumb(
-      jobId
-        ? {
-            key: `applicants:${jobId}`,
-            label: resolvedJobTitle || "Job Applicants",
-            sublabel: "Applicants",
-            href: currentApplicationsHref,
-            kind: "applicants",
-          }
-        : {
-            key: "applicants:all",
-            label: "Applicants",
-            href: currentApplicationsHref,
-            kind: "applicants",
-          }
-    );
-  }, [currentApplicationsHref, jobId, resolvedJobTitle]);
   const jobLocation = formatJobLocation(job ?? selectedJobOption);
   const activeJob = job ?? selectedJobOption;
   const jobPostedOn = formatJobPostedOn(activeJob?.published_at || activeJob?.created_at);
@@ -2287,44 +2242,6 @@ export default function JobApplicationsPage() {
   const displayTotal = resultTotal;
   // Keep a flat id list for selection helpers that still expect ApplicationRow[].
   const paginatedRows = displayRows;
-
-  const applicantOverviewHref = useMemo(() => {
-    const matchedRoleJobId =
-      roleFilter &&
-      roleFilter !== "All" &&
-      roleFilter !== "All jobs" &&
-      roleFilter !== "All Jobs" &&
-      roleFilter !== "All Roles" &&
-      roleFilter !== "All IT"
-        ? jobOptions.find(
-            (jobOption) =>
-              jobOption.public_title?.trim().toLowerCase() === roleFilter.trim().toLowerCase()
-          )?.id ?? ""
-        : "";
-    const scopedJobId = jobId || listingJobFilter || matchedRoleJobId;
-    const isValidApplicationRow = (
-      row: ApplicationRow | undefined
-    ): row is ApplicationRow => Boolean(row?.id && row?.job_requisition_id);
-    const singleSelectedRow =
-      selectedIds.size === 1
-        ? displayRows.find((row) => selectedIds.has(row.id) && isValidApplicationRow(row)) ??
-          rows.find((row) => selectedIds.has(row.id) && isValidApplicationRow(row))
-        : undefined;
-    const targetRow =
-      singleSelectedRow ??
-      (scopedJobId
-        ? displayRows.find(
-            (row) => row.job_requisition_id === scopedJobId && isValidApplicationRow(row)
-          )
-        : undefined) ??
-      displayRows.find(isValidApplicationRow);
-    const params = new URLSearchParams();
-    if (targetRow) {
-      params.set("applicationId", targetRow.id);
-    }
-    params.set("jobId", scopedJobId || "all");
-    return `/admin_recruiter/applications/review?${params.toString()}`;
-  }, [roleFilter, jobOptions, jobId, listingJobFilter, selectedIds, displayRows, rows]);
 
   const listColumns = ensureActionsLast(
     listColumnOrder.length ? listColumnOrder : DEFAULT_APPLICATION_COLUMNS
@@ -3442,7 +3359,7 @@ export default function JobApplicationsPage() {
       case "candidates": {
         const name = applicantName(row);
         const workerId = resolveApplicationWorkerId(row) || row.worker_id || row.id;
-        const profileHref = candidateApplicantProfileHref(workerId, applicantNavContext);
+        const profileHref = candidateApplicantProfileHref(workerId, { from: "candidates" });
         const appliedJobCount = Number(row.appliedJobCount ?? 1);
         const experience = experienceLabel(row);
         const multiJob = appliedJobCount > 1;
@@ -3631,22 +3548,9 @@ export default function JobApplicationsPage() {
         const menuOpen = rowActionsMenu?.rowId === row.id;
         const busy = statusBusyId === row.id;
         const workerId = resolveApplicationWorkerId(row) || row.worker_id?.trim() || "";
-        const rowJobId = jobId || row.job_requisition_id || undefined;
-        const rowJobTitle =
-          resolvedJobTitle ||
-          String(one(row.job_requisitions).public_title ?? "").trim() ||
-          undefined;
         const aiAnalysisHref = workerId
-          ? candidateAiAnalysisHref(workerId, {
-              applicationId: row.id,
-              from: jobId ? "applications" : "candidates",
-              jobId: rowJobId,
-              jobTitle: rowJobTitle,
-            })
-          : applicationAiAnalysisHref(row.id, rowJobId, {
-              from: jobId ? "applications" : "candidates",
-              jobTitle: rowJobTitle,
-            });
+          ? candidateAiAnalysisHref(workerId, { applicationId: row.id })
+          : applicationAiAnalysisHref(row.id, row.job_requisition_id);
         return (
           <div className="inline-flex items-center justify-center gap-1.5">
             <Link
@@ -3836,7 +3740,7 @@ export default function JobApplicationsPage() {
       String(one(row.job_requisitions).public_title ?? "").trim() ||
       "—";
     const workerId = resolveApplicationWorkerId(row) || row.worker_id || row.id;
-    const profileHref = candidateApplicantProfileHref(workerId, applicantNavContext);
+    const profileHref = candidateApplicantProfileHref(workerId, { from: "candidates" });
     const exp = experienceLabel(row);
     const appliedJobCount = Number(row.appliedJobCount ?? 1);
     const multiJob = appliedJobCount > 1;
@@ -3917,14 +3821,6 @@ export default function JobApplicationsPage() {
     >
       <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
         <div className="min-w-0">
-          <JobsBreadcrumb
-            page={jobId ? "job-candidates" : "applicants"}
-            jobId={jobId || undefined}
-            jobTitle={resolvedJobTitle}
-            jobCandidatesHref={currentApplicationsHref}
-            currentKey={jobId ? `applicants:${jobId}` : "applicants:all"}
-            className="mb-2"
-          />
           <h1 className="text-[20px] font-semibold leading-7 text-black">
             Applicants
           </h1>
@@ -3932,26 +3828,6 @@ export default function JobApplicationsPage() {
             Review applicants and manage their hiring progress
           </p>
         </div>
-
-        {/* Show active job filter with clear button */}
-        {jobId && resolvedJobTitle && (
-          <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-              <span className="text-xs font-medium text-[#334155]">
-                Filtered by: <span className="font-semibold">{resolvedJobTitle}</span>
-              </span>
-              <button
-                type="button"
-                onClick={selectAllJobs}
-                className="inline-flex h-5 w-5 items-center justify-center rounded-full transition hover:bg-[#E2E8F0]"
-                title="Clear job filter"
-                aria-label="Clear job filter"
-              >
-                <X className="h-3.5 w-3.5 text-[#64748B]" />
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Header "All jobs" selector hidden on Applicants — use Role / Filters Jobs instead.
         {jobOptions.length > 0 && (
@@ -4069,7 +3945,6 @@ export default function JobApplicationsPage() {
         onViewArchivedApplicants={openArchivedApplicantsView}
         viewingArchivedApplicants={viewingArchivedApplicants}
         archivedApplicantsCount={archivedApplicantsCount}
-        applicantOverviewHref={applicantOverviewHref}
         roleFilter={roleFilter}
         onRoleFilterChange={(role) => {
           setRoleFilter(role);
@@ -4240,7 +4115,9 @@ export default function JobApplicationsPage() {
                 ) : (
                   displayRows.map((row) => {
                     const workerId = resolveApplicationWorkerId(row) || row.worker_id || row.id;
-                    const profileHref = candidateApplicantProfileHref(workerId, applicantNavContext);
+                    const profileHref = candidateApplicantProfileHref(workerId, {
+                      from: "candidates",
+                    });
                     return (
                       <tr
                         key={row.id}

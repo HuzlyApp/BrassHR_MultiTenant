@@ -307,6 +307,8 @@ export default function AddCandidateModal({
   const successCallbackTimeoutRef = useRef<number | null>(null);
   /** Track if onSuccess has already been called to avoid calling twice */
   const successCallbackFiredRef = useRef(false);
+  /** Track when the upload completed so we can ensure minimum delay before refresh */
+  const uploadCompletedAtRef = useRef<number>(0);
 
   const stageResume = useCallback(async (file: File) => {
     if (stagedResumeRef.current?.file === file) return stagedResumeRef.current.path;
@@ -829,8 +831,11 @@ export default function AddCandidateModal({
       resetCandidateEntry();
       setSuccessOpen(true);
       
+      // Record when the upload completed
+      uploadCompletedAtRef.current = Date.now();
+      
       // Ensure database changes are fully committed before refreshing the list
-      // Small delay helps avoid race conditions with database replication or caching
+      // Delay helps avoid race conditions with database replication or caching
       if (onSuccess) {
         // Clear any existing timeout
         if (successCallbackTimeoutRef.current !== null) {
@@ -842,7 +847,7 @@ export default function AddCandidateModal({
           successCallbackTimeoutRef.current = null;
           successCallbackFiredRef.current = true;
           onSuccess();
-        }, 300);
+        }, 500); // 500ms delay for DB commit
       }
     } catch (uploadError) {
       setErrorMessage(
@@ -856,7 +861,6 @@ export default function AddCandidateModal({
 
   function handleSuccessDismiss() {
     setSuccessOpen(false);
-    resetForm();
     
     // Clear the delayed onSuccess timeout if it hasn't fired yet
     if (successCallbackTimeoutRef.current !== null) {
@@ -864,13 +868,33 @@ export default function AddCandidateModal({
       successCallbackTimeoutRef.current = null;
     }
     
-    // Call onSuccess immediately when closing, but only if it hasn't already been called
-    if (!successCallbackFiredRef.current && onSuccess) {
+    // Always trigger a refresh when closing
+    if (onSuccess && !successCallbackFiredRef.current) {
       successCallbackFiredRef.current = true;
-      onSuccess();
+      
+      const timeSinceUpload = Date.now() - uploadCompletedAtRef.current;
+      const MIN_DELAY = 500; // Minimum 500ms to ensure DB commit
+      
+      if (timeSinceUpload >= MIN_DELAY) {
+        // Enough time has passed, call immediately and close
+        onSuccess();
+        resetForm();
+        onClose();
+      } else {
+        // Not enough time, wait before calling onSuccess and closing
+        const remainingDelay = MIN_DELAY - timeSinceUpload;
+        setTimeout(() => {
+          onSuccess();
+          resetForm();
+          onClose();
+        }, remainingDelay);
+        // Modal success popup closes immediately but main modal stays open briefly
+      }
+    } else {
+      // Already called or no callback
+      resetForm();
+      onClose();
     }
-    
-    onClose();
   }
 
   function handleAddAnother() {
