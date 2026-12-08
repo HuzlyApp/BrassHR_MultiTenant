@@ -3933,6 +3933,26 @@ export default function JobApplicationsPage() {
           </p>
         </div>
 
+        {/* Show active job filter with clear button */}
+        {jobId && resolvedJobTitle && (
+          <div className="flex items-center gap-2">
+            <div className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+              <span className="text-xs font-medium text-[#334155]">
+                Filtered by: <span className="font-semibold">{resolvedJobTitle}</span>
+              </span>
+              <button
+                type="button"
+                onClick={selectAllJobs}
+                className="inline-flex h-5 w-5 items-center justify-center rounded-full transition hover:bg-[#E2E8F0]"
+                title="Clear job filter"
+                aria-label="Clear job filter"
+              >
+                <X className="h-3.5 w-3.5 text-[#64748B]" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Header "All jobs" selector hidden on Applicants — use Role / Filters Jobs instead.
         {jobOptions.length > 0 && (
           <div className="relative w-full min-w-0 sm:w-auto" ref={jobMenuRef}>
