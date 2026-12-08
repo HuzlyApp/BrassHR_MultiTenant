@@ -58,8 +58,6 @@ export const DEFAULT_APPLICATION_COLUMNS: ApplicationColumnId[] = [
   "jobRole",
   "status",
   "workType",
-  "source",
-  "currentStage",
   "fit",
   "dateApplied",
   "actions",
@@ -67,21 +65,6 @@ export const DEFAULT_APPLICATION_COLUMNS: ApplicationColumnId[] = [
 
 export function ensureActionsLast(order: ApplicationColumnId[]): ApplicationColumnId[] {
   return [...order.filter((id) => id !== "actions"), "actions"];
-}
-
-/** Ensure saved layouts pick up newly defaulted columns like Source. */
-export function ensureDefaultApplicationColumns(
-  order: ApplicationColumnId[]
-): ApplicationColumnId[] {
-  let next = [...order];
-  const insertAfter = (anchor: ApplicationColumnId, columnId: ApplicationColumnId) => {
-    if (next.includes(columnId)) return;
-    const anchorIndex = next.indexOf(anchor);
-    if (anchorIndex >= 0) next.splice(anchorIndex + 1, 0, columnId);
-    else next.push(columnId);
-  };
-  insertAfter("workType", "source");
-  return ensureActionsLast(next);
 }
 
 function parseStoredColumnOrder(parsed: unknown): ApplicationColumnId[] | null {
@@ -100,14 +83,15 @@ function readStoredColumnOrder(key: string): ApplicationColumnId[] | null {
   return parseStoredColumnOrder(JSON.parse(raw) as unknown);
 }
 
-const STORAGE_KEY = "nexus-job-applications-list-columns-v10-applicants";
+/** v11: Source and Stage moved out of the defaults (still available in Edit Columns). */
+const STORAGE_KEY = "nexus-job-applications-list-columns-v11-applicants";
 
 export function loadApplicationColumnOrder(): ApplicationColumnId[] {
   if (typeof window === "undefined") return [...DEFAULT_APPLICATION_COLUMNS];
   try {
     const current = readStoredColumnOrder(STORAGE_KEY);
     if (!current) return [...DEFAULT_APPLICATION_COLUMNS];
-    return ensureDefaultApplicationColumns(current);
+    return ensureActionsLast(current);
   } catch {
     return [...DEFAULT_APPLICATION_COLUMNS];
   }
