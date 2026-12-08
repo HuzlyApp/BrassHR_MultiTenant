@@ -5,6 +5,6 @@ import { redirect } from "next/navigation";
 
 export default async function AdminRecruiterHomePage() {
   const auth = await getCachedStaffApiSession();
-  if (!(auth instanceof NextResponse) && auth.role === "facility_manager" && !auth.godAdmin) redirect("/admin_recruiter/my-facilities");
+  if (!(auth instanceof NextResponse) && auth.role === "facility_manager" && !auth.godAdmin) redirect("/admin_recruiter/facilities");
   return <DashboardOverviewClient />;
 }

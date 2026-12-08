@@ -73,6 +73,7 @@ const SIDEBAR_COLLAPSED_WIDTH_NARROW = Math.round(SIDEBAR_COLLAPSED_WIDTH * 0.8)
 const SIDEBAR_COLLAPSED_WIDTH_MOBILE = Math.round(SIDEBAR_COLLAPSED_WIDTH_NARROW * 0.75);
 
 type AdminRecruiterSidebarProps = {
+  facilityManager?: boolean;
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
   collapsed?: boolean;
@@ -143,6 +144,7 @@ function NavPendingCue() {
 }
 
 export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
+  facilityManager = false,
   isMobileOpen = false,
   onMobileClose,
   collapsed = false,
@@ -163,10 +165,10 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-  const { viewer } = useEffectiveBranding();
-  const isGodAdmin = viewer?.godAdmin === true;
+  const { viewer } = useEffectiveBranding(!facilityManager);
+  const isGodAdmin = !facilityManager && viewer?.godAdmin === true;
   const { viewKeySet, godAdmin: accessGodAdmin, edition } = useStaffModuleAccess();
-  const headerData = useAdminHeaderData();
+  const headerData = useAdminHeaderData(!facilityManager);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [settingsMiniOpen, setSettingsMiniOpen] = useState(false);
   const [launchPadComplete, setLaunchPadComplete] = useState(false);
@@ -174,7 +176,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   const unrestrictedAccess = isGodAdmin || accessGodAdmin || viewKeySet.has("*");
   // Launch Pad APIs require tenant admin (or god admin) — hide the nav for other roles.
   const canAccessLaunchPad =
-    isGodAdmin || accessGodAdmin || headerData.role === "admin";
+    !facilityManager && (isGodAdmin || accessGodAdmin || headerData.role === "admin");
 
   useEffect(() => {
     if (!settingsRailActive) setSettingsMiniOpen(false);
@@ -217,6 +219,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   }, [canAccessLaunchPad, organization?.id]);
 
   const sidebarSections = useMemo(() => {
+    if (facilityManager) return [{ label: "Facilities", href: "/admin_recruiter/facilities", iconType: "Clients", matchPrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/my-facilities"] }] satisfies SidebarSection[];
     const clientSections = clientSidebarSectionsForEdition(edition);
     const base = unrestrictedAccess
       ? isGodAdmin || accessGodAdmin
@@ -227,6 +230,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
     if (canAccessLaunchPad && !launchPadComplete) return base;
     return base.filter((section) => section.label !== "Launch Pad");
   }, [
+    facilityManager,
     accessGodAdmin,
     canAccessLaunchPad,
     edition,
@@ -278,6 +282,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
 
   const profileName = getAccountDisplayName(profile, user);
   const profileRole = (() => {
+    if (facilityManager) return "Facility Manager";
     const fromHeader = headerData.roleLabel?.trim() || null;
     const fromProfile = profile?.role_label?.trim() || null;
   const trustedHeader = Boolean(user?.id && headerData.userId === user.id);
@@ -288,7 +293,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
     return "Role unavailable";
   })();
 
-  const sidebarCompanyName = getOrganizationDisplayName(organization, profile, user);
+  const sidebarCompanyName = facilityManager ? branding.companyName : getOrganizationDisplayName(organization, profile, user);
   const profilePhoto = profile?.avatar_url ?? null;
 
   const isLinkActive = (link: Pick<SidebarLink, "href" | "matchPrefixes" | "matchExact" | "matchExcludePrefixes">) =>
@@ -840,8 +845,8 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
         >
           {!isCollapsed || isMobileRail ? (
             <Link
-              href="/admin_recruiter/account/personal"
-              onClick={() => handleNavClick("/admin_recruiter/account/personal")}
+              href={facilityManager ? "/admin_recruiter/my-facilities" : "/admin_recruiter/account/personal"}
+              onClick={() => handleNavClick(facilityManager ? "/admin_recruiter/my-facilities" : "/admin_recruiter/account/personal")}
               title="Profile"
               aria-label="Open profile"
               className="shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--brand-primary)]"

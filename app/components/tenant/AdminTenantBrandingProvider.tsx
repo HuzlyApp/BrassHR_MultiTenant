@@ -15,7 +15,12 @@ import { recruiterLogoutLoginHref } from "@/lib/auth/recruiter-sign-in";
  * recruiter home tenant or god-admin cookie). UI stays hidden until the API responds
  * so default Brass HR chrome never flashes.
  */
-export function AdminTenantBrandingProvider({ children }: { children: ReactNode }) {
+export function AdminTenantBrandingProvider({ children, initialBranding }: { children: ReactNode; initialBranding?: import("@/lib/tenant/tenant-branding").TenantBranding }) {
+  if (initialBranding) return <TenantBrandingProvider branding={initialBranding}>{children}</TenantBrandingProvider>;
+  return <ResolvedAdminTenantBrandingProvider>{children}</ResolvedAdminTenantBrandingProvider>;
+}
+
+function ResolvedAdminTenantBrandingProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { branding, isLoading, isError, error, refetch } = useEffectiveBranding();
 

@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { cookies, headers } from "next/headers";
 import AdminRecruiterShell from "@/app/admin_recruiter/AdminRecruiterShell";
-import FacilityManagerShell from "@/app/admin_recruiter/my-facilities/FacilityManagerShell";
+import { getCachedStaffTenantScope } from "@/lib/auth/cached-staff-auth";
+import { loadPublicTenantBranding } from "@/lib/tenant/load-public-tenant-branding";
+import type { User } from "@supabase/supabase-js";
 import { getCachedStaffApiSession } from "@/lib/auth/cached-staff-auth";
 import { NextResponse } from "next/server";
 import { getCachedStaffAccessSeed } from "@/lib/auth/cached-session-grants";
@@ -27,7 +29,15 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AdminRecruiterLayout({ children }: { children: ReactNode }) {
   const auth = await getCachedStaffApiSession();
   if (!(auth instanceof NextResponse) && auth.role === "facility_manager" && !auth.godAdmin) {
-    return <FacilityManagerShell>{children}</FacilityManagerShell>;
+    const scope = await getCachedStaffTenantScope(auth.authUser);
+    if (scope.mode !== "scoped") return null;
+    const branding = await loadPublicTenantBranding({ tenantId: scope.tenantId });
+    const initialAccess = await getCachedStaffAccessSeed();
+    const user: User = {
+      id: auth.userId, email: auth.email ?? undefined, app_metadata: {}, aud: auth.authUser.aud, created_at: auth.authUser.created_at,
+      user_metadata: { full_name: auth.authUser.user_metadata?.full_name, name: auth.authUser.user_metadata?.name },
+    };
+    return <AdminRecruiterShell initialAccess={initialAccess} facilityManager={{ branding, account: { user, profile: null, organization: null, settings: null, checklist: null } }}>{children}</AdminRecruiterShell>;
   }
   const initialAccess = await getCachedStaffAccessSeed();
   return <AdminRecruiterShell initialAccess={initialAccess}>{children}</AdminRecruiterShell>;

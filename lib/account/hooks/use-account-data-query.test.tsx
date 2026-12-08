@@ -30,3 +30,13 @@ describe("account identity cache", () => {
     expect(result.current.user).toBeNull(); expect(result.current.profile).toBeNull();
   });
 });
+
+it("does not query account tables when the manager has server-provided identity", () => {
+  mocks.load.mockClear();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
+  const before = mocks.listeners.size;
+  const { unmount } = renderHook(() => useAccountDataQuery(false), { wrapper });
+  expect(mocks.listeners.size).toBe(before);
+  expect(mocks.load).not.toHaveBeenCalled();
+  unmount();
+});

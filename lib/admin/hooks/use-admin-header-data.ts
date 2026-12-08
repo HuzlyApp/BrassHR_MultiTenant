@@ -71,9 +71,10 @@ export async function fetchAdminHeaderData(signal?: AbortSignal): Promise<AdminH
   }
 }
 
-export function useAdminHeaderData() {
+export function useAdminHeaderData(enabled = true) {
   const query = useQuery({
     queryKey: ADMIN_HEADER_DATA_QUERY_KEY,
+    enabled,
     queryFn: ({ signal }) => fetchAdminHeaderData(signal),
     staleTime: 15_000,
     refetchInterval: () =>
@@ -84,13 +85,14 @@ export function useAdminHeaderData() {
     retry: false,
   });
 
+  const refetch = query.refetch;
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void query.refetch();
+      if (enabled && document.visibilityState === "visible") void refetch();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [query.refetch]);
+  }, [enabled, refetch]);
 
   return {
     userId: query.data?.userId ?? null,

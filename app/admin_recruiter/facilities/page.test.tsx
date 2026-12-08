@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import Page from "./page";
+import Page from "./FacilitiesPageClient";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), editable: true, archived: false }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useModulePermission: () => ({ canEdit: mocks.editable, canDelete: mocks.editable }) }));
