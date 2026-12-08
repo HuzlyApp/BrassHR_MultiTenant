@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { cookies, headers } from "next/headers";
 import AdminRecruiterShell from "@/app/admin_recruiter/AdminRecruiterShell";
+import FacilityManagerShell from "@/app/admin_recruiter/my-facilities/FacilityManagerShell";
+import { getCachedStaffApiSession } from "@/lib/auth/cached-staff-auth";
+import { NextResponse } from "next/server";
 import { getCachedStaffAccessSeed } from "@/lib/auth/cached-session-grants";
 import { ONBOARDING_TENANT_SLUG_COOKIE } from "@/lib/tenant/constants";
 import { loadAuthTenantBranding } from "@/lib/tenant/load-public-tenant-branding";
@@ -22,6 +25,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AdminRecruiterLayout({ children }: { children: ReactNode }) {
+  const auth = await getCachedStaffApiSession();
+  if (!(auth instanceof NextResponse) && auth.role === "facility_manager" && !auth.godAdmin) {
+    return <FacilityManagerShell>{children}</FacilityManagerShell>;
+  }
   const initialAccess = await getCachedStaffAccessSeed();
   return <AdminRecruiterShell initialAccess={initialAccess}>{children}</AdminRecruiterShell>;
 }

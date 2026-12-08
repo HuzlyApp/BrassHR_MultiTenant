@@ -1,6 +1,7 @@
 import type { User } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isPortalRole } from "@/lib/auth/app-role";
+import { facilityManagerPathAllows } from "@/lib/facilities/manager-path-access";
 import { isGodAdminUser } from "@/lib/auth/god-admin";
 import {
   GOD_ADMIN_API_PREFIXES,
@@ -222,7 +223,6 @@ async function authorizeStaffHttpAccessUncached(input: {
 
   const classified = classifyLoaded(input.pathname, resources);
   if (classified.kind === "god_only") return forbidden("Insufficient permission");
-  if (classified.kind === "unmapped") return forbidden("Resource unavailable", "unmapped");
 
   const tenantId = await resolveTenantId(
     supabase,
@@ -259,6 +259,12 @@ async function authorizeStaffHttpAccessUncached(input: {
   const rawRole = membershipRole ?? (sameId(normalizeId(profileRow?.tenant_id ?? null), tenantId) ? profileRow?.role : null);
   const roleKey = canonicalRoleKey(rawRole, (aliasData ?? []) as AliasRow[], tenantRoleKeys);
   if (!roleKey || !tenantRoleKeys.has(roleKey)) return forbidden("Insufficient permission", "not_staff");
+
+  if (roleKey === "facility_manager") {
+    return facilityManagerPathAllows(input.pathname, input.method)
+      ? { ok: true } : forbidden("Facility access only");
+  }
+  if (classified.kind === "unmapped") return forbidden("Resource unavailable", "unmapped");
 
   if (classified.kind === "shell" || classified.alwaysGranted) return { ok: true };
 
@@ -370,6 +376,7 @@ export async function loadSessionGrants(input: {
     ok: true,
     godAdmin: false,
     grants: resources.map((resource) => {
+      if (roleKey === "facility_manager") return { key: resource.key, canView: false, canEdit: false, canDelete: false };
       if (resource.always_granted) return { key: resource.key, canView: true, canEdit: true, canDelete: true };
       const row = grantMap.get(resource.key);
       return {

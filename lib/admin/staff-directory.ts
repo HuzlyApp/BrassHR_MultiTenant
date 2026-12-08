@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { validateFacilityAccess } from "@/lib/facilities/access-input";
 import { emailDeliveryValidationMessage } from "@/lib/email/email-domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { writeActivityLog } from "@/lib/audit/activity-log";
@@ -629,6 +630,12 @@ export async function inviteStaff(
   const recipientError = emailDeliveryValidationMessage(parsed.email);
   if (recipientError) throw new StaffDirectoryError(recipientError, "VALIDATION", 400);
 
+  let facilityAccess;
+  if (parsed.role === "facility_manager") {
+    try { facilityAccess = await validateFacilityAccess(supabase, params.tenantId, (params.input as Record<string, unknown>)?.facilityAccess); }
+    catch (e) { throw new StaffDirectoryError(e instanceof Error ? e.message : "Invalid facility access", "VALIDATION", 400); }
+  }
+
   const tenant = await loadTenant(supabase, params.tenantId);
   const invitedRole = matchStaffRole(parsed.role, catalog);
   const dbRole = invitedRole?.storageKey;
@@ -711,6 +718,11 @@ export async function inviteStaff(
 
     if (needsPasswordSetup && hasHomeTenant) {
       await supabase.from("users").update({ must_change_password: true }).eq("id", userId);
+    }
+    if (facilityAccess) {
+      const { error } = await supabase.rpc("facility_workspace", { p_actor: params.actor.userId, p_tenant: params.tenantId,
+        p_action: "set_access", p_payload: { userId, ...facilityAccess } });
+      if (error) throw new StaffDirectoryError("Could not configure facility access. No invitation was sent.", "VALIDATION", 400);
     }
     provisioned = true;
 
@@ -1157,6 +1169,7 @@ export async function updateStaffMembership(
     userId: string;
     action: "change_role" | "suspend" | "reactivate";
     role?: StaffConsoleRole;
+    facilityAccess?: unknown;
     request?: Request;
   }
 ): Promise<StaffDirectoryRow> {
@@ -1185,6 +1198,12 @@ export async function updateStaffMembership(
     if (!nextRole?.isAssignable || !nextRole.isStaff) {
       throw new StaffDirectoryError("Choose a role from the list.", "VALIDATION", 400);
     }
+    let nextFacilityAccess;
+    if (nextRole.key === "facility_manager") {
+      if (user?.tenant_id !== params.tenantId) throw new StaffDirectoryError("Facility Managers must belong to this tenant.", "VALIDATION", 400);
+      try { nextFacilityAccess = await validateFacilityAccess(supabase, params.tenantId, params.facilityAccess); }
+      catch (e) { throw new StaffDirectoryError(e instanceof Error ? e.message : "Invalid facility access", "VALIDATION", 400); }
+    }
     if (currentRole?.isAdmin && !nextRole.isAdmin) {
       const remaining = await countActiveAdmins(supabase, params.tenantId, params.userId);
       if (remaining < 1) {
@@ -1210,6 +1229,11 @@ export async function updateStaffMembership(
           platform: NEXUS_PLATFORM,
         },
       });
+    }
+    if (nextFacilityAccess) {
+      const { error } = await supabase.rpc("facility_workspace", { p_actor: params.actor.userId, p_tenant: params.tenantId,
+        p_action: "set_access", p_payload: { userId: params.userId, ...nextFacilityAccess } });
+      if (error) throw new StaffDirectoryError("Role updated but facility access could not be saved. Configure access in User Management.", "INTERNAL", 500);
     }
     await audit({
       actorUserId: params.actor.userId,

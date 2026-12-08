@@ -133,8 +133,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     description: "Manage facilities, clients, and locations.",
     kind: "module",
     parentKey: null,
-    pagePrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/clients"],
-    apiPrefixes: ["/api/admin/facilities", "/api/admin/facility-assignments", "/api/admin/clients"],
+    pagePrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/clients", "/admin_recruiter/my-facilities"],
+    apiPrefixes: ["/api/admin/facilities", "/api/admin/facility-assignments", "/api/admin/clients", "/api/admin/facility-portal"],
     sortOrder: 40,
     alwaysGranted: false,
   },
@@ -472,6 +472,7 @@ export function roleKeyFromLabel(label: string): string | null {
 }
 
 export const RESERVED_ROLE_KEYS = new Set([
+  "facility_manager",
   "worker",
   "god_admin",
   "owner",

@@ -33,6 +33,7 @@ import {
   type StaffDirectoryRow,
 } from "@/lib/admin/staff-directory-types";
 import RolePermissionsPanel from "@/app/admin_recruiter/settings/RolePermissionsPanel";
+import FacilityAccessEditor, { type FacilityAccessValue } from "./FacilityAccessEditor";
 
 import { filterPersonNameInput, PERSON_NAME_MAX_LENGTH } from "@/lib/person-name";
 
@@ -397,6 +398,9 @@ export default function AdminConsolePanel({
       ? "This email already belongs to a staff member. Change their role from the user list."
       : "This email already has an invitation. Use Resend invitation from the user list."
     : null;
+  const [facilityAccess, setFacilityAccess] = useState<FacilityAccessValue>({ clientId: null, facilities: [] });
+  const [accessUser, setAccessUser] = useState<StaffDirectoryRow | null>(null);
+  const [accessChangingRole, setAccessChangingRole] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -442,6 +446,7 @@ export default function AdminConsolePanel({
     setRole("recruiter");
     setFormError(null);
     setInviteConflict(null);
+    setFacilityAccess({ clientId: null, facilities: [] });
   }, []);
 
   function defaultRoleForTab(nextTab: ConsoleTab): string {
@@ -489,6 +494,7 @@ export default function AdminConsolePanel({
           lastName,
           email,
           role,
+          ...(role === "facility_manager" ? { facilityAccess } : {}),
           requirePasswordChange: true,
           origin: window.location.origin,
         }),
@@ -805,6 +811,7 @@ export default function AdminConsolePanel({
                               {resendingId === row.invitationId ? "Resending…" : "Resend invitation"}
                             </button>
                           ) : null}
+                          {row.role === "facility_manager" && row.userId && canEdit ? <button type="button" role="menuitem" className={MENU_ITEM_CLASS} onClick={() => { setFacilityAccess({ clientId: null, facilities: [] }); setAccessChangingRole(false); setAccessUser(row); setMenuId(null); }}>Manage facility access</button> : null}
                           {row.canChangeRole
                             ? roleOptions
                                 .filter((option) => option.key !== row.role)
@@ -815,6 +822,9 @@ export default function AdminConsolePanel({
                                     role="menuitem"
                                     className={MENU_ITEM_CLASS}
                                     onClick={() => {
+                                      if (option.key === "facility_manager" && row.userId) {
+                                        setFacilityAccess({ clientId: null, facilities: [] }); setAccessChangingRole(true); setAccessUser(row); setMenuId(null); return;
+                                      }
                                       setConfirm({
                                         title: "Change role",
                                         message: `Change ${row.name} from ${row.roleLabel} to ${option.label}?`,
@@ -1156,6 +1166,7 @@ export default function AdminConsolePanel({
                 disabled={submitting}
               />
             </div>
+            {role === "facility_manager" && <FacilityAccessEditor value={facilityAccess} onChange={setFacilityAccess} />}
             <p className="mt-3 text-sm text-[#334155]">
               Require password setup before first login
             </p>
@@ -1191,6 +1202,18 @@ export default function AdminConsolePanel({
           </form>
         </div>
       ) : null}
+
+      {accessUser?.userId ? <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onKeyDown={event => { if (event.key === "Escape" && !submitting) setAccessUser(null); }}>
+        <form role="dialog" aria-modal="true" aria-label={`Facility access for ${accessUser.name}`} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5" onSubmit={async event => {
+          event.preventDefault();
+          await runAction(accessChangingRole ? `/api/admin/users/${accessUser.userId}` : `/api/admin/users/${accessUser.userId}/facility-access`,
+            { method: accessChangingRole ? "PATCH" : "PUT", body: JSON.stringify(accessChangingRole ? { action: "change_role", role: "facility_manager", facilityAccess } : facilityAccess) }, "Facility access updated.");
+        }}>
+          <h3 className="font-semibold">Facility access for {accessUser.name}</h3>
+          <FacilityAccessEditor userId={accessChangingRole ? undefined : accessUser.userId} value={facilityAccess} onChange={setFacilityAccess} />
+          <div className="mt-4 flex justify-end gap-3"><button type="button" disabled={submitting} onClick={() => setAccessUser(null)}>Close</button><button type="submit" disabled={submitting || !facilityAccess.clientId} className="rounded-lg bg-[#012352] px-4 py-2 text-sm text-white disabled:opacity-50">Save access</button></div>
+        </form>
+      </div> : null}
 
       {confirm ? (
         <ConfirmDialog

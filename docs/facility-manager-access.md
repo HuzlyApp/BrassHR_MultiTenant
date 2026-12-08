@@ -1,0 +1,51 @@
+# Facility management and Facility Manager access
+
+## Data and permissions
+
+The existing hierarchy is `tenants → clients → facility`. Applicants are `public.worker`; converted employment workers are `public.workers`. Shift assignments remain scheduling records. They do not grant external access.
+
+The new migration adds:
+
+| Table | Purpose |
+| --- | --- |
+| `facility_people` | Explicit applicant or employment-worker membership of a facility, with assignment date and actor. Unique constraints prevent duplicates. |
+| `facility_manager_accounts` | One client per manager within a tenant. |
+| `facility_manager_facilities` | Explicit facilities for that individual manager; optional `can_manage_assignments` per facility, default false. |
+| `facility_access_events` | Immutable-to-browser audit history of person assignments, client associations, and facility permission changes. |
+
+Composite foreign keys enforce tenant and client consistency even for writes outside the application. Assigning a person never copies or changes the applicant or employment record. Removing a person assignment immediately removes that facility's access to the person. A person still assigned to another authorized facility remains visible through that other assignment.
+
+The role is seeded into the existing `staff_roles` and `tenant_roles` catalogs, so it appears in User Management and Roles & Permissions. Its internal module grants are forced off at the database level. Individual facility grants are managed through **User Management → Actions → Manage facility access**, including when inviting or changing a user to Facility Manager. A manager with no facilities sees no records. Client membership alone grants nothing. Suspending, removing, or changing the manager's tenant membership clears facility grants; reactivation requires assigning facilities again.
+
+## Interfaces
+
+Internal users use **Facilities → Facility roster** for separate Applicants, Workers, and Facility Managers tabs. Organization View permits reads, Edit permits assignments, and Delete permits unassignment. Existing shift assignments remain visible separately and do not establish roster access.
+
+Facility Managers land on **My Facilities** with a simplified navigation and facility-specific dashboard. They can search/filter approved records and export the filtered list. Optional assignment permission allows moving an already authorized person into another authorized facility or unassigning them. It never enables browsing the tenant-wide people directory or assigning a guessed ID for someone outside their authorized records. Internal staff must introduce new people to the roster.
+
+Approved information is limited to names, job role, person status, city/state or employment location, assignment status/date, and facility name/address/phone. Responses omit email, phone of the person, birth dates, identifiers, recruitment notes, documents, payroll, financial data, and internal activity metadata. Manager activity shows current assignment events only, so removed people are not retained in historical results.
+
+## Enforcement
+
+- `authorizeStaffHttpAccess` admits only the manager portal, its landing pages, and session access endpoint for this role. Internal dashboards, search, headers, exports, settings, and general applicant/worker detail URLs are denied regardless of internal module grants.
+- The proxy checks cookie and bearer identities on legacy APIs too. The identity lookup includes disabled external memberships so a suspended account cannot fall through into a different portal. Only the specific identity/bootstrap and public branding endpoints needed for login are exempt.
+- `facility_workspace` is callable only by the server's service role. It revalidates the verified actor, active database membership, tenant, resource permission, client, facility, person, and individual grant inside the database transaction. The server supplies actor/tenant from the session and validates IDs and mutation inputs with Zod.
+- Restrictive RLS policies deny managers raw access to existing RLS-protected public/storage tables. The tenant staff SQL helper explicitly excludes Facility Managers. Browser roles have no privileges on the new assignment/audit tables or workspace function.
+- `facility_private.api_guard`, installed as PostgREST's pre-request hook, denies direct manager Data API requests, including views and security-definer RPCs that could otherwise bypass RLS. The existing hook is never silently overwritten: migration aborts if a different role-level hook is configured.
+- Reads use `private, no-store` and do not cache assignment authorization. Exports fetch fresh authorized data before generating a file. Open pages refresh on focus and every 30 seconds. Revocation applies to the next backend request immediately; previously displayed or downloaded information cannot be recalled.
+
+## Deployment and verification
+
+Apply `supabase/migrations/20261208190513_facility_manager_access.sql` before deploying the application. It requires migration privileges to configure `authenticator`'s `pgrst.db_pre_request`. Preserve/compose any existing PostgREST hook rather than bypassing the migration's guard. Ensure the deployment has reloaded the PostgREST configuration. Applied to staging (`qowirmiicsrglehiaoil`) as migration `20261208190513` on December 9, 2026 (Asia/Manila).
+
+The migration was executed in temporary embedded Postgres against fixtures matching the relevant existing columns. `supabase/tests/facility_manager_access.sql` exercises independent managers, default deny, cross-tenant/client/facility reads and writes, composite foreign keys, duplicate prevention, safe projections/counts/activity, optional assignment permissions, guessed IDs, person/facility/membership revocation, storage/RLS denial, audit records, function grants, and preservation of internal admin access. The SQL test rolls back its fixtures. The live staging SQL checks also passed with real workflow prerequisites, using rollback-only fixtures. The tenant-deletion regression was verified in embedded Postgres. Post-check queries confirmed that no fixture tenants remained.
+
+Focused Vitest coverage includes the HTTP trust boundary, role and path checks, legacy API isolation, validation, read-only UI, filtered tabs, and export revocation. Existing facility, user-management, and role-editor tests remain relevant.
+
+## Maintenance risks
+
+Future API routes must retain the proxy boundary, and new staff policies must use the tenant staff helper. Preserve the PostgREST hook when changing API configuration. New database functions that expose data require an authorization review; RLS alone does not protect security-definer functions. See [Supabase RLS documentation](https://supabase.com/docs/guides/database/postgres/row-level-security).
+
+An invitation configures facility access before sending email. Role changes and the existing invitation system span multiple service calls: if configuration fails after a role change, the manager remains denied until an administrator saves facility access. Database assignment/grant mutations and their audit entries are transactional. Platform administrators retain their existing elevated access.
+
+Release validation: current development passed TypeScript checking, lint (no errors; one pre-existing image warning), and 118 focused Vitest cases across the release runs. The staging advisor reported the same pre-existing `spatial_ref_sys` RLS finding before and after this migration, with no new critical findings. Authenticated browser checks require a staging test login; staging secrets are masked by the hosting provider.

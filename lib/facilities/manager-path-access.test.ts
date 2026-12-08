@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { facilityManagerPathAllows } from "./manager-path-access";
+import { facilityAccessSchema } from "./access-input";
+
+describe("facility manager boundary", () => {
+  it("only admits exact portal endpoints and required landing pages", () => {
+    expect(facilityManagerPathAllows("/api/admin/facility-portal?facilityId=a", "GET")).toBe(true);
+    expect(facilityManagerPathAllows("/api/admin/facility-portal", "DELETE")).toBe(true);
+    expect(facilityManagerPathAllows("/api/admin/facility-portal/export", "GET")).toBe(false);
+    expect(facilityManagerPathAllows("/api/admin/facility-portal", "PATCH")).toBe(false);
+    expect(facilityManagerPathAllows("/api/admin/access", "POST")).toBe(false);
+    expect(facilityManagerPathAllows("/api/admin/header-search", "GET")).toBe(false);
+  });
+  it("rejects duplicate and malformed grants and defaults to read only", () => {
+    const facilityId = "11111111-1111-4111-8111-111111111111";
+    const input = { clientId: facilityId, facilities: [{ facilityId }] };
+    expect(facilityAccessSchema.parse(input).facilities[0].canManageAssignments).toBe(false);
+    expect(facilityAccessSchema.safeParse({ ...input, facilities: [input.facilities[0], input.facilities[0]] }).success).toBe(false);
+    expect(facilityAccessSchema.safeParse({ ...input, clientId: "bad" }).success).toBe(false);
+    expect(facilityAccessSchema.safeParse({ ...input, facilities: [] }).success).toBe(true);
+  });
+});

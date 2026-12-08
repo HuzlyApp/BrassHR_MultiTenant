@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   active: true, edit: true, resourceRead: false,
   profile: null as Promise<unknown> | null,
   filters: [] as Array<[string, string, unknown]>,
+  role: "admin",
 }));
 const tenantId = "11111111-1111-4111-8111-111111111111";
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({
@@ -21,9 +22,9 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
           { key: "dashboard", page_prefixes: ["/admin_recruiter/home"], api_prefixes: [], always_granted: true },
         ], error: null };
       }
-      if (table === "staff_roles") return { data: [{ key: "admin", storage_key: "admin", aliases: [] }], error: null };
-      if (table === "tenant_roles") return { data: [{ role_key: "admin" }], error: null };
-      if (table === "user_roles") return { data: { role: "admin", is_active: true }, error: null };
+      if (table === "staff_roles") return { data: [{ key: state.role, storage_key: state.role, aliases: [] }], error: null };
+      if (table === "tenant_roles") return { data: [{ role_key: state.role }], error: null };
+      if (table === "user_roles") return { data: { role: state.role, is_active: true }, error: null };
       if (table === "tenant_role_permissions") return { data: { can_view: true, can_edit: state.edit, can_delete: false }, error: null };
       throw new Error(`Unexpected table ${table}`);
     };
@@ -39,7 +40,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
 }) }));
 const input = { user: { id: "staff-a", app_metadata: {}, user_metadata: {} } as User, pathname: "/api/admin/jobs", method: "POST" };
 
-beforeEach(() => { state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; });
+beforeEach(() => { state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; });
 
 describe("fresh staff authorization reads", () => {
   it("authorizes the bare recruiter landing URL using dashboard grants while rejecting disabled staff", async () => {
@@ -47,6 +48,14 @@ describe("fresh staff authorization reads", () => {
     expect(await authorizeStaffHttpAccess(request)).toEqual({ ok: true });
     state.active = false;
     expect(await authorizeStaffHttpAccess(request)).toMatchObject({ ok: false, status: 403 });
+  });
+  it.each(["/api/admin/header-search", "/api/admin/header-data", "/api/admin/dashboard-overview", "/api/admin/facilities", "/api/admin/candidates/id", "/api/workers", "/admin_recruiter/settings"])("denies facility manager access to %s even with broad grants", async pathname => {
+    state.role = "facility_manager";
+    expect(await authorizeStaffHttpAccess({ ...input, pathname, method: "GET" })).toMatchObject({ ok: false, status: 403 });
+  });
+  it.each(["/api/admin/facility-portal", "/admin_recruiter/my-facilities", "/admin_recruiter/home", "/api/admin/access"])("allows the manager surface %s", async pathname => {
+    state.role = "facility_manager";
+    expect(await authorizeStaffHttpAccess({ ...input, pathname, method: "GET" })).toEqual({ ok: true });
   });
   it("loads resources while the independent profile read is pending", async () => {
     let release!: (value: unknown) => void;
