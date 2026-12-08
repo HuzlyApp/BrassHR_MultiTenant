@@ -57,6 +57,7 @@ import {
   JobsBreadcrumb,
   jobCandidatesHrefForJob,
 } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
+import { recordRecentBreadcrumb } from "@/lib/admin/recruiter-navigation-context";
 
 const CARD_CLASS = "rounded-xl border border-[#E5E7EB] bg-white";
 const PAGE_SHELL_CLASS = "box-border w-full min-w-0 max-w-full overflow-x-hidden px-3 pb-10 pt-4 sm:px-5 sm:pt-5 lg:px-8";
@@ -485,15 +486,36 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
 
   const backHref = profileCandidatesBackHref({ from, jobId, workerId });
   const fromJobCandidates = from === "applications";
-  const profileBreadcrumb = fromJobCandidates ? (
-    <JobsBreadcrumb page="applicant" jobCandidatesHref={jobCandidatesHrefForJob(jobId)} />
-  ) : (
-    <CandidatesBreadcrumb
-      currentLabel="Applicant"
-      backHref={backHref}
-      backLabel={from === "messages" ? "Messages" : "Candidates"}
-    />
-  );
+  const candidateName = profile?.candidate.name?.trim() || null;
+  const currentBreadcrumbKey = `candidate:${workerId.trim()}`;
+  const profileBreadcrumb =
+    from === "messages" ? (
+      <CandidatesBreadcrumb currentLabel="Applicant" backHref={backHref} backLabel="Messages" />
+    ) : (
+      <JobsBreadcrumb
+        page="applicant"
+        jobId={jobId}
+        jobCandidatesHref={fromJobCandidates ? jobCandidatesHrefForJob(jobId) : undefined}
+        applicantName={candidateName}
+        currentKey={currentBreadcrumbKey}
+      />
+    );
+
+  useEffect(() => {
+    const id = workerId.trim();
+    if (!id || !candidateName) return;
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (jobId) params.set("jobId", jobId);
+    const query = params.toString();
+    recordRecentBreadcrumb({
+      key: `candidate:${id}`,
+      label: candidateName,
+      sublabel: "Candidate",
+      href: `/admin_recruiter/candidates/${encodeURIComponent(id)}${query ? `?${query}` : ""}`,
+      kind: "applicant",
+    });
+  }, [candidateName, from, jobId, workerId]);
 
   const load = useCallback(async () => {
     const id = workerId.trim();

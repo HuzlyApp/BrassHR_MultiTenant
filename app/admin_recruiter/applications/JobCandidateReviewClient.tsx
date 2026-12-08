@@ -67,6 +67,8 @@ import {
 } from "@/lib/interviews/schedule-payload";
 import { JobPublicViewLink } from "@/app/admin_recruiter/jobs/JobPublicViewLink";
 import { applicationAiAnalysisHref } from "./CandidateAiAnalysisButton";
+import { JobsBreadcrumb, jobCandidatesHrefForJob } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
+import { recordRecentBreadcrumb, rememberJobTitle } from "@/lib/admin/recruiter-navigation-context";
 // Overview match/screening/candidate form lives on AI Analysis Overview.
 // import { CandidateAnalysisWorkspace } from "./CandidateAnalysisWorkspace";
 import { CandidateActivityTimeline } from "./CandidateActivityTimeline";
@@ -376,6 +378,31 @@ export default function JobCandidateReviewClient() {
     profileName || (selected ? applicantName(selected) : "Candidate");
   const displayEmail =
     profile?.worker.email?.trim() || (selected ? applicantEmail(selected) : "");
+
+  const resolvedBreadcrumbJobTitle =
+    !isAllJobs && jobTitle !== "Job" ? jobTitle : null;
+  const breadcrumbApplicantName = selected ? displayName : null;
+  const reviewBreadcrumbKey = selected?.id ? `review:${selected.id}` : undefined;
+
+  useEffect(() => {
+    if (jobId && resolvedBreadcrumbJobTitle) {
+      rememberJobTitle(jobId, resolvedBreadcrumbJobTitle);
+    }
+  }, [jobId, resolvedBreadcrumbJobTitle]);
+
+  useEffect(() => {
+    if (!selected?.id || !breadcrumbApplicantName) return;
+    const params = new URLSearchParams();
+    params.set("applicationId", selected.id);
+    if (jobId) params.set("jobId", jobId);
+    recordRecentBreadcrumb({
+      key: `review:${selected.id}`,
+      label: breadcrumbApplicantName,
+      sublabel: resolvedBreadcrumbJobTitle || "Applicant",
+      href: `/admin_recruiter/applications/review?${params.toString()}`,
+      kind: "applicant",
+    });
+  }, [breadcrumbApplicantName, jobId, resolvedBreadcrumbJobTitle, selected?.id]);
   const displayPhone = profile?.worker.phone?.trim() || null;
   const displayLocation = [
     profile?.worker.address,
@@ -1246,7 +1273,16 @@ export default function JobCandidateReviewClient() {
       className="box-border flex min-h-0 w-full min-w-0 max-w-full flex-col px-5 pb-8"
       style={brandStyle}
     >
-      <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB] py-5">
+      <div className="flex flex-col gap-3 border-b border-[#E5E7EB] py-5">
+        <JobsBreadcrumb
+          page="applicant"
+          jobId={jobId || null}
+          jobTitle={resolvedBreadcrumbJobTitle}
+          jobCandidatesHref={jobCandidatesHrefForJob(jobId || null)}
+          applicantName={breadcrumbApplicantName}
+          currentKey={reviewBreadcrumbKey}
+          className="mb-0 min-w-0"
+        />
         <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
           {pageHeadingTitle}
         </h1>
