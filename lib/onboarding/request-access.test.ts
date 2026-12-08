@@ -51,6 +51,14 @@ describe("applicant request ownership", () => {
     state.rows.job_applications = { worker_id: "victim-worker", tenant_id: "tenant-b" };
     expect((await authorizeOnboardingRequest(request({ applicantId: "owner", applicationId: "victim-application" })))?.status).toBe(403);
   });
+  it("rejects mutations to a frozen owned application", async () => {
+    state.rows.job_applications = { worker_id: "worker", tenant_id: "tenant-a", applicant_auth_user_id: "owner", frozen_by_application_id: "accepted-app" };
+    state.rows.worker = { id: "worker", tenant_id: "tenant-a" };
+    const response = await authorizeOnboardingRequest(request({ applicantId: "owner", applicationId: "frozen-app", tenantId: "tenant-a" }));
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({ code: "APPLICATION_FROZEN" });
+    expect(state.queries).toContainEqual(["job_applications", "tenant_id", "tenant-a"]);
+  });
   it("accepts an owned application and scopes its worker lookup", async () => {
     state.rows.job_applications = { worker_id: "worker-a", tenant_id: "tenant-a" };
     state.rows.worker = { id: "worker-a", tenant_id: "tenant-a" };

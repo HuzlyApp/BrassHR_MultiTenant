@@ -42,6 +42,8 @@ import {
   applyUiToJob,
   defaultJobFormUiState,
   JOB_FORM_CENTER_COLUMN_CLASS,
+  JOB_FORM_DESCRIPTION_CARD_CLASS,
+  JOB_FORM_DESCRIPTION_COLUMN_CLASS,
   JOB_FORM_OUTLINE_BUTTON_CLASS,
   JOB_FORM_PAGE_CARD_CLASS,
   JOB_FORM_PRIMARY_BUTTON_CLASS,
@@ -999,6 +1001,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
               ? "Job Source Details"
               : "Job Requisition";
   const showPublishActions = step === "review";
+  const isWideViewportStep = step === "description" || step === "review";
   const requiresWorkflow = jobRequiresWorkflow(buildPayloadJob());
 
   if (accessLoading) {
@@ -1037,9 +1040,26 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
 
   return (
     <main className="w-full min-w-0 overflow-x-hidden px-2 py-3 min-[700px]:px-4 min-[700px]:py-4 lg:px-5">
-      <div className={JOB_FORM_PAGE_CARD_CLASS} style={brandVars}>
-        <div className={JOB_FORM_CENTER_COLUMN_CLASS}>
-          <div className="mb-5 flex flex-col gap-2 min-[700px]:mb-6 min-[700px]:gap-1">
+      <div
+        className={
+          isWideViewportStep ? JOB_FORM_DESCRIPTION_CARD_CLASS : JOB_FORM_PAGE_CARD_CLASS
+        }
+        style={brandVars}
+      >
+        <div
+          className={
+            isWideViewportStep
+              ? JOB_FORM_DESCRIPTION_COLUMN_CLASS
+              : JOB_FORM_CENTER_COLUMN_CLASS
+          }
+        >
+          <div
+            className={
+              isWideViewportStep
+                ? "mb-3 flex shrink-0 flex-col gap-1.5 min-[700px]:mb-4 min-[700px]:gap-1"
+                : "mb-5 flex flex-col gap-2 min-[700px]:mb-6 min-[700px]:gap-1"
+            }
+          >
             <div className="flex items-start justify-between gap-3 min-[700px]:gap-4">
               <h1 className={`min-w-0 flex-1 ${JOB_POSTING_PAGE_TITLE_CLASS}`}>
                 {pageTitle}
@@ -1069,7 +1089,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           </div>
 
           {message ? (
-            <div className="mb-5 whitespace-pre-line rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+            <div className="mb-5 shrink-0 whitespace-pre-line rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
               {message}
               {persistedJobId ? <button type="button" className="mt-2 block underline" onClick={() => {
                 if (!window.confirm("Discard local changes and reload the saved job?")) return;
@@ -1084,7 +1104,9 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             className={
               step === "requisition" || step === "setup"
                 ? "flex min-h-0 flex-1 flex-col gap-5"
-                : "flex-1 space-y-5"
+                : isWideViewportStep
+                  ? "job-form-scroll min-h-0 flex-1 space-y-3 min-[700px]:overflow-y-auto min-[700px]:pr-1"
+                  : "flex-1 space-y-5"
             }
           >
             {step === "setup" ? (
@@ -1334,7 +1356,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           )}
 
           {originalStatus === "published" && step === "review" ? (
-            <div className="mt-3 flex justify-end">
+            <div className="mt-3 flex shrink-0 justify-end">
               <button
                 type="button"
                 disabled={saving || serviceAreaBlocked}
@@ -1358,6 +1380,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         field={reviewEditField}
         job={job}
         ui={ui}
+        screeningQuestions={screeningQuestions}
         brandStyle={brandStyle}
         brandVars={brandVars}
         professions={professionChoices}
@@ -1367,9 +1390,12 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         onOpenChange={(open) => {
           if (!open) setReviewEditField(null);
         }}
-        onUpdate={({ job: nextJob, ui: nextUi }) => {
+        onUpdate={({ job: nextJob, ui: nextUi, screeningQuestions: nextScreeningQuestions }) => {
           setJob(nextJob);
           setUi(nextUi);
+          if (nextScreeningQuestions !== undefined) {
+            setScreeningQuestions(nextScreeningQuestions);
+          }
           setFieldErrors((current) => {
             const next = { ...current };
             delete next.remoteAllowedStates;

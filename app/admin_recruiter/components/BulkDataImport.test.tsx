@@ -49,3 +49,55 @@ it("accepts multiple resumes and stages each through signed storage before addin
     expect((init.body as FormData).get("resumeObjectPath")).toBe("scoped/path");
   }
 });
+
+it("normalizes aliased CSV columns and employmentType values, links created drafts, and retries failed rows", async () => {
+  let failSecond = true;
+  const fetchMock = vi.fn(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.job.publicTitle === "ER Nurse" && failSecond) {
+      return { ok: false, status: 400, json: async () => ({ error: "Temporary failure" }) };
+    }
+    return { ok: true, status: 201, json: async () => ({ job: { id: "draft-123" } }) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<BulkDataImport kind="jobs" variant="modal" />);
+  const csv = "Job Title,Profession,Employment Type,Location,Job Description\nICU Nurse,Nursing,contract,\"Charlotte, NC\",Acute ICU care\nER Nurse,Nursing,Full-time,\"Raleigh, NC\",Emergency department";
+  fireEvent.change(screen.getByLabelText("Choose CSV"), {
+    target: { files: [{ name: "aliased.csv", text: async () => csv }] },
+  });
+  await screen.findByText("Row 2: ICU Nurse — Ready");
+  fireEvent.click(screen.getByRole("button", { name: "Import ready items" }));
+  await screen.findByText("Row 2: ICU Nurse — Draft created");
+  await screen.findByText("Row 3: ER Nurse — Temporary failure");
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).job).toMatchObject({
+    publicTitle: "ICU Nurse",
+    employmentType: "Contract",
+    location: "Charlotte, NC",
+    publicDescription: "Acute ICU care",
+  });
+  expect(screen.getByRole("link", { name: "Edit draft" })).toHaveAttribute(
+    "href",
+    "/admin_recruiter/jobs/draft-123/edit"
+  );
+
+  failSecond = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry failed" }));
+  await screen.findByText("Row 3: ER Nurse — Draft created");
+});
+
+it("ignores extra exported columns like Source Type and Job Status when Job Title is present", async () => {
+  const fetchMock = vi.fn(async () => ({
+    ok: true,
+    status: 201,
+    json: async () => ({ job: { id: "draft-exported" } }),
+  }));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<BulkDataImport kind="jobs" variant="modal" />);
+  const csv = 'Job Title,Source Type,Profession,W2 / 1099,Location,Job Status\n"Med Surg RN","Internal","Nursing","W2","Denver, CO","Open"';
+  fireEvent.change(screen.getByLabelText("Choose CSV"), {
+    target: { files: [{ name: "exported-jobs.csv", text: async () => csv }] },
+  });
+  await screen.findByText("Row 2: Med Surg RN — Ready");
+  fireEvent.click(screen.getByRole("button", { name: "Import ready items" }));
+  await screen.findByText("Row 2: Med Surg RN — Draft created");
+});

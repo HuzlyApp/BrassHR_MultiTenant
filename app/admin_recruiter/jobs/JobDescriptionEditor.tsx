@@ -1,6 +1,6 @@
 "use client";
 
-import { Bold, HelpCircle, Italic, List, Trash2 } from "lucide-react";
+import { Bold, HelpCircle, Italic, List, Maximize2, Minimize2, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { plainTextJobDescriptionToHtml, sanitizeJobDescriptionHtml } from "@/lib/jobs/generate-job-description/sanitize-html";
@@ -9,6 +9,7 @@ type Props = {
   value: string;
   onChange: (value: string) => void;
   error?: string;
+  expandMode?: "fullscreen" | "inline";
 };
 
 const JOB_DESCRIPTION_HELP_MESSAGE =
@@ -100,10 +101,16 @@ function JobDescriptionHelpButton({ message }: { message: string }) {
   );
 }
 
-export function JobDescriptionEditor({ value, onChange, error }: Props) {
+export function JobDescriptionEditor({
+  value,
+  onChange,
+  error,
+  expandMode = "fullscreen",
+}: Props) {
   const editorRef = useRef<HTMLDivElement>(null);
   const lastEmittedRef = useRef(value);
   const [isEmpty, setIsEmpty] = useState(!value?.trim());
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -125,7 +132,18 @@ export function JobDescriptionEditor({ value, onChange, error }: Props) {
     }
     lastEmittedRef.current = value;
     setIsEmpty(!normalizeEditorHtml(nextHtml));
-  }, [value]);
+  }, [value, expanded]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setExpanded(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [expanded]);
 
   function emitChange() {
     const editor = editorRef.current;
@@ -166,6 +184,11 @@ export function JobDescriptionEditor({ value, onChange, error }: Props) {
     onChange("");
   }
 
+  function toggleExpanded() {
+    emitChange();
+    setExpanded((current) => !current);
+  }
+
   const formatTools = [
     {
       icon: Italic,
@@ -184,63 +207,168 @@ export function JobDescriptionEditor({ value, onChange, error }: Props) {
     },
   ] as const;
 
-  return (
-    <div>
-      <div className="overflow-hidden rounded-lg border border-[#CBD5E1]">
-        <div className="flex flex-wrap items-center gap-1 border-b border-[#E5E7EB] bg-[#F8FAFC] px-2 py-2">
-          {formatTools.map(({ icon: Icon, label, command }) => (
-            <button
-              key={label}
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => runCommand(command)}
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-[#64748B] transition hover:bg-white hover:text-[#334155]"
-              aria-label={label}
-              title={label}
-            >
-              <Icon className="h-4 w-4" />
-            </button>
-          ))}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={clearDescription}
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-[#64748B] transition hover:bg-white hover:text-[#334155]"
-              aria-label="Clear description"
-              title="Clear description"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-            <JobDescriptionHelpButton message={JOB_DESCRIPTION_HELP_MESSAGE} />
-          </div>
-        </div>
+  const isFullscreenExpanded = expanded && expandMode === "fullscreen";
+  const isInlineExpanded = expanded && expandMode === "inline";
 
-        <div className="relative">
-          {isEmpty ? (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 whitespace-pre-wrap px-3 py-3 text-sm leading-6 text-[#94A3B8]"
+  const editorFrame = (
+    <div
+      className={
+        isFullscreenExpanded
+          ? "fixed inset-3 z-[210] flex flex-col overflow-hidden rounded-xl border border-[#CBD5E1] bg-white shadow-2xl sm:inset-6"
+          : "overflow-hidden rounded-lg border border-[#CBD5E1] bg-white"
+      }
+      role={isFullscreenExpanded ? "dialog" : undefined}
+      aria-modal={isFullscreenExpanded ? "true" : undefined}
+      aria-label={isFullscreenExpanded ? "Expanded job description editor" : undefined}
+    >
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[#E5E7EB] bg-[#F8FAFC] px-2 py-2">
+        {formatTools.map(({ icon: Icon, label, command }) => (
+          <button
+            key={label}
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => runCommand(command)}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-[#64748B] transition hover:bg-white hover:text-[#334155]"
+            aria-label={label}
+            title={label}
+          >
+            <Icon className="h-4 w-4" />
+          </button>
+        ))}
+        {isFullscreenExpanded ? (
+          <span className="ml-2 text-xs font-semibold text-[#1D2739]">Job description</span>
+        ) : null}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={clearDescription}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-[#64748B] transition hover:bg-white hover:text-[#334155]"
+            aria-label="Clear description"
+            title="Clear description"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+          <JobDescriptionHelpButton message={JOB_DESCRIPTION_HELP_MESSAGE} />
+          {isFullscreenExpanded ? (
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleExpanded}
+              className="ml-1 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-medium text-[#334155] transition hover:bg-[#F1F5F9]"
+              aria-label="Exit expanded view"
+              title="Exit expanded view"
             >
-              {"About the Role\n\nKey Responsibilities\n• ...\n\nQualifications\n• ..."}
-            </div>
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden />
+              Collapse
+            </button>
           ) : null}
-          <div
-            ref={editorRef}
-            role="textbox"
-            aria-multiline="true"
-            aria-label="Job description"
-            contentEditable
-            suppressContentEditableWarning
-            className="job-description-editor relative min-h-[320px] cursor-pointer px-3 py-3 text-sm leading-6 text-[#334155] outline-none"
-            onInput={emitChange}
-            onPaste={handlePaste}
-            onBlur={emitChange}
-          />
         </div>
       </div>
+
+      <div
+        className={
+          isFullscreenExpanded ? "relative flex min-h-0 flex-1 flex-col" : "relative"
+        }
+      >
+        {isEmpty ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 whitespace-pre-wrap px-4 py-3 text-sm leading-6 text-[#94A3B8]"
+          >
+            {"About the Role\n\nKey Responsibilities\n• ...\n\nQualifications\n• ..."}
+          </div>
+        ) : null}
+        <div
+          ref={editorRef}
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Job description"
+          contentEditable
+          suppressContentEditableWarning
+          className={`job-description-editor relative cursor-text overflow-y-auto px-4 py-3 text-sm leading-6 text-[#334155] outline-none ${
+            isFullscreenExpanded
+              ? "min-h-0 flex-1"
+              : isInlineExpanded
+                ? "min-h-[380px] max-h-[clamp(380px,68dvh,760px)]"
+                : "min-h-[180px] max-h-[clamp(180px,33dvh,390px)]"
+          }`}
+          onInput={emitChange}
+          onPaste={handlePaste}
+          onBlur={emitChange}
+        />
+      </div>
+
+      <div className="flex shrink-0 items-center justify-end border-t border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1.5">
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={toggleExpanded}
+          className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-medium text-[#334155] transition hover:bg-[#F1F5F9]"
+          aria-label={expanded ? "Collapse job description" : "Expand job description"}
+          aria-expanded={expanded}
+          title={expanded ? "Exit expanded view" : "Expand view"}
+        >
+          {expanded ? (
+            <>
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden />
+              Collapse
+            </>
+          ) : (
+            <>
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+              Expand view
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div>
+      {isFullscreenExpanded && typeof document !== "undefined" ? (
+        <>
+          <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-10 text-center text-sm text-[#64748B]">
+            Editing job description in expanded view…
+          </div>
+          {createPortal(
+            <>
+              <div
+                className="fixed inset-0 z-[209] bg-black/40"
+                onClick={toggleExpanded}
+                aria-hidden
+              />
+              {editorFrame}
+            </>,
+            document.body
+          )}
+        </>
+      ) : (
+        editorFrame
+      )}
       {error ? <span className="mt-1 block text-sm text-rose-600">{error}</span> : null}
       <style>{`
+        .job-description-editor {
+          scrollbar-width: thin;
+          scrollbar-color: #94a3b8 #f1f5f9;
+          scrollbar-gutter: stable;
+        }
+        .job-description-editor::-webkit-scrollbar {
+          width: 8px;
+        }
+        .job-description-editor::-webkit-scrollbar-track {
+          background: #f1f5f9;
+          border-radius: 999px;
+        }
+        .job-description-editor::-webkit-scrollbar-thumb {
+          background-color: #cbd5e1;
+          border-radius: 999px;
+          border: 2px solid #f1f5f9;
+        }
+        .job-description-editor::-webkit-scrollbar-thumb:hover {
+          background-color: #94a3b8;
+        }
         .job-description-editor ul,
         .job-description-html ul {
           list-style: disc;

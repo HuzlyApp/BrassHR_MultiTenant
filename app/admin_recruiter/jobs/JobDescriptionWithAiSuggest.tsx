@@ -249,7 +249,7 @@ export function JobDescriptionWithAiSuggest({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div>
         <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-description-editor">
           Job description

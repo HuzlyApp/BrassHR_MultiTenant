@@ -54,6 +54,7 @@ import {
   type ApplicationsExtendedFilterValues,
 } from "@/app/admin_recruiter/applications/EditApplicationsFiltersModal";
 import { JobsBreadcrumb } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
+import { recordRecentBreadcrumb } from "@/lib/admin/recruiter-navigation-context";
 import { CandidateListAvatar } from "@/app/admin_recruiter/components/CandidateListAvatar";
 import { ColumnsEditorModal } from "@/app/admin_recruiter/components/ColumnsEditorModal";
 import { BulkDeleteConfirmModal } from "@/app/admin_recruiter/components/BulkDeleteConfirmModal";
@@ -1642,6 +1643,24 @@ export default function JobApplicationsPage() {
     (jobId ? "Job" : "All jobs");
   const jobLocation = formatJobLocation(job ?? selectedJobOption);
   const activeJob = job ?? selectedJobOption;
+  const applicantsBreadcrumbKey = `applicants:${jobId || "all"}`;
+  const resolvedListJobTitle = jobId && jobTitle !== "Job" ? jobTitle : null;
+  const applicantsListHref = (() => {
+    const query = searchParams.toString();
+    return query ? `${pathname}?${query}` : pathname;
+  })();
+
+  useEffect(() => {
+    if (jobId && !resolvedListJobTitle) return;
+    recordRecentBreadcrumb({
+      key: applicantsBreadcrumbKey,
+      label: "Applicants",
+      sublabel: resolvedListJobTitle || undefined,
+      href: applicantsListHref,
+      kind: "applicants",
+      replaceGroup: "applicants-list",
+    });
+  }, [applicantsBreadcrumbKey, applicantsListHref, jobId, resolvedListJobTitle]);
   const jobPostedOn = formatJobPostedOn(activeJob?.published_at || activeJob?.created_at);
   const jobIdLabel = activeJob ? jobReference(activeJob) : "—";
   const jobCompany = jobCompanyName(activeJob);
@@ -1853,9 +1872,14 @@ export default function JobApplicationsPage() {
     setListSort(EMPTY_APPLICATION_LIST_SORT);
     setPage(1);
     setSelectedIds(new Set());
-    setLoading(true);
-    setApplicationsRefreshNonce((value) => value + 1);
-  }, [handleSaveEditFilters]);
+    // Clear job filter as well
+    if (jobId) {
+      selectAllJobs();
+    } else {
+      setLoading(true);
+      setApplicationsRefreshNonce((value) => value + 1);
+    }
+  }, [handleSaveEditFilters, jobId, selectAllJobs]);
 
   const handleResetApplicantKeywordSearch = useCallback(() => {
     setCandidateSearchQuery("");
@@ -2242,6 +2266,33 @@ export default function JobApplicationsPage() {
   const displayTotal = resultTotal;
   // Keep a flat id list for selection helpers that still expect ApplicationRow[].
   const paginatedRows = displayRows;
+
+  /** Opens the Applicant Overview review workspace, scoped to the active job filter. */
+  const applicantOverviewHref = useMemo(() => {
+    const scopedJobId = jobId || listingJobFilter;
+    const isValidApplicationRow = (
+      row: ApplicationRow | undefined
+    ): row is ApplicationRow => Boolean(row?.id && row?.job_requisition_id);
+    const singleSelectedRow =
+      selectedIds.size === 1
+        ? displayRows.find((row) => selectedIds.has(row.id) && isValidApplicationRow(row)) ??
+          rows.find((row) => selectedIds.has(row.id) && isValidApplicationRow(row))
+        : undefined;
+    const targetRow =
+      singleSelectedRow ??
+      (scopedJobId
+        ? displayRows.find(
+            (row) => row.job_requisition_id === scopedJobId && isValidApplicationRow(row)
+          )
+        : undefined) ??
+      displayRows.find(isValidApplicationRow);
+    const params = new URLSearchParams();
+    if (targetRow) {
+      params.set("applicationId", targetRow.id);
+    }
+    params.set("jobId", scopedJobId || "all");
+    return `/admin_recruiter/applications/review?${params.toString()}`;
+  }, [jobId, listingJobFilter, selectedIds, displayRows, rows]);
 
   const listColumns = ensureActionsLast(
     listColumnOrder.length ? listColumnOrder : DEFAULT_APPLICATION_COLUMNS
@@ -3837,6 +3888,7 @@ export default function JobApplicationsPage() {
     >
       <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
         <div className="min-w-0">
+          <JobsBreadcrumb page="applicants" currentKey={applicantsBreadcrumbKey} className="mb-2" />
           <h1 className="text-[20px] font-semibold leading-7 text-black">
             Applicants
           </h1>
@@ -3845,7 +3897,7 @@ export default function JobApplicationsPage() {
           </p>
         </div>
 
-        {/* Header "All jobs" selector hidden on Applicants — use Role / Filters Jobs instead.
+        {/* Show active job filter selector */}
         {jobOptions.length > 0 && (
           <div className="relative w-full min-w-0 sm:w-auto" ref={jobMenuRef}>
             <button
@@ -3928,7 +3980,6 @@ export default function JobApplicationsPage() {
             )}
           </div>
         )}
-        */}
       </div>
 
       {/* 4 Metric Stat Cards matching Figma */}
@@ -3961,6 +4012,7 @@ export default function JobApplicationsPage() {
         onViewArchivedApplicants={openArchivedApplicantsView}
         viewingArchivedApplicants={viewingArchivedApplicants}
         archivedApplicantsCount={archivedApplicantsCount}
+        applicantOverviewHref={applicantOverviewHref}
         roleFilter={roleFilter}
         onRoleFilterChange={(role) => {
           setRoleFilter(role);
@@ -4645,6 +4697,9 @@ export default function JobApplicationsPage() {
           setLoading(true);
           setMetricsLoading(true);
           setPage(1);
+          // Reset to "all" tab and sort by newest to show the newly added applicant first
+          setActiveTab("all");
+          setListSort({ column: "dateApplied", direction: "desc" });
           setApplicationsRefreshNonce((value) => value + 1);
         }}
       />

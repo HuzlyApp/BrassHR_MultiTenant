@@ -303,6 +303,12 @@ export default function AddCandidateModal({
   /** Ignore responses from parses the recruiter has already superseded. */
   const parseRequestRef = useRef(0);
   const stagedResumeRef = useRef<{ file: File; path: string } | null>(null);
+  /** Track the delayed onSuccess callback so we can clear it if modal closes early */
+  const successCallbackTimeoutRef = useRef<number | null>(null);
+  /** Track if onSuccess has already been called to avoid calling twice */
+  const successCallbackFiredRef = useRef(false);
+  /** Track when the upload completed so we can ensure minimum delay before refresh */
+  const uploadCompletedAtRef = useRef<number>(0);
 
   const stageResume = useCallback(async (file: File) => {
     if (stagedResumeRef.current?.file === file) return stagedResumeRef.current.path;
@@ -824,7 +830,25 @@ export default function AddCandidateModal({
       setSuccessCandidateName(candidateName);
       resetCandidateEntry();
       setSuccessOpen(true);
-      onSuccess?.();
+      
+      // Record when the upload completed
+      uploadCompletedAtRef.current = Date.now();
+      
+      // Ensure database changes are fully committed before refreshing the list
+      // Delay helps avoid race conditions with database replication or caching
+      if (onSuccess) {
+        // Clear any existing timeout
+        if (successCallbackTimeoutRef.current !== null) {
+          window.clearTimeout(successCallbackTimeoutRef.current);
+        }
+        successCallbackFiredRef.current = false;
+        // Store the timeout ID so we can clear it if user closes modal early
+        successCallbackTimeoutRef.current = window.setTimeout(() => {
+          successCallbackTimeoutRef.current = null;
+          successCallbackFiredRef.current = true;
+          onSuccess();
+        }, 500); // 500ms delay for DB commit
+      }
     } catch (uploadError) {
       setErrorMessage(
         uploadError instanceof Error ? uploadError.message : "Failed to add candidate"
@@ -837,8 +861,40 @@ export default function AddCandidateModal({
 
   function handleSuccessDismiss() {
     setSuccessOpen(false);
-    resetForm();
-    onClose();
+    
+    // Clear the delayed onSuccess timeout if it hasn't fired yet
+    if (successCallbackTimeoutRef.current !== null) {
+      window.clearTimeout(successCallbackTimeoutRef.current);
+      successCallbackTimeoutRef.current = null;
+    }
+    
+    // Always trigger a refresh when closing
+    if (onSuccess && !successCallbackFiredRef.current) {
+      successCallbackFiredRef.current = true;
+      
+      const timeSinceUpload = Date.now() - uploadCompletedAtRef.current;
+      const MIN_DELAY = 500; // Minimum 500ms to ensure DB commit
+      
+      if (timeSinceUpload >= MIN_DELAY) {
+        // Enough time has passed, call immediately and close
+        onSuccess();
+        resetForm();
+        onClose();
+      } else {
+        // Not enough time, wait before calling onSuccess and closing
+        const remainingDelay = MIN_DELAY - timeSinceUpload;
+        setTimeout(() => {
+          onSuccess();
+          resetForm();
+          onClose();
+        }, remainingDelay);
+        // Modal success popup closes immediately but main modal stays open briefly
+      }
+    } else {
+      // Already called or no callback
+      resetForm();
+      onClose();
+    }
   }
 
   function handleAddAnother() {

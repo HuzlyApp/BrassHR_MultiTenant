@@ -19,6 +19,10 @@ import {
 // import CandidateWorkflowTags from "./CandidateWorkflowTags";
 import type { CandidateWorkflowPhaseView } from "@/lib/onboarding/candidate-workflow-phase-view";
 import {
+  appendNavContextParams,
+  type RecruiterNavContext,
+} from "@/lib/admin/recruiter-navigation-context";
+import {
   candidateDetailTabLabel,
   candidateDetailTabs,
   type CandidateDetailTab,
@@ -36,6 +40,7 @@ type DetailedTabsProps = {
   workflowView?: CandidateWorkflowPhaseView | null;
   /** Shell-owned chrome; page-level copies are hidden when shell chrome is active. */
   persistent?: boolean;
+  navContext?: RecruiterNavContext;
 };
 
 const ONBOARDED_CACHE_PREFIX = "brasshr-onboarded-worker:";
@@ -97,6 +102,7 @@ export default function DetailedTabs({
   checklistPayload,
   workflowView,
   persistent = false,
+  navContext,
 }: DetailedTabsProps) {
   const [isOnboarded, setIsOnboarded] = useState(() => {
     if (workerStatus != null) return isCandidateAlreadyConverted({ status: workerStatus });
@@ -251,7 +257,7 @@ export default function DetailedTabs({
               return (
                 <Link
                   key={tab}
-                  href={tabHref(tab, applicantId)}
+                  href={appendNavContextParams(tabHref(tab, applicantId), navContext)}
                   className={`inline-flex min-h-9 shrink-0 flex-col items-center justify-center px-3 pb-2 pt-1 text-sm font-medium leading-none whitespace-nowrap transition-colors ${
                     isActive
                       ? "text-[color:var(--brand-primary)]"

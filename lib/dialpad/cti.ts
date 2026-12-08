@@ -4,15 +4,8 @@ export const DIALPAD_CTI_SRC = "https://dialpad.com/apps/open";
 export type DialpadCtiCommand = {
   api: "opencti_dialpad";
   version: "1.0";
-  method:
-    | "initiate_call"
-    | "enable_current_tab"
-    | "hang_up_all_calls"
-    | "mute_call"
-    | "unmute_call"
-    | "answer_call"
-    | "decline_call";
-  payload?: { phone_number: string; enable_current_tab: boolean } | { call_id: string };
+  method: "initiate_call" | "enable_current_tab";
+  payload?: { phone_number: string; enable_current_tab: boolean };
 };
 
 export type DialpadCtiEvent =

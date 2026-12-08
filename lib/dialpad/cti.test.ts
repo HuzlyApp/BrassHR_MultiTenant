@@ -63,16 +63,10 @@ describe("Dialpad CTI messages", () => {
       contactName: "Jordan Lee",
     });
 
-    expect(dialpadCtiCommand("answer_call")).toEqual({
+    expect(dialpadCtiCommand("enable_current_tab")).toEqual({
       api: "opencti_dialpad",
       version: "1.0",
-      method: "answer_call",
-    });
-    expect(dialpadCtiCommand("decline_call", { call_id: "5747322335264768" })).toEqual({
-      api: "opencti_dialpad",
-      version: "1.0",
-      method: "decline_call",
-      payload: { call_id: "5747322335264768" },
+      method: "enable_current_tab",
     });
 
     expect(parseDialpadCtiEvent({ api: "opencti_dialpad", method: "call_ringing" }, "https://evil.example")).toBeNull();

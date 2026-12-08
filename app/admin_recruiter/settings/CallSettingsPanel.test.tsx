@@ -1,181 +1,57 @@
 // @vitest-environment happy-dom
-
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import CallSettingsPanel from "@/app/admin_recruiter/settings/CallSettingsPanel";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import CallSettingsPanel from "./CallSettingsPanel";
 import { postDialpadCti } from "@/lib/dialpad/cti";
 
-vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
+vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
+vi.mock("@/lib/dialpad/cti", async () => ({
+  ...await vi.importActual<typeof import("@/lib/dialpad/cti")>("@/lib/dialpad/cti"), postDialpadCti: vi.fn(),
 }));
+const payload = { configured: true, callers: [], calls: [], events: [] };
 
-vi.mock("@/lib/dialpad/cti", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/dialpad/cti")>("@/lib/dialpad/cti");
-  return { ...actual, postDialpadCti: vi.fn() };
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(window);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => payload }));
 });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-describe("CallSettingsPanel", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.spyOn(HTMLIFrameElement.prototype, "contentWindow", "get").mockReturnValue(window);
-  });
-  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-  it("shows call controls immediately even when Dialpad never responds", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() => new Promise(() => {}))
-    );
-
+describe("Dialpad calls and texts", () => {
+  it("keeps native call and message controls visible even when logs fail", async () => {
+    vi.mocked(fetch).mockRejectedValue(new Error("Logs unavailable"));
     render(<CallSettingsPanel />);
-
-    expect(await screen.findByLabelText("Phone number")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Call" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Call logs" })).toBeTruthy();
-  });
-
-  it("opens a ringing screen and asks Dialpad to call the number", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          configured: true,
-          callers: [],
-          defaultUserId: null,
-          calls: [
-            {
-              id: "1",
-              direction: "outbound",
-              state: "hangup",
-              startedAt: "2026-11-06T12:04:00.000Z",
-              durationSeconds: 75,
-              externalNumber: "+19194519662",
-              contactName: "Jordan Lee",
-              targetName: "ZipStaff Main Ops",
-            },
-          ],
-          callsError: null,
-        }),
-      })
-    );
-
-    const user = userEvent.setup();
-    render(<CallSettingsPanel />);
-
-    const phone = await screen.findByLabelText("Phone number");
-    const dialpad = screen.getByTitle("Dialpad");
-    expect(dialpad.getAttribute("allow")).toContain("microphone");
-    expect(dialpad.getAttribute("allow")).toContain("camera");
-    await user.type(phone, "4155550199");
-    await user.click(screen.getByRole("button", { name: "Call" }));
     expect(screen.getByTitle("Dialpad").className).not.toContain("opacity-0");
-
-    expect(screen.getByRole("dialog", { name: "Calling +1 415 555 0199" })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("Sign in to Dialpad");
-    expect(screen.getByRole("button", { name: "Mute" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Speaker" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "End call" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Call logs" })).toBeTruthy();
-    expect(screen.getByText("Jordan Lee")).toBeTruthy();
-    expect(screen.getByText("Outbound")).toBeTruthy();
-    expect(postDialpadCti).not.toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ method: "initiate_call" })
-    );
-
-    await user.click(screen.getByRole("button", { name: "Mute" }));
-    expect(screen.getByRole("button", { name: "Mute" }).getAttribute("aria-pressed")).toBe("true");
-    expect(postDialpadCti).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ method: "mute_call" })
-    );
+    expect(screen.getByText(/Open Messages there/)).toBeTruthy();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Logs unavailable");
   });
-
-  it("answers an inbound Dialpad ring on this page", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ configured: true, callers: [], calls: [], callsError: null }),
-      })
-    );
-    const user = userEvent.setup();
+  it("only starts calls after an authentication event from its own iframe", async () => {
     render(<CallSettingsPanel />);
-    await screen.findByLabelText("Phone number");
-
-    window.dispatchEvent(
-      new MessageEvent("message", {
-        origin: "https://dialpad.com",
-        data: {
-          api: "opencti_dialpad",
-          method: "call_ringing",
-          payload: {
-            state: "on",
-            id: "5747322335264768",
-            external_number: "+16043111111",
-            contact: { name: "Jordan Lee", phone: "+16043111111" },
-          },
-        },
-      })
-    );
-
-    expect(await screen.findByRole("dialog", { name: "Incoming call from Jordan Lee" })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("Incoming");
-    await user.click(screen.getByRole("button", { name: "Answer" }));
-    expect(postDialpadCti).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ method: "answer_call" })
-    );
-    expect(screen.getByRole("status").textContent).toMatch(/0:00/);
-  });
-
-  it("declines an inbound Dialpad ring", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ configured: true, callers: [], calls: [], callsError: null }),
-      })
-    );
     const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Phone number"), "4155550199");
+    const data = { api: "opencti_dialpad", method: "user_authentication", payload: { user_authenticated: true, user_id: 22 } };
+    await act(async () => { window.dispatchEvent(new MessageEvent("message", { origin: "https://dialpad.com", data })); });
+    await user.click(screen.getByRole("button", { name: "Call", exact: true }));
+    expect(postDialpadCti).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: "initiate_call" }));
+    await act(async () => { window.dispatchEvent(new MessageEvent("message", { source: window, origin: "https://dialpad.com", data })); });
+    await user.click(screen.getByRole("button", { name: "Call", exact: true }));
+    expect(postDialpadCti).toHaveBeenCalledWith(window, expect.objectContaining({ method: "initiate_call", payload: { phone_number: "+14155550199", enable_current_tab: true } }));
+  });
+  it("loads captured AI details and retains SMS content when a later status has no text", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ ...payload, events: [
+      { kind: "call", external_id: "99", payload: { state: "recap_summary" } },
+      { kind: "sms", external_id: "55", payload: { direction: "outbound", event_timestamp: 200, message_status: "delivered" } },
+      { kind: "sms", external_id: "55", payload: { direction: "outbound", event_timestamp: 100, text_content: "Interview confirmed" } },
+    ] }) } as Response).mockResolvedValueOnce({ ok: true, json: async () => ({ events: [
+      { kind: "call", payload: { recap_summary: "Discussed availability", recap_action_items: ["Schedule interview"] } },
+      { kind: "transcript", payload: { lines: [{ name: "Alex", content: "Available Monday" }] } },
+    ] }) } as Response);
     render(<CallSettingsPanel />);
-    await screen.findByLabelText("Phone number");
-
-    window.dispatchEvent(
-      new MessageEvent("message", {
-        origin: "https://dialpad.com",
-        data: {
-          api: "opencti_dialpad",
-          method: "call_ringing",
-          payload: { state: "on", id: "88", external_number: "+14155550100" },
-        },
-      })
-    );
-
-    await user.click(await screen.findByRole("button", { name: "Decline" }));
-    expect(postDialpadCti).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ method: "decline_call", payload: { call_id: "88" } })
-    );
+    expect(await screen.findByText("Interview confirmed")).toBeTruthy();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "View AI log: 99" }));
+    expect(await screen.findByText("Discussed availability")).toBeTruthy();
+    expect(screen.getByText("Schedule interview")).toBeTruthy();
+    expect(screen.getByText(/Available Monday/)).toBeTruthy();
   });
-});
-
-it("ends a stalled call-log refresh with a retry state in six seconds", async () => {
-  vi.useFakeTimers();
-  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-    const controller = new AbortController();
-    setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), ms);
-    return controller.signal;
-  });
-  vi.stubGlobal("fetch", vi.fn((_url: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
-    init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason));
-  })));
-  render(<CallSettingsPanel />);
-  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
-  expect(screen.getByText("Dialpad timed out. Try refreshing call logs.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });

@@ -38,11 +38,6 @@ export type DialpadCallLog = {
   targetName: string | null;
 };
 
-export function dialpadApiKey(): string | null {
-  const key = process.env.BRASSHR_DIALPAD_API?.trim();
-  return key ? key : null;
-}
-
 function idString(value: unknown): string | null {
   if (typeof value === "string" && /^\d{1,20}$/.test(value)) return value;
   if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value);
@@ -133,12 +128,26 @@ export async function listDialpadUsers(apiKey: string): Promise<DialpadCaller[]>
   return callers.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function parseDialpadBody(text: string): unknown {
+export function parseDialpadBody(text: string): unknown {
   const quotedIds = text.replace(
-    /"(call_id|master_call_id|entry_point_call_id|operator_call_id)"\s*:\s*(\d{1,20})/g,
+    /"(id|user_id|call_id|master_call_id|entry_point_call_id|operator_call_id)"\s*:\s*(\d{1,20})/g,
     '"$1":"$2"'
   );
   return JSON.parse(quotedIds) as unknown;
+}
+
+export async function getDialpadTranscript(apiKey: string, callId: string): Promise<Record<string, unknown>> {
+  if (!/^\d{1,20}$/.test(callId)) throw new DialpadError("Invalid call ID", 400);
+  const response = await fetch(`${DIALPAD_API}/transcripts/${callId}`, dialpadFetchInit({
+    headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` },
+    cache: "no-store",
+  }));
+  if (!response.ok) throw await dialpadError(response);
+  const body = parseDialpadBody(await response.text());
+  if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray((body as Record<string, unknown>).lines)) {
+    throw new DialpadError("Dialpad transcript is not ready", 502);
+  }
+  return body as Record<string, unknown>;
 }
 
 function nestedName(value: unknown): string | null {

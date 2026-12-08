@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { createPortal } from "react-dom";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -22,6 +24,7 @@ import {
   MapPin,
   MoreVertical,
   Phone,
+  Search,
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -48,6 +51,7 @@ import {
   normalizeApplicationStatus,
   resolveApproveStatusOption,
 } from "@/lib/jobs/application-status";
+import { filterApplicationStatusesForSource } from "@/lib/jobs/msp-submission";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
 import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
 import { adminWorkerResumePreviewHref } from "@/lib/resume/worker-resume-file-name";
@@ -63,9 +67,12 @@ import {
 } from "@/lib/interviews/schedule-payload";
 import { JobPublicViewLink } from "@/app/admin_recruiter/jobs/JobPublicViewLink";
 import { applicationAiAnalysisHref } from "./CandidateAiAnalysisButton";
+import { JobsBreadcrumb, jobCandidatesHrefForJob } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
+import { recordRecentBreadcrumb, rememberJobTitle } from "@/lib/admin/recruiter-navigation-context";
 // Overview match/screening/candidate form lives on AI Analysis Overview.
 // import { CandidateAnalysisWorkspace } from "./CandidateAnalysisWorkspace";
 import { CandidateActivityTimeline } from "./CandidateActivityTimeline";
+import { GroupedStatusMenuList } from "@/app/admin_recruiter/components/GroupedStatusMenu";
 import { MspSubmissionPanel } from "./MspSubmissionPanel";
 import { readStatusGroupFields } from "@/lib/jobs/application-statuses/groups";
 import { ReplaceResumeConfirmModal } from "./ReplaceResumeConfirmModal";
@@ -132,6 +139,7 @@ type JobOption = {
   location: string | null;
   facility: string | null;
   facility_name: string | null;
+  internal_requisition_number?: string | null;
 };
 
 type WorkerProfilePayload = {
@@ -218,13 +226,20 @@ export default function JobCandidateReviewClient() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const jobMenuRef = useRef<HTMLDivElement>(null);
+  const jobSearchInputRef = useRef<HTMLInputElement>(null);
+  const statusMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const statusMenuPortalRef = useRef<HTMLDivElement>(null);
 
-  const jobId = searchParams.get("jobId")?.trim() ?? "";
+  const rawJobId = searchParams.get("jobId")?.trim() ?? "";
+  const isAllJobs = !rawJobId || rawJobId.toLowerCase() === "all";
+  const jobId = isAllJobs ? "" : rawJobId;
   const applicationId = searchParams.get("applicationId")?.trim() ?? "";
 
   const [rows, setRows] = useState<ApplicationRow[]>([]);
   const [jobOptions, setJobOptions] = useState<JobOption[]>([]);
   const [jobMenuOpen, setJobMenuOpen] = useState(false);
+  const [jobSearchQuery, setJobSearchQuery] = useState("");
+  const [candidateSearchQuery, setCandidateSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [statusBusy, setStatusBusy] = useState(false);
@@ -259,6 +274,8 @@ export default function JobCandidateReviewClient() {
   const [chatPreferExpanded, setChatPreferExpanded] = useState(false);
   const [publicJobPath, setPublicJobPath] = useState<string | null>(null);
   const [statusOptions, setStatusOptions] = useState<StatusOption[]>([]);
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const [statusMenuStyle, setStatusMenuStyle] = useState<CSSProperties>({ visibility: "hidden" });
   const [pendingStatus, setPendingStatus] = useState<StatusOption | null>(null);
   const [statusChangeNote, setStatusChangeNote] = useState("");
   const [statusHistory, setStatusHistory] = useState<StatusHistoryItem[]>([]);
@@ -269,15 +286,32 @@ export default function JobCandidateReviewClient() {
   const [workerApplicationsLoading, setWorkerApplicationsLoading] = useState(false);
   const [removingFromJob, setRemovingFromJob] = useState(false);
 
+  const normalizedCandidateSearch = candidateSearchQuery.trim().toLowerCase();
+  const visibleRows = useMemo(() => {
+    if (!normalizedCandidateSearch) return rows;
+    return rows.filter((row) => {
+      const name = applicantName(row).toLowerCase();
+      const email = applicantEmail(row).toLowerCase();
+      const rowJobTitle = String(one(row.job_requisitions).public_title ?? "").toLowerCase();
+      const statusText = (row.statusName?.trim() || applicationStatusLabel(row.status)).toLowerCase();
+      return (
+        name.includes(normalizedCandidateSearch) ||
+        email.includes(normalizedCandidateSearch) ||
+        rowJobTitle.includes(normalizedCandidateSearch) ||
+        statusText.includes(normalizedCandidateSearch)
+      );
+    });
+  }, [rows, normalizedCandidateSearch]);
+
   const selected = useMemo(
-    () => rows.find((row) => row.id === applicationId) ?? rows[0] ?? null,
-    [rows, applicationId]
+    () => visibleRows.find((row) => row.id === applicationId) ?? visibleRows[0] ?? null,
+    [visibleRows, applicationId]
   );
 
   const selectedIndex = useMemo(() => {
     if (!selected) return -1;
-    return rows.findIndex((row) => row.id === selected.id);
-  }, [rows, selected]);
+    return visibleRows.findIndex((row) => row.id === selected.id);
+  }, [visibleRows, selected]);
 
   const selectedJob = useMemo(
     () => jobOptions.find((option) => option.id === jobId) ?? null,
@@ -297,14 +331,40 @@ export default function JobCandidateReviewClient() {
       null
     : null;
 
-  const jobTitle =
+  const selectedCandidateJobRecord = one(selected?.job_requisitions ?? null);
+  const selectedCandidateJobTitle =
+    String(selectedCandidateJobRecord.public_title ?? "").trim() ||
     selectedJob?.public_title?.trim() ||
-    String(one(selected?.job_requisitions ?? null).public_title ?? "").trim() ||
-    (jobId ? "Job" : "Select a job");
-  const jobLocation = formatJobLocation(
-    selectedJob,
-    one(selected?.job_requisitions ?? null)
-  );
+    "Job";
+  const jobTitle = isAllJobs
+    ? "All Jobs"
+    : selectedJob?.public_title?.trim() ||
+      String(selectedCandidateJobRecord.public_title ?? "").trim() ||
+      "Job";
+  const pageHeadingTitle = isAllJobs ? "All Applicants" : `${jobTitle}'s Applicants`;
+  const jobLocation = isAllJobs
+    ? loading
+      ? "Loading applicants across all jobs…"
+      : `${rows.length} ${rows.length === 1 ? "applicant" : "applicants"} across ${jobOptions.length || "all"} jobs`
+    : formatJobLocation(selectedJob, selectedCandidateJobRecord);
+  const effectivePublicJobId = jobId || selected?.job_requisition_id || "";
+
+  const normalizedJobSearch = jobSearchQuery.trim().toLowerCase();
+  const filteredJobOptions = useMemo(() => {
+    if (!normalizedJobSearch) return jobOptions;
+    return jobOptions.filter((option) => {
+      const title = (option.public_title || "").toLowerCase();
+      const location = formatJobLocation(option).toLowerCase();
+      const reqNum = (option.internal_requisition_number || "").toLowerCase();
+      return (
+        title.includes(normalizedJobSearch) ||
+        location.includes(normalizedJobSearch) ||
+        reqNum.includes(normalizedJobSearch)
+      );
+    });
+  }, [jobOptions, normalizedJobSearch]);
+  const showAllJobsOption =
+    !normalizedJobSearch || "all jobs".includes(normalizedJobSearch);
 
   const workerId = selected ? resolveWorkerId(selected) : null;
   const profileName = [
@@ -318,6 +378,32 @@ export default function JobCandidateReviewClient() {
     profileName || (selected ? applicantName(selected) : "Candidate");
   const displayEmail =
     profile?.worker.email?.trim() || (selected ? applicantEmail(selected) : "");
+
+  const resolvedBreadcrumbJobTitle =
+    !isAllJobs && jobTitle !== "Job" ? jobTitle : null;
+  const breadcrumbApplicantName = selected ? displayName : null;
+  const reviewBreadcrumbKey = selected?.id ? `review:${selected.id}` : undefined;
+
+  useEffect(() => {
+    if (jobId && resolvedBreadcrumbJobTitle) {
+      rememberJobTitle(jobId, resolvedBreadcrumbJobTitle);
+    }
+  }, [jobId, resolvedBreadcrumbJobTitle]);
+
+  useEffect(() => {
+    if (!selected?.id || !breadcrumbApplicantName) return;
+    const params = new URLSearchParams();
+    params.set("applicationId", selected.id);
+    if (jobId) params.set("jobId", jobId);
+    recordRecentBreadcrumb({
+      key: `review:${selected.id}`,
+      label: breadcrumbApplicantName,
+      sublabel: resolvedBreadcrumbJobTitle || "Applicant",
+      href: `/admin_recruiter/applications/review?${params.toString()}`,
+      kind: "applicant",
+      replaceGroup: "applicant-review",
+    });
+  }, [breadcrumbApplicantName, jobId, resolvedBreadcrumbJobTitle, selected?.id]);
   const displayPhone = profile?.worker.phone?.trim() || null;
   const displayLocation = [
     profile?.worker.address,
@@ -326,7 +412,7 @@ export default function JobCandidateReviewClient() {
   ]
     .map((part) => String(part ?? "").trim())
     .filter(Boolean)
-    .join(", ") || jobLocation;
+    .join(", ") || formatJobLocation(isAllJobs ? null : selectedJob, selectedCandidateJobRecord);
 
   const resumePath = profile?.requirements?.resume_path?.trim() || null;
   const resumeUrl = profile?.requirements?.resume_url?.trim() || null;
@@ -350,6 +436,15 @@ export default function JobCandidateReviewClient() {
     ? normalizeApplicationStatus(selected.status)
     : "new";
   const jobSourceType = String(one(selected?.job_requisitions ?? null).source_type ?? "").trim();
+  const availableStatusOptions = useMemo(
+    () =>
+      filterApplicationStatusesForSource(
+        statusOptions,
+        jobSourceType || null,
+        selected?.status_id
+      ),
+    [statusOptions, jobSourceType, selected?.status_id]
+  );
 
   const secondaryColor = branding.secondaryHex || "#012352";
 
@@ -376,9 +471,9 @@ export default function JobCandidateReviewClient() {
 
   const setApplicationId = useCallback(
     (nextId: string) => {
-      if (!jobId || !nextId) return;
+      if (!nextId) return;
       const params = new URLSearchParams(searchParams.toString());
-      params.set("jobId", jobId);
+      params.set("jobId", jobId || "all");
       params.set("applicationId", nextId);
       router.replace(`${pathname}?${params.toString()}`);
     },
@@ -386,23 +481,91 @@ export default function JobCandidateReviewClient() {
   );
 
   const selectJob = useCallback(
-    (nextJob: JobOption) => {
+    (nextJob: JobOption | null) => {
       setJobMenuOpen(false);
+      setJobSearchQuery("");
+      setCandidateSearchQuery("");
       const params = new URLSearchParams();
-      params.set("jobId", nextJob.id);
+      params.set("jobId", nextJob ? nextJob.id : "all");
       router.replace(`${pathname}?${params.toString()}`);
     },
     [pathname, router]
   );
 
   useEffect(() => {
-    if (!jobMenuOpen) return;
+    setStatusMenuOpen(false);
+  }, [selected?.id]);
+
+  const updateStatusMenuPosition = useCallback(() => {
+    const trigger = statusMenuTriggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(280, window.innerWidth - 16);
+    const measuredHeight = statusMenuPortalRef.current?.offsetHeight || 340;
+    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+    let top = rect.bottom + 6;
+    if (top + measuredHeight > window.innerHeight - 8) {
+      const above = rect.top - measuredHeight - 6;
+      top = above >= 8 ? above : Math.max(8, window.innerHeight - measuredHeight - 8);
+    }
+    setStatusMenuStyle({
+      position: "fixed",
+      top,
+      left,
+      width,
+      visibility: "visible",
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!statusMenuOpen) return;
+    updateStatusMenuPosition();
+  }, [statusMenuOpen, availableStatusOptions.length, updateStatusMenuPosition]);
+
+  useEffect(() => {
+    if (!statusMenuOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (
+        statusMenuTriggerRef.current?.contains(target) ||
+        statusMenuPortalRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setStatusMenuOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setStatusMenuOpen(false);
+    }
+    window.addEventListener("resize", updateStatusMenuPosition);
+    window.addEventListener("scroll", updateStatusMenuPosition, true);
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", updateStatusMenuPosition);
+      window.removeEventListener("scroll", updateStatusMenuPosition, true);
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [statusMenuOpen, updateStatusMenuPosition]);
+
+  useEffect(() => {
+    if (!jobMenuOpen) {
+      setJobSearchQuery("");
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      jobSearchInputRef.current?.focus();
+    });
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Node;
       if (!jobMenuRef.current?.contains(target)) setJobMenuOpen(false);
     }
     document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
   }, [jobMenuOpen]);
 
   useEffect(() => {
@@ -421,7 +584,7 @@ export default function JobCandidateReviewClient() {
   useEffect(() => {
     let cancelled = false;
     async function run() {
-      if (!jobId) {
+      if (!effectivePublicJobId) {
         setPublicJobPath(null);
         return;
       }
@@ -429,7 +592,7 @@ export default function JobCandidateReviewClient() {
         const { ok, payload } = await fetchStaffDetailJson<{
           publicJobPath?: string;
           error?: string;
-        }>(jobDetailsApiUrl(jobId));
+        }>(jobDetailsApiUrl(effectivePublicJobId));
         if (cancelled) return;
         if (!ok) {
           setPublicJobPath(null);
@@ -446,29 +609,26 @@ export default function JobCandidateReviewClient() {
     return () => {
       cancelled = true;
     };
-  }, [jobId]);
+  }, [effectivePublicJobId]);
 
   useEffect(() => {
     let cancelled = false;
     async function run() {
-      if (!jobId) {
-        setRows([]);
-        setLoading(false);
-        setError("");
-        return;
-      }
       setLoading(true);
       try {
         const response = await fetch(
-          `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,
+          isAllJobs
+            ? "/api/admin/job-applications"
+            : `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,
           { cache: "no-store" }
         );
         const payload = await response.json();
         if (cancelled) return;
         if (!response.ok) throw new Error(payload.error || "Failed to load applications");
-        const applications = ((payload.applications ?? []) as ApplicationRow[]).filter(
-          (row) => row.job_requisition_id === jobId
-        );
+        const rawApplications = (payload.applications ?? []) as ApplicationRow[];
+        const applications = isAllJobs
+          ? rawApplications
+          : rawApplications.filter((row) => row.job_requisition_id === jobId);
         setRows(applications);
         setError("");
         if (!applicationId && applications[0]) {
@@ -492,7 +652,7 @@ export default function JobCandidateReviewClient() {
     return () => {
       cancelled = true;
     };
-  }, [jobId]); // eslint-disable-line react-hooks/exhaustive-deps -- only reload list when job changes
+  }, [jobId, isAllJobs]); // eslint-disable-line react-hooks/exhaustive-deps -- only reload list when job scope changes
 
   useEffect(() => {
     let cancelled = false;
@@ -606,7 +766,7 @@ export default function JobCandidateReviewClient() {
       if (!response.ok) {
         throw new Error(payload.error || "Could not load resume history.");
       }
-      setResumeHistoryJobTitle(payload.jobTitle?.trim() || jobTitle);
+      setResumeHistoryJobTitle(payload.jobTitle?.trim() || selectedCandidateJobTitle);
       setResumeHistoryItems(payload.resumes ?? []);
       setAdminResumeUploadCount(payload.adminUploadCount ?? 0);
     } catch (err) {
@@ -616,7 +776,7 @@ export default function JobCandidateReviewClient() {
     } finally {
       setResumeHistoryLoading(false);
     }
-  }, [jobTitle]);
+  }, [selectedCandidateJobTitle]);
 
   function openResumeHistory() {
     if (!selected?.id) return;
@@ -989,7 +1149,7 @@ export default function JobCandidateReviewClient() {
 
   async function handleRemoveFromJob() {
     if (!selected) return;
-    if (!window.confirm(`Remove ${displayName} from ${jobTitle}? This does not delete the candidate or other job applications.`)) {
+    if (!window.confirm(`Remove ${displayName} from ${selectedCandidateJobTitle}? This does not delete the candidate or other job applications.`)) {
       return;
     }
     setRemovingFromJob(true);
@@ -1105,7 +1265,7 @@ export default function JobCandidateReviewClient() {
 
   function goRelative(delta: number) {
     if (selectedIndex < 0) return;
-    const next = rows[selectedIndex + delta];
+    const next = visibleRows[selectedIndex + delta];
     if (next) setApplicationId(next.id);
   }
 
@@ -1114,21 +1274,19 @@ export default function JobCandidateReviewClient() {
       className="box-border flex min-h-0 w-full min-w-0 max-w-full flex-col px-5 pb-8"
       style={brandStyle}
     >
-      <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB] py-5">
+      <div className="flex flex-col gap-3 border-b border-[#E5E7EB] py-5">
+        <JobsBreadcrumb
+          page="applicant"
+          jobId={jobId || null}
+          jobTitle={resolvedBreadcrumbJobTitle}
+          jobCandidatesHref={jobCandidatesHrefForJob(jobId || null)}
+          applicantName={breadcrumbApplicantName}
+          currentKey={reviewBreadcrumbKey}
+          className="mb-0 min-w-0"
+        />
         <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
-          Candidates
+          {pageHeadingTitle}
         </h1>
-        <Link
-          href={
-            jobId
-              ? `/admin_recruiter/applications?jobId=${encodeURIComponent(jobId)}`
-              : "/admin_recruiter/applications"
-          }
-          className="admin-recruiter-action-chip inline-flex h-7 items-center rounded-lg px-2.5 text-xs font-semibold text-white"
-          style={{ backgroundColor: branding.primaryHex }}
-        >
-          All Candidates
-        </Link>
       </div>
 
       <div className="flex min-w-0 flex-col gap-1 border-b border-[#E5E7EB] py-5">
@@ -1154,30 +1312,96 @@ export default function JobCandidateReviewClient() {
             <JobPublicViewLink href={publicJobPath} />
           </div>
           {jobMenuOpen ? (
-            <div className="absolute left-0 z-40 mt-2 w-[min(100vw-2rem,360px)] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-lg">
+            <div className="absolute left-0 z-40 mt-2 w-[min(100vw-2rem,380px)] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-lg">
+              <div className="border-b border-[#E5E7EB] p-2.5">
+                <div className="relative flex items-center">
+                  <Search
+                    className="pointer-events-none absolute left-2.5 h-4 w-4 text-[#94A3B8]"
+                    aria-hidden
+                  />
+                  <input
+                    ref={jobSearchInputRef}
+                    type="search"
+                    value={jobSearchQuery}
+                    onChange={(event) => setJobSearchQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        if (jobSearchQuery) {
+                          setJobSearchQuery("");
+                        } else {
+                          setJobMenuOpen(false);
+                        }
+                      }
+                    }}
+                    placeholder="Search jobs by title or location..."
+                    aria-label="Search jobs"
+                    className="h-9 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] pl-8 pr-8 text-sm text-[#1E293B] outline-none transition placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:bg-white"
+                  />
+                  {jobSearchQuery ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJobSearchQuery("");
+                        jobSearchInputRef.current?.focus();
+                      }}
+                      className="absolute right-2 inline-flex h-5 w-5 items-center justify-center rounded text-[#94A3B8] hover:text-[#475569]"
+                      aria-label="Clear job search"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
               <div className="max-h-72 overflow-y-auto py-1">
-                {jobOptions.map((option) => (
+                {showAllJobsOption ? (
                   <button
-                    key={option.id}
                     type="button"
-                    onClick={() => selectJob(option)}
-                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[#F8FAFC]"
+                    onClick={() => selectJob(null)}
+                    className="flex w-full items-center gap-2 border-b border-[#F1F5F9] px-3 py-2.5 text-left text-sm hover:bg-[#F8FAFC]"
                   >
-                    <span className="inline-flex h-4 w-4 items-center justify-center">
-                      {option.id === jobId ? (
+                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+                      {isAllJobs ? (
                         <Check className="h-4 w-4" style={{ color: branding.primaryHex }} />
                       ) : null}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate font-medium text-[#1E293B]">
-                        {option.public_title || "Untitled job"}
+                      <span className="block truncate font-semibold text-[#1E293B]">
+                        All Jobs
                       </span>
                       <span className="block truncate text-xs text-[#64748B]">
-                        {formatJobLocation(option)}
+                        Show applicants across all jobs ({jobOptions.length})
                       </span>
                     </span>
                   </button>
-                ))}
+                ) : null}
+                {filteredJobOptions.length === 0 && !showAllJobsOption ? (
+                  <p className="px-4 py-6 text-center text-xs text-[#64748B]">
+                    No jobs match “{jobSearchQuery.trim()}”.
+                  </p>
+                ) : (
+                  filteredJobOptions.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => selectJob(option)}
+                      className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-[#F8FAFC]"
+                    >
+                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+                        {option.id === jobId ? (
+                          <Check className="h-4 w-4" style={{ color: branding.primaryHex }} />
+                        ) : null}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-[#1E293B]">
+                          {option.public_title || "Untitled job"}
+                        </span>
+                        <span className="block truncate text-xs text-[#64748B]">
+                          {formatJobLocation(option)}
+                        </span>
+                      </span>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           ) : null}
@@ -1219,12 +1443,12 @@ export default function JobCandidateReviewClient() {
             <ChevronLeft className="h-4 w-4" />
           </button>
           <span className="min-w-[4.5rem] text-center tabular-nums">
-            {rows.length === 0 ? "0 of 0" : `${selectedIndex + 1} of ${rows.length}`}
+            {visibleRows.length === 0 ? "0 of 0" : `${selectedIndex + 1} of ${visibleRows.length}`}
           </span>
           <button
             type="button"
             onClick={() => goRelative(1)}
-            disabled={selectedIndex < 0 || selectedIndex >= rows.length - 1}
+            disabled={selectedIndex < 0 || selectedIndex >= visibleRows.length - 1}
             className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white disabled:opacity-40 sm:h-8 sm:w-8"
             aria-label="Next candidate"
           >
@@ -1239,15 +1463,34 @@ export default function JobCandidateReviewClient() {
         </div>
       ) : null}
 
-      {!jobId ? (
-        <p className="mt-4 rounded-xl border border-[#E5E7EB] bg-white px-4 py-12 text-center text-sm text-[#64748B]">
-          Select a job to review candidates.
-        </p>
-      ) : (
-        <div className="mt-4 grid min-h-0 grid-cols-1 gap-3 sm:gap-4 xl:min-h-[calc(100vh-260px)] xl:grid-cols-[240px_minmax(0,1fr)_280px]">
-          {/* Left — rounded candidate cards */}
-          <aside className="min-h-0 min-w-0 order-1 xl:order-none">
-            <div className="-mx-1 flex max-h-[28vh] snap-x snap-mandatory gap-2 overflow-x-auto overflow-y-hidden px-1 pb-1 sm:max-h-[32vh] sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto sm:snap-none sm:pb-0 sm:pr-0.5 xl:max-h-[calc(100vh-260px)]">
+      <div className="mt-4 grid min-h-0 grid-cols-1 gap-3 sm:gap-4 xl:min-h-[calc(100vh-260px)] xl:grid-cols-[240px_minmax(0,1fr)_280px]">
+          {/* Left — search + rounded candidate cards */}
+          <aside className="order-1 flex min-h-0 min-w-0 flex-col gap-2.5 xl:order-none xl:max-h-[calc(100vh-260px)]">
+            <div className="relative shrink-0">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={candidateSearchQuery}
+                onChange={(event) => setCandidateSearchQuery(event.target.value)}
+                placeholder="Search applicants..."
+                aria-label="Search applicants"
+                className="h-9 w-full rounded-xl border border-[#E5E7EB] bg-white pl-9 pr-8 text-sm text-[#1E293B] outline-none transition placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
+              />
+              {candidateSearchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setCandidateSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-[#94A3B8] hover:text-[#475569]"
+                  aria-label="Clear applicant search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+            <div className="-mx-1 flex min-h-0 max-h-[28vh] flex-1 snap-x snap-mandatory gap-2 overflow-x-auto overflow-y-hidden px-1 pb-1 sm:max-h-[32vh] sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto sm:snap-none sm:pb-0 sm:pr-0.5 xl:max-h-none">
               {loading ? (
                 <p className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-8 text-center text-sm text-[#64748B]">
                   Loading…
@@ -1256,9 +1499,22 @@ export default function JobCandidateReviewClient() {
                 <p className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-8 text-center text-sm text-[#64748B]">
                   No candidates yet.
                 </p>
+              ) : visibleRows.length === 0 ? (
+                <p className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-8 text-center text-sm text-[#64748B]">
+                  No applicants match “{candidateSearchQuery.trim()}”.
+                </p>
               ) : (
-                rows.map((row) => {
+                visibleRows.map((row) => {
                   const active = selected?.id === row.id;
+                  const rowJobRecord = one(row.job_requisitions);
+                  const rowJobTitle = String(rowJobRecord.public_title ?? "").trim();
+                  const rowSubline =
+                    applicantEmail(row) ||
+                    (isAllJobs ? formatJobLocation(null, rowJobRecord) : jobLocation);
+                  const rowStatusLabel =
+                    row.statusName?.trim() ||
+                    statusOptions.find((option) => option.id === row.status_id)?.name ||
+                    applicationStatusLabel(row.status);
                   return (
                     <button
                       key={row.id}
@@ -1283,11 +1539,16 @@ export default function JobCandidateReviewClient() {
                       >
                         {applicantName(row)}
                       </p>
+                      {isAllJobs && rowJobTitle ? (
+                        <p className="mt-0.5 truncate text-xs font-medium text-[#475569]">
+                          {rowJobTitle}
+                        </p>
+                      ) : null}
                       <p className="mt-0.5 truncate text-xs text-[#64748B]">
-                        {applicantEmail(row) || jobLocation}
+                        {rowSubline}
                       </p>
                       <p className="mt-1.5 text-[11px] leading-4 text-[#94A3B8]">
-                        {applicationStatusLabel(row.status)} •{" "}
+                        {rowStatusLabel} •{" "}
                         {formatAppliedMeta(row.submitted_at || row.created_at)}
                       </p>
                       {formatApplicationReferenceSourceLabel(row.source) ? (
@@ -1323,18 +1584,23 @@ export default function JobCandidateReviewClient() {
                       >
                         {displayName}
                       </h2>
-                      <p className="mt-1 text-sm font-medium text-[#334155]">{jobTitle}</p>
+                      <p className="mt-1 text-sm font-medium text-[#334155]">{selectedCandidateJobTitle}</p>
                       <p className="mt-1 flex min-w-0 items-start gap-1.5 text-sm text-[#64748B]">
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
                         <span className="min-w-0 break-words">{displayLocation}</span>
                       </p>
-                      {formatApplicationReferenceSourceLabel(selected.source) ? (
-                        <span
-                          className={`mt-2 inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold leading-[15px] ${applicationReferenceSourceTagClassName(selected.source)}`}
-                        >
-                          {formatApplicationReferenceSourceLabel(selected.source)}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold leading-4 text-[#334155]">
+                          {currentStatusLabel}
                         </span>
-                      ) : null}
+                        {formatApplicationReferenceSourceLabel(selected.source) ? (
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold leading-[15px] ${applicationReferenceSourceTagClassName(selected.source)}`}
+                          >
+                            {formatApplicationReferenceSourceLabel(selected.source)}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="inline-flex w-full shrink-0 items-center justify-end gap-0.5 sm:w-auto">
                       <button
@@ -1364,20 +1630,85 @@ export default function JobCandidateReviewClient() {
                       >
                         <X className="h-4 w-4" strokeWidth={2.25} />
                       </button>
-                      <label className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F8FAFC] sm:h-8 sm:w-8">
-                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
-                        <select aria-label="More" title="Change application status" value="" disabled={statusBusy}
-                          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                          onChange={(event) => {
-                            const option = statusOptions.find((status) => status.id === event.target.value);
-                            if (option) beginStatusChange(option);
-                          }}>
-                          <option value="" disabled>Change application status</option>
-                          {statusOptions.filter((status) => status.id !== selected?.status_id).map((status) => (
-                            <option key={status.id} value={status.id}>{status.name}</option>
-                          ))}
-                        </select>
-                      </label>
+                      <div className="relative inline-flex">
+                        <button
+                          ref={statusMenuTriggerRef}
+                          type="button"
+                          disabled={statusBusy}
+                          aria-label="More"
+                          title="Change application status"
+                          aria-haspopup="menu"
+                          aria-expanded={statusMenuOpen}
+                          onClick={() => setStatusMenuOpen((open) => !open)}
+                          className={`inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#64748B] transition hover:bg-[#F8FAFC] disabled:opacity-50 sm:h-8 sm:w-8 ${
+                            statusMenuOpen ? "bg-[#F1F5F9] text-[#0F172A]" : ""
+                          }`}
+                        >
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                      {statusMenuOpen && typeof document !== "undefined"
+                        ? createPortal(
+                            <div
+                              ref={statusMenuPortalRef}
+                              role="menu"
+                              aria-label="Change application status"
+                              style={{ ...brandStyle, ...statusMenuStyle }}
+                              className="z-[220] overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xl"
+                            >
+                              <div className="border-b border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-2.5">
+                                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                                  Change application status
+                                </p>
+                                {selected ? (
+                                  <p className="mt-0.5 truncate text-xs text-[#475569]">
+                                    Current: <span className="font-semibold text-[#0F172A]">{currentStatusLabel}</span>
+                                  </p>
+                                ) : null}
+                              </div>
+                              <div className="max-h-[min(360px,60vh)] overflow-y-auto py-1">
+                                {availableStatusOptions.length === 0 ? (
+                                  <p className="px-3.5 py-3 text-xs text-[#94A3B8]">
+                                    No statuses available.
+                                  </p>
+                                ) : (
+                                  <GroupedStatusMenuList
+                                    options={availableStatusOptions}
+                                    renderOption={(status) => {
+                                      const isCurrent = status.id === selected?.status_id;
+                                      return (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={isCurrent || statusBusy}
+                                          onClick={() => {
+                                            setStatusMenuOpen(false);
+                                            beginStatusChange(status);
+                                          }}
+                                          className={`flex min-h-9 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition ${
+                                            isCurrent
+                                              ? "cursor-default bg-[#F8FAFC] font-semibold text-[#0F172A]"
+                                              : "cursor-pointer text-[#334155] hover:bg-[#F8FAFC] hover:text-[color:var(--brand-primary)]"
+                                          }`}
+                                        >
+                                          <span className="min-w-0 truncate">{status.name}</span>
+                                          {isCurrent ? (
+                                            <Check
+                                              className="h-3.5 w-3.5 shrink-0"
+                                              style={{ color: branding.primaryHex }}
+                                              aria-hidden
+                                            />
+                                          ) : null}
+                                        </button>
+                                      );
+                                    }}
+                                  />
+                                )}
+                              </div>
+                            </div>,
+                            document.body
+                          )
+                        : null}
                     </div>
                   </div>
                   <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -1893,7 +2224,6 @@ export default function JobCandidateReviewClient() {
             </div>
           </aside>
         </div>
-      )}
 
       {workerId ? (
         <>

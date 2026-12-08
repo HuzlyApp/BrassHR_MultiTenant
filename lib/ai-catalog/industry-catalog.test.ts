@@ -25,10 +25,12 @@ describe("industry to AI pack mapping", () => {
     retail: "hospitality",
     technology: "technology",
     trades: "global",
+    home_services: "global",
     cleaning: "warehouse",
     childcare: "childcare",
     nonprofit: "global",
     warehouse: "warehouse",
+    manufacturing: "warehouse",
     transportation: "warehouse",
     professional: "global",
     beauty: "global",
@@ -50,6 +52,10 @@ describe("industry to AI pack mapping", () => {
 
   it("maps legacy labels only for backfill, not fuzzy matching", () => {
     expect(industryKeyFromLegacyLabel("Allied Health")).toBe("allied_health");
+    expect(industryKeyFromLegacyLabel("Technology / IT Services")).toBe("technology");
+    expect(industryKeyFromLegacyLabel("Technology / IT")).toBe("technology");
+    expect(industryKeyFromLegacyLabel("Manufacturing / Warehouse / Distribution")).toBe("warehouse");
+    expect(industryKeyFromLegacyLabel("Home & Field Services")).toBe("home_services");
     expect(industryKeyFromLegacyLabel("Staffing & Recruiting")).toBeNull();
     expect(industryKeyFromLegacyLabel("Epic")).toBeNull();
   });

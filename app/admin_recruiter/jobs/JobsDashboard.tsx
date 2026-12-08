@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { FileSpreadsheet } from "lucide-react";
 import {
   CANDIDATES_PAGE_TITLE_CLASS,
   CANDIDATES_PAGE_TITLE_STYLE,
@@ -12,6 +13,10 @@ import { normalizeJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { closedGroupPickerLabel, groupStatuses } from "@/lib/jobs/application-statuses/groups";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { MobileCollapsibleMetrics } from "@/app/admin_recruiter/components/MobileCollapsibleMetrics";
+import {
+  recordRecentBreadcrumb,
+} from "@/lib/admin/recruiter-navigation-context";
+import { JobsBreadcrumb } from "./JobsBreadcrumb";
 import { JobsAdvancedSearchBar } from "./JobsAdvancedSearchBar";
 import { JobsGridView, JOBS_GRID_INFINITE_PAGE_SIZE } from "./JobsGridView";
 import { JobsCardBulkSelectHeader } from "./JobsCardBulkSelectHeader";
@@ -123,6 +128,7 @@ type JobsDashboardProps = {
   onExportCsv: () => void;
   onExportXls: () => void;
   onImportFromMsp: () => void;
+  onImportJobsCsv?: () => void;
   onAddCandidate: (job: JobListRow) => void;
   onImportCandidates: (job: JobListRow) => void;
   onDelete: (jobId: string) => void;
@@ -243,6 +249,7 @@ export function JobsDashboard({
   onExportCsv,
   onExportXls,
   onImportFromMsp,
+  onImportJobsCsv,
   onAddCandidate,
   onImportCandidates,
   onDelete,
@@ -258,6 +265,15 @@ export function JobsDashboard({
     () => buildSummaryCards(jobs, totalCandidateCount),
     [jobs, totalCandidateCount]
   );
+
+  useEffect(() => {
+    recordRecentBreadcrumb({
+      key: "dashboard",
+      label: "Jobs Dashboard",
+      href: "/admin_recruiter/jobs",
+      kind: "dashboard",
+    });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -361,9 +377,12 @@ export function JobsDashboard({
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
-      <h1 className={`${CANDIDATES_PAGE_TITLE_CLASS} shrink-0`} style={CANDIDATES_PAGE_TITLE_STYLE}>
-        Jobs Dashboard
-      </h1>
+      <div>
+        <JobsBreadcrumb page="dashboard" currentKey="dashboard" className="mb-2" />
+        <h1 className={`${CANDIDATES_PAGE_TITLE_CLASS} shrink-0`} style={CANDIDATES_PAGE_TITLE_STYLE}>
+          Jobs Dashboard
+        </h1>
+      </div>
 
       <div className="flex w-full min-w-0 flex-col gap-5">
         <p className="text-xs text-[#64748B]">Total Applicants counts unique people with applications, including closed applications. Candidates also includes profiles without an application.</p>
@@ -388,6 +407,16 @@ export function JobsDashboard({
 
         <div className="flex w-full flex-col gap-3 border-b border-[#E5E7EB] px-[14px] py-3">
           <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:gap-3">
+            {canEditJobs && onImportJobsCsv ? (
+              <button
+                type="button"
+                onClick={onImportJobsCsv}
+                className={`${JOBS_VIEW_ALL_BUTTON_CLASS} cursor-pointer gap-1.5`}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                Import Bulk Jobs
+              </button>
+            ) : null}
             {canEditJobs ? (
               <Link href={JOBS_NEW_HREF} className={JOBS_CREATE_BUTTON_CLASS}>
                 <span className="relative size-4 shrink-0 overflow-hidden" aria-hidden>
