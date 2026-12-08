@@ -53,7 +53,7 @@ describe("fresh staff authorization reads", () => {
     state.role = "facility_manager";
     expect(await authorizeStaffHttpAccess({ ...input, pathname, method: "GET" })).toMatchObject({ ok: false, status: 403 });
   });
-  it.each(["/api/admin/facility-portal", "/admin_recruiter/my-facilities", "/admin_recruiter/home", "/api/admin/access"])("allows the manager surface %s", async pathname => {
+  it.each(["/api/admin/facility-portal", "/admin_recruiter/my-facilities", "/admin_recruiter/home", "/api/admin/access", "/api/auth/recruiter-onboarding-status"])("allows the manager surface %s", async pathname => {
     state.role = "facility_manager";
     expect(await authorizeStaffHttpAccess({ ...input, pathname, method: "GET" })).toEqual({ ok: true });
   });

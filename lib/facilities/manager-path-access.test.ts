@@ -11,6 +11,11 @@ describe("facility manager boundary", () => {
     expect(facilityManagerPathAllows("/api/admin/access", "POST")).toBe(false);
     expect(facilityManagerPathAllows("/api/admin/header-search", "GET")).toBe(false);
   });
+  it("allows only the read-only sign-in completion check", () => {
+    expect(facilityManagerPathAllows("/api/auth/recruiter-onboarding-status?tenant=zippycorp", "GET")).toBe(true);
+    expect(facilityManagerPathAllows("/api/auth/recruiter-onboarding-status", "POST")).toBe(false);
+    expect(facilityManagerPathAllows("/api/auth/recruiter-onboarding-status/extra", "GET")).toBe(false);
+  });
   it("rejects duplicate and malformed grants and defaults to read only", () => {
     const facilityId = "11111111-1111-4111-8111-111111111111";
     const input = { clientId: facilityId, facilities: [{ facilityId }] };

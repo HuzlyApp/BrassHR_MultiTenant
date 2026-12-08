@@ -7,7 +7,7 @@ import { isGodAdminUser } from "@/lib/auth/god-admin";
 const identityPaths = new Set([
   "/api/auth/god-admin", "/api/auth/login-otp/send", "/api/auth/login-otp/verify",
   "/api/auth/login-otp/assert-verified", "/api/auth/login-otp/bind-session", "/api/auth/oauth/bind-session", "/api/auth/password-setup-complete",
-  "/api/auth/recruiter-onboarding-status", "/api/tenant-branding", "/api/tenant-favicon",
+  "/api/auth/recruiter-onboarding-status", "/api/auth/session-activity", "/api/tenant-branding", "/api/tenant-favicon",
   "/api/tenants/logo", "/api/tenants/favicon", "/api/tenants/background",
 ]);
 
