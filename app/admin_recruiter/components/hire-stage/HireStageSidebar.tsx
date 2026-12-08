@@ -10,6 +10,7 @@ import {
 } from "@/lib/jobs/application-reference-source";
 import type { HireStageLifecycle } from "@/lib/onboarding/hire-stage-groups";
 import { HireFigmaIcon, PRE_HIRE_UI_ICONS } from "./hire-figma-assets";
+import { brandScaledFontSize, brandScaledLineHeight } from "@/lib/tenant/tenant-branding";
 
 export type HireStageSidebarProfile = {
   name: string;
@@ -113,7 +114,7 @@ export function HireStageSidebar({
       >
         <h2
           className="text-center font-semibold"
-          style={{ color: "#000000", fontSize: 16, lineHeight: "24px", fontWeight: 600 }}
+          style={{ color: "#000000", fontSize: brandScaledFontSize(16), lineHeight: brandScaledLineHeight(24), fontWeight: 600 }}
         >
           Candidate Profile
         </h2>
@@ -145,7 +146,7 @@ export function HireStageSidebar({
             <Link
               href={profileHref}
               className="font-semibold hover:underline"
-              style={{ color: "#012352", fontSize: 18, lineHeight: "28px", fontWeight: 600 }}
+              style={{ color: "#012352", fontSize: brandScaledFontSize(18), lineHeight: brandScaledLineHeight(28), fontWeight: 600 }}
               title="Open candidate profile"
             >
               {profile.name || "—"}
@@ -153,14 +154,14 @@ export function HireStageSidebar({
           ) : (
             <p
               className="font-semibold"
-              style={{ color: "#012352", fontSize: 18, lineHeight: "28px", fontWeight: 600 }}
+              style={{ color: "#012352", fontSize: brandScaledFontSize(18), lineHeight: brandScaledLineHeight(28), fontWeight: 600 }}
             >
               {profile.name || "—"}
             </p>
           )}
           <p
             className="mt-1 font-normal"
-            style={{ color: "#6B7280", fontSize: 14, lineHeight: "20px", fontWeight: 400 }}
+            style={{ color: "#6B7280", fontSize: brandScaledFontSize(14), lineHeight: brandScaledLineHeight(20), fontWeight: 400 }}
           >
             {profile.role || "—"}
           </p>
@@ -273,9 +274,9 @@ export function HireStageSidebar({
               style={{
                 color: "#374151",
                 fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif",
-                fontSize: 16,
+                fontSize: brandScaledFontSize(16),
                 fontWeight: 600,
-                lineHeight: "24px",
+                lineHeight: brandScaledLineHeight(24),
               }}
             >
               Progress
@@ -285,9 +286,9 @@ export function HireStageSidebar({
               style={{
                 color: "#374151",
                 fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif",
-                fontSize: 12,
+                fontSize: brandScaledFontSize(12),
                 fontWeight: 600,
-                lineHeight: "16px",
+                lineHeight: brandScaledLineHeight(16),
               }}
             >
               {clamped}% Completed
@@ -306,9 +307,9 @@ export function HireStageSidebar({
               style={{
                 color: "#374151",
                 fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif",
-                fontSize: 12,
+                fontSize: brandScaledFontSize(12),
                 fontWeight: 600,
-                lineHeight: "16px",
+                lineHeight: brandScaledLineHeight(16),
               }}
             >
               <HireFigmaIcon src={PRE_HIRE_UI_ICONS.calendarDate} width={16} height={16} />
@@ -330,9 +331,9 @@ export function HireStageSidebar({
                 style={{
                   color: "#6B7280",
                   fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif",
-                  fontSize: 14,
+                  fontSize: brandScaledFontSize(14),
                   fontWeight: 600,
-                  lineHeight: "20px",
+                  lineHeight: brandScaledLineHeight(20),
                 }}
               >
                 Phase
@@ -357,9 +358,9 @@ export function HireStageSidebar({
                 style={{
                   color: "#6B7280",
                   fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif",
-                  fontSize: 14,
+                  fontSize: brandScaledFontSize(14),
                   fontWeight: 600,
-                  lineHeight: "20px",
+                  lineHeight: brandScaledLineHeight(20),
                 }}
               >
                 Template
