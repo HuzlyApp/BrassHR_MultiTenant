@@ -1853,9 +1853,14 @@ export default function JobApplicationsPage() {
     setListSort(EMPTY_APPLICATION_LIST_SORT);
     setPage(1);
     setSelectedIds(new Set());
-    setLoading(true);
-    setApplicationsRefreshNonce((value) => value + 1);
-  }, [handleSaveEditFilters]);
+    // Clear job filter as well
+    if (jobId) {
+      selectAllJobs();
+    } else {
+      setLoading(true);
+      setApplicationsRefreshNonce((value) => value + 1);
+    }
+  }, [handleSaveEditFilters, jobId, selectAllJobs]);
 
   const handleResetApplicantKeywordSearch = useCallback(() => {
     setCandidateSearchQuery("");
@@ -3829,7 +3834,7 @@ export default function JobApplicationsPage() {
           </p>
         </div>
 
-        {/* Header "All jobs" selector hidden on Applicants — use Role / Filters Jobs instead.
+        {/* Show active job filter selector */}
         {jobOptions.length > 0 && (
           <div className="relative w-full min-w-0 sm:w-auto" ref={jobMenuRef}>
             <button
@@ -3912,7 +3917,6 @@ export default function JobApplicationsPage() {
             )}
           </div>
         )}
-        */}
       </div>
 
       {/* 4 Metric Stat Cards matching Figma */}
@@ -4629,6 +4633,9 @@ export default function JobApplicationsPage() {
           setLoading(true);
           setMetricsLoading(true);
           setPage(1);
+          // Reset to "all" tab and sort by newest to show the newly added applicant first
+          setActiveTab("all");
+          setListSort({ column: "dateApplied", direction: "desc" });
           setApplicationsRefreshNonce((value) => value + 1);
         }}
       />
