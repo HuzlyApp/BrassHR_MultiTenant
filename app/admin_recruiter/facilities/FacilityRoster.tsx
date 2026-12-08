@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FacilityWorkspace, RosterPerson } from "@/lib/facilities/workspace-types";
+import AssignFacilityManager from "./AssignFacilityManager";
 import { exportRowsAsCsv } from "@/lib/admin/export-list-download";
 
 type Option = { id: string; kind: "applicant" | "worker"; first_name: string | null; last_name: string | null; job_role: string | null; status: string | null };
@@ -95,7 +96,8 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
     </div>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {tab === "managers" ? <div className="space-y-3">
-      <p className="text-sm text-slate-600">Manage each manager’s client and facility access in User Management.</p>
+      {facility && <AssignFacilityManager key={facility.id} facility={facility} assignedUserIds={data.managers.map(m => m.user_id)} onAssigned={() => load()} />}
+      <p className="text-sm text-slate-600">Manage each manager’s full client and facility access in User Management.</p>
       {data.managers.length === 0 && <p>No Facility Managers assigned.</p>}
       {data.managers.map(m => <p key={m.user_id} className="text-sm">{name(m)} · {m.can_manage_assignments ? "Can manage assignments" : "Read only"} · Assigned {new Date(m.assigned_at).toLocaleDateString()}</p>)}
     </div> : <>
