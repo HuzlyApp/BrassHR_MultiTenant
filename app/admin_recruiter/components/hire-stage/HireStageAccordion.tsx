@@ -32,6 +32,7 @@ import {
   type KnownStageApplication,
 } from "@/app/admin_recruiter/components/StageStatusSequenceButtons";
 import { isPreHireStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
+import { brandScaledFontSize, brandScaledLineHeight } from "@/lib/tenant/tenant-branding";
 
 function formatCompletedOn(value: string | null | undefined, prefix = "Completed"): string | null {
   if (!value) return null;
@@ -367,9 +368,9 @@ export function HireStageAccordion({
                               color: lockedByScreening ? "#64748B" : "#000000",
                               fontFamily:
                                 "var(--font-tenant-branding-inter), Inter, sans-serif",
-                              fontSize: 16.1,
+                              fontSize: brandScaledFontSize(16.1),
                               fontWeight: 600,
-                              lineHeight: "22px",
+                              lineHeight: brandScaledLineHeight(22),
                             }}
                           >
                             {step.title}

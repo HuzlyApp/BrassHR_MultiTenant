@@ -1,6 +1,7 @@
 "use client";
 
 import { BrandColoredSvg } from "./BrandColoredSvg";
+import { brandScaledFontSize, brandScaledLineHeight } from "@/lib/tenant/tenant-branding";
 
 /** Shared Figma Pre-hire / Post-hire visual assets for hire-journey. */
 
@@ -41,9 +42,9 @@ export const POST_HIRE_STAGE_HERO: Record<string, string> = {
 export const PRE_HIRE_TITLE_STYLE = {
   color: "#000000",
   fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif",
-  fontSize: 21.12,
+  fontSize: brandScaledFontSize(21.12),
   fontWeight: 600,
-  lineHeight: "30px",
+  lineHeight: brandScaledLineHeight(30),
 } as const;
 
 export function HireFigmaIcon({

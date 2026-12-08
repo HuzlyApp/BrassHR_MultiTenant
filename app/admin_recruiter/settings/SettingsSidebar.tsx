@@ -26,7 +26,7 @@ function NavItemLink({
       href={item.href}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      className={`flex w-full items-center gap-1.5 overflow-hidden rounded px-2 py-1.5 text-xs leading-4 transition-colors ${
+      className={`flex w-full items-center gap-1.5 overflow-hidden rounded px-2 py-1.5 text-sm leading-5 transition-colors ${
         active
           ? "border border-[color:var(--brand-primary)] bg-white text-[color:var(--brand-primary)]"
           : "border border-transparent text-[#012352] hover:bg-[#F8FAFC]"
