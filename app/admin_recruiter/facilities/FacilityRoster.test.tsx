@@ -15,7 +15,7 @@ describe("facility roster", () => {
   it("shows separate searchable tabs and keeps a read-only manager free of assignment controls", async () => {
     render(<FacilityRoster manager facilityId="a" />);
     expect(await screen.findByText("Approved Person")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Assign", exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Assign applicant", exact: true })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Facility Managers" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Search assigned people"), { target: { value: "unmatched" } });
     expect(screen.queryByText("Approved Person")).not.toBeInTheDocument();

@@ -595,7 +595,7 @@ export default function FacilitiesPage() {
         <section className="rounded-xl border border-[#E5E7EB] bg-white p-3 sm:p-4 lg:p-5">
           {!selectedFacility ? (
             <div className="rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-4 py-8 text-center text-sm text-[#6B7280] sm:px-6 sm:py-10">
-              Select a facility to view assigned workers.
+              Select a facility to view its applicants, workers, and managers.
             </div>
           ) : (
             <>
@@ -603,16 +603,11 @@ export default function FacilitiesPage() {
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 w-full flex-1">
                     <h2 className="text-base font-semibold break-words text-[#111827] sm:text-lg">
-                      Assigned Workers for {selectedFacility.name}
+                      {selectedFacility.name}
                     </h2>
                     <p className="mt-1 text-sm leading-snug break-words text-[#6B7280]">
                       {selectedFacility.address || "No address on file"}
                     </p>
-                    {!loadingAssignments ? (
-                      <p className="mt-2 text-sm text-[#64748B]">
-                        {assignedWorkers.length} worker{assignedWorkers.length === 1 ? "" : "s"}
-                      </p>
-                    ) : null}
                   </div>
 
                   <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:w-auto lg:justify-end">
@@ -643,25 +638,6 @@ export default function FacilitiesPage() {
                         </button>
                       </div>
                     ) : null}
-
-                    <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
-                      {canEditOrganization && !showArchived ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowAssignCandidateModal(true)}
-                          className="inline-flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-4 text-sm font-semibold text-white transition hover:opacity-90 sm:h-9 sm:flex-none"
-                        >
-                          Assign Worker
-                        </button>
-                      ) : null}
-                      <div className="shrink-0">
-                        <CandidatesViewToggle
-                          view={assignedCandidatesView}
-                          onViewChange={setAssignedCandidatesView}
-                          size="sm"
-                        />
-                      </div>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -674,57 +650,80 @@ export default function FacilitiesPage() {
                 <button type="button" disabled={mutationBusy} className="ml-3 text-sm underline" onClick={() => setEditingFacility(false)}>Cancel</button>
               </form> : null}
 
-              {canEditOrganization && assignedWorkers.length > 0 ? (
-                <div className="mb-4 flex flex-wrap items-center gap-2">
-                  <label className="min-w-0 flex-1 text-xs text-[#64748B]">
-                    Manage assignment
-                    <select className="mt-1 h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2 text-sm" value={assignmentToRemove} onChange={(event) => setAssignmentToRemove(event.target.value)}>
-                      <option value="">Select a worker to unassign</option>
-                      {assignedWorkers.map((worker) => <option key={worker.assignmentId} value={worker.assignmentId}>{workerName(worker)}</option>)}
-                    </select>
-                  </label>
-                  <button type="button" disabled={!assignmentToRemove || unassigning} onClick={() => void unassignWorker()}
-                    className="mt-4 h-9 rounded-lg border border-red-200 px-3 text-sm text-red-700 disabled:opacity-50">
-                    {unassigning ? "Unassigning…" : "Unassign"}
-                  </button>
-                </div>
-              ) : null}
+              {!showArchived ? <FacilityRoster key={selectedFacility.id} facilityId={selectedFacility.id} canEdit={canEditOrganization} canDelete={canDeleteOrganization} /> : null}
 
-              {assignmentsError ? (
-                <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                  {assignmentsError}
-                </div>
-              ) : null}
-
-              {loadingAssignments ? (
-                assignedCandidatesView === "list" ? (
-                  <AssignedCandidateListSkeleton />
-                ) : (
-                  <div className={CANDIDATE_CARD_GRID_CLASS}>
-                    {Array.from({ length: 3 }).map((_, index) => (
-                      <AssignedCandidateCardSkeleton key={`assignment-skeleton-${index}`} />
-                    ))}
+              <details className="mt-5 rounded-lg border border-[#E5E7EB] p-4">
+                <summary className="cursor-pointer text-sm font-semibold">Shift worker assignments ({assignedWorkers.length})</summary>
+                <div className="mt-4 space-y-4">
+                  <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+                    {canEditOrganization && !showArchived ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowAssignCandidateModal(true)}
+                        className="inline-flex h-10 min-w-0 flex-1 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-4 text-sm font-semibold text-white transition hover:opacity-90 sm:h-9 sm:flex-none"
+                      >
+                        Assign shift worker
+                      </button>
+                    ) : null}
+                    <div className="shrink-0">
+                      <CandidatesViewToggle
+                        view={assignedCandidatesView}
+                        onViewChange={setAssignedCandidatesView}
+                        size="sm"
+                      />
+                    </div>
                   </div>
-                )
-              ) : assignedWorkers.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-6 py-10 text-center text-sm text-[#6B7280]">
-                  No workers assigned to this facility yet.
+                  {canEditOrganization && assignedWorkers.length > 0 ? (
+                    <div className="mb-4 flex flex-wrap items-center gap-2">
+                      <label className="min-w-0 flex-1 text-xs text-[#64748B]">
+                        Manage assignment
+                        <select className="mt-1 h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2 text-sm" value={assignmentToRemove} onChange={(event) => setAssignmentToRemove(event.target.value)}>
+                          <option value="">Select a worker to unassign</option>
+                          {assignedWorkers.map((worker) => <option key={worker.assignmentId} value={worker.assignmentId}>{workerName(worker)}</option>)}
+                        </select>
+                      </label>
+                      <button type="button" disabled={!assignmentToRemove || unassigning} onClick={() => void unassignWorker()}
+                        className="mt-4 h-9 rounded-lg border border-red-200 px-3 text-sm text-red-700 disabled:opacity-50">
+                        {unassigning ? "Unassigning…" : "Unassign"}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {assignmentsError ? (
+                    <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                      {assignmentsError}
+                    </div>
+                  ) : null}
+
+                  {loadingAssignments ? (
+                    assignedCandidatesView === "list" ? (
+                      <AssignedCandidateListSkeleton />
+                    ) : (
+                      <div className={CANDIDATE_CARD_GRID_CLASS}>
+                        {Array.from({ length: 3 }).map((_, index) => (
+                          <AssignedCandidateCardSkeleton key={`assignment-skeleton-${index}`} />
+                        ))}
+                      </div>
+                    )
+                  ) : assignedWorkers.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-6 py-10 text-center text-sm text-[#6B7280]">
+                      No workers assigned to this facility yet.
+                    </div>
+                  ) : assignedCandidatesView === "list" ? (
+                    <AssignedCandidateList workers={assignedWorkers} />
+                  ) : (
+                    <div className={CANDIDATE_CARD_GRID_CLASS}>
+                      {assignedWorkers.map((worker) => (
+                        <AssignedCandidateCard key={worker.assignmentId} worker={worker} />
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ) : assignedCandidatesView === "list" ? (
-                <AssignedCandidateList workers={assignedWorkers} />
-              ) : (
-                <div className={CANDIDATE_CARD_GRID_CLASS}>
-                  {assignedWorkers.map((worker) => (
-                    <AssignedCandidateCard key={worker.assignmentId} worker={worker} />
-                  ))}
-                </div>
-              )}
+              </details>
             </>
           )}
         </section>
       </div>
-
-      {selectedFacility && !showArchived ? <FacilityRoster key={selectedFacility.id} facilityId={selectedFacility.id} canEdit={canEditOrganization} canDelete={canDeleteOrganization} /> : null}
 
       {showCreateModal ? (
         <CreateFacilityModal
