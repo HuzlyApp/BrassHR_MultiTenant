@@ -4,5 +4,6 @@ export function facilityManagerPathAllows(pathname: string, method: string): boo
   if (path === "/api/admin/facility-portal") return ["GET", "POST", "DELETE"].includes(method.toUpperCase());
   return method.toUpperCase() === "GET" && [
     "/admin_recruiter/home", "/admin_recruiter/my-facilities", "/api/admin/access",
+    "/api/auth/recruiter-onboarding-status",
   ].includes(path);
 }

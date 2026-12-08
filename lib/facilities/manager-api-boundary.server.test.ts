@@ -21,6 +21,9 @@ describe("legacy API facility manager isolation", () => {
     state.manager = false;
     expect(await facilityManagerApiDenial(user, "/api/workers", "GET")).toBeNull();
   });
+  it.each(["GET", "POST"])("allows verified session activity with %s", async method => {
+    expect(await facilityManagerApiDenial(user, "/api/auth/session-activity", method)).toBeNull();
+  });
   it("fails closed on authorization lookup errors", async () => {
     state.error = true;
     expect((await facilityManagerApiDenial(user, "/api/workers", "GET"))?.status).toBe(503);
