@@ -264,6 +264,7 @@ function CandidateDetailChromeInner({
         sublabel: "Hiring Journey",
         href: candidateDetailPreHireHref(applicantId, effectiveNavContext),
         kind: "hiring-journey",
+        replaceGroup: `candidate-detail:${applicantId}`,
       });
       return;
     }
@@ -274,6 +275,7 @@ function CandidateDetailChromeInner({
         sublabel: "AI Analysis",
         href: candidateDetailAiAnalysisHref(applicantId, effectiveNavContext),
         kind: "ai-analysis",
+        replaceGroup: `candidate-detail:${applicantId}`,
       });
       return;
     }
@@ -283,6 +285,7 @@ function CandidateDetailChromeInner({
       sublabel: contextJobTitle || "Applicant",
       href: candidateApplicantProfileHref(applicantId, effectiveNavContext),
       kind: "applicant",
+      replaceGroup: `candidate-detail:${applicantId}`,
     });
   }, [
     applicantId,

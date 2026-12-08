@@ -401,6 +401,7 @@ export default function JobCandidateReviewClient() {
       sublabel: resolvedBreadcrumbJobTitle || "Applicant",
       href: `/admin_recruiter/applications/review?${params.toString()}`,
       kind: "applicant",
+      replaceGroup: "applicant-review",
     });
   }, [breadcrumbApplicantName, jobId, resolvedBreadcrumbJobTitle, selected?.id]);
   const displayPhone = profile?.worker.phone?.trim() || null;

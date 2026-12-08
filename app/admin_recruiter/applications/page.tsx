@@ -54,6 +54,7 @@ import {
   type ApplicationsExtendedFilterValues,
 } from "@/app/admin_recruiter/applications/EditApplicationsFiltersModal";
 import { JobsBreadcrumb } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
+import { recordRecentBreadcrumb } from "@/lib/admin/recruiter-navigation-context";
 import { CandidateListAvatar } from "@/app/admin_recruiter/components/CandidateListAvatar";
 import { ColumnsEditorModal } from "@/app/admin_recruiter/components/ColumnsEditorModal";
 import { BulkDeleteConfirmModal } from "@/app/admin_recruiter/components/BulkDeleteConfirmModal";
@@ -1642,6 +1643,24 @@ export default function JobApplicationsPage() {
     (jobId ? "Job" : "All jobs");
   const jobLocation = formatJobLocation(job ?? selectedJobOption);
   const activeJob = job ?? selectedJobOption;
+  const applicantsBreadcrumbKey = `applicants:${jobId || "all"}`;
+  const resolvedListJobTitle = jobId && jobTitle !== "Job" ? jobTitle : null;
+  const applicantsListHref = (() => {
+    const query = searchParams.toString();
+    return query ? `${pathname}?${query}` : pathname;
+  })();
+
+  useEffect(() => {
+    if (jobId && !resolvedListJobTitle) return;
+    recordRecentBreadcrumb({
+      key: applicantsBreadcrumbKey,
+      label: "Applicants",
+      sublabel: resolvedListJobTitle || undefined,
+      href: applicantsListHref,
+      kind: "applicants",
+      replaceGroup: "applicants-list",
+    });
+  }, [applicantsBreadcrumbKey, applicantsListHref, jobId, resolvedListJobTitle]);
   const jobPostedOn = formatJobPostedOn(activeJob?.published_at || activeJob?.created_at);
   const jobIdLabel = activeJob ? jobReference(activeJob) : "—";
   const jobCompany = jobCompanyName(activeJob);
@@ -3826,6 +3845,7 @@ export default function JobApplicationsPage() {
     >
       <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
         <div className="min-w-0">
+          <JobsBreadcrumb page="applicants" currentKey={applicantsBreadcrumbKey} className="mb-2" />
           <h1 className="text-[20px] font-semibold leading-7 text-black">
             Applicants
           </h1>

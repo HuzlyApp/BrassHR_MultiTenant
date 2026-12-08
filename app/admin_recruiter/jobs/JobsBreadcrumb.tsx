@@ -27,6 +27,7 @@ export type JobsBreadcrumbPage =
 
 type Crumb = {
   label: string;
+  sublabel?: string;
   href?: string;
 };
 
@@ -39,7 +40,7 @@ type JobsBreadcrumbProps = {
   applicantId?: string | null;
   applicantName?: string | null;
   applicantHref?: string | null;
-  /** Current page key excluded from the recent-pages strip. */
+  /** Current page's trail key; the trail is cut at this page when revisiting it. */
   currentKey?: string;
   showRecent?: boolean;
   className?: string;
@@ -182,65 +183,54 @@ export function JobsBreadcrumb({
     applicantHref,
   });
 
-  const showHierarchy = crumbs.length > 1;
-  const showRecentStrip = showRecent && recentItems.length > 0;
+  const currentLabel = crumbs[crumbs.length - 1]?.label ?? "";
+  // One breadcrumb line: the user's navigation trail when there is one (so they can
+  // step back the way they came), otherwise the static page hierarchy.
+  const useTrail = showRecent && recentItems.length > 0 && Boolean(currentLabel);
+  const trailCrumbs: Crumb[] = useTrail
+    ? [
+        ...recentItems.map((item) => ({
+          label: item.label,
+          sublabel: item.sublabel,
+          href: item.href,
+        })),
+        { label: currentLabel },
+      ]
+    : crumbs;
 
-  if (!showHierarchy && !showRecentStrip) return null;
+  if (trailCrumbs.length <= 1) return null;
 
   return (
-    <div className={`space-y-1.5 ${className}`}>
-      {showHierarchy ? (
-        <nav className="flex flex-wrap items-center gap-1.5 text-sm text-[#64748B]" aria-label="Breadcrumb">
-          {crumbs.map((crumb, index) => {
-            const isLast = index === crumbs.length - 1;
-            return (
-              <span key={`${crumb.label}-${index}`} className="inline-flex min-w-0 items-center gap-1.5">
-                {index > 0 ? <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
-                {crumb.href && !isLast ? (
-                  <Link
-                    href={crumb.href}
-                    className="max-w-[220px] truncate cursor-pointer transition hover:text-[color:var(--brand-primary)] hover:underline"
-                    title={crumb.label}
-                  >
-                    {crumb.label}
-                  </Link>
-                ) : (
-                  <span
-                    className="max-w-[260px] truncate font-medium text-[#0F172A]"
-                    title={crumb.label}
-                  >
-                    {crumb.label}
-                  </span>
-                )}
-              </span>
-            );
-          })}
-        </nav>
-      ) : null}
-
-      {showRecentStrip ? (
-        <nav className="flex flex-wrap items-center gap-1.5 text-xs text-[#64748B]" aria-label="Recent pages">
-          <span className="shrink-0 font-medium text-[#94A3B8]">Recent:</span>
-          {recentItems.map((item, index) => (
-            <span key={item.key} className="inline-flex min-w-0 items-center gap-1.5">
-              {index > 0 ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" aria-hidden /> : null}
+    <nav
+      className={`flex flex-wrap items-center gap-1.5 text-sm text-[#64748B] ${className}`}
+      aria-label="Breadcrumb"
+    >
+      {trailCrumbs.map((crumb, index) => {
+        const isLast = index === trailCrumbs.length - 1;
+        const title = crumb.sublabel ? `${crumb.label} (${crumb.sublabel})` : crumb.label;
+        return (
+          <span key={`${crumb.label}-${index}`} className="inline-flex min-w-0 items-center gap-1.5">
+            {index > 0 ? <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
+            {crumb.href && !isLast ? (
               <Link
-                href={item.href}
-                title={item.sublabel ? `${item.label} (${item.sublabel})` : item.label}
-                className="inline-flex max-w-[220px] cursor-pointer items-center gap-1 text-xs font-medium text-[#475569] transition hover:text-[color:var(--brand-primary)] hover:underline"
+                href={crumb.href}
+                className="inline-flex max-w-[260px] min-w-0 cursor-pointer items-center gap-1 transition hover:text-[color:var(--brand-primary)] hover:underline"
+                title={title}
               >
-                <span className="truncate">{item.label}</span>
-                {item.sublabel ? (
-                  <span className="shrink-0 font-normal text-[#94A3B8]">
-                    ({item.sublabel})
-                  </span>
+                <span className="truncate">{crumb.label}</span>
+                {crumb.sublabel ? (
+                  <span className="shrink-0 text-xs font-normal text-[#94A3B8]">({crumb.sublabel})</span>
                 ) : null}
               </Link>
-            </span>
-          ))}
-        </nav>
-      ) : null}
-    </div>
+            ) : (
+              <span className="max-w-[260px] truncate font-medium text-[#0F172A]" title={title}>
+                {crumb.label}
+              </span>
+            )}
+          </span>
+        );
+      })}
+    </nav>
   );
 }
 

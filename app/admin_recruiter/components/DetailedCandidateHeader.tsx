@@ -210,7 +210,6 @@ export default function DetailedCandidateHeader({
             applicantName={displayName}
             applicantHref={applicantProfileBreadcrumbHref}
             currentKey={currentBreadcrumbKey}
-            showRecent={breadcrumbPage !== "applicant"}
             className="mb-0 min-w-0"
           />
         ) : (

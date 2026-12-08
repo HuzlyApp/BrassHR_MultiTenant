@@ -19,6 +19,12 @@ export type RecentBreadcrumbItem = {
   sublabel?: string;
   href: string;
   kind: RecentBreadcrumbKind;
+  /**
+   * Pages sharing a group replace each other at the end of the trail instead of
+   * stacking (e.g. switching tabs on one applicant, or stepping through applicants
+   * on the review screen).
+   */
+  replaceGroup?: string;
 };
 
 export const MAX_RECENT_BREADCRUMBS = 5;
@@ -127,14 +133,23 @@ function parseRecentBreadcrumbs(raw: string | null): RecentBreadcrumbItem[] {
   }
 }
 
+/**
+ * Navigation trail in visit order (oldest first). When the active page is already
+ * in the trail (user went back), everything from it onward is dropped.
+ */
 export function readRecentBreadcrumbs(excludeKey?: string | null): RecentBreadcrumbItem[] {
   const items = parseRecentBreadcrumbs(readStorage(RECENT_STORAGE_KEY));
-  const filtered = excludeKey?.trim()
-    ? items.filter((item) => item.key !== excludeKey.trim())
-    : items;
-  return filtered.slice(0, MAX_RECENT_BREADCRUMBS);
+  const key = excludeKey?.trim();
+  const activeIndex = key ? items.findIndex((item) => item.key === key) : -1;
+  const before = activeIndex >= 0 ? items.slice(0, activeIndex) : items;
+  return before.slice(-MAX_RECENT_BREADCRUMBS);
 }
 
+/**
+ * Records a visit on the navigation trail. Revisiting a page truncates the trail
+ * back to it (like browser back); a page in the same replaceGroup as the last
+ * entry replaces it.
+ */
 export function recordRecentBreadcrumb(item: RecentBreadcrumbItem): void {
   if (typeof window === "undefined") return;
   const key = item.key.trim();
@@ -148,14 +163,18 @@ export function recordRecentBreadcrumb(item: RecentBreadcrumbItem): void {
     label,
     href,
     sublabel: item.sublabel?.trim() || undefined,
+    replaceGroup: item.replaceGroup?.trim() || undefined,
   };
 
   const existing = parseRecentBreadcrumbs(readStorage(RECENT_STORAGE_KEY));
-  // Keep space for MAX_RECENT_BREADCRUMBS other items even when excluding the active page.
-  const next = [normalized, ...existing.filter((entry) => entry.key !== key)].slice(
-    0,
-    MAX_RECENT_BREADCRUMBS + 1
-  );
+  const existingIndex = existing.findIndex((entry) => entry.key === key);
+  let base = existingIndex >= 0 ? existing.slice(0, existingIndex) : existing;
+  const last = base[base.length - 1];
+  if (last && normalized.replaceGroup && last.replaceGroup === normalized.replaceGroup) {
+    base = base.slice(0, -1);
+  }
+  // Keep MAX_RECENT_BREADCRUMBS previous pages plus the active one.
+  const next = [...base, normalized].slice(-(MAX_RECENT_BREADCRUMBS + 1));
 
   const serialized = JSON.stringify(next);
   if (serialized === readStorage(RECENT_STORAGE_KEY)) return;
