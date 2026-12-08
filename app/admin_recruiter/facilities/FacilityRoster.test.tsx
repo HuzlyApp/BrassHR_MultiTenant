@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FacilityRoster from "./FacilityRoster";
+vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useModulePermission: () => ({ canEdit: true }) }));
 const state = vi.hoisted(() => ({ exportCsv: vi.fn(), fetch: vi.fn() }));
 vi.mock("@/lib/admin/export-list-download", () => ({ exportRowsAsCsv: state.exportCsv }));
 const data = {
@@ -38,4 +39,11 @@ describe("facility roster", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export visible records" }));
     await waitFor(() => expect(state.exportCsv).toHaveBeenCalledWith([], expect.any(Array), "facility-assignments.csv"));
   });
+});
+
+it("offers manager assignment from the facility's manager tab", async () => {
+  render(<FacilityRoster facilityId="a" />);
+  await screen.findByText("Approved Person");
+  fireEvent.click(screen.getByRole("tab", { name: "Facility Managers" }));
+  expect(screen.getByRole("button", { name: "Assign Facility Manager", exact: true })).toBeInTheDocument();
 });
