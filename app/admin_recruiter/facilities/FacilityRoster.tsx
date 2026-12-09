@@ -14,7 +14,7 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
   facilityId?: string; manager?: boolean; canEdit?: boolean; canDelete?: boolean;
 }) {
   const [data, setData] = useState<FacilityWorkspace | null>(null);
-  const [tab, setTab] = useState<"applicant" | "worker" | "managers">("applicant");
+  const [tab, setTab] = useState<"applicant" | "worker" | "managers" | "clients">("applicant");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [options, setOptions] = useState<Option[]>([]);
@@ -95,16 +95,16 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
     <h2 className="text-lg font-semibold">Assigned People</h2>
     <p className="text-sm text-slate-600">{facilityId ? 1 : data.facilities.length} {manager ? "authorized" : "active"} facilities · {data.people.filter(p => p.kind === "applicant").length} applicants · {data.people.filter(p => p.kind === "worker").length} workers</p>
     <div className="flex flex-wrap gap-2" role="tablist" aria-label="Facility records">
-      {(["applicant", "worker", ...(!manager ? ["managers"] : [])] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value}
+      {(["applicant", "worker", ...(!manager ? ["managers", "clients"] : [])] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value}
         className={`${button} ${tab === value ? "bg-slate-100 font-semibold" : ""}`} onClick={() => { setTab(value as typeof tab); setStatus(""); setSelection(""); }}>
-        {value === "applicant" ? "Applicants" : value === "worker" ? "Workers" : "Facility Managers"}</button>)}
+        {value === "applicant" ? "Applicants" : value === "worker" ? "Workers" : value === "managers" ? "Facility Managers" : "Clients"}</button>)}
     </div>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    {tab === "managers" ? <div className="space-y-3">
-      {facility && <AssignFacilityManager key={facility.id} facility={facility} assignedUserIds={data.managers.map(m => m.user_id)} onAssigned={() => load()} />}
+    {tab === "managers" || tab === "clients" ? <div className="space-y-3">
+      {facility && <AssignFacilityManager key={`${facility.id}-${tab}`} facility={facility} portalRole={tab === "clients" ? "client_portal" : "facility_manager"} assignedUserIds={(tab === "clients" ? data.clientUsers ?? [] : data.managers).map(m => m.user_id)} onAssigned={() => load()} />}
       <p className="text-sm text-slate-600">Manage each manager’s full client and facility access in User Management.</p>
-      {data.managers.length === 0 && <p>No Facility Managers assigned.</p>}
-      {data.managers.map(m => <p key={m.user_id} className="text-sm">{name(m)} · {m.can_manage_assignments ? "Can manage assignments" : "Read only"} · Assigned {new Date(m.assigned_at).toLocaleDateString()}</p>)}
+      {(tab === "clients" ? data.clientUsers ?? [] : data.managers).length === 0 && <p>{tab === "clients" ? "No Clients assigned." : "No Facility Managers assigned."}</p>}
+      {(tab === "clients" ? data.clientUsers ?? [] : data.managers).map(m => <p key={m.user_id} className="text-sm">{name(m)} · {m.can_manage_assignments ? "Can manage assignments" : "Read only"} · Assigned {new Date(m.assigned_at).toLocaleDateString()}</p>)}
     </div> : <>
       <div className="flex flex-wrap gap-2">
         <input aria-label="Search assigned people" placeholder="Search name, role, or location" className="min-w-48 flex-1 rounded-lg border px-3 py-2 text-sm" value={query} onChange={e => setQuery(e.target.value)} />

@@ -36,6 +36,7 @@ type ConversationItem = StaffConversation;
 
 type AdminRecruiterHeaderProps = {
   facilityManager?: boolean;
+  clientPortal?: boolean;
   onMenuClick?: () => void;
   mobileNavOpen?: boolean;
   sidebarCollapsed?: boolean;
@@ -57,6 +58,7 @@ const HEADER_ICON_BUTTON_CLASS =
 
 export function AdminRecruiterHeader({
   facilityManager = false,
+  clientPortal = false,
   onMenuClick,
   mobileNavOpen = false,
   sidebarCollapsed = false,
@@ -253,7 +255,7 @@ export function AdminRecruiterHeader({
     ? trustedHeader ? headerDisplayName?.trim() || null : null
     : accountName;
   const displayRole = (() => {
-    if (facilityManager) return "Facility Manager";
+    if (facilityManager) return clientPortal ? "Client" : "Facility Manager";
     const fromHeader = headerRoleLabel?.trim() || null;
     const fromProfile = profile?.role_label?.trim() || null;
     if (trustedHeader) return fromHeader || "—";

@@ -10,7 +10,7 @@ import type { RosterPerson } from "./workspace-types";
 const assignmentSchema = z.object({ kind: z.enum(["applicant", "worker"]), personId: z.string().uuid() });
 const removalSchema = z.object({ assignmentId: z.string().uuid() });
 
-export async function facilityWorkspaceRequest(request: Request, input: { facilityId?: string; userId?: string; accessOptions?: boolean; person?: { kind: string; personId: string } }) {
+export async function facilityWorkspaceRequest(request: Request, input: { facilityId?: string; userId?: string; accessOptions?: boolean; linkClient?: boolean; person?: { kind: string; personId: string } }) {
   const auth = await requireStaffApiSession(request);
   if (auth instanceof NextResponse) return auth;
   const sb = createServiceRoleClient();
@@ -34,10 +34,10 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
     }
     if (request.method !== "GET") {
       const body = await request.json().catch(() => null);
-      const parsed = (input.userId ? facilityAccessSchema : request.method === "DELETE" ? removalSchema : assignmentSchema).safeParse(body);
+      const parsed = (input.linkClient ? z.object({ clientId: z.string().uuid(), previousClientId: z.string().uuid().nullable() }) : input.userId ? facilityAccessSchema : request.method === "DELETE" ? removalSchema : assignmentSchema).safeParse(body);
       if (!parsed.success) return NextResponse.json({ error: "Invalid assignment details" }, { status: 400 });
       payload = { ...parsed.data, ...(input.userId ? { userId: input.userId } : {}) };
-      action = input.userId ? "set_access" : request.method === "DELETE" ? "unassign" : "assign";
+      action = input.linkClient ? "link_client" : input.userId ? "set_access" : request.method === "DELETE" ? "unassign" : "assign";
     }
     const { data, error } = await sb.rpc("facility_workspace", {
       p_actor: auth.userId, p_tenant: tenantId, p_facility: facilityId ?? null, p_action: action, p_payload: payload,

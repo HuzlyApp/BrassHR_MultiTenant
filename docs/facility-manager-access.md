@@ -54,3 +54,12 @@ Release validation: current development passed TypeScript checking, lint (no err
 
 
 Administrators with Company Settings edit access can also open a facility’s **Facility Managers** tab and choose **Assign Facility Manager**. The form selects an existing active or pending manager account, defaults the selected facility to read-only, optionally permits assigning/unassigning people there, and preserves existing facility grants. It uses the existing User Management access API. It does not move managers between clients; client changes remain in User Management.
+
+
+## Client logins and existing facilities
+
+`client_portal` is the external **Client** role. The legacy `client` storage token continues to mean Recruiter and is never converted. Client logins reuse the explicit client/facility grant tables, with read-only facility details and no applicant, worker, manager, history, or internal module data. Internal module grants are forced off; the same raw Data API/RLS boundary excludes Clients from internal staff access.
+
+Invite a **Client** in User Management, select their client organization, and check the exact facilities they may see. An administrator with Company Settings edit access can also use a facility’s **Clients → Assign Client** action. Clients use the existing branded app layout with only **Clients → Assigned Facilities** navigation. Assignments never automatically expand to every facility in a client organization.
+
+The staff Facilities screen also offers **Link existing facility**. A facility has one client organization. Linking it to another client requires an explicit move/revocation confirmation and the previously observed client ID. The server checks Organization edit permission, locks the facility, rejects stale or cross-tenant changes, removes previous manager/Client grants, and moves the existing roster rows atomically without changing their assignment IDs. New logins still require explicit facility grants after the move.

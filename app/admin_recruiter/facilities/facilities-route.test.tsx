@@ -18,3 +18,10 @@ it("preserves god admin facilities controls", async () => {
   state.godAdmin = true;
   expect((await FacilitiesPage()).type).toBe(FacilitiesPageClient);
 });
+
+it("uses only facility details for a Client login", async () => {
+  state.role = "client_portal";
+  const page = await FacilitiesPage();
+  expect(page.type).toBe(FacilityManagerFacilities);
+  expect(page.props.clientOnly).toBe(true);
+});

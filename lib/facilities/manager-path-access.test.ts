@@ -30,3 +30,7 @@ describe("facility manager boundary", () => {
     expect(facilityAccessSchema.safeParse({ ...input, facilities: [] }).success).toBe(true);
   });
 });
+
+it("keeps person profiles unavailable to Client logins", () => {
+  expect(facilityManagerPathAllows("/api/admin/facility-portal/people/applicant/11111111-1111-4111-8111-111111111111", "GET", "client_portal")).toBe(false);
+});

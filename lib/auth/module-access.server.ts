@@ -1,3 +1,4 @@
+import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import type { User } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isPortalRole } from "@/lib/auth/app-role";
@@ -260,8 +261,8 @@ async function authorizeStaffHttpAccessUncached(input: {
   const roleKey = canonicalRoleKey(rawRole, (aliasData ?? []) as AliasRow[], tenantRoleKeys);
   if (!roleKey || !tenantRoleKeys.has(roleKey)) return forbidden("Insufficient permission", "not_staff");
 
-  if (roleKey === "facility_manager") {
-    return facilityManagerPathAllows(input.pathname, input.method)
+  if (isFacilityPortalRole(roleKey)) {
+    return facilityManagerPathAllows(input.pathname, input.method, roleKey)
       ? { ok: true } : forbidden("Facility access only");
   }
   if (classified.kind === "unmapped") return forbidden("Resource unavailable", "unmapped");
@@ -376,7 +377,7 @@ export async function loadSessionGrants(input: {
     ok: true,
     godAdmin: false,
     grants: resources.map((resource) => {
-      if (roleKey === "facility_manager") return { key: resource.key, canView: false, canEdit: false, canDelete: false };
+      if (isFacilityPortalRole(roleKey)) return { key: resource.key, canView: false, canEdit: false, canDelete: false };
       if (resource.always_granted) return { key: resource.key, canView: true, canEdit: true, canDelete: true };
       const row = grantMap.get(resource.key);
       return {
