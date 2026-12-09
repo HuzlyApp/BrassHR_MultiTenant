@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import CandidateWorkflowStepModal from "./CandidateWorkflowStepModal";
 import type { WorkflowStepInspection } from "@/lib/onboarding/candidate-workflow-step-inspection";
 import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
@@ -86,5 +86,38 @@ describe("workflow completion busy feedback", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+const interviewInspection = {
+  ...inspection,
+  step: { ...inspection.step, title: "Interview", stepType: "interview", stepKey: "interview", interview: { count: 0, latest: null } },
+  staffAction: { allowed: true, actions: ["complete", "reject"], variant: "interview" },
+  candidateReview: null,
+  interviews: [],
+  emptyState: "Use Schedule Interview to book one with the candidate.",
+} as WorkflowStepInspection;
+
+describe("phone interview", () => {
+  it("completes an unscheduled interview through the existing review endpoint", async () => {
+    const onStepUpdated = vi.fn();
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetch);
+    render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={interviewInspection} workerId="worker-a" phoneCall={{ phone: "+1 (555) 123-4567" }} onStepUpdated={onStepUpdated} />);
+
+    expect(screen.getByRole("link", { name: "+1 (555) 123-4567" })).toHaveAttribute("href", "tel:+15551234567");
+    expect(screen.queryByText(interviewInspection.emptyState!)).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Mark Completed" }));
+
+    await waitFor(() => expect(onStepUpdated).toHaveBeenCalledOnce());
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledWith("/api/admin/candidates/worker-a/workflow-steps/step-a", expect.objectContaining({ method: "POST", body: expect.stringContaining('"action":"complete"') }));
+  });
+
+  it("allows recording a call when the candidate has no saved phone number", () => {
+    render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={interviewInspection} workerId="worker-a" phoneCall={{ phone: null }} />);
+    expect(screen.getByText("No phone number is available for this candidate.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark Completed" })).toBeEnabled();
   });
 });

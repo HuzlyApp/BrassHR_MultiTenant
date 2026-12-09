@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { CalendarDays, ChevronRight, ChevronUp } from "lucide-react";
+import { CalendarDays, ChevronRight, ChevronUp, Phone } from "lucide-react";
 import type { CandidateWorkflowStepView } from "@/lib/onboarding/candidate-workflow-phase-view";
 import {
   isReferenceVerificationStep,
@@ -94,6 +94,7 @@ export function HireStageAccordion({
   knownApplication = null,
   onInspectStep,
   onScheduleInterview,
+  onPhoneCall,
   onRefresh,
   onStatusChanged,
 }: {
@@ -105,6 +106,7 @@ export function HireStageAccordion({
   knownApplication?: KnownStageApplication | null;
   onInspectStep: (step: CandidateWorkflowStepView) => void;
   onScheduleInterview?: (step: CandidateWorkflowStepView) => void;
+  onPhoneCall?: (step: CandidateWorkflowStepView) => void;
   /** Reloads the journey; the pending-step icon becomes a refresh button when set. */
   onRefresh?: () => void | Promise<void>;
   onStatusChanged?: (next?: { statusName: string; statusId: string }) => void;
@@ -340,7 +342,7 @@ export function HireStageAccordion({
                   return (
                     <div
                       key={step.id}
-                      className={`relative mx-3 mb-3 flex flex-row items-center gap-3 rounded-xl border px-3 py-3 last:mb-4 sm:mx-5 sm:px-4 ${
+                      className={`relative mx-3 mb-3 flex flex-row flex-wrap items-center gap-3 rounded-xl border px-3 py-3 last:mb-4 sm:mx-5 sm:flex-nowrap sm:px-4 ${
                         showSchedule ? "" : "max-sm:pr-12"
                       } ${lockedByScreening ? "opacity-60" : ""}`}
                       style={{
@@ -397,17 +399,31 @@ export function HireStageAccordion({
                         }
                       >
                       {showSchedule ? (
-                        <button
-                          type="button"
-                          onClick={() => onScheduleInterview?.(step)}
-                          className="inline-flex h-9 w-auto items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold leading-5 text-white sm:min-w-[191px]"
-                          style={{
-                            backgroundColor: "var(--brand-primary)",
-                          }}
-                        >
-                          <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={2} />
-                          Schedule Interview
-                        </button>
+                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onScheduleInterview?.(step)}
+                            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold leading-5 text-white"
+                            style={{
+                              backgroundColor: "var(--brand-primary)",
+                              height: 36,
+                            }}
+                          >
+                            <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
+                            Schedule
+                          </button>
+                          {onPhoneCall ? (
+                            <button
+                              type="button"
+                              onClick={() => onPhoneCall(step)}
+                              className="inline-flex h-9 items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold"
+                              style={{ borderColor: "var(--brand-primary)", color: "var(--brand-primary)" }}
+                            >
+                              <Phone className="h-4 w-4 shrink-0" aria-hidden />
+                              Phone call
+                            </button>
+                          ) : null}
+                        </div>
                       ) : null}
 
                       {pill ? (
