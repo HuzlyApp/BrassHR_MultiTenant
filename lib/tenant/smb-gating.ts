@@ -93,8 +93,6 @@ export function findSmbJobPayloadViolation(input: {
   sourceType?: unknown;
   placementType?: unknown;
   eorType?: unknown;
-  employerOfRecord?: unknown;
-  isEmployerOnRecord?: unknown;
   mspClient?: unknown;
   mspName?: unknown;
   externalRequisitionId?: unknown;
@@ -120,9 +118,9 @@ export function findSmbJobPayloadViolation(input: {
     return "MSP Employer of Record is not available in SMB Edition.";
   }
 
-  if (cleanText(input.employerOfRecord) || input.isEmployerOnRecord === true) {
-    return "EOR fields are not available in SMB Edition.";
-  }
+  // `isEmployerOnRecord` / `employerOfRecord` back the hidden "Are you the employer on record?"
+  // question. An SMB company is always its own employer, so the server sets them (FSD §1.6)
+  // instead of rejecting saved jobs that carry the column default. Staffing EOR is gated above.
 
   if (cleanText(input.mspClient) || cleanText(input.mspName)) {
     return "Client and MSP fields are not available in SMB Edition.";

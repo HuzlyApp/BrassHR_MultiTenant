@@ -220,12 +220,29 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // SMB: the company is always the employer on record. Keep any stored employer name
+    // (hidden, never deleted) instead of trusting the hidden form value.
+    let storedEmployerOfRecord: string | null = null;
+    if (smb && jobId) {
+      const { data: existing, error: existingError } = await supabase
+        .from("job_requisitions")
+        .select("employer_of_record")
+        .eq("tenant_id", tenantId)
+        .eq("id", jobId)
+        .maybeSingle();
+      if (existingError) throw existingError;
+      storedEmployerOfRecord =
+        typeof existing?.employer_of_record === "string" ? existing.employer_of_record : null;
+    }
+
     const jobInput = smb
       ? {
           ...parsed.data.job,
           sourceType: "Internal" as const,
           placementType: "Internal" as const,
           eorType: null,
+          isEmployerOnRecord: true,
+          employerOfRecord: storedEmployerOfRecord,
         }
       : parsed.data.job;
 
