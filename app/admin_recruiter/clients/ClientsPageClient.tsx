@@ -7,6 +7,8 @@ import {
   type ClientLocationFieldErrors,
 } from "@/lib/clients/validation";
 
+import { clientLoginSchema } from "@/lib/clients/login-input";
+import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -60,6 +62,11 @@ function pageNumbers(current: number, total: number): number[] {
 }
 
 export default function ClientsPage() {
+  const { canEdit: canManageUsers } = useModulePermission("settings_company");
+  const [createLogin, setCreateLogin] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [createdClientId, setCreatedClientId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchDraft, setSearchDraft] = useState("");
   const [query, setQuery] = useState("");
@@ -205,6 +212,7 @@ export default function ClientsPage() {
     Boolean(displayStateValue) && !citiesLoading && effectiveCityOptions.length === 0;
 
   function resetAddClientForm() {
+    setCreateLogin(false); setLoginEmail(""); setLoginPassword(""); setCreatedClientId(null);
     setNewCompanyName("");
     setNewContactPerson("");
     setNewStreetAddress("");
@@ -331,34 +339,55 @@ export default function ClientsPage() {
     setCreateError(null);
     setLocationFieldErrors({});
 
+    if (createLogin) {
+      const login = clientLoginSchema.safeParse({ email: loginEmail, password: loginPassword });
+      if (!login.success) { setCreateError(login.error.issues[0].message); return; }
+    }
     setSaving(true);
     try {
-      const res = await fetch("/api/admin/clients", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          companyName: newCompanyName.trim(),
-          address: newStreetAddress.trim() || null,
-          city: newCity.trim() || null,
-          state: selectedStateCode || newState.trim() || null,
-          zipCode: newZipCode.trim() || null,
-          contactPerson: newContactPerson.trim() || null,
-          w2Capable: true,
-        }),
-      });
+      let clientId = createdClientId;
+      if (!clientId) {
+        const res = await fetch("/api/admin/clients", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            companyName: newCompanyName.trim(),
+            address: newStreetAddress.trim() || null,
+            city: newCity.trim() || null,
+            state: selectedStateCode || newState.trim() || null,
+            zipCode: newZipCode.trim() || null,
+            contactPerson: newContactPerson.trim() || null,
+            w2Capable: true,
+          }),
+        });
 
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as {
-          error?: string;
-          field?: keyof ClientLocationFieldErrors;
-        };
-        if (err.field) {
-          setLocationFieldErrors({ [err.field]: err.error || "Invalid location." });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as {
+            error?: string;
+            field?: keyof ClientLocationFieldErrors;
+          };
+          if (err.field) {
+            setLocationFieldErrors({ [err.field]: err.error || "Invalid location." });
+          }
+          throw new Error(err.error || "Failed to create client.");
         }
-        throw new Error(err.error || "Failed to create client.");
-      }
 
-      toast.success("Client registered successfully!");
+        const result = await res.json();
+        clientId = result.client?.id;
+        if (createLogin && !clientId) throw new Error("Client created, but its login could not be configured. Open User Management to finish setup.");
+        setCreatedClientId(clientId);
+      }
+      if (createLogin && clientId) {
+        const response = await fetch(`/api/admin/clients/${encodeURIComponent(clientId)}/login`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
+        });
+        if (!response.ok) {
+          const failure = await response.json().catch(() => ({}));
+          throw new Error(`Client created. Login setup failed: ${failure.error || "Please retry."}`);
+        }
+      }
+      toast.success(createLogin ? "Client and login created successfully!" : "Client registered successfully!");
       setAddModalOpen(false);
       resetAddClientForm();
       await loadData();
@@ -685,6 +714,7 @@ export default function ClientsPage() {
 
             <form noValidate onSubmit={handleCreateClient} className="space-y-4 px-6 py-5">
               {createError ? <p role="alert" className="text-sm text-red-600">{createError}</p> : null}
+              <fieldset disabled={saving || Boolean(createdClientId)} className="space-y-4">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#334155]">
                   Company Name <span className="text-rose-500">*</span>
@@ -823,6 +853,16 @@ export default function ClientsPage() {
                 </div>
               </div>
 
+              </fieldset>
+              {canManageUsers && <fieldset disabled={saving} className="space-y-3 rounded-lg border border-[#E2E8F0] p-4">
+                <legend className="px-1 text-sm font-semibold">Client login and permissions</legend>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={createLogin} disabled={Boolean(createdClientId)} onChange={e => { setCreateLogin(e.target.checked); setLoginPassword(""); }} />Create client login</label>
+                {createLogin && <>
+                  <label className="block text-sm">Client email<input type="email" autoComplete="off" required value={loginEmail} onChange={e => setLoginEmail(e.target.value)} className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] px-3" /></label>
+                  <label className="block text-sm">Client password<input type="password" autoComplete="new-password" required value={loginPassword} onChange={e => setLoginPassword(e.target.value)} className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] px-3" /></label>
+                  <p className="text-xs text-[#64748B]">Use 12–128 characters with uppercase, lowercase, a number, and a symbol. The Client role has read-only access to facility managers, applicants, and workers in assigned facilities. Manage facility permissions in User Management.</p>
+                </>}
+              </fieldset>}
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E2E8F0]">
                 <button
                   type="button"
@@ -840,7 +880,7 @@ export default function ClientsPage() {
                   className="flex h-10 items-center justify-center rounded-lg px-5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95 disabled:opacity-50"
                   style={{ backgroundColor: "var(--brand-primary, #BC8B41)" }}
                 >
-                  {saving ? "Saving..." : "Create Client"}
+                  {saving ? "Saving..." : createdClientId ? "Retry client login" : "Create Client"}
                 </button>
               </div>
             </form>

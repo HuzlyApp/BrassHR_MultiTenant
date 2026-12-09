@@ -19,15 +19,13 @@ it("shows the existing location cards using only the scoped manager endpoint", a
   expect(screen.getByText("No facilities match your search.")).toBeInTheDocument();
 });
 
-it("shows Clients then selected facility details without people or assignment controls", async () => {
+it("shows Clients and the scoped read-only roster without assignment controls", async () => {
   const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ client: { id: "client", name: "Client A" }, facilities: [{ id: "selected", name: "Assigned Location", address: "123 Main", phone: "555-0100", can_manage_assignments: false }] }) }));
   vi.stubGlobal("fetch", fetcher);
   render(<FacilityManagerFacilities clientOnly />);
-  fireEvent.click(await screen.findByRole("button", { name: /Client A/ }));
+  await screen.findByText(/Client A · Your assigned facilities/);
   fireEvent.click(screen.getByRole("button", { name: /Assigned Location/ }));
-  expect(screen.getByRole("heading", { name: "Assigned Location" })).toBeInTheDocument();
-  expect(screen.getByText("Phone: 555-0100")).toBeInTheDocument();
-  expect(screen.queryByTestId("roster")).not.toBeInTheDocument();
+  expect(screen.getByTestId("roster")).toHaveTextContent("Manager:selected");
   expect(screen.queryByRole("tab", { name: "Applicants" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Create Facility" })).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledWith("/api/admin/facility-portal", expect.objectContaining({ cache: "no-store" }));
@@ -37,7 +35,7 @@ it("clears a Client's visible facilities when authorization is revoked", async (
   const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ client: { id: "client", name: "Client A" }, facilities: [{ id: "selected", name: "Previously Assigned Location", address: "123 Main", can_manage_assignments: false }] }) }));
   vi.stubGlobal("fetch", fetcher);
   render(<FacilityManagerFacilities clientOnly />);
-  fireEvent.click(await screen.findByRole("button", { name: /Client A/ }));
+  await screen.findByText(/Client A · Your assigned facilities/);
   expect(screen.getByRole("button", { name: /Previously Assigned Location/ })).toBeInTheDocument();
   fetcher.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "Facility access denied" }) } as never);
   fireEvent(window, new Event("focus"));

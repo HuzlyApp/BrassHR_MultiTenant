@@ -221,7 +221,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   }, [canAccessLaunchPad, organization?.id]);
 
   const sidebarSections = useMemo(() => {
-    if (facilityManager && clientPortal) return [{ label: "Clients", href: "/admin_recruiter/clients", iconType: "Clients", matchPrefixes: ["/admin_recruiter/clients", "/admin_recruiter/facilities"] }] satisfies SidebarSection[];
+    if (facilityManager && clientPortal) return [{ label: "Dashboard", href: "/admin_recruiter/clients", iconType: "Dashboard", matchPrefixes: ["/admin_recruiter/clients", "/admin_recruiter/facilities"] }] satisfies SidebarSection[];
     if (facilityManager) return [{ label: "Facilities", href: "/admin_recruiter/facilities", iconType: "Clients", matchPrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/my-facilities"] }] satisfies SidebarSection[];
     const clientSections = clientSidebarSectionsForEdition(edition);
     const base = unrestrictedAccess
@@ -497,7 +497,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                   {sidebarCompanyName || branding.companyName}
                 </p>
                 <p className="text-[10px] leading-[12px] font-light uppercase tracking-normal text-[color:var(--brand-primary)]">
-                  Dashboard
+                  {clientPortal ? "Client Portal" : "Dashboard"}
                 </p>
               </div>
             ) : null}

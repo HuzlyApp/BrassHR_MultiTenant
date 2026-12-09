@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { facilityWorkspaceRequest } from "./workspace-api";
-const state = vi.hoisted(() => ({ authDenied: false, tenant: "11111111-1111-4111-8111-111111111111" as string | null, error: null as { code: string } | null, rpc: vi.fn(), detail: vi.fn() }));
+const state = vi.hoisted(() => ({ authDenied: false, tenant: "11111111-1111-4111-8111-111111111111" as string | null, error: null as { code: string } | null, rpc: vi.fn(), detail: vi.fn(), role: "facility_manager", clientRoster: vi.fn() }));
+vi.mock("./client-roster", () => ({ loadClientFacilityRoster: state.clientRoster }));
 vi.mock("./person-detail", () => ({ facilityPersonDetailResponse: state.detail }));
-vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => state.authDenied ? NextResponse.json({ error: "Unauthorized" }, { status: 401 }) : { userId: "verified-actor", authUser: { id: "verified-actor" }, role: "facility_manager", godAdmin: false } }));
+vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => state.authDenied ? NextResponse.json({ error: "Unauthorized" }, { status: 401 }) : { userId: "verified-actor", authUser: { id: "verified-actor" }, role: state.role, godAdmin: false } }));
 vi.mock("@/lib/email-templates/resolve-effective-tenant", () => ({ resolveEffectiveAdminTenantId: async () => state.tenant }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ rpc: state.rpc }) }));
 const facilityId = "22222222-2222-4222-8222-222222222222";
 const personId = "33333333-3333-4333-8333-333333333333";
-beforeEach(() => { state.authDenied = false; state.tenant = "11111111-1111-4111-8111-111111111111"; state.error = null; state.detail.mockReset().mockImplementation(async () => NextResponse.json({ profile: {} })); state.rpc.mockReset().mockImplementation(async () => ({ data: { people: [] }, error: state.error })); });
+beforeEach(() => { state.role = "facility_manager"; state.clientRoster.mockReset(); state.authDenied = false; state.tenant = "11111111-1111-4111-8111-111111111111"; state.error = null; state.detail.mockReset().mockImplementation(async () => NextResponse.json({ profile: {} })); state.rpc.mockReset().mockImplementation(async () => ({ data: { people: [] }, error: state.error })); });
 describe("facility workspace API trust boundary", () => {
   it("denies guessed, revoked, and wrong-kind people before loading any profile or file", async () => {
     const request = () => new Request(`https://test/api/admin/facility-portal/people/worker/${personId}?facilityId=${facilityId}&file=resume:guessed`);
@@ -67,4 +68,21 @@ it("links facilities using only the verified actor/tenant and validates the prev
   const response = await facilityWorkspaceRequest(new Request(`https://test/api/admin/facilities/${facilityId}/client`, { method: "PUT", body: JSON.stringify({ clientId, previousClientId: null, tenantId: "forged" }) }), { facilityId, linkClient: true });
   expect(response.status).toBe(200);
   expect(state.rpc).toHaveBeenCalledWith("facility_workspace", { p_actor: "verified-actor", p_tenant: state.tenant, p_facility: facilityId, p_action: "link_client", p_payload: { clientId, previousClientId: null } });
+});
+
+it("loads Client profile data only after the database verifies that actor and facility", async () => {
+  state.role = "client_portal";
+  const workspace = { isClient: true, facilities: [{ id: facilityId }], people: [] };
+  const person = { person_id: personId, kind: "worker", facility_id: facilityId };
+  state.rpc.mockResolvedValueOnce({ data: workspace, error: null });
+  state.clientRoster.mockResolvedValueOnce({ ...workspace, people: [person] });
+  const response = await facilityWorkspaceRequest(new Request(`https://test/api/admin/facility-portal/people/worker/${personId}?facilityId=${facilityId}`), { person: { kind: "worker", personId } });
+  expect(response.status).toBe(200);
+  expect(state.clientRoster).toHaveBeenCalledWith(expect.anything(), state.tenant, workspace, facilityId);
+  expect(state.detail).toHaveBeenCalledWith(expect.anything(), state.tenant, person, null);
+});
+it("does not enrich Client records when the database rejects access", async () => {
+  state.role = "client_portal"; state.error = { code: "42501" };
+  expect((await facilityWorkspaceRequest(new Request("https://test/api/admin/facility-portal"), {})).status).toBe(403);
+  expect(state.clientRoster).not.toHaveBeenCalled();
 });

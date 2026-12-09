@@ -26,7 +26,7 @@ export default function FacilityAccessEditor({ userId, value, onChange, readOnly
     <label className="block text-sm">Client<select required aria-label={readOnly ? "Client organization" : "Facility Manager client"} value={value.clientId ?? ""} onChange={e => onChange({ clientId: e.target.value || null, facilities: [] })} className="mt-1 block w-full rounded-lg border px-3 py-2">
       <option value="">Choose a client</option>{options.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
     </select></label>
-    <p className="text-xs text-slate-600">Only checked facilities are accessible. Clearing all facilities revokes all record access. {readOnly ? "Client access is read-only and limited to facility details." : "Assignment management is optional for each facility."}</p>
+    <p className="text-xs text-slate-600">Only checked facilities are accessible. Clearing all facilities revokes all record access. {readOnly ? "Client access is read-only and includes facility managers, applicants, and workers in checked facilities." : "Assignment management is optional for each facility."}</p>
     <div className="max-h-60 space-y-3 overflow-y-auto">{options.availableFacilities.filter(f => f.clientId === value.clientId).map(f => {
       const selected = value.facilities.find(s => s.facilityId === f.id);
       return <div key={f.id} className="space-y-1 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(selected)} onChange={e => onChange({ ...value, facilities: e.target.checked ? [...value.facilities, { facilityId: f.id, canManageAssignments: false }] : value.facilities.filter(s => s.facilityId !== f.id) })} />{f.name}</label>

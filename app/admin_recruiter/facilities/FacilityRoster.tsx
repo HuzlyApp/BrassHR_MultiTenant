@@ -10,8 +10,8 @@ type Option = { id: string; kind: "applicant" | "worker"; first_name: string | n
 const name = (p: { first_name: string | null; last_name: string | null }) => [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unnamed person";
 const button = "rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm disabled:opacity-50";
 
-export default function FacilityRoster({ facilityId, manager = false, canEdit = false, canDelete = false }: {
-  facilityId?: string; manager?: boolean; canEdit?: boolean; canDelete?: boolean;
+export default function FacilityRoster({ facilityId, manager = false, clientOnly = false, canEdit = false, canDelete = false }: {
+  facilityId?: string; manager?: boolean; clientOnly?: boolean; canEdit?: boolean; canDelete?: boolean;
 }) {
   const [data, setData] = useState<FacilityWorkspace | null>(null);
   const [tab, setTab] = useState<"applicant" | "worker" | "managers" | "clients">("applicant");
@@ -46,8 +46,8 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
     return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener("focus", refresh); };
   }, [load]);
   const facility = data?.facilities.find(f => f.id === facilityId);
-  const editable = facilityId && (manager ? facility?.can_manage_assignments : canEdit);
-  const deletable = facilityId && (manager ? facility?.can_manage_assignments : canDelete);
+  const editable = !clientOnly && facilityId && (manager ? facility?.can_manage_assignments : canEdit);
+  const deletable = !clientOnly && facilityId && (manager ? facility?.can_manage_assignments : canDelete);
   const people = useMemo(() => (data?.people ?? []).filter(p => p.kind === tab && (!status || p.status === status)
     && [name(p), p.job_role, p.location].join(" ").toLowerCase().includes(query.toLowerCase())), [data, tab, status, query]);
 
@@ -95,16 +95,16 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
     <h2 className="text-lg font-semibold">Assigned People</h2>
     <p className="text-sm text-slate-600">{facilityId ? 1 : data.facilities.length} {manager ? "authorized" : "active"} facilities · {data.people.filter(p => p.kind === "applicant").length} applicants · {data.people.filter(p => p.kind === "worker").length} workers</p>
     <div className="flex flex-wrap gap-2" role="tablist" aria-label="Facility records">
-      {(["applicant", "worker", ...(!manager ? ["managers", "clients"] : [])] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value}
+      {(["applicant", "worker", ...(clientOnly ? ["managers"] : !manager ? ["managers", "clients"] : [])] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value}
         className={`${button} ${tab === value ? "bg-slate-100 font-semibold" : ""}`} onClick={() => { setTab(value as typeof tab); setStatus(""); setSelection(""); }}>
         {value === "applicant" ? "Applicants" : value === "worker" ? "Workers" : value === "managers" ? "Facility Managers" : "Clients"}</button>)}
     </div>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {tab === "managers" || tab === "clients" ? <div className="space-y-3">
-      {facility && <AssignFacilityManager key={`${facility.id}-${tab}`} facility={facility} portalRole={tab === "clients" ? "client_portal" : "facility_manager"} assignedUserIds={(tab === "clients" ? data.clientUsers ?? [] : data.managers).map(m => m.user_id)} onAssigned={() => load()} />}
-      <p className="text-sm text-slate-600">Manage each manager’s full client and facility access in User Management.</p>
+      {!clientOnly && facility && <AssignFacilityManager key={`${facility.id}-${tab}`} facility={facility} portalRole={tab === "clients" ? "client_portal" : "facility_manager"} assignedUserIds={(tab === "clients" ? data.clientUsers ?? [] : data.managers).map(m => m.user_id)} onAssigned={() => load()} />}
+      {!clientOnly && <p className="text-sm text-slate-600">Manage each manager’s full client and facility access in User Management.</p>}
       {(tab === "clients" ? data.clientUsers ?? [] : data.managers).length === 0 && <p>{tab === "clients" ? "No Clients assigned." : "No Facility Managers assigned."}</p>}
-      {(tab === "clients" ? data.clientUsers ?? [] : data.managers).map(m => <p key={m.user_id} className="text-sm">{name(m)} · {m.can_manage_assignments ? "Can manage assignments" : "Read only"} · Assigned {new Date(m.assigned_at).toLocaleDateString()}</p>)}
+      {(tab === "clients" ? data.clientUsers ?? [] : data.managers).map(m => <p key={`${m.user_id}-${m.facility_id || ""}`} className="text-sm">{name(m)}{m.facility_id ? ` · ${data.facilities.find(f => f.id === m.facility_id)?.name || "Facility"}` : ""} · {m.can_manage_assignments ? "Can manage assignments" : "Read only"} · Assigned {new Date(m.assigned_at).toLocaleDateString()}</p>)}
     </div> : <>
       <div className="flex flex-wrap gap-2">
         <input aria-label="Search assigned people" placeholder="Search name, role, or location" className="min-w-48 flex-1 rounded-lg border px-3 py-2 text-sm" value={query} onChange={e => setQuery(e.target.value)} />

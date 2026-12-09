@@ -13,8 +13,8 @@ export type FacilityPersonDetail = {
 };
 export type WorkspaceFacility = { id: string; client_id: string; name: string; address: string | null; phone: string | null; can_manage_assignments: boolean };
 export type FacilityWorkspace = {
-  facilities: WorkspaceFacility[]; people: RosterPerson[]; isManager: boolean;
-  managers: { user_id: string; first_name: string | null; last_name: string | null; can_manage_assignments: boolean; assigned_at: string }[];
+  facilities: WorkspaceFacility[]; people: RosterPerson[]; isManager: boolean; isClient?: boolean;
+  managers: { facility_id?: string; user_id: string; first_name: string | null; last_name: string | null; can_manage_assignments: boolean; assigned_at: string }[];
   client?: { id: string; name: string } | null;
   clientUsers?: FacilityWorkspace["managers"];
   activity: { id: string; facility_id: string; occurred_at: string; action: string }[];

@@ -1,3 +1,4 @@
+import { clientLoginSchema } from "@/lib/clients/login-input";
 import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import { randomBytes } from "node:crypto";
 import { validateFacilityAccess } from "@/lib/facilities/access-input";
@@ -1424,4 +1425,45 @@ export function staffDirectoryErrorResponse(error: unknown) {
     code: "INTERNAL" as const,
     status: 500,
   };
+}
+
+/** Creates a new Client login; existing accounts are never reset or repurposed. */
+export async function createClientPortalLogin(supabase: SupabaseClient, params: {
+  tenantId: string; clientId: string; actor: DirectoryActor; input: unknown;
+}): Promise<{ userId: string }> {
+  const parsed = clientLoginSchema.safeParse(params.input);
+  if (!parsed.success) throw new StaffDirectoryError(parsed.error.issues[0].message, "VALIDATION", 400);
+  const { data: client, error: clientError } = await supabase.from("clients")
+    .select("id,company_name,user_id").eq("tenant_id", params.tenantId).eq("id", params.clientId).is("archived_at", null).maybeSingle();
+  if (clientError) throw clientError;
+  if (!client) throw new StaffDirectoryError("Client not found.", "NOT_FOUND", 404);
+  if (client.user_id) throw new StaffDirectoryError("This client already has a login. Manage it in User Management.", "CONFLICT", 409);
+  const catalog = await loadAssignableStaffRoles(supabase, params.tenantId);
+  const role = matchStaffRole("client_portal", catalog);
+  if (!role) throw new StaffDirectoryError("Client login role is unavailable.", "VALIDATION", 400);
+  const eligibility = await assertInviteEligibility(supabase, params.tenantId, parsed.data.email);
+  if (eligibility.existingUserId) throw new StaffDirectoryError("This email already has an account. Assign its Client role in User Management.", "EMAIL_TAKEN", 409);
+  const { data: created, error: createError } = await supabase.auth.admin.createUser({
+    email: parsed.data.email, password: parsed.data.password, email_confirm: true,
+    app_metadata: { platform: NEXUS_PLATFORM, role: role.storageKey, tenant_id: params.tenantId, signup_completed: true, tenant_onboarding_completed: true },
+  });
+  if (createError || !created.user) throw new StaffDirectoryError("Could not create client login. The email may already be registered.", "CONFLICT", 409);
+  const userId = created.user.id;
+  try {
+    await upsertMembership({ supabase, tenantId: params.tenantId, userId, dbRole: role.storageKey,
+      createdBy: params.actor.userId, isHomeTenant: true, firstName: client.company_name, lastName: "", email: parsed.data.email, mustChangePassword: false });
+    const facilities = await supabase.from("facility").select("id").eq("tenant_id", params.tenantId).eq("client_id", params.clientId).is("archived_at", null);
+    if (facilities.error) throw facilities.error;
+    const access = await supabase.rpc("facility_workspace", { p_actor: params.actor.userId, p_tenant: params.tenantId,
+      p_action: "set_access", p_payload: { userId, clientId: params.clientId, facilities: (facilities.data ?? []).map(f => ({ facilityId: f.id, canManageAssignments: false })) } });
+    if (access.error) throw new StaffDirectoryError("Could not configure client facility permissions.", "VALIDATION", 400);
+    const linked = await supabase.from("clients").update({ user_id: userId }).eq("tenant_id", params.tenantId).eq("id", params.clientId).is("user_id", null).select("id").maybeSingle();
+    if (linked.error || !linked.data) throw new StaffDirectoryError("Client login changed in another request. Reload before retrying.", "CONFLICT", 409);
+    return { userId };
+  } catch (error) {
+    await supabase.from("user_roles").delete().eq("tenant_id", params.tenantId).eq("user_id", userId);
+    await supabase.from("users").delete().eq("tenant_id", params.tenantId).eq("id", userId);
+    await supabase.auth.admin.deleteUser(userId);
+    throw error;
+  }
 }

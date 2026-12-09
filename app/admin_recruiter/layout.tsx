@@ -2,6 +2,7 @@ import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { cookies, headers } from "next/headers";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import AdminRecruiterShell from "@/app/admin_recruiter/AdminRecruiterShell";
 import { getCachedStaffTenantScope } from "@/lib/auth/cached-staff-auth";
 import { loadPublicTenantBranding } from "@/lib/tenant/load-public-tenant-branding";
@@ -32,7 +33,12 @@ export default async function AdminRecruiterLayout({ children }: { children: Rea
   if (!(auth instanceof NextResponse) && isFacilityPortalRole(auth.role) && !auth.godAdmin) {
     const scope = await getCachedStaffTenantScope(auth.authUser);
     if (scope.mode !== "scoped") return null;
-    const branding = await loadPublicTenantBranding({ tenantId: scope.tenantId });
+    let branding = await loadPublicTenantBranding({ tenantId: scope.tenantId });
+    if (auth.role === "client_portal") {
+      const sb = createServiceRoleClient();
+      const result = sb ? await sb.rpc("facility_workspace", { p_actor: auth.userId, p_tenant: scope.tenantId, p_action: "view" }) : null;
+      if (!result?.error && result?.data?.client?.name) branding = { ...branding, companyName: result.data.client.name };
+    }
     const initialAccess = await getCachedStaffAccessSeed();
     const user: User = {
       id: auth.userId, email: auth.email ?? undefined, app_metadata: {}, aud: auth.authUser.aud, created_at: auth.authUser.created_at,
