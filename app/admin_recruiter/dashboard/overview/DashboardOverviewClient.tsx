@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import SmbDashboardClient from "./SmbDashboardClient";
 
 type StatMetric = {
   value: number;
@@ -413,7 +414,13 @@ function QuickActionsPanel({ isSmb }: { isSmb: boolean }) {
   );
 }
 
+/** SMB tenants get their own owner dashboard; Staffing keeps the original view below. */
 export default function DashboardOverviewClient() {
+  const isSmb = useSeededTenantEdition() === "smb";
+  return isSmb ? <SmbDashboardClient /> : <StaffingDashboardOverview />;
+}
+
+function StaffingDashboardOverview() {
   const isSmb = useSeededTenantEdition() === "smb";
   const [selectedDate] = useState(todayIsoDate);
   const [loading, setLoading] = useState(true);
