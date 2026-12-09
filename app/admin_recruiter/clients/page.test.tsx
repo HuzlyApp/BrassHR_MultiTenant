@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import ClientsPage from "./page";
+import ClientsPage from "./ClientsPageClient";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock("@/app/admin_recruiter/components/DashboardPageLoader", () => ({ default: () => null }));
 vi.mock("@/lib/supabase-browser", () => ({ supabaseBrowser: { from: () => {

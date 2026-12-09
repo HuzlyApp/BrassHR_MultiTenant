@@ -44,3 +44,9 @@ export function roleRank(role: AppRole): number {
 export function roleAtLeast(role: AppRole, min: AppRole): boolean {
   return roleRank(role) >= roleRank(min);
 }
+
+/** External logins use explicit facility grants, never internal module permissions. */
+export function isFacilityPortalRole(role: unknown): boolean {
+  const parsed = parseAppRole(role);
+  return parsed === "facility_manager" || parsed === "client_portal";
+}

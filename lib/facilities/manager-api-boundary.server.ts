@@ -1,3 +1,4 @@
+import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import type { User } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -13,17 +14,20 @@ const identityPaths = new Set([
 
 /** Also guard legacy/public APIs that use a service client rather than staff-session helpers. */
 export async function facilityManagerApiDenial(user: User, pathname: string, method: string) {
-  if (isGodAdminUser(user) || identityPaths.has(pathname) || facilityManagerPathAllows(pathname, method)) return null;
+  if (isGodAdminUser(user) || identityPaths.has(pathname)) return null;
   const sb = createServiceRoleClient();
   if (!sb) return NextResponse.json({ error: "Authorization unavailable" }, { status: 503 });
   // Identity lookup across memberships is intentional: a suspended external account stays external.
   const [profile, membership] = await Promise.all([
     sb.from("users").select("role,god_admin").eq("id", user.id).maybeSingle(),
-    sb.from("user_roles").select("user_id").eq("user_id", user.id).eq("role", "facility_manager").limit(1),
+    sb.from("user_roles").select("role").eq("user_id", user.id).in("role", ["facility_manager", "client_portal"]),
   ]);
   if (profile.error || membership.error) return NextResponse.json({ error: "Authorization unavailable" }, { status: 503 });
-  if (!profile.data?.god_admin && (profile.data?.role === "facility_manager" || membership.data?.length)) {
-    return NextResponse.json({ error: "Facility access only" }, { status: 403 });
+  const externalRole = isFacilityPortalRole(profile.data?.role) ? profile.data?.role
+    : membership.data?.find(row => isFacilityPortalRole(row.role))?.role;
+  if (!profile.data?.god_admin && externalRole) {
+    return facilityManagerPathAllows(pathname, method, externalRole) ? null
+      : NextResponse.json({ error: "Facility access only" }, { status: 403 });
   }
   return null;
 }

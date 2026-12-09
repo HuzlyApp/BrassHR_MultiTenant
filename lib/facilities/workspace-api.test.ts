@@ -36,3 +36,10 @@ describe("facility workspace API trust boundary", () => {
     expect(await response.json()).toEqual({ error: "Facility access denied" });
   });
 });
+
+it("links facilities using only the verified actor/tenant and validates the previous client", async () => {
+  const clientId = "44444444-4444-4444-8444-444444444444";
+  const response = await facilityWorkspaceRequest(new Request(`https://test/api/admin/facilities/${facilityId}/client`, { method: "PUT", body: JSON.stringify({ clientId, previousClientId: null, tenantId: "forged" }) }), { facilityId, linkClient: true });
+  expect(response.status).toBe(200);
+  expect(state.rpc).toHaveBeenCalledWith("facility_workspace", { p_actor: "verified-actor", p_tenant: state.tenant, p_facility: facilityId, p_action: "link_client", p_payload: { clientId, previousClientId: null } });
+});

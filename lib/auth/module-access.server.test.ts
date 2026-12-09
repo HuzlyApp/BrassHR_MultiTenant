@@ -81,3 +81,16 @@ describe("fresh staff authorization reads", () => {
 it("distinguishes an unknown route without granting it access", async()=>{
  expect(await authorizeStaffHttpAccess({...input,pathname:"/admin_recruiter/does-not-exist",method:"GET"})).toMatchObject({ok:false,code:"unmapped"});
 });
+
+it.each(["/api/admin/users", "/api/admin/clients", "/api/admin/facilities", "/admin_recruiter/settings"])("denies Client internal modules despite broad grants: %s", async pathname => {
+  state.role = "client_portal";
+  expect(await authorizeStaffHttpAccess({ ...input, pathname, method: "GET" })).toMatchObject({ ok: false, status: 403 });
+});
+it.each(["/admin_recruiter/clients", "/admin_recruiter/facilities", "/api/admin/facility-portal", "/api/auth/recruiter-onboarding-status"])("allows Client scoped reads: %s", async pathname => {
+  state.role = "client_portal";
+  expect(await authorizeStaffHttpAccess({ ...input, pathname, method: "GET" })).toEqual({ ok: true });
+});
+it("denies Client assignment writes", async () => {
+  state.role = "client_portal";
+  expect(await authorizeStaffHttpAccess({ ...input, pathname: "/api/admin/facility-portal", method: "POST" })).toMatchObject({ ok: false });
+});

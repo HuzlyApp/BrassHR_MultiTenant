@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { Plus, Search } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
+import LinkExistingFacility from "./LinkExistingFacility";
 import FacilityCard from "./FacilityCard";
 import CreateFacilityModal from "@/app/admin_recruiter/components/CreateFacilityModal";
 import AssignCandidateToFacilityModal from "@/app/admin_recruiter/components/AssignCandidateToFacilityModal";
@@ -473,6 +474,8 @@ export default function FacilitiesPage() {
           </p>
         </div>
         {canEditOrganization ? (
+          <div className="flex flex-wrap items-center gap-2">
+          <LinkExistingFacility initialClientId={clientId} onLinked={async facilityId => { await loadFacilities(); setSelectedFacilityId(facilityId); }} />
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
@@ -481,6 +484,7 @@ export default function FacilitiesPage() {
             <Plus className="h-4 w-4 shrink-0" />
             Create Facility
           </button>
+          </div>
         ) : null}
       </div>
 
