@@ -8,6 +8,7 @@ import {
   statusGroupIsOnStage,
 } from "@/lib/jobs/application-statuses";
 import { isAssignableStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import {
   SUBMITTED_FOR_MSP_REVIEW_STATUS_NAME,
   SUBMITTED_TO_MSP_STATUS_NAME,
@@ -408,6 +409,10 @@ export async function guardJobApplicationStatusChange(
   const statusId = input.statusId?.trim() ?? "";
   const systemKey = input.systemKey?.trim().toLowerCase() ?? "";
   const stageName = input.stageName?.trim() ?? "";
+  const smb = await isSmbTenant(supabase, input.tenantId).catch(() => false);
+  if (smb && stageName === "Submission") {
+    throw new ApplicationStatusError("Submission stage is not available in SMB Edition.", "FORBIDDEN", 403);
+  }
 
   const { data: application, error: appError } = await supabase
     .from("job_applications")
@@ -496,7 +501,7 @@ export async function guardJobApplicationStatusChange(
       .job_requisitions
   );
   const plan = planApplicationStatusChange({
-    sourceType: job?.source_type ?? null,
+    sourceType: smb ? "Internal" : job?.source_type ?? null,
     targetName: String(status.name ?? ""),
     targetSystemKey: status.system_key ?? null,
     currentStatusId: (application as { status_id?: string | null }).status_id ?? null,

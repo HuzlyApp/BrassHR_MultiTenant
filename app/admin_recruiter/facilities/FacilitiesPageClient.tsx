@@ -326,7 +326,8 @@ function AssignedCandidateCard({ worker }: { worker: FacilityAssignedWorker }) {
 
 export default function FacilitiesPage() {
   const clientId = useSearchParams().get("client")?.trim() || "";
-  const { canEdit: canEditOrganization, canDelete: canDeleteOrganization } = useModulePermission("organization");
+  const { canEdit: canEditOrganization, canDelete: canDeleteOrganization, edition } = useModulePermission("organization");
+  const isSmb = edition === "smb";
   const [facilities, setFacilities] = useState<FacilityManagementItem[]>([]);
   const [loadingFacilities, setLoadingFacilities] = useState(true);
   const [facilitiesError, setFacilitiesError] = useState<string | null>(null);
@@ -456,20 +457,26 @@ export default function FacilitiesPage() {
   }, [facilities, selectedFacilityId]);
 
   const facilitiesEmptyMessage = useMemo(() => {
-    if (facilities.length === 0) return "No facilities found. Create a facility to get started.";
-    if (searchQuery.trim()) return "No facilities match your search.";
-    return "No facilities found.";
-  }, [facilities.length, searchQuery]);
+    if (facilities.length === 0) {
+      return isSmb
+        ? "No work sites found. Create a work site to get started."
+        : "No facilities found. Create a facility to get started.";
+    }
+    if (searchQuery.trim()) {
+      return isSmb ? "No work sites match your search." : "No facilities match your search.";
+    }
+    return isSmb ? "No work sites found." : "No facilities found.";
+  }, [facilities.length, isSmb, searchQuery]);
 
   return (
     <div className="min-w-0 overflow-x-hidden px-4 pb-6 pt-4 sm:px-5 sm:pb-8 sm:pt-5 lg:px-8">
       <div className="mb-5 flex flex-col gap-4 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
-            Locations
+            {isSmb ? "Work Sites" : "Locations"}
           </h1>
           <p className={CANDIDATES_PAGE_SUBTITLE_CLASS} style={CANDIDATES_PAGE_SUBTITLE_STYLE}>
-            View locations and assigned workers
+            {isSmb ? "View work sites and assigned employees" : "View locations and assigned workers"}
           </p>
         </div>
         {canEditOrganization ? (
@@ -479,7 +486,7 @@ export default function FacilitiesPage() {
             className="hidden h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-(--brand-primary) px-4 text-sm font-semibold text-white transition hover:opacity-90 sm:inline-flex"
           >
             <Plus className="h-4 w-4 shrink-0" />
-            Create Facility
+            {isSmb ? "Add Work Site" : "Create Facility"}
           </button>
         ) : null}
       </div>
@@ -492,7 +499,7 @@ export default function FacilitiesPage() {
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Search locations"
+            placeholder={isSmb ? "Search work sites" : "Search locations"}
             className="h-11 w-full rounded-lg border border-[#D8E0EA] bg-white py-2 pl-9 pr-3 text-base text-black outline-none placeholder:text-[#94A3B8] focus:border-(--brand-primary) focus:bg-white focus:text-black sm:h-10 sm:text-sm"
           />
         </div>
@@ -509,23 +516,31 @@ export default function FacilitiesPage() {
               setMutationError(null);
             }}
           >
-            {showArchived ? "Show active facilities" : "Show archived facilities"}
+            {showArchived
+              ? isSmb
+                ? "Show active work sites"
+                : "Show active facilities"
+              : isSmb
+                ? "Show archived work sites"
+                : "Show archived facilities"}
           </button>
           {canEditOrganization ? (
             <button
               type="button"
               onClick={() => setShowCreateModal(true)}
               className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-(--brand-primary) px-2 text-xs font-semibold text-white transition hover:opacity-90 sm:hidden"
-              aria-label="Create Facility"
+              aria-label={isSmb ? "Add Work Site" : "Create Facility"}
             >
               <Plus className="h-4 w-4 shrink-0" />
-              <span>Create Facility</span>
+              <span>{isSmb ? "Add Work Site" : "Create Facility"}</span>
             </button>
           ) : null}
         </div>
 
         <div className="order-3 text-sm text-[#64748B] sm:shrink-0">
-          {loadingFacilities ? "Loading..." : `${filteredFacilities.length} facilities`}
+          {loadingFacilities
+            ? "Loading..."
+            : `${filteredFacilities.length} ${isSmb ? "work sites" : "facilities"}`}
         </div>
       </div>
 
@@ -537,7 +552,9 @@ export default function FacilitiesPage() {
 
       <div className="flex flex-col gap-4 sm:gap-6">
         <section className="rounded-xl border border-[#E5E7EB] bg-white p-3 sm:p-4 lg:p-5">
-          <h2 className="mb-3 text-base font-semibold text-[#111827] sm:mb-4 sm:text-lg">All Facilities</h2>
+          <h2 className="mb-3 text-base font-semibold text-[#111827] sm:mb-4 sm:text-lg">
+            {isSmb ? "All Work Sites" : "All Facilities"}
+          </h2>
 
           {loadingFacilities ? (
             <div className={FACILITY_CARD_GRID_CLASS}>

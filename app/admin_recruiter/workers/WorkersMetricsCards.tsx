@@ -6,6 +6,7 @@ import { MobileCollapsibleMetrics } from "@/app/admin_recruiter/components/Mobil
 
 export type WorkersMetricsCardsProps = {
   loading?: boolean;
+  isSmb?: boolean;
   counts?: {
     active?: number;
     inactive?: number;
@@ -14,7 +15,7 @@ export type WorkersMetricsCardsProps = {
   };
 };
 
-export function WorkersMetricsCards({ counts, loading = false }: WorkersMetricsCardsProps) {
+export function WorkersMetricsCards({ counts, loading = false, isSmb = false }: WorkersMetricsCardsProps) {
   const activeCount = counts?.active ?? 0;
   const inactiveCount = counts?.inactive ?? 0;
   const assignedCount = counts?.assigned ?? 0;
@@ -23,7 +24,7 @@ export function WorkersMetricsCards({ counts, loading = false }: WorkersMetricsC
   const cards = [
     {
       id: "active",
-      label: "Active Workers",
+      label: isSmb ? "Active Employees" : "Active Workers",
       value: activeCount,
       icon: Users,
       iconBg: "bg-[rgba(99,53,255,0.12)]",
@@ -31,23 +32,27 @@ export function WorkersMetricsCards({ counts, loading = false }: WorkersMetricsC
     },
     {
       id: "inactive",
-      label: "Inactive Workers",
+      label: isSmb ? "Inactive Employees" : "Inactive Workers",
       value: inactiveCount,
       icon: UserX,
       iconBg: "bg-[rgba(0,78,255,0.12)]",
       iconColor: "#004EFF",
     },
-    {
-      id: "assigned",
-      label: "Assigned to Client",
-      value: assignedCount,
-      icon: Sparkles,
-      iconBg: "bg-[rgba(144,0,177,0.12)]",
-      iconColor: "#9000B1",
-    },
+    ...(!isSmb
+      ? [
+          {
+            id: "assigned",
+            label: "Assigned to Client",
+            value: assignedCount,
+            icon: Sparkles,
+            iconBg: "bg-[rgba(144,0,177,0.12)]",
+            iconColor: "#9000B1",
+          },
+        ]
+      : []),
     {
       id: "newlyOnboarded",
-      label: "Onboarding Workers",
+      label: isSmb ? "Onboarding Employees" : "Onboarding Workers",
       value: newlyOnboardedCount,
       icon: UserCheck,
       iconBg: "bg-[rgba(14,97,87,0.12)]",
@@ -56,7 +61,9 @@ export function WorkersMetricsCards({ counts, loading = false }: WorkersMetricsC
   ];
 
   return (
-    <MobileCollapsibleMetrics className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+    <MobileCollapsibleMetrics
+      className={`grid grid-cols-1 gap-5 sm:grid-cols-2 ${isSmb ? "xl:grid-cols-3" : "xl:grid-cols-4"}`}
+    >
       {cards.map((card) => {
         const IconComponent = card.icon;
         return (

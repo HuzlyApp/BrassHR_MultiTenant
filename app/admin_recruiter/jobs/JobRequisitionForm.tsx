@@ -99,7 +99,8 @@ const initialJob: JobRequisitionInput = {
 export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const router = useRouter();
   const branding = useTenantBranding();
-  const { canEdit, loading: accessLoading } = useStaffModuleAccess();
+  const { canEdit, loading: accessLoading, edition } = useStaffModuleAccess();
+  const isSmb = edition === "smb";
   const canEditJobs = canEdit("jobs");
   const brandVars = brandingToCssVars(branding) as CSSProperties;
   const brandStyle = primaryButtonStyle(brandVars);
@@ -113,6 +114,21 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const [options, setOptions] = useState<JobFormOptionsPayload | null>(null);
   const [mspSourcedByClient, setMspSourcedByClient] = useState<boolean | null>(null);
   const [mspPlacementType, setMspPlacementType] = useState<PlacementType | null>(null);
+
+  useEffect(() => {
+    if (!isSmb) return;
+    setMspSourcedByClient(false);
+    setMspPlacementType(null);
+    setJob((current) => ({
+      ...current,
+      sourceType: "Internal",
+      placementType: "Internal",
+      eorType: null,
+    }));
+    if (step === "msp-details") {
+      setStep("requisition");
+    }
+  }, [isSmb, setStep, step]);
   const [referenceJobId, setReferenceJobId] = useState<string | null>(null);
   const [referenceJobOptions, setReferenceJobOptions] = useState<ExistingJobPickerOption[]>([]);
   const [referenceJobsLoading, setReferenceJobsLoading] = useState(false);
@@ -867,11 +883,13 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   }
 
   async function handleSetupContinue() {
-    if (mspSourcedByClient == null) {
+    const effectiveMspSourced = isSmb ? false : mspSourcedByClient;
+    const effectiveMspPlacement = isSmb ? null : mspPlacementType;
+    if (effectiveMspSourced == null) {
       setFieldErrors({ mspSourcedByClient: "Please select Yes or No." });
       return;
     }
-    if (mspSourcedByClient && !mspPlacementType) {
+    if (effectiveMspSourced && !effectiveMspPlacement) {
       setFieldErrors({ mspPlacementType: "Select Recruit & Release or Recruit & EOR." });
       return;
     }
@@ -879,10 +897,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     setSetupBusy(true);
     setMessage("");
 
-    const nextSourceType: SourceType = mspSourcedByClient ? "MSP" : "Internal";
+    const nextSourceType: SourceType = effectiveMspSourced ? "MSP" : "Internal";
     const nextPlacementType = resolvePlacementTypeForSource(
       nextSourceType,
-      mspPlacementType
+      effectiveMspPlacement
     );
 
     try {
@@ -1111,6 +1129,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           >
             {step === "setup" ? (
               <JobFormStepSetup
+                isSmb={isSmb}
                 mspSourcedByClient={mspSourcedByClient}
                 onMspSourcedByClientChange={(value) => {
                   setMspSourcedByClient(value);

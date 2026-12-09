@@ -14,6 +14,7 @@ import {
 import {
   DEFAULT_WORKER_COLUMNS,
   WORKER_COLUMN_OPTIONS,
+  filterWorkerColumnsForEdition,
   loadWorkerColumnOrder,
   saveWorkerColumnOrder,
   workerColumnLabel,
@@ -176,7 +177,8 @@ export default function WorkersPage() {
   const secondaryColor = branding.secondaryHex || BRAAS_SECONDARY || "#012352";
 
   const [workers, setWorkers] = useState<WorkerListRow[]>([]);
-  const { canEdit } = useModulePermission("people");
+  const { canEdit, edition } = useModulePermission("people");
+  const isSmb = edition === "smb";
   const [showArchived, setShowArchived] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
@@ -192,6 +194,10 @@ export default function WorkersPage() {
   // Selection & Columns
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [listColumnOrder, setListColumnOrder] = useState<WorkerColumnId[]>(DEFAULT_WORKER_COLUMNS);
+  const visibleColumnOrder = useMemo(
+    () => filterWorkerColumnsForEdition(listColumnOrder, isSmb),
+    [isSmb, listColumnOrder]
+  );
   const [editColumnsOpen, setEditColumnsOpen] = useState(false);
   const [viewMode, setViewMode] = useState<JobsListingView>("list");
 
@@ -784,9 +790,11 @@ export default function WorkersPage() {
     <div className="box-border flex w-full min-w-0 max-w-full flex-col gap-5 overflow-x-hidden px-4 pb-8 pt-[30px] sm:px-5 lg:px-8">
       {/* Page Title & Subtitle */}
       <div className="min-w-0">
-        <h1 className="text-[20px] font-semibold leading-7 text-black">Workers</h1>
+        <h1 className="text-[20px] font-semibold leading-7 text-black">{isSmb ? "Employees" : "Workers"}</h1>
         <p className="text-xs leading-4 text-[#374151]">
-          Employment workers directory. Promote someone to Manager to move them to the Managers list.
+          {isSmb
+            ? "Employees directory. Promote someone to Manager to move them to the Managers list."
+            : "Employment workers directory. Promote someone to Manager to move them to the Managers list."}
         </p>
       </div>
 
@@ -798,7 +806,7 @@ export default function WorkersPage() {
             title="Approve an applicant through their assigned W2 or 1099 onboarding workflow."
             className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-3 py-2 text-center text-sm text-white sm:flex-none"
           >
-            Add worker from applicants
+            {isSmb ? "Add employee from applicants" : "Add worker from applicants"}
           </Link>
         ) : null}
         <button
@@ -820,14 +828,21 @@ export default function WorkersPage() {
             setCurrentPage(1);
           }}
         >
-          {showArchived ? "Show current workers" : "Show archived workers"}
+          {showArchived
+            ? isSmb
+              ? "Show current employees"
+              : "Show current workers"
+            : isSmb
+              ? "Show archived employees"
+              : "Show archived workers"}
         </button>
         {archiveError ? <p role="alert" className="w-full text-sm text-red-700">{archiveError}</p> : null}
       </div>
-      <WorkersMetricsCards counts={dynamicMetricsCounts} loading={loading} />
+      <WorkersMetricsCards counts={dynamicMetricsCounts} loading={loading} isSmb={isSmb} />
 
       {/* Search & Filter Bar */}
       <WorkersFilterBar
+        isSmb={isSmb}
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
         onSearch={() => setCurrentPage(1)}
@@ -938,7 +953,7 @@ export default function WorkersPage() {
                       aria-label="Select all workers on this page"
                     />
                   </th>
-                  {listColumnOrder.map((colId) => {
+                  {visibleColumnOrder.map((colId) => {
                     const label = workerColumnLabel(colId);
                     const isSortable = colId !== "profile";
                     const isSorted = sortColumn === colId;
@@ -1016,7 +1031,7 @@ export default function WorkersPage() {
                           />
                         </td>
 
-                        {listColumnOrder.map((colId) => (
+                        {visibleColumnOrder.map((colId) => (
                           <td
                             key={colId}
                             className={`px-3.5 py-3.5 align-middle whitespace-nowrap ${
@@ -1139,7 +1154,8 @@ export default function WorkersPage() {
       <WorkersEditColumnsModal
         open={editColumnsOpen}
         onOpenChange={setEditColumnsOpen}
-        value={listColumnOrder}
+        isSmb={isSmb}
+        value={visibleColumnOrder}
         onSave={(order) => {
           setListColumnOrder(order);
           saveWorkerColumnOrder(order);
@@ -1150,6 +1166,7 @@ export default function WorkersPage() {
       <EditWorkersFiltersModal
         open={editFiltersOpen}
         onOpenChange={setEditFiltersOpen}
+        isSmb={isSmb}
         value={extendedFilters}
         onSave={handleSaveExtendedFilters}
         roleOptions={roleOptions}

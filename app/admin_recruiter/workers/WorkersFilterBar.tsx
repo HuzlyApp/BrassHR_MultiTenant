@@ -32,6 +32,7 @@ export type WorkersFilterBarProps = {
   activeFilterCount?: number;
   viewMode?: JobsListingView;
   onViewModeChange?: (next: JobsListingView) => void;
+  isSmb?: boolean;
 };
 
 const FILTER_CHIP_CLASS =
@@ -57,6 +58,7 @@ export function WorkersFilterBar({
   activeFilterCount = 0,
   viewMode = "list",
   onViewModeChange,
+  isSmb = false,
 }: WorkersFilterBarProps) {
   const branding = useTenantBranding();
   const primaryColor = branding.primaryHex || BRAAS_PRIMARY;
@@ -93,7 +95,7 @@ export function WorkersFilterBar({
               onKeyDown={(e) => {
                 if (e.key === "Enter") onSearch();
               }}
-              placeholder="Search worker"
+              placeholder={isSmb ? "Search employee" : "Search worker"}
               className="w-full min-w-0 bg-transparent px-3 py-1.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
             />
           </div>
@@ -153,44 +155,46 @@ export function WorkersFilterBar({
             )}
           </div>
 
-          <div className="relative min-w-0" data-filter-dropdown>
-            <button
-              type="button"
-              onClick={() => {
-                setClientMenuOpen(!clientMenuOpen);
-                setRoleMenuOpen(false);
-                setStatusMenuOpen(false);
-              }}
-              className={`${FILTER_CHIP_CLASS} sm:max-w-[200px]`}
-            >
-              <span className="truncate">Client • {clientFilter || "All"}</span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
-            </button>
-            {clientMenuOpen && (
-              <div className="absolute left-0 right-0 z-30 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white py-1 shadow-lg sm:left-auto sm:right-0 sm:w-52">
-                {clientOptions.map((opt) => {
-                  const isAll = opt === "All";
-                  const isSelected = clientFilter ? clientFilter === opt : isAll;
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => {
-                        onClientFilterChange(isAll ? "" : opt);
-                        setClientMenuOpen(false);
-                      }}
-                      className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs text-[#334155] hover:bg-[#F8FAFC] cursor-pointer"
-                    >
-                      <span className="truncate pr-2">{opt}</span>
-                      {isSelected && (
-                        <Check className="h-3.5 w-3.5 shrink-0" style={{ color: primaryColor }} />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          {!isSmb ? (
+            <div className="relative min-w-0" data-filter-dropdown>
+              <button
+                type="button"
+                onClick={() => {
+                  setClientMenuOpen(!clientMenuOpen);
+                  setRoleMenuOpen(false);
+                  setStatusMenuOpen(false);
+                }}
+                className={`${FILTER_CHIP_CLASS} sm:max-w-[200px]`}
+              >
+                <span className="truncate">Client • {clientFilter || "All"}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
+              </button>
+              {clientMenuOpen && (
+                <div className="absolute left-0 right-0 z-30 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white py-1 shadow-lg sm:left-auto sm:right-0 sm:w-52">
+                  {clientOptions.map((opt) => {
+                    const isAll = opt === "All";
+                    const isSelected = clientFilter ? clientFilter === opt : isAll;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => {
+                          onClientFilterChange(isAll ? "" : opt);
+                          setClientMenuOpen(false);
+                        }}
+                        className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs text-[#334155] hover:bg-[#F8FAFC] cursor-pointer"
+                      >
+                        <span className="truncate pr-2">{opt}</span>
+                        {isSelected && (
+                          <Check className="h-3.5 w-3.5 shrink-0" style={{ color: primaryColor }} />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : null}
 
           <div className="relative min-w-0 col-span-2 sm:col-span-1" data-filter-dropdown>
             <button

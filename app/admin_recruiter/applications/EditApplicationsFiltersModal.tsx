@@ -224,6 +224,7 @@ type EditApplicationsFiltersModalProps = {
   onClear?: () => void;
   sortBy?: "newest" | "oldest" | "matchScore" | "matchScoreAsc";
   onSortByChange?: (value: "newest" | "oldest" | "matchScore" | "matchScoreAsc") => void;
+  isSmb?: boolean;
 };
 
 const FIELD_SURFACE =
@@ -414,6 +415,7 @@ export function EditApplicationsFiltersModal({
   onClear,
   sortBy = "newest",
   onSortByChange,
+  isSmb = false,
 }: EditApplicationsFiltersModalProps) {
   const branding = useTenantBranding();
   const brandVars = brandingToCssVars(branding) as CSSProperties;
@@ -547,18 +549,20 @@ export function EditApplicationsFiltersModal({
                 ))}
               </ModalFilterField>
 
-              <ModalFilterField
-                label="Client Name"
-                value={draft.client}
-                onChange={(v) => setField("client", v)}
-                placeholder="All Client Names"
-              >
-                {clientOptions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </ModalFilterField>
+              {!isSmb ? (
+                <ModalFilterField
+                  label="Client Name"
+                  value={draft.client}
+                  onChange={(v) => setField("client", v)}
+                  placeholder="All Client Names"
+                >
+                  {clientOptions.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </ModalFilterField>
+              ) : null}
 
               <ModalFilterField
                 label="Assignee"

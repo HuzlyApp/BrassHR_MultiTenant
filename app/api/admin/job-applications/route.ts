@@ -31,6 +31,7 @@ import {
   parseSkillsFilterParam,
 } from "@/lib/jobs/application-skills-filter";
 import { loadStaffApplicationPage } from "@/lib/admin/load-staff-application-page";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -263,6 +264,7 @@ export async function GET(req: NextRequest) {
         ? await loadRequirementOutcomeCountsByApplication(supabase, tenantId, applicationIds)
         : new Map();
 
+    const smb = await isSmbTenant(db, tenantId);
     return NextResponse.json({
       applications: applications.map((row) => {
         const statusJoin = Array.isArray(
@@ -274,8 +276,15 @@ export async function GET(req: NextRequest) {
         const applicationId = (row as { id: string }).id;
         const assignedRecruiterUserId = (row as { assigned_recruiter_user_id?: string | null })
           .assigned_recruiter_user_id;
+        const rawJob = (row as { job_requisitions?: Record<string, unknown> | Array<Record<string, unknown>> | null }).job_requisitions;
+        const redactedJob = !smb || !rawJob
+          ? rawJob
+          : Array.isArray(rawJob)
+            ? rawJob.map((job) => ({ ...job, source_type: "Internal", msp_name: null }))
+            : { ...rawJob, source_type: "Internal", msp_name: null };
         return {
           ...row,
+          ...(smb ? { job_requisitions: redactedJob } : {}),
           statusName: statusJoin?.name ?? null,
           appliedJobCount: workerIdValue ? countByWorker.get(workerIdValue) ?? 1 : 1,
           statusNote: noteByApplication.get(applicationId) || null,

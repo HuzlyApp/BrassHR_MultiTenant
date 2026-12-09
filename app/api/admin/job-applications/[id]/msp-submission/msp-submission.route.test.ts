@@ -6,6 +6,23 @@ const resolveStaffTenantId = vi.fn();
 const createServiceRoleClient = vi.fn();
 const getMspSubmissionView = vi.fn();
 const submitCandidateToMsp = vi.fn();
+let tenantCategory: string | null = null;
+
+/** Minimal service-role stub: only the tenant edition lookup reads the DB in this route. */
+function serviceRoleStub() {
+  return {
+    from: (table: string) => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: table === "tenant_categories" && tenantCategory ? { category: tenantCategory } : null,
+            error: null,
+          }),
+        }),
+      }),
+    }),
+  };
+}
 
 vi.mock("@/lib/auth/api-session", () => ({
   requireStaffApiSession: (...args: unknown[]) => requireStaffApiSession(...args),
@@ -27,7 +44,8 @@ vi.mock("@/lib/resolve-app-origin", () => ({
 describe("MSP submission route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    createServiceRoleClient.mockReturnValue({ from: vi.fn() });
+    tenantCategory = null;
+    createServiceRoleClient.mockReturnValue(serviceRoleStub());
     resolveStaffTenantId.mockResolvedValue("tenant-1");
   });
 
@@ -82,5 +100,18 @@ describe("MSP submission route", () => {
         mspReference: "REF-1",
       })
     );
+  });
+
+  it("refuses MSP submission for SMB tenants", async () => {
+    tenantCategory = "SMB";
+    requireStaffApiSession.mockResolvedValue({ userId: "recruiter-1", role: "recruiter", godAdmin: false });
+    const { POST } = await import("./route");
+    const response = await POST(
+      new NextRequest("http://localhost/api", { method: "POST", body: JSON.stringify({ notes: "x" }) }),
+      { params: Promise.resolve({ id: "app-1" }) }
+    );
+    expect(response.status).toBe(403);
+    expect((await response.json()).code).toBe("EDITION_GATED");
+    expect(submitCandidateToMsp).not.toHaveBeenCalled();
   });
 });

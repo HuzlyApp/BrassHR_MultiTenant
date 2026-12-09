@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Resend } from "resend";
 import { notificationContext } from "@/lib/notifications/staff-context";
 import { buildResendFromHeader } from "@/lib/email/from-address";
+import { requireStaffingEdition } from "@/lib/tenant/smb-gating";
 const messageSchema = z
   .object({
     channel: z.enum(["chat", "email"]),
@@ -12,6 +13,8 @@ const messageSchema = z
 async function clientScope(params: Promise<{ clientId: string }>) {
   const ctx = await notificationContext();
   if (ctx instanceof NextResponse) return ctx;
+  const editionDenied = await requireStaffingEdition(ctx.db, ctx.tenantId);
+  if (editionDenied) return editionDenied;
   const { clientId } = await params;
   if (!z.string().uuid().safeParse(clientId).success)
     return NextResponse.json({ error: "Invalid client" }, { status: 400 });

@@ -3,6 +3,7 @@ import { auditInboundApiCall, requireInboundApiAuth } from "@/lib/integrations/a
 import { integrationError } from "@/lib/integrations/http";
 import { createInboundJob } from "@/lib/integrations/jobs";
 import { JobValidationError } from "@/lib/jobs/types";
+import { findSmbJobPayloadViolation, isSmbTenant } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -75,10 +76,38 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const smb = await isSmbTenant(auth.supabase, auth.tenantId);
+    let inboundBody = body;
+    if (smb) {
+      const violation = findSmbJobPayloadViolation({
+        sourceType: body.source_type,
+        placementType: body.placement_type,
+        eorType: body.eor_type,
+        mspClient: body.msp_client,
+        mspName: body.msp_name,
+        externalRequisitionId: body.external_req_id ?? body.external_requisition_id,
+        sourceJobTitle: body.source_job_title,
+        sourceJobUrl: body.source_job_url,
+        sourceJobDetails: body.source_description,
+        billRate: body.bill_rate,
+        commissionPercent: body.commission_percent,
+        commissionFixedAmount: body.commission_fixed_amount,
+      });
+      if (violation) {
+        return integrationError(403, "FORBIDDEN", violation, [], {
+          "Cache-Control": "private, no-store",
+        });
+      }
+      inboundBody = {
+        ...body,
+        source_type: "Internal",
+        placement_type: "Internal",
+      };
+    }
     const result = await createInboundJob(auth.supabase, {
       tenantId: auth.tenantId,
       actorUserId: auth.createdByUserId,
-      body,
+      body: inboundBody,
     });
     auditInboundApiCall({
       req,

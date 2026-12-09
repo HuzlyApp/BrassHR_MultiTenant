@@ -79,6 +79,7 @@ export type EditWorkersFiltersModalProps = {
   departmentOptions?: string[];
   shiftTypeOptions?: string[];
   onAdvancedSearch?: () => void;
+  isSmb?: boolean;
 };
 
 const FIELD_SURFACE =
@@ -122,6 +123,7 @@ export function EditWorkersFiltersModal({
   departmentOptions = [],
   shiftTypeOptions = ["All", "Day", "Night", "Rotating"],
   onAdvancedSearch,
+  isSmb = false,
 }: EditWorkersFiltersModalProps) {
   const branding = useTenantBranding();
   const brandVars = brandingToCssVars(branding) as CSSProperties;
@@ -209,23 +211,25 @@ export function EditWorkersFiltersModal({
               </ModalFilterField>
 
               {/* Client */}
-              <ModalFilterField label="Client / Facility">
-                <select
-                  value={draft.client}
-                  onChange={(e) => setField("client", e.target.value)}
-                  style={SELECT_CHEVRON}
-                  className={FIELD_SURFACE}
-                >
-                  <option value="">All Clients</option>
-                  {clientOptions
-                    .filter((c) => c !== "All")
-                    .map((client) => (
-                      <option key={client} value={client}>
-                        {client}
-                      </option>
-                    ))}
-                </select>
-              </ModalFilterField>
+              {!isSmb ? (
+                <ModalFilterField label="Client / Facility">
+                  <select
+                    value={draft.client}
+                    onChange={(e) => setField("client", e.target.value)}
+                    style={SELECT_CHEVRON}
+                    className={FIELD_SURFACE}
+                  >
+                    <option value="">All Clients</option>
+                    {clientOptions
+                      .filter((c) => c !== "All")
+                      .map((client) => (
+                        <option key={client} value={client}>
+                          {client}
+                        </option>
+                      ))}
+                  </select>
+                </ModalFilterField>
+              ) : null}
 
               {/* Status */}
               <ModalFilterField label="Status">
@@ -378,31 +382,33 @@ export function EditWorkersFiltersModal({
               </div>
 
               {/* Assignment Start Date (From - To) */}
-              <div className="sm:col-span-2 flex flex-col gap-1.5">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
-                  Assignment Start Date Range
-                </span>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="flex flex-col gap-1">
-                    <span className="text-xs text-[#64748B]">From</span>
-                    <input
-                      type="date"
-                      value={draft.startDateFrom}
-                      onChange={(e) => setField("startDateFrom", e.target.value)}
-                      className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#334155] outline-none focus:border-[color:var(--brand-primary)]"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-xs text-[#64748B]">To</span>
-                    <input
-                      type="date"
-                      value={draft.startDateTo}
-                      onChange={(e) => setField("startDateTo", e.target.value)}
-                      className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#334155] outline-none focus:border-[color:var(--brand-primary)]"
-                    />
-                  </label>
+              {!isSmb ? (
+                <div className="sm:col-span-2 flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
+                    Assignment Start Date Range
+                  </span>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs text-[#64748B]">From</span>
+                      <input
+                        type="date"
+                        value={draft.startDateFrom}
+                        onChange={(e) => setField("startDateFrom", e.target.value)}
+                        className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#334155] outline-none focus:border-[color:var(--brand-primary)]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs text-[#64748B]">To</span>
+                      <input
+                        type="date"
+                        value={draft.startDateTo}
+                        onChange={(e) => setField("startDateTo", e.target.value)}
+                        className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#334155] outline-none focus:border-[color:var(--brand-primary)]"
+                      />
+                    </label>
+                  </div>
                 </div>
-              </div>
+              ) : null}
             </div>
 
             {/* Map Search Action */}

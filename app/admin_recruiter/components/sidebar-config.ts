@@ -637,12 +637,24 @@ export const CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = [
 /** Staffing-only sidebar rows (hidden for SMB edition). */
 const STAFFING_ONLY_SIDEBAR_LABELS = new Set(["Clients", "Mail", "Chat"]);
 
+const SMB_WORK_SITES_SECTION: SidebarSection = {
+  label: "Work Sites",
+  href: FACILITIES_ROUTE,
+  resourceKey: "organization",
+  iconType: ICON.organization,
+  matchPrefixes: [FACILITIES_ROUTE, "/admin_recruiter/my-facilities"],
+};
+
 /**
- * SMB owner rail (Figma): Launch Pad, Dashboard, Hiring, People, Schedule, Time,
- * Reports, Settings, Help — without Clients / Mail / Chat.
+ * SMB owner rail: Launch Pad, Dashboard, Hiring, People, Work Sites, Schedule,
+ * Time, Reports, Settings, Help — without Clients / Mail / Chat.
  */
-export const SMB_CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = CLIENT_SIDEBAR_SECTIONS.filter(
-  (section) => !STAFFING_ONLY_SIDEBAR_LABELS.has(section.label)
+export const SMB_CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = CLIENT_SIDEBAR_SECTIONS.flatMap(
+  (section) => {
+    if (section.label === "Clients") return [SMB_WORK_SITES_SECTION];
+    if (STAFFING_ONLY_SIDEBAR_LABELS.has(section.label)) return [];
+    return [section];
+  }
 );
 
 /** Pick the tenant owner sidebar for the classified product edition. */

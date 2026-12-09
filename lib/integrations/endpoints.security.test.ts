@@ -10,6 +10,11 @@ import { GET as searchApplicant } from "@/app/api/v1/applicants/search/route";
 import { POST as uploadResume } from "@/app/api/v1/applicants/resume/route";
 vi.mock("./auth", () => ({ requireInboundApiAuth: vi.fn(), auditInboundApiCall: vi.fn() }));
 vi.mock("./jobs", () => ({ createInboundJob: vi.fn(), searchInboundJob: vi.fn() }));
+const edition = vi.hoisted(() => ({ smb: false }));
+vi.mock("@/lib/tenant/smb-gating", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tenant/smb-gating")>()),
+  isSmbTenant: async () => edition.smb,
+}));
 vi.mock("./applicants", () => ({
   INBOUND_RESUME_SYNC_BUDGET_MS: 4500,
   searchInboundApplicant: vi.fn(),
@@ -23,6 +28,7 @@ vi.mock("./applicants", () => ({
 const auth = { tenantId: "tenant-a", createdByUserId: "user-a", supabase: {} };
 beforeEach(() => {
   vi.resetAllMocks();
+  edition.smb = false;
   vi.mocked(requireInboundApiAuth).mockResolvedValue(auth as never);
 });
 describe("inbound route security", () => {
@@ -84,6 +90,19 @@ describe("inbound route security", () => {
     const response = await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }));
     expect(response.status).toBe(500);
     expect(await response.text()).not.toContain("internal credential details");
+  });
+  it("refuses MSP-sourced jobs for SMB tenants before any write", async () => {
+    edition.smb = true;
+    const response = await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source_type: "MSP", msp_name: "Acme MSP" }) }));
+    expect(response.status).toBe(403);
+    expect(createInboundJob).not.toHaveBeenCalled();
+  });
+  it("forces SMB inbound jobs to Internal", async () => {
+    edition.smb = true;
+    vi.mocked(createInboundJob).mockResolvedValue({ id: "job", title: "test", status: "draft", external_req_id: null, created: true });
+    const response = await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "RN" }) }));
+    expect(response.status).toBe(201);
+    expect(createInboundJob).toHaveBeenCalledWith({}, expect.objectContaining({ body: expect.objectContaining({ source_type: "Internal", placement_type: "Internal" }) }));
   });
   it.each(["null", "[]", "bad json"])("rejects malformed job bodies: %s", async (body) => {
     expect((await createJob(new NextRequest("https://example.com/api/v1/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body }))).status).toBe(400);

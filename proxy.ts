@@ -196,7 +196,7 @@ async function modulePageDenial(request: NextRequest, actor: User): Promise<Next
     return new NextResponse("Forbidden", { status: 403 });
   }
   const home = new URL("/admin_recruiter/home", request.url);
-  home.searchParams.set("access", "denied");
+  home.searchParams.set("access", decision.code === "edition_gated" ? "edition" : "denied");
   return NextResponse.redirect(home);
 }
 

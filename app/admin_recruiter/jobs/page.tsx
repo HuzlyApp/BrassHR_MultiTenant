@@ -58,6 +58,7 @@ import { isJobRequisitionOpen } from "@/lib/jobs/public-application-routing";
 import {
   DEFAULT_JOB_COLUMNS,
   JOB_COLUMN_OPTIONS,
+  filterJobColumnsForEdition,
   jobColumnLabel,
   jobListColumnClassName,
   isSortableJobColumn,
@@ -595,6 +596,7 @@ function JobActionsMenuPortal({
   tenantSlug,
   duplicateBusy = false,
   canEditJobs = true,
+  isSmb = false,
   onClose,
   onImportFromMsp,
   onAddCandidate,
@@ -609,6 +611,7 @@ function JobActionsMenuPortal({
   tenantSlug: string | null;
   duplicateBusy?: boolean;
   canEditJobs?: boolean;
+  isSmb?: boolean;
   onClose: () => void;
   onImportFromMsp: () => void;
   onAddCandidate: (job: JobListRow) => void;
@@ -774,7 +777,7 @@ function JobActionsMenuPortal({
           View Public Listing
         </Link>
       ) : null}
-      {canEditJobs ? (
+      {canEditJobs && !isSmb ? (
         <button
           type="button"
           role="menuitem"
@@ -821,7 +824,8 @@ export default function AdminRecruiterJobsPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const showListing = searchParams.get("view") === "all";
-  const { canEdit, canDelete } = useStaffModuleAccess();
+  const { canEdit, canDelete, edition } = useStaffModuleAccess();
+  const isSmb = edition === "smb";
   const canEditJobs = canEdit("jobs");
   const canDeleteJobs = canDelete("jobs");
 
@@ -836,6 +840,15 @@ export default function AdminRecruiterJobsPage() {
   const jobsRequestRef = useRef(0);
   const jobsNetworkReadyRef = useRef(false);
   const [jobTab, setJobTab] = useState<JobTab>(() => parseJobTab(searchParams.get("tab")));
+  useEffect(() => {
+    if (isSmb && (jobTab === "internal" || jobTab === "msp")) {
+      setJobTab("all");
+    }
+  }, [isSmb, jobTab]);
+  const visibleJobTabs = useMemo(
+    () => (isSmb ? JOB_TABS.filter((tab) => tab.id !== "internal" && tab.id !== "msp") : JOB_TABS),
+    [isSmb]
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionErrorModal, setActionErrorModal] = useState<JobActionErrorModalState | null>(null);
@@ -1295,9 +1308,10 @@ export default function AdminRecruiterJobsPage() {
     () =>
       visibleJobColumnsForTab(
         listColumnOrder.length ? listColumnOrder : DEFAULT_JOB_COLUMNS,
-        jobTab
+        jobTab,
+        isSmb
       ),
-    [jobTab, listColumnOrder]
+    [isSmb, jobTab, listColumnOrder]
   );
 
   const handleExportCsv = useCallback(() => {
@@ -2003,7 +2017,7 @@ export default function AdminRecruiterJobsPage() {
         aria-label="Jobs navigation"
       >
         <div className="flex w-max flex-nowrap items-center gap-5">
-          {JOB_TABS.map((tab) => {
+          {visibleJobTabs.map((tab) => {
             const active = jobTab === tab.id;
             return (
               <button
@@ -2393,6 +2407,7 @@ export default function AdminRecruiterJobsPage() {
           tenantSlug={tenantSlug}
           duplicateBusy={duplicateBusyId === openActionsMenu.job.id}
           canEditJobs={canEditJobs}
+          isSmb={isSmb}
           onClose={() => setOpenActionsMenu(null)}
           onImportFromMsp={handleImportFromMsp}
           onAddCandidate={(job) => {
@@ -2423,9 +2438,15 @@ export default function AdminRecruiterJobsPage() {
         key={editColumnsOpen ? "job-cols-open" : "job-cols-closed"}
         open={editColumnsOpen}
         onOpenChange={setEditColumnsOpen}
-        options={JOB_COLUMN_OPTIONS}
-        value={listColumnOrder}
-        defaultValue={DEFAULT_JOB_COLUMNS}
+        options={
+          isSmb
+            ? JOB_COLUMN_OPTIONS.filter((col) =>
+                filterJobColumnsForEdition([col.id], true).length > 0
+              )
+            : JOB_COLUMN_OPTIONS
+        }
+        value={filterJobColumnsForEdition(listColumnOrder, isSmb)}
+        defaultValue={filterJobColumnsForEdition(DEFAULT_JOB_COLUMNS, isSmb)}
         title="Edit Columns"
         description="Choose which columns appear in the jobs list and drag to reorder them."
         onSave={(order) => {
@@ -2438,6 +2459,7 @@ export default function AdminRecruiterJobsPage() {
         key={editFiltersOpen ? "job-filters-open" : "job-filters-closed"}
         open={editFiltersOpen}
         onOpenChange={setEditFiltersOpen}
+        isSmb={isSmb}
         value={editFiltersValue}
         options={{
           professions: professionOptions,

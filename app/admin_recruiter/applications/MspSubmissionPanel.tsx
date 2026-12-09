@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import {
   MSP_PACKET_VARIANT_LABELS,
   type MspPacketVariant,
@@ -30,6 +31,7 @@ export function MspSubmissionPanel({
   applicationId: string;
   onSubmitted?: (statusName: string) => void;
 }) {
+  const isSmb = useSeededTenantEdition() === "smb";
   const [view, setView] = useState<SubmissionView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -59,8 +61,11 @@ export function MspSubmissionPanel({
   }, [applicationId]);
 
   useEffect(() => {
+    if (isSmb) return;
     void load();
-  }, [load]);
+  }, [isSmb, load]);
+
+  if (isSmb) return null;
 
   async function submit() {
     if (!view?.decision.ready || busy) return;

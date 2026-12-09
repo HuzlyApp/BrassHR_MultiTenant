@@ -13,6 +13,7 @@ import {
 } from "@/lib/interviews/format";
 import { addEasternDays, easternDateString, easternHour, formatEastern } from "@/lib/datetime/eastern";
 import { localDateString, localTimeString, scheduleRowToIso } from "@/lib/interviews/schedule-fields";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -547,13 +548,16 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
       .slice(0, 5)
       .map((entry) => entry.item);
 
-    const jobsByClient = ((jobsRes.error ? [] : (jobsRes.data ?? [])) as JobRequisitionRow[]).map((row) => ({
-      id: row.id,
-      clientName: jobClientName(row),
-      role: jobRoleName(row),
-      agoLabel: agoLabel(row.created_at),
-      href: `/admin_recruiter/jobs/${row.id}`,
-    }));
+    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+    const jobsByClient = smb
+      ? []
+      : ((jobsRes.error ? [] : (jobsRes.data ?? [])) as JobRequisitionRow[]).map((row) => ({
+          id: row.id,
+          clientName: jobClientName(row),
+          role: jobRoleName(row),
+          agoLabel: agoLabel(row.created_at),
+          href: `/admin_recruiter/jobs/${row.id}`,
+        }));
 
     return {
       greeting: greetingForHour(easternHour(new Date())),
