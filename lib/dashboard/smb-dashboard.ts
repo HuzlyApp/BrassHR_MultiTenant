@@ -561,10 +561,14 @@ export async function buildSmbDashboardPayload(
       sortKey: `${row.start_date} 00:01`,
     })),
   ];
-  const upcomingEvents = events
+  const upcomingEvents: SmbEventItem[] = events
     .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
     .slice(0, FEED_LIMIT)
-    .map(({ sortKey: _sortKey, ...event }) => event);
+    .map((event) => {
+      const { sortKey, ...rest } = event;
+      void sortKey;
+      return rest;
+    });
 
   const userName =
     [profileRes.data?.first_name, profileRes.data?.last_name].filter(Boolean).join(" ").trim() || "there";

@@ -76,7 +76,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       "/admin_recruiter/dashboard",
       "/admin_recruiter/launch-pad",
     ],
-    apiPrefixes: ["/api/admin/dashboard-overview", "/api/admin/dashboard-analytics"],
+    apiPrefixes: ["/api/admin/dashboard-overview", "/api/admin/dashboard-analytics", "/api/admin/smb-dashboard"],
     sortOrder: 10,
     alwaysGranted: true,
   },
