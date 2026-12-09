@@ -19,6 +19,18 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("Dialpad calls and texts", () => {
+  it("allows sign-in storage access and can reload a blocked dialer", async () => {
+    render(<CallSettingsPanel />);
+    const frame = screen.getByTitle("Dialpad");
+    expect(frame.getAttribute("sandbox")).toContain("allow-storage-access-by-user-activation");
+    expect(screen.getByRole("link", { name: "Sign in to Dialpad" })).toHaveAttribute("href", "https://dialpad.com/login");
+    const data = { api: "opencti_dialpad", method: "user_authentication", payload: { user_authenticated: true } };
+    await act(async () => { window.dispatchEvent(new MessageEvent("message", { source: window, origin: "https://dialpad.com", data })); });
+    expect(screen.getByRole("status")).toHaveTextContent("Signed in to Dialpad");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Reload dialer" }));
+    expect(screen.getByTitle("Dialpad")).not.toBe(frame);
+    expect(screen.getByRole("status")).toHaveTextContent("Sign in using the Dialpad panel");
+  });
   it("keeps native call and message controls visible even when logs fail", async () => {
     vi.mocked(fetch).mockRejectedValue(new Error("Logs unavailable"));
     render(<CallSettingsPanel />);

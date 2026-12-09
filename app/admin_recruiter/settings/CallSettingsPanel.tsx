@@ -22,6 +22,7 @@ export default function CallSettingsPanel() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
+  const [dialerVersion, setDialerVersion] = useState(0);
   const [signedInName, setSignedInName] = useState("");
   const [calls, setCalls] = useState<DialpadCallLog[]>([]);
   const [events, setEvents] = useState<DialpadEvent[]>([]);
@@ -49,7 +50,7 @@ export default function CallSettingsPanel() {
       setCalls(body.calls ?? []);
       setEvents(body.events ?? []);
       setError(body.callsError ?? null);
-      setCaptureError(body.configured === false ? "Dialpad API capture is not configured for this tenant. You can still use the Dialpad dialer." : body.captureError ?? null);
+      setCaptureError(body.configured === false ? "Call history, captured texts, and AI logs are unavailable until your administrator configures this company's Dialpad connection. Sign in to the dialer to make calls and send texts." : body.captureError ?? null);
     } catch (cause) {
       if (signal?.aborted) return;
       setError(cause instanceof Error && ["TimeoutError", "AbortError"].includes(cause.name)
@@ -141,11 +142,22 @@ export default function CallSettingsPanel() {
             <p className="text-xs text-[#6B7280]">Answer, mute, select audio devices, and end calls in the Dialpad panel. Open Messages there to send and receive texts.</p>
           </form>
         </div>
-        <iframe ref={iframeRef} title="Dialpad" src={process.env.NODE_ENV === "test" ? "about:blank" : DIALPAD_CTI_SRC}
+        <div className="w-full max-w-[400px] space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <a href="https://dialpad.com/login" target="_blank" rel="noopener noreferrer" className={buttonClass}>Sign in to Dialpad</a>
+          <button type="button" className={buttonClass} onClick={() => {
+            setAuthenticated(false);
+            setSignedInName("");
+            setDialerVersion((version) => version + 1);
+          }}>Reload dialer</button>
+        </div>
+        <p className="text-xs text-[#6B7280]">If the panel is blank or blocked, sign in using the link above, then reload the dialer. Allow third-party cookies for Dialpad. In Brave, check Shields for this site, or open this page in Chrome.</p>
+        <iframe key={dialerVersion} ref={iframeRef} title="Dialpad" src={process.env.NODE_ENV === "test" ? "about:blank" : DIALPAD_CTI_SRC}
           allow="microphone; speaker-selection; autoplay; camera; display-capture; hid"
-          sandbox="allow-popups allow-popups-to-escape-sandbox allow-scripts allow-same-origin allow-forms"
+          sandbox="allow-popups allow-popups-to-escape-sandbox allow-scripts allow-same-origin allow-forms allow-storage-access-by-user-activation"
           onLoad={() => postDialpadCti(iframeRef.current?.contentWindow, dialpadCtiCommand("enable_current_tab"))}
           className="h-[520px] w-full max-w-[400px] rounded-xl border border-[#E5E7EB] bg-white" />
+        </div>
       </div>
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Call logs</h2>
