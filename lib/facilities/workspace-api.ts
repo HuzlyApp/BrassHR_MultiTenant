@@ -5,7 +5,8 @@ import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-eff
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { facilityAccessSchema } from "./access-input";
 import { facilityPersonDetailResponse } from "./person-detail";
-import type { RosterPerson } from "./workspace-types";
+import { loadClientFacilityRoster } from "./client-roster";
+import type { FacilityWorkspace, RosterPerson } from "./workspace-types";
 
 const assignmentSchema = z.object({ kind: z.enum(["applicant", "worker"]), personId: z.string().uuid() });
 const removalSchema = z.object({ assignmentId: z.string().uuid() });
@@ -39,7 +40,7 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
       payload = { ...parsed.data, ...(input.userId ? { userId: input.userId } : {}) };
       action = input.linkClient ? "link_client" : input.userId ? "set_access" : request.method === "DELETE" ? "unassign" : "assign";
     }
-    const { data, error } = await sb.rpc("facility_workspace", {
+    const { data: rpcData, error } = await sb.rpc("facility_workspace", {
       p_actor: auth.userId, p_tenant: tenantId, p_facility: facilityId ?? null, p_action: action, p_payload: payload,
     });
     if (error) {
@@ -47,6 +48,7 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
       if (status === 500) console.error("[facility-workspace]", error);
       return NextResponse.json({ error: status === 403 ? "Facility access denied" : status === 400 ? "Invalid assignment" : "Could not load facility data" }, { status });
     }
+    const data = rpcData?.isClient && auth.role === "client_portal" ? await loadClientFacilityRoster(sb, tenantId, rpcData as FacilityWorkspace, facilityId) : rpcData;
     if (input.person) {
       const person = (data?.people as RosterPerson[] | undefined)?.find(p => p.kind === input.person!.kind && p.person_id === input.person!.personId);
       if (!person) return NextResponse.json({ error: "Facility access denied" }, { status: 403, headers: { "Cache-Control": "private, no-store" } });

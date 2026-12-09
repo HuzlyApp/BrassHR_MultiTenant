@@ -58,3 +58,16 @@ it("offers manager assignment from the facility's manager tab", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "Facility Managers" }));
   expect(screen.getByRole("button", { name: "Assign Facility Manager", exact: true })).toBeInTheDocument();
 });
+
+it("shows Client managers and people while hiding assignment and user-management controls", async () => {
+  state.fetch.mockResolvedValue({ ok: true, json: async () => ({ ...data, managers: [{ user_id: "m", facility_id: "a", first_name: "Alex", last_name: "Manager", assigned_at: "2026-12-01" }], facilities: data.facilities.map(f => ({ ...f, can_manage_assignments: true })) }) });
+  render(<FacilityRoster manager clientOnly facilityId="a" />);
+  await screen.findByText("Approved Person");
+  fireEvent.click(screen.getByRole("tab", { name: "Facility Managers" }));
+  expect(screen.getByText(/Alex Manager/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Assign Facility Manager" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Manage each manager/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Applicants" }));
+  expect(screen.queryByRole("button", { name: "Assign applicant" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Unassign" })).not.toBeInTheDocument();
+});

@@ -31,6 +31,11 @@ describe("facility manager boundary", () => {
   });
 });
 
-it("keeps person profiles unavailable to Client logins", () => {
-  expect(facilityManagerPathAllows("/api/admin/facility-portal/people/applicant/11111111-1111-4111-8111-111111111111", "GET", "client_portal")).toBe(false);
+it("admits only read-only person profiles for Client logins", () => {
+  expect(facilityManagerPathAllows("/api/admin/facility-portal/people/applicant/11111111-1111-4111-8111-111111111111", "GET", "client_portal")).toBe(true);
+});
+
+it.each(["POST", "PUT", "DELETE"])("denies client mutation using %s", method => {
+  expect(facilityManagerPathAllows("/api/admin/facility-portal", method, "client_portal")).toBe(false);
+  expect(facilityManagerPathAllows("/api/admin/facility-portal/people/applicant/11111111-1111-4111-8111-111111111111", method, "client_portal")).toBe(false);
 });
