@@ -14,6 +14,7 @@ import {
   Handshake,
   Layers,
   Mail,
+  Phone,
   RefreshCw,
   ShieldCheck,
   UploadCloud,
@@ -417,6 +418,7 @@ export default function CandidateWorkflowStepModal({
   workerId,
   onStepUpdated,
   onScheduleInterview,
+  phoneCall,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -428,6 +430,7 @@ export default function CandidateWorkflowStepModal({
   onStepUpdated?: () => void | Promise<void>;
   /** Shown on interview steps until the interview outcome is recorded. */
   onScheduleInterview?: () => void;
+  phoneCall?: { phone: string | null };
 }) {
   const branding = useTenantBranding();
   const hireJourneyTheme = useHireJourneyTheme();
@@ -1032,7 +1035,24 @@ export default function CandidateWorkflowStepModal({
                   />
                 ) : null}
 
-                {inspection.emptyState ? (
+                {phoneCall && interviewState ? (
+                  <Section title="Phone call">
+                    <p className="text-sm text-slate-600">
+                      Call the candidate without scheduling a meeting. Add your notes, then select Mark Completed after the interview.
+                    </p>
+                    {phoneCall.phone?.trim() ? (
+                      <a
+                        href={`tel:${phoneCall.phone.replace(/[^+\d]/g, "")}`}
+                        className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-[color:var(--brand-primary)] underline"
+                      >
+                        <Phone className="h-4 w-4" aria-hidden />
+                        {phoneCall.phone}
+                      </a>
+                    ) : (
+                      <p className="mt-3 text-sm text-amber-800">No phone number is available for this candidate.</p>
+                    )}
+                  </Section>
+                ) : inspection.emptyState ? (
                   <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                     {inspection.emptyState}
                   </p>

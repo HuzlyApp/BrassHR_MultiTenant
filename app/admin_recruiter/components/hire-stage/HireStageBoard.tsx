@@ -93,6 +93,7 @@ export function HireStageBoard({
   const progressMeta = useMemo(() => hireStageProgressMeta(stages), [stages]);
 
   const [openStepId, setOpenStepId] = useState<string | null>(null);
+  const [phoneCallOpen, setPhoneCallOpen] = useState(false);
   const [inspection, setInspection] = useState<WorkflowStepInspection | null>(null);
   const [inspectionLoading, setInspectionLoading] = useState(false);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
@@ -183,13 +184,15 @@ export function HireStageBoard({
     }
   }
 
-  function openStep(step: CandidateWorkflowStepView) {
+  function openStep(step: CandidateWorkflowStepView, phoneCall = false) {
     if (lifecycle === "pre_hire" && isStepLockedAfterScreeningRejection(step, steps)) return;
+    setPhoneCallOpen(phoneCall);
     setOpenStepId(step.id);
     void fetchInspection(step.id);
   }
 
   function closeStep() {
+    setPhoneCallOpen(false);
     setOpenStepId(null);
     setInspection(null);
     setInspectionError(null);
@@ -329,6 +332,7 @@ export function HireStageBoard({
                 knownApplication={knownApplication}
                 onInspectStep={openStep}
                 onScheduleInterview={openSchedule}
+                onPhoneCall={workerId ? (step) => openStep(step, true) : undefined}
                 onRefresh={onWorkflowChanged}
                 onStatusChanged={(next) => {
                   if (next && onStatusChanged) onStatusChanged(next);
@@ -374,6 +378,7 @@ export function HireStageBoard({
         workerId={workerId}
         onStepUpdated={handleStepUpdated}
         onScheduleInterview={lifecycle === "pre_hire" && workerId ? openSchedule : undefined}
+        phoneCall={phoneCallOpen ? { phone: profile.phone ?? null } : undefined}
       />
 
       {workerId ? (
