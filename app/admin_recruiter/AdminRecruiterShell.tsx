@@ -90,7 +90,7 @@ export default function AdminRecruiterShell({
 }: {
   children: ReactNode;
   initialAccess?: StaffAccessRecord | null;
-  facilityManager?: { branding: import("@/lib/tenant/tenant-branding").TenantBranding; account: import("@/lib/account/types").AccountData };
+  facilityManager?: { role?: string; branding: import("@/lib/tenant/tenant-branding").TenantBranding; account: import("@/lib/account/types").AccountData };
 }) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
@@ -202,6 +202,7 @@ export default function AdminRecruiterShell({
             >
               <AdminRecruiterSidebar
                 facilityManager={Boolean(facilityManager)}
+                clientPortal={facilityManager?.role === "client_portal"}
                 collapsed={sidebarCollapsed}
                 isMobileOpen={mobileSidebarOpen}
                 onMobileClose={closeMobileNav}
@@ -221,6 +222,7 @@ export default function AdminRecruiterShell({
                 {!facilityManager && <GodAdminImpersonationBanner />}
                 <AdminRecruiterHeader
                   facilityManager={Boolean(facilityManager)}
+                  clientPortal={facilityManager?.role === "client_portal"}
                   onMenuClick={() => setMobileSidebarOpen(true)}
                   mobileNavOpen={mobileSidebarOpen}
                   sidebarCollapsed={sidebarCollapsed}

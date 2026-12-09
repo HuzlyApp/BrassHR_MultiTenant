@@ -250,15 +250,21 @@ export function brandingFontSizePx(sizeId: TenantBrandingFontSizeId): number {
   );
 }
 
+/** 12px when the 12px option is selected (delta -2px), otherwise 0px. Mirrors globals.css. */
+const BRAND_12PX_OPTION_MIN_CSS =
+  "clamp(0px, calc((-1px - var(--brand-font-delta, 0px)) * 12), 12px)";
+const BRAND_12PX_OPTION_PX = 12;
+
 /**
  * Inline-style font size that follows the tenant "Base font size" setting, matching
  * the text remap rules in globals.css: the design size moves by the same pixel delta
  * (--brand-font-delta = base - 14px), and never drops below 11px (or the design size
- * when that is already smaller). Outside a tenant-branded surface the delta is 0.
+ * when that is already smaller). With the 12px option nothing renders below 12px.
+ * Outside a tenant-branded surface the delta is 0.
  */
 export function brandScaledFontSize(designPx: number): string {
   const floor = Math.min(designPx, 11);
-  return `max(${floor}px, calc(${designPx}px + var(--brand-font-delta, 0px)))`;
+  return `max(${BRAND_12PX_OPTION_MIN_CSS}, ${floor}px, calc(${designPx}px + var(--brand-font-delta, 0px)))`;
 }
 
 /** Design body size the tenant "Base font size" replaces (text-sm / text-[14px]). */
@@ -272,8 +278,10 @@ export function brandScaledFontSizePx(
   designPx: number,
   sizeId: TenantBrandingFontSizeId
 ): number {
-  const delta = brandingFontSizePx(sizeId) - BRAND_DESIGN_BODY_FONT_PX;
-  return Math.max(Math.min(designPx, 11), designPx + delta);
+  const basePx = brandingFontSizePx(sizeId);
+  const delta = basePx - BRAND_DESIGN_BODY_FONT_PX;
+  const optionMin = basePx === BRAND_12PX_OPTION_PX ? BRAND_12PX_OPTION_PX : 0;
+  return Math.max(optionMin, Math.min(designPx, 11), designPx + delta);
 }
 
 /** Inline-style line height that moves with brandScaledFontSize. */

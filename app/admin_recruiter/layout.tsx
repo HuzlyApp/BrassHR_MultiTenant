@@ -1,3 +1,4 @@
+import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { cookies, headers } from "next/headers";
@@ -28,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AdminRecruiterLayout({ children }: { children: ReactNode }) {
   const auth = await getCachedStaffApiSession();
-  if (!(auth instanceof NextResponse) && auth.role === "facility_manager" && !auth.godAdmin) {
+  if (!(auth instanceof NextResponse) && isFacilityPortalRole(auth.role) && !auth.godAdmin) {
     const scope = await getCachedStaffTenantScope(auth.authUser);
     if (scope.mode !== "scoped") return null;
     const branding = await loadPublicTenantBranding({ tenantId: scope.tenantId });
@@ -37,7 +38,7 @@ export default async function AdminRecruiterLayout({ children }: { children: Rea
       id: auth.userId, email: auth.email ?? undefined, app_metadata: {}, aud: auth.authUser.aud, created_at: auth.authUser.created_at,
       user_metadata: { full_name: auth.authUser.user_metadata?.full_name, name: auth.authUser.user_metadata?.name },
     };
-    return <AdminRecruiterShell initialAccess={initialAccess} facilityManager={{ branding, account: { user, profile: null, organization: null, settings: null, checklist: null } }}>{children}</AdminRecruiterShell>;
+    return <AdminRecruiterShell initialAccess={initialAccess} facilityManager={{ role: auth.role, branding, account: { user, profile: null, organization: null, settings: null, checklist: null } }}>{children}</AdminRecruiterShell>;
   }
   const initialAccess = await getCachedStaffAccessSeed();
   return <AdminRecruiterShell initialAccess={initialAccess}>{children}</AdminRecruiterShell>;

@@ -69,3 +69,16 @@ it("filters out suspended accounts, other staff roles, and already assigned mana
   await screen.findByRole("option", { name: /Pending Manager/ });
   expect(screen.queryByRole("option", { name: /Suspended|Admin|Jamie Manager/ })).not.toBeInTheDocument();
 });
+
+it("assigns Client logins with no management permission option", async () => {
+  state.users = [{ ...manager, role: "client_portal" }];
+  render(<AssignFacilityManager portalRole="client_portal" facility={facility} assignedUserIds={[]} onAssigned={state.assigned} />);
+  fireEvent.click(screen.getByRole("button", { name: "Assign Client", exact: true }));
+  await screen.findByRole("option", { name: /Jamie Manager/ });
+  fireEvent.change(screen.getByRole("combobox", { name: "Client", exact: true }), { target: { value: "manager-a" } });
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  submit();
+  await waitFor(() => expect(state.assigned).toHaveBeenCalledOnce());
+  const put = state.fetch.mock.calls.find(([, init]) => init?.method === "PUT")!;
+  expect(JSON.parse(String(put[1].body)).facilities.at(-1).canManageAssignments).toBe(false);
+});

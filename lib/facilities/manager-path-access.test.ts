@@ -10,6 +10,11 @@ describe("facility manager boundary", () => {
     expect(facilityManagerPathAllows("/api/admin/facility-portal", "PATCH")).toBe(false);
     expect(facilityManagerPathAllows("/api/admin/access", "POST")).toBe(false);
     expect(facilityManagerPathAllows("/api/admin/header-search", "GET")).toBe(false);
+    const person = "/api/admin/facility-portal/people/applicant/11111111-1111-4111-8111-111111111111";
+    expect(facilityManagerPathAllows(person, "GET")).toBe(true);
+    expect(facilityManagerPathAllows(person, "PATCH")).toBe(false);
+    expect(facilityManagerPathAllows(`${person}/edit`, "GET")).toBe(false);
+    expect(facilityManagerPathAllows(person.replace("applicant", "admin"), "GET")).toBe(false);
   });
   it("allows only the read-only sign-in completion check", () => {
     expect(facilityManagerPathAllows("/api/auth/recruiter-onboarding-status?tenant=zippycorp", "GET")).toBe(true);
@@ -24,4 +29,8 @@ describe("facility manager boundary", () => {
     expect(facilityAccessSchema.safeParse({ ...input, clientId: "bad" }).success).toBe(false);
     expect(facilityAccessSchema.safeParse({ ...input, facilities: [] }).success).toBe(true);
   });
+});
+
+it("keeps person profiles unavailable to Client logins", () => {
+  expect(facilityManagerPathAllows("/api/admin/facility-portal/people/applicant/11111111-1111-4111-8111-111111111111", "GET", "client_portal")).toBe(false);
 });

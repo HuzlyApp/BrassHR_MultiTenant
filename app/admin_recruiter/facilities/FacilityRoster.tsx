@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FacilityWorkspace, RosterPerson } from "@/lib/facilities/workspace-types";
 import AssignFacilityManager from "./AssignFacilityManager";
+import FacilityPersonProfile from "@/app/admin_recruiter/my-facilities/FacilityPersonProfile";
 import { exportRowsAsCsv } from "@/lib/admin/export-list-download";
 
 type Option = { id: string; kind: "applicant" | "worker"; first_name: string | null; last_name: string | null; job_role: string | null; status: string | null };
@@ -13,13 +14,14 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
   facilityId?: string; manager?: boolean; canEdit?: boolean; canDelete?: boolean;
 }) {
   const [data, setData] = useState<FacilityWorkspace | null>(null);
-  const [tab, setTab] = useState<"applicant" | "worker" | "managers">("applicant");
+  const [tab, setTab] = useState<"applicant" | "worker" | "managers" | "clients">("applicant");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [options, setOptions] = useState<Option[]>([]);
   const [selection, setSelection] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selectedPerson, setSelectedPerson] = useState<RosterPerson | null>(null);
   const endpoint = manager ? `/api/admin/facility-portal${facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : ""}`
     : `/api/admin/facilities/${encodeURIComponent(facilityId ?? "")}/roster`;
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -86,20 +88,23 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
     ], "facility-assignments.csv");
   }
   if (!data) return <p role={error ? "alert" : "status"} className="p-4 text-sm">{error || "Loading facility assignments…"}</p>;
+  if (manager && selectedPerson && data.people.some(p => p.id === selectedPerson.id)) {
+    return <FacilityPersonProfile key={selectedPerson.id} person={selectedPerson} onClose={() => setSelectedPerson(null)} />;
+  }
   return <section className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-3 sm:p-4 lg:p-5">
     <h2 className="text-lg font-semibold">Assigned People</h2>
     <p className="text-sm text-slate-600">{facilityId ? 1 : data.facilities.length} {manager ? "authorized" : "active"} facilities · {data.people.filter(p => p.kind === "applicant").length} applicants · {data.people.filter(p => p.kind === "worker").length} workers</p>
     <div className="flex flex-wrap gap-2" role="tablist" aria-label="Facility records">
-      {(["applicant", "worker", ...(!manager ? ["managers"] : [])] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value}
+      {(["applicant", "worker", ...(!manager ? ["managers", "clients"] : [])] as const).map(value => <button key={value} type="button" role="tab" aria-selected={tab === value}
         className={`${button} ${tab === value ? "bg-slate-100 font-semibold" : ""}`} onClick={() => { setTab(value as typeof tab); setStatus(""); setSelection(""); }}>
-        {value === "applicant" ? "Applicants" : value === "worker" ? "Workers" : "Facility Managers"}</button>)}
+        {value === "applicant" ? "Applicants" : value === "worker" ? "Workers" : value === "managers" ? "Facility Managers" : "Clients"}</button>)}
     </div>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    {tab === "managers" ? <div className="space-y-3">
-      {facility && <AssignFacilityManager key={facility.id} facility={facility} assignedUserIds={data.managers.map(m => m.user_id)} onAssigned={() => load()} />}
+    {tab === "managers" || tab === "clients" ? <div className="space-y-3">
+      {facility && <AssignFacilityManager key={`${facility.id}-${tab}`} facility={facility} portalRole={tab === "clients" ? "client_portal" : "facility_manager"} assignedUserIds={(tab === "clients" ? data.clientUsers ?? [] : data.managers).map(m => m.user_id)} onAssigned={() => load()} />}
       <p className="text-sm text-slate-600">Manage each manager’s full client and facility access in User Management.</p>
-      {data.managers.length === 0 && <p>No Facility Managers assigned.</p>}
-      {data.managers.map(m => <p key={m.user_id} className="text-sm">{name(m)} · {m.can_manage_assignments ? "Can manage assignments" : "Read only"} · Assigned {new Date(m.assigned_at).toLocaleDateString()}</p>)}
+      {(tab === "clients" ? data.clientUsers ?? [] : data.managers).length === 0 && <p>{tab === "clients" ? "No Clients assigned." : "No Facility Managers assigned."}</p>}
+      {(tab === "clients" ? data.clientUsers ?? [] : data.managers).map(m => <p key={m.user_id} className="text-sm">{name(m)} · {m.can_manage_assignments ? "Can manage assignments" : "Read only"} · Assigned {new Date(m.assigned_at).toLocaleDateString()}</p>)}
     </div> : <>
       <div className="flex flex-wrap gap-2">
         <input aria-label="Search assigned people" placeholder="Search name, role, or location" className="min-w-48 flex-1 rounded-lg border px-3 py-2 text-sm" value={query} onChange={e => setQuery(e.target.value)} />
@@ -115,7 +120,7 @@ export default function FacilityRoster({ facilityId, manager = false, canEdit = 
         <button type="button" className={button} disabled={!selection || busy} onClick={() => void mutate("POST", { kind: tab, personId: selection })}>Confirm assignment</button>
       </div>}
       <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-collapse text-left text-sm"><thead className="bg-[#F3F4F6]"><tr className="border-b border-[#E5E7EB]">{["Name", "Role", "Status", "Location", "Assignment", "Assigned date", ...(deletable ? ["Action"] : [])].map(h => <th className="border-r border-[#E5E7EB] px-4 py-3 text-sm font-medium uppercase tracking-[0.08em] text-black" key={h}>{h}</th>)}</tr></thead>
-        <tbody>{people.map((p: RosterPerson) => <tr key={p.id} className="border-b"><td className="p-2">{name(p)}</td><td className="p-2">{p.job_role || "—"}</td><td className="p-2">{p.status || "—"}</td><td className="p-2">{p.location || "—"}</td><td className="p-2">{p.assignment_status}</td><td className="p-2">{new Date(p.assigned_at).toLocaleDateString()}</td>
+        <tbody>{people.map((p: RosterPerson) => <tr key={p.id} className="border-b"><td className="p-2">{manager ? <button type="button" className="text-[var(--brand-primary)] underline" onClick={() => setSelectedPerson(p)}>{name(p)}</button> : name(p)}</td><td className="p-2">{p.job_role || "—"}</td><td className="p-2">{p.status || "—"}</td><td className="p-2">{p.location || "—"}</td><td className="p-2">{p.assignment_status}</td><td className="p-2">{new Date(p.assigned_at).toLocaleDateString()}</td>
           {deletable && <td className="p-2"><button type="button" className={button} disabled={busy} onClick={() => { if (window.confirm(`Unassign ${name(p)}?`)) void mutate("DELETE", { assignmentId: p.id }); }}>Unassign</button></td>}</tr>)}</tbody></table></div>
       {people.length === 0 && <p className="text-sm text-slate-500">No assigned records match your filters.</p>}
       <details><summary className="cursor-pointer text-sm font-medium">Recent facility activity</summary><ul className="mt-2 space-y-2 text-sm">{data.activity.map(a => <li key={a.id}>{a.action} · {new Date(a.occurred_at).toLocaleString()}</li>)}</ul></details>

@@ -375,6 +375,7 @@ a[href] {
  * Tenant "Base font size" = the size of normal body text (design body is 14px:
  * text-sm / text-[14px]). Every other text size moves by the same pixel delta so
  * hierarchy is kept, and nothing at or above 11px in the design drops below 11px.
+ * When the 12px option is chosen, nothing renders below 12px (so the page reads as 12px).
  * Fixed line heights (leading-N / leading-[Npx]) grow by the same delta (never shrink)
  * so stacked title + subtitle lines keep their spacing at 16px / 18px.
  * Layout (rem spacing) is NOT scaled - only text. Inline styles use
@@ -396,112 +397,112 @@ a[href] {
   font-size: var(--brand-font-size, 14px);
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[8px\] {
-  font-size: max(8px, calc(8px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 8px, calc(8px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[9px\] {
-  font-size: max(9px, calc(9px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 9px, calc(9px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[10px\] {
-  font-size: max(10px, calc(10px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 10px, calc(10px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[11px\] {
-  font-size: max(11px, calc(11px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(11px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[12px\] {
-  font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[12\.6px\] {
-  font-size: max(11px, calc(12.6px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12.6px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[13px\] {
-  font-size: max(11px, calc(13px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(13px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[14px\] {
-  font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[15px\] {
-  font-size: max(11px, calc(15px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(15px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[16px\] {
-  font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[16\.8px\] {
-  font-size: max(11px, calc(16.8px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16.8px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[17px\] {
-  font-size: max(11px, calc(17px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(17px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[18px\] {
-  font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[20px\] {
-  font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[22px\] {
-  font-size: max(11px, calc(22px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(22px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[24px\] {
-  font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[26px\] {
-  font-size: max(11px, calc(26px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(26px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[27px\] {
-  font-size: max(11px, calc(27px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(27px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[28px\] {
-  font-size: max(11px, calc(28px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(28px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[30px\] {
-  font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[32px\] {
-  font-size: max(11px, calc(32px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(32px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[34px\] {
-  font-size: max(11px, calc(34px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(34px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[36px\] {
-  font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[38px\] {
-  font-size: max(11px, calc(38px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(38px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[42px\] {
-  font-size: max(11px, calc(42px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(42px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[48px\] {
-  font-size: max(11px, calc(48px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(48px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[56px\] {
-  font-size: max(11px, calc(56px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(56px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[72px\] {
-  font-size: max(11px, calc(72px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(72px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-xs {
-  font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-sm {
-  font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-base {
-  font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-lg {
-  font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-xl {
-  font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-2xl {
-  font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-3xl {
-  font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-4xl {
-  font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .leading-3 {
   line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
@@ -584,112 +585,112 @@ a[href] {
 
 @media (min-width: 640px) {
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[8px\] {
-    font-size: max(8px, calc(8px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 8px, calc(8px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[9px\] {
-    font-size: max(9px, calc(9px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 9px, calc(9px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[10px\] {
-    font-size: max(10px, calc(10px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 10px, calc(10px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[11px\] {
-    font-size: max(11px, calc(11px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(11px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[12px\] {
-    font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[12\.6px\] {
-    font-size: max(11px, calc(12.6px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12.6px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[13px\] {
-    font-size: max(11px, calc(13px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(13px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[14px\] {
-    font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[15px\] {
-    font-size: max(11px, calc(15px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(15px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[16px\] {
-    font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[16\.8px\] {
-    font-size: max(11px, calc(16.8px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16.8px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[17px\] {
-    font-size: max(11px, calc(17px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(17px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[18px\] {
-    font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[20px\] {
-    font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[22px\] {
-    font-size: max(11px, calc(22px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(22px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[24px\] {
-    font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[26px\] {
-    font-size: max(11px, calc(26px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(26px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[27px\] {
-    font-size: max(11px, calc(27px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(27px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[28px\] {
-    font-size: max(11px, calc(28px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(28px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[30px\] {
-    font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[32px\] {
-    font-size: max(11px, calc(32px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(32px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[34px\] {
-    font-size: max(11px, calc(34px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(34px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[36px\] {
-    font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[38px\] {
-    font-size: max(11px, calc(38px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(38px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[42px\] {
-    font-size: max(11px, calc(42px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(42px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[48px\] {
-    font-size: max(11px, calc(48px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(48px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[56px\] {
-    font-size: max(11px, calc(56px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(56px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-\[72px\] {
-    font-size: max(11px, calc(72px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(72px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-xs {
-    font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-sm {
-    font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-base {
-    font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-lg {
-    font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-xl {
-    font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-2xl {
-    font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-3xl {
-    font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:text-4xl {
-    font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .sm\:leading-3 {
     line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
@@ -773,112 +774,112 @@ a[href] {
 
 @media (min-width: 768px) {
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[8px\] {
-    font-size: max(8px, calc(8px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 8px, calc(8px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[9px\] {
-    font-size: max(9px, calc(9px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 9px, calc(9px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[10px\] {
-    font-size: max(10px, calc(10px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 10px, calc(10px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[11px\] {
-    font-size: max(11px, calc(11px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(11px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[12px\] {
-    font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[12\.6px\] {
-    font-size: max(11px, calc(12.6px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12.6px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[13px\] {
-    font-size: max(11px, calc(13px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(13px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[14px\] {
-    font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[15px\] {
-    font-size: max(11px, calc(15px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(15px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[16px\] {
-    font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[16\.8px\] {
-    font-size: max(11px, calc(16.8px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16.8px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[17px\] {
-    font-size: max(11px, calc(17px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(17px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[18px\] {
-    font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[20px\] {
-    font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[22px\] {
-    font-size: max(11px, calc(22px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(22px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[24px\] {
-    font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[26px\] {
-    font-size: max(11px, calc(26px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(26px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[27px\] {
-    font-size: max(11px, calc(27px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(27px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[28px\] {
-    font-size: max(11px, calc(28px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(28px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[30px\] {
-    font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[32px\] {
-    font-size: max(11px, calc(32px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(32px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[34px\] {
-    font-size: max(11px, calc(34px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(34px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[36px\] {
-    font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[38px\] {
-    font-size: max(11px, calc(38px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(38px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[42px\] {
-    font-size: max(11px, calc(42px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(42px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[48px\] {
-    font-size: max(11px, calc(48px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(48px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[56px\] {
-    font-size: max(11px, calc(56px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(56px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-\[72px\] {
-    font-size: max(11px, calc(72px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(72px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-xs {
-    font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-sm {
-    font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-base {
-    font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-lg {
-    font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-xl {
-    font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-2xl {
-    font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-3xl {
-    font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:text-4xl {
-    font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .md\:leading-3 {
     line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
@@ -962,112 +963,112 @@ a[href] {
 
 @media (min-width: 1024px) {
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[8px\] {
-    font-size: max(8px, calc(8px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 8px, calc(8px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[9px\] {
-    font-size: max(9px, calc(9px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 9px, calc(9px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[10px\] {
-    font-size: max(10px, calc(10px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 10px, calc(10px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[11px\] {
-    font-size: max(11px, calc(11px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(11px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[12px\] {
-    font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[12\.6px\] {
-    font-size: max(11px, calc(12.6px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12.6px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[13px\] {
-    font-size: max(11px, calc(13px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(13px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[14px\] {
-    font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[15px\] {
-    font-size: max(11px, calc(15px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(15px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[16px\] {
-    font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[16\.8px\] {
-    font-size: max(11px, calc(16.8px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16.8px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[17px\] {
-    font-size: max(11px, calc(17px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(17px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[18px\] {
-    font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[20px\] {
-    font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[22px\] {
-    font-size: max(11px, calc(22px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(22px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[24px\] {
-    font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[26px\] {
-    font-size: max(11px, calc(26px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(26px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[27px\] {
-    font-size: max(11px, calc(27px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(27px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[28px\] {
-    font-size: max(11px, calc(28px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(28px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[30px\] {
-    font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[32px\] {
-    font-size: max(11px, calc(32px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(32px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[34px\] {
-    font-size: max(11px, calc(34px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(34px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[36px\] {
-    font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[38px\] {
-    font-size: max(11px, calc(38px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(38px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[42px\] {
-    font-size: max(11px, calc(42px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(42px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[48px\] {
-    font-size: max(11px, calc(48px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(48px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[56px\] {
-    font-size: max(11px, calc(56px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(56px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-\[72px\] {
-    font-size: max(11px, calc(72px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(72px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-xs {
-    font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-sm {
-    font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-base {
-    font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-lg {
-    font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-xl {
-    font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-2xl {
-    font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-3xl {
-    font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:text-4xl {
-    font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .lg\:leading-3 {
     line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;
@@ -1151,112 +1152,112 @@ a[href] {
 
 @media (min-width: 1280px) {
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[8px\] {
-    font-size: max(8px, calc(8px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 8px, calc(8px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[9px\] {
-    font-size: max(9px, calc(9px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 9px, calc(9px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[10px\] {
-    font-size: max(10px, calc(10px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 10px, calc(10px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[11px\] {
-    font-size: max(11px, calc(11px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(11px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[12px\] {
-    font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[12\.6px\] {
-    font-size: max(11px, calc(12.6px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12.6px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[13px\] {
-    font-size: max(11px, calc(13px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(13px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[14px\] {
-    font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[15px\] {
-    font-size: max(11px, calc(15px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(15px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[16px\] {
-    font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[16\.8px\] {
-    font-size: max(11px, calc(16.8px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16.8px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[17px\] {
-    font-size: max(11px, calc(17px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(17px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[18px\] {
-    font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[20px\] {
-    font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[22px\] {
-    font-size: max(11px, calc(22px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(22px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[24px\] {
-    font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[26px\] {
-    font-size: max(11px, calc(26px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(26px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[27px\] {
-    font-size: max(11px, calc(27px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(27px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[28px\] {
-    font-size: max(11px, calc(28px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(28px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[30px\] {
-    font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[32px\] {
-    font-size: max(11px, calc(32px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(32px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[34px\] {
-    font-size: max(11px, calc(34px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(34px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[36px\] {
-    font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[38px\] {
-    font-size: max(11px, calc(38px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(38px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[42px\] {
-    font-size: max(11px, calc(42px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(42px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[48px\] {
-    font-size: max(11px, calc(48px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(48px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[56px\] {
-    font-size: max(11px, calc(56px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(56px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-\[72px\] {
-    font-size: max(11px, calc(72px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(72px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-xs {
-    font-size: max(11px, calc(12px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-sm {
-    font-size: max(11px, calc(14px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-base {
-    font-size: max(11px, calc(16px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(16px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-lg {
-    font-size: max(11px, calc(18px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(18px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-xl {
-    font-size: max(11px, calc(20px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(20px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-2xl {
-    font-size: max(11px, calc(24px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(24px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-3xl {
-    font-size: max(11px, calc(30px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(30px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:text-4xl {
-    font-size: max(11px, calc(36px + var(--brand-font-delta))) !important;
+    font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 11px, calc(36px + var(--brand-font-delta))) !important;
   }
   :is(.tenant-branded-surface, .tenant-branded-text) .xl\:leading-3 {
     line-height: max(12px, calc(12px + var(--brand-font-delta))) !important;

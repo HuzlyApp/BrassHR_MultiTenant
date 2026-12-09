@@ -38,3 +38,11 @@ it("uses the existing navigation for assigned facilities without showing broad s
   expect(screen.getAllByText("Facility Manager").length).toBeGreaterThan(0);
   expect(screen.getAllByRole("button", { name: "Logout" }).length).toBeGreaterThan(0);
 });
+
+it("gives a Client only Clients navigation despite broad cached staff grants", () => {
+  render(<QueryClientProvider client={new QueryClient()}><AdminRecruiterSidebar facilityManager clientPortal /></QueryClientProvider>);
+  expect(screen.getAllByRole("link", { name: "Clients", exact: true }).every(link => link.getAttribute("href") === "/admin_recruiter/clients")).toBe(true);
+  expect(screen.queryByRole("link", { name: "Hiring" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Facilities", exact: true })).not.toBeInTheDocument();
+  expect(screen.getAllByText("Client").length).toBeGreaterThan(0);
+});

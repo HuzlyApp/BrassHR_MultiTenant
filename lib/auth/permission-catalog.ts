@@ -472,6 +472,7 @@ export function roleKeyFromLabel(label: string): string | null {
 }
 
 export const RESERVED_ROLE_KEYS = new Set([
+  "client_portal",
   "facility_manager",
   "worker",
   "god_admin",

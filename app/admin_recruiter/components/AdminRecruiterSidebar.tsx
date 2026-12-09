@@ -74,6 +74,7 @@ const SIDEBAR_COLLAPSED_WIDTH_MOBILE = Math.round(SIDEBAR_COLLAPSED_WIDTH_NARROW
 
 type AdminRecruiterSidebarProps = {
   facilityManager?: boolean;
+  clientPortal?: boolean;
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
   collapsed?: boolean;
@@ -145,6 +146,7 @@ function NavPendingCue() {
 
 export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   facilityManager = false,
+  clientPortal = false,
   isMobileOpen = false,
   onMobileClose,
   collapsed = false,
@@ -219,6 +221,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   }, [canAccessLaunchPad, organization?.id]);
 
   const sidebarSections = useMemo(() => {
+    if (facilityManager && clientPortal) return [{ label: "Clients", href: "/admin_recruiter/clients", iconType: "Clients", matchPrefixes: ["/admin_recruiter/clients", "/admin_recruiter/facilities"] }] satisfies SidebarSection[];
     if (facilityManager) return [{ label: "Facilities", href: "/admin_recruiter/facilities", iconType: "Clients", matchPrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/my-facilities"] }] satisfies SidebarSection[];
     const clientSections = clientSidebarSectionsForEdition(edition);
     const base = unrestrictedAccess
@@ -232,6 +235,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
     if (canAccessLaunchPad && !launchPadComplete) return base;
     return base.filter((section) => section.label !== "Launch Pad");
   }, [
+    clientPortal,
     facilityManager,
     accessGodAdmin,
     canAccessLaunchPad,
@@ -282,9 +286,10 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
     );
   };
 
+  const profileHref = facilityManager ? (clientPortal ? "/admin_recruiter/clients" : "/admin_recruiter/facilities") : "/admin_recruiter/account/personal";
   const profileName = getAccountDisplayName(profile, user);
   const profileRole = (() => {
-    if (facilityManager) return "Facility Manager";
+    if (facilityManager) return clientPortal ? "Client" : "Facility Manager";
     const fromHeader = headerData.roleLabel?.trim() || null;
     const fromProfile = profile?.role_label?.trim() || null;
   const trustedHeader = Boolean(user?.id && headerData.userId === user.id);
@@ -847,8 +852,8 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
         >
           {!isCollapsed || isMobileRail ? (
             <Link
-              href={facilityManager ? "/admin_recruiter/my-facilities" : "/admin_recruiter/account/personal"}
-              onClick={() => handleNavClick(facilityManager ? "/admin_recruiter/my-facilities" : "/admin_recruiter/account/personal")}
+              href={profileHref}
+              onClick={() => handleNavClick(profileHref)}
               title="Profile"
               aria-label="Open profile"
               className="shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--brand-primary)]"

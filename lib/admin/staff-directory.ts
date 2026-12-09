@@ -1,3 +1,4 @@
+import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import { randomBytes } from "node:crypto";
 import { validateFacilityAccess } from "@/lib/facilities/access-input";
 import { emailDeliveryValidationMessage } from "@/lib/email/email-domain";
@@ -631,11 +632,12 @@ export async function inviteStaff(
   if (recipientError) throw new StaffDirectoryError(recipientError, "VALIDATION", 400);
 
   let facilityAccess;
-  if (parsed.role === "facility_manager") {
+  if (isFacilityPortalRole(parsed.role)) {
     try { facilityAccess = await validateFacilityAccess(supabase, params.tenantId, (params.input as Record<string, unknown>)?.facilityAccess); }
     catch (e) { throw new StaffDirectoryError(e instanceof Error ? e.message : "Invalid facility access", "VALIDATION", 400); }
   }
 
+  if (parsed.role === "client_portal" && facilityAccess) facilityAccess.facilities = facilityAccess.facilities.map(f => ({ ...f, canManageAssignments: false }));
   const tenant = await loadTenant(supabase, params.tenantId);
   const invitedRole = matchStaffRole(parsed.role, catalog);
   const dbRole = invitedRole?.storageKey;
@@ -1199,11 +1201,12 @@ export async function updateStaffMembership(
       throw new StaffDirectoryError("Choose a role from the list.", "VALIDATION", 400);
     }
     let nextFacilityAccess;
-    if (nextRole.key === "facility_manager") {
+    if (isFacilityPortalRole(nextRole.key)) {
       if (user?.tenant_id !== params.tenantId) throw new StaffDirectoryError("Facility Managers must belong to this tenant.", "VALIDATION", 400);
       try { nextFacilityAccess = await validateFacilityAccess(supabase, params.tenantId, params.facilityAccess); }
       catch (e) { throw new StaffDirectoryError(e instanceof Error ? e.message : "Invalid facility access", "VALIDATION", 400); }
     }
+    if (nextRole.key === "client_portal" && nextFacilityAccess) nextFacilityAccess.facilities = nextFacilityAccess.facilities.map(f => ({ ...f, canManageAssignments: false }));
     if (currentRole?.isAdmin && !nextRole.isAdmin) {
       const remaining = await countActiveAdmins(supabase, params.tenantId, params.userId);
       if (remaining < 1) {

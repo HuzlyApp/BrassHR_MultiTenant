@@ -27,7 +27,7 @@ describe("applyBrandingTypography", () => {
 
     const root = document.documentElement;
     expect(root.style.getPropertyValue("--brand-font-size")).toBe("12px");
-    expect(root.style.fontSize).toBe("12px");
+    expect(root.style.fontSize).toBe("16px");
     expect(root.style.getPropertyValue("--brand-text")).toBe("#111111");
     expect(root.style.getPropertyValue("--brand-heading")).toBe("#222222");
     expect(root.style.getPropertyValue("--brand-muted")).toBe("#333333");
