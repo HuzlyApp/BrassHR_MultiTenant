@@ -1,14 +1,39 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { facilityWorkspaceRequest } from "./workspace-api";
-const state = vi.hoisted(() => ({ authDenied: false, tenant: "11111111-1111-4111-8111-111111111111" as string | null, error: null as { code: string } | null, rpc: vi.fn() }));
+const state = vi.hoisted(() => ({ authDenied: false, tenant: "11111111-1111-4111-8111-111111111111" as string | null, error: null as { code: string } | null, rpc: vi.fn(), detail: vi.fn() }));
+vi.mock("./person-detail", () => ({ facilityPersonDetailResponse: state.detail }));
 vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => state.authDenied ? NextResponse.json({ error: "Unauthorized" }, { status: 401 }) : { userId: "verified-actor", authUser: { id: "verified-actor" }, role: "facility_manager", godAdmin: false } }));
 vi.mock("@/lib/email-templates/resolve-effective-tenant", () => ({ resolveEffectiveAdminTenantId: async () => state.tenant }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ rpc: state.rpc }) }));
 const facilityId = "22222222-2222-4222-8222-222222222222";
 const personId = "33333333-3333-4333-8333-333333333333";
-beforeEach(() => { state.authDenied = false; state.tenant = "11111111-1111-4111-8111-111111111111"; state.error = null; state.rpc.mockReset().mockImplementation(async () => ({ data: { people: [] }, error: state.error })); });
+beforeEach(() => { state.authDenied = false; state.tenant = "11111111-1111-4111-8111-111111111111"; state.error = null; state.detail.mockReset().mockImplementation(async () => NextResponse.json({ profile: {} })); state.rpc.mockReset().mockImplementation(async () => ({ data: { people: [] }, error: state.error })); });
 describe("facility workspace API trust boundary", () => {
+  it("denies guessed, revoked, and wrong-kind people before loading any profile or file", async () => {
+    const request = () => new Request(`https://test/api/admin/facility-portal/people/worker/${personId}?facilityId=${facilityId}&file=resume:guessed`);
+    const input = { person: { kind: "worker", personId } };
+    expect((await facilityWorkspaceRequest(request(), input)).status).toBe(403);
+    state.rpc.mockResolvedValueOnce({ data: { people: [{ person_id: personId, kind: "applicant" }] }, error: null });
+    expect((await facilityWorkspaceRequest(request(), input)).status).toBe(403);
+    state.error = { code: "42501" };
+    expect((await facilityWorkspaceRequest(request(), input)).status).toBe(403);
+    expect(state.detail).not.toHaveBeenCalled();
+  });
+  it("loads details only from a fresh authorized roster and ignores options and supplied tenant", async () => {
+    const person = { person_id: personId, kind: "applicant", facility_id: facilityId };
+    state.rpc.mockResolvedValueOnce({ data: { people: [person] }, error: null });
+    const response = await facilityWorkspaceRequest(new Request(`https://test/api/admin/facility-portal/people/applicant/${personId}?facilityId=${facilityId}&options=1&tenantId=outside&file=resume:one`), { person: { kind: "applicant", personId } });
+    expect(response.status).toBe(200);
+    expect(state.rpc).toHaveBeenCalledWith("facility_workspace", expect.objectContaining({ p_actor: "verified-actor", p_tenant: state.tenant, p_facility: facilityId, p_action: "view" }));
+    expect(state.detail).toHaveBeenCalledWith(expect.anything(), state.tenant, person, "resume:one");
+  });
+  it("rejects malformed person details before querying", async () => {
+    for (const person of [{ kind: "admin", personId }, { kind: "worker", personId: "bad" }]) {
+      expect((await facilityWorkspaceRequest(new Request("https://test/api/admin/facility-portal"), { person })).status).toBe(400);
+    }
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
   it("uses verified actor and tenant, ignoring client-supplied scope", async () => {
     const response = await facilityWorkspaceRequest(new Request(`https://test/api/admin/facility-portal?facilityId=${facilityId}&tenantId=outside`, {
       method: "POST", body: JSON.stringify({ kind: "worker", personId, tenantId: "outside", userId: "attacker" }),

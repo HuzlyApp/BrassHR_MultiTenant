@@ -13,6 +13,17 @@ const data = {
 beforeEach(() => { state.exportCsv.mockReset(); state.fetch.mockReset().mockResolvedValue({ ok: true, json: async () => data }); vi.stubGlobal("fetch", state.fetch); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("facility roster", () => {
+  it("opens an assigned name in the restricted profile and returns to the list", async () => {
+    render(<FacilityRoster manager facilityId="a" />);
+    await screen.findByRole("button", { name: "Approved Person" });
+    state.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ profile: { first_name: "Approved", last_name: "Person" }, files: [] }) });
+    fireEvent.click(screen.getByRole("button", { name: "Approved Person" }));
+    expect(await screen.findByRole("tab", { name: "Main Profile" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Back to list" }));
+    expect(screen.getByRole("button", { name: "Approved Person" })).toBeInTheDocument();
+  });
+
   it("shows separate searchable tabs and keeps a read-only manager free of assignment controls", async () => {
     render(<FacilityRoster manager facilityId="a" />);
     expect(await screen.findByText("Approved Person")).toBeInTheDocument();
