@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), eq: vi.fn(), update: vi.fn(), result: { data: { id: "record" } as unknown, error: null } }));
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), eq: vi.fn(), eqTables: [] as unknown[][], update: vi.fn(), result: { data: { id: "record" } as unknown, error: null } }));
 vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: mocks.auth }));
 vi.mock("@/lib/jobs/tenant", () => ({ resolveStaffTenantId: async () => "tenant-a" }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => database() }));
@@ -10,7 +10,7 @@ vi.mock("@/lib/facilities/staff-tenant-access", () => ({ resolveStaffFacilityTen
   return auth instanceof NextResponse ? { error: auth } : { supabase: database(), tenantId: "tenant-a", staffUserId: "staff" };
 } }));
 function database() {
-  return { from: () => {
+  return { from: (table: string) => {
     let mode: "read" | "write" = "read";
     let selected = "";
     const query = {
@@ -21,7 +21,7 @@ function database() {
       neq: () => query,
       ilike: () => query,
       limit: () => query,
-      eq: (...args: unknown[]) => { mocks.eq(...args); return query; },
+      eq: (...args: unknown[]) => { mocks.eq(...args); mocks.eqTables.push([table, ...args]); return query; },
       maybeSingle: async () => {
         if (mode === "write") return mocks.result;
         // Duplicate-name probe selects only id; detail loads select broader columns.
@@ -37,7 +37,7 @@ import { PATCH as facilityPatch } from "@/app/api/admin/facilities/[facilityId]/
 import { PATCH as workerPatch } from "@/app/api/admin/employment-workers/[workerId]/route";
 import { PATCH as clientPatch, GET as clientGet } from "@/app/api/admin/clients/[clientId]/route";
 const id = "11111111-1111-4111-8111-111111111111";
-beforeEach(() => { vi.clearAllMocks(); mocks.auth.mockResolvedValue({ userId: "staff", authUser: { id: "staff" } }); mocks.result = { data: { id }, error: null }; });
+beforeEach(() => { vi.clearAllMocks(); mocks.eqTables = []; mocks.auth.mockResolvedValue({ userId: "staff", authUser: { id: "staff" } }); mocks.result = { data: { id }, error: null }; });
 const targets = [
   { label: "facility", patch: (req: NextRequest, recordId = id) => facilityPatch(req, { params: Promise.resolve({ facilityId: recordId }) }) },
   { label: "worker", patch: (req: NextRequest, recordId = id) => workerPatch(req, { params: Promise.resolve({ workerId: recordId }) }) },
@@ -88,7 +88,11 @@ describe("directory edits", () => {
   });
   it("scopes both client details and facility contacts to the selected tenant", async () => {
     expect((await clientGet(new NextRequest("https://app.test/api/admin/clients/" + id), { params: Promise.resolve({ clientId: id }) })).status).toBe(200);
-    expect(mocks.eq.mock.calls.filter(([key]) => key === "tenant_id")).toHaveLength(2);
+    const tenantFilters = mocks.eqTables.filter(([, key]) => key === "tenant_id");
+    // Client detail + facility contacts, plus the edition check that gates Staffing-only routes.
+    expect(tenantFilters.filter(([table]) => table !== "tenant_categories")).toHaveLength(2);
+    expect(tenantFilters).toContainEqual(["tenant_categories", "tenant_id", "tenant-a"]);
+    expect(tenantFilters.every(([, , value]) => value === "tenant-a")).toBe(true);
     expect(mocks.eq).toHaveBeenCalledWith("client_id", id);
   });
 });

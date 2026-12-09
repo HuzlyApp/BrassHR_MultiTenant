@@ -44,8 +44,13 @@ function AccessDeniedNotice() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("access") !== "denied") return;
-    toast.error("You don't have access to that page.");
+    const accessParam = params.get("access");
+    if (accessParam !== "denied" && accessParam !== "edition") return;
+    toast.error(
+      accessParam === "edition"
+        ? "This feature is not available in your edition."
+        : "You don't have access to that page."
+    );
     params.delete("access");
     const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}`;
     window.history.replaceState(null, "", next);

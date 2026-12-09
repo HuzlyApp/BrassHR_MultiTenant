@@ -103,6 +103,10 @@ export function StaffAccessSeed({
 }
 
 /** Live module grants from `/api/admin/access` (source of truth for UI gates). */
+export function useSeededTenantEdition() {
+  return useContext(StaffAccessSeedContext)?.edition ?? null;
+}
+
 export function useStaffModuleAccess() {
   const seeded = useContext(StaffAccessSeedContext);
   const tenantId = seeded?.tenantId ?? "unknown";

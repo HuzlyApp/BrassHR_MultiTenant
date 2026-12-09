@@ -111,6 +111,7 @@ type EditCandidatesFiltersModalProps = {
   onAdvancedSearch?: () => void;
   /** Legacy All candidates: hide Score and Work Type fields. */
   simplifiedFilters?: boolean;
+  isSmb?: boolean;
 };
 
 const FIELD_SURFACE =
@@ -160,6 +161,7 @@ export function EditCandidatesFiltersModal({
   onSave,
   onAdvancedSearch,
   simplifiedFilters = false,
+  isSmb = false,
 }: EditCandidatesFiltersModalProps) {
   const branding = useTenantBranding();
   const brandVars = brandingToCssVars(branding) as CSSProperties;
@@ -308,18 +310,20 @@ export function EditCandidatesFiltersModal({
                 ))}
               </ModalFilterField>
 
-              <ModalFilterField
-                label="Client name"
-                value={draft.clientNameFilter}
-                onChange={(v) => setField("clientNameFilter", v)}
-                placeholder="All Client Names"
-              >
-                {(options.clientNameOptions ?? []).map((clientName) => (
-                  <option key={clientName} value={clientName}>
-                    {clientName}
-                  </option>
-                ))}
-              </ModalFilterField>
+              {!isSmb ? (
+                <ModalFilterField
+                  label="Client name"
+                  value={draft.clientNameFilter}
+                  onChange={(v) => setField("clientNameFilter", v)}
+                  placeholder="All Client Names"
+                >
+                  {(options.clientNameOptions ?? []).map((clientName) => (
+                    <option key={clientName} value={clientName}>
+                      {clientName}
+                    </option>
+                  ))}
+                </ModalFilterField>
+              ) : null}
 
               <ModalFilterField
                 label="Assignee"

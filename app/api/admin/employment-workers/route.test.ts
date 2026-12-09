@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-const mocks = vi.hoisted(() => ({ calls: [] as Array<[string, string, unknown]>, rows: {} as Record<string, unknown[]> }));
+const mocks = vi.hoisted(() => ({ calls: [] as Array<[string, string, unknown]>, rows: {} as Record<string, unknown[]>, editionError: false }));
 vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => ({ authUser: { id: "staff-a" } }) }));
 vi.mock("@/lib/auth/staff-tenant-scope", () => ({ resolveStaffTenantScope: async () => ({ mode: "scoped", tenantId: "tenant-a" }) }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ from: (table: string) => {
   const query = { select: () => query, order: () => query, eq: (key: string, value: unknown) => { mocks.calls.push([table, key, value]); return query; },
     is: (key: string, value: unknown) => { mocks.calls.push([table, key, value]); return query; }, not: (key: string, op: string, value: unknown) => { mocks.calls.push([table, key, `${op}:${value}`]); return query; },
-    in: () => query, then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: mocks.rows[table] ?? [], error: null }).then(resolve) };
+    in: () => query, maybeSingle: () => Promise.resolve(table === "tenant_categories" && mocks.editionError ? { data: null, error: { message: "edition lookup down" } } : { data: mocks.rows[table]?.[0] ?? null, error: null }), then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: mocks.rows[table] ?? [], error: null }).then(resolve) };
   return query;
 } }) }));
 import { GET } from "./route";
-beforeEach(() => { mocks.calls = []; mocks.rows = {}; });
+beforeEach(() => { mocks.calls = []; mocks.rows = {}; mocks.editionError = false; });
 describe("single-worker directory details", () => {
   it.each([
     {rate:null,period:"Hourly",expected:"—"},
@@ -45,5 +45,29 @@ describe("single-worker directory details", () => {
   it("loads only archived records in the archive view", async () => {
     expect((await GET(new NextRequest("https://example.test/api/admin/employment-workers?archived=1"))).status).toBe(200);
     expect(mocks.calls).toContainEqual(["workers", "archived_at", "is:null"]);
+  });
+  it.each([
+    { category: "Staffing", hidden: false },
+    { category: "SMB", hidden: true },
+  ])("client and bill rate are hidden only for SMB ($category)", async ({ category, hidden }) => {
+    mocks.rows.tenant_categories = [{ category }];
+    mocks.rows.workers = [{ id: "employment-a", tenant_id: "tenant-a", candidate_id: "candidate-a", first_name: "QA", last_name: "Worker", application_snapshot: { bill_rate: 90, client_name: "Mercy" } }];
+    const response = await GET(new NextRequest("https://qa.test/api/admin/employment-workers"));
+    expect(response.status).toBe(200);
+    const [worker] = (await response.json()).workers;
+    if (hidden) {
+      expect(worker.bill_rate).toBeNull();
+      expect(worker.client).toBeNull();
+    } else {
+      expect(worker.bill_rate).toBe("$90/hr");
+      expect(worker.client).toBeTruthy();
+    }
+  });
+  it("still returns the directory (Staffing fields hidden) when the edition lookup fails", async () => {
+    mocks.editionError = true;
+    mocks.rows.workers = [{ id: "employment-a", tenant_id: "tenant-a", candidate_id: "candidate-a", first_name: "QA", last_name: "Worker" }];
+    const response = await GET(new NextRequest("https://qa.test/api/admin/employment-workers"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).workers).toHaveLength(1);
   });
 });

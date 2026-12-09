@@ -33,6 +33,7 @@ import {
   shouldExcludeFromApprovedCandidates,
   shouldExcludeFromCandidateLists,
 } from "@/lib/workers/candidate-conversion-filter";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import { ACTIVE_CANDIDATE_PIPELINE_STATUSES } from "@/lib/workers/candidate-status-label";
 import { applyWorkerTenantEq } from "@/lib/workers/tenant-query";
 import {
@@ -581,6 +582,9 @@ export async function GET(req: Request) {
         markPhase("attachBundleMs", attachStarted);
         withPhotos = photoRows;
 
+        const smbApps = tenantIdForApps
+          ? await isSmbTenant(supabase, tenantIdForApps).catch(() => false)
+          : false;
         let workersOut: Record<string, unknown>[] = headOnly ? [] : withPhotos;
 
         if (!headOnly && workersOut.length > 0 && applicationBundle) {
@@ -932,10 +936,10 @@ export async function GET(req: Request) {
                       application_status_key: summary.systemKey,
                       application_status_ambiguous: summary.ambiguous,
                       application_job_title: primaryJobTitle,
-                      application_client_name: summary.clientName,
+                      application_client_name: smbApps ? null : summary.clientName,
                       application_department: summary.departmentName ?? null,
-                      application_source_job_id: summary.sourceJobId,
-                      application_source_type: summary.sourceType,
+                      application_source_job_id: smbApps ? null : summary.sourceJobId,
+                      application_source_type: smbApps ? "Internal" : summary.sourceType,
                       application_reference_source: summary.referenceSource,
                     }
                   : primaryJobTitle

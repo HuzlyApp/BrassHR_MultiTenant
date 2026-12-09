@@ -166,6 +166,7 @@ type FilterOptions = {
 type EditJobsFiltersModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  isSmb?: boolean;
   value: JobsExtendedFilterValues;
   options: FilterOptions;
   onSave: (next: JobsExtendedFilterValues) => void;
@@ -213,6 +214,7 @@ function ModalFilterField({
 export function EditJobsFiltersModal({
   open,
   onOpenChange,
+  isSmb = false,
   value,
   options,
   onSave,
@@ -363,17 +365,19 @@ export function EditJobsFiltersModal({
                 ))}
               </ModalFilterField>
 
-              <ModalFilterField
-                label="MSP/Client"
-                value={draft.contractGroup}
-                onChange={(v) => setField("contractGroup", v)}
-              >
-                {options.contractGroups.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </ModalFilterField>
+              {!isSmb ? (
+                <ModalFilterField
+                  label="MSP/Client"
+                  value={draft.contractGroup}
+                  onChange={(v) => setField("contractGroup", v)}
+                >
+                  {options.contractGroups.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </ModalFilterField>
+              ) : null}
 
               <ModalFilterField
                 label="W2 / 1099"
@@ -387,17 +391,19 @@ export function EditJobsFiltersModal({
                 ))}
               </ModalFilterField>
 
-              <ModalFilterField
-                label="Source Type"
-                value={draft.sourceType}
-                onChange={(v) => setField("sourceType", v)}
-              >
-                {options.sourceTypes.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </ModalFilterField>
+              {!isSmb ? (
+                <ModalFilterField
+                  label="Source Type"
+                  value={draft.sourceType}
+                  onChange={(v) => setField("sourceType", v)}
+                >
+                  {options.sourceTypes.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </ModalFilterField>
+              ) : null}
 
               <ModalFilterField
                 label="Assigned Workflow"

@@ -118,6 +118,7 @@ type ExistingJobPickerPanelProps = {
   sourceTypeFilter: ExistingJobSourceTypeFilter;
   onSourceTypeFilterChange: (value: ExistingJobSourceTypeFilter) => void;
   placementTypeFilter?: PlacementType | null;
+  hideSourceTypeToggle?: boolean;
 };
 
 export function ExistingJobPickerPanel({
@@ -128,6 +129,7 @@ export function ExistingJobPickerPanel({
   sourceTypeFilter,
   onSourceTypeFilterChange,
   placementTypeFilter = null,
+  hideSourceTypeToggle = false,
 }: ExistingJobPickerPanelProps) {
   const branding = useTenantBranding();
   const [search, setSearch] = useState("");
@@ -220,7 +222,9 @@ export function ExistingJobPickerPanel({
               className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white py-2 pl-11 pr-3 text-sm text-[#334155] placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-0 [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-decoration]:cursor-pointer"
             />
           </label>
-          <JobSourceTypeToggle value={sourceTypeFilter} onChange={onSourceTypeFilterChange} />
+          {!hideSourceTypeToggle ? (
+            <JobSourceTypeToggle value={sourceTypeFilter} onChange={onSourceTypeFilterChange} />
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:gap-3">

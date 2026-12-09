@@ -17,11 +17,12 @@ import {
 } from "@/lib/auth/permission-catalog";
 import { noteServerTimingTenant, timeSpan } from "@/lib/perf/server-timing";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { EDITION_GATED_DETAIL, getTenantEdition, isStaffingOnlyPath } from "@/lib/tenant/smb-gating";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export type AccessDenialCode = "not_staff" | "denied" | "unavailable" | "unmapped";
+export type AccessDenialCode = "not_staff" | "denied" | "unavailable" | "unmapped" | "edition_gated";
 
 export type AccessDecision =
   | { ok: true }
@@ -232,6 +233,13 @@ async function authorizeStaffHttpAccessUncached(input: {
     normalizeId(profileRow?.tenant_id ?? null)
   );
   if (!tenantId) return forbidden("Insufficient permission");
+
+  if (isStaffingOnlyPath(input.pathname)) {
+    const edition = await getTenantEdition(supabase, tenantId).catch(() => null);
+    if (edition === "smb") {
+      return forbidden(EDITION_GATED_DETAIL, "edition_gated");
+    }
+  }
 
   const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }] =
     await Promise.all([

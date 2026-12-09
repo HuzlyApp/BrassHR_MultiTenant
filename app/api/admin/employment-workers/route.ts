@@ -13,6 +13,7 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
+import { isSmbTenant, redactStaffingWorkerFields } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -466,12 +467,28 @@ export async function GET(req: NextRequest) {
       })
     );
 
+    // Fail closed: if the edition lookup errors, still return the directory but with
+    // Staffing-only fields (client, assignment, bill rate) hidden rather than leaking them.
+    const smb = await isSmbTenant(supabase, tenantId).catch((editionError: unknown) => {
+      console.error("[admin/employment-workers] edition lookup failed; hiding Staffing-only fields", editionError);
+      return true;
+    });
+    const filteredWorkers = smb
+      ? workers.filter((worker) => {
+          const wt = String(worker.worker_type ?? "").trim().toLowerCase();
+          return wt !== "eor" && wt !== "rnr" && wt !== "recruit_and_release" && wt !== "recruit_and_eor";
+        })
+      : workers;
+    const outputWorkers = smb
+      ? filteredWorkers.map((worker) => redactStaffingWorkerFields(worker as unknown as Record<string, unknown>))
+      : filteredWorkers;
+
     return NextResponse.json({
       tab,
       tabLabel: employmentWorkerTabLabel(tab),
       directoryRole,
-      total: workers.length,
-      workers,
+      total: outputWorkers.length,
+      workers: outputWorkers,
     });
   } catch (err: unknown) {
     console.error("[admin/employment-workers]", err);

@@ -87,16 +87,37 @@ function ensureMspClientColumn(columns: JobColumnId[]): JobColumnId[] {
   return columns
 }
 
+export const SMB_HIDDEN_JOB_COLUMNS = new Set<JobColumnId>([
+  "contractGroup",
+  "sourceJobId",
+  "placementType",
+  "commissionFee",
+])
+
+export function filterJobColumnsForEdition(
+  columns: JobColumnId[],
+  isSmb: boolean
+): JobColumnId[] {
+  if (!isSmb) return columns
+  return columns.filter((id) => !SMB_HIDDEN_JOB_COLUMNS.has(id))
+}
+
 /**
+ * - SMB hides MSP/Client, MSP Source Job ID, Placement type, and Commission Fee
  * - Internal tab hides MSP/Client
  * - All / MSP / Hot / status tabs default MSP/Client after Location when missing
  */
 export function visibleJobColumnsForTab(
   savedOrder: JobColumnId[] | null | undefined,
-  tab: JobListSourceTab
+  tab: JobListSourceTab,
+  isSmb = false
 ): JobColumnId[] {
   const base =
     savedOrder && savedOrder.length > 0 ? [...savedOrder] : [...DEFAULT_JOB_COLUMNS]
+
+  if (isSmb) {
+    return filterJobColumnsForEdition(base, true)
+  }
 
   if (tab === "internal") {
     return base.filter((id) => id !== "contractGroup")

@@ -65,10 +65,11 @@ describe("staff access cache", () => {
     expect(visible.map((section) => section.label)).not.toContain("Mail");
   });
 
-  it("hides Clients, Mail, and Chat for SMB edition", () => {
+  it("replaces Clients with Work Sites and hides Mail and Chat for SMB edition", () => {
     const labels = clientSidebarSectionsForEdition("smb").map((section) => section.label);
     expect(labels).toEqual(SMB_CLIENT_SIDEBAR_SECTIONS.map((section) => section.label));
     expect(labels).toContain("Launch Pad");
+    expect(labels).toContain("Work Sites");
     expect(labels).not.toContain("Clients");
     expect(labels).not.toContain("Mail");
     expect(labels).not.toContain("Chat");

@@ -4,6 +4,7 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
+import { requireStaffingEdition } from "@/lib/tenant/smb-gating";
 
 const CLIENT_STALE_REVISION_MESSAGE =
   "This client changed in another tab. Reload before saving to keep the latest changes.";
@@ -21,6 +22,8 @@ async function clientContext(context: { params: Promise<{ clientId: string }> })
   if (!db) return NextResponse.json({ error: "Service unavailable" }, { status: 503 });
   const tenantId = await resolveStaffTenantId(db, auth);
   if (!tenantId) return NextResponse.json({ error: "Select a company first." }, { status: 400 });
+  const editionDenied = await requireStaffingEdition(db, tenantId);
+  if (editionDenied) return editionDenied;
   const { clientId } = await context.params;
   if (!parseRequiredUuid(clientId, "clientId").ok) return NextResponse.json({ error: "Invalid client" }, { status: 400 });
   return { db, tenantId, clientId };

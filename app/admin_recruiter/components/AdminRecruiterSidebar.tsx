@@ -226,7 +226,9 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
     const clientSections = clientSidebarSectionsForEdition(edition);
     const base = unrestrictedAccess
       ? isGodAdmin || accessGodAdmin
-        ? GOD_ADMIN_SIDEBAR_SECTIONS
+        ? edition === "smb"
+          ? clientSections
+          : GOD_ADMIN_SIDEBAR_SECTIONS
         : clientSections
       : visibleSidebarSections(clientSections, viewKeySet, false);
     // Launch Pad is tenant-admin only; also hide after onboarding is complete.

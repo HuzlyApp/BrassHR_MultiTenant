@@ -168,6 +168,7 @@ import {
   type ApplicationListBucket,
 } from "@/lib/admin/staff-application-list-query";
 import { filterApplicationStatusesForSource } from "@/lib/jobs/msp-submission";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 
 type ApplicationStatus = string;
 
@@ -830,6 +831,7 @@ export default function JobApplicationsPage() {
   const brandStyle = brandingToCssVars(branding) as CSSProperties;
   const primaryColor = branding.primaryHex || BRAAS_PRIMARY;
   const router = useRouter();
+  const isSmb = useSeededTenantEdition() === "smb";
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const jobMenuRef = useRef<HTMLDivElement>(null);
@@ -2294,9 +2296,12 @@ export default function JobApplicationsPage() {
     return `/admin_recruiter/applications/review?${params.toString()}`;
   }, [jobId, listingJobFilter, selectedIds, displayRows, rows]);
 
-  const listColumns = ensureActionsLast(
+  const rawListColumns = ensureActionsLast(
     listColumnOrder.length ? listColumnOrder : DEFAULT_APPLICATION_COLUMNS
   );
+  const listColumns = isSmb
+    ? rawListColumns.filter((id) => id !== "clientName")
+    : rawListColumns;
   // Selection is for export / archive / delete / analyze — not claim-gated.
   const allVisibleSelected =
     displayRows.length > 0 && displayRows.every((row) => selectedIds.has(row.id));
@@ -3987,6 +3992,7 @@ export default function JobApplicationsPage() {
 
       {/* Search & Filter Toolbar matching Figma */}
       <ApplicantsFilterBar
+        isSmb={isSmb}
         applicantQuery={candidateSearchQuery}
         onApplicantQueryChange={setCandidateSearchQuery}
         keywordQuery={keywordQuery}
@@ -4299,9 +4305,13 @@ export default function JobApplicationsPage() {
         key={editColumnsOpen ? "application-cols-open" : "application-cols-closed"}
         open={editColumnsOpen}
         onOpenChange={setEditColumnsOpen}
-        options={APPLICATION_EDITABLE_COLUMNS}
-        value={listColumnOrder.filter((id) => id !== "actions")}
-        defaultValue={DEFAULT_APPLICATION_COLUMNS.filter((id) => id !== "actions")}
+        options={
+          isSmb
+            ? APPLICATION_EDITABLE_COLUMNS.filter((col) => col.id !== "clientName")
+            : APPLICATION_EDITABLE_COLUMNS
+        }
+        value={listColumnOrder.filter((id) => id !== "actions" && (!isSmb || id !== "clientName"))}
+        defaultValue={DEFAULT_APPLICATION_COLUMNS.filter((id) => id !== "actions" && (!isSmb || id !== "clientName"))}
         title="Edit Columns"
         description="Choose which columns appear in the candidates list and drag to reorder them."
         onSave={(order) => {
@@ -4315,6 +4325,7 @@ export default function JobApplicationsPage() {
         key={editFiltersOpen ? "application-filters-open" : "application-filters-closed"}
         open={editFiltersOpen}
         onOpenChange={setEditFiltersOpen}
+        isSmb={isSmb}
         value={editFiltersValue}
         sortBy={sortBy}
         onSortByChange={handleSortByChange}

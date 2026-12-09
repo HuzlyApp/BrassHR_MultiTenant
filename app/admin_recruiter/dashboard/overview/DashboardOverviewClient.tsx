@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import SmbDashboardClient from "./SmbDashboardClient";
 
 type StatMetric = {
   value: number;
@@ -122,6 +124,34 @@ const QUICK_ACTIONS: {
   },
   {
     label: "View Submission",
+    icon: `${HOME_ICON_BASE}/quick-view-submission.svg`,
+    iconClass: "h-[22px] w-[18px]",
+    href: "/admin_recruiter/applications",
+  },
+  {
+    label: "Approve PTO",
+    href: "/admin_recruiter/scheduling/requests",
+    icon: `${HOME_ICON_BASE}/quick-approve-pto.svg`,
+    iconClass: "size-6",
+  },
+];
+
+const SMB_QUICK_ACTIONS: typeof QUICK_ACTIONS = [
+  {
+    label: "Post a shift",
+    icon: `${HOME_ICON_BASE}/quick-post-shift.svg`,
+    iconClass: "size-6",
+    href: SHIFTS_ROUTE,
+    primary: true,
+  },
+  {
+    label: "Create a job",
+    icon: `${HOME_ICON_BASE}/quick-manage-clients.svg`,
+    iconClass: "h-[22px] w-[23.28px]",
+    href: "/admin_recruiter/jobs/new",
+  },
+  {
+    label: "Review applicants",
     icon: `${HOME_ICON_BASE}/quick-view-submission.svg`,
     iconClass: "h-[22px] w-[18px]",
     href: "/admin_recruiter/applications",
@@ -324,7 +354,8 @@ function JobsByClientPanel({ loading, items }: { loading: boolean; items: JobByC
   );
 }
 
-function QuickActionsPanel() {
+function QuickActionsPanel({ isSmb }: { isSmb: boolean }) {
+  const actions = isSmb ? SMB_QUICK_ACTIONS : QUICK_ACTIONS;
   return (
     <section className={PANEL_CLASS}>
       <div className={PANEL_HEADER_CLASS}>
@@ -332,7 +363,7 @@ function QuickActionsPanel() {
       </div>
       <div className="flex items-center justify-between gap-5 px-5 py-5 xl:py-0">
         <div className="grid w-full min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-2 xl:flex xl:w-[762px] xl:shrink-0">
-          {QUICK_ACTIONS.map((action) => {
+          {actions.map((action) => {
             const baseClass =
               "flex h-12 min-w-0 items-center justify-center gap-3 overflow-hidden rounded-xl px-3.5 py-3 text-[14px] font-semibold leading-5 whitespace-nowrap transition xl:min-w-max xl:flex-1";
             const toneClass = action.primary
@@ -383,7 +414,14 @@ function QuickActionsPanel() {
   );
 }
 
+/** SMB tenants get their own owner dashboard; Staffing keeps the original view below. */
 export default function DashboardOverviewClient() {
+  const isSmb = useSeededTenantEdition() === "smb";
+  return isSmb ? <SmbDashboardClient /> : <StaffingDashboardOverview />;
+}
+
+function StaffingDashboardOverview() {
+  const isSmb = useSeededTenantEdition() === "smb";
   const [selectedDate] = useState(todayIsoDate);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -464,7 +502,9 @@ export default function DashboardOverviewClient() {
         <div className="relative flex flex-col gap-2">
           <h2 className="text-[20px] font-semibold leading-7 text-white!">Get the right people on shift.</h2>
           <p className="max-w-[438px] text-[12px] leading-4 text-white">
-            Post new shifts, review submission and keep your clients covered.
+            {isSmb
+              ? "Post new shifts, review applicants and keep your team covered."
+              : "Post new shifts, review submission and keep your clients covered."}
           </p>
         </div>
         <div className="relative flex w-full gap-3.5 sm:w-auto sm:flex-wrap">
@@ -487,7 +527,7 @@ export default function DashboardOverviewClient() {
         {STAT_CARDS.map((card) => (
           <StatCard
             key={card.key}
-            label={card.label}
+            label={isSmb && card.key === "activeWorkers" ? "Active Employees" : card.label}
             icon={card.icon}
             iconSize={card.iconSize}
             color={card.color}
@@ -497,12 +537,16 @@ export default function DashboardOverviewClient() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,600fr)_minmax(0,484fr)]">
+      {isSmb ? (
         <NeedsAttentionPanel loading={loading} items={data?.needsAttention ?? []} />
-        <JobsByClientPanel loading={loading} items={data?.jobsByClient ?? []} />
-      </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,600fr)_minmax(0,484fr)]">
+          <NeedsAttentionPanel loading={loading} items={data?.needsAttention ?? []} />
+          <JobsByClientPanel loading={loading} items={data?.jobsByClient ?? []} />
+        </div>
+      )}
 
-      <QuickActionsPanel />
+      <QuickActionsPanel isSmb={isSmb} />
     </div>
   );
 }

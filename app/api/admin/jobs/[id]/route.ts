@@ -21,6 +21,7 @@ import { loadStaffUsersByIds } from "@/lib/account/resolve-staff-users";
 import { formatApiError } from "@/lib/api/format-api-error";
 import { embeddedRelationName } from "@/lib/jobs/profession-text";
 import { resolveTenantProfessionForForm } from "@/lib/jobs/resolve-profession";
+import { isSmbTenant, redactStaffingJobFields } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -141,7 +142,9 @@ export async function GET(
       }
     }
 
+    const smb = await isSmbTenant(supabase, tenantId);
     const showSubmission =
+      !smb &&
       String(jobRow.source_type ?? "")
         .trim()
         .toLowerCase() === "msp";
@@ -178,19 +181,21 @@ export async function GET(
       applications: (applications ?? []).length,
     });
 
+    const responseJob = {
+      ...jobRow,
+      profession_id: formProfessionId || jobRow.profession_id || null,
+      professions: formProfessionName
+        ? { name: formProfessionName }
+        : jobRow.professions ?? null,
+      status: normalizeJobRequisitionStatus(String(jobRow.status ?? "")),
+      tags: normalizeJobTags(jobRow.tags),
+      assigned_recruiter_user_id: jobRow.assigned_recruiter_user_id ?? null,
+      is_hot: Boolean(jobRow.is_hot),
+      createdBy,
+    };
+
     return NextResponse.json({
-      job: {
-        ...jobRow,
-        profession_id: formProfessionId || jobRow.profession_id || null,
-        professions: formProfessionName
-          ? { name: formProfessionName }
-          : jobRow.professions ?? null,
-        status: normalizeJobRequisitionStatus(String(jobRow.status ?? "")),
-        tags: normalizeJobTags(jobRow.tags),
-        assigned_recruiter_user_id: jobRow.assigned_recruiter_user_id ?? null,
-        is_hot: Boolean(jobRow.is_hot),
-        createdBy,
-      },
+      job: smb ? redactStaffingJobFields(responseJob) : responseJob,
       tenant: tenant
         ? {
             id: String(tenant.id),

@@ -82,6 +82,22 @@ export const DEFAULT_WORKER_COLUMNS: WorkerColumnId[] = [
   "profile",
 ];
 
+export const SMB_HIDDEN_WORKER_COLUMNS = new Set<WorkerColumnId>([
+  "client",
+  "billRate",
+  "startDate",
+  "endDate",
+  "assignment",
+]);
+
+export function filterWorkerColumnsForEdition(
+  columns: WorkerColumnId[],
+  isSmb: boolean
+): WorkerColumnId[] {
+  if (!isSmb) return columns;
+  return columns.filter((id) => !SMB_HIDDEN_WORKER_COLUMNS.has(id));
+}
+
 export function ensureFixedWorkerColumns(order: WorkerColumnId[]): WorkerColumnId[] {
   const allowed = new Set(WORKER_COLUMN_OPTIONS.map((c) => c.id));
   const middle = order.filter(

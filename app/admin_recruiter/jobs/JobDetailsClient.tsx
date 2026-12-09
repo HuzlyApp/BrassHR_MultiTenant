@@ -193,7 +193,8 @@ function CandidateCard({
 export default function JobDetailsClient({ jobId }: Props) {
   const router = useRouter();
   const branding = useTenantBranding();
-  const { canEdit } = useStaffModuleAccess();
+  const { canEdit, edition } = useStaffModuleAccess();
+  const isSmb = edition === "smb";
   const canEditJobs = canEdit("jobs");
   const brandVars = brandingToCssVars(branding) as CSSProperties;
   const primaryColor = branding.primaryHex || "#BC8B41";
@@ -486,9 +487,9 @@ export default function JobDetailsClient({ jobId }: Props) {
     });
   }, [job?.id, title]);
   const location = job ? formatJobDetailsLocation(job) : "—";
-  const mspName = job ? formatJobDetailsMspName(job) : "";
-  const clientName = job ? formatJobDetailsClientName(job) : "";
-  const sourceJobId = job ? formatJobDetailsSourceJobId(job) : "";
+  const mspName = !isSmb && job ? formatJobDetailsMspName(job) : "";
+  const clientName = !isSmb && job ? formatJobDetailsClientName(job) : "";
+  const sourceJobId = !isSmb && job ? formatJobDetailsSourceJobId(job) : "";
   const createdByLabel = job ? formatJobDetailsCreatedBy(job) : "";
   const pay = job ? formatJobDetailsPay(job) : "—";
   const posted = job ? formatJobDetailsPostedDate(job) : "—";
@@ -521,9 +522,9 @@ export default function JobDetailsClient({ jobId }: Props) {
     });
   }, [job?.public_description, benefits.length]);
 
-  const isMspJob = String(job?.source_type ?? "").trim().toLowerCase() === "msp";
+  const isMspJob = !isSmb && String(job?.source_type ?? "").trim().toLowerCase() === "msp";
   const summary = pipelineSummary ?? emptyJobPipelineSummary(isMspJob);
-  const showSubmissionCard = Boolean(summary.show_submission || isMspJob);
+  const showSubmissionCard = !isSmb && Boolean(summary.show_submission || isMspJob);
   const pipelineCards = useMemo(() => {
     const base = [
       {

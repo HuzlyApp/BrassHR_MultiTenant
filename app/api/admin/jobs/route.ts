@@ -23,6 +23,12 @@ import { TenantWaitlistedError } from "@/lib/service-area/errors";
 import { isServiceAreaValidationCode } from "@/lib/service-area/http";
 import { serviceAreaMessage } from "@/lib/service-area/copy";
 import { formatApiError } from "@/lib/api/format-api-error";
+import {
+  findSmbJobPayloadViolation,
+  isSmbTenant,
+  redactStaffingJobFields,
+  smbEditionDeniedResponse,
+} from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 /** Background Quick Match after a job-description edit runs in `after()` on this route. */
@@ -61,13 +67,15 @@ export async function GET(req: NextRequest) {
   try {
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
+    const smb = await isSmbTenant(supabase, tenantId);
 
     if (req.nextUrl.searchParams.get("fields") === "reference") {
-      return NextResponse.json({ jobs: await listJobReferenceOptions(supabase, tenantId) });
+      const jobs = await listJobReferenceOptions(supabase, tenantId);
+      return NextResponse.json({ jobs: smb ? jobs.map((job) => redactStaffingJobFields(job)) : jobs });
     }
     if (req.nextUrl.searchParams.get("fields") === "picker") {
       const jobs = await listJobPickerOptions(supabase, tenantId);
-      return NextResponse.json({ jobs });
+      return NextResponse.json({ jobs: smb ? jobs.map((job) => redactStaffingJobFields(job)) : jobs });
     }
 
     const status = parseJobStatusFilter(req.nextUrl.searchParams.get("status"));
@@ -86,7 +94,7 @@ export async function GET(req: NextRequest) {
       .trim()
       .toLowerCase();
     return NextResponse.json({
-      jobs,
+      jobs: smb ? jobs.map((job) => redactStaffingJobFields(job as unknown as Record<string, unknown>)) : jobs,
       tenantId,
       tenantSlug: tenantSlug || null,
       totalCandidateCount,
@@ -204,7 +212,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(failure, { status: 400 });
     }
 
-    const result = await saveJobRequisition(supabase, tenantId, auth.userId, parsed.data.job, {
+    const smb = await isSmbTenant(supabase, tenantId);
+    if (smb) {
+      const violation = findSmbJobPayloadViolation(parsed.data.job);
+      if (violation) {
+        return smbEditionDeniedResponse(violation);
+      }
+    }
+
+    const jobInput = smb
+      ? {
+          ...parsed.data.job,
+          sourceType: "Internal" as const,
+          placementType: "Internal" as const,
+          eorType: null,
+        }
+      : parsed.data.job;
+
+    const result = await saveJobRequisition(supabase, tenantId, auth.userId, jobInput, {
       jobId: jobId || undefined,
       publish: parsed.data.action === "publish",
       expectedUpdatedAt: parsed.data.expectedUpdatedAt,
@@ -220,7 +245,12 @@ export async function POST(req: NextRequest) {
             : undefined,
       screeningQuestions: parseScreeningQuestionsFromBody(rawRecord.screeningQuestions),
     });
-    return NextResponse.json(result, { status: jobId ? 200 : 201 });
+    return NextResponse.json(
+      smb && result.job && typeof result.job === "object"
+        ? { ...result, job: redactStaffingJobFields(result.job as Record<string, unknown>) }
+        : result,
+      { status: jobId ? 200 : 201 }
+    );
   } catch (error) {
     if (error instanceof JobValidationError) {
       const field = Object.keys(error.fieldErrors)[0] || "location";

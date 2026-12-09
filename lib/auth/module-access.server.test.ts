@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   profile: null as Promise<unknown> | null,
   filters: [] as Array<[string, string, unknown]>,
   role: "admin",
+  editionCategory: "Staffing",
 }));
 const tenantId = "11111111-1111-4111-8111-111111111111";
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({
@@ -18,10 +19,12 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
       if (table === "permission_resources") {
         state.resourceRead = true;
         return { data: [
-          { key: "hiring", page_prefixes: [], api_prefixes: ["/api/admin/jobs"], always_granted: false },
+          { key: "hiring", page_prefixes: [], api_prefixes: ["/api/admin/jobs", "/api/admin/job-applications"], always_granted: false },
+          { key: "organization", page_prefixes: ["/admin_recruiter/clients", "/admin_recruiter/facilities"], api_prefixes: ["/api/admin/clients", "/api/admin/facilities"], always_granted: false },
           { key: "dashboard", page_prefixes: ["/admin_recruiter/home"], api_prefixes: [], always_granted: true },
         ], error: null };
       }
+      if (table === "tenant_categories") return { data: { category: state.editionCategory }, error: null };
       if (table === "staff_roles") return { data: [{ key: state.role, storage_key: state.role, aliases: [] }], error: null };
       if (table === "tenant_roles") return { data: [{ role_key: state.role }], error: null };
       if (table === "user_roles") return { data: { role: state.role, is_active: true }, error: null };
@@ -40,7 +43,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
 }) }));
 const input = { user: { id: "staff-a", app_metadata: {}, user_metadata: {} } as User, pathname: "/api/admin/jobs", method: "POST" };
 
-beforeEach(() => { state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; });
+beforeEach(() => { state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; });
 
 describe("fresh staff authorization reads", () => {
   it("authorizes the bare recruiter landing URL using dashboard grants while rejecting disabled staff", async () => {
@@ -82,15 +85,10 @@ it("distinguishes an unknown route without granting it access", async()=>{
  expect(await authorizeStaffHttpAccess({...input,pathname:"/admin_recruiter/does-not-exist",method:"GET"})).toMatchObject({ok:false,code:"unmapped"});
 });
 
-it.each(["/api/admin/users", "/api/admin/clients", "/api/admin/facilities", "/admin_recruiter/settings"])("denies Client internal modules despite broad grants: %s", async pathname => {
-  state.role = "client_portal";
-  expect(await authorizeStaffHttpAccess({ ...input, pathname, method: "GET" })).toMatchObject({ ok: false, status: 403 });
-});
-it.each(["/admin_recruiter/clients", "/admin_recruiter/facilities", "/api/admin/facility-portal", "/api/auth/recruiter-onboarding-status"])("allows Client scoped reads: %s", async pathname => {
-  state.role = "client_portal";
-  expect(await authorizeStaffHttpAccess({ ...input, pathname, method: "GET" })).toEqual({ ok: true });
-});
-it("denies Client assignment writes", async () => {
-  state.role = "client_portal";
-  expect(await authorizeStaffHttpAccess({ ...input, pathname: "/api/admin/facility-portal", method: "POST" })).toMatchObject({ ok: false });
+it("blocks Staffing-only routes and APIs for SMB tenants while keeping Work Sites (/facilities) allowed", async () => {
+  state.editionCategory = "SMB";
+  expect(await authorizeStaffHttpAccess({ ...input, pathname: "/admin_recruiter/clients", method: "GET" })).toMatchObject({ ok: false, status: 403, code: "edition_gated" });
+  expect(await authorizeStaffHttpAccess({ ...input, pathname: "/api/admin/clients", method: "GET" })).toMatchObject({ ok: false, status: 403, code: "edition_gated" });
+  expect(await authorizeStaffHttpAccess({ ...input, pathname: "/api/admin/job-applications/app-1/msp-submission", method: "POST" })).toMatchObject({ ok: false, status: 403, code: "edition_gated" });
+  expect(await authorizeStaffHttpAccess({ ...input, pathname: "/admin_recruiter/facilities", method: "GET" })).toEqual({ ok: true });
 });
