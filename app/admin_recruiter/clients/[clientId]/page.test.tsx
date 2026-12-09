@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), success: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), success: vi.fn(), canEdit: true, archived: false }));
 vi.mock("../ClientMessages", () => ({ default: () => null }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ clientId: "client-a" }) }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
-vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useModulePermission: () => ({ canEdit: true }) }));
+vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useModulePermission: () => ({ canEdit: mocks.canEdit }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: mocks.success } }));
 import ClientDetailPage from "./page";
 beforeEach(() => {
+  mocks.canEdit = true; mocks.archived = false;
   mocks.success.mockReset();
   mocks.fetch.mockReset().mockImplementation(async (_url: string, init?: RequestInit) => ({
     ok: true,
@@ -16,7 +17,7 @@ beforeEach(() => {
       client: {
         id: "client-a",
         company_name: "Clinic A",
-        archived_at: init?.method === "PATCH" ? "2026-11-28" : null,
+        archived_at: mocks.archived || init?.method === "PATCH" ? "2026-11-28" : null,
         updated_at: init?.method === "PATCH" ? "2026-11-28T12:00:00.000Z" : "2026-11-27T12:00:00.000Z",
       },
       facilities: [],
@@ -82,4 +83,36 @@ describe("client update feedback", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/another tab/i);
     expect(mocks.success).not.toHaveBeenCalled();
   });
+});
+
+it("links an existing facility from the client page and refreshes the facility list", async () => {
+  let linked = false;
+  const client = { id: "client-a", company_name: "Clinic A", archived_at: null, updated_at: "2026-11-27" };
+  const facility = { id: "existing-facility", clientId: null, name: "Existing Care Center", address: "123 Main St", archived_at: null };
+  mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === "PUT") { linked = true; return { ok: true, json: async () => ({ linked: true }) }; }
+    return { ok: true, json: async () => url === "/api/admin/facilities"
+      ? { clients: [{ id: "client-a", name: "Clinic A" }], facilities: [facility] }
+      : { client, facilities: linked ? [facility] : [] } };
+  });
+  render(<ClientDetailPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Link existing facility" }));
+  await screen.findByRole("option", { name: /Existing Care Center/ });
+  expect(screen.getByRole("combobox", { name: "Client", exact: true })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Client", exact: true })).toHaveValue("client-a");
+  fireEvent.change(screen.getByRole("combobox", { name: "Existing facility", exact: true }), { target: { value: facility.id } });
+  fireEvent.click(screen.getByRole("button", { name: "Link facility", exact: true }));
+  expect(await screen.findByText("Existing Care Center")).toBeInTheDocument();
+  expect(screen.getByText("1 active facility")).toBeInTheDocument();
+  expect(screen.queryByText("No facilities linked to this client.")).not.toBeInTheDocument();
+  expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/facilities/existing-facility/client", expect.objectContaining({ method: "PUT", body: JSON.stringify({ clientId: "client-a", previousClientId: null }) }));
+  expect(mocks.fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+});
+
+it.each(["read-only", "archived"])("hides facility linking for a %s client view", async mode => {
+  mocks.canEdit = mode !== "read-only";
+  mocks.archived = mode === "archived";
+  render(<ClientDetailPage />);
+  await screen.findByRole("heading", { name: "Clinic A" });
+  expect(screen.queryByRole("button", { name: "Link existing facility" })).not.toBeInTheDocument();
 });
