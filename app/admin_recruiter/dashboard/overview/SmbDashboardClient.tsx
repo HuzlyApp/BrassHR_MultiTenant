@@ -500,16 +500,16 @@ export default function SmbDashboardClient() {
       ) : null}
 
       <section className="relative flex min-h-[132px] flex-col justify-center gap-3 overflow-hidden rounded-xl bg-[#111111] p-5">
-        <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[72%] md:block" aria-hidden>
+        <div className="pointer-events-none absolute inset-0" aria-hidden>
           <Image
-            src="/images/admin-recruiter/home/hero-team.png"
+            src="/dashboard-bg-smb.jpg"
             alt=""
             fill
             priority
-            sizes="(min-width: 1280px) 850px, 72vw"
-            className="object-cover opacity-60 grayscale"
+            sizes="(min-width: 1280px) 1200px, 100vw"
+            className="object-cover object-center grayscale"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#111111] via-[#111111]/60 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/10" />
         </div>
         <p className="relative text-[10px] font-semibold uppercase leading-4 tracking-wide text-[color:var(--brand-primary)]">
           Your workforce, our priority
