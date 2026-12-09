@@ -10,6 +10,7 @@ import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 import { parseContactPersonFromAbout } from "@/lib/facilities/address";
 import { detailLoadError, notFoundMessage } from "@/lib/ui/not-found-message";
 import ClientMessages from "../ClientMessages";
+import LinkExistingFacility from "@/app/admin_recruiter/facilities/LinkExistingFacility";
 
 type Client = {
   id: string;
@@ -277,12 +278,17 @@ export default function ClientDetailPage() {
                   <p className="mt-1 text-sm text-[#64748B]">Locations and people linked to this client.</p>
                 </div>
               </div>
-              <Link
-                href={`/admin_recruiter/facilities?client=${encodeURIComponent(clientId)}`}
-                className={`${SECONDARY_BUTTON} no-underline`}
-              >
-                Manage facilities
-              </Link>
+              <div className="flex flex-wrap gap-2">
+                {canEdit && !client.archived_at ? (
+                  <LinkExistingFacility initialClientId={clientId} onLinked={async () => { await load(); }} />
+                ) : null}
+                <Link
+                  href={`/admin_recruiter/facilities?client=${encodeURIComponent(clientId)}`}
+                  className={`${SECONDARY_BUTTON} no-underline`}
+                >
+                  Manage facilities
+                </Link>
+              </div>
             </div>
 
             {facilities.length ? (
