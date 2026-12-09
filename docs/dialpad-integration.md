@@ -4,6 +4,8 @@ Settings → Call uses Dialpad's native embedded dialer for outbound/inbound voi
 
 The previous custom call screen sent answer/mute/hangup messages that are not listed in Dialpad's public CTI contract and inferred connection from ringing stopping. This integration uses the native controls instead of reporting an unconfirmed call state. The documented postMessage commands used by BrassHR are `enable_current_tab` and `initiate_call`; authentication events are accepted only from the embedded frame and Dialpad origin.
 
+The Call page is available at `/admin_recruiter/account/call`. Its sandbox allows user-activated storage access for the embedded sign-in flow. If the panel is blank or blocked, use **Sign in to Dialpad**, then **Reload dialer**. Allow third-party cookies for Dialpad; in Brave, review Shields for the site or use Chrome. Reloading clears BrassHR's dialer authentication state until Dialpad confirms sign-in again. These browser steps do not configure tenant API history; that requires the server credentials below.
+
 ## Tenant credentials
 
 Set the server-only `BRASSHR_DIALPAD_TENANTS` environment variable to a JSON object:
