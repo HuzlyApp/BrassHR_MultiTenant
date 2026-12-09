@@ -178,9 +178,9 @@ export default function AdminRecruiterShell({
   const showSettingsSecondColumn = inSettingsArea && !isMobileViewport;
 
   return (
-    <AdminTenantBrandingProvider initialBranding={facilityManager?.branding}>
-      <StaffAccessSeed initialAccess={initialAccess ?? null}>
-        <AdminStaffAuthGuard>
+    <AdminStaffAuthGuard>
+      <AdminTenantBrandingProvider initialBranding={facilityManager?.branding}>
+        <StaffAccessSeed initialAccess={initialAccess ?? null}>
           <AccountDataProvider initialData={facilityManager?.account}>
             <AccessDeniedNotice />
             {!facilityManager && <AnalyticsSessionTracker />}
@@ -243,8 +243,8 @@ export default function AdminRecruiterShell({
               </div>
             </div>
           </AccountDataProvider>
-        </AdminStaffAuthGuard>
-      </StaffAccessSeed>
-    </AdminTenantBrandingProvider>
+        </StaffAccessSeed>
+      </AdminTenantBrandingProvider>
+    </AdminStaffAuthGuard>
   );
 }

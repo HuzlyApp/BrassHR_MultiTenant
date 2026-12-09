@@ -1,6 +1,7 @@
 "use client";
 
-import { BulkDataImport } from "@/app/admin_recruiter/components/BulkDataImport";
+import { BulkImportJobsModal } from "@/app/admin_recruiter/components/BulkDataImport";
+import { FileSpreadsheet } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -70,6 +71,7 @@ import {
 import { exportJobsCsv, exportJobsXls } from "./export-jobs";
 import { JobsDashboard } from "./JobsDashboard";
 import { JobsBreadcrumb } from "./JobsBreadcrumb";
+import { recordRecentBreadcrumb } from "@/lib/admin/recruiter-navigation-context";
 import { JobsGridView } from "./JobsGridView";
 import { JobsBulkSelectionSnackbar } from "./JobsBulkSelectionSnackbar";
 import { JobsCardBulkSelectHeader } from "./JobsCardBulkSelectHeader";
@@ -889,6 +891,7 @@ export default function AdminRecruiterJobsPage() {
   });
   const [industryFilter, setIndustryFilter] = useState("");
   const [editFiltersOpen, setEditFiltersOpen] = useState(false);
+  const [importJobsOpen, setImportJobsOpen] = useState(false);
   const [filtersBarOpen, setFiltersBarOpen] = useState(false);
   const [sortField, setSortField] = useState<JobSortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
@@ -1848,10 +1851,19 @@ export default function AdminRecruiterJobsPage() {
     canEditJobs,
   ]);
 
+  useEffect(() => {
+    if (!showListing) return;
+    recordRecentBreadcrumb({
+      key: "jobs",
+      label: "Jobs",
+      href: "/admin_recruiter/jobs?view=all",
+      kind: "jobs",
+    });
+  }, [showListing]);
+
   if (!showListing) {
     return (
       <div className="box-border w-full min-w-0 max-w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-8" style={brandStyle}>
-      {canEditJobs ? <BulkDataImport kind="jobs" onSuccess={() => { invalidateJobsListCache(); void load("refresh"); }} /> : null}
         {error ? (
           <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</div>
         ) : null}
@@ -1879,6 +1891,7 @@ export default function AdminRecruiterJobsPage() {
           onExportCsv={handleExportCsv}
           onExportXls={handleExportXls}
           onImportFromMsp={handleImportFromMsp}
+          onImportJobsCsv={canEditJobs ? () => setImportJobsOpen(true) : undefined}
           onAddCandidate={(job) => {
             setAddCandidateJob({
               id: job.id,
@@ -1961,15 +1974,22 @@ export default function AdminRecruiterJobsPage() {
               : undefined
           }
         />
+        <BulkImportJobsModal
+          open={importJobsOpen}
+          onOpenChange={setImportJobsOpen}
+          onSuccess={() => {
+            invalidateJobsListCache();
+            void load("refresh");
+          }}
+        />
       </div>
     );
   }
 
   return (
     <div className="box-border w-full min-w-0 max-w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-8" style={brandStyle}>
-      {canEditJobs ? <BulkDataImport kind="jobs" onSuccess={() => { invalidateJobsListCache(); void load("refresh"); }} /> : null}
       <div className="mb-8">
-        <JobsBreadcrumb page="jobs" />
+        <JobsBreadcrumb page="jobs" currentKey="jobs" />
         <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
           Jobs
         </h1>
@@ -2065,6 +2085,16 @@ export default function AdminRecruiterJobsPage() {
             </div>
 
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3 max-[419px]:flex-nowrap max-[419px]:gap-1.5">
+              {canEditJobs ? (
+                <button
+                  type="button"
+                  onClick={() => setImportJobsOpen(true)}
+                  className={`${JOBS_OUTLINE_ACTION_BUTTON_CLASS} cursor-pointer gap-1.5 max-[419px]:hidden`}
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  Import Jobs
+                </button>
+              ) : null}
               {canEditJobs ? (
                 <Link href="/admin_recruiter/jobs/new" className={`${JOBS_CREATE_BUTTON_CLASS} max-[419px]:px-2`}>
                   <span className="relative size-4 overflow-hidden" aria-hidden>
@@ -2513,6 +2543,15 @@ export default function AdminRecruiterJobsPage() {
             ? `/admin_recruiter/jobs/${actionSuccessModal.viewJobId}`
             : undefined
         }
+      />
+
+      <BulkImportJobsModal
+        open={importJobsOpen}
+        onOpenChange={setImportJobsOpen}
+        onSuccess={() => {
+          invalidateJobsListCache();
+          void load("refresh");
+        }}
       />
     </div>
   );

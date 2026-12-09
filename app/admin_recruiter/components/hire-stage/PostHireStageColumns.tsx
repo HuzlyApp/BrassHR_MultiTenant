@@ -25,6 +25,7 @@ import {
 import { HireStepTypeIcon } from "./HireStepTypeIcon";
 import type { HireStageSidebarProfile } from "./HireStageSidebar";
 import { StepRefreshButton, useStepStatusRefresh } from "./StepStatusRefresh";
+import { brandScaledFontSize, brandScaledLineHeight } from "@/lib/tenant/tenant-branding";
 
 const CLIPBOARD_ICON = "/icons/Hire-icons/pre-hire-icons/clipboard-task-list.svg";
 const HERO_SIZE_PX = 165;
@@ -124,7 +125,7 @@ export function PostHireSummaryBanner({
             </span>
             <p
               className="mt-2 truncate font-semibold"
-              style={{ color: "#012352", fontSize: 18, lineHeight: "28px" }}
+              style={{ color: "#012352", fontSize: brandScaledFontSize(18), lineHeight: brandScaledLineHeight(28) }}
             >
               {profile.name}
             </p>
@@ -255,9 +256,9 @@ function PostTaskCard({
             style={{
               color: "#000000",
               fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif",
-              fontSize: 16.1,
+              fontSize: brandScaledFontSize(16.1),
               fontWeight: 600,
-              lineHeight: "22px",
+              lineHeight: brandScaledLineHeight(22),
             }}
           >
             {step.title}

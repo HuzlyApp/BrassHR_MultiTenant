@@ -12,6 +12,7 @@ import {
 } from "@/app/admin_recruiter/components/hire-stage/hire-figma-assets";
 import type { ResolvedHireJourneyTheme } from "@/lib/tenant/hire-journey-theme";
 import { hireJourneyThemeCssVars } from "@/lib/tenant/hire-journey-theme";
+import { brandScaledFontSize, brandScaledLineHeight } from "@/lib/tenant/tenant-branding";
 
 type PreviewPhase = "pre_hire" | "post_hire";
 
@@ -203,7 +204,7 @@ function PreviewStageCard({ stage, index }: { stage: PreviewStage; index: number
         <div className="min-w-0 flex-1">
           <h3
             className="truncate font-semibold"
-            style={{ ...PRE_HIRE_TITLE_STYLE, fontSize: 13, lineHeight: "18px" }}
+            style={{ ...PRE_HIRE_TITLE_STYLE, fontSize: brandScaledFontSize(13), lineHeight: brandScaledLineHeight(18) }}
           >
             {stage.name}
           </h3>

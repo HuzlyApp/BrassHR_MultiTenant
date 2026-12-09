@@ -18,4 +18,9 @@ describe("staff session verification",()=>{
   it("does not trust an unverified JWT",async()=>{state.valid=false;expect(await hasVerifiedStaffSession(user)).toBe(false);});
   it("rejects proof copied from another session",async()=>{state.token=token("session-b");expect(await hasVerifiedStaffSession(user)).toBe(false);});
   it("requires aal2 for accounts with enrolled MFA",async()=>{state.mfa=true;expect(await hasVerifiedStaffSession(user)).toBe(false);state.token=token("session-a","aal2");expect(await hasVerifiedStaffSession(user)).toBe(true);});
+  it("keeps active staff sessions valid past 2 hours when DB activity is active and brasshr_last_activity cookie is absent",async()=>{
+    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+    const olderSignInUser = { id: "staff", last_sign_in_at: threeHoursAgo } as Parameters<typeof hasVerifiedStaffSession>[0];
+    expect(await hasVerifiedStaffSession(olderSignInUser)).toBe(true);
+  });
 });

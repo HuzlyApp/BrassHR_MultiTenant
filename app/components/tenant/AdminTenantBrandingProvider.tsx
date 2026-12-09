@@ -1,9 +1,14 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { TenantBrandingProvider } from "@/app/components/tenant/TenantBrandingContext";
 import { prefetchSidebarIconMarkups } from "@/lib/sidebar/sidebar-icon-markup";
-import { useEffectiveBranding } from "@/lib/admin/hooks/use-effective-branding";
+import {
+  BrandingRequestError,
+  useEffectiveBranding,
+} from "@/lib/admin/hooks/use-effective-branding";
+import { recruiterLogoutLoginHref } from "@/lib/auth/recruiter-sign-in";
 
 /**
  * Hydrates recruiter admin chrome with the scoped tenant branding (effective tenant —
@@ -16,7 +21,14 @@ export function AdminTenantBrandingProvider({ children, initialBranding }: { chi
 }
 
 function ResolvedAdminTenantBrandingProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const { branding, isLoading, isError, error, refetch } = useEffectiveBranding();
+
+  const authFailure =
+    error instanceof BrandingRequestError &&
+    (error.status === 401 ||
+      error.code === "VERIFICATION_REQUIRED" ||
+      error.code === "anonymous_session");
 
   useEffect(() => {
     if (branding?.primaryHex) {
@@ -24,7 +36,13 @@ function ResolvedAdminTenantBrandingProvider({ children }: { children: ReactNode
     }
   }, [branding?.primaryHex]);
 
-  if (isLoading) {
+  useEffect(() => {
+    if (isError && authFailure) {
+      router.replace(recruiterLogoutLoginHref());
+    }
+  }, [isError, authFailure, router]);
+
+  if (isLoading || (isError && authFailure)) {
     return <div className="min-h-screen bg-[#F4F4F4]" aria-hidden="true" />;
   }
 
@@ -36,13 +54,15 @@ function ResolvedAdminTenantBrandingProvider({ children }: { children: ReactNode
           <p className="mt-2 text-sm text-[#64748B]">
             {error instanceof Error ? error.message : "Please try again."}
           </p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="mt-4 inline-flex h-10 items-center justify-center rounded-full bg-[#012352] px-5 text-sm font-medium text-white"
-          >
-            Try again
-          </button>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="inline-flex h-10 items-center justify-center rounded-full bg-[#012352] px-5 text-sm font-medium text-white"
+            >
+              Try again
+            </button>
+          </div>
         </div>
       </div>
     );

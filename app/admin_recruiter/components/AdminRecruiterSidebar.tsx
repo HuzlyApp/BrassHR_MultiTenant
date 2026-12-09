@@ -168,11 +168,15 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   const { viewer } = useEffectiveBranding(!facilityManager);
   const isGodAdmin = !facilityManager && viewer?.godAdmin === true;
   const { viewKeySet, godAdmin: accessGodAdmin, edition } = useStaffModuleAccess();
+  const headerData = useAdminHeaderData(!facilityManager);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [settingsMiniOpen, setSettingsMiniOpen] = useState(false);
   const [launchPadComplete, setLaunchPadComplete] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   const unrestrictedAccess = isGodAdmin || accessGodAdmin || viewKeySet.has("*");
+  // Launch Pad APIs require tenant admin (or god admin) — hide the nav for other roles.
+  const canAccessLaunchPad =
+    !facilityManager && (isGodAdmin || accessGodAdmin || headerData.role === "admin");
 
   useEffect(() => {
     if (!settingsRailActive) setSettingsMiniOpen(false);
@@ -188,6 +192,10 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   }, [settingsMiniOpen]);
 
   useEffect(() => {
+    if (!canAccessLaunchPad) {
+      setLaunchPadComplete(true);
+      return;
+    }
     let active = true;
     const syncLaunchPadVisibility = () => {
       setLaunchPadComplete(isLaunchPadFullyComplete(organization?.id));
@@ -208,7 +216,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
       window.removeEventListener(LAUNCH_PAD_PROGRESS_EVENT, syncLaunchPadVisibility);
       window.removeEventListener("storage", syncLaunchPadVisibility);
     };
-  }, [organization?.id]);
+  }, [canAccessLaunchPad, organization?.id]);
 
   const sidebarSections = useMemo(() => {
     if (facilityManager) return [{ label: "Facilities", href: "/admin_recruiter/facilities", iconType: "Clients", matchPrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/my-facilities"] }] satisfies SidebarSection[];
@@ -218,10 +226,19 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
         ? GOD_ADMIN_SIDEBAR_SECTIONS
         : clientSections
       : visibleSidebarSections(clientSections, viewKeySet, false);
-    // Hide Launch Pad after all onboarding steps are complete.
-    if (!launchPadComplete) return base;
+    // Launch Pad is tenant-admin only; also hide after onboarding is complete.
+    if (canAccessLaunchPad && !launchPadComplete) return base;
     return base.filter((section) => section.label !== "Launch Pad");
-  }, [facilityManager, accessGodAdmin, edition, isGodAdmin, launchPadComplete, unrestrictedAccess, viewKeySet]);
+  }, [
+    facilityManager,
+    accessGodAdmin,
+    canAccessLaunchPad,
+    edition,
+    isGodAdmin,
+    launchPadComplete,
+    unrestrictedAccess,
+    viewKeySet,
+  ]);
 
   const settingsNavGroups = useMemo(
     () => visibleSettingsNavGroups(SETTINGS_NAV_GROUPS, viewKeySet, unrestrictedAccess),
@@ -264,7 +281,6 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   };
 
   const profileName = getAccountDisplayName(profile, user);
-  const headerData = useAdminHeaderData();
   const profileRole = (() => {
     if (facilityManager) return "Facility Manager";
     const fromHeader = headerData.roleLabel?.trim() || null;

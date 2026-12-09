@@ -197,7 +197,8 @@ export const FALLBACK_ACCENT = BRAAS_ACCENT;
 const DEFAULT_LOGO = "/images/new-logo-nexus.svg";
 const DEFAULT_BACKGROUND = "/images/handshake.jpg";
 const DEFAULT_FONT_ID: TenantBrandingFontId = "inter";
-const DEFAULT_FONT_SIZE_ID: TenantBrandingFontSizeId = "md";
+/** Small (14px) matches the original design body size; used when a tenant has no saved size. */
+const DEFAULT_FONT_SIZE_ID: TenantBrandingFontSizeId = "sm";
 const DEFAULT_FONT_COLOR = "#0F172A";
 const DEFAULT_HEADING_COLOR = "#0F172A";
 const DEFAULT_MUTED_COLOR = "#64748B";
@@ -237,12 +238,47 @@ export function normalizeBrandingFontSizeId(
   if (key === "xs" || key === "sm" || key === "md" || key === "lg") return key;
   if (key === "12" || key === "12px") return "xs";
   if (key === "14" || key === "14px") return "sm";
+  if (key === "16" || key === "16px") return "md";
   if (key === "18" || key === "18px") return "lg";
   return DEFAULT_FONT_SIZE_ID;
 }
 
 export function brandingFontSizePx(sizeId: TenantBrandingFontSizeId): number {
-  return TENANT_BRANDING_FONT_SIZE_OPTIONS.find((option) => option.id === sizeId)?.px ?? 16;
+  return (
+    TENANT_BRANDING_FONT_SIZE_OPTIONS.find((option) => option.id === sizeId)?.px ??
+    TENANT_BRANDING_FONT_SIZE_OPTIONS.find((option) => option.id === DEFAULT_FONT_SIZE_ID)!.px
+  );
+}
+
+/**
+ * Inline-style font size that follows the tenant "Base font size" setting, matching
+ * the text remap rules in globals.css: the design size moves by the same pixel delta
+ * (--brand-font-delta = base - 14px), and never drops below 11px (or the design size
+ * when that is already smaller). Outside a tenant-branded surface the delta is 0.
+ */
+export function brandScaledFontSize(designPx: number): string {
+  const floor = Math.min(designPx, 11);
+  return `max(${floor}px, calc(${designPx}px + var(--brand-font-delta, 0px)))`;
+}
+
+/** Design body size the tenant "Base font size" replaces (text-sm / text-[14px]). */
+export const BRAND_DESIGN_BODY_FONT_PX = 14;
+
+/**
+ * Same rule as brandScaledFontSize, resolved to pixels for an explicit size option
+ * (e.g. the unsaved value in the Branding settings preview).
+ */
+export function brandScaledFontSizePx(
+  designPx: number,
+  sizeId: TenantBrandingFontSizeId
+): number {
+  const delta = brandingFontSizePx(sizeId) - BRAND_DESIGN_BODY_FONT_PX;
+  return Math.max(Math.min(designPx, 11), designPx + delta);
+}
+
+/** Inline-style line height that moves with brandScaledFontSize. */
+export function brandScaledLineHeight(designPx: number): string {
+  return `calc(${designPx}px + var(--brand-font-delta, 0px))`;
 }
 
 export function brandingFontFamily(fontId: TenantBrandingFontId): string {

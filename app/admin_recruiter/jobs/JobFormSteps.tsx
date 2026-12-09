@@ -1995,7 +1995,7 @@ export function JobFormStepDescription({
   onScreeningQuestionsChange?: (questions: JobScreeningQuestionInput[]) => void;
 }) {
   return (
-    <section className="space-y-4">
+    <section className="space-y-3">
       <JobDescriptionWithAiSuggest
         value={job.publicDescription ?? ""}
         onChange={(next) => onJobChange("publicDescription", next)}
@@ -2185,7 +2185,7 @@ function ReviewRow({
   const editable = Boolean(onEdit) && !readOnly;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-3 min-[700px]:grid-cols-[220px_1fr_auto] min-[700px]:gap-x-2 min-[700px]:gap-y-0">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-[#F1F5F9] py-3 min-[700px]:grid-cols-[220px_minmax(0,1fr)_auto] min-[700px]:gap-x-6 min-[700px]:gap-y-0 lg:grid-cols-[260px_minmax(0,1fr)_auto]">
       <div className="col-span-2 text-sm font-medium text-[#64748B] min-[700px]:col-span-1">{label}</div>
       <div className="min-w-0 text-sm text-[#1D2739]">
         {empty ? (
@@ -2287,6 +2287,7 @@ export function JobFormStepReview({
       .join("\n");
   })();
   const screeningQuestionsValue = screeningQuestions
+    .filter((question) => question.isActive !== false)
     .map((question, index) => {
       const text = question.question?.trim() || "";
       if (!text) return "";
@@ -2654,9 +2655,9 @@ export function JobFormStepReview({
         label="Screening Questions"
         value={screeningQuestionsValue}
         addLabel="screening questions"
-        onEdit={() => onEditField("jobDescription")}
+        onEdit={() => onEditField("screeningQuestions")}
       />
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-3 min-[700px]:grid-cols-[220px_1fr_auto] min-[700px]:gap-x-2 min-[700px]:gap-y-0">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 min-[700px]:grid-cols-[220px_minmax(0,1fr)_auto] min-[700px]:gap-x-6 min-[700px]:gap-y-0 lg:grid-cols-[260px_minmax(0,1fr)_auto]">
         <div className="col-span-2 text-sm font-medium text-[#64748B] min-[700px]:col-span-1">Job Description</div>
         <div className="min-w-0">
           {!hasDescription ? (
@@ -2974,13 +2975,19 @@ export function JobFormFooter({
   const primaryButtonClass = `${JOB_FORM_PRIMARY_BUTTON_CLASS} w-full min-[700px]:w-auto`;
 
   return (
-    <div className="mt-8 border-t border-[#E5E7EB] pt-5">
+    <div
+      className={
+        isDescription || isReview
+          ? "mt-4 shrink-0 border-t border-[#E5E7EB] pt-4"
+          : "mt-8 border-t border-[#E5E7EB] pt-5"
+      }
+    >
       {isReview ? (
-        <div className="mb-5 flex flex-col gap-3 min-[700px]:flex-row min-[700px]:items-start min-[700px]:justify-between min-[700px]:gap-6">
+        <div className="mb-4 flex flex-col gap-3 min-[700px]:flex-row min-[700px]:items-center min-[700px]:justify-between min-[700px]:gap-6">
           <BrandedCheckbox
             checked={termsAccepted}
             onChange={onTermsChange}
-            className="max-w-2xl text-sm leading-5 text-[#64748B]"
+            className="min-w-0 flex-1 text-sm leading-5 text-[#64748B]"
             label={
               <>
                 By selecting Confirm, you agree that this job post reflects your requirements, and
