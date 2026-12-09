@@ -96,13 +96,14 @@ it("links an existing facility from the client page and refreshes the facility l
       : { client, facilities: linked ? [facility] : [] } };
   });
   render(<ClientDetailPage />);
-  fireEvent.click(await screen.findByRole("button", { name: "Link existing facility" }));
-  await screen.findByRole("option", { name: /Existing Care Center/ });
+  fireEvent.click(await screen.findByRole("button", { name: "Link existing facilities" }));
+  await screen.findByRole("checkbox", { name: /Existing Care Center/ });
   expect(screen.getByRole("combobox", { name: "Client", exact: true })).toBeDisabled();
   expect(screen.getByRole("combobox", { name: "Client", exact: true })).toHaveValue("client-a");
-  fireEvent.change(screen.getByRole("combobox", { name: "Existing facility", exact: true }), { target: { value: facility.id } });
-  fireEvent.click(screen.getByRole("button", { name: "Link facility", exact: true }));
-  expect(await screen.findByText("Existing Care Center")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Existing Care Center/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Link 1 facility", exact: true }));
+  await screen.findByText("1 active facility");
+  expect(screen.getByText("Existing Care Center")).toBeInTheDocument();
   expect(screen.getByText("1 active facility")).toBeInTheDocument();
   expect(screen.queryByText("No facilities linked to this client.")).not.toBeInTheDocument();
   expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/facilities/existing-facility/client", expect.objectContaining({ method: "PUT", body: JSON.stringify({ clientId: "client-a", previousClientId: null }) }));
@@ -114,5 +115,5 @@ it.each(["read-only", "archived"])("hides facility linking for a %s client view"
   mocks.archived = mode === "archived";
   render(<ClientDetailPage />);
   await screen.findByRole("heading", { name: "Clinic A" });
-  expect(screen.queryByRole("button", { name: "Link existing facility" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Link existing facilities" })).not.toBeInTheDocument();
 });
