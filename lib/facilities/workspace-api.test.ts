@@ -86,3 +86,31 @@ it("does not enrich Client records when the database rejects access", async () =
   expect((await facilityWorkspaceRequest(new Request("https://test/api/admin/facility-portal"), {})).status).toBe(403);
   expect(state.clientRoster).not.toHaveBeenCalled();
 });
+
+it("rejects unknown portal views before any RPC call", async () => {
+  state.role = "client_portal";
+  expect((await facilityWorkspaceRequest(new Request("https://test/api/admin/facility-portal?view=unknown"), {})).status).toBe(400);
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+it("does not load supplemental portal data after the workspace rejects the actor", async () => {
+  state.role = "client_portal"; state.error = { code: "42501" };
+  expect((await facilityWorkspaceRequest(new Request("https://test/api/admin/facility-portal?view=timesheets"), {})).status).toBe(403);
+  expect(state.clientRoster).not.toHaveBeenCalled();
+});
+
+it("serves the portal view only after actor validation and scoped roster enrichment", async () => {
+  state.role = "client_portal";
+  const workspace = { isClient: true, facilities: [], people: [], managers: [], activity: [] };
+  state.rpc.mockResolvedValueOnce({ data: workspace, error: null });
+  state.clientRoster.mockResolvedValueOnce(workspace);
+  const response = await facilityWorkspaceRequest(new Request("https://test/api/admin/facility-portal?view=timesheets&tenantId=forged&workerId=forged"), {});
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(state.rpc).toHaveBeenCalledWith("facility_workspace", expect.objectContaining({ p_actor: "verified-actor", p_tenant: state.tenant }));
+  expect(await response.json()).toMatchObject({ timesheetEntries: [], facilities: [] });
+});
+it("requires a client workspace for a client view", async () => {
+  state.role = "client_portal";
+  state.rpc.mockResolvedValueOnce({ data: { isClient: false, facilities: [] }, error: null });
+  expect((await facilityWorkspaceRequest(new Request("https://test/api/admin/facility-portal?view=audit-log"), {})).status).toBe(403);
+});

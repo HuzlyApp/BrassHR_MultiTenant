@@ -25,7 +25,7 @@ export default function ClientFacilityDashboard({ workspace, error, selected, on
     {error ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p> : !workspace ? <p role="status" className="rounded-xl border bg-white p-6 text-sm">Loading your dashboard…</p> : <>
       <section className="rounded-2xl px-6 py-7 text-white sm:px-7" style={{ background: "linear-gradient(110deg, #012352, #0b3a7a)" }}>
         <p className="text-xs font-semibold tracking-wide text-blue-200">{workspace.client?.name || "Client Portal"} · Your assigned facilities</p>
-        <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">Welcome to your client dashboard.</h2>
+        <h2 className="mt-2 text-2xl font-semibold !text-white sm:text-3xl">Welcome to your client dashboard.</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100">View your facilities and the people assigned to them. Select a facility to see its managers, workers, and candidates.</p>
       </section>
       <section aria-label="Dashboard overview" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

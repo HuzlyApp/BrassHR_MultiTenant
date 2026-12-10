@@ -6,6 +6,8 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { facilityAccessSchema } from "./access-input";
 import { facilityPersonDetailResponse } from "./person-detail";
 import { loadClientFacilityRoster } from "./client-roster";
+import { loadClientPortalData } from "./client-portal-data";
+import { isClientPortalView } from "./client-portal-nav";
 import type { FacilityWorkspace, RosterPerson } from "./workspace-types";
 
 const assignmentSchema = z.object({ kind: z.enum(["applicant", "worker"]), personId: z.string().uuid() });
@@ -20,6 +22,10 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
     const tenantId = await resolveEffectiveAdminTenantId(sb, auth);
     if (!tenantId) return NextResponse.json({ error: "No authorized tenant" }, { status: 403 });
     const url = new URL(request.url);
+    const view = url.searchParams.get("view");
+    if (view && (!isClientPortalView(view) || auth.role !== "client_portal" || request.method !== "GET" || input.person)) {
+      return NextResponse.json({ error: "Invalid portal view" }, { status: 400 });
+    }
     if (input.person && (request.method !== "GET" || !z.enum(["applicant", "worker"]).safeParse(input.person.kind).success || !z.string().uuid().safeParse(input.person.personId).success)) {
       return NextResponse.json({ error: "Invalid person" }, { status: 400 });
     }
@@ -53,6 +59,11 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
       const person = (data?.people as RosterPerson[] | undefined)?.find(p => p.kind === input.person!.kind && p.person_id === input.person!.personId);
       if (!person) return NextResponse.json({ error: "Facility access denied" }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
       return await facilityPersonDetailResponse(sb, tenantId, person, url.searchParams.get("file"));
+    }
+    if (view && isClientPortalView(view)) {
+      if (!data?.isClient) return NextResponse.json({ error: "Client access denied" }, { status: 403 });
+      const portalData = await loadClientPortalData(sb, tenantId, auth.userId, data as FacilityWorkspace, view);
+      return NextResponse.json(portalData, { headers: { "Cache-Control": "private, no-store" } });
     }
     return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
