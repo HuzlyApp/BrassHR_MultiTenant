@@ -17,7 +17,11 @@ import {
 } from "@/lib/interviews/send-interview-invitations";
 import { EASTERN_TIME_ZONE } from "@/lib/datetime/eastern";
 import { isoToScheduleFields, scheduleRowToIso } from "@/lib/interviews/schedule-fields";
-import type { InterviewMeetingType } from "@/lib/interviews/schedule-payload";
+import {
+  parseInterviewRound,
+  type InterviewMeetingType,
+  type InterviewRound,
+} from "@/lib/interviews/schedule-payload";
 import { formatApiError } from "@/lib/api/format-api-error";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 
@@ -43,6 +47,7 @@ type InterviewScheduleRow = {
   location: string | null;
   meeting_type: string | null;
   notes: string | null;
+  interview_round?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -72,6 +77,7 @@ export type AdminInterviewItem = {
   endsAt: string | null;
   timezone: string;
   status: InterviewScheduleStatus;
+  interviewRound: InterviewRound;
   meetingType: InterviewMeetingType;
   meetingLink: string | null;
   location: string | null;
@@ -178,6 +184,7 @@ function buildInterviewItems(
       endsAt,
       timezone: EASTERN_TIME_ZONE,
       status: row.status,
+      interviewRound: parseInterviewRound(row.interview_round),
       meetingType: parseMeetingTypeValue(row.meeting_type),
       meetingLink: row.meeting_link,
       location: row.location,
@@ -213,7 +220,7 @@ export async function GET(req: NextRequest) {
     let scheduleQuery = supabase
       .from("interview_schedules")
       .select(
-        "id, tenant_id, applicant_id, worker_id, application_id, job_id, title, description, scheduled_date, start_time, end_time, timezone, status, meeting_link, location, meeting_type, notes, created_at, updated_at"
+        "id, tenant_id, applicant_id, worker_id, application_id, job_id, title, description, scheduled_date, start_time, end_time, timezone, status, meeting_link, location, meeting_type, notes, interview_round, created_at, updated_at"
       )
       .eq("tenant_id", scope.tenantId)
       .order("scheduled_date", { ascending: tab === "upcoming" })
@@ -383,6 +390,7 @@ export async function POST(req: NextRequest) {
       endsAt?: string | null;
       timezone?: string;
       title?: string;
+      interviewRound?: string;
       meetingType?: string;
       meetingLink?: string | null;
       location?: string | null;
@@ -496,6 +504,7 @@ export async function POST(req: NextRequest) {
         end_time: scheduleFields.end_time,
         timezone: scheduleFields.timezone,
         status: "upcoming",
+        interview_round: parseInterviewRound(body.interviewRound),
         meeting_type: meetingType,
         meeting_link: body.meetingLink?.trim() || null,
         location: body.location?.trim() || null,
@@ -506,7 +515,7 @@ export async function POST(req: NextRequest) {
         created_by: auth.devBypass ? null : auth.userId,
       })
       .select(
-        "id, tenant_id, applicant_id, worker_id, application_id, job_id, title, description, scheduled_date, start_time, end_time, timezone, status, meeting_link, location, meeting_type, notes, calendar_uid, calendar_sequence, organizer_email, created_at, updated_at"
+        "id, tenant_id, applicant_id, worker_id, application_id, job_id, title, description, scheduled_date, start_time, end_time, timezone, status, meeting_link, location, meeting_type, notes, interview_round, calendar_uid, calendar_sequence, organizer_email, created_at, updated_at"
       )
       .single();
 

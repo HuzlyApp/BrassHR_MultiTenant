@@ -667,6 +667,7 @@ export default function InterviewsPageClient({
       endsAt: interview.endsAt || interview.startsAt,
       timezone: EASTERN_TIME_ZONE,
       title: interview.title,
+      interviewRound: interview.interviewRound ?? "interview",
       meetingType: interview.meetingType || "online",
       meetingLink: interview.meetingLink,
       location: interview.location,

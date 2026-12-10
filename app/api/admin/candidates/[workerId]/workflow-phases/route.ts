@@ -4,7 +4,7 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access";
 import { loadCandidateWorkflowPhaseView } from "@/lib/onboarding/candidate-workflow-phase-view";
 import { loadCandidateInterviews } from "@/lib/interviews/candidate-interview-history";
-import { summarizeInterviews, withInterviewSummary } from "@/lib/onboarding/interview-step";
+import { withInterviewSummary } from "@/lib/onboarding/interview-step";
 import {
   POST_HIRE_NOT_AVAILABLE_CODE,
   POST_HIRE_NOT_AVAILABLE_MESSAGE,
@@ -72,12 +72,11 @@ export async function GET(req: Request, context: RouteContext) {
       loadCandidateWorkflowPhaseView(supabase, { workerId: idCheck.value, tenantId, applicationId }),
       loadCandidateInterviews(supabase, { tenantId, workerId: idCheck.value }),
     ]);
-    const interviewSummary = summarizeInterviews(interviews);
     const view = {
       ...baseView,
       preHire: {
         ...baseView.preHire,
-        steps: withInterviewSummary(baseView.preHire.steps, interviewSummary),
+        steps: withInterviewSummary(baseView.preHire.steps, interviews),
       },
     };
 

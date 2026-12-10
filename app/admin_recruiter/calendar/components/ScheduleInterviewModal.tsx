@@ -14,19 +14,16 @@ import {
 import { useAdminHeaderData } from "@/lib/admin/hooks/use-admin-header-data";
 import { formatSlotLabel } from "@/lib/interviews/format";
 import type { InterviewApplicationOption } from "@/app/api/admin/applicant-appointments/applications/route";
-import type {
-  InterviewMeetingType,
-  ScheduleInterviewInterviewer,
-  ScheduleInterviewPayload,
+import {
+  INTERVIEW_ROUND_OPTIONS,
+  type InterviewMeetingType,
+  type InterviewRound,
+  type ScheduleInterviewInterviewer,
+  type ScheduleInterviewPayload,
 } from "@/lib/interviews/schedule-payload";
+import { ApplicantSearchSelect, type ApplicantSearchOption } from "./ApplicantSearchSelect";
 
-type ApplicantOption = {
-  id: string;
-  name: string;
-  /** Email or job title that separates applicants who share a name. */
-  detail?: string;
-  status: string;
-};
+type ApplicantOption = ApplicantSearchOption;
 
 type TeamMemberOption = {
   id: string;
@@ -50,6 +47,8 @@ type ScheduleInterviewModalProps = {
   /** Prefill when editing / rescheduling an existing interview. */
   initialValues?: ScheduleInterviewPayload | null;
   mode?: "create" | "reschedule";
+  /** Preselects the hiring journey step, e.g. when scheduling from the Follow-up interview step. */
+  defaultInterviewRound?: InterviewRound;
 };
 
 const SLOT_MINUTES = 30;
@@ -96,8 +95,9 @@ function buildDaySlots(
 
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function defaultInterviewTitle(applicantName: string): string {
-  return applicantName.trim() ? `Interview with ${applicantName.trim()}` : "Interview";
+function defaultInterviewTitle(applicantName: string, round: InterviewRound = "interview"): string {
+  const label = round === "follow_up" ? "Follow-up interview" : "Interview";
+  return applicantName.trim() ? `${label} with ${applicantName.trim()}` : label;
 }
 
 export function ScheduleInterviewModal({
@@ -114,6 +114,7 @@ export function ScheduleInterviewModal({
   defaultTitle,
   initialValues = null,
   mode = "create",
+  defaultInterviewRound = "interview",
 }: ScheduleInterviewModalProps) {
   const isReschedule = mode === "reschedule";
   const { userId: currentUserId } = useAdminHeaderData();
@@ -125,8 +126,8 @@ export function ScheduleInterviewModal({
   const [weekAnchor, setWeekAnchor] = useState(() => startOfDay(new Date()));
   const [selectedDay, setSelectedDay] = useState(() => startOfDay(new Date()));
   const [pendingSlot, setPendingSlot] = useState<{ startsAt: Date; endsAt: Date } | null>(null);
-  const [applicantOpen, setApplicantOpen] = useState(false);
   const [title, setTitle] = useState("");
+  const [interviewRound, setInterviewRound] = useState<InterviewRound>(defaultInterviewRound);
   const [meetingType, setMeetingType] = useState<InterviewMeetingType>("online");
   const [meetingLink, setMeetingLink] = useState("");
   const [location, setLocation] = useState("");
@@ -171,6 +172,7 @@ export function ScheduleInterviewModal({
       setApplicationId(initialValues.applicationId ?? "");
       setTitle(initialValues.title || defaultTitle || "");
       setTitleEdited(true);
+      setInterviewRound(initialValues.interviewRound ?? "interview");
       setMeetingType(initialValues.meetingType || "online");
       setMeetingLink(initialValues.meetingLink ?? "");
       setLocation(initialValues.location ?? "");
@@ -181,7 +183,6 @@ export function ScheduleInterviewModal({
           .map((item) => item.userId)
           .filter((id): id is string => Boolean(id))
       );
-      setApplicantOpen(false);
       setJobOpen(false);
       return;
     }
@@ -190,18 +191,18 @@ export function ScheduleInterviewModal({
     setWeekAnchor(today);
     setSelectedDay(today);
     setPendingSlot(null);
-    setApplicantOpen(false);
     setJobOpen(false);
     setWorkerId(fixedWorkerId ?? applicants[0]?.id ?? "");
     setTitle(defaultTitle ?? "");
     setTitleEdited(Boolean(defaultTitle));
+    setInterviewRound(defaultInterviewRound);
     setMeetingType("online");
     setMeetingLink("");
     setLocation("");
     setNotes("");
     setCandidateNotes("");
     setSelectedInterviewerIds([]);
-  }, [open, applicants, fixedWorkerId, defaultTitle, initialValues]);
+  }, [open, applicants, fixedWorkerId, defaultTitle, initialValues, defaultInterviewRound]);
 
   /** Applicants can load after the modal opens; only fill an untouched, empty selection. */
   useEffect(() => {
@@ -248,11 +249,11 @@ export function ScheduleInterviewModal({
     };
   }, [open, resolvedWorkerId, fixedApplicationId, initialValues?.applicationId]);
 
-  /** Keep the title following the chosen applicant until the recruiter types their own. */
+  /** Keep the title following the chosen applicant and step until the recruiter types their own. */
   useEffect(() => {
     if (!open || titleEdited || isReschedule) return;
-    setTitle(defaultInterviewTitle(resolvedApplicantName));
-  }, [open, titleEdited, resolvedApplicantName, isReschedule]);
+    setTitle(defaultInterviewTitle(resolvedApplicantName, interviewRound));
+  }, [open, titleEdited, resolvedApplicantName, isReschedule, interviewRound]);
 
   useEffect(() => {
     if (!open) return;
@@ -358,7 +359,8 @@ export function ScheduleInterviewModal({
       startsAt: pendingSlot.startsAt.toISOString(),
       endsAt: pendingSlot.endsAt.toISOString(),
       timezone: EASTERN_TIME_ZONE,
-      title: title.trim() || defaultInterviewTitle(resolvedApplicantName),
+      title: title.trim() || defaultInterviewTitle(resolvedApplicantName, interviewRound),
+      interviewRound,
       meetingType,
       meetingLink: meetingType === "online" ? meetingLink.trim() || null : null,
       location: meetingType === "in_person" ? location.trim() || null : null,
@@ -408,35 +410,14 @@ export function ScheduleInterviewModal({
               ) : null}
             </div>
           ) : (
-            <label className="mb-4 block">
-              <span className="mb-1.5 block text-sm font-semibold text-[#1F2937]">Applicant</span>
-              <div className="relative">
-                <select
-                  value={workerId}
-                  onMouseDown={() => setApplicantOpen(true)}
-                  onFocus={() => setApplicantOpen(true)}
-                  onBlur={() => setApplicantOpen(false)}
-                  onChange={(e) => {
-                    applicantTouchedRef.current = true;
-                    setWorkerId(e.target.value);
-                    setApplicantOpen(false);
-                  }}
-                  className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-[#CBD5E1] bg-white px-3 pr-11 text-sm text-[#1F2937] outline-none focus:border-[color:var(--brand-primary,#bc8b41)]"
-                >
-                  <option value="">Select applicant</option>
-                  {applicants.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {`${a.detail ? `${a.name} · ${a.detail}` : a.name} (${a.status})`}
-                    </option>
-                  ))}
-                </select>
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden>
-                  <ChevronDownIcon
-                    className={`size-4 text-[#64748B] transition-transform duration-200 ${applicantOpen ? "rotate-180" : ""}`}
-                  />
-                </span>
-              </div>
-            </label>
+            <ApplicantSearchSelect
+              value={workerId}
+              options={applicants}
+              onChange={(id) => {
+                applicantTouchedRef.current = true;
+                setWorkerId(id);
+              }}
+            />
           )}
 
           {showJobPicker ? (
@@ -489,6 +470,29 @@ export function ScheduleInterviewModal({
             </div>
           ) : null}
 
+          <label className="mb-4 block">
+            <span className="mb-1.5 block text-sm font-semibold text-[#1F2937]">Interview type</span>
+            <div className="relative">
+              <select
+                value={interviewRound}
+                onChange={(e) => setInterviewRound(e.target.value as InterviewRound)}
+                className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-[#CBD5E1] bg-white px-3 pr-11 text-sm text-[#1F2937] outline-none focus:border-[color:var(--brand-primary,#bc8b41)]"
+              >
+                {INTERVIEW_ROUND_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden>
+                <ChevronDownIcon className="size-4 text-[#64748B]" />
+              </span>
+            </div>
+            <span className="mt-1.5 block text-xs text-[#64748B]">
+              Shows on the matching {interviewRound === "follow_up" ? "Follow-up interview" : "Interview"} step in the hiring journey.
+            </span>
+          </label>
+
           <div className="mb-4 grid gap-4 min-[500px]:grid-cols-2">
             <label className="block min-[500px]:col-span-2">
               <span className="mb-1.5 block text-sm font-semibold text-[#1F2937]">Interview title</span>
@@ -500,12 +504,12 @@ export function ScheduleInterviewModal({
                   setTitleEdited(true);
                 }}
                 className="h-11 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#1F2937] outline-none focus:border-[color:var(--brand-primary,#bc8b41)]"
-                placeholder={defaultInterviewTitle(resolvedApplicantName)}
+                placeholder={defaultInterviewTitle(resolvedApplicantName, interviewRound)}
               />
             </label>
 
             <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-[#1F2937]">Interview type</span>
+              <span className="mb-1.5 block text-sm font-semibold text-[#1F2937]">Meeting format</span>
               <div className="relative">
                 <select
                   value={meetingType}

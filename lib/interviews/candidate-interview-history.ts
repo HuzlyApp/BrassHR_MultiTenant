@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { interviewOrdinalTitle } from "@/lib/interviews/format";
 import { scheduleRowToIso } from "@/lib/interviews/schedule-fields";
+import { parseInterviewRound } from "@/lib/interviews/schedule-payload";
 import {
   resolveCandidateInterviewStatus,
   type CandidateInterview,
@@ -19,6 +20,8 @@ export type CandidateInterviewRow = {
   location: string | null;
   notes: string | null;
   created_at: string;
+  /** Absent before the interview_round migration; treated as a first-round interview. */
+  interview_round?: string | null;
 };
 
 function asText(value: unknown): string | null {
@@ -47,6 +50,7 @@ export function toCandidateInterviews(
       id: row.id,
       sequence: order,
       title: asText(row.title) ?? interviewOrdinalTitle(order ?? 1),
+      round: parseInterviewRound(row.interview_round),
       status,
       startsAt,
       endsAt,
@@ -77,7 +81,7 @@ export async function loadCandidateInterviews(
   let query = supabase
     .from("interview_schedules")
     .select(
-      "id, title, status, scheduled_date, start_time, end_time, meeting_type, meeting_link, location, notes, created_at"
+      "id, title, status, scheduled_date, start_time, end_time, meeting_type, meeting_link, location, notes, created_at, interview_round"
     )
     .eq("tenant_id", tenantId);
   query = applicantIds.length
