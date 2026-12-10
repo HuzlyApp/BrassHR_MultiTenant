@@ -169,6 +169,7 @@ import {
 } from "@/lib/admin/staff-application-list-query";
 import { filterApplicationStatusesForSource } from "@/lib/jobs/msp-submission";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { workTypeForEdition } from "@/lib/admin/candidate-profile-view";
 
 type ApplicationStatus = string;
 
@@ -3518,7 +3519,13 @@ export default function JobApplicationsPage() {
         );
       }
       case "workType": {
-        const type = rowWorkType(row);
+        // SMB FSD A5: only W2 / 1099; EOR and RnR values are never shown.
+        const type = isSmb
+          ? workTypeForEdition(
+              row.work_type?.trim() || String(one(row.job_requisitions).employment_type ?? ""),
+              "smb"
+            )
+          : rowWorkType(row);
         if (!type) {
           return <span className="text-xs text-[#94A3B8]">—</span>;
         }

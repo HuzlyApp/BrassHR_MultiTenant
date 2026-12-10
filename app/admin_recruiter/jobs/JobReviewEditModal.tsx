@@ -378,6 +378,23 @@ export function JobReviewEditModal({
               isLocationField ? "overflow-visible pb-[22rem]" : "overflow-y-auto pb-8"
             }`}
           >
+            {/* Requisition # (SMB Edition FSD J12). Only the SMB review row opens this field. */}
+            {field === "jobId" ? (
+              <div>
+                <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-requisition-number">
+                  Requisition #
+                </label>
+                <input
+                  id="review-edit-requisition-number"
+                  className={JOB_FORM_INPUT_CLASS}
+                  value={draft.job.internalRequisitionNumber ?? ""}
+                  onChange={(event) => patchJob("internalRequisitionNumber", event.target.value)}
+                  placeholder="Optional, e.g. REQ-1024"
+                  autoComplete="off"
+                />
+              </div>
+            ) : null}
+
             {/* Job ID hidden for now
             {field === "jobId" ? (
               <div>

@@ -20,6 +20,12 @@ import {
   type ReasonCodeLane,
 } from "@/lib/jobs/application-statuses/stage-reason-codes";
 import { PRE_HIRE_FIGMA_STAGES } from "@/lib/onboarding/hire-stage-groups";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import {
+  preHireStageDisplayName,
+  preHireStageKeysForEdition,
+  smbPreHireStageSummary,
+} from "@/lib/onboarding/smb-pre-hire-stages";
 
 type StatusItem = {
   id: string;
@@ -143,6 +149,9 @@ function mapStageNotes(rows: unknown): StageNote[] {
 
 
 export default function CandidateStatusesPanel() {
+  // SMB tenants configure their own stages only (no Submission) under SMB names.
+  // Stored stage keys and saved status lanes are the same for both editions.
+  const edition = useSeededTenantEdition();
   const [statuses, setStatuses] = useState<StatusItem[]>([]);
   const [savedLanes, setSavedLanes] = useState<SavedLane[]>([]);
   const [reasonCodes, setReasonCodes] = useState<ReasonCodeRow[]>([]);
@@ -211,7 +220,7 @@ export default function CandidateStatusesPanel() {
   const selectedWorkflow = workflows.find((workflow) => workflow.id === workflowScopeId) ?? null;
   const stageViews = useMemo(
     () =>
-      PRE_HIRE_FIGMA_STAGES.map((stage) => {
+      preHireStageKeysForEdition(PRE_HIRE_FIGMA_STAGES, edition).map((stage) => {
         const view = buildPreHireStageDraft({
           stageName: stage,
           workflowId,
@@ -222,7 +231,8 @@ export default function CandidateStatusesPanel() {
         });
         return {
           stage,
-          summary: stageSummary(stage),
+          label: preHireStageDisplayName(stage, edition),
+          summary: (edition === "smb" ? smbPreHireStageSummary(stage) : null) ?? stageSummary(stage),
           inheritsDefault: view.inheritsDefault,
           draft: view.draft,
           counts: {
@@ -232,7 +242,7 @@ export default function CandidateStatusesPanel() {
           },
         };
       }),
-    [reasonCodes, savedLanes, stageNotes, statuses, workflowId]
+    [edition, reasonCodes, savedLanes, stageNotes, statuses, workflowId]
   );
   const reasonSuggestions = useMemo(() => {
     const pool = (lane: ReasonCodeLane) => {
@@ -562,7 +572,7 @@ export default function CandidateStatusesPanel() {
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-[#0F172A] sm:text-[15px]">
-                      {view.stage}
+                      {view.label}
                     </p>
                     <p className="mt-0.5 truncate text-sm text-[#64748B]">{view.summary}</p>
                   </div>
@@ -576,7 +586,7 @@ export default function CandidateStatusesPanel() {
                       setModalError(null);
                       setConfigStage(view.stage);
                     }}
-                    aria-label={`Configure ${view.stage}`}
+                    aria-label={`Configure ${view.label}`}
                     className="ml-auto inline-flex h-9 shrink-0 items-center rounded-lg border border-[#012352] bg-white px-3.5 text-sm font-semibold text-[#012352] transition hover:bg-[#F8FAFC] sm:ml-0"
                   >
                     Configure
@@ -591,6 +601,7 @@ export default function CandidateStatusesPanel() {
         <StageConfigModal
           key={`${configView.stage}:${workflowId ?? "default"}`}
           stage={configView.stage}
+          stageLabel={configView.label}
           summary={configView.summary}
           initial={configView.draft}
           catalog={statuses

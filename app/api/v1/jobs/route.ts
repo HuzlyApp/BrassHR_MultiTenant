@@ -82,6 +82,7 @@ export async function POST(req: NextRequest) {
       const violation = findSmbJobPayloadViolation({
         sourceType: body.source_type,
         placementType: body.placement_type,
+        employmentType: body.employment_type,
         eorType: body.eor_type,
         mspClient: body.msp_client,
         mspName: body.msp_name,

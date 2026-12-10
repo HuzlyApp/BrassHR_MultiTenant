@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Edition } from "@/lib/tenant/edition-features";
 import { getTenantCategory } from "@/lib/tenant/tenant-category";
 import { HIRE_STAGE_BY_STEP_KEY } from "@/lib/onboarding/hire-stage-catalog";
+import { isRnrEmploymentType } from "@/lib/jobs/employment-type";
 
 export const EDITION_GATED_DETAIL = "Not available in your edition";
 export const EDITION_GATED_CODE = "EDITION_GATED";
@@ -93,6 +94,7 @@ function hasPositiveNumber(value: unknown): boolean {
 export function findSmbJobPayloadViolation(input: {
   sourceType?: unknown;
   placementType?: unknown;
+  employmentType?: unknown;
   eorType?: unknown;
   mspClient?: unknown;
   mspName?: unknown;
@@ -112,6 +114,12 @@ export function findSmbJobPayloadViolation(input: {
   const placementType = cleanText(input.placementType).toLowerCase();
   if (placementType && placementType !== "internal") {
     return "MSP placement types are not available in SMB Edition.";
+  }
+
+  // FSD P12 / J9: EOR and RnR worker types are Staffing-only. W2 and 1099 stay allowed.
+  const employmentType = cleanText(input.employmentType);
+  if (isRnrEmploymentType(employmentType) || employmentType.toUpperCase() === "EOR") {
+    return "Recruit and Release (RnR) and EOR jobs are not available in SMB Edition.";
   }
 
   const eorType = cleanText(input.eorType).toLowerCase();

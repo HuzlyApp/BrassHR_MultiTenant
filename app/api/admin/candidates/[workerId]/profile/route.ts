@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
+import { summarizeWorkTypes, workTypeForEdition } from "@/lib/admin/candidate-profile-view";
 import { loadCandidateProfile } from "@/lib/admin/load-candidate-profile";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -48,9 +49,17 @@ export async function GET(req: Request, context: RouteContext) {
       return true;
     });
     if (!smb) return NextResponse.json(profile);
+    // SMB FSD A5 / A14: Work Type is only W2 or 1099; EOR / RnR values are never shown.
+    const applications = profile.applications.map((application) => ({
+      ...application,
+      billRate: null,
+      workType: workTypeForEdition(application.workType, "smb"),
+    }));
     return NextResponse.json({
       ...profile,
-      applications: profile.applications.map((application) => ({ ...application, billRate: null })),
+      applications,
+      // Blank (legacy EOR / RnR) rows are left out so no "Other" slice or label appears.
+      workTypeSummary: summarizeWorkTypes(applications.filter((application) => application.workType)),
     });
   } catch (error) {
     return NextResponse.json(

@@ -32,6 +32,7 @@ import {
 } from "@/lib/admin/promote-for-approval"
 import { isEligibleForFinalApprovalView } from "@/lib/admin/final-approval"
 import { formatPipelineStatusLabel } from "@/lib/workers/candidate-status-label"
+import { isSmbTenant } from "@/lib/tenant/smb-gating"
 
 export const runtime = "nodejs"
 
@@ -306,6 +307,18 @@ export async function GET(req: NextRequest) {
 
     const pipelineRowsByKey = await loadWorkerPipelineChecklistItems(supabase, workerId)
 
+    // SMB Edition FSD P8: Facility Specific Requirements read as Location / Role Requirements.
+    // If the edition cannot be read, keep the Staffing wording.
+    const smbTenant = checklistTenantId
+      ? await isSmbTenant(supabase, checklistTenantId).catch((editionError: unknown) => {
+          console.error("[admin/worker-checklist] edition lookup failed; using Staffing labels", editionError)
+          return false
+        })
+      : false
+    const facilityRequirementsTitle = smbTenant
+      ? "Location / Role Requirements"
+      : "Facility Specific Requirements"
+
     const callLogs = checklistTenantId ? await loadWorkerCallLogs(supabase, workerId, checklistTenantId).catch(() => []) : []
     const callLogOutcomeById = new Map<string, CallLogOutcome>(
       callLogs.map((log) => [log.id, log.outcome])
@@ -448,7 +461,7 @@ export async function GET(req: NextRequest) {
       },
       {
         id: "facility_req",
-        title: "Facility Specific Requirements",
+        title: facilityRequirementsTitle,
         subtitle: "eSign and statements",
         rows: [
           buildPipelineChecklistRow("fac_approval"),
@@ -481,7 +494,7 @@ export async function GET(req: NextRequest) {
       "Claimed & Assigned Facilities",
       "Initial Screening",
       "Compliance Screening",
-      "Facility Requirements",
+      smbTenant ? "Location / Role Requirements" : "Facility Requirements",
       "New Hire Agreement",
       "Final Onboarding",
     ]
@@ -550,6 +563,21 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // SMB Edition FSD P8: hide the Location / Role Requirements group while it has nothing
+    // recorded. Display only: approval and promotion above already used every section.
+    const hideFacilityRequirements =
+      smbTenant && !pipelineRowsByKey.has("fac_approval") && !pipelineRowsByKey.has("sworn")
+    const facilityRequirementsTrackerIndex = trackerLabels.indexOf("Location / Role Requirements")
+    const responseSections = hideFacilityRequirements
+      ? sections.filter((section) => section.id !== "facility_req")
+      : sections
+    const responseTracker = hideFacilityRequirements && facilityRequirementsTrackerIndex >= 0
+      ? {
+          labels: trackerLabels.filter((_, index) => index !== facilityRequirementsTrackerIndex),
+          done: trackDone.filter((_, index) => index !== facilityRequirementsTrackerIndex),
+        }
+      : { labels: trackerLabels, done: trackDone }
+
     return NextResponse.json({
       worker: {
         id: String(worker.id),
@@ -576,11 +604,8 @@ export async function GET(req: NextRequest) {
         verifiedDocuments: { done: verifiedDone, total: verifiedTotal },
         skillAssessments: { completed: completedAssessments, total: totalAssessments },
       },
-      tracker: {
-        labels: trackerLabels,
-        done: trackDone,
-      },
-      sections,
+      tracker: responseTracker,
+      sections: responseSections,
       activity_history: activityHistory,
       permissions: {
         canManualCompleteScreening: isStaffRole(auth.role),

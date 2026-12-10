@@ -162,6 +162,25 @@ export function parseJobFormJobTypes(value: string | null | undefined): string[]
   return result;
 }
 
+/** Job types with a fixed length (temporary / seasonal / contract), where a Duration applies. */
+const JOB_FORM_TIME_BOUND_JOB_TYPES: ReadonlySet<string> = new Set([
+  "Fixed term",
+  "Travel Contract",
+  "Local Contract",
+]);
+
+/**
+ * SMB Edition FSD J16: Duration is optional and shown only for time-bound job types.
+ * A duration that is already saved stays visible so it can be cleared.
+ */
+export function smbJobShowsDuration(
+  shiftType: string | null | undefined,
+  duration: string | null | undefined
+): boolean {
+  if (duration?.trim()) return true;
+  return parseJobFormJobTypes(shiftType).some((type) => JOB_FORM_TIME_BOUND_JOB_TYPES.has(type));
+}
+
 export function serializeJobFormJobTypes(values: readonly string[]): string {
   const seen = new Set<string>();
   const unique: string[] = [];

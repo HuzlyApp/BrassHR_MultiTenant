@@ -102,6 +102,7 @@ export function StatusCountPills({
 
 export function StageConfigModal({
   stage,
+  stageLabel,
   summary,
   initial,
   catalog,
@@ -117,6 +118,8 @@ export function StageConfigModal({
   onDeleteStatus,
 }: {
   stage: string;
+  /** Display name when it differs from the stored stage key (SMB wording). */
+  stageLabel?: string;
   summary: string;
   initial: StageConfigDraft;
   catalog: Array<{ id: string; name: string }>;
@@ -422,7 +425,7 @@ export function StageConfigModal({
                 Pre-Hire stage
               </p>
               <Dialog.Title className="mt-1 text-xl font-semibold tracking-tight text-[#0F172A] max-[449px]:text-lg">
-                {stage}
+                {stageLabel ?? stage}
               </Dialog.Title>
               <Dialog.Description className="mt-1 text-sm leading-5 text-[#64748B]">
                 {summary}
@@ -434,7 +437,7 @@ export function StageConfigModal({
               onClick={requestClose}
               disabled={saving}
               className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F1F5F9] text-[#64748B] transition hover:bg-[#E2E8F0] hover:text-[#0F172A] disabled:opacity-50"
-              aria-label={`Close ${stage}`}
+              aria-label={`Close ${stageLabel ?? stage}`}
             >
               <X className="size-4" aria-hidden />
             </button>

@@ -1,3 +1,4 @@
+import { employmentTypesMatch } from "@/lib/jobs/employment-type";
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { JobValidationError, jobValidationHttpStatus, JOB_STATUSES, type JobStatus } from "@/lib/jobs/types";
@@ -213,26 +214,37 @@ export async function POST(req: NextRequest) {
     }
 
     const smb = await isSmbTenant(supabase, tenantId);
-    if (smb) {
-      const violation = findSmbJobPayloadViolation(parsed.data.job);
-      if (violation) {
-        return smbEditionDeniedResponse(violation);
-      }
-    }
 
     // SMB: the company is always the employer on record. Keep any stored employer name
     // (hidden, never deleted) instead of trusting the hidden form value.
     let storedEmployerOfRecord: string | null = null;
+    let storedEmploymentType: string | null = null;
     if (smb && jobId) {
       const { data: existing, error: existingError } = await supabase
         .from("job_requisitions")
-        .select("employer_of_record")
+        .select("employer_of_record, employment_type")
         .eq("tenant_id", tenantId)
         .eq("id", jobId)
         .maybeSingle();
       if (existingError) throw existingError;
       storedEmployerOfRecord =
         typeof existing?.employer_of_record === "string" ? existing.employer_of_record : null;
+      storedEmploymentType =
+        typeof existing?.employment_type === "string" ? existing.employment_type : null;
+    }
+
+    if (smb) {
+      const violation = findSmbJobPayloadViolation({
+        ...parsed.data.job,
+        // A job saved before a switch to SMB keeps its stored type (FSD 5.3: hidden, never
+        // deleted); only a new RnR / EOR choice is refused.
+        employmentType: employmentTypesMatch(parsed.data.job.employmentType, storedEmploymentType)
+          ? null
+          : parsed.data.job.employmentType,
+      });
+      if (violation) {
+        return smbEditionDeniedResponse(violation);
+      }
     }
 
     const jobInput = smb

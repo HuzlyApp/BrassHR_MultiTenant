@@ -68,6 +68,8 @@ import StepDocumentUploadsSection, { ExtraFilesSection } from "./StepDocumentUpl
 import type { StepUploadSlot } from "@/lib/onboarding/staff-step-documents";
 import { StageContextNotesSection } from "./StageContextNotesSection";
 import { hireStageLabelForStep } from "@/lib/onboarding/hire-stage-groups";
+import { preHireStageDisplayName } from "@/lib/onboarding/smb-pre-hire-stages";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import { isPreHireStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
 import { isWelcomeEmailWorkflowStep } from "@/lib/onboarding/welcome-email-step";
 import { isPayAndStartDateWorkflowStep } from "@/lib/onboarding/pay-and-start-date-step";
@@ -683,6 +685,12 @@ export default function CandidateWorkflowStepModal({
       lifecycle: hireLifecycle,
     });
   }, [hireLifecycle, inspection]);
+  // Stored stage name stays the status key; SMB tenants only see SMB wording.
+  const tenantEdition = useSeededTenantEdition();
+  const hireStageLabel =
+    hireStageName && hireLifecycle === "pre_hire"
+      ? preHireStageDisplayName(hireStageName, tenantEdition)
+      : hireStageName;
   const showStageStatus =
     hireLifecycle === "pre_hire" &&
     Boolean(inspection?.applicationId) &&
@@ -1029,7 +1037,7 @@ export default function CandidateWorkflowStepModal({
                   <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                     <h3 className="text-sm font-semibold text-slate-900">Application status</h3>
                     <p className="mt-1 text-sm text-slate-600">
-                      Stage · <span className="font-semibold text-slate-900">{hireStageName}</span>
+                      Stage · <span className="font-semibold text-slate-900">{hireStageLabel}</span>
                     </p>
                   </section>
                 ) : null}
@@ -1045,7 +1053,7 @@ export default function CandidateWorkflowStepModal({
                     subtitle={
                       hireLifecycle === "post_hire"
                         ? "Notes for this Post-Hire step only."
-                        : `Notes for this step only${hireStageName ? ` (${hireStageName})` : ""}.`
+                        : `Notes for this step only${hireStageLabel ? ` (${hireStageLabel})` : ""}.`
                     }
                   />
                 ) : null}

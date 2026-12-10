@@ -9,6 +9,7 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { useStaffModuleAccess } from "@/lib/admin/hooks/use-staff-module-access";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 import type { JobRequisitionInput, PlacementType, SourceType } from "@/lib/jobs/types";
+import { employmentTypesForEdition } from "@/lib/jobs/employment-type";
 import type { JobScreeningQuestionInput } from "@/lib/jobs/screening-questions";
 import { isLiveJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
@@ -124,6 +125,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       sourceType: "Internal",
       placementType: "Internal",
       eorType: null,
+      // SMB Edition FSD J10: W2 is the default payroll type; 1099 stays selectable.
+      employmentType: current.employmentType || "W2",
     }));
     if (step === "msp-details") {
       setStep("requisition");
@@ -1200,10 +1203,14 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   ui={ui}
                   fieldErrors={fieldErrors}
                   professions={professionChoices}
-                  employmentTypes={options?.employmentTypes ?? ["W2", "1099", "Contract"]}
+                  employmentTypes={employmentTypesForEdition(
+                    options?.employmentTypes ?? ["W2", "1099", "Contract"],
+                    edition
+                  )}
                   onJobChange={updateJob}
                   onUiChange={updateUi}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
+                  isSmb={isSmb}
                 />
                 <JobFormWorkflowBanner
                   workflowName={workflow?.workflowName}
@@ -1281,6 +1288,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                 fieldErrors={fieldErrors}
                 onJobChange={updateJob}
                 onUiChange={updateUi}
+                isSmb={isSmb}
               />
             ) : null}
 
@@ -1310,6 +1318,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   fieldErrors={fieldErrors}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
                   screeningQuestions={screeningQuestions}
+                  isSmb={isSmb}
                 />
                 <JobFormWorkflowBanner
                   workflowName={workflow?.workflowName}
@@ -1403,7 +1412,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         brandStyle={brandStyle}
         brandVars={brandVars}
         professions={professionChoices}
-        employmentTypes={options?.employmentTypes ?? ["W2", "1099", "Contract"]}
+        employmentTypes={employmentTypesForEdition(
+          options?.employmentTypes ?? ["W2", "1099", "Contract"],
+          edition
+        )}
         sourceTypes={options?.sourceTypes ?? ["Internal", "MSP"]}
         employerOfRecordOptions={options?.employerOfRecordOptions ?? []}
         onOpenChange={(open) => {
