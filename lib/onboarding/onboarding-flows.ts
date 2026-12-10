@@ -3,7 +3,11 @@ import {
   isSerializableWorkflowState,
   type SerializableWorkflowState,
 } from "@/lib/onboarding/workflow-builder-serialization";
-import { workflowTemplateDraft, getWorkflowTemplateById } from "@/lib/onboarding/workflow-templates";
+import {
+  workflowTemplateDraft,
+  getWorkflowTemplateById,
+  presetEdition,
+} from "@/lib/onboarding/workflow-templates";
 import {
   loadFlowBuilderDraft,
   replaceFlowStepsFromDraft,
@@ -13,6 +17,8 @@ import { resolveOnboardingLibraryForFlows } from "@/lib/onboarding/onboarding-li
 import type { WorkflowTemplateRow } from "@/lib/onboarding/workflow-templates";
 import { createDefaultWorkflowState } from "@/lib/onboarding/default-workflow";
 import { requireProfessionForEmploymentFlow } from "@/lib/professions/service";
+import type { Edition } from "@/lib/tenant/edition-features";
+import { getTenantEdition } from "@/lib/tenant/smb-gating";
 
 export type OnboardingFlowStatus = "draft" | "published" | "unpublished";
 
@@ -328,7 +334,8 @@ async function loadPublishedPresetForSeed(
 async function loadIndustryPresetForEmployment(
   supabase: OnboardingDbClient,
   tenantId: string,
-  employmentType: "W2" | "1099" | "RNR"
+  employmentType: "W2" | "1099" | "RNR",
+  edition: Edition = "staffing"
 ): Promise<WorkflowTemplateRow | null> {
   const { data: tenant, error: tenantError } = await supabase
     .from("tenants")
@@ -346,7 +353,7 @@ async function loadIndustryPresetForEmployment(
   const { data, error } = await supabase
     .from("onboarding_templates")
     .select(
-      "id, tenant_id, name, description, type, status, employment_type, industry_key, template_type, is_system_preset, is_editable, version, builder_draft, flow_name, created_by, updated_by, created_at, updated_at"
+      "id, tenant_id, name, description, type, status, employment_type, industry_key, template_type, is_system_preset, is_editable, version, edition, builder_draft, flow_name, created_by, updated_by, created_at, updated_at"
     )
     .eq("type", "preset")
     .eq("status", "published")
@@ -354,7 +361,10 @@ async function loadIndustryPresetForEmployment(
     .eq("employment_type", employmentType);
   if (error) throw error;
 
-  const rows = (data ?? []) as Array<WorkflowTemplateRow & { industry_key?: string | null }>;
+  // SMB tenants seed from the SMB presets only; Staffing tenants never get an SMB preset.
+  const rows = ((data ?? []) as Array<WorkflowTemplateRow & { industry_key?: string | null }>).filter(
+    (row) => presetEdition(row) === edition
+  );
   return (
     rows.find((row) => row.industry_key === preferred) ??
     rows.find((row) => row.industry_key === "healthcare") ??
@@ -380,11 +390,14 @@ async function insertEmploymentTypedFlow(
   tenantId: string,
   libraryId: string,
   seed: EmploymentFlowSeed,
-  createdBy?: string | null
+  createdBy?: string | null,
+  edition: Edition = "staffing"
 ): Promise<void> {
   const preset =
-    (await loadPublishedPresetForSeed(supabase, seed)) ??
-    (await loadIndustryPresetForEmployment(supabase, tenantId, seed.employmentType));
+    edition === "smb"
+      ? await loadIndustryPresetForEmployment(supabase, tenantId, seed.employmentType, "smb")
+      : ((await loadPublishedPresetForSeed(supabase, seed)) ??
+        (await loadIndustryPresetForEmployment(supabase, tenantId, seed.employmentType)));
   if (!preset) {
     if (seed.optional) return;
     throw new Error(
@@ -423,9 +436,13 @@ async function ensureMissingEmploymentTypedFlows(
   libraryId: string,
   createdBy?: string | null
 ): Promise<void> {
+  // If the edition cannot be read, seed as Staffing: the existing behaviour.
+  const edition = await getTenantEdition(supabase, tenantId).catch(() => "staffing" as const);
   for (const seed of DEFAULT_EMPLOYMENT_FLOW_SEEDS) {
+    // SMB FSD P12: RnR (and EOR) are Staffing-only worker types.
+    if (edition === "smb" && seed.employmentType === "RNR") continue;
     if (await employmentTypedFlowExists(supabase, tenantId, seed)) continue;
-    await insertEmploymentTypedFlow(supabase, tenantId, libraryId, seed, createdBy);
+    await insertEmploymentTypedFlow(supabase, tenantId, libraryId, seed, createdBy, edition);
   }
 }
 
