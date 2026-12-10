@@ -22,7 +22,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { fetchWithTimeout } from "@/lib/http/fetch-with-timeout";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
@@ -430,11 +430,17 @@ export default function CandidateWorkflowStepModal({
   onStepUpdated?: () => void | Promise<void>;
   /** Shown on interview steps until the interview outcome is recorded. */
   onScheduleInterview?: () => void;
-  phoneCall?: { phone: string | null };
+  /**
+   * Enables the Phone call option on open interview steps. `initiallyOpen` shows the call panel
+   * immediately (opened from the hire journey row's Phone call button).
+   */
+  phoneCall?: { phone: string | null; initiallyOpen?: boolean };
 }) {
   const branding = useTenantBranding();
   const hireJourneyTheme = useHireJourneyTheme();
   const [activeInspectionOverride, setActiveInspectionOverride] = useState<WorkflowStepInspection | null>(null);
+  const [phoneCallActive, setPhoneCallActive] = useState(Boolean(phoneCall?.initiallyOpen));
+  const phoneCallSectionRef = useRef<HTMLDivElement>(null);
   const inspection = activeInspectionOverride ?? initialInspection;
   const currentInspection = inspection;
   const title = inspection?.step.title ?? "Notes";
@@ -456,6 +462,7 @@ export default function CandidateWorkflowStepModal({
 
   useEffect(() => {
     setActiveInspectionOverride(null);
+    setPhoneCallActive(Boolean(phoneCall?.initiallyOpen));
     setPendingAction(null);
     setPendingOnBehalf(false);
     setPendingVerify(false);
@@ -584,12 +591,20 @@ export default function CandidateWorkflowStepModal({
   );
   const latestInterviewId = currentInspection?.step.interview?.latest?.id ?? null;
   const activeInterviewCount = currentInspection?.step.interview?.count ?? 0;
-  const canSchedule = Boolean(
-    onScheduleInterview &&
-      interviewState &&
-      interviewState.key !== "completed" &&
-      interviewState.key !== "rejected"
+  const interviewOpen = Boolean(
+    interviewState && interviewState.key !== "completed" && interviewState.key !== "rejected"
   );
+  const canSchedule = Boolean(onScheduleInterview && interviewOpen);
+  const canPhoneCall = Boolean(phoneCall && interviewOpen);
+  const showPhoneCall = Boolean(phoneCall && interviewState && phoneCallActive);
+
+  function startPhoneCall() {
+    setPhoneCallActive(true);
+    window.requestAnimationFrame(() => {
+      phoneCallSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      phoneCallSectionRef.current?.focus({ preventScroll: true });
+    });
+  }
   const documentUploads = currentInspection?.documentUploads ?? null;
   const candidateUploadStep = Boolean(documentUploads && !staffAction?.allowed);
   const candidateReview = currentInspection?.candidateReview ?? null;
@@ -1035,7 +1050,8 @@ export default function CandidateWorkflowStepModal({
                   />
                 ) : null}
 
-                {phoneCall && interviewState ? (
+                {showPhoneCall && phoneCall ? (
+                  <div ref={phoneCallSectionRef} tabIndex={-1} className="outline-none">
                   <Section title="Phone call">
                     <p className="text-sm text-slate-600">
                       Call the candidate without scheduling a meeting. Add your notes, then select Mark Completed after the interview.
@@ -1052,6 +1068,7 @@ export default function CandidateWorkflowStepModal({
                       <p className="mt-3 text-sm text-amber-800">No phone number is available for this candidate.</p>
                     )}
                   </Section>
+                  </div>
                 ) : inspection.emptyState ? (
                   <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                     {inspection.emptyState}
@@ -1668,6 +1685,26 @@ export default function CandidateWorkflowStepModal({
                   >
                     <CalendarDays className="h-4 w-4" aria-hidden />
                     {activeInterviewCount > 0 ? "Schedule Another Interview" : "Schedule Interview"}
+                  </button>
+                ) : null}
+                {canPhoneCall ? (
+                  <button
+                    type="button"
+                    onClick={startPhoneCall}
+                    disabled={submitting}
+                    aria-pressed={phoneCallActive}
+                    title="Interview the candidate by phone without scheduling a meeting"
+                    className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition hover:bg-slate-50 disabled:opacity-50"
+                    style={{
+                      borderColor: "var(--brand-primary)",
+                      color: "var(--brand-primary)",
+                      ...(phoneCallActive
+                        ? { background: "color-mix(in srgb, var(--brand-primary) 8%, white)" }
+                        : {}),
+                    }}
+                  >
+                    <Phone className="h-4 w-4" aria-hidden />
+                    Phone call
                   </button>
                 ) : null}
                 {canVerifyCandidate || authorizationOpen ? (

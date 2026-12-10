@@ -926,7 +926,8 @@ export async function applyStaffWorkflowStepAction(
         "The candidate has to sign Agreement e-sign first. After their signature is saved, preview the signed document and mark the step complete.",
     };
   }
-  // BUG-351: compliance / interview steps need evidence before Mark as complete.
+  // BUG-351: compliance steps need evidence before Mark as complete. Interview steps can be
+  // completed by staff without a booking (e.g. an unscheduled phone interview).
   if (action === "complete") {
     const {
       hasRequiredComplianceEvidence,
@@ -976,29 +977,6 @@ export async function applyStaffWorkflowStepAction(
           code: "COMPLIANCE_EVIDENCE_REQUIRED",
           error:
             "Enter a vendor and result (Passed, Failed, or Waived) before marking this compliance step complete.",
-        };
-      }
-    }
-    if (
-      isInterviewStep({
-        stepKey: ctx.mapped.stepKey,
-        stepType: ctx.mapped.stepType,
-        onboardingType: ctx.mapped.onboardingType,
-        title: ctx.mapped.title,
-      })
-    ) {
-      const { data: scheduleRows } = await supabase
-        .from("interview_schedules")
-        .select("id")
-        .eq("tenant_id", tenantId)
-        .eq("worker_id", workerId)
-        .limit(1);
-      if (!scheduleRows?.length) {
-        return {
-          ok: false,
-          status: 400,
-          code: "INTERVIEW_EVIDENCE_REQUIRED",
-          error: "Schedule or record an interview before marking this interview step complete.",
         };
       }
     }

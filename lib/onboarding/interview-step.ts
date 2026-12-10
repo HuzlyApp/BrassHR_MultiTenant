@@ -1,4 +1,5 @@
 import type { WorkflowStepDisplayStatus } from "@/lib/onboarding/assigned-workflow-steps";
+import type { InterviewRound } from "@/lib/interviews/schedule-payload";
 
 export type CandidateInterviewStatus =
   | "scheduled"
@@ -14,6 +15,8 @@ export type CandidateInterview = {
   /** 1-based order among non-cancelled interviews, by start time. Null for cancelled ones. */
   sequence: number | null;
   title: string;
+  /** Hiring journey step this booking belongs to. */
+  round: InterviewRound;
   status: CandidateInterviewStatus;
   startsAt: string;
   endsAt: string | null;
@@ -78,8 +81,34 @@ export function isInterviewStep(step: {
 
 type InterviewStepLike = Parameters<typeof isInterviewStep>[0] & { interview?: InterviewStepSummary | null };
 
-export function withInterviewSummary<T extends InterviewStepLike>(steps: T[], summary: InterviewStepSummary): T[] {
-  return steps.map((step) => (isInterviewStep(step) ? { ...step, interview: summary } : step));
+/** The Follow-up interview step (library key `follow-up-interview`, or a custom step titled that way). */
+export function isFollowUpInterviewStep(step: Parameters<typeof isInterviewStep>[0]): boolean {
+  if (!isInterviewStep(step)) return false;
+  const hay = `${step.stepKey ?? ""} ${step.stepType ?? ""} ${step.onboardingType ?? ""} ${step.title ?? ""}`;
+  return /follow[\s_-]*up/i.test(hay);
+}
+
+/** Which interview round a workflow step books. */
+export function interviewRoundForStep(step: Parameters<typeof isInterviewStep>[0]): InterviewRound {
+  return isFollowUpInterviewStep(step) ? "follow_up" : "interview";
+}
+
+/** Bookings that belong to this step: Follow-up steps see follow-up rounds, other interview steps see first rounds. */
+export function interviewsForStep(
+  step: Parameters<typeof isInterviewStep>[0],
+  interviews: readonly CandidateInterview[]
+): CandidateInterview[] {
+  const round = interviewRoundForStep(step);
+  return interviews.filter((interview) => interview.round === round);
+}
+
+export function withInterviewSummary<T extends InterviewStepLike>(
+  steps: T[],
+  interviews: readonly CandidateInterview[]
+): T[] {
+  return steps.map((step) =>
+    isInterviewStep(step) ? { ...step, interview: summarizeInterviews(interviewsForStep(step, interviews)) } : step
+  );
 }
 
 export function resolveCandidateInterviewStatus(

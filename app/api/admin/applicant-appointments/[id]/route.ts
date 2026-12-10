@@ -11,6 +11,7 @@ import {
   type InterviewScheduleRecord,
 } from "@/lib/interviews/send-interview-invitations";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
+import { parseInterviewRound } from "@/lib/interviews/schedule-payload";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const runtime = "nodejs";
@@ -125,6 +126,9 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           ? body.meetingType.trim()
           : existing.meeting_type,
       notes: typeof body.notes === "string" ? body.notes.trim() || null : existing.notes,
+      ...(typeof body.interviewRound === "string"
+        ? { interview_round: parseInterviewRound(body.interviewRound) }
+        : {}),
       calendar_sequence: nextSequence,
       status: "rescheduled" as const,
     };

@@ -8,8 +8,10 @@ import { ScheduleInterviewModal } from "@/app/admin_recruiter/calendar/component
 import {
   invitationSuccessMessage,
   type InterviewInvitationSummary,
+  type InterviewRound,
   type ScheduleInterviewPayload,
 } from "@/lib/interviews/schedule-payload";
+import { interviewRoundForStep } from "@/lib/onboarding/interview-step";
 import SuccessModal from "@/app/components/SuccessModal";
 import type {
   CandidateWorkflowAssignmentView,
@@ -94,6 +96,7 @@ export function HireStageBoard({
 
   const [openStepId, setOpenStepId] = useState<string | null>(null);
   const [phoneCallOpen, setPhoneCallOpen] = useState(false);
+  const [scheduleRound, setScheduleRound] = useState<InterviewRound>("interview");
   const [inspection, setInspection] = useState<WorkflowStepInspection | null>(null);
   const [inspectionLoading, setInspectionLoading] = useState(false);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
@@ -205,7 +208,9 @@ export function HireStageBoard({
     ]);
   }
 
-  function openSchedule() {
+  function openSchedule(step?: CandidateWorkflowStepView) {
+    const source = step ?? steps.find((item) => item.id === openStepId);
+    setScheduleRound(source ? interviewRoundForStep(source) : "interview");
     closeStep();
     setScheduleError(null);
     setScheduleOpen(true);
@@ -377,8 +382,12 @@ export function HireStageBoard({
         inspection={inspection}
         workerId={workerId}
         onStepUpdated={handleStepUpdated}
-        onScheduleInterview={lifecycle === "pre_hire" && workerId ? openSchedule : undefined}
-        phoneCall={phoneCallOpen ? { phone: profile.phone ?? null } : undefined}
+        onScheduleInterview={lifecycle === "pre_hire" && workerId ? () => openSchedule() : undefined}
+        phoneCall={
+          lifecycle === "pre_hire" && workerId
+            ? { phone: profile.phone ?? null, initiallyOpen: phoneCallOpen }
+            : undefined
+        }
       />
 
       {workerId ? (
@@ -402,9 +411,10 @@ export function HireStageBoard({
           fixedApplicantName={profile.name || "Candidate"}
           fixedApplicationId={applicationId ?? undefined}
           fixedJobTitle={jobTitle ?? undefined}
-          defaultTitle={
-            jobTitle ? `Interview — ${jobTitle}` : `Interview — ${profile.name || "Candidate"}`
-          }
+          defaultInterviewRound={scheduleRound}
+          defaultTitle={`${scheduleRound === "follow_up" ? "Follow-up interview" : "Interview"} — ${
+            jobTitle || profile.name || "Candidate"
+          }`}
         />
       ) : null}
       <SuccessModal

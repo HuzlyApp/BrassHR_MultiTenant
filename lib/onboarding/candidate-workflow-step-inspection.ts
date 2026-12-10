@@ -124,6 +124,7 @@ import { isAgreementEsignStep, isAuthorizationEsignStep } from "@/lib/onboarding
 import {
   interviewStepStatus,
   isInterviewStep,
+  interviewsForStep,
   summarizeInterviews,
   type CandidateInterview,
 } from "@/lib/onboarding/interview-step";
@@ -1494,7 +1495,7 @@ export async function loadCandidateWorkflowStepInspection(
   let interviews: CandidateInterview[] | null = null;
   let step = mapped;
   if (isInterviewStep(mapped)) {
-    interviews = await loadCandidateInterviews(supabase, { tenantId, workerId });
+    interviews = interviewsForStep(mapped, await loadCandidateInterviews(supabase, { tenantId, workerId }));
     step = { ...mapped, interview: summarizeInterviews(interviews) };
   }
   const interviewStatus = interviewStepStatus(step);
@@ -1559,7 +1560,7 @@ export async function loadCandidateWorkflowStepInspection(
   ) {
     emptyState = `Waiting for ${staffAction.ownerLabel ?? "the internal team"} to review the job details below and complete this step. The candidate can't continue past it until then.`;
   } else if (interviewStatus?.key === "not_scheduled") {
-    emptyState = "No interview scheduled yet. Use Schedule Interview to book one with the candidate.";
+    emptyState = "No interview scheduled yet. Use Schedule Interview to book one, or select Mark Completed after interviewing the candidate another way (for example, by phone).";
   } else if (interviewStatus?.key === "scheduled" && step.interview?.latest) {
     const latest = step.interview.latest;
     emptyState = `${latest.title} is scheduled for ${formatInterviewDate(latest.startsAt)}, ${formatInterviewTimeRange(latest.startsAt, latest.endsAt)} ET. After it takes place, add your notes and mark it Completed or Rejected.`;
