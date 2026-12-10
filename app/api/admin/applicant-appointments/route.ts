@@ -86,6 +86,8 @@ export type AdminInterviewItem = {
   jobId: string | null;
   jobTitle: string | null;
   interviewers: AdminInterviewInterviewer[];
+  /** Staff member who booked the interview (calendar organizer). */
+  scheduledBy: AdminInterviewInterviewer | null;
 };
 
 function parseTab(value: string | null): "upcoming" | "recent" {
@@ -154,7 +156,8 @@ function buildInterviewItems(
   applicantsById: Map<string, { full_name: string | null; worker_id: string | null }>,
   sequenceByScheduleId: Map<string, number>,
   jobsById: Map<string, string>,
-  interviewersByInterviewId: Map<string, AdminInterviewInterviewer[]>
+  interviewersByInterviewId: Map<string, AdminInterviewInterviewer[]>,
+  organizerByInterviewId: Map<string, AdminInterviewInterviewer> = new Map()
 ): AdminInterviewItem[] {
   return schedules.map((row) => {
     const workerId = row.worker_id ?? applicantsById.get(row.applicant_id)?.worker_id ?? "";
@@ -193,6 +196,7 @@ function buildInterviewItems(
       jobId,
       jobTitle: jobId ? jobsById.get(jobId) ?? null : null,
       interviewers: interviewersByInterviewId.get(row.id) ?? [],
+      scheduledBy: organizerByInterviewId.get(row.id) ?? null,
     };
   });
 }
@@ -302,22 +306,28 @@ export async function GET(req: NextRequest) {
 
     const interviewIds = schedules.map((s) => s.id);
     const interviewersByInterviewId = new Map<string, AdminInterviewInterviewer[]>();
+    const organizerByInterviewId = new Map<string, AdminInterviewInterviewer>();
     if (interviewIds.length > 0) {
       const { data: attendeeRows, error: attendeeError } = await supabase
         .from("interview_attendees")
         .select("interview_id, user_id, email, name, attendee_type")
         .eq("tenant_id", scope.tenantId)
         .in("interview_id", interviewIds)
-        .eq("attendee_type", "interviewer");
+        .in("attendee_type", ["interviewer", "organizer"]);
       if (attendeeError) throw attendeeError;
       for (const row of attendeeRows ?? []) {
         const interviewId = String(row.interview_id);
-        const list = interviewersByInterviewId.get(interviewId) ?? [];
-        list.push({
+        const person = {
           userId: row.user_id ? String(row.user_id) : null,
           email: String(row.email ?? "").trim().toLowerCase(),
           name: String(row.name ?? row.email ?? "").trim() || String(row.email ?? ""),
-        });
+        };
+        if (row.attendee_type === "organizer") {
+          organizerByInterviewId.set(interviewId, person);
+          continue;
+        }
+        const list = interviewersByInterviewId.get(interviewId) ?? [];
+        list.push(person);
         interviewersByInterviewId.set(interviewId, list);
       }
     }
@@ -329,7 +339,8 @@ export async function GET(req: NextRequest) {
       applicantsById,
       sequenceByScheduleId,
       jobsById,
-      interviewersByInterviewId
+      interviewersByInterviewId,
+      organizerByInterviewId
     );
 
     const upcomingCount = allSchedules.filter((row) => isUpcomingRow(row, nowMs)).length;
