@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getApplicationAppliedJobsByWorker } from "@/lib/workers/worker-application-job-titles";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import {
   addDaysToIsoDate,
   EmployeeScheduleConflictError,
@@ -306,6 +307,37 @@ async function assertNoWorkerShiftOverlap(
   }
 }
 
+/**
+ * SMB Edition FSD P10: the facility-assignment gate becomes a scheduling gate. Someone who
+ * has not been approved as an employee (converted, not archived) cannot be scheduled at a
+ * location. Staffing tenants (or an edition lookup error) keep today's behaviour.
+ */
+async function assertSmbScheduleWorkerApproved(
+  supabase: SupabaseClient,
+  tenantId: string,
+  workerId: string | null | undefined
+) {
+  if (!workerId) return;
+  const smb = await isSmbTenant(supabase, tenantId).catch((editionError: unknown) => {
+    console.error("[employee-schedule] edition lookup failed; skipping SMB approval gate", editionError);
+    return false;
+  });
+  if (!smb) return;
+  const { data, error } = await supabase
+    .from("workers")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("id", workerId)
+    .eq("conversion_status", "converted")
+    .is("archived_at", null)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.id) {
+    // Matches the route's 400 pattern ("must be").
+    throw new Error("This person must be approved as an employee before they can be scheduled at a location.");
+  }
+}
+
 export async function createEmployeeScheduleShift(
   supabase: SupabaseClient,
   tenantId: string,
@@ -317,6 +349,7 @@ export async function createEmployeeScheduleShift(
   }
 
   const value = parsed.value;
+  await assertSmbScheduleWorkerApproved(supabase, tenantId, value.workerId);
   await assertNoWorkerShiftOverlap(supabase, tenantId, value);
 
   const { data, error } = await supabase
@@ -360,6 +393,7 @@ export async function updateEmployeeScheduleShift(
   }
 
   const value = parsed.value;
+  await assertSmbScheduleWorkerApproved(supabase, tenantId, value.workerId);
   await assertNoWorkerShiftOverlap(supabase, tenantId, value, id);
 
   const { data, error } = await supabase

@@ -88,6 +88,9 @@ function isModuleEnabled(grant: Grant | undefined): boolean {
   return Boolean(grant?.canView || grant?.canEdit || grant?.canDelete);
 }
 
+/** Modules SMB tenants do not have (their sidebar hides Mail and Chat). */
+const SMB_HIDDEN_PERMISSION_RESOURCES: ReadonlySet<string> = new Set(["mail", "chat"]);
+
 export default function RoleEditorClient({
   mode,
   roleKey,
@@ -98,7 +101,7 @@ export default function RoleEditorClient({
   const router = useRouter();
   const queryClient = useQueryClient();
   const invalidateModuleAccess = useInvalidateStaffModuleAccess();
-  const { canEdit, canDelete, canView, loading: permissionLoading } = useModulePermission("settings_company");
+  const { canEdit, canDelete, canView, loading: permissionLoading, edition } = useModulePermission("settings_company");
 
   const [resources, setResources] = useState<ResourceRow[]>([]);
   const [editing, setEditing] = useState<RoleRow | null>(null);
@@ -162,6 +165,8 @@ export default function RoleEditorClient({
   const filteredResources = useMemo(() => {
     const needle = moduleQuery.trim().toLowerCase();
     return resources.filter((resource) => {
+      // SMB Edition FSD S4: hide permissions for Staffing-only modules. Their saved grants are kept.
+      if (edition === "smb" && SMB_HIDDEN_PERMISSION_RESOURCES.has(resource.key)) return false;
       const grant = grants.find((item) => item.resourceKey === resource.key);
       const enabled = isModuleEnabled(grant);
       const matchesQuery =
@@ -174,7 +179,7 @@ export default function RoleEditorClient({
         (statusFilter === "inactive" && !enabled);
       return matchesQuery && matchesStatus;
     });
-  }, [grants, moduleQuery, resources, statusFilter]);
+  }, [edition, grants, moduleQuery, resources, statusFilter]);
 
   function toggle(resourceKey: string, action: Action, checked: boolean) {
     setGrants((current) =>

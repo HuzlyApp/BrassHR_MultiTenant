@@ -62,6 +62,9 @@ const JOB_DETAILS_SELECT = [
   "msp_client",
   "msp_client_name",
   "external_requisition_id",
+  // SMB Edition FSD J17: job header shows Requisition # and Department.
+  "internal_requisition_number",
+  "department",
   "created_by",
   "tags",
   "assigned_recruiter_user_id",

@@ -395,6 +395,40 @@ function RecentActivityPanel({ items, loading }: { items: SmbDashboardPayload["r
   );
 }
 
+/** FSD H4: Open Jobs by Department / Location (SMB has no clients, so no Jobs by Client). */
+function OpenJobsPanel({ items, loading }: { items: SmbDashboardPayload["openJobs"]; loading: boolean }) {
+  return (
+    <section className={PANEL_CLASS}>
+      <div className={PANEL_HEADER_CLASS}>
+        <h2 className={PANEL_TITLE_CLASS}>Open Jobs by Department / Location</h2>
+        <Link href="/admin_recruiter/jobs" className={PANEL_LINK_CLASS}>
+          View All <ArrowRight className="size-3" aria-hidden />
+        </Link>
+      </div>
+      {loading ? (
+        <SkeletonList count={5} />
+      ) : items.length === 0 ? (
+        <PanelMessage>No open jobs right now.</PanelMessage>
+      ) : (
+        <ul className="flex flex-1 flex-col gap-px bg-[#ECF1F9]">
+          {items.map((group) => (
+            <li
+              key={group.key}
+              className="grid h-10 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_64px] items-center bg-white"
+            >
+              <span className="truncate px-5 text-[12px] leading-4 text-black">{group.department}</span>
+              <span className="truncate px-5 text-[10px] leading-[15px] text-[#6B7280]">{group.location}</span>
+              <span className="whitespace-nowrap px-5 text-right text-[12px] font-semibold leading-4 text-[#012352]">
+                {group.count}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function UpcomingEventsPanel({ items, loading }: { items: SmbDashboardPayload["upcomingEvents"]; loading: boolean }) {
   return (
     <section className={PANEL_CLASS}>
@@ -594,6 +628,8 @@ export default function SmbDashboardClient() {
         <RecentActivityPanel items={data?.recentActivity ?? []} loading={loading} />
         <UpcomingEventsPanel items={data?.upcomingEvents ?? []} loading={loading} />
       </div>
+
+      <OpenJobsPanel items={data?.openJobs ?? []} loading={loading} />
     </div>
   );
 }

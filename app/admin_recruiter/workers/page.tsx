@@ -813,7 +813,7 @@ export default function WorkersPage() {
           type="button"
           disabled={loading || filteredWorkers.length === 0}
           className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm disabled:opacity-50 sm:flex-none"
-          onClick={() => exportWorkersCsv(filteredWorkers)}
+          onClick={() => exportWorkersCsv(filteredWorkers, undefined, isSmb)}
         >
           Export CSV
         </button>
@@ -872,8 +872,8 @@ export default function WorkersPage() {
           archiveBusy={archiveBusy}
           canEdit={canEdit}
           onArchive={() => void bulkArchiveSelected()}
-          onExportCsv={() => exportWorkersCsv(selectedWorkersList())}
-          onExportXls={() => exportWorkersXls(selectedWorkersList())}
+          onExportCsv={() => exportWorkersCsv(selectedWorkersList(), undefined, isSmb)}
+          onExportXls={() => exportWorkersXls(selectedWorkersList(), undefined, isSmb)}
           onClear={() => setSelectedIds(new Set())}
         />
         {viewMode === "grid" ? (
