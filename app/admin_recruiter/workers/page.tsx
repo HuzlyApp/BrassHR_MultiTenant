@@ -55,6 +55,7 @@ import {
 } from "./components/EditWorkersFiltersModal";
 import AdvancedSearchModal from "@/app/admin_recruiter/components/AdvancedSearchModal";
 import type { JobsListingView } from "@/app/admin_recruiter/jobs/JobsViewToggle";
+import { editionTerms } from "@/lib/tenant/edition-terminology";
 
 const WORKERS_VIEW_STORAGE_KEY = "adminRecruiterWorkersView";
 
@@ -179,6 +180,7 @@ export default function WorkersPage() {
   const [workers, setWorkers] = useState<WorkerListRow[]>([]);
   const { canEdit, edition } = useModulePermission("people");
   const isSmb = edition === "smb";
+  const terms = editionTerms(edition);
   const [showArchived, setShowArchived] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
@@ -790,11 +792,9 @@ export default function WorkersPage() {
     <div className="box-border flex w-full min-w-0 max-w-full flex-col gap-5 overflow-x-hidden px-4 pb-8 pt-[30px] sm:px-5 lg:px-8">
       {/* Page Title & Subtitle */}
       <div className="min-w-0">
-        <h1 className="text-[20px] font-semibold leading-7 text-black">{isSmb ? "Employees" : "Workers"}</h1>
+        <h1 className="text-[20px] font-semibold leading-7 text-black">{terms.workers}</h1>
         <p className="text-xs leading-4 text-[#374151]">
-          {isSmb
-            ? "Employees directory. Promote someone to Manager to move them to the Managers list."
-            : "Employment workers directory. Promote someone to Manager to move them to the Managers list."}
+          {terms.workersDirectorySubtitle}
         </p>
       </div>
 

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import SmbDashboardClient from "./SmbDashboardClient";
+import { editionTerms } from "@/lib/tenant/edition-terminology";
 
 type StatMetric = {
   value: number;
@@ -527,7 +528,7 @@ function StaffingDashboardOverview() {
         {STAT_CARDS.map((card) => (
           <StatCard
             key={card.key}
-            label={isSmb && card.key === "activeWorkers" ? "Active Employees" : card.label}
+            label={card.key === "activeWorkers" ? editionTerms(isSmb ? "smb" : "staffing").activeWorkers : card.label}
             icon={card.icon}
             iconSize={card.iconSize}
             color={card.color}

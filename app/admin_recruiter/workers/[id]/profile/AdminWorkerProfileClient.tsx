@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import AddWorkerSkillModal from "@/app/admin_recruiter/components/AddWorkerSkillModal";
 import CandidateCommunicationDialog from "@/app/admin_recruiter/components/CandidateCommunicationDialog";
 import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client";
@@ -315,6 +316,7 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
   const [profile, setProfile] = useState<WorkerProfilePayload | null>(null);
   const [overview, setOverview] = useState<WorkerAccountOverviewPayload | null>(null);
   const [employment, setEmployment] = useState<EmploymentWorkerRecord | null>(null);
+  const isSmb = useSeededTenantEdition() === "smb";
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [messageOpen, setMessageOpen] = useState(false);
@@ -850,6 +852,9 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
                 <h2 className="text-sm font-semibold text-[#111827]">Workplace</h2>
               </div>
               <dl className="px-4 py-1">
+                {isSmb ? (
+                  <WorkplaceRow label="Department" value={employment?.department?.trim() || "—"} />
+                ) : null}
                 <WorkplaceRow
                   label="Location"
                   value={primaryFacility?.facility_name?.trim() || employment?.facilities?.[0] || employment?.location || "—"}
@@ -860,16 +865,21 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
                   label="Manager"
                   value={<span className="text-[#2563EB]">{supervisor}</span>}
                 />
-                <WorkplaceRow
-                  label="Assignment Start Date"
-                  value={
-                    employment?.assignment_start_date || (primaryFacility?.assigned_at
-                      ? formatDateShort(primaryFacility.assigned_at)
-                      : "—")
-                  }
-                />
-                <WorkplaceRow label="Assignment End Date" value={employment?.assignment_end_date || "—"} />
-                <WorkplaceRow label="Bill Rate" value={employment?.bill_rate || "—"} />
+                {/* SMB FSD W6: assignments and bill rates are Staffing-only. */}
+                {!isSmb ? (
+                  <>
+                    <WorkplaceRow
+                      label="Assignment Start Date"
+                      value={
+                        employment?.assignment_start_date || (primaryFacility?.assigned_at
+                          ? formatDateShort(primaryFacility.assigned_at)
+                          : "—")
+                      }
+                    />
+                    <WorkplaceRow label="Assignment End Date" value={employment?.assignment_end_date || "—"} />
+                    <WorkplaceRow label="Bill Rate" value={employment?.bill_rate || "—"} />
+                  </>
+                ) : null}
                 <WorkplaceRow
                   label="Pay rate"
                   value={

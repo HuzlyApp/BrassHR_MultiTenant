@@ -3,6 +3,7 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { loadCandidateProfile } from "@/lib/admin/load-candidate-profile";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
@@ -40,7 +41,17 @@ export async function GET(req: Request, context: RouteContext) {
       return NextResponse.json({ error: "Candidate not found" }, { status: 404 });
     }
 
-    return NextResponse.json(profile);
+    // SMB FSD A11: bill rate is Staffing-only, so SMB responses never carry it.
+    // If the edition cannot be read, hide it rather than risk showing it to an SMB tenant.
+    const smb = await isSmbTenant(supabase, tenantId).catch((editionError: unknown) => {
+      console.error("[admin/candidates/profile] edition lookup failed; hiding bill rate", editionError);
+      return true;
+    });
+    if (!smb) return NextResponse.json(profile);
+    return NextResponse.json({
+      ...profile,
+      applications: profile.applications.map((application) => ({ ...application, billRate: null })),
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to load candidate profile" },
