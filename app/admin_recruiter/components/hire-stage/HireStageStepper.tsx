@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import type { HireStageGroup } from "@/lib/onboarding/hire-stage-groups";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { preHireStageDisplayName } from "@/lib/onboarding/smb-pre-hire-stages";
 import { HireFigmaIcon, PRE_HIRE_UI_ICONS } from "./hire-figma-assets";
 
 function centerStepInScroller(
@@ -20,6 +22,8 @@ function centerStepInScroller(
 }
 
 export function HireStageStepper({ stages }: { stages: HireStageGroup[] }) {
+  // Pre-hire stepper: SMB tenants see SMB stage names (display only).
+  const edition = useSeededTenantEdition();
   const ICON_PX = 20;
   const LINE_H = 2;
   const scrollerRef = useRef<HTMLElement>(null);
@@ -103,7 +107,7 @@ export function HireStageStepper({ stages }: { stages: HireStageGroup[] }) {
                   className="absolute left-1/2 top-full mt-2 w-max max-w-[5.5rem] -translate-x-1/2 text-center text-[10px] font-medium leading-tight sm:max-w-none sm:whitespace-nowrap sm:text-xs"
                   style={{ color: upcoming ? "#9CA3AF" : "var(--hj-stepper, var(--brand-primary))" }}
                 >
-                  {stage.name}
+                  {preHireStageDisplayName(stage.name, edition)}
                 </span>
               </div>
 

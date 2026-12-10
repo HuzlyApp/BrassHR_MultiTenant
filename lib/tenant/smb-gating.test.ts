@@ -4,6 +4,7 @@ import {
   isStaffingOnlyPath,
   redactStaffingJobFields,
   redactStaffingWorkerFields,
+  removeStaffingOnlyLibrarySteps,
 } from "./smb-gating";
 
 describe("SMB edition gating helpers", () => {
@@ -63,5 +64,30 @@ describe("SMB edition gating helpers", () => {
     expect(worker.client).toBeNull();
     expect(worker.assignment_start_date).toBeNull();
     expect(worker.pay_rate).toBe(45);
+  });
+});
+
+describe("removeStaffingOnlyLibrarySteps (SMB onboarding builder library)", () => {
+  const library = [
+    { id: "screening", name: "Screening", steps: [{ id: "phone-screen" }, { id: "client-review" }] },
+    { id: "submission", name: "Submission", steps: [{ id: "submit-to-msp" }, { id: "submit-to-client" }] },
+    { id: "custom", name: "Custom", steps: [{ id: "release-to-client" }, { id: "my-custom-step" }] },
+    { id: "moved", name: "Moved", steps: [{ id: "manager-facility-approval" }] },
+    { id: "empty", name: "Empty", steps: [] },
+    { id: "post-hire", name: "Post-hire", steps: [{ id: "facility-access-setup" }] },
+  ];
+
+  it("drops the Submission stage and Submission steps filed under other stages", () => {
+    const result = removeStaffingOnlyLibrarySteps(library);
+    expect(result.map((c) => c.id)).toEqual(["screening", "custom", "empty", "post-hire"]);
+    expect(result.find((c) => c.id === "custom")?.steps).toEqual([{ id: "my-custom-step" }]);
+  });
+
+  it("keeps every other step untouched and does not mutate the input", () => {
+    const before = structuredClone(library);
+    const result = removeStaffingOnlyLibrarySteps(library);
+    expect(result.find((c) => c.id === "screening")).toBe(library[0]);
+    expect(result.find((c) => c.id === "post-hire")?.steps).toEqual([{ id: "facility-access-setup" }]);
+    expect(library).toEqual(before);
   });
 });

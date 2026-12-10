@@ -9,6 +9,7 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { useStaffModuleAccess } from "@/lib/admin/hooks/use-staff-module-access";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 import type { JobRequisitionInput, PlacementType, SourceType } from "@/lib/jobs/types";
+import { employmentTypesForEdition } from "@/lib/jobs/employment-type";
 import type { JobScreeningQuestionInput } from "@/lib/jobs/screening-questions";
 import { isLiveJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
@@ -1200,7 +1201,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   ui={ui}
                   fieldErrors={fieldErrors}
                   professions={professionChoices}
-                  employmentTypes={options?.employmentTypes ?? ["W2", "1099", "Contract"]}
+                  employmentTypes={employmentTypesForEdition(
+                    options?.employmentTypes ?? ["W2", "1099", "Contract"],
+                    edition
+                  )}
                   onJobChange={updateJob}
                   onUiChange={updateUi}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
@@ -1403,7 +1407,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         brandStyle={brandStyle}
         brandVars={brandVars}
         professions={professionChoices}
-        employmentTypes={options?.employmentTypes ?? ["W2", "1099", "Contract"]}
+        employmentTypes={employmentTypesForEdition(
+          options?.employmentTypes ?? ["W2", "1099", "Contract"],
+          edition
+        )}
         sourceTypes={options?.sourceTypes ?? ["Internal", "MSP"]}
         employerOfRecordOptions={options?.employerOfRecordOptions ?? []}
         onOpenChange={(open) => {

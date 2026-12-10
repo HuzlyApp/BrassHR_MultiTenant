@@ -32,6 +32,8 @@ import {
   type KnownStageApplication,
 } from "@/app/admin_recruiter/components/StageStatusSequenceButtons";
 import { isPreHireStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { preHireStageDisplayName } from "@/lib/onboarding/smb-pre-hire-stages";
 import { brandScaledFontSize, brandScaledLineHeight } from "@/lib/tenant/tenant-branding";
 
 function formatCompletedOn(value: string | null | undefined, prefix = "Completed"): string | null {
@@ -111,6 +113,7 @@ export function HireStageAccordion({
   onRefresh?: () => void | Promise<void>;
   onStatusChanged?: (next?: { statusName: string; statusId: string }) => void;
 }) {
+  const edition = useSeededTenantEdition();
   const seed = useMemo(() => defaultOpenIds(stages), [stages]);
   const [openIds, setOpenIds] = useState<Set<string>>(seed);
   const { refreshingId, refreshStep } = useStepStatusRefresh(onRefresh);
@@ -199,7 +202,7 @@ export function HireStageAccordion({
 
                 <div className="min-w-0 flex-1">
                   <h3 className="font-semibold" style={PRE_HIRE_TITLE_STYLE}>
-                    {stage.name}
+                    {lifecycle === "pre_hire" ? preHireStageDisplayName(stage.name, edition) : stage.name}
                   </h3>
                   <p
                     className="mt-0.5 inline-flex flex-wrap items-center gap-1.5 text-xs font-medium sm:text-sm"
