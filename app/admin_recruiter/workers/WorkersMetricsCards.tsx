@@ -3,6 +3,7 @@
 import React from "react";
 import { Users, UserX, Sparkles, UserCheck } from "lucide-react";
 import { MobileCollapsibleMetrics } from "@/app/admin_recruiter/components/MobileCollapsibleMetrics";
+import { editionTerms } from "@/lib/tenant/edition-terminology";
 
 export type WorkersMetricsCardsProps = {
   loading?: boolean;
@@ -20,11 +21,12 @@ export function WorkersMetricsCards({ counts, loading = false, isSmb = false }: 
   const inactiveCount = counts?.inactive ?? 0;
   const assignedCount = counts?.assigned ?? 0;
   const newlyOnboardedCount = counts?.newlyOnboarded ?? 0;
+  const terms = editionTerms(isSmb ? "smb" : "staffing");
 
   const cards = [
     {
       id: "active",
-      label: isSmb ? "Active Employees" : "Active Workers",
+      label: terms.activeWorkers,
       value: activeCount,
       icon: Users,
       iconBg: "bg-[rgba(99,53,255,0.12)]",
@@ -32,7 +34,7 @@ export function WorkersMetricsCards({ counts, loading = false, isSmb = false }: 
     },
     {
       id: "inactive",
-      label: isSmb ? "Inactive Employees" : "Inactive Workers",
+      label: terms.inactiveWorkers,
       value: inactiveCount,
       icon: UserX,
       iconBg: "bg-[rgba(0,78,255,0.12)]",
@@ -52,7 +54,7 @@ export function WorkersMetricsCards({ counts, loading = false, isSmb = false }: 
       : []),
     {
       id: "newlyOnboarded",
-      label: isSmb ? "Onboarding Employees" : "Onboarding Workers",
+      label: terms.onboardingWorkers,
       value: newlyOnboardedCount,
       icon: UserCheck,
       iconBg: "bg-[rgba(14,97,87,0.12)]",
