@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Edition } from "@/lib/tenant/edition-features";
 import { getTenantCategory } from "@/lib/tenant/tenant-category";
+import { HIRE_STAGE_BY_STEP_KEY } from "@/lib/onboarding/hire-stage-catalog";
 
 export const EDITION_GATED_DETAIL = "Not available in your edition";
 export const EDITION_GATED_CODE = "EDITION_GATED";
@@ -214,4 +215,29 @@ export function redactStaffingWorkerFields<T extends Record<string, unknown>>(ro
     }
   }
   return copy as T;
+}
+
+/** Onboarding builder library stage that is Staffing-only: MSP / client submission (SMB FSD P2). */
+const STAFFING_ONLY_LIBRARY_CATEGORY_IDS: ReadonlySet<string> = new Set(["submission"]);
+
+/** Hire stage of the Staffing-only submission steps, wherever a tenant files them. */
+const STAFFING_ONLY_HIRE_STAGES: ReadonlySet<string> = new Set(["Submission"]);
+
+/**
+ * Remove Staffing-only stages and steps from the onboarding builder's step library for SMB.
+ * Drops the whole Submission category (so no empty stage header remains) and any Submission
+ * step a tenant filed under another category. Staffing callers must not use this.
+ */
+export function removeStaffingOnlyLibrarySteps<
+  T extends { id: string; steps: ReadonlyArray<{ id: string }> },
+>(categories: readonly T[]): T[] {
+  return categories.flatMap((category) => {
+    if (STAFFING_ONLY_LIBRARY_CATEGORY_IDS.has(category.id)) return [];
+    const steps = category.steps.filter(
+      (step) => !STAFFING_ONLY_HIRE_STAGES.has(HIRE_STAGE_BY_STEP_KEY[step.id] ?? "")
+    );
+    if (steps.length === category.steps.length) return [category];
+    // Only drop a category this filter emptied; already-empty stages stay as they are.
+    return steps.length > 0 ? [{ ...category, steps }] : [];
+  });
 }
