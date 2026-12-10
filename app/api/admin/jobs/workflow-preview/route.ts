@@ -52,13 +52,12 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    return NextResponse.json(
-      {
-        match: null,
-        warning: result.message,
-      },
-      { status: 404 }
-    );
+    // "No workflow configured yet" is a normal preview answer, not a missing resource:
+    // return 200 so the job form shows the warning without a failed request in the console.
+    return NextResponse.json({
+      match: null,
+      warning: result.message,
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to resolve workflow" },

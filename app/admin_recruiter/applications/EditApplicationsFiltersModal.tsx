@@ -549,20 +549,19 @@ export function EditApplicationsFiltersModal({
                 ))}
               </ModalFilterField>
 
-              {!isSmb ? (
-                <ModalFilterField
-                  label="Client Name"
-                  value={draft.client}
-                  onChange={(v) => setField("client", v)}
-                  placeholder="All Client Names"
-                >
-                  {clientOptions.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </ModalFilterField>
-              ) : null}
+              {/* SMB Edition FSD A2: Client Name becomes Department (options come from the page). */}
+              <ModalFilterField
+                label={isSmb ? "Department" : "Client Name"}
+                value={draft.client}
+                onChange={(v) => setField("client", v)}
+                placeholder={isSmb ? "All Departments" : "All Client Names"}
+              >
+                {clientOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </ModalFilterField>
 
               <ModalFilterField
                 label="Assignee"

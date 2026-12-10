@@ -35,6 +35,7 @@ import {
   type StaffDirectoryRow,
 } from "@/lib/admin/staff-directory-types";
 import RolePermissionsPanel from "@/app/admin_recruiter/settings/RolePermissionsPanel";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import FacilityAccessEditor, { type FacilityAccessValue } from "./FacilityAccessEditor";
 
 import { filterPersonNameInput, PERSON_NAME_MAX_LENGTH } from "@/lib/person-name";
@@ -360,6 +361,8 @@ export default function AdminConsolePanel({
   canDelete?: boolean;
   initialTab?: ConsoleTab;
 } = {}) {
+  // SMB Edition FSD S4: small hiring teams; the Recruiters tab reads "Hiring team".
+  const recruitersTabLabel = useSeededTenantEdition() === "smb" ? "Hiring team" : "Recruiters";
   const [users, setUsers] = useState<StaffDirectoryRow[]>([]);
   const [roleOptions, setRoleOptions] = useState<StaffRoleOption[]>([]);
   const [visible, setVisible] = useState(false);
@@ -705,7 +708,7 @@ export default function AdminConsolePanel({
         {(
           [
             ["admins", "Admins"],
-            ["recruiters", "Recruiters"],
+            ["recruiters", recruitersTabLabel],
             ["roles", "Roles & Permissions"],
           ] as const
         ).map(([key, label]) => {

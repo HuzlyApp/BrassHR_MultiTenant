@@ -516,23 +516,22 @@ export function ApplicantsFilterBar({
         {/* Dropdown Filters — 2-col grid on phones; wrap row from sm+ */}
         <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
           {/* Role filter removed - using job selector at top-right instead */}
-          {!isSmb ? (
-            <FilterSelect
-              id="client"
-              label="Client"
-              value={clientFilter}
-              options={clientOptions}
-              open={openMenu === "client"}
-              menuWidth={240}
-              accentColor={primaryColor}
-              searchable
-              searchPlaceholder="Search clients…"
-              buttonClassName={`${chipClass} w-full max-w-none justify-between sm:w-auto sm:max-w-[200px] sm:justify-start`}
-              onOpen={() => setOpenMenu("client")}
-              onClose={closeMenus}
-              onChange={onClientFilterChange}
-            />
-          ) : null}
+          {/* SMB Edition FSD A2: the Client filter becomes a Department filter (options come from the page). */}
+          <FilterSelect
+            id="client"
+            label={isSmb ? "Department" : "Client"}
+            value={clientFilter}
+            options={clientOptions}
+            open={openMenu === "client"}
+            menuWidth={240}
+            accentColor={primaryColor}
+            searchable
+            searchPlaceholder={isSmb ? "Search departments…" : "Search clients…"}
+            buttonClassName={`${chipClass} w-full max-w-none justify-between sm:w-auto sm:max-w-[200px] sm:justify-start`}
+            onOpen={() => setOpenMenu("client")}
+            onClose={closeMenus}
+            onChange={onClientFilterChange}
+          />
           <FilterSelect
             id="match"
             label="Match"

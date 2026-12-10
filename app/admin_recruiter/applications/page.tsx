@@ -1737,6 +1737,18 @@ export default function JobApplicationsPage() {
 
   const dynamicClientOptions = useMemo(() => {
     const set = new Set<string>();
+    // SMB Edition FSD A2: no clients, so the same filter lists job Departments instead.
+    if (isSmb) {
+      for (const job of jobOptions) {
+        const department = String((job as Record<string, unknown>).department ?? "").trim();
+        if (department) set.add(department);
+      }
+      for (const row of rows) {
+        const department = String(one(row.job_requisitions).department ?? "").trim();
+        if (department) set.add(department);
+      }
+      return ["All", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+    }
     for (const job of jobOptions) {
       const c = String(
         (job as Record<string, unknown>).facility_name ??
@@ -1762,7 +1774,7 @@ export default function JobApplicationsPage() {
     }
     const sorted = Array.from(set).sort((a, b) => a.localeCompare(b));
     return ["All", ...sorted];
-  }, [jobOptions, rows]);
+  }, [isSmb, jobOptions, rows]);
 
   const dynamicOwnerOptions = useMemo(() => {
     const set = new Set<string>();
@@ -2118,11 +2130,12 @@ export default function JobApplicationsPage() {
       });
     }
 
-    // Client filter
+    // Client filter (SMB: Department filter, FSD A2)
     if (clientFilter && clientFilter !== "All") {
       const normClient = clientFilter.toLowerCase().trim();
       next = next.filter((row) => {
         const job = one(row.job_requisitions);
+        if (isSmb) return String(job.department ?? "").toLowerCase().trim() === normClient;
         const c = String(
           job.facility_name ??
           job.client_name ??
@@ -2188,7 +2201,7 @@ export default function JobApplicationsPage() {
     }
 
     return sortApplicationRows(next, listSort);
-  }, [rows, resolvedActiveTab, locationFilter, listSort, candidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, statusOptions, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, listMeta.paged]);
+  }, [rows, resolvedActiveTab, locationFilter, listSort, candidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, statusOptions, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, listMeta.paged, isSmb]);
 
   const multiJobApplicantCount = useMemo(() => {
     if (listMeta.paged && !hasClientFilters) return listMeta.multiJobApplicantCount;

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchWorkerStatusMetrics } from "@/lib/dashboard/worker-status-metrics";
 import { resolveWorkforceBuckets } from "@/lib/dashboard/workforce-analytics";
 import { applicantDisplayName } from "@/lib/interviews/format";
+import { PUBLIC_ACCEPTING_JOB_STATUS_QUERY } from "@/lib/jobs/types";
 import {
   addEasternDays,
   easternDateString,
@@ -13,6 +14,28 @@ import {
 /** SMB owner dashboard payload. Staffing tenants keep `/api/admin/dashboard-overview`. */
 
 export type SmbTrendMetric = { value: number; changePct: number | null };
+
+export type SmbOpenJobsGroup = { key: string; department: string; location: string; count: number };
+
+const OPEN_JOBS_GROUP_LIMIT = 7;
+
+/** Group open jobs by department + location, largest first. Blank values read "No department" / "No location". */
+export function groupOpenJobsByDepartmentLocation(
+  jobs: ReadonlyArray<{ department?: string | null; facility_name?: string | null; location?: string | null }>
+): SmbOpenJobsGroup[] {
+  const groups = new Map<string, SmbOpenJobsGroup>();
+  for (const job of jobs) {
+    const department = job.department?.trim() || "No department";
+    const location = job.facility_name?.trim() || job.location?.trim() || "No location";
+    const key = `${department.toLowerCase()}|${location.toLowerCase()}`;
+    const group = groups.get(key) ?? { key, department, location, count: 0 };
+    group.count += 1;
+    groups.set(key, group);
+  }
+  return Array.from(groups.values())
+    .sort((a, b) => b.count - a.count || a.department.localeCompare(b.department) || a.location.localeCompare(b.location))
+    .slice(0, OPEN_JOBS_GROUP_LIMIT);
+}
 
 export type SmbActivityKind = "attendance" | "recruitment" | "announcement" | "schedule" | "time_off";
 
@@ -69,6 +92,8 @@ export type SmbDashboardPayload = {
   };
   recentActivity: SmbActivityItem[];
   upcomingEvents: SmbEventItem[];
+  /** FSD H4: open jobs grouped by department and location (replaces Staffing's Jobs by Client). */
+  openJobs: SmbOpenJobsGroup[];
 };
 
 type AttendanceRow = {
@@ -270,6 +295,7 @@ export async function buildSmbDashboardPayload(
     upcomingHolidaysRes,
     upcomingInterviewsRes,
     upcomingTimeOffRes,
+    openJobsRes,
   ] = await Promise.all([
     supabase.from("users").select("first_name, last_name").eq("id", userId).maybeSingle(),
     fetchWorkerStatusMetrics(supabase, tenantId),
@@ -364,6 +390,12 @@ export async function buildSmbDashboardPayload(
       .gte("start_date", todayKey)
       .order("start_date", { ascending: true })
       .limit(FEED_LIMIT),
+    supabase
+      .from("job_requisitions")
+      .select("department, facility_name, location")
+      .eq("tenant_id", tenantId)
+      .in("status", [...PUBLIC_ACCEPTING_JOB_STATUS_QUERY])
+      .limit(ROW_LIMIT),
   ]);
 
   if (profileRes.error) throw profileRes.error;
@@ -607,5 +639,11 @@ export async function buildSmbDashboardPayload(
     },
     recentActivity: activity,
     upcomingEvents,
+    openJobs: groupOpenJobsByDepartmentLocation(
+      rowsOrEmpty<{ department: string | null; facility_name: string | null; location: string | null }>(
+        "job_requisitions:open",
+        openJobsRes
+      )
+    ),
   };
 }
