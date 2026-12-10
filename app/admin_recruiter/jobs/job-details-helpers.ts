@@ -39,6 +39,9 @@ export type JobDetailsRow = {
   msp_client_name?: string | null;
   /** MSP Internal Reference / Source Job ID captured on job create. */
   external_requisition_id?: string | null;
+  /** Optional internal Requisition # (SMB Edition FSD J12 / J17). */
+  internal_requisition_number?: string | null;
+  department?: string | null;
   created_by?: string | null;
   createdBy?: {
     id: string;

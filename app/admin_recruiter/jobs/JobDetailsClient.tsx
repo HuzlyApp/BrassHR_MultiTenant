@@ -490,6 +490,9 @@ export default function JobDetailsClient({ jobId }: Props) {
   const mspName = !isSmb && job ? formatJobDetailsMspName(job) : "";
   const clientName = !isSmb && job ? formatJobDetailsClientName(job) : "";
   const sourceJobId = !isSmb && job ? formatJobDetailsSourceJobId(job) : "";
+  // SMB Edition FSD J17: Requisition # and Department take the place of the hidden MSP fields.
+  const smbRequisitionNumber = isSmb ? job?.internal_requisition_number?.trim() || "" : "";
+  const smbDepartment = isSmb ? job?.department?.trim() || "" : "";
   const createdByLabel = job ? formatJobDetailsCreatedBy(job) : "";
   const pay = job ? formatJobDetailsPay(job) : "—";
   const posted = job ? formatJobDetailsPostedDate(job) : "—";
@@ -863,6 +866,20 @@ export default function JobDetailsClient({ jobId }: Props) {
                       <span className="mx-1.5 font-semibold text-[#1D2739]">•</span>
                       <span className="font-semibold text-[#1D2739]">Source Job-ID:</span>{" "}
                       {sourceJobId}
+                    </>
+                  ) : null}
+                  {smbRequisitionNumber ? (
+                    <>
+                      <span className="mx-1.5 font-semibold text-[#1D2739]">•</span>
+                      <span className="font-semibold text-[#1D2739]">Requisition #:</span>{" "}
+                      {smbRequisitionNumber}
+                    </>
+                  ) : null}
+                  {smbDepartment ? (
+                    <>
+                      <span className="mx-1.5 font-semibold text-[#1D2739]">•</span>
+                      <span className="font-semibold text-[#1D2739]">Department:</span>{" "}
+                      {smbDepartment}
                     </>
                   ) : null}
                 </p>
