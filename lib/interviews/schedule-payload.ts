@@ -8,6 +8,16 @@ export const INTERVIEW_ROUND_OPTIONS: ReadonlyArray<{ value: InterviewRound; lab
   { value: "follow_up", label: "Follow-up interview" },
 ];
 
+/** Longest candidate message kept; it is emailed and shown to staff. */
+export const CANDIDATE_NOTES_MAX_LENGTH = 2000;
+
+/** Trimmed candidate message, or null when empty or not a string. */
+export function normalizeCandidateNotes(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.trim();
+  return text ? text.slice(0, CANDIDATE_NOTES_MAX_LENGTH) : null;
+}
+
 export function parseInterviewRound(raw: unknown): InterviewRound {
   return String(raw ?? "").trim().toLowerCase() === "follow_up" ? "follow_up" : "interview";
 }

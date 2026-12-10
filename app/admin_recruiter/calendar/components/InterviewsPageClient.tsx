@@ -672,7 +672,7 @@ export default function InterviewsPageClient({
       meetingLink: interview.meetingLink,
       location: interview.location,
       notes: interview.notes,
-      candidateNotes: null,
+      candidateNotes: interview.candidateNotes ?? null,
       interviewers: interview.interviewers.map((item) => ({
         userId: item.userId,
         email: item.email,

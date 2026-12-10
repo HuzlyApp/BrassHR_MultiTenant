@@ -15,6 +15,7 @@ import { useAdminHeaderData } from "@/lib/admin/hooks/use-admin-header-data";
 import { formatSlotLabel } from "@/lib/interviews/format";
 import type { InterviewApplicationOption } from "@/app/api/admin/applicant-appointments/applications/route";
 import {
+  CANDIDATE_NOTES_MAX_LENGTH,
   INTERVIEW_ROUND_OPTIONS,
   type InterviewMeetingType,
   type InterviewRound,
@@ -622,6 +623,7 @@ export function ScheduleInterviewModal({
               <textarea
                 value={candidateNotes}
                 onChange={(e) => setCandidateNotes(e.target.value)}
+                maxLength={CANDIDATE_NOTES_MAX_LENGTH}
                 rows={3}
                 className="w-full resize-none rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#1F2937] outline-none focus:border-[color:var(--brand-primary,#bc8b41)]"
                 placeholder="Optional details included in the candidate invitation"

@@ -37,6 +37,8 @@ export type InterviewScheduleRecord = {
   location: string | null;
   meeting_type: string | null;
   notes: string | null;
+  /** Absent before the candidate_notes migration. */
+  candidate_notes?: string | null;
   calendar_uid: string;
   calendar_sequence: number;
   organizer_email: string | null;
@@ -260,10 +262,12 @@ export async function syncInterviewAttendees(
     interviewers: InterviewAttendeeInput[];
   }
 ): Promise<void> {
+  // Interviewers first: when the scheduler also picks themselves as an interviewer, keep that
+  // row as "interviewer" so it shows in Interviewers (both types receive the same invitation).
   const desired = uniqueAttendees([
+    ...args.interviewers.map((item) => ({ ...item, attendeeType: "interviewer" as const })),
     { ...args.organizer, attendeeType: "organizer" },
     ...(args.candidate ? [{ ...args.candidate, attendeeType: "candidate" as const }] : []),
-    ...args.interviewers.map((item) => ({ ...item, attendeeType: "interviewer" as const })),
   ]);
 
   const { data: existing, error: existingError } = await supabase

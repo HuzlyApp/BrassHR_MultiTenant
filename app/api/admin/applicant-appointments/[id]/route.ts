@@ -11,7 +11,7 @@ import {
   type InterviewScheduleRecord,
 } from "@/lib/interviews/send-interview-invitations";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
-import { parseInterviewRound } from "@/lib/interviews/schedule-payload";
+import { normalizeCandidateNotes, parseInterviewRound } from "@/lib/interviews/schedule-payload";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const runtime = "nodejs";
@@ -126,6 +126,10 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           ? body.meetingType.trim()
           : existing.meeting_type,
       notes: typeof body.notes === "string" ? body.notes.trim() || null : existing.notes,
+      // Omitted by older callers: keep the saved message instead of clearing it.
+      ...(body.candidateNotes !== undefined
+        ? { candidate_notes: normalizeCandidateNotes(body.candidateNotes) }
+        : {}),
       ...(typeof body.interviewRound === "string"
         ? { interview_round: parseInterviewRound(body.interviewRound) }
         : {}),
@@ -177,7 +181,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       jobTitle,
       interviewers: parseInterviewers(body.interviewers),
       deliveryType: "update",
-      candidateFacingNotes: typeof body.candidateNotes === "string" ? body.candidateNotes : null,
+      candidateFacingNotes: (updated as InterviewScheduleRecord).candidate_notes ?? null,
     });
 
     return NextResponse.json({
