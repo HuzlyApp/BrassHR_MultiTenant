@@ -196,6 +196,7 @@ export function InterviewDetailSidebar({
             ) : null}
             <DetailRow label="Description" value={interview.description} wide />
             <DetailRow label="Internal notes" value={interview.notes} wide />
+            <DetailRow label="Candidate message" value={interview.candidateNotes} wide />
           </dl>
         </div>
 

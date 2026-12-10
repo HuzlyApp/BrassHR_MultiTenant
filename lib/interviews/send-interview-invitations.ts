@@ -37,6 +37,8 @@ export type InterviewScheduleRecord = {
   location: string | null;
   meeting_type: string | null;
   notes: string | null;
+  /** Absent before the candidate_notes migration. */
+  candidate_notes?: string | null;
   calendar_uid: string;
   calendar_sequence: number;
   organizer_email: string | null;

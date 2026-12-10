@@ -18,6 +18,7 @@ import {
 import { EASTERN_TIME_ZONE } from "@/lib/datetime/eastern";
 import { isoToScheduleFields, scheduleRowToIso } from "@/lib/interviews/schedule-fields";
 import {
+  normalizeCandidateNotes,
   parseInterviewRound,
   type InterviewMeetingType,
   type InterviewRound,
@@ -47,6 +48,7 @@ type InterviewScheduleRow = {
   location: string | null;
   meeting_type: string | null;
   notes: string | null;
+  candidate_notes?: string | null;
   interview_round?: string | null;
   created_at: string;
   updated_at: string;
@@ -82,6 +84,8 @@ export type AdminInterviewItem = {
   meetingLink: string | null;
   location: string | null;
   notes: string | null;
+  /** Message sent to the candidate with the invitation. */
+  candidateNotes: string | null;
   applicationId: string | null;
   jobId: string | null;
   jobTitle: string | null;
@@ -192,6 +196,7 @@ function buildInterviewItems(
       meetingLink: row.meeting_link,
       location: row.location,
       notes: row.notes,
+      candidateNotes: row.candidate_notes?.trim() || null,
       applicationId: row.application_id?.trim() || null,
       jobId,
       jobTitle: jobId ? jobsById.get(jobId) ?? null : null,
@@ -224,7 +229,7 @@ export async function GET(req: NextRequest) {
     let scheduleQuery = supabase
       .from("interview_schedules")
       .select(
-        "id, tenant_id, applicant_id, worker_id, application_id, job_id, title, description, scheduled_date, start_time, end_time, timezone, status, meeting_link, location, meeting_type, notes, interview_round, created_at, updated_at"
+        "id, tenant_id, applicant_id, worker_id, application_id, job_id, title, description, scheduled_date, start_time, end_time, timezone, status, meeting_link, location, meeting_type, notes, candidate_notes, interview_round, created_at, updated_at"
       )
       .eq("tenant_id", scope.tenantId)
       .order("scheduled_date", { ascending: tab === "upcoming" })
@@ -496,6 +501,7 @@ export async function POST(req: NextRequest) {
       jobId = appJobRow?.job_requisition_id?.trim() || null;
     }
 
+    const candidateNotes = normalizeCandidateNotes(body.candidateNotes);
     const interviewId = crypto.randomUUID();
     const calendarUid = buildInterviewCalendarUid(interviewId);
 
@@ -520,13 +526,14 @@ export async function POST(req: NextRequest) {
         meeting_link: body.meetingLink?.trim() || null,
         location: body.location?.trim() || null,
         notes: body.notes?.trim() || null,
+        candidate_notes: candidateNotes,
         calendar_uid: calendarUid,
         calendar_sequence: 0,
         invitation_status: "pending",
         created_by: auth.devBypass ? null : auth.userId,
       })
       .select(
-        "id, tenant_id, applicant_id, worker_id, application_id, job_id, title, description, scheduled_date, start_time, end_time, timezone, status, meeting_link, location, meeting_type, notes, interview_round, calendar_uid, calendar_sequence, organizer_email, created_at, updated_at"
+        "id, tenant_id, applicant_id, worker_id, application_id, job_id, title, description, scheduled_date, start_time, end_time, timezone, status, meeting_link, location, meeting_type, notes, candidate_notes, interview_round, calendar_uid, calendar_sequence, organizer_email, created_at, updated_at"
       )
       .single();
 
@@ -600,8 +607,7 @@ export async function POST(req: NextRequest) {
       jobTitle,
       interviewers: parseInterviewers(body.interviewers),
       deliveryType: "request",
-      candidateFacingNotes:
-        typeof body.candidateNotes === "string" ? body.candidateNotes : null,
+      candidateFacingNotes: candidateNotes,
     });
 
     return NextResponse.json({
