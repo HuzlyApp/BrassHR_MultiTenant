@@ -383,7 +383,11 @@ export function HireStageBoard({
         workerId={workerId}
         onStepUpdated={handleStepUpdated}
         onScheduleInterview={lifecycle === "pre_hire" && workerId ? () => openSchedule() : undefined}
-        phoneCall={phoneCallOpen ? { phone: profile.phone ?? null } : undefined}
+        phoneCall={
+          lifecycle === "pre_hire" && workerId
+            ? { phone: profile.phone ?? null, initiallyOpen: phoneCallOpen }
+            : undefined
+        }
       />
 
       {workerId ? (
