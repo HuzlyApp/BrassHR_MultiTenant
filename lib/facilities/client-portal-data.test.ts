@@ -12,9 +12,9 @@ function client(rows: unknown[] = [], error: Error | null = null) {
   return { sb: { from } as never, from, filters, chain };
 }
 describe("client portal records", () => {
-  it("scopes time by tenant, granted facilities, and assigned workers, then checks each assignment pair", async () => {
+  it.each(["timesheets", "reports"] as const)("scopes %s by tenant, granted facilities, and worker assignment pairs", async view => {
     const c = client([{ id: "allowed", worker_id: "worker", facility_id: "north" }, { id: "unassigned-pair", worker_id: "worker", facility_id: "south" }]);
-    const result = await loadClientPortalData(c.sb, "tenant", "actor", workspace, "timesheets");
+    const result = await loadClientPortalData(c.sb, "tenant", "actor", workspace, view);
     expect(c.from).toHaveBeenCalledWith("employee_timesheet_entries");
     expect(c.filters).toEqual([["tenant_id", "tenant"], ["facility_id", ["north", "south"]], ["worker_id", ["worker"]]]);
     expect(result.timesheetEntries?.map(e => e.id)).toEqual(["allowed"]);

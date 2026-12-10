@@ -26,7 +26,7 @@ export async function loadClientPortalData(sb: SupabaseClient, tenantId: string,
     if (events.error) throw events.error;
     return { ...workspace, activity: events.data ?? [] };
   }
-  if (view === "timesheets") {
+  if (view === "timesheets" || view === "reports") {
     const workerIds = [...new Set(workspace.people.filter(p => p.kind === "worker").map(p => p.person_id))];
     if (!workerIds.length) return { ...workspace, timesheetEntries: [] };
     // Daily entries preserve facility isolation; weekly totals can include other clients' time.

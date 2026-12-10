@@ -810,6 +810,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
             ) : (
               <Link
                 href={section.href}
+                prefetch={clientPortal ? false : undefined}
                 onClick={() => handleNavClick(section.href)}
                 aria-current={section.active ? "page" : undefined}
                 title={isCollapsed ? section.label : undefined}
