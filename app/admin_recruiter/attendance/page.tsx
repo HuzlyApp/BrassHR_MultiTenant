@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { editionTerms } from "@/lib/tenant/edition-terminology";
 import {
   Search,
   Calendar,
@@ -75,6 +77,8 @@ function statusBadge(status?: string) {
 }
 
 export default function ClockInsAttendancePage() {
+  // SMB Edition FSD T4: Facility reads as Location. Labels only; filter values are unchanged.
+  const terms = editionTerms(useSeededTenantEdition());
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<AttendanceRowItem[]>([]);
   const [metrics, setMetrics] = useState(EMPTY_METRICS);
@@ -234,7 +238,7 @@ export default function ClockInsAttendancePage() {
 
   // CSV Export handler
   const handleExportCsv = () => {
-    const headers = ["Name", "Job Role", "Facility", "Scheduled Shift", "Clock In", "Clock Out", "Status", "Hours"];
+    const headers = ["Name", "Job Role", terms.facility, "Scheduled Shift", "Clock In", "Clock Out", "Status", "Hours"];
     const csvContent = [
       headers.join(","),
       ...filteredAndSortedRows.map((r) =>
@@ -343,8 +347,8 @@ export default function ClockInsAttendancePage() {
               setSelectedFacility(next || "all");
               setPage(1);
             }}
-            placeholder="Facilities • All"
-            ariaLabel="Filter by facility"
+            placeholder={`${terms.facilities} • All`}
+            ariaLabel={`Filter by ${terms.facility.toLowerCase()}`}
             triggerClassName="!h-10 w-full min-w-0 sm:!min-w-[150px] sm:w-auto"
             options={facilities.map((facility) => ({
               value: facility,
@@ -543,7 +547,7 @@ export default function ClockInsAttendancePage() {
                   </div>
                 </th>
                 <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-                  Facility
+                  {terms.facility}
                 </th>
                 <th
                   onClick={() => handleSort("scheduled_shift")}

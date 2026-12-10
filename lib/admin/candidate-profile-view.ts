@@ -184,6 +184,22 @@ export function workTypeLabel(value: string | null | undefined): string {
   return value?.trim() || "—";
 }
 
+/**
+ * SMB Edition FSD A5 / A14: only W2 and 1099 are shown. EOR, RnR and Contract values
+ * (legacy Staffing data) come back blank. Staffing (or unknown edition) gets the value as is.
+ */
+export function workTypeForEdition(
+  value: string | null | undefined,
+  edition: "smb" | "staffing" | null | undefined
+): string {
+  const raw = (value ?? "").trim();
+  if (edition !== "smb") return raw;
+  const compact = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (compact === "W2") return "W2";
+  if (compact === "1099") return "1099";
+  return "";
+}
+
 export function workTypeSummaryLabel(value: string): string {
   const normalized = normalizeWorkType(value);
   if (normalized === "W2") return "W-2 (Employee)";

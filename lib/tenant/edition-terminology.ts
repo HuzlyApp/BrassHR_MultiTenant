@@ -12,6 +12,9 @@ const STAFFING_TERMS = {
   onboardingWorkers: "Onboarding Workers",
   workersDirectorySubtitle:
     "Employment workers directory. Promote someone to Manager to move them to the Managers list.",
+  approveAsWorker: "Approve as Worker",
+  facility: "Facility",
+  facilities: "Facilities",
 } as const;
 
 export type EditionTermKey = keyof typeof STAFFING_TERMS;
@@ -24,6 +27,11 @@ const SMB_TERMS: EditionTerms = {
   onboardingWorkers: "Onboarding Employees",
   workersDirectorySubtitle:
     "Employees directory. Promote someone to Manager to move them to the Managers list.",
+  // FSD P11: final hire gate.
+  approveAsWorker: "Approve as Employee",
+  // FSD T4: SMB work sites are the employer's own locations.
+  facility: "Location",
+  facilities: "Locations",
 };
 
 /** Labels for the tenant's edition. Anything other than SMB gets the Staffing labels. */

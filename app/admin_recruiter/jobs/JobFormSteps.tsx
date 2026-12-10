@@ -85,6 +85,7 @@ import {
   formatCommissionEstimateFromPayRate,
   formatExpectedHoursValue,
   formatPayRatePeriodLabel,
+  smbJobShowsDuration,
   type JobFormOption,
   type JobFormStep,
   type JobFormUiState,
@@ -322,6 +323,7 @@ export function JobFormStepRequisition({
   onJobChange,
   onUiChange,
   onServiceAreaBlockedChange,
+  isSmb = false,
 }: {
   job: JobRequisitionInput;
   ui: JobFormUiState;
@@ -331,6 +333,8 @@ export function JobFormStepRequisition({
   onJobChange: <K extends keyof JobRequisitionInput>(key: K, value: JobRequisitionInput[K]) => void;
   onUiChange: (patch: Partial<JobFormUiState>) => void;
   onServiceAreaBlockedChange?: (blocked: boolean, message: string | null) => void;
+  /** SMB Edition: optional Requisition # under Job Title (FSD J12). */
+  isSmb?: boolean;
 }) {
   // Staffing edition: include RNR (stored as Contract) so RnR jobs can be created (BUG-315).
   const requisitionEmploymentTypes = employmentTypes.filter(
@@ -373,6 +377,22 @@ export function JobFormStepRequisition({
             <p id="job-title-limit" className="mt-1 text-xs text-slate-500">{(job.publicTitle ?? "").length}/200 characters</p>
             <FieldError error={fieldErrors.publicTitle} />
           </div>
+          {isSmb ? (
+            <div>
+              <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-requisition-number">
+                Requisition #
+              </label>
+              <input
+                id="job-requisition-number"
+                className={JOB_FORM_INPUT_CLASS}
+                value={job.internalRequisitionNumber ?? ""}
+                onChange={(event) => onJobChange("internalRequisitionNumber", event.target.value)}
+                placeholder="Optional, e.g. REQ-1024"
+                autoComplete="off"
+              />
+              <FieldError error={fieldErrors.internalRequisitionNumber} />
+            </div>
+          ) : null}
         </div>
 
         <div>
@@ -1148,14 +1168,18 @@ export function JobFormStepCompensation({
   fieldErrors,
   onJobChange,
   onUiChange,
+  isSmb = false,
 }: {
   job: JobRequisitionInput;
   ui: JobFormUiState;
   fieldErrors: Record<string, string>;
   onJobChange: <K extends keyof JobRequisitionInput>(key: K, value: JobRequisitionInput[K]) => void;
   onUiChange: (patch: Partial<JobFormUiState>) => void;
+  /** SMB Edition: Duration only for time-bound job types (FSD J16). */
+  isSmb?: boolean;
 }) {
   const [creatingBenefit, setCreatingBenefit] = useState(false);
+  const showDuration = !isSmb || smbJobShowsDuration(job.shiftType, job.duration);
   const [newBenefitName, setNewBenefitName] = useState("");
   const isMspRnr = isMspRecruitAndRelease(job);
   const hoursShowBy = ui.hoursShowBy || "Fixed Hours";
@@ -1798,20 +1822,22 @@ export function JobFormStepCompensation({
         </div>
 
         <div className="mt-4 grid gap-4 min-[700px]:grid-cols-2">
-          <div>
-            <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-duration">
-              Duration
-            </label>
-            <input
-              id="job-duration"
-              type="text"
-              className={JOB_FORM_INPUT_CLASS}
-              value={job.duration ?? ""}
-              onChange={(event) => onJobChange("duration", event.target.value || null)}
-              placeholder={JOB_FORM_DURATION_PLACEHOLDER}
-              autoComplete="off"
-            />
-          </div>
+          {showDuration ? (
+            <div>
+              <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-duration">
+                Duration
+              </label>
+              <input
+                id="job-duration"
+                type="text"
+                className={JOB_FORM_INPUT_CLASS}
+                value={job.duration ?? ""}
+                onChange={(event) => onJobChange("duration", event.target.value || null)}
+                placeholder={JOB_FORM_DURATION_PLACEHOLDER}
+                autoComplete="off"
+              />
+            </div>
+          ) : null}
 
           <div>
             <label className={JOB_FORM_LABEL_CLASS} htmlFor="compensation-start-date">
@@ -2243,6 +2269,7 @@ export function JobFormStepReview({
   fieldErrors = {},
   onServiceAreaBlockedChange,
   screeningQuestions = [],
+  isSmb = false,
 }: {
   job: JobRequisitionInput;
   ui: JobFormUiState;
@@ -2252,6 +2279,8 @@ export function JobFormStepReview({
   fieldErrors?: Record<string, string>;
   onServiceAreaBlockedChange?: (blocked: boolean, message: string | null) => void;
   screeningQuestions?: JobScreeningQuestionInput[];
+  /** SMB Edition: Requisition # row (J12) and Duration only for time-bound jobs (J16). */
+  isSmb?: boolean;
 }) {
   const [descriptionViewOpen, setDescriptionViewOpen] = useState(false);
   const descriptionHtml = job.publicDescription?.trim() || "";
@@ -2328,6 +2357,14 @@ export function JobFormStepReview({
         onEdit={() => onEditField("jobId")}
       />
       */}
+      {isSmb ? (
+        <ReviewRow
+          label="Requisition #"
+          value={job.internalRequisitionNumber ?? ""}
+          addLabel="requisition #"
+          onEdit={() => onEditField("jobId")}
+        />
+      ) : null}
       {job.sourceType !== "MSP" ? (
         <ReviewRow
           label="Job Title"
@@ -2569,12 +2606,14 @@ export function JobFormStepReview({
               />
             </>
           )}
-          <ReviewRow
-            label="Duration"
-            value={job.duration ?? ""}
-            addLabel="duration"
-            onEdit={() => onEditField("jobDuration")}
-          />
+          {!isSmb || smbJobShowsDuration(job.shiftType, job.duration) ? (
+            <ReviewRow
+              label="Duration"
+              value={job.duration ?? ""}
+              addLabel="duration"
+              onEdit={() => onEditField("jobDuration")}
+            />
+          ) : null}
           <ReviewRow
             label="Start Date"
             value={formatReviewDate(job.targetStartDate)}

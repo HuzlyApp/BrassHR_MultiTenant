@@ -125,6 +125,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       sourceType: "Internal",
       placementType: "Internal",
       eorType: null,
+      // SMB Edition FSD J10: W2 is the default payroll type; 1099 stays selectable.
+      employmentType: current.employmentType || "W2",
     }));
     if (step === "msp-details") {
       setStep("requisition");
@@ -1208,6 +1210,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   onJobChange={updateJob}
                   onUiChange={updateUi}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
+                  isSmb={isSmb}
                 />
                 <JobFormWorkflowBanner
                   workflowName={workflow?.workflowName}
@@ -1285,6 +1288,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                 fieldErrors={fieldErrors}
                 onJobChange={updateJob}
                 onUiChange={updateUi}
+                isSmb={isSmb}
               />
             ) : null}
 
@@ -1314,6 +1318,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   fieldErrors={fieldErrors}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
                   screeningQuestions={screeningQuestions}
+                  isSmb={isSmb}
                 />
                 <JobFormWorkflowBanner
                   workflowName={workflow?.workflowName}

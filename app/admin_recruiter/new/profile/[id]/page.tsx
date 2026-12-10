@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { editionTerms } from "@/lib/tenant/edition-terminology";
 import {
   CANDIDATE_PIPELINE_REFRESH_EVENT,
   dispatchCandidatePipelineRefresh,
@@ -359,6 +361,7 @@ export default function NewApplicantProfilePage() {
   const [commOpen, setCommOpen] = useState(false);
   const pageLoading = loading;
   const [approvingForWork, setApprovingForWork] = useState(false);
+  const approveAsWorkerLabel = editionTerms(useSeededTenantEdition()).approveAsWorker;
   const [fieldSaving, setFieldSaving] = useState(false);
   const [fieldOptions, setFieldOptions] = useState<{
     states: SelectOption[];
@@ -1684,7 +1687,7 @@ export default function NewApplicantProfilePage() {
                         disabled={approvingForWork || !applicantId}
                         className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0D9488] px-4 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 sm:h-9 sm:w-auto"
                       >
-                        {approvingForWork ? "Opening…" : "Approve as Worker"}
+                        {approvingForWork ? "Opening…" : approveAsWorkerLabel}
                       </button>
                       <button
                         type="button"
