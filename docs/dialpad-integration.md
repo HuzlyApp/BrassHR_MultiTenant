@@ -82,9 +82,9 @@ Use the matching tenant's company admin API key for these requests. Make the dep
 
 The webhook verifies HS256 using the secret mapped to its URL tenant; tenant IDs in the payload never select storage scope. An invalid signature returns 401; a database write failure returns 503 for Dialpad to retry. The handler acknowledges only after saving the event. Dialpad's default webhook timeout is five seconds, so transcript fetching runs after the response.
 
-When `call_transcription` arrives, BrassHR fetches `GET /api/v2/transcripts/{call_id}` and saves the returned lines. If background retrieval fails, the durable readiness event remains. Opening/refreshing **View AI log** retries retrieval for that captured tenant call. There is no scheduled transcript retry worker in this version. Recap fields are saved directly from their respective webhook events.
+When `call_transcription` arrives, BrassHR fetches `GET /api/v2/transcripts/{call_id}` and saves the returned lines. If background retrieval fails, the durable readiness event remains. Using **Refresh AI log** explicitly retries retrieval for that captured tenant call. There is no scheduled transcript retry worker in this version. Recap fields are saved directly from their respective webhook events.
 
-Settings → Call displays recent remote call history (last 14 days, up to 40 rows), captured call details, and captured SMS. The initial captured history is limited to the latest 200 event payloads; individual AI detail requests load up to 200 events for that call. Click **Refresh** after a call/text; click **Refresh AI log** for delayed AI processing. Capture begins after subscriptions are enabled; historical calls/messages are not automatically imported.
+Settings → Call reads call history, captured call details, and captured SMS from the database. **Sync Dialpad** imports up to 40 calls from the last 14 days and saves each result before displaying it. Opening the page or viewing an AI log never calls the Dialpad API. The initial captured history is limited to the latest 200 event payloads; individual AI detail requests load up to 200 events for that call. Click **Sync Dialpad** after a call; reload the page for webhook-delivered messages. click **Refresh AI log** for delayed AI processing. Capture begins after subscriptions are enabled; historical calls/messages are not automatically imported.
 
 Dialpad retries 5xx call deliveries three times (approximately 2/4/8 seconds); SMS deliveries have a longer retry schedule. 4xx, including 429, do not trigger scheduled retries. Monitor failed deliveries and re-deliver missed events using your operational process. Durable readiness events plus an explicit AI-log refresh handle failed transcript retrieval; they do not recover events that never reached BrassHR.
 
@@ -108,3 +108,11 @@ Dialpad retries 5xx call deliveries three times (approximately 2/4/8 seconds); S
 - [Create call subscription](https://developers.dialpad.com/reference/webhook_call_event_subscriptioncreate)
 - [Create SMS subscription](https://developers.dialpad.com/reference/webhook_sms_event_subscriptioncreate)
 - [Webhook delivery timeout and retries](https://developers.dialpad.com/docs/webhook-delivery-failures)
+
+## Applicant and worker links (December 10, 2026)
+
+Apply `supabase/migrations/20261210141900_dialpad_contact_links.sql` and `supabase/migrations/20261210142807_dialpad_contact_link_permissions.sql` after the events migration. Search the canonical `worker` directory by name, email, or phone; converted workers retain this candidate ID. Selecting a person saves a tenant-scoped E.164 phone link, prefills the dialer, and filters saved calls, SMS, and AI events. Past and future events at that number resolve through the saved link. Calls share links with transcripts/recaps by call ID; SMS status updates share links with their message ID. An existing number cannot be reassigned by selecting someone else; shared-number conflicts require correcting the contact records. Selection requires a valid phone number on the person.
+
+The contact-link table has RLS enabled, no anonymous/authenticated grants, and server-only SELECT/INSERT access. Routes validate staff tenant scope and validate person ownership before inserting a link. All reads include tenant scope.
+
+The page also offers **Use separate Dialpad window** for browsers blocking embedded sign-in. **Open Dialpad** signs in directly; **Call in Dialpad app** uses the documented desktop protocol and requires the installed app. Embedded authentication is still accepted only from the Dialpad iframe. CSP permits Dialpad subdomain frame navigation; browser cookie/extension restrictions can still require the separate window. Verify live sign-in and calls with the tenant account before release.

@@ -6,6 +6,7 @@ import { DIALPAD_CTI_SRC, dialpadCtiCommand, parseDialpadCtiEvent, postDialpadCt
 import { formatPhoneDisplay, toE164 } from "@/lib/dialpad/phone";
 import type { DialpadCallLog } from "@/lib/dialpad/client";
 import type { DialpadEvent } from "@/lib/dialpad/events";
+import type { DialpadPerson } from "@/lib/dialpad/contacts";
 
 const buttonClass = "inline-flex h-9 items-center rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#111827] disabled:opacity-60";
 
@@ -19,6 +20,12 @@ function when(value: string): string {
 }
 
 export default function CallSettingsPanel() {
+  const [search, setSearch] = useState("");
+  const [people, setPeople] = useState<DialpadPerson[]>([]);
+  const [person, setPerson] = useState<DialpadPerson | null>(null);
+  const [personError, setPersonError] = useState<string | null>(null);
+  const [linking, setLinking] = useState(false);
+  const [separateWindow, setSeparateWindow] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
@@ -37,11 +44,11 @@ export default function CallSettingsPanel() {
   const callersRef = useRef<{ id: string; name: string }[]>([]);
   const aiRequest = useRef<AbortController | null>(null);
 
-  async function refresh(signal?: AbortSignal) {
+  async function refresh(signal?: AbortSignal, sync = false) {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/admin/dialpad", {
+      const response = await fetch(`/api/admin/dialpad${sync ? "?sync=1" : ""}`, {
         cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
       });
       const body = await response.json();
@@ -50,7 +57,7 @@ export default function CallSettingsPanel() {
       setCalls(body.calls ?? []);
       setEvents(body.events ?? []);
       setError(body.callsError ?? null);
-      setCaptureError(body.configured === false ? "Call history, captured texts, and AI logs are unavailable until your administrator configures this company's Dialpad connection. Sign in to the dialer to make calls and send texts." : body.captureError ?? null);
+      setCaptureError(body.configured === false ? "Saved activity is available. Configure this company's Dialpad connection to sync new calls and capture messages and AI logs." : body.captureError ?? null);
     } catch (cause) {
       if (signal?.aborted) return;
       setError(cause instanceof Error && ["TimeoutError", "AbortError"].includes(cause.name)
@@ -79,6 +86,40 @@ export default function CallSettingsPanel() {
     };
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    if (search.trim().length < 2) { setPeople([]); return; }
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/admin/dialpad?q=${encodeURIComponent(search)}`, { signal: controller.signal });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || "Search failed");
+        setPeople(body.people ?? []);
+        setPersonError(null);
+      } catch (error) {
+        if (!controller.signal.aborted) setPersonError(error instanceof Error ? error.message : "Search failed");
+      }
+    }, 300);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [search]);
+
+  async function choosePerson(value: DialpadPerson) {
+    setLinking(true);
+    setPersonError(null);
+    try {
+      const response = await fetch("/api/admin/dialpad", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personId: value.id }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Could not link person");
+      setPerson(value);
+      setPhoneNumber(body.phone);
+      setSearch("");
+      setPeople([]);
+      setSelectedCall(null);
+      await refresh();
+    } catch (error) { setPersonError(error instanceof Error ? error.message : "Could not link person"); }
+    finally { setLinking(false); }
+  }
+
   function viewAi(event: MouseEvent<HTMLButtonElement>) {
     const callId = event.currentTarget.dataset.callId;
     if (callId) void loadAi(callId);
@@ -94,7 +135,7 @@ export default function CallSettingsPanel() {
     postDialpadCti(target, dialpadCtiCommand("initiate_call", { phone_number: e164, enable_current_tab: true }));
   }
 
-  const loadAi = useCallback(async (callId: string) => {
+  const loadAi = useCallback(async (callId: string, sync = false) => {
     aiRequest.current?.abort();
     const controller = new AbortController();
     aiRequest.current = controller;
@@ -104,7 +145,7 @@ export default function CallSettingsPanel() {
     setTranscriptError(null);
     setAiLoading(true);
     try {
-      const response = await fetch(`/api/admin/dialpad?callId=${encodeURIComponent(callId)}`, {
+      const response = await fetch(`/api/admin/dialpad?callId=${encodeURIComponent(callId)}${sync ? "&sync=1" : ""}`, {
         cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
       });
       const body = await response.json();
@@ -120,8 +161,10 @@ export default function CallSettingsPanel() {
     }
   }, []);
 
-  const capturedCalls = [...new Set(events.filter((event) => event.kind === "call").map((event) => event.external_id))];
-  const messages = events.filter((event) => event.kind === "sms").sort((a, b) =>
+  const visibleEvents = person ? events.filter((event) => event.person_ids?.includes(person.id)) : events;
+  const visibleCalls = person ? calls.filter((call) => visibleEvents.some((event) => event.kind === "call" && event.external_id === call.id)) : calls;
+  const capturedCalls = [...new Set(visibleEvents.filter((event) => event.kind === "call").map((event) => event.external_id))];
+  const messages = visibleEvents.filter((event) => event.kind === "sms").sort((a, b) =>
     Number(b.payload.event_timestamp ?? b.payload.created_date ?? 0) - Number(a.payload.event_timestamp ?? a.payload.created_date ?? 0));
   const latestMessages = messages.filter((event, index) => messages.findIndex((item) => item.external_id === event.external_id) === index);
   const recapFields = ["recap_summary", "recap_outcome", "recap_purposes", "recap_action_items"] as const;
@@ -132,13 +175,22 @@ export default function CallSettingsPanel() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="space-y-4">
           <p className="text-sm text-[#6B7280]">Use the Dialpad panel to make and receive calls, send texts, and read replies. Keep this page open to receive calls here. Sign in to the Dialpad account for your company.</p>
-          <p role="status" className="text-sm">{authenticated ? `Signed in${signedInName ? ` as ${signedInName}` : " to Dialpad"}.` : "Sign in using the Dialpad panel."}</p>
+          <p role="status" className="text-sm">{separateWindow ? "Sign in in the separate Dialpad window." : authenticated ? `Signed in${signedInName ? ` as ${signedInName}` : " to Dialpad"}.` : "Sign in using the Dialpad panel."}</p>
+          <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <label className="block space-y-1.5"><span className="text-sm font-medium">Search applicant or worker</span>
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, email, or phone" className="h-10 w-full rounded-lg border border-[#E5E7EB] px-3 text-sm" />
+            </label>
+            <p className="text-xs text-[#6B7280]">Select a person to link their phone number to saved calls, messages, and AI logs, including future activity.</p>
+            {people.length ? <ul>{people.map((item) => <li key={item.id}><button type="button" disabled={linking} onClick={() => void choosePerson(item)} className="w-full rounded-lg p-2 text-left text-sm hover:bg-gray-50">{item.name} · {item.type} · {item.phone || "No phone"}<span className="block text-xs text-[#6B7280]">{item.email}</span></button></li>)}</ul> : search.trim().length >= 2 ? <p className="text-sm">No matching people.</p> : null}
+            {person ? <div className="flex items-center gap-3 text-sm"><span>{person.name} · Linked activity</span><button type="button" className={buttonClass} onClick={() => { setPerson(null); setSelectedCall(null); }}>Show all activity</button></div> : null}
+            {personError ? <p role="alert" className="text-sm text-red-700">{personError}</p> : null}
+          </div>
           <form onSubmit={placeCall} className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5">
             <label className="block space-y-1.5">
               <span className="text-sm font-medium">Phone number</span>
               <input type="tel" autoComplete="tel" placeholder="(415) 555-0134" required value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} className="h-10 w-full rounded-lg border border-[#E5E7EB] px-3 text-sm" />
             </label>
-            <button type="submit" disabled={!phoneNumber.trim()} className={buttonClass}>Call</button>
+            {separateWindow ? <a className={buttonClass} href={toE164(phoneNumber) ? `dialpad://${toE164(phoneNumber)}?confirmPhone=1` : undefined}>Call in Dialpad app</a> : <button type="submit" disabled={!phoneNumber.trim()} className={buttonClass}>Call</button>}
             <p className="text-xs text-[#6B7280]">Answer, mute, select audio devices, and end calls in the Dialpad panel. Open Messages there to send and receive texts.</p>
           </form>
         </div>
@@ -152,23 +204,24 @@ export default function CallSettingsPanel() {
           }}>Reload dialer</button>
         </div>
         <p className="text-xs text-[#6B7280]">If the panel is blank or blocked, sign in using the link above, then reload the dialer. Allow third-party cookies for Dialpad. In Brave, check Shields for this site, or open this page in Chrome.</p>
-        <iframe key={dialerVersion} ref={iframeRef} title="Dialpad" src={process.env.NODE_ENV === "test" ? "about:blank" : DIALPAD_CTI_SRC}
+        <button type="button" className={buttonClass} onClick={() => { setSeparateWindow((value) => !value); setAuthenticated(false); }}>{separateWindow ? "Use embedded dialer" : "Use separate Dialpad window"}</button>
+        {separateWindow ? <div className="rounded-xl border bg-white p-5 text-sm space-y-3"><p>Sign in, receive calls, and send messages in Dialpad directly. Saved activity remains available here.</p><a href="https://dialpad.com/app" target="_blank" rel="noopener noreferrer" className={buttonClass}>Open Dialpad</a><p>Use the installed Dialpad app for the call button above.</p></div> : <iframe key={dialerVersion} ref={iframeRef} title="Dialpad" src={process.env.NODE_ENV === "test" ? "about:blank" : DIALPAD_CTI_SRC}
           allow="microphone; speaker-selection; autoplay; camera; display-capture; hid"
           sandbox="allow-popups allow-popups-to-escape-sandbox allow-scripts allow-same-origin allow-forms allow-storage-access-by-user-activation"
           onLoad={() => postDialpadCti(iframeRef.current?.contentWindow, dialpadCtiCommand("enable_current_tab"))}
-          className="h-[520px] w-full max-w-[400px] rounded-xl border border-[#E5E7EB] bg-white" />
+          className="h-[520px] w-full max-w-[400px] rounded-xl border border-[#E5E7EB] bg-white" />}
         </div>
       </div>
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Call logs</h2>
-        <button type="button" onClick={() => void refresh()} disabled={loading} className={buttonClass}>{loading ? "Refreshing" : "Refresh"}</button>
+        <button type="button" onClick={() => void refresh(undefined, true)} disabled={loading} className={buttonClass}>{loading ? "Refreshing" : "Sync Dialpad"}</button>
       </div>
-      <p className="text-xs text-[#6B7280]">Recent Dialpad calls from the last 14 days. Refresh after a call to load its completed log.</p>
+      <p className="text-xs text-[#6B7280]">Activity loads from the database. Sync Dialpad imports recent calls; messages and AI logs are saved as they arrive.</p>
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
       {captureError ? <p role="alert" className="text-sm text-red-700">{captureError}</p> : null}
-      {loading ? <p aria-busy="true">Loading call logs…</p> : calls.length === 0 ? <p className="text-sm text-[#6B7280]">No recent calls.</p> : (
+      {loading ? <p aria-busy="true">Loading call logs…</p> : visibleCalls.length === 0 ? <p className="text-sm text-[#6B7280]">No recent calls.</p> : (
         <ul className="divide-y rounded-xl border border-[#E5E7EB] bg-white">
-          {calls.map((call) => <li key={call.id} className="flex flex-wrap justify-between gap-3 p-4 text-sm">
+          {visibleCalls.map((call) => <li key={call.id} className="flex flex-wrap justify-between gap-3 p-4 text-sm">
             <div><p>{call.contactName || (call.externalNumber ? formatPhoneDisplay(call.externalNumber) : "Unknown number")}</p><p className="text-xs text-[#6B7280]">{call.direction === "inbound" ? "Inbound" : "Outbound"} · {call.targetName || "Dialpad"}</p></div>
             <div><p>{when(call.startedAt)}</p><p className="text-xs text-[#6B7280]">{call.durationSeconds == null ? "No connected talk time" : `${call.durationSeconds}s`} · {call.state}</p></div>
           </li>)}
@@ -192,7 +245,7 @@ export default function CallSettingsPanel() {
               return content ? <div key={field}><h3 className="text-sm font-medium">{field.replace("recap_", "").replaceAll("_", " ")}</h3><p className="whitespace-pre-wrap text-sm">{content}</p></div> : null;
             })}
             {Array.isArray(transcript?.lines) ? <div><h3 className="text-sm font-medium">Transcript</h3><div className="max-h-80 overflow-auto">{transcript.lines.map((line: Record<string, unknown>, index: number) => <p key={index} className="text-sm"><strong>{text(line.name)}</strong>{text(line.name) ? ": " : ""}{text(line.content)}</p>)}</div></div> : <p className="text-sm text-[#6B7280]">Transcript not available yet. Refresh this AI log after Dialpad finishes processing.</p>}
-            <button type="button" onClick={() => void loadAi(selectedCall)} className={buttonClass}>Refresh AI log</button>
+            <button type="button" onClick={() => void loadAi(selectedCall, true)} className={buttonClass}>Refresh AI log</button>
           </>}
         </div> : null}
       </section>

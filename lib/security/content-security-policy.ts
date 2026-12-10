@@ -39,7 +39,7 @@ export function appContentSecurityPolicy({ nonce, frameAncestors = "'self'", dev
     "img-src 'self' data: blob: https:",
     `connect-src ${[...connections].join(" ")}`,
     "worker-src 'self' blob: https://api.firma.dev https://app.firma.dev",
-    "frame-src 'self' https://app.firma.dev https://api.firma.dev https://dialpad.com https://app.dialpad.com",
+    "frame-src 'self' https://app.firma.dev https://api.firma.dev https://dialpad.com https://app.dialpad.com https://*.dialpad.com",
     "form-action 'self'", "upgrade-insecure-requests",
   ].filter(rule => !development || rule !== "upgrade-insecure-requests").join("; ");
 }
