@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
 import { dedupeSkillAssessmentRowsByCategory } from "@/lib/admin/worker-skill-assessment-progress"
-import { requireApiSession } from "@/lib/auth/api-session"
+import { requireStaffApiSession } from "@/lib/auth/api-session"
 import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access"
 import { getSupabaseUrl } from "@/lib/supabase-env"
 import { parseRequiredUuid } from "@/lib/validation/uuid"
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const auth = await requireApiSession()
+    const auth = await requireStaffApiSession(req)
     if (auth instanceof NextResponse) return auth
 
     const url = getSupabaseUrl()

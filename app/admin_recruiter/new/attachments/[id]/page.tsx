@@ -85,6 +85,7 @@ type SettingsProfession = {
 
 type SettingsCatalog = {
   canManage: boolean;
+  canEditCandidateCredentials?: boolean;
   workerProfessionId: string | null;
   savedProfessionId: string | null;
   professions: SettingsProfession[];
@@ -160,7 +161,7 @@ export default function NewApplicantAttachmentsFilledPage() {
   const loadSettings = useCallback(async () => {
     if (!applicantId) return;
     const response = await fetch(
-      `/api/admin/profession-documents?workerId=${encodeURIComponent(applicantId)}`
+      `/api/admin/candidates/profession-documents?workerId=${encodeURIComponent(applicantId)}`
     );
     const payload = (await response.json()) as SettingsCatalog & { error?: string };
     if (!response.ok) throw new Error(payload.error || "Could not load document settings");
@@ -205,7 +206,7 @@ export default function NewApplicantAttachmentsFilledPage() {
     setSavingDocuments(true);
     setUploadError(null);
     try {
-      const response = await fetch("/api/admin/profession-documents", {
+      const response = await fetch("/api/admin/candidates/profession-documents", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -242,7 +243,7 @@ export default function NewApplicantAttachmentsFilledPage() {
     setDeleteError(null);
     setUploadError(null);
     try {
-      const response = await fetch("/api/admin/profession-documents", {
+      const response = await fetch("/api/admin/candidates/profession-documents", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -523,8 +524,8 @@ export default function NewApplicantAttachmentsFilledPage() {
   }
 
   const openTopUploadPicker = () => {
-    if (!settings?.canManage) {
-      setUploadError("Only an administrator can add documents.");
+    if (!settings?.canEditCandidateCredentials) {
+      setUploadError("You do not have permission to add documents.");
       return;
     }
     setAddModalError(null);
@@ -533,8 +534,8 @@ export default function NewApplicantAttachmentsFilledPage() {
 
   async function handleAddDocument(values: DocumentFormValues) {
     if (!applicantId) return;
-    if (!settings?.canManage) {
-      setAddModalError("Only an administrator can add documents.");
+    if (!settings?.canEditCandidateCredentials) {
+      setAddModalError("You do not have permission to add documents.");
       return;
     }
     if (!values.file) {
@@ -693,7 +694,7 @@ export default function NewApplicantAttachmentsFilledPage() {
                         <select
                           id="documents-profession"
                           value={professionName}
-                          disabled={!settings?.canManage || professionOptions.length === 0}
+                          disabled={!settings?.canEditCandidateCredentials || professionOptions.length === 0}
                           onChange={(event) => setProfessionByName(event.target.value)}
                           className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-[#D1D5DB] bg-white bg-[length:16px_16px] bg-[right_12px_center] bg-no-repeat px-3 pr-10 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:bg-[#F8FAFC]"
                           style={{
@@ -740,7 +741,7 @@ export default function NewApplicantAttachmentsFilledPage() {
                         }))
                       }
                       onTopUploadClick={openTopUploadPicker}
-                      topUploadDisabled={Boolean(uploadingId) || addingDocument || !settings?.canManage}
+                      topUploadDisabled={Boolean(uploadingId) || addingDocument || !settings?.canEditCandidateCredentials}
                     />
 
                     <AddDocumentModal

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { uploadApplicantPortalFile } from "@/lib/applicant-portal/upload";
 import { isStaffRole } from "@/lib/auth/app-role";
-import { requireApiSession } from "@/lib/auth/api-session";
+import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access";
 import { getSupabaseUrl } from "@/lib/supabase-env";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
     const idCheck = parseRequiredUuid(workerIdRaw, "workerId");
     if (!idCheck.ok) return NextResponse.json({ error: idCheck.error }, { status: 400 });
 
-    const auth = await requireApiSession();
+    const auth = await requireStaffApiSession(req);
     if (auth instanceof NextResponse) return auth;
 
     const loaded = await loadWorker(idCheck.value);
@@ -99,7 +99,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await requireApiSession();
+    const auth = await requireStaffApiSession(req);
     if (auth instanceof NextResponse) return auth;
     if (!isStaffRole(auth.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
