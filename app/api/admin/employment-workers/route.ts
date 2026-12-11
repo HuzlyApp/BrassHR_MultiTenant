@@ -14,6 +14,11 @@ import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { isSmbTenant, redactStaffingWorkerFields } from "@/lib/tenant/smb-gating";
+import {
+  matchesExternalWorkerScope,
+  recordExternalUserAudit,
+  resolveExternalUserAccess,
+} from "@/lib/auth/external-users";
 
 export const runtime = "nodejs";
 
@@ -61,7 +66,7 @@ type DirectoryJob = {
   msp_client?: string | null; msp_name?: string | null; target_start_date?: string | null;
   duration?: string | null; pay_rate_min?: number | null; pay_rate_max?: number | null;
   bill_rate?: number | null; department?: string | null; shift_type?: string | null;
-  shift_details?: string | null; hours_per_week?: number | null; location?: string | null;
+  shift_details?: string | null; hours_per_week?: number | null; location?: string | null; profession_id?: string | null;
 };
 type DirectoryApplication = {
   id: string; worker_id: string | null; job_requisition_id?: string | null;
@@ -265,7 +270,8 @@ export async function GET(req: NextRequest) {
             shift_type,
             shift_details,
             hours_per_week,
-            location
+            location,
+            profession_id
           )
         `)
         .order("created_at", { ascending: false });
@@ -458,6 +464,7 @@ export async function GET(req: NextRequest) {
           department_id: String(candidate?.department_id ?? "").trim() || null,
           specialty: (snapshot.specialty as string | null) || candidate?.specialty || null,
           profession: (snapshot.profession as string | null) || candidate?.profession || null,
+          profession_id: jobReq?.profession_id || (typeof snapshot.profession_id === "string" ? snapshot.profession_id : null),
           shift_type: jobReq?.shift_type || shift?.shift_type || null,
           shift_details: jobReq?.shift_details || null,
           hours_per_week: jobReq?.hours_per_week ? String(jobReq.hours_per_week) : null,
@@ -473,12 +480,35 @@ export async function GET(req: NextRequest) {
       console.error("[admin/employment-workers] edition lookup failed; hiding Staffing-only fields", editionError);
       return true;
     });
-    const filteredWorkers = smb
-      ? workers.filter((worker) => {
-          const wt = String(worker.worker_type ?? "").trim().toLowerCase();
-          return wt !== "eor" && wt !== "rnr" && wt !== "recruit_and_release" && wt !== "recruit_and_eor";
-        })
-      : workers;
+    const externalAccess = await resolveExternalUserAccess(supabase, tenantId, auth.userId).catch(() => ({
+      isExternal: false as const,
+    }));
+    if (externalAccess.isExternal) {
+      void recordExternalUserAudit(supabase, {
+        tenantId,
+        actorUserId: auth.userId,
+        action: "external_user.employees.viewed",
+        entityType: "worker",
+        access: externalAccess,
+        request: req,
+      });
+    }
+    const filteredWorkers = workers
+      .filter((worker) => {
+        if (!smb) return true;
+        const wt = String(worker.worker_type ?? "").trim().toLowerCase();
+        return wt !== "eor" && wt !== "rnr" && wt !== "recruit_and_release" && wt !== "recruit_and_eor";
+      })
+      .filter((worker) => {
+        if (!externalAccess.isExternal) return true;
+        return matchesExternalWorkerScope(externalAccess, {
+          department: worker.department,
+          department_id: (worker as { department_id?: string | null }).department_id ?? null,
+          location: worker.location,
+          job_requisition_id: worker.job_id,
+          profession_id: (worker as { profession_id?: string | null }).profession_id ?? null,
+        });
+      });
     const outputWorkers = smb
       ? filteredWorkers.map((worker) => redactStaffingWorkerFields(worker as unknown as Record<string, unknown>))
       : filteredWorkers;

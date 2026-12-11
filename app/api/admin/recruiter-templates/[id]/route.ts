@@ -9,6 +9,8 @@ import {
   getRecruiterTemplateDetail,
   updateRecruiterTemplate,
 } from "@/lib/recruiter-templates/service";
+import { findClientMergeFieldsInRecruiterTemplate } from "@/lib/recruiter-templates/smb-template-guard";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import {
   saveRecruiterTemplateSchema,
   validateFieldMappings,
@@ -24,7 +26,18 @@ export async function GET(_req: NextRequest, context: RouteContext) {
 
     const { id } = await context.params;
     const template = await getRecruiterTemplateDetail(ctx.supabase, ctx.tenantId, id);
-    return NextResponse.json({ template });
+    const smb = await isSmbTenant(ctx.supabase, ctx.tenantId).catch(() => false);
+    if (!smb) {
+      return NextResponse.json({ template });
+    }
+    const mergeCheck = findClientMergeFieldsInRecruiterTemplate(template);
+    return NextResponse.json({
+      template: {
+        ...template,
+        has_client_merge_fields: mergeCheck.hasClientMergeFields,
+        flagged_client_merge_fields: mergeCheck.matchedFields,
+      },
+    });
   } catch (e) {
     return handleRecruiterTemplateRouteError(e);
   }
@@ -37,6 +50,20 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     const { id } = await context.params;
     const body = saveRecruiterTemplateSchema.parse(await req.json());
+    const smb = await isSmbTenant(ctx.supabase, ctx.tenantId).catch(() => false);
+    if (smb) {
+      const mergeCheck = findClientMergeFieldsInRecruiterTemplate(body);
+      if (mergeCheck.hasClientMergeFields) {
+        return NextResponse.json(
+          {
+            error: `Client merge fields are not allowed in SMB Edition templates: ${mergeCheck.matchedFields.join(", ")}`,
+            code: "EDITION_GATED",
+            flagged_client_merge_fields: mergeCheck.matchedFields,
+          },
+          { status: 400 }
+        );
+      }
+    }
     const roleIssues = validateRoleOrders(body.roles);
     const fieldIssues = validateFieldMappings(
       body.fields,

@@ -34,13 +34,104 @@ import {
   type StaffAccountStatus,
   type StaffDirectoryRow,
 } from "@/lib/admin/staff-directory-types";
+import {
+  EXTERNAL_ROLE_DEFAULT_TENANT_ROLE,
+  EXTERNAL_ROLE_TYPE_LABELS,
+  EXTERNAL_ROLE_TYPES,
+  type ExternalRoleType,
+  type ExternalScopeEntry,
+  type ExternalScopeType,
+} from "@/lib/auth/external-users";
 import RolePermissionsPanel from "@/app/admin_recruiter/settings/RolePermissionsPanel";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import FacilityAccessEditor, { type FacilityAccessValue } from "./FacilityAccessEditor";
 
 import { filterPersonNameInput, PERSON_NAME_MAX_LENGTH } from "@/lib/person-name";
 
-type StaffRoleOption = { key: string; label: string; isAdmin: boolean };
+type StaffRoleOption = { key: string; label: string; isAdmin: boolean; allowExternal?: boolean };
+type ScopeOption = { value: string; label: string };
+type ExternalScopeOptions = {
+  departments: ScopeOption[];
+  locations: ScopeOption[];
+  jobs: ScopeOption[];
+  professions: ScopeOption[];
+};
+
+const EMPTY_SCOPE_OPTIONS: ExternalScopeOptions = {
+  departments: [],
+  locations: [],
+  jobs: [],
+  professions: [],
+};
+
+function ExternalScopePicker({
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  options: ExternalScopeOptions;
+  value: ExternalScopeEntry[];
+  onChange: (next: ExternalScopeEntry[]) => void;
+  disabled?: boolean;
+}) {
+  const toggleScope = (scopeType: ExternalScopeType, opt: ScopeOption) => {
+    const exists = value.some((s) => s.scopeType === scopeType && s.scopeValue === opt.value);
+    if (exists) {
+      onChange(value.filter((s) => !(s.scopeType === scopeType && s.scopeValue === opt.value)));
+    } else {
+      onChange([...value, { scopeType, scopeValue: opt.value, scopeLabel: opt.label }]);
+    }
+  };
+
+  const groups: Array<{ type: ExternalScopeType; title: string; items: ScopeOption[] }> = [
+    { type: "department", title: "Departments", items: options.departments },
+    { type: "location", title: "Locations", items: options.locations },
+    { type: "job", title: "Jobs", items: options.jobs },
+    { type: "profession", title: "Professions", items: options.professions },
+  ];
+
+  return (
+    <div className="space-y-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wide text-[#475569]">
+          Assigned Access Scopes ({value.length} selected)
+        </span>
+        <span className="text-[11px] text-[#64748B]">At least one scope required</span>
+      </div>
+      <div className="grid max-h-48 gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+        {groups.map((group) => (
+          <div key={group.type} className="rounded-md border border-[#E2E8F0] bg-white p-2">
+            <p className="mb-1.5 text-xs font-semibold text-[#0F172A]">{group.title}</p>
+            {group.items.length === 0 ? (
+              <p className="text-[11px] text-[#94A3B8]">None configured</p>
+            ) : (
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const checked = value.some(
+                    (s) => s.scopeType === group.type && s.scopeValue === item.value
+                  );
+                  return (
+                    <label key={`${group.type}:${item.value}`} className="flex cursor-pointer items-center gap-2 text-xs text-[#334155]">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={disabled}
+                        onChange={() => toggleScope(group.type, item)}
+                        className="h-3.5 w-3.5 rounded border-[#CBD5E1]"
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 type ConsoleTab = "admins" | "recruiters" | "roles";
 
@@ -362,9 +453,11 @@ export default function AdminConsolePanel({
   initialTab?: ConsoleTab;
 } = {}) {
   // SMB Edition FSD S4: small hiring teams; the Recruiters tab reads "Hiring team".
-  const recruitersTabLabel = useSeededTenantEdition() === "smb" ? "Hiring team" : "Recruiters";
+  const tenantEdition = useSeededTenantEdition();
+  const recruitersTabLabel = tenantEdition === "smb" ? "Hiring team" : "Recruiters";
   const [users, setUsers] = useState<StaffDirectoryRow[]>([]);
   const [roleOptions, setRoleOptions] = useState<StaffRoleOption[]>([]);
+  const [externalScopeOptions, setExternalScopeOptions] = useState<ExternalScopeOptions>(EMPTY_SCOPE_OPTIONS);
   const [visible, setVisible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -407,6 +500,17 @@ export default function AdminConsolePanel({
   const [accessUser, setAccessUser] = useState<StaffDirectoryRow | null>(null);
   const [accessChangingRole, setAccessChangingRole] = useState(false);
   const [accessTargetRole, setAccessTargetRole] = useState("facility_manager");
+  const [userCategory, setUserCategory] = useState<"internal" | "external">("internal");
+  const [externalRoleType, setExternalRoleType] = useState<ExternalRoleType>("outsourced_recruiter");
+  const [externalFirmName, setExternalFirmName] = useState("");
+  const [accessExpiresAt, setAccessExpiresAt] = useState("");
+  const [externalScopes, setExternalScopes] = useState<ExternalScopeEntry[]>([]);
+  const [editExternalRow, setEditExternalRow] = useState<StaffDirectoryRow | null>(null);
+  const [editExternalRoleType, setEditExternalRoleType] = useState<ExternalRoleType>("outsourced_recruiter");
+  const [editExternalFirmName, setEditExternalFirmName] = useState("");
+  const [editExternalExpiresAt, setEditExternalExpiresAt] = useState("");
+  const [editExternalScopes, setEditExternalScopes] = useState<ExternalScopeEntry[]>([]);
+  const [editExternalError, setEditExternalError] = useState<string | null>(null);
   const changeInviteFacilityAccess = useCallback((next: FacilityAccessValue) => {
     setFacilityAccess(next);
     setFormError(null);
@@ -426,11 +530,17 @@ export default function AdminConsolePanel({
       const payload = (await response.json()) as {
         users?: StaffDirectoryRow[];
         roles?: StaffRoleOption[];
+        externalScopeOptions?: ExternalScopeOptions;
         error?: string;
       };
       if (!response.ok) throw new Error(payload.error || "Failed to load users");
-      const nextRoles = payload.roles ?? [];
+      const nextRoles = (payload.roles ?? []).filter((option) =>
+        tenantEdition === "smb" ? !isFacilityPortalRole(option.key) : true
+      );
       setRoleOptions(nextRoles);
+      if (payload.externalScopeOptions) {
+        setExternalScopeOptions(payload.externalScopeOptions);
+      }
       setRole((current) =>
         nextRoles.some((option) => option.key === current)
           ? current
@@ -444,7 +554,7 @@ export default function AdminConsolePanel({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantEdition]);
 
   useEffect(() => {
     void load();
@@ -458,6 +568,11 @@ export default function AdminConsolePanel({
     setFormError(null);
     setInviteConflict(null);
     setFacilityAccess({ clientId: null, facilities: [] });
+    setUserCategory("internal");
+    setExternalRoleType("outsourced_recruiter");
+    setExternalFirmName("");
+    setAccessExpiresAt("");
+    setExternalScopes([]);
   }, []);
 
   function defaultRoleForTab(nextTab: ConsoleTab): string {
@@ -499,6 +614,16 @@ export default function AdminConsolePanel({
       setFormError("Choose a client before sending this invitation.");
       return;
     }
+    if (userCategory === "external") {
+      if (!externalFirmName.trim()) {
+        setFormError("Enter the external firm or partner organization name.");
+        return;
+      }
+      if (externalScopes.length === 0) {
+        setFormError("Assign at least one department, location, job, or profession scope.");
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       const response = await fetch("/api/admin/users", {
@@ -509,6 +634,15 @@ export default function AdminConsolePanel({
           lastName,
           email,
           role,
+          userCategory,
+          ...(userCategory === "external"
+            ? {
+                externalRoleType,
+                externalFirmName: externalFirmName.trim(),
+                accessExpiresAt: accessExpiresAt || null,
+                externalScopes,
+              }
+            : {}),
           ...(isFacilityPortalRole(role) ? { facilityAccess } : {}),
           requirePasswordChange: true,
           origin: window.location.origin,
@@ -771,16 +905,45 @@ export default function AdminConsolePanel({
                 ) : (
                   visibleUsers.map((row) => (
                     <tr key={row.id} className="border-b border-[#F1F5F9] last:border-0">
-                      <td className="px-4 py-3.5 text-sm font-medium text-[#111827]">{row.name}</td>
+                      <td className="px-4 py-3.5 text-sm font-medium text-[#111827]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{row.name}</span>
+                          {row.userCategory === "external" ? (
+                            <span className="inline-flex items-center rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-medium text-[#3730A3]">
+                              External{row.externalFirmName ? ` · ${row.externalFirmName}` : ""}
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
                       <td className="px-4 py-3.5 text-sm text-[#6B7280]">{row.email}</td>
                       <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLES[row.status]}`}
-                        >
-                          {row.statusLabel}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLES[row.status]}`}
+                          >
+                            {row.statusLabel}
+                          </span>
+                          {row.userCategory === "external" && row.accessExpiresAt ? (
+                            <span className="text-[11px] text-[#64748B]">
+                              Ends {new Date(row.accessExpiresAt).toLocaleDateString()}
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
-                      <td className="px-4 py-3.5 text-sm text-[#6B7280]">{row.roleLabel}</td>
+                      <td className="px-4 py-3.5 text-sm text-[#6B7280]">
+                        <div>
+                          <span>
+                            {row.userCategory === "external" && row.externalRoleType
+                              ? EXTERNAL_ROLE_TYPE_LABELS[row.externalRoleType]
+                              : row.roleLabel}
+                          </span>
+                          {row.userCategory === "external" && row.externalScopes && row.externalScopes.length > 0 ? (
+                            <p className="text-[11px] text-[#64748B]">
+                              {row.externalScopes.length} {row.externalScopes.length === 1 ? "scope" : "scopes"}
+                            </p>
+                          ) : null}
+                        </div>
+                      </td>
                       <td className="px-4 py-3.5 text-sm text-[#6B7280]">{row.createdByName || "—"}</td>
                       <td className="px-4 py-3.5">
                         <DateTimeCell value={row.lastLogin} />
@@ -827,6 +990,25 @@ export default function AdminConsolePanel({
                             </button>
                           ) : null}
                           {isFacilityPortalRole(row.role) && row.userId && canEdit ? <button type="button" role="menuitem" className={MENU_ITEM_CLASS} onClick={() => { setFacilityAccess({ clientId: null, facilities: [] }); setAccessChangingRole(false); setAccessUser(row); setMenuId(null); }}>Manage facility access</button> : null}
+                          {row.userCategory === "external" && row.userId && canEdit ? (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={MENU_ITEM_CLASS}
+                              onClick={() => {
+                                setEditExternalRow(row);
+                                setEditExternalRoleType(row.externalRoleType ?? "outsourced_recruiter");
+                                setEditExternalFirmName(row.externalFirmName ?? "");
+                                setEditExternalExpiresAt(row.accessExpiresAt ? row.accessExpiresAt.slice(0, 10) : "");
+                                setEditExternalScopes(row.externalScopes ?? []);
+                                setEditExternalError(null);
+                                setMenuId(null);
+                              }}
+                            >
+                              <Pencil className="h-4 w-4 text-[#64748B]" aria-hidden />
+                              Edit external access &amp; scopes
+                            </button>
+                          ) : null}
                           {row.canChangeRole
                             ? roleOptions
                                 .filter((option) => option.key !== row.role)
@@ -1170,18 +1352,125 @@ export default function AdminConsolePanel({
             {duplicateInviteMessage ? (
               <p role="status" className="mt-2 text-sm text-[#B91C1C]">{duplicateInviteMessage}</p>
             ) : null}
+            <div className="mt-3 space-y-2">
+              <span className="text-sm font-semibold text-[#0F172A]">User Type</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setUserCategory("internal");
+                    setFormError(null);
+                  }}
+                  className={`rounded-lg border px-3 py-2 text-left text-xs font-medium transition ${
+                    userCategory === "internal"
+                      ? "border-[#012352] bg-[#EFF6FF] text-[#012352]"
+                      : "border-[#CBD5E1] bg-white text-[#475569]"
+                  }`}
+                >
+                  Internal Staff
+                  <span className="mt-0.5 block text-[11px] font-normal text-[#64748B]">
+                    Full organization team access
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setUserCategory("external");
+                    setRole(EXTERNAL_ROLE_DEFAULT_TENANT_ROLE[externalRoleType]);
+                    setFormError(null);
+                  }}
+                  className={`rounded-lg border px-3 py-2 text-left text-xs font-medium transition ${
+                    userCategory === "external"
+                      ? "border-[#012352] bg-[#EFF6FF] text-[#012352]"
+                      : "border-[#CBD5E1] bg-white text-[#475569]"
+                  }`}
+                >
+                  External / Third-Party
+                  <span className="mt-0.5 block text-[11px] font-normal text-[#64748B]">
+                    Scoped partner, MFA required
+                  </span>
+                </button>
+              </div>
+            </div>
+            {userCategory === "external" ? (
+              <div className="mt-3 space-y-3 rounded-lg border border-[#DBEAFE] bg-[#F8FAFF] p-3">
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-[#0F172A]">External Role Type</span>
+                    <select
+                      value={externalRoleType}
+                      disabled={submitting}
+                      onChange={(event) => {
+                        const nextType = event.target.value as ExternalRoleType;
+                        setExternalRoleType(nextType);
+                        setRole(EXTERNAL_ROLE_DEFAULT_TENANT_ROLE[nextType]);
+                      }}
+                      className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm outline-none focus:border-[#012352]"
+                    >
+                      {EXTERNAL_ROLE_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                          {EXTERNAL_ROLE_TYPE_LABELS[type]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-[#0F172A]">Third-Party Firm / Organization</span>
+                    <input
+                      required
+                      value={externalFirmName}
+                      disabled={submitting}
+                      onChange={(event) => {
+                        setExternalFirmName(event.target.value);
+                        setFormError(null);
+                      }}
+                      placeholder="e.g. Acme Outsourced HR"
+                      maxLength={150}
+                      className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm outline-none focus:border-[#012352]"
+                    />
+                  </label>
+                </div>
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#0F172A]">
+                    Access End Date <span className="font-normal text-[#64748B]">(optional)</span>
+                  </span>
+                  <input
+                    type="date"
+                    value={accessExpiresAt}
+                    disabled={submitting}
+                    onChange={(event) => setAccessExpiresAt(event.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm outline-none focus:border-[#012352]"
+                  />
+                </label>
+                <ExternalScopePicker
+                  options={externalScopeOptions}
+                  value={externalScopes}
+                  onChange={(next) => {
+                    setExternalScopes(next);
+                    setFormError(null);
+                  }}
+                  disabled={submitting}
+                />
+              </div>
+            ) : null}
             <div className="mt-3 block space-y-1.5">
               <span id="invite-role-label" className="text-sm font-semibold text-[#0F172A]">
                 Role
               </span>
               <InviteRoleSelect
                 value={role}
-                options={roleOptions}
+                options={
+                  userCategory === "external"
+                    ? roleOptions.filter((option) => !option.isAdmin && option.allowExternal !== false)
+                    : roleOptions
+                }
                 onChange={setRole}
                 disabled={submitting}
               />
             </div>
-            {isFacilityPortalRole(role) && <FacilityAccessEditor readOnly={role === "client_portal"} value={facilityAccess} onChange={changeInviteFacilityAccess} />}
+            {userCategory === "internal" && tenantEdition !== "smb" && isFacilityPortalRole(role) && <FacilityAccessEditor readOnly={role === "client_portal"} value={facilityAccess} onChange={changeInviteFacilityAccess} />}
             <p className="mt-3 text-sm text-[#334155]">
               Require password setup before first login
             </p>
@@ -1207,11 +1496,147 @@ export default function AdminConsolePanel({
               </button>
               <button
                 type="submit"
-                disabled={submitting || !firstName.trim() || !lastName.trim() || Boolean(inviteEmailValidationMessage(email)) || Boolean(duplicateInvite) || (isFacilityPortalRole(role) && !facilityAccess.clientId)}
+                disabled={
+                  submitting ||
+                  !firstName.trim() ||
+                  !lastName.trim() ||
+                  Boolean(inviteEmailValidationMessage(email)) ||
+                  Boolean(duplicateInvite) ||
+                  (userCategory === "internal" && tenantEdition !== "smb" && isFacilityPortalRole(role) && !facilityAccess.clientId) ||
+                  (userCategory === "external" && (!externalFirmName.trim() || externalScopes.length === 0))
+                }
                 title="Enter first name, last name, and a valid email address."
                 className="rounded-lg bg-[#012352] px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
               >
                 {submitting ? "Sending…" : "Send invitation"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {editExternalRow?.userId ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !submitting) setEditExternalRow(null);
+          }}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-label={`External access for ${editExternalRow.name}`}
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!editExternalRow?.userId || submitting) return;
+              if (!editExternalFirmName.trim()) {
+                setEditExternalError("Enter the external firm or partner organization name.");
+                return;
+              }
+              if (editExternalScopes.length === 0) {
+                setEditExternalError("Assign at least one department, location, job, or profession scope.");
+                return;
+              }
+              setSubmitting(true);
+              setEditExternalError(null);
+              try {
+                const res = await fetch(`/api/admin/users/${editExternalRow.userId}`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "update_external_access",
+                    externalRoleType: editExternalRoleType,
+                    externalFirmName: editExternalFirmName.trim(),
+                    accessExpiresAt: editExternalExpiresAt || null,
+                    externalScopes: editExternalScopes,
+                  }),
+                });
+                const payload = (await res.json().catch(() => ({}))) as { error?: string };
+                if (!res.ok) throw new Error(payload.error || "Could not update external access.");
+                toast.success("External access updated.");
+                setEditExternalRow(null);
+                await load();
+              } catch (err) {
+                setEditExternalError(err instanceof Error ? err.message : "Could not update external access.");
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+          >
+            <h3 className="text-base font-semibold text-[#0F172A]">
+              External Access &amp; Scopes · {editExternalRow.name}
+            </h3>
+            <p className="mt-1 text-xs text-[#64748B]">
+              Changes apply immediately to this external partner&apos;s lists, exports, and audit records.
+            </p>
+            <div className="mt-4 space-y-3">
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#0F172A]">External Role Type</span>
+                  <select
+                    value={editExternalRoleType}
+                    disabled={submitting}
+                    onChange={(event) => setEditExternalRoleType(event.target.value as ExternalRoleType)}
+                    className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm outline-none focus:border-[#012352]"
+                  >
+                    {EXTERNAL_ROLE_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {EXTERNAL_ROLE_TYPE_LABELS[type]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#0F172A]">Third-Party Firm / Organization</span>
+                  <input
+                    required
+                    value={editExternalFirmName}
+                    disabled={submitting}
+                    onChange={(event) => setEditExternalFirmName(event.target.value)}
+                    maxLength={150}
+                    className="h-9 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#012352]"
+                  />
+                </label>
+              </div>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#0F172A]">
+                  Access End Date <span className="font-normal text-[#64748B]">(optional)</span>
+                </span>
+                <input
+                  type="date"
+                  value={editExternalExpiresAt}
+                  disabled={submitting}
+                  onChange={(event) => setEditExternalExpiresAt(event.target.value)}
+                  className="h-9 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#012352]"
+                />
+              </label>
+              <ExternalScopePicker
+                options={externalScopeOptions}
+                value={editExternalScopes}
+                onChange={(next) => {
+                  setEditExternalScopes(next);
+                  setEditExternalError(null);
+                }}
+                disabled={submitting}
+              />
+              {editExternalError ? <p className="text-xs text-[#B91C1C]">{editExternalError}</p> : null}
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setEditExternalRow(null)}
+                className="rounded-lg border border-[#CBD5E1] bg-white px-4 py-2 text-sm font-medium text-[#012352]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-lg bg-[#012352] px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+              >
+                {submitting ? "Saving…" : "Save changes"}
               </button>
             </div>
           </form>

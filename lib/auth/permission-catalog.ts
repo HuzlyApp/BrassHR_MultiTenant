@@ -448,11 +448,61 @@ export function grantAllows(grant: StoredGrant | null, action: PermissionAction)
   return normalized.canDelete;
 }
 
+/** Staffing-only permission resources gated off in SMB Edition (FSD S4 / Sec 5.6). */
+export const SMB_GATED_PERMISSION_RESOURCES: ReadonlySet<string> = new Set(["mail", "chat"]);
+
+export function isPermissionResourceAllowedForEdition(
+  resourceKey: string,
+  edition: "smb" | "staffing" | null | undefined
+): boolean {
+  if (edition !== "smb") return true;
+  return !SMB_GATED_PERMISSION_RESOURCES.has(resourceKey);
+}
+
+export function permissionResourceDisplayForEdition<
+  T extends { key: string; label: string; description: string },
+>(resource: T, edition: "smb" | "staffing" | null | undefined): T {
+  if (edition === "smb" && resource.key === "organization") {
+    return {
+      ...resource,
+      label: "Work Sites & Locations",
+      description: "Manage work sites and locations.",
+    };
+  }
+  return resource;
+}
+
 /** Seed grants. Admin keeps every configurable action. Limited staff keep prior screens only. */
-export function seededGrantForRole(isAdmin: boolean, resourceKey: string): StoredGrant | null {
+export function seededGrantForRole(
+  isAdmin: boolean,
+  resourceKey: string,
+  options?: { roleKey?: string | null; edition?: "smb" | "staffing" | null }
+): StoredGrant | null {
   const resource = PERMISSION_RESOURCES.find((item) => item.key === resourceKey);
   if (!resource || resource.alwaysGranted) return null;
+  if (options?.edition === "smb" && SMB_GATED_PERMISSION_RESOURCES.has(resourceKey)) {
+    return null;
+  }
   if (isAdmin) return { canView: true, canEdit: true, canDelete: true };
+  if (options?.edition === "smb" && options?.roleKey === "manager") {
+    const canView = [
+      "hiring",
+      "jobs",
+      "scheduling",
+      "people",
+      "organization",
+      "settings_profile",
+      "settings_notifications",
+    ].includes(resourceKey);
+    const canEdit = [
+      "hiring",
+      "jobs",
+      "scheduling",
+      "settings_profile",
+      "settings_notifications",
+    ].includes(resourceKey);
+    return canView ? { canView: true, canEdit, canDelete: false } : null;
+  }
   if ((LIMITED_STAFF_RESOURCE_KEYS as readonly string[]).includes(resourceKey)) {
     return { canView: true, canEdit: true, canDelete: true };
   }

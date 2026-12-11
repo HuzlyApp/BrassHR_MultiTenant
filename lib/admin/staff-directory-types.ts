@@ -1,4 +1,5 @@
 import { isPortalRole } from "@/lib/auth/app-role";
+import type { ExternalRoleType, ExternalScopeEntry } from "@/lib/auth/external-users";
 
 /** Catalog key from public.staff_roles. Recruiter is stored as "client". */
 export type StaffConsoleRole = string;
@@ -35,6 +36,11 @@ export type StaffDirectoryRow = {
   canSuspend: boolean;
   canReactivate: boolean;
   canRemove: boolean;
+  userCategory?: "internal" | "external";
+  externalRoleType?: ExternalRoleType | null;
+  externalFirmName?: string | null;
+  accessExpiresAt?: string | null;
+  externalScopes?: ExternalScopeEntry[];
 };
 
 export type InviteStaffInput = {
@@ -43,6 +49,11 @@ export type InviteStaffInput = {
   email: string;
   role: StaffConsoleRole;
   requirePasswordChange: boolean;
+  userCategory?: "internal" | "external";
+  externalRoleType?: ExternalRoleType | null;
+  externalFirmName?: string | null;
+  accessExpiresAt?: string | null;
+  externalScopes?: ExternalScopeEntry[];
 };
 
 export type StaffDirectoryErrorCode =

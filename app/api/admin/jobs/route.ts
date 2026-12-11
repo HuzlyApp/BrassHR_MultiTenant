@@ -25,6 +25,11 @@ import { isServiceAreaValidationCode } from "@/lib/service-area/http";
 import { serviceAreaMessage } from "@/lib/service-area/copy";
 import { formatApiError } from "@/lib/api/format-api-error";
 import {
+  matchesExternalJobScope,
+  recordExternalUserAudit,
+  resolveExternalUserAccess,
+} from "@/lib/auth/external-users";
+import {
   findSmbJobPayloadViolation,
   isSmbTenant,
   redactStaffingJobFields,
@@ -68,15 +73,35 @@ export async function GET(req: NextRequest) {
   try {
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
-    const smb = await isSmbTenant(supabase, tenantId);
+    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+    const externalAccess = await resolveExternalUserAccess(supabase, tenantId, auth.userId).catch(() => ({
+      isExternal: false as const,
+    }));
+
+    if (externalAccess.isExternal) {
+      void recordExternalUserAudit(supabase, {
+        tenantId,
+        actorUserId: auth.userId,
+        action: "external_user.jobs.viewed",
+        entityType: "job_requisition",
+        access: externalAccess,
+        request: req,
+      });
+    }
 
     if (req.nextUrl.searchParams.get("fields") === "reference") {
       const jobs = await listJobReferenceOptions(supabase, tenantId);
-      return NextResponse.json({ jobs: smb ? jobs.map((job) => redactStaffingJobFields(job)) : jobs });
+      const scopedJobs = externalAccess.isExternal
+        ? jobs.filter((job) => matchesExternalJobScope(externalAccess, job as Record<string, unknown>))
+        : jobs;
+      return NextResponse.json({ jobs: smb ? scopedJobs.map((job) => redactStaffingJobFields(job)) : scopedJobs });
     }
     if (req.nextUrl.searchParams.get("fields") === "picker") {
       const jobs = await listJobPickerOptions(supabase, tenantId);
-      return NextResponse.json({ jobs: smb ? jobs.map((job) => redactStaffingJobFields(job)) : jobs });
+      const scopedJobs = externalAccess.isExternal
+        ? jobs.filter((job) => matchesExternalJobScope(externalAccess, job as Record<string, unknown>))
+        : jobs;
+      return NextResponse.json({ jobs: smb ? scopedJobs.map((job) => redactStaffingJobFields(job)) : scopedJobs });
     }
 
     const status = parseJobStatusFilter(req.nextUrl.searchParams.get("status"));
@@ -94,8 +119,11 @@ export async function GET(req: NextRequest) {
     const tenantSlug = String(tenantResult.data?.slug ?? tenantResult.data?.subdomain ?? "")
       .trim()
       .toLowerCase();
+    const scopedJobs = externalAccess.isExternal
+      ? jobs.filter((job) => matchesExternalJobScope(externalAccess, job as unknown as Record<string, unknown>))
+      : jobs;
     return NextResponse.json({
-      jobs: smb ? jobs.map((job) => redactStaffingJobFields(job as unknown as Record<string, unknown>)) : jobs,
+      jobs: smb ? scopedJobs.map((job) => redactStaffingJobFields(job as unknown as Record<string, unknown>)) : scopedJobs,
       tenantId,
       tenantSlug: tenantSlug || null,
       totalCandidateCount,

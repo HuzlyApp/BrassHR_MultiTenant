@@ -3,6 +3,7 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { loadShiftCalendarForTenant } from "@/lib/shifts/shift-calendar-service";
 import { createTenantShift, type CreateShiftInput } from "@/lib/shifts/shift-management-service";
+import { SmbLocationScheduleGateError } from "@/lib/scheduling/smb-location-gate";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const runtime = "nodejs";
@@ -93,6 +94,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     console.error("[admin/shift-calendar POST]", err);
+    if (err instanceof SmbLocationScheduleGateError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+    }
     const message = err instanceof Error ? err.message : "Failed to create shift.";
     return NextResponse.json({ error: message }, { status: 500 });
   }

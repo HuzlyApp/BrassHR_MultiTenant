@@ -10,7 +10,9 @@ import toast from "react-hot-toast";
 import SuccessModal from "@/app/components/SuccessModal";
 import {
   applyGrantSelection,
+  permissionResourceDisplayForEdition,
   seededGrantForRole,
+  SMB_GATED_PERMISSION_RESOURCES,
   withRequiredView,
 } from "@/lib/auth/permission-catalog";
 import {
@@ -88,9 +90,6 @@ function isModuleEnabled(grant: Grant | undefined): boolean {
   return Boolean(grant?.canView || grant?.canEdit || grant?.canDelete);
 }
 
-/** Modules SMB tenants do not have (their sidebar hides Mail and Chat). */
-const SMB_HIDDEN_PERMISSION_RESOURCES: ReadonlySet<string> = new Set(["mail", "chat"]);
-
 export default function RoleEditorClient({
   mode,
   roleKey,
@@ -164,21 +163,24 @@ export default function RoleEditorClient({
 
   const filteredResources = useMemo(() => {
     const needle = moduleQuery.trim().toLowerCase();
-    return resources.filter((resource) => {
-      // SMB Edition FSD S4: hide permissions for Staffing-only modules. Their saved grants are kept.
-      if (edition === "smb" && SMB_HIDDEN_PERMISSION_RESOURCES.has(resource.key)) return false;
-      const grant = grants.find((item) => item.resourceKey === resource.key);
-      const enabled = isModuleEnabled(grant);
-      const matchesQuery =
-        !needle ||
-        resource.label.toLowerCase().includes(needle) ||
-        resource.description.toLowerCase().includes(needle);
-      const matchesStatus =
-        statusFilter === "all" ||
-        (statusFilter === "active" && enabled) ||
-        (statusFilter === "inactive" && !enabled);
-      return matchesQuery && matchesStatus;
-    });
+    return resources
+      .filter((resource) => {
+        // SMB Edition FSD S4: hide permissions for Staffing-only modules. Their saved grants are kept.
+        if (edition === "smb" && SMB_GATED_PERMISSION_RESOURCES.has(resource.key)) return false;
+        const displayed = permissionResourceDisplayForEdition(resource, edition);
+        const grant = grants.find((item) => item.resourceKey === resource.key);
+        const enabled = isModuleEnabled(grant);
+        const matchesQuery =
+          !needle ||
+          displayed.label.toLowerCase().includes(needle) ||
+          displayed.description.toLowerCase().includes(needle);
+        const matchesStatus =
+          statusFilter === "all" ||
+          (statusFilter === "active" && enabled) ||
+          (statusFilter === "inactive" && !enabled);
+        return matchesQuery && matchesStatus;
+      })
+      .map((resource) => permissionResourceDisplayForEdition(resource, edition));
   }, [edition, grants, moduleQuery, resources, statusFilter]);
 
   function toggle(resourceKey: string, action: Action, checked: boolean) {
@@ -217,7 +219,11 @@ export default function RoleEditorClient({
     setNameError(null);
     setSaving(true);
     try {
-      const editableKeys = new Set(resources.map((resource) => resource.key));
+      const editableKeys = new Set(
+        resources
+          .map((resource) => resource.key)
+          .filter((key) => edition !== "smb" || !SMB_GATED_PERMISSION_RESOURCES.has(key))
+      );
       const payload = {
         label: trimmed,
         description: description.trim(),

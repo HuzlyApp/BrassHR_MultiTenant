@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { loadFreshViewerStaffAccess } from "@/lib/auth/cached-session-grants";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { requireUserManagement } from "@/lib/auth/user-management";
-import { seededGrantForRole } from "@/lib/auth/permission-catalog";
+import { seededGrantForRole, SMB_GATED_PERMISSION_RESOURCES } from "@/lib/auth/permission-catalog";
 import { parseRolePermissionGrants } from "@/lib/auth/parse-role-permissions";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadStaffRoles, matchStaffRole } from "@/lib/admin/staff-roles";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -20,16 +21,24 @@ function cleanText(value: unknown, max: number): string {
 async function readPermissions(
   supabase: ReturnType<typeof createServiceRoleClient>,
   value: unknown,
-  isAdmin: boolean
+  isAdmin: boolean,
+  options?: { smb?: boolean; roleKey?: string }
 ) {
   if (!supabase) return null;
   const { data, error } = await supabase.from("permission_resources").select("key").eq("always_granted", false);
   if (error || !data?.length) return null;
-  const allowed = new Set((data as { key: string }[]).map((row) => row.key));
+  const allowed = new Set(
+    (data as { key: string }[])
+      .map((row) => row.key)
+      .filter((key) => !options?.smb || !SMB_GATED_PERMISSION_RESOURCES.has(key))
+  );
   // Missing keys use the seed matrix so a partial save cannot silently revoke
   // newly added resources as all-false. Always-granted / unknown keys are ignored.
   return parseRolePermissionGrants(value, allowed, (resourceKey) => {
-    const seeded = seededGrantForRole(isAdmin, resourceKey);
+    const seeded = seededGrantForRole(isAdmin, resourceKey, {
+      roleKey: options?.roleKey,
+      edition: options?.smb ? "smb" : "staffing",
+    });
     return {
       canView: seeded?.canView === true,
       canEdit: seeded?.canEdit === true,
@@ -65,11 +74,56 @@ export async function PATCH(request: Request, context: RouteContext) {
     description?: unknown;
     permissions?: unknown;
   } | null;
+  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+  if (smb && Array.isArray(body?.permissions)) {
+    const requestedGated = (body.permissions as Array<Record<string, unknown>>).some((row) => {
+      const resourceKey = typeof row?.resourceKey === "string" ? row.resourceKey.trim() : "";
+      return (
+        SMB_GATED_PERMISSION_RESOURCES.has(resourceKey) &&
+        (row?.canView === true || row?.canEdit === true || row?.canDelete === true)
+      );
+    });
+    if (requestedGated) {
+      return NextResponse.json(
+        { error: "Gated Staffing permissions cannot be granted in SMB Edition.", code: "EDITION_GATED" },
+        { status: 403 }
+      );
+    }
+  }
+
   const label = cleanText(body?.label, 80);
   const description = cleanText(body?.description, 240);
   const role = existing as { is_admin?: boolean; is_system?: boolean };
-  const permissions = await readPermissions(supabase, body?.permissions, role.is_admin === true);
-  if (!label || !permissions) return NextResponse.json({ error: "Role details are invalid." }, { status: 400 });
+  const parsedPermissions = await readPermissions(supabase, body?.permissions, role.is_admin === true, {
+    smb,
+    roleKey: key,
+  });
+  if (!label || !parsedPermissions) return NextResponse.json({ error: "Role details are invalid." }, { status: 400 });
+
+  // Preserve hidden Staffing-only grants when saving in SMB so switching back to Staffing keeps them.
+  let permissions = parsedPermissions;
+  if (smb) {
+    const { data: hiddenGrants } = await supabase
+      .from("tenant_role_permissions")
+      .select("resource_key, can_view, can_edit, can_delete")
+      .eq("tenant_id", tenantId)
+      .eq("role_key", key)
+      .in("resource_key", [...SMB_GATED_PERMISSION_RESOURCES]);
+    const preserved = ((hiddenGrants ?? []) as Array<{
+      resource_key: string;
+      can_view?: boolean;
+      can_edit?: boolean;
+      can_delete?: boolean;
+    }>).map((row) => ({
+      resourceKey: row.resource_key,
+      canView: row.can_view === true,
+      canEdit: row.can_edit === true,
+      canDelete: row.can_delete === true,
+    }));
+    if (preserved.length > 0) {
+      permissions = [...parsedPermissions, ...preserved];
+    }
+  }
 
   const company = permissions.find((permission) => permission.resourceKey === "settings_company");
   if (role.is_admin && role.is_system && (!company?.canView || !company.canEdit)) {
