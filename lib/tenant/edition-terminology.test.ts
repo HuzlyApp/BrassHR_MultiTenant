@@ -20,15 +20,16 @@ describe("edition terminology", () => {
     }
   });
 
-  it("uses Employee wording for SMB", () => {
+  it("keeps Worker wording for SMB and renames facilities to locations", () => {
     const terms = editionTerms("smb");
-    expect(terms.workers).toBe("Employees");
-    expect(terms.activeWorkers).toBe("Active Employees");
-    expect(Object.values(terms).join(" ")).not.toMatch(/worker/i);
+    expect(terms.workers).toBe("Workers");
+    expect(terms.activeWorkers).toBe("Active Workers");
+    expect(terms.approveAsWorker).toBe("Approve as Worker");
+    expect(terms.facility).toBe("Location");
   });
 
-  it("renames the People → Workers link for SMB only", () => {
-    expect(workersLinkLabel("smb")).toBe("Employees");
+  it("keeps the People → Workers link as Workers in both editions", () => {
+    expect(workersLinkLabel("smb")).toBe("Workers");
     expect(workersLinkLabel("staffing")).toBe("Workers");
     // The SMB rename copies the section; the shared Staffing config is not mutated.
     const staffingPeople = CLIENT_SIDEBAR_SECTIONS.flatMap((section) => section.children ?? []);

@@ -528,7 +528,7 @@ export async function buildSmbDashboardPayload(
       id: `shift-${row.id}`,
       kind: "schedule",
       title: `${row.title} scheduled`,
-      subtitle: `${nameOf(employeeNames, row.worker_id, "Employee")} · ${dateLabel(row.work_date, todayKey)}`,
+      subtitle: `${nameOf(employeeNames, row.worker_id, "Worker")} · ${dateLabel(row.work_date, todayKey)}`,
       agoLabel: agoLabel(row.created_at, now),
       href: "/admin_recruiter/calendar/shifts",
       at: row.created_at,
@@ -581,7 +581,7 @@ export async function buildSmbDashboardPayload(
     ...upcomingTimeOff.map((row) => ({
       id: `time-off-${row.id}`,
       kind: "time_off" as const,
-      title: `${nameOf(candidateNames, row.worker_id, "Employee")} · ${row.off_type ?? "Time off"}`,
+      title: `${nameOf(candidateNames, row.worker_id, "Worker")} · ${row.off_type ?? "Time off"}`,
       subtitle:
         row.end_date && row.end_date !== row.start_date
           ? `Until ${dateLabel(row.end_date, todayKey)}`

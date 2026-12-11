@@ -154,6 +154,12 @@ function parseJobTab(value: string | null): JobTab {
   return "all";
 }
 
+/** Staffing contract job types left out of the SMB Placement Type filter (FSD J5). */
+const SMB_HIDDEN_PLACEMENT_FILTER_VALUES: ReadonlySet<string> = new Set([
+  "Travel Contract",
+  "Local Contract",
+]);
+
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 /** Figma form fields: 8px radius, #CBD5E1 border, white background */
@@ -1231,7 +1237,7 @@ export default function AdminRecruiterJobsPage() {
 
       if (locationFilter && !locationsMatchCityState(jobLocation(job), locationFilter)) return false;
 
-      if (locationTypeFilter && jobPlacementType(job) !== locationTypeFilter) return false;
+      if (locationTypeFilter && jobPlacementType(job, isSmb) !== locationTypeFilter) return false;
 
       if (specialtyFilter && relationNameFromJob(job.specialties) !== specialtyFilter) return false;
 
@@ -1258,6 +1264,7 @@ export default function AdminRecruiterJobsPage() {
     });
   }, [
     jobs,
+    isSmb,
     jobTab,
     showStarredOnly,
     professionFilter,
@@ -1281,8 +1288,8 @@ export default function AdminRecruiterJobsPage() {
 
     const next = [...filteredJobs];
     next.sort((a, b) => {
-      const left = jobSortValue(a, sortField);
-      const right = jobSortValue(b, sortField);
+      const left = jobSortValue(a, sortField, isSmb);
+      const right = jobSortValue(b, sortField, isSmb);
       let cmp = 0;
       if (typeof left === "number" && typeof right === "number") {
         cmp = left - right;
@@ -1295,7 +1302,7 @@ export default function AdminRecruiterJobsPage() {
       return sortDirection === "asc" ? cmp : -cmp;
     });
     return next;
-  }, [filteredJobs, sortField, sortDirection]);
+  }, [filteredJobs, isSmb, sortField, sortDirection]);
 
   /** Selected rows when any are checked; otherwise current filtered/sorted result set. */
   const exportJobs = useMemo(() => {
@@ -1319,16 +1326,16 @@ export default function AdminRecruiterJobsPage() {
       toast.error("No jobs to export");
       return;
     }
-    exportJobsCsv(exportJobs, { columnOrder: listColumns });
-  }, [exportJobs, listColumns]);
+    exportJobsCsv(exportJobs, { columnOrder: listColumns, isSmb });
+  }, [exportJobs, isSmb, listColumns]);
 
   const handleExportXls = useCallback(() => {
     if (exportJobs.length === 0) {
       toast.error("No jobs to export");
       return;
     }
-    exportJobsXls(exportJobs, { columnOrder: listColumns });
-  }, [exportJobs, listColumns]);
+    exportJobsXls(exportJobs, { columnOrder: listColumns, isSmb });
+  }, [exportJobs, isSmb, listColumns]);
 
   const totalPages = Math.max(1, Math.ceil(sortedJobs.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -1623,11 +1630,13 @@ export default function AdminRecruiterJobsPage() {
     const values = new Set<string>();
     for (const job of jobs) {
       for (const type of parseJobFormJobTypes(jobShiftType(job))) {
+        // SMB Edition FSD J5: staffing contract types are not offered as SMB filter values.
+        if (isSmb && SMB_HIDDEN_PLACEMENT_FILTER_VALUES.has(type)) continue;
         values.add(type);
       }
     }
     return Array.from(values).sort((a, b) => a.localeCompare(b));
-  }, [jobs]);
+  }, [isSmb, jobs]);
 
   const locationOptions = useMemo(() => {
     return uniqueCityStateOptions(
@@ -1638,11 +1647,11 @@ export default function AdminRecruiterJobsPage() {
   const locationTypeOptions = useMemo(() => {
     const values = new Set<string>();
     for (const job of jobs) {
-      const value = jobPlacementType(job);
+      const value = jobPlacementType(job, isSmb);
       if (value) values.add(value);
     }
     return Array.from(values).sort((a, b) => a.localeCompare(b));
-  }, [jobs]);
+  }, [isSmb, jobs]);
 
   const specialtyOptions = useMemo(() => {
     const values = new Set<string>();
@@ -1854,8 +1863,10 @@ export default function AdminRecruiterJobsPage() {
       onPublishToggle: handlePublishToggle,
       onStatusChange: handleStatusChange,
       canEditJobs,
+      isSmb,
     };
   }, [
+    isSmb,
     branding.secondaryHex,
     tenantSlug,
     hotBusyIds,

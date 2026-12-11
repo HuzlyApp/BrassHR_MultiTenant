@@ -78,7 +78,7 @@ it("renders the SMB dashboard from /api/admin/smb-dashboard", async () => {
 
   expect(await screen.findByText("Carlos Joe!")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith("/api/admin/smb-dashboard", { cache: "no-store" });
-  expect(screen.getByText("Total Employees")).toBeInTheDocument();
+  expect(screen.getByText("Total Workers")).toBeInTheDocument();
   expect(screen.getByText("92% attendance rate")).toBeInTheDocument();
   expect(screen.getByText("Review requests")).toBeInTheDocument();
   expect(screen.getAllByText("+12%")).toHaveLength(2);

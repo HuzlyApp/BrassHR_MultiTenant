@@ -201,6 +201,9 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
 
   useLayoutEffect(() => {
     if (!draftHydrated || jobId) return;
+    // SMB: after a successful save the form resets and navigates to the Jobs list. Rewriting the
+    // URL to ?step=setup here would cancel that navigation and reopen the wizard's first page.
+    if (isSmb && draftClearedRef.current) return;
     const urlStep = jobFormStepFromUrl();
     if (!urlStep || urlStep === "setup" || urlStep === "requisition" || urlStep === "msp-details") return;
     if (hasMeaningfulJobDraft(job)) return;
@@ -209,7 +212,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     url.searchParams.set("step", "setup");
     window.history.replaceState(null, "", url);
     setMessage("Continue the job wizard from Setup — unsaved progress was not found for this review link.");
-  }, [draftHydrated, job, jobId, restoreStep]);
+  }, [draftHydrated, isSmb, job, jobId, restoreStep]);
 
   useLayoutEffect(() => {
     if (jobId || !draftHydrated || saving || draftClearedRef.current) return;
