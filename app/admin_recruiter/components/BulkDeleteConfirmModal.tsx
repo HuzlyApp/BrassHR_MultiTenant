@@ -116,7 +116,8 @@ export function BulkDeleteConfirmModal({
             )}
             {entity === "job" && !description ? (
               <p className="mt-2 text-sm leading-5 text-[#64748B]">
-                All candidates linked to {count === 1 ? "this job" : "these jobs"} will also be removed.
+                Your applicants will be removed from {count === 1 ? "this job" : "these jobs"}. Their
+                candidate profiles stay in your talent database.
               </p>
             ) : null}
             {extraContent ? <div className="mt-4">{extraContent}</div> : null}

@@ -405,15 +405,15 @@ export default function JobDetailsClient({ jobId }: Props) {
   }
 
   async function cancelJob() {
-    if (!job || statusBusy || !window.confirm("Cancel this job? It will stop accepting applications.")) return;
+    if (!job || statusBusy || !window.confirm("Close this job? It will stop accepting applications.")) return;
     setStatusBusy(true); setActionsOpen(false);
     try {
       const response = await fetch("/api/admin/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", jobId: job.id }) });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Could not cancel job");
+      if (!response.ok) throw new Error(payload.error || "Could not close job");
       invalidateStaffDetailCache(`/api/admin/jobs/${encodeURIComponent(job.id)}`);
-      invalidateJobsListCache(); await load({ silent: true }); toast.success("Job canceled");
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not cancel job"); }
+      invalidateJobsListCache(); await load({ silent: true }); toast.success("Job closed");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not close job"); }
     finally { setStatusBusy(false); }
   }
 
@@ -755,7 +755,7 @@ export default function JobDetailsClient({ jobId }: Props) {
                 />
               ) : null}
               {canEditJobs && !["closed", "archived", "filled"].includes(normalizeJobRequisitionStatus(String(job.status))) ? (
-                <ActionMenuItem iconSrc="/icons/delete-icon.svg" label="Cancel job" disabled={statusBusy} onClick={() => void cancelJob()} />
+                <ActionMenuItem iconSrc="/icons/delete-icon.svg" label="Close job" disabled={statusBusy} onClick={() => void cancelJob()} />
               ) : null}
               {canEditJobs ? (
                 <ActionMenuItem iconSrc="/icons/delete-icon.svg" label="Delete job" disabled={deleteBusy}
