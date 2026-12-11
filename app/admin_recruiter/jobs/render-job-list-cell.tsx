@@ -316,8 +316,23 @@ export function jobLocation(job: JobListRow): string {
   return formatCityState(raw) || "—"
 }
 
-export function jobPlacementType(job: JobListRow): string {
-  return job.location_type?.trim() || job.schedule?.trim() || ""
+/** SMB Edition FSD J5: the only Placement type values an SMB tenant sees. */
+const SMB_PLACEMENT_TYPE_LABELS: Readonly<Record<string, string>> = {
+  remote: "Remote",
+  hybrid: "Hybrid",
+  onsite: "On-site",
+  "on-site": "On-site",
+  "on site": "On-site",
+}
+
+/**
+ * Placement type for the Jobs list. Staffing keeps today's value (work location type, or the
+ * schedule text for older jobs). SMB shows only Remote / Hybrid / On-site and never the
+ * schedule fallback, which can carry staffing wording (Travel Assignment, Per Diem, ...).
+ */
+export function jobPlacementType(job: JobListRow, isSmb = false): string {
+  if (!isSmb) return job.location_type?.trim() || job.schedule?.trim() || ""
+  return SMB_PLACEMENT_TYPE_LABELS[(job.location_type ?? "").trim().toLowerCase()] ?? ""
 }
 
 export function jobDisplayId(job: JobListRow): string {
@@ -419,7 +434,7 @@ export function jobStatusSortLabel(status: JobListRow["status"]): string {
   }
 }
 
-export function jobSortValue(job: JobListRow, field: JobSortField): string | number {
+export function jobSortValue(job: JobListRow, field: JobSortField, isSmb = false): string | number {
   switch (field) {
     case "jobTitle":
       return jobListDisplayTitle(job).toLowerCase()
@@ -444,7 +459,7 @@ export function jobSortValue(job: JobListRow, field: JobSortField): string | num
     case "location":
       return jobLocation(job).toLowerCase()
     case "placementType":
-      return jobPlacementType(job).toLowerCase()
+      return jobPlacementType(job, isSmb).toLowerCase()
     case "employmentType":
       return (job.employment_type || "").toLowerCase()
     case "jobType":
@@ -521,6 +536,8 @@ export type JobListCellContext = {
   onPublishToggle: (job: JobListRow) => void
   onStatusChange: (job: JobListRow, nextStatus: JobStatus) => void
   canEditJobs?: boolean
+  /** SMB tenant: Placement type shows Remote / Hybrid / On-site only. */
+  isSmb?: boolean
 }
 
 export function publicJobPathFor(job: JobListRow, tenantSlug: string | null): string | null {
@@ -674,7 +691,7 @@ export function renderJobListCell(
       return <span className="text-sm text-[#475569]">{jobLocation(job)}</span>
     case "placementType":
       return (
-        <span className="text-sm text-[#475569]">{jobPlacementType(job) || "—"}</span>
+        <span className="text-sm text-[#475569]">{jobPlacementType(job, ctx.isSmb) || "—"}</span>
       )
     case "employmentType":
       return (

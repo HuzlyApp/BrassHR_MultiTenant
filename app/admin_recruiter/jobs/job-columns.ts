@@ -87,10 +87,10 @@ function ensureMspClientColumn(columns: JobColumnId[]): JobColumnId[] {
   return columns
 }
 
+/** Placement type stays visible for SMB (FSD J5) with Remote / Hybrid / On-site values only. */
 export const SMB_HIDDEN_JOB_COLUMNS = new Set<JobColumnId>([
   "contractGroup",
   "sourceJobId",
-  "placementType",
   "commissionFee",
 ])
 
@@ -103,7 +103,7 @@ export function filterJobColumnsForEdition(
 }
 
 /**
- * - SMB hides MSP/Client, MSP Source Job ID, Placement type, and Commission Fee
+ * - SMB hides MSP/Client, MSP Source Job ID, and Commission Fee
  * - Internal tab hides MSP/Client
  * - All / MSP / Hot / status tabs default MSP/Client after Location when missing
  */
