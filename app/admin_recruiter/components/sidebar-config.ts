@@ -660,7 +660,7 @@ export const SMB_CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = CLIENT_SIDEBAR_SECT
   }
 );
 
-/** People → Workers reads "Employees" in SMB (FSD W1). Copies the section; Staffing is untouched. */
+/** People → Workers uses the SMB terminology map (now "Workers", same as Staffing). Copies the section; Staffing is untouched. */
 function withSmbTerminology(section: SidebarSection): SidebarSection {
   if (!section.children?.some((child) => child.href === WORKERS_ROUTE)) return section;
   const terms = editionTerms("smb");

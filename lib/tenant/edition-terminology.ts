@@ -21,14 +21,14 @@ export type EditionTermKey = keyof typeof STAFFING_TERMS;
 export type EditionTerms = Readonly<Record<EditionTermKey, string>>;
 
 const SMB_TERMS: EditionTerms = {
-  workers: "Employees",
-  activeWorkers: "Active Employees",
-  inactiveWorkers: "Inactive Employees",
-  onboardingWorkers: "Onboarding Employees",
-  workersDirectorySubtitle:
-    "Employees directory. Promote someone to Manager to move them to the Managers list.",
-  // FSD P11: final hire gate.
-  approveAsWorker: "Approve as Employee",
+  // Product decision (Q2): SMB keeps "Worker" wording, same as Staffing.
+  workers: STAFFING_TERMS.workers,
+  activeWorkers: STAFFING_TERMS.activeWorkers,
+  inactiveWorkers: STAFFING_TERMS.inactiveWorkers,
+  onboardingWorkers: STAFFING_TERMS.onboardingWorkers,
+  workersDirectorySubtitle: STAFFING_TERMS.workersDirectorySubtitle,
+  // FSD P11: final hire gate. Product decision: "Approve as Worker".
+  approveAsWorker: STAFFING_TERMS.approveAsWorker,
   // FSD T4: SMB work sites are the employer's own locations.
   facility: "Location",
   facilities: "Locations",

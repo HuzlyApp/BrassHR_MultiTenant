@@ -575,7 +575,7 @@ export default function SmbDashboardClient() {
           icon={Users}
           tint="#EEF2FF"
           color="#4F46E5"
-          label="Total Employees"
+          label="Total Workers"
           value={stats?.totalEmployees.value}
           trend={stats?.totalEmployees.changePct}
           footer="vs last week"

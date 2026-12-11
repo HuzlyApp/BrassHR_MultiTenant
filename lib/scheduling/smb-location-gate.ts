@@ -62,7 +62,7 @@ export async function assertSmbApprovedForLocationSchedule(
   const unapproved = cleanIds.find((id) => !approvedIds.has(id));
   if (unapproved) {
     throw new SmbLocationScheduleGateError(
-      "This person must be approved as an employee before they can be scheduled at a location."
+      "This person must be approved as a worker before they can be scheduled at a location."
     );
   }
 }

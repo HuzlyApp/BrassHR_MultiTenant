@@ -309,7 +309,7 @@ async function assertNoWorkerShiftOverlap(
 
 /**
  * SMB Edition FSD P10: the facility-assignment gate becomes a scheduling gate. Someone who
- * has not been approved as an employee (converted, not archived) cannot be scheduled at a
+ * has not been approved as a worker (converted, not archived) cannot be scheduled at a
  * location. Staffing tenants (or an edition lookup error) keep today's behaviour.
  */
 async function assertSmbScheduleWorkerApproved(
@@ -334,7 +334,7 @@ async function assertSmbScheduleWorkerApproved(
   if (error) throw error;
   if (!data?.id) {
     // Matches the route's 400 pattern ("must be").
-    throw new Error("This person must be approved as an employee before they can be scheduled at a location.");
+    throw new Error("This person must be approved as a worker before they can be scheduled at a location.");
   }
 }
 
