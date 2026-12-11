@@ -30,7 +30,7 @@ import {
 } from "@/lib/admin/employment-workers";
 import { exportWorkersCsv, exportWorkersXls } from "./export-workers";
 import { type WorkerListRow } from "./figma-demo-data";
-import { WorkersMetricsCards } from "./WorkersMetricsCards";
+import { summarizeWorkersByDepartment, WorkersMetricsCards } from "./WorkersMetricsCards";
 import { WorkersFilterBar } from "./WorkersFilterBar";
 import { WorkerGridCard } from "./WorkerGridCard";
 import { WorkersBulkSelectionSnackbar } from "./WorkersBulkSelectionSnackbar";
@@ -302,12 +302,16 @@ export default function WorkersPage() {
     const inactive = workers.filter((w) => (w.status || "").toLowerCase() === "inactive").length;
     const assigned = workers.filter((w) => Boolean(w.client && w.client !== "—")).length;
     const newlyOnboarded = workers.filter(w => employmentWorkerStatusLabel(w.status) === "Onboarding").length;
+    // SMB Edition FSD W2: "By department" replaces "Assigned to Client".
+    const byDepartment = summarizeWorkersByDepartment(workers);
 
     return {
       active,
       inactive,
       assigned,
       newlyOnboarded,
+      departments: byDepartment.departments,
+      topDepartment: byDepartment.top,
     };
   }, [workers]);
 
