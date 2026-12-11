@@ -4,6 +4,7 @@ import { requireUserManagement } from "@/lib/auth/user-management";
 import {
   removeStaffMembership,
   staffDirectoryErrorResponse,
+  updateExternalUserAccess,
   updateStaffDisplayName,
   updateStaffMembership,
 } from "@/lib/admin/staff-directory";
@@ -36,15 +37,34 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       facilityAccess?: unknown;
       firstName?: unknown;
       lastName?: unknown;
+      externalRoleType?: unknown;
+      externalFirmName?: unknown;
+      accessExpiresAt?: unknown;
+      externalScopes?: unknown;
     } | null;
     const action = body?.action;
     if (
       action !== "change_role" &&
       action !== "suspend" &&
       action !== "reactivate" &&
-      action !== "update_name"
+      action !== "update_name" &&
+      action !== "update_external_access"
     ) {
       return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
+    }
+
+    if (action === "update_external_access") {
+      const user = await updateExternalUserAccess(supabase, {
+        tenantId,
+        actor: { userId: auth.userId, email: auth.email },
+        userId,
+        externalRoleType: body?.externalRoleType,
+        externalFirmName: body?.externalFirmName,
+        accessExpiresAt: body?.accessExpiresAt,
+        externalScopes: body?.externalScopes,
+        request: req,
+      });
+      return NextResponse.json({ ok: true, user });
     }
 
     if (action === "update_name") {

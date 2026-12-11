@@ -225,6 +225,41 @@ export function redactStaffingWorkerFields<T extends Record<string, unknown>>(ro
   return copy as T;
 }
 
+/** True when a job or worker row represents a Staffing-only EOR / RnR / MSP record. */
+export function isStaffingOnlyRecordForSmb(row: {
+  employment_type?: unknown;
+  employmentType?: unknown;
+  worker_type?: unknown;
+  workerType?: unknown;
+  placement_type?: unknown;
+  placementType?: unknown;
+  source_type?: unknown;
+  sourceType?: unknown;
+  msp_name?: unknown;
+  mspName?: unknown;
+  msp_client?: unknown;
+  mspClient?: unknown;
+  source_job_id?: unknown;
+  sourceJobId?: unknown;
+}): boolean {
+  const emp = cleanText(row.employment_type ?? row.employmentType);
+  if (isRnrEmploymentType(emp) || emp.toUpperCase() === "EOR") return true;
+  const workerType = cleanText(row.worker_type ?? row.workerType).toLowerCase();
+  if (workerType === "eor" || workerType === "rnr" || workerType === "contract") return true;
+  const placement = cleanText(row.placement_type ?? row.placementType).toLowerCase();
+  if (placement === "recruit_and_release" || placement === "recruit_and_eor") return true;
+  const sourceType = cleanText(row.source_type ?? row.sourceType).toLowerCase();
+  if (sourceType === "msp" || sourceType === "vms" || sourceType === "client_submission") return true;
+  if (
+    Boolean(cleanText(row.msp_name ?? row.mspName)) ||
+    Boolean(cleanText(row.msp_client ?? row.mspClient)) ||
+    Boolean(cleanText(row.source_job_id ?? row.sourceJobId))
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** Onboarding builder library stage that is Staffing-only: MSP / client submission (SMB FSD P2). */
 const STAFFING_ONLY_LIBRARY_CATEGORY_IDS: ReadonlySet<string> = new Set(["submission"]);
 

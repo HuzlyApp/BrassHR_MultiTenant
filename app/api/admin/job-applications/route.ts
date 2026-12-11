@@ -32,6 +32,11 @@ import {
 } from "@/lib/jobs/application-skills-filter";
 import { loadStaffApplicationPage } from "@/lib/admin/load-staff-application-page";
 import { isSmbTenant } from "@/lib/tenant/smb-gating";
+import {
+  matchesExternalWorkerScope,
+  recordExternalUserAudit,
+  resolveExternalUserAccess,
+} from "@/lib/auth/external-users";
 
 export const runtime = "nodejs";
 
@@ -66,6 +71,10 @@ export async function GET(req: NextRequest) {
     const tenantId = await resolveStaffTenantId(db, auth);
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
 
+    const externalAccess = await resolveExternalUserAccess(db, tenantId, auth.userId).catch(() => ({
+      isExternal: false as const,
+    }));
+
     const listParams = req.nextUrl.searchParams;
     if (
       listParams.has("page") ||
@@ -73,6 +82,31 @@ export async function GET(req: NextRequest) {
       listParams.get("export") === "1"
     ) {
       const body = await loadStaffApplicationPage(db, tenantId, listParams);
+      if (externalAccess.isExternal) {
+        void recordExternalUserAudit(db, {
+          tenantId,
+          actorUserId: auth.userId,
+          action: listParams.get("export") === "1" ? "external_user.applications.exported" : "external_user.applications.viewed",
+          entityType: "job_application",
+          access: externalAccess,
+          request: req,
+        });
+        if (Array.isArray((body as { applications?: unknown }).applications)) {
+          const filtered = ((body as { applications: Array<Record<string, unknown>> }).applications).filter((row) => {
+            const jobObj = Array.isArray(row.job_requisitions)
+              ? (row.job_requisitions[0] as Record<string, unknown> | undefined)
+              : (row.job_requisitions as Record<string, unknown> | undefined);
+            return matchesExternalWorkerScope(externalAccess, {
+              job_requisition_id: (row.job_requisition_id as string | null) ?? null,
+              profession_id: (jobObj?.profession_id as string | null) ?? null,
+              department: (jobObj?.department as string | null) ?? null,
+              location: (jobObj?.location as string | null) ?? null,
+            });
+          });
+          (body as { applications: unknown[]; total?: number }).applications = filtered;
+          (body as { total?: number }).total = filtered.length;
+        }
+      }
       return NextResponse.json(body);
     }
 
@@ -264,9 +298,31 @@ export async function GET(req: NextRequest) {
         ? await loadRequirementOutcomeCountsByApplication(supabase, tenantId, applicationIds)
         : new Map();
 
-    const smb = await isSmbTenant(db, tenantId);
+    const smb = await isSmbTenant(db, tenantId).catch(() => false);
+    const scopedApplications = externalAccess.isExternal
+      ? applications.filter((row) => {
+          const jobRaw = (row as { job_requisitions?: Record<string, unknown> | Array<Record<string, unknown>> | null }).job_requisitions;
+          const jobObj = Array.isArray(jobRaw) ? jobRaw[0] : jobRaw;
+          return matchesExternalWorkerScope(externalAccess, {
+            job_requisition_id: (row as { job_requisition_id?: string | null }).job_requisition_id ?? null,
+            profession_id: (jobObj?.profession_id as string | null) ?? null,
+            department: (jobObj?.department as string | null) ?? null,
+            location: (jobObj?.location as string | null) ?? null,
+          });
+        })
+      : applications;
+    if (externalAccess.isExternal) {
+      void recordExternalUserAudit(db, {
+        tenantId,
+        actorUserId: auth.userId,
+        action: "external_user.applications.viewed",
+        entityType: "job_application",
+        access: externalAccess,
+        request: req,
+      });
+    }
     return NextResponse.json({
-      applications: applications.map((row) => {
+      applications: scopedApplications.map((row) => {
         const statusJoin = Array.isArray(
           (row as { application_statuses?: unknown }).application_statuses
         )

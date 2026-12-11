@@ -3,6 +3,10 @@ import { z } from "zod";
 import { requireSchedulingContext, schedulingError, invalidSchedule } from "@/lib/scheduling/api-context";
 import { assignmentSchema, shiftSchema, SchedulingError } from "@/lib/scheduling/v1-contract";
 import { SHIFT_COLUMNS, validateShiftFeatures } from "@/lib/scheduling/v1-service";
+import {
+  assertSmbApprovedForLocationSchedule,
+  SmbLocationScheduleGateError,
+} from "@/lib/scheduling/smb-location-gate";
 
 export const runtime = "nodejs";
 export async function POST(request: Request, route: { params: Promise<{ id: string }> }) {
@@ -32,6 +36,21 @@ export async function POST(request: Request, route: { params: Promise<{ id: stri
     const checked = shiftSchema.safeParse(fields);
     if (!checked.success) return invalidSchedule(checked.error);
     validateShiftFeatures(checked.data, context.features, context.edition);
+    if (context.edition === "smb") {
+      try {
+        await assertSmbApprovedForLocationSchedule(
+          context.supabase,
+          context.tenantId,
+          parsed.data.worker_ids,
+          { knownSmb: true }
+        );
+      } catch (err) {
+        if (err instanceof SmbLocationScheduleGateError) {
+          throw new SchedulingError(err.message, err.code, err.status);
+        }
+        throw err;
+      }
+    }
     const { data, error } = await context.supabase.rpc("assign_fsd_shift_workers", {
       p_tenant_id: context.tenantId, p_shift_id: id, p_worker_ids: parsed.data.worker_ids,
       p_start_date: parsed.data.start_date ?? null, p_end_date: parsed.data.end_date ?? null,

@@ -7,6 +7,14 @@ import {
   type StaffAccountStatus,
   type StaffDirectoryRow,
 } from "@/lib/admin/staff-directory-types";
+import {
+  EXTERNAL_ROLE_DEFAULT_TENANT_ROLE,
+  isExternalRoleType,
+  normalizeAccessExpiresAt,
+  normalizeExternalScopesInput,
+  type ExternalRoleType,
+  type ExternalScopeEntry,
+} from "@/lib/auth/external-users";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -36,13 +44,53 @@ export function validateInviteStaffInput(
     email?: unknown;
     role?: unknown;
     requirePasswordChange?: unknown;
+    userCategory?: unknown;
+    externalRoleType?: unknown;
+    externalFirmName?: unknown;
+    accessExpiresAt?: unknown;
+    externalScopes?: unknown;
   },
-  roles: StaffRole[]
+  roles: StaffRole[],
+  options?: { isSmb?: boolean }
 ): InviteStaffInput | { error: string } {
   const firstName = typeof input.firstName === "string" ? input.firstName.trim() : "";
   const lastName = typeof input.lastName === "string" ? input.lastName.trim() : "";
   const email = normalizeTenantEmail(typeof input.email === "string" ? input.email : "");
-  const roleRaw = typeof input.role === "string" && input.role.trim() ? input.role : "recruiter";
+  const isExternal = input.userCategory === "external";
+
+  let externalRoleType: ExternalRoleType | null = null;
+  let externalFirmName: string | null = null;
+  let accessExpiresAt: string | null = null;
+  let externalScopes: ExternalScopeEntry[] = [];
+
+  if (isExternal) {
+    if (!isExternalRoleType(input.externalRoleType)) {
+      return { error: "Select an external user role type." };
+    }
+    externalRoleType = input.externalRoleType;
+    const firmRaw = typeof input.externalFirmName === "string" ? input.externalFirmName.trim() : "";
+    if (!firmRaw) {
+      return { error: "Enter the external firm or partner organization name." };
+    }
+    if (firmRaw.length > 150) {
+      return { error: "External firm name is too long (max 150 characters)." };
+    }
+    externalFirmName = firmRaw;
+
+    const expResult = normalizeAccessExpiresAt(input.accessExpiresAt);
+    if ("error" in expResult) return { error: expResult.error };
+    accessExpiresAt = expResult.value;
+
+    const scopesResult = normalizeExternalScopesInput(input.externalScopes, { isSmb: options?.isSmb });
+    if ("error" in scopesResult) return { error: scopesResult.error };
+    if (scopesResult.scopes.length === 0) {
+      return { error: "Assign at least one department, location, job, or profession scope for an external user." };
+    }
+    externalScopes = scopesResult.scopes;
+  }
+
+  const fallbackRole = externalRoleType ? EXTERNAL_ROLE_DEFAULT_TENANT_ROLE[externalRoleType] : "recruiter";
+  const roleRaw = typeof input.role === "string" && input.role.trim() ? input.role : fallbackRole;
   const role = matchStaffRole(roleRaw, roles);
 
   if (!firstName) return { error: "First name is required." };
@@ -56,6 +104,9 @@ export function validateInviteStaffInput(
   if (!role?.isStaff || !role.isAssignable) {
     return { error: "Choose a role from the list." };
   }
+  if (isExternal && role.isAdmin) {
+    return { error: "External users cannot be assigned organization admin roles." };
+  }
 
   return {
     firstName,
@@ -63,6 +114,15 @@ export function validateInviteStaffInput(
     email,
     role: role.key,
     requirePasswordChange: input.requirePasswordChange !== false,
+    ...(isExternal
+      ? {
+          userCategory: "external" as const,
+          externalRoleType,
+          externalFirmName,
+          accessExpiresAt,
+          externalScopes,
+        }
+      : {}),
   };
 }
 
@@ -133,6 +193,11 @@ export function toDirectoryMemberRow(params: {
   isSelf: boolean;
   isLastAdmin: boolean;
   roles: StaffRole[];
+  userCategory?: "internal" | "external";
+  externalRoleType?: ExternalRoleType | null;
+  externalFirmName?: string | null;
+  accessExpiresAt?: string | null;
+  externalScopes?: ExternalScopeEntry[];
 }): StaffDirectoryRow {
   const match = matchStaffRole(params.dbRole, params.roles);
   const role = match?.key ?? "recruiter";
@@ -172,6 +237,11 @@ export function toDirectoryMemberRow(params: {
     canSuspend: canMutate && status === "active",
     canReactivate: canMutate && status === "suspended",
     canRemove: canMutate && !(params.isLastAdmin && isAdmin),
+    userCategory: params.userCategory === "external" ? "external" : "internal",
+    externalRoleType: params.externalRoleType ?? null,
+    externalFirmName: params.externalFirmName ?? null,
+    accessExpiresAt: params.accessExpiresAt ?? null,
+    externalScopes: params.externalScopes ?? [],
   };
 }
 
@@ -186,6 +256,11 @@ export function toDirectoryInvitationRow(params: {
   createdByUserId: string | null;
   createdByName: string | null;
   roles: StaffRole[];
+  userCategory?: "internal" | "external";
+  externalRoleType?: ExternalRoleType | null;
+  externalFirmName?: string | null;
+  accessExpiresAt?: string | null;
+  externalScopes?: ExternalScopeEntry[];
 }): StaffDirectoryRow {
   const match = matchStaffRole(params.dbRole, params.roles);
   const role = match?.key ?? "recruiter";
@@ -213,6 +288,11 @@ export function toDirectoryInvitationRow(params: {
     canSuspend: false,
     canReactivate: false,
     canRemove: true,
+    userCategory: params.userCategory === "external" ? "external" : "internal",
+    externalRoleType: params.externalRoleType ?? null,
+    externalFirmName: params.externalFirmName ?? null,
+    accessExpiresAt: params.accessExpiresAt ?? null,
+    externalScopes: params.externalScopes ?? [],
   };
 }
 

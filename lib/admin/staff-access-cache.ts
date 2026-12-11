@@ -12,6 +12,8 @@ export type StaffAccessRecord = {
   viewKeys: string[];
   /** Product edition from `tenant_categories.category` (drives SMB vs Staffing nav). */
   edition: Edition | null;
+  /** External / third-party users must complete authenticator MFA before accessing tenant data. */
+  externalMfaRequired?: boolean;
 };
 
 export const STAFF_ACCESS_QUERY_ROOT = "staff-access";
@@ -24,7 +26,7 @@ export function staffAccessRevision(access: StaffAccessRecord): string {
   const grants = access.grants
     .map((grant) => `${grant.key}:${grant.canView ? 1 : 0}${grant.canEdit ? 1 : 0}${grant.canDelete ? 1 : 0}`)
     .join(",");
-  return `${access.tenantId}:${access.godAdmin ? 1 : 0}:${access.edition ?? ""}:${access.viewKeys.join(",")}:${grants}`;
+  return `${access.tenantId}:${access.godAdmin ? 1 : 0}:${access.edition ?? ""}:${access.viewKeys.join(",")}:${grants}${access.externalMfaRequired ? ":extmfa" : ""}`;
 }
 
 export function isStaffAccessRecord(value: unknown): value is StaffAccessRecord {

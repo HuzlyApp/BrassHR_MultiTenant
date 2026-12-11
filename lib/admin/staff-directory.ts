@@ -1,5 +1,17 @@
 import { clientLoginSchema } from "@/lib/clients/login-input";
 import { isFacilityPortalRole } from "@/lib/auth/app-role";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
+import {
+  isExternalAccessExpired,
+  isExternalRoleType,
+  isExternalScopeType,
+  normalizeAccessExpiresAt,
+  normalizeExternalScopesInput,
+  replaceExternalUserScopes,
+  type ExternalRoleType,
+  type ExternalScopeEntry,
+  type ExternalScopeType,
+} from "@/lib/auth/external-users";
 import { randomBytes } from "node:crypto";
 import { validateFacilityAccess } from "@/lib/facilities/access-input";
 import { emailDeliveryValidationMessage } from "@/lib/email/email-domain";
@@ -75,6 +87,10 @@ type RoleRow = {
   is_active?: boolean | null;
   created_at?: string | null;
   created_by?: string | null;
+  user_category?: string | null;
+  external_role_type?: string | null;
+  external_firm_name?: string | null;
+  access_expires_at?: string | null;
 };
 
 type InvitationRow = {
@@ -91,7 +107,24 @@ type InvitationRow = {
   sent_at: string | null;
   accepted_at: string | null;
   created_at: string;
+  user_category?: string | null;
+  external_role_type?: string | null;
+  external_firm_name?: string | null;
+  access_expires_at?: string | null;
+  external_scopes?: unknown;
 };
+
+function isMissingColumnError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "42P01" ||
+    error.code === "PGRST205" ||
+    /user_category|external_role_type|external_firm_name|access_expires_at|external_scopes|external_user_scopes/i.test(
+      error.message ?? ""
+    )
+  );
+}
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -296,12 +329,43 @@ export async function listStaffDirectory(
   params: { tenantId: string; actorUserId: string }
 ): Promise<StaffDirectoryRow[]> {
   const catalog = await loadAssignableStaffRoles(supabase, params.tenantId);
-  const { data: roleData, error: roleError } = await supabase
+  const primaryRolesRes = await supabase
     .from("user_roles")
-    .select("user_id, tenant_id, role, is_active, created_at, created_by")
+    .select("user_id, tenant_id, role, is_active, created_at, created_by, user_category, external_role_type, external_firm_name, access_expires_at")
     .eq("tenant_id", params.tenantId);
+  let roles = (primaryRolesRes.data ?? []) as unknown as RoleRow[];
+  let roleError = primaryRolesRes.error;
+  if (roleError && isMissingColumnError(roleError)) {
+    const fallback = await supabase
+      .from("user_roles")
+      .select("user_id, tenant_id, role, is_active, created_at, created_by")
+      .eq("tenant_id", params.tenantId);
+    roles = (fallback.data ?? []) as unknown as RoleRow[];
+    roleError = fallback.error;
+  }
   if (roleError) throw new StaffDirectoryError(roleError.message, "INTERNAL", 500);
-  const roles = (roleData ?? []) as RoleRow[];
+
+  const externalUserIds = roles.filter((r) => r.user_category === "external").map((r) => r.user_id);
+  const scopesByUser = new Map<string, ExternalScopeEntry[]>();
+  if (externalUserIds.length > 0) {
+    const { data: scopeRows, error: scopeError } = await supabase
+      .from("external_user_scopes")
+      .select("user_id, scope_type, scope_value, scope_label")
+      .eq("tenant_id", params.tenantId)
+      .in("user_id", externalUserIds);
+    if (!scopeError && Array.isArray(scopeRows)) {
+      for (const s of scopeRows as Array<{ user_id: string; scope_type: string; scope_value: string; scope_label?: string | null }>) {
+        if (!isExternalScopeType(s.scope_type) || !s.scope_value) continue;
+        const list = scopesByUser.get(s.user_id) ?? [];
+        list.push({
+          scopeType: s.scope_type as ExternalScopeType,
+          scopeValue: s.scope_value,
+          scopeLabel: s.scope_label ?? null,
+        });
+        scopesByUser.set(s.user_id, list);
+      }
+    }
+  }
 
   const { data: homeUsers, error: homeError } = await supabase
     .from("users")
@@ -330,16 +394,29 @@ export async function listStaffDirectory(
     }
   }
 
-  const { data: inviteData, error: inviteError } = await supabase
+  const primaryInviteRes = await supabase
     .from("staff_invitations")
     .select(
-      "id, tenant_id, email, first_name, last_name, role, invited_by, invited_user_id, status, expires_at, sent_at, accepted_at, created_at"
+      "id, tenant_id, email, first_name, last_name, role, invited_by, invited_user_id, status, expires_at, sent_at, accepted_at, created_at, user_category, external_role_type, external_firm_name, access_expires_at, external_scopes"
     )
     .eq("tenant_id", params.tenantId)
     .in("status", ["pending", "failed", "expired", "accepted"])
     .order("created_at", { ascending: false });
+  let invitations = (primaryInviteRes.data ?? []) as unknown as InvitationRow[];
+  let inviteError = primaryInviteRes.error;
+  if (inviteError && isMissingColumnError(inviteError)) {
+    const fallback = await supabase
+      .from("staff_invitations")
+      .select(
+        "id, tenant_id, email, first_name, last_name, role, invited_by, invited_user_id, status, expires_at, sent_at, accepted_at, created_at"
+      )
+      .eq("tenant_id", params.tenantId)
+      .in("status", ["pending", "failed", "expired", "accepted"])
+      .order("created_at", { ascending: false });
+    invitations = (fallback.data ?? []) as unknown as InvitationRow[];
+    inviteError = fallback.error;
+  }
   if (inviteError) throw new StaffDirectoryError(inviteError.message, "INTERNAL", 500);
-  const invitations = (inviteData ?? []) as InvitationRow[];
 
   const createdByIds = [
     ...roles.map((row) => row.created_by).filter((id): id is string => Boolean(id)),
@@ -369,6 +446,8 @@ export async function listStaffDirectory(
     const invitationStatus = invite
       ? deriveInvitationStatus({ status: invite.status, expiresAt: invite.expires_at })
       : null;
+    const isExternal = membership?.user_category === "external";
+    const accessExpired = isExternal && isExternalAccessExpired(membership?.access_expires_at);
     const membershipActive = (membership?.is_active ?? user.is_active) !== false && user.is_active !== false;
     const isLastAdmin = consoleRole.isAdmin && adminCount <= 1;
 
@@ -382,7 +461,7 @@ export async function listStaffDirectory(
         membershipActive,
         mustChangePassword: user.must_change_password === true,
         invitationId: invite?.id ?? null,
-        invitationStatus,
+        invitationStatus: accessExpired ? "expired" : invitationStatus,
         invitationDate: invite?.created_at ?? membership?.created_at ?? null,
         lastLogin: user.last_login,
         createdByUserId: membership?.created_by ?? invite?.invited_by ?? null,
@@ -392,6 +471,11 @@ export async function listStaffDirectory(
         isSelf: userId === params.actorUserId,
         isLastAdmin,
         roles: catalog,
+        userCategory: isExternal ? "external" : "internal",
+        externalRoleType: isExternal && isExternalRoleType(membership?.external_role_type) ? membership.external_role_type : null,
+        externalFirmName: isExternal ? (membership?.external_firm_name ?? null) : null,
+        accessExpiresAt: isExternal ? (membership?.access_expires_at ?? null) : null,
+        externalScopes: isExternal ? (scopesByUser.get(userId) ?? []) : [],
       })
     );
     memberIds.add(userId);
@@ -403,6 +487,10 @@ export async function listStaffDirectory(
     if (invite.status === "accepted") continue;
     const email = normalizeTenantEmail(invite.email);
     if (rows.some((row) => row.email === email && row.kind === "member")) continue;
+    const invIsExternal = invite.user_category === "external";
+    const invScopes = invIsExternal && Array.isArray(invite.external_scopes)
+      ? (invite.external_scopes as ExternalScopeEntry[])
+      : [];
     rows.push(
       toDirectoryInvitationRow({
         invitationId: invite.id,
@@ -415,6 +503,11 @@ export async function listStaffDirectory(
         createdByUserId: invite.invited_by,
         createdByName: invite.invited_by ? nameMap.get(invite.invited_by) ?? null : "System",
         roles: catalog,
+        userCategory: invIsExternal ? "external" : "internal",
+        externalRoleType: invIsExternal && isExternalRoleType(invite.external_role_type) ? invite.external_role_type : null,
+        externalFirmName: invIsExternal ? (invite.external_firm_name ?? null) : null,
+        accessExpiresAt: invIsExternal ? (invite.access_expires_at ?? null) : null,
+        externalScopes: invScopes,
       })
     );
   }
@@ -511,17 +604,26 @@ async function upsertMembership(params: {
   lastName: string;
   email: string;
   mustChangePassword: boolean;
+  userCategory?: "internal" | "external";
+  externalRoleType?: ExternalRoleType | null;
+  externalFirmName?: string | null;
+  accessExpiresAt?: string | null;
 }): Promise<void> {
   // Claim the membership once. Concurrent invitations must never update its role.
-  const { error: roleError } = await params.supabase.from("user_roles").insert(
-    {
-      user_id: params.userId,
-      tenant_id: params.tenantId,
-      role: params.dbRole,
-      is_active: true,
-      created_by: params.createdBy,
-    }
-  );
+  const membershipPayload: Record<string, unknown> = {
+    user_id: params.userId,
+    tenant_id: params.tenantId,
+    role: params.dbRole,
+    is_active: true,
+    created_by: params.createdBy,
+  };
+  if (params.userCategory === "external") {
+    membershipPayload.user_category = "external";
+    membershipPayload.external_role_type = params.externalRoleType ?? null;
+    membershipPayload.external_firm_name = params.externalFirmName ?? null;
+    membershipPayload.access_expires_at = params.accessExpiresAt ?? null;
+  }
+  const { error: roleError } = await params.supabase.from("user_roles").insert(membershipPayload);
   if (roleError) {
     if (roleError.code === "23505") {
       throw new StaffDirectoryError(
@@ -575,27 +677,40 @@ async function insertInvitation(params: {
   invitedUserId: string;
   status: "pending" | "accepted" | "failed";
   lastErrorCode?: string | null;
+  userCategory?: "internal" | "external";
+  externalRoleType?: ExternalRoleType | null;
+  externalFirmName?: string | null;
+  accessExpiresAt?: string | null;
+  externalScopes?: ExternalScopeEntry[];
 }): Promise<InvitationRow> {
   const now = nowIso();
   const expiresAt = new Date(Date.now() + invitationExpiryHours() * 60 * 60 * 1000).toISOString();
+  const insertPayload: Record<string, unknown> = {
+    tenant_id: params.tenantId,
+    email: params.email,
+    first_name: params.firstName,
+    last_name: params.lastName,
+    role: params.dbRole,
+    invited_by: params.invitedBy,
+    invited_user_id: params.invitedUserId,
+    status: params.status,
+    expires_at: expiresAt,
+    sent_at: params.status === "pending" || params.status === "accepted" ? now : null,
+    accepted_at: params.status === "accepted" ? now : null,
+    last_error_code: params.lastErrorCode ?? null,
+    created_at: now,
+    updated_at: now,
+  };
+  if (params.userCategory === "external") {
+    insertPayload.user_category = "external";
+    insertPayload.external_role_type = params.externalRoleType ?? null;
+    insertPayload.external_firm_name = params.externalFirmName ?? null;
+    insertPayload.access_expires_at = params.accessExpiresAt ?? null;
+    insertPayload.external_scopes = params.externalScopes ?? [];
+  }
   const { data, error } = await params.supabase
     .from("staff_invitations")
-    .insert({
-      tenant_id: params.tenantId,
-      email: params.email,
-      first_name: params.firstName,
-      last_name: params.lastName,
-      role: params.dbRole,
-      invited_by: params.invitedBy,
-      invited_user_id: params.invitedUserId,
-      status: params.status,
-      expires_at: expiresAt,
-      sent_at: params.status === "pending" || params.status === "accepted" ? now : null,
-      accepted_at: params.status === "accepted" ? now : null,
-      last_error_code: params.lastErrorCode ?? null,
-      created_at: now,
-      updated_at: now,
-    })
+    .insert(insertPayload)
     .select(
       "id, tenant_id, email, first_name, last_name, role, invited_by, invited_user_id, status, expires_at, sent_at, accepted_at, created_at"
     )
@@ -623,10 +738,18 @@ export async function inviteStaff(
     request?: Request;
   }
 ): Promise<{ row: StaffDirectoryRow; existingAccount: boolean }> {
+  const isSmb = await isSmbTenant(supabase, params.tenantId).catch(() => false);
   const catalog = await loadAssignableStaffRoles(supabase, params.tenantId);
-  const parsed = validateInviteStaffInput((params.input ?? {}) as Record<string, unknown>, catalog);
+  const parsed = validateInviteStaffInput((params.input ?? {}) as Record<string, unknown>, catalog, { isSmb });
   if ("error" in parsed) {
     throw new StaffDirectoryError(parsed.error, "VALIDATION", 400);
+  }
+  if (isSmb && isFacilityPortalRole(parsed.role)) {
+    throw new StaffDirectoryError(
+      "Client and facility portal roles are not available in SMB Edition.",
+      "FORBIDDEN",
+      403
+    );
   }
 
   const recipientError = emailDeliveryValidationMessage(parsed.email);
@@ -704,7 +827,19 @@ export async function inviteStaff(
       lastName: parsed.lastName,
       email: parsed.email,
       mustChangePassword: needsPasswordSetup,
+      userCategory: parsed.userCategory,
+      externalRoleType: parsed.externalRoleType,
+      externalFirmName: parsed.externalFirmName,
+      accessExpiresAt: parsed.accessExpiresAt,
     });
+    if (parsed.userCategory === "external" && parsed.externalScopes) {
+      await replaceExternalUserScopes(supabase, {
+        tenantId: params.tenantId,
+        userId,
+        actorUserId: params.actor.userId,
+        scopes: parsed.externalScopes,
+      });
+    }
     if (!createdAuthUser) {
       await mergeStaffInviteAppMetadata({
         supabase,
@@ -729,6 +864,17 @@ export async function inviteStaff(
     }
     provisioned = true;
 
+    const externalAuditMeta =
+      parsed.userCategory === "external"
+        ? {
+            user_category: "external",
+            external_role_type: parsed.externalRoleType,
+            external_firm_name: parsed.externalFirmName,
+            access_expires_at: parsed.accessExpiresAt,
+            scope_count: parsed.externalScopes?.length ?? 0,
+          }
+        : {};
+
     if (!needsPasswordSetup) {
       const invitation = await insertInvitation({
         supabase,
@@ -740,6 +886,11 @@ export async function inviteStaff(
         invitedBy: params.actor.userId,
         invitedUserId: userId,
         status: "accepted",
+        userCategory: parsed.userCategory,
+        externalRoleType: parsed.externalRoleType,
+        externalFirmName: parsed.externalFirmName,
+        accessExpiresAt: parsed.accessExpiresAt,
+        externalScopes: parsed.externalScopes,
       });
       const sent = await sendStaffInviteEmail({
         email: parsed.email,
@@ -761,7 +912,7 @@ export async function inviteStaff(
         tenantId: params.tenantId,
         action: "staff.invite.added_existing",
         entityId: userId,
-        metadata: { role: parsed.role, email: parsed.email, existing_account: true, email_sent: sent.ok },
+        metadata: { role: parsed.role, email: parsed.email, existing_account: true, email_sent: sent.ok, ...externalAuditMeta },
         request: params.request,
       });
       const rows = await listStaffDirectory(supabase, {
@@ -789,6 +940,11 @@ export async function inviteStaff(
       invitedUserId: userId,
       status: invitationStatus,
       lastErrorCode: "error" in token ? token.reason : null,
+      userCategory: parsed.userCategory,
+      externalRoleType: parsed.externalRoleType,
+      externalFirmName: parsed.externalFirmName,
+      accessExpiresAt: parsed.accessExpiresAt,
+      externalScopes: parsed.externalScopes,
     });
 
     if (!("hashedToken" in token)) {
@@ -847,7 +1003,7 @@ export async function inviteStaff(
       tenantId: params.tenantId,
       action: "staff.invite.created",
       entityId: userId,
-      metadata: { role: parsed.role, email: parsed.email, existing_account: false },
+      metadata: { role: parsed.role, email: parsed.email, existing_account: false, ...externalAuditMeta },
       request: params.request,
     });
 
@@ -1197,9 +1353,17 @@ export async function updateStaffMembership(
   const currentRole = matchStaffRole(membership.role, catalog) ?? matchStaffRole(user?.role, catalog);
 
   if (params.action === "change_role") {
+    const isSmb = await isSmbTenant(supabase, params.tenantId).catch(() => false);
     const nextRole = matchStaffRole(params.role, catalog);
     if (!nextRole?.isAssignable || !nextRole.isStaff) {
       throw new StaffDirectoryError("Choose a role from the list.", "VALIDATION", 400);
+    }
+    if (isSmb && isFacilityPortalRole(nextRole.key)) {
+      throw new StaffDirectoryError(
+        "Client and facility portal roles are not available in SMB Edition.",
+        "FORBIDDEN",
+        403
+      );
     }
     let nextFacilityAccess;
     if (isFacilityPortalRole(nextRole.key)) {
@@ -1298,6 +1462,100 @@ export async function updateStaffMembership(
   }
 
   await invalidateUserCache("users", params.userId);
+  const rows = await listStaffDirectory(supabase, {
+    tenantId: params.tenantId,
+    actorUserId: params.actor.userId,
+  });
+  const row = rows.find((item) => item.userId === params.userId);
+  if (!row) throw new StaffDirectoryError("Update saved but the directory could not be refreshed.", "INTERNAL", 500);
+  return row;
+}
+
+export async function updateExternalUserAccess(
+  supabase: SupabaseClient,
+  params: {
+    tenantId: string;
+    actor: DirectoryActor;
+    userId: string;
+    externalRoleType?: unknown;
+    externalFirmName?: unknown;
+    accessExpiresAt?: unknown;
+    externalScopes?: unknown;
+    request?: Request;
+  }
+): Promise<StaffDirectoryRow> {
+  if (params.userId === params.actor.userId) {
+    throw new StaffDirectoryError("You cannot modify your own external access.", "FORBIDDEN", 403);
+  }
+  const membership = await findMembership(supabase, params.tenantId, params.userId);
+  if (!membership) throw new StaffDirectoryError("User is not a member of this organization.", "NOT_FOUND", 404);
+
+  const isSmb = await isSmbTenant(supabase, params.tenantId).catch(() => false);
+
+  if (!isExternalRoleType(params.externalRoleType)) {
+    throw new StaffDirectoryError("Select a valid external user role type.", "VALIDATION", 400);
+  }
+  const firmName = typeof params.externalFirmName === "string" ? params.externalFirmName.trim() : "";
+  if (!firmName) {
+    throw new StaffDirectoryError("Enter the external firm or partner organization name.", "VALIDATION", 400);
+  }
+  if (firmName.length > 150) {
+    throw new StaffDirectoryError("External firm name is too long (max 150 characters).", "VALIDATION", 400);
+  }
+  const expResult = normalizeAccessExpiresAt(params.accessExpiresAt);
+  if ("error" in expResult) {
+    throw new StaffDirectoryError(expResult.error, "VALIDATION", 400);
+  }
+  const scopesResult = normalizeExternalScopesInput(params.externalScopes, { isSmb });
+  if ("error" in scopesResult) {
+    throw new StaffDirectoryError(scopesResult.error, "VALIDATION", 400);
+  }
+  if (scopesResult.scopes.length === 0) {
+    throw new StaffDirectoryError(
+      "Assign at least one department, location, job, or profession scope for an external user.",
+      "VALIDATION",
+      400
+    );
+  }
+
+  const { error: updateError } = await supabase
+    .from("user_roles")
+    .update({
+      user_category: "external",
+      external_role_type: params.externalRoleType,
+      external_firm_name: firmName,
+      access_expires_at: expResult.value,
+      updated_at: nowIso(),
+    })
+    .eq("user_id", params.userId)
+    .eq("tenant_id", params.tenantId);
+
+  if (updateError) {
+    throw new StaffDirectoryError(updateError.message, "INTERNAL", 500);
+  }
+
+  await replaceExternalUserScopes(supabase, {
+    tenantId: params.tenantId,
+    userId: params.userId,
+    actorUserId: params.actor.userId,
+    scopes: scopesResult.scopes,
+  });
+
+  await invalidateUserCache("users", params.userId);
+  await audit({
+    actorUserId: params.actor.userId,
+    tenantId: params.tenantId,
+    action: "staff.external_access.updated",
+    entityId: params.userId,
+    metadata: {
+      external_role_type: params.externalRoleType,
+      external_firm_name: firmName,
+      access_expires_at: expResult.value,
+      scope_count: scopesResult.scopes.length,
+    },
+    request: params.request,
+  });
+
   const rows = await listStaffDirectory(supabase, {
     tenantId: params.tenantId,
     actorUserId: params.actor.userId,

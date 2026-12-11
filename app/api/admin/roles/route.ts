@@ -3,11 +3,12 @@ import { loadFreshViewerStaffAccess } from "@/lib/auth/cached-session-grants";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireStaffApiSession, type StaffApiAuthContext } from "@/lib/auth/api-session";
 import { requireUserManagement } from "@/lib/auth/user-management";
-import { RESERVED_ROLE_KEYS, roleKeyFromLabel } from "@/lib/auth/permission-catalog";
+import { RESERVED_ROLE_KEYS, roleKeyFromLabel, SMB_GATED_PERMISSION_RESOURCES, permissionResourceDisplayForEdition } from "@/lib/auth/permission-catalog";
 import { parseRolePermissionGrants } from "@/lib/auth/parse-role-permissions";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadStaffRoles, matchStaffRole } from "@/lib/admin/staff-roles";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -103,7 +104,31 @@ export async function GET() {
       permissionsByRole.set(row.role_key, list);
     }
 
+    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+    const edition = smb ? ("smb" as const) : ("staffing" as const);
+    const visibleResources = ((resources ?? []) as {
+      key: string;
+      label: string;
+      description?: string | null;
+      kind: string;
+      sort_order?: number;
+    }[])
+      .filter((resource) => !smb || !SMB_GATED_PERMISSION_RESOURCES.has(resource.key))
+      .map((resource) =>
+        permissionResourceDisplayForEdition(
+          {
+            key: resource.key,
+            label: resource.label,
+            description: resource.description ?? "",
+            kind: resource.kind,
+            sortOrder: Number(resource.sort_order ?? 0),
+          },
+          edition
+        )
+      );
+
     return NextResponse.json({
+      edition,
       roles: ((roles ?? []) as {
         role_key: string;
         label: string;
@@ -117,21 +142,11 @@ export async function GET() {
         isSystem: role.is_system === true,
         isAdmin: role.is_admin === true,
         userCount: counts.get(role.role_key) ?? 0,
-        permissions: permissionsByRole.get(role.role_key) ?? [],
+        permissions: (permissionsByRole.get(role.role_key) ?? []).filter(
+          (permission) => !smb || !SMB_GATED_PERMISSION_RESOURCES.has(permission.resourceKey)
+        ),
       })),
-      resources: ((resources ?? []) as {
-        key: string;
-        label: string;
-        description?: string | null;
-        kind: string;
-        sort_order?: number;
-      }[]).map((resource) => ({
-        key: resource.key,
-        label: resource.label,
-        description: resource.description ?? "",
-        kind: resource.kind,
-        sortOrder: Number(resource.sort_order ?? 0),
-      })),
+      resources: visibleResources,
     });
   } catch {
     return NextResponse.json({ error: "Forbidden", detail: "Permission data unavailable" }, { status: 403 });
@@ -169,9 +184,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Enter a role name that is not already reserved." }, { status: 400 });
   }
 
+  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
   const allowed = await editableResourceKeys(supabase);
   if (!allowed) return NextResponse.json({ error: "Forbidden", detail: "Permission data unavailable" }, { status: 403 });
-  const permissions = parseRolePermissionGrants(body?.permissions, allowed, () => ({
+  if (smb && Array.isArray(body?.permissions)) {
+    const requestedGated = (body.permissions as Array<Record<string, unknown>>).some((row) => {
+      const key = typeof row?.resourceKey === "string" ? row.resourceKey.trim() : "";
+      return (
+        SMB_GATED_PERMISSION_RESOURCES.has(key) &&
+        (row?.canView === true || row?.canEdit === true || row?.canDelete === true)
+      );
+    });
+    if (requestedGated) {
+      return NextResponse.json(
+        { error: "Gated Staffing permissions cannot be granted in SMB Edition.", code: "EDITION_GATED" },
+        { status: 403 }
+      );
+    }
+  }
+  const effectiveAllowed = smb
+    ? new Set([...allowed].filter((key) => !SMB_GATED_PERMISSION_RESOURCES.has(key)))
+    : allowed;
+  const permissions = parseRolePermissionGrants(body?.permissions, effectiveAllowed, () => ({
     canView: false,
     canEdit: false,
     canDelete: false,

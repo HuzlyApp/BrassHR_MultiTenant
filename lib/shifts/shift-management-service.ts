@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { assertSmbApprovedForLocationSchedule } from "@/lib/scheduling/smb-location-gate";
 
 export type CreateShiftInput = {
   facilityId?: string | null;
@@ -29,6 +30,11 @@ export async function createTenantShift(
   }
   if (!input.startDate) {
     throw new Error("Start date is required.");
+  }
+
+  const workerIdToAssign = input.workerId?.trim() || "";
+  if (workerIdToAssign) {
+    await assertSmbApprovedForLocationSchedule(supabase, tenantId, [workerIdToAssign]);
   }
 
   const facilityId = input.facilityId?.trim() || null;

@@ -176,7 +176,7 @@ export function TemplateCard({
             ) : null}
           </div>
         </div>
-        <div className="mt-2">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span
             className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ring-1 ring-inset ${statusBadgeClass(
               showDefaultBadge && template.status === "active" ? "active" : template.status
@@ -184,6 +184,18 @@ export function TemplateCard({
           >
             {badgeLabel}
           </span>
+          {template.has_client_merge_fields ? (
+            <span
+              title={
+                template.flagged_client_merge_fields?.length
+                  ? `Client merge fields: ${template.flagged_client_merge_fields.join(", ")}`
+                  : "Contains client merge fields"
+              }
+              className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20"
+            >
+              Client merge fields — edit for SMB
+            </span>
+          ) : null}
         </div>
       </div>
     </div>

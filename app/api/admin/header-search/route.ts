@@ -5,6 +5,7 @@ import { formatApiError } from "@/lib/api/format-api-error";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { isSmbTenant, isStaffingOnlyRecordForSmb } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -16,14 +17,18 @@ type WorkerRow = {
   email: string | null;
   job_role: string | null;
   status: string | null;
+  worker_type?: string | null;
 };
 
 type JobRow = {
   id: string;
   public_title: string | null;
   source_job_title: string | null;
+  internal_requisition_number?: string | null;
   status: string | null;
   location: string | null;
+  employment_type?: string | null;
+  placement_type?: string | null;
 };
 
 function personName(row: WorkerRow): string {
@@ -31,7 +36,10 @@ function personName(row: WorkerRow): string {
   return full || row.email?.trim() || "Unnamed person";
 }
 
-function jobTitle(row: JobRow): string {
+function jobTitle(row: JobRow, smb: boolean): string {
+  if (smb) {
+    return row.public_title?.trim() || "Untitled job";
+  }
   return (
     row.public_title?.trim() ||
     row.source_job_title?.trim() ||
@@ -62,6 +70,7 @@ export async function GET(req: NextRequest) {
     const safe = q.replace(/[%_,]/g, " ").replace(/"/g, "").trim();
     const quoted = `"%${safe}%"`;
     const tenantId = scope.tenantId;
+    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
 
     const personFilter = [
       `first_name.ilike.${quoted}`,
@@ -69,6 +78,18 @@ export async function GET(req: NextRequest) {
       `email.ilike.${quoted}`,
       `job_role.ilike.${quoted}`,
     ].join(",");
+
+    const jobOrFilter = smb
+      ? [
+          `public_title.ilike.${quoted}`,
+          `internal_requisition_number.ilike.${quoted}`,
+          `location.ilike.${quoted}`,
+        ].join(",")
+      : [
+          `public_title.ilike.${quoted}`,
+          `source_job_title.ilike.${quoted}`,
+          `location.ilike.${quoted}`,
+        ].join(",");
 
     const [candidatesRes, workersRes, jobsRes] = await Promise.all([
       supabase
@@ -80,7 +101,7 @@ export async function GET(req: NextRequest) {
         .limit(6),
       supabase
         .from("workers")
-        .select("id, candidate_id, first_name, last_name, email, job_role, status")
+        .select(smb ? "id, candidate_id, first_name, last_name, email, job_role, status, worker_type" : "id, candidate_id, first_name, last_name, email, job_role, status")
         .eq("tenant_id", tenantId)
         .not("candidate_id", "is", null)
         .or(personFilter)
@@ -88,25 +109,25 @@ export async function GET(req: NextRequest) {
         .limit(6),
       supabase
         .from("job_requisitions")
-        .select("id, public_title, source_job_title, status, location")
-        .eq("tenant_id", tenantId)
-        .or(
-          [
-            `public_title.ilike.${quoted}`,
-            `source_job_title.ilike.${quoted}`,
-            `location.ilike.${quoted}`,
-          ].join(",")
+        .select(
+          smb
+            ? "id, public_title, internal_requisition_number, status, location, employment_type, placement_type, source_type, msp_name, msp_client, source_job_id"
+            : "id, public_title, source_job_title, status, location"
         )
+        .eq("tenant_id", tenantId)
+        .or(jobOrFilter)
         .order("created_at", { ascending: false })
-        .limit(5),
+        .limit(smb ? 10 : 5),
     ]);
 
     if (candidatesRes.error) throw candidatesRes.error;
     if (workersRes.error) throw workersRes.error;
     if (jobsRes.error) throw jobsRes.error;
 
-    const candidateRows = (candidatesRes.data ?? []) as WorkerRow[];
-    const employmentRows = (workersRes.data ?? []) as WorkerRow[];
+    const candidateRows = (candidatesRes.data ?? []) as unknown as WorkerRow[];
+    const employmentRows = ((workersRes.data ?? []) as unknown as WorkerRow[]).filter(
+      (row) => !smb || !isStaffingOnlyRecordForSmb(row)
+    );
     const candidateIdSet = new Set(candidateRows.map((row) => row.id));
     const missingCandidateIds = Array.from(
       new Set(
@@ -127,10 +148,48 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // FSD N4: in SMB, exclude candidates whose only applications are Staffing-only EOR/RnR/MSP jobs.
+    const hiddenCandidateIds = new Set<string>();
+    if (smb && candidateIdSet.size > 0) {
+      const { data: appLinks } = await supabase
+        .from("job_applications")
+        .select("worker_id, job_requisitions(employment_type, placement_type, source_type, msp_name, msp_client, source_job_id)")
+        .eq("tenant_id", tenantId)
+        .in("worker_id", Array.from(candidateIdSet));
+      const appsByWorker = new Map<string, Array<{
+        employment_type?: unknown;
+        placement_type?: unknown;
+        source_type?: unknown;
+        msp_name?: unknown;
+        msp_client?: unknown;
+        source_job_id?: unknown;
+      }>>();
+      for (const link of (appLinks ?? []) as Array<{
+        worker_id?: string | null;
+        job_requisitions?:
+          | { employment_type?: unknown; placement_type?: unknown; source_type?: unknown; msp_name?: unknown; msp_client?: unknown; source_job_id?: unknown }
+          | Array<{ employment_type?: unknown; placement_type?: unknown; source_type?: unknown; msp_name?: unknown; msp_client?: unknown; source_job_id?: unknown }>
+          | null;
+      }>) {
+        const wid = link.worker_id?.trim() ?? "";
+        if (!wid) continue;
+        const job = Array.isArray(link.job_requisitions) ? link.job_requisitions[0] : link.job_requisitions;
+        if (!job) continue;
+        const list = appsByWorker.get(wid) ?? [];
+        list.push(job);
+        appsByWorker.set(wid, list);
+      }
+      for (const [wid, jobs] of appsByWorker) {
+        if (jobs.length > 0 && jobs.every((job) => isStaffingOnlyRecordForSmb(job))) {
+          hiddenCandidateIds.add(wid);
+        }
+      }
+    }
+
     const peopleById = new Map<string, AdminHeaderSearchItem>();
     for (const row of employmentRows) {
       const profileId = row.candidate_id?.trim() ?? "";
-      if (!profileId || !candidateIdSet.has(profileId) || peopleById.has(profileId)) continue;
+      if (!profileId || !candidateIdSet.has(profileId) || hiddenCandidateIds.has(profileId) || peopleById.has(profileId)) continue;
       const role = row.job_role?.trim();
       const status = row.status?.trim();
       peopleById.set(profileId, {
@@ -142,7 +201,7 @@ export async function GET(req: NextRequest) {
       });
     }
     for (const row of candidateRows) {
-      if (peopleById.has(row.id)) continue;
+      if (hiddenCandidateIds.has(row.id) || peopleById.has(row.id)) continue;
       const role = row.job_role?.trim();
       const status = row.status?.trim();
       peopleById.set(row.id, {
@@ -155,8 +214,12 @@ export async function GET(req: NextRequest) {
     }
     const people = Array.from(peopleById.values()).slice(0, 6);
 
-    const jobs: AdminHeaderSearchItem[] = ((jobsRes.data ?? []) as JobRow[]).map((row) => {
-      const title = jobTitle(row);
+    const visibleJobs = ((jobsRes.data ?? []) as unknown as JobRow[])
+      .filter((row) => !smb || !isStaffingOnlyRecordForSmb(row))
+      .slice(0, 5);
+
+    const jobs: AdminHeaderSearchItem[] = visibleJobs.map((row) => {
+      const title = jobTitle(row, smb);
       const status = row.status?.trim();
       const location = row.location?.trim();
       return {
