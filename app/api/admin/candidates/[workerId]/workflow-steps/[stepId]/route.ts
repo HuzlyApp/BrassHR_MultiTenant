@@ -146,7 +146,8 @@ export async function POST(req: Request, context: CandidateStepRouteContext) {
       actor: { userId: resolved.auth.userId, email: resolved.auth.email },
       // Auto-email the candidate when completing unlocks their next step.
       // Callers may pass false to opt out (e.g. welcome-email already sent).
-      notifyCandidate: body.action === "complete" && body.notifyCandidate !== false,
+      notifyCandidate:
+        (body.action === "complete" || body.action === "not_required") && body.notifyCandidate !== false,
       origin: resolveApplicantEmailAppOrigin(req, body.clientOrigin),
       request: req,
       onBehalfOfCandidate: body.onBehalfOfCandidate === true,

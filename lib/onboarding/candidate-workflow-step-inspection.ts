@@ -773,6 +773,7 @@ export async function loadCandidateWorkflowStepInspection(
   const staffAction = resolveStaffStepEligibility(tenantStep, mapped.status, {
     stepType: asText(record.step_type),
     settings: recordSettings,
+    title: asText(record.title),
   });
   const recordReview = readRecordStaffReview(record);
   const progressReview = readStaffStepReview(progressData);

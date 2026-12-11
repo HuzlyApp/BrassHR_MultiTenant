@@ -59,9 +59,16 @@ const INTERVIEW_COPY: Partial<Record<StaffStepAction, ActionCopy>> = {
   complete: {
     title: () => "Mark interview as completed?",
     description:
-      "Records that the candidate passed the interview and moves them on to the next stage. Add your interview notes for the team.",
-    confirm: "Mark Completed",
+      "Use this once the interview has happened, including a direct phone call that wasn't scheduled. Records that the candidate passed and moves them on to the next stage.",
+    confirm: "Interview Completed",
     confirmClass: "shadow-sm hover:brightness-[0.97]",
+  },
+  not_required: {
+    title: () => "Mark follow-up interview as not required?",
+    description:
+      "Use this when the first interview was enough. The candidate moves on without a follow-up interview. Add the reason for the record.",
+    confirm: "Not Required",
+    confirmClass: "bg-slate-800 text-white hover:bg-slate-900",
   },
   reject: {
     title: () => "Reject after interview?",
@@ -106,6 +113,12 @@ const COPY: Record<StaffStepAction, ActionCopy> = {
     confirm: "Reopen step",
     confirmClass: "bg-slate-800 text-white hover:bg-slate-900",
   },
+  not_required: {
+    title: (step) => `Mark ${step} as not required?`,
+    description: "The step is skipped and no longer blocks the candidate. Add the reason for the record.",
+    confirm: "Not Required",
+    confirmClass: "bg-slate-800 text-white hover:bg-slate-900",
+  },
 };
 
 const ON_BEHALF_COMPLETE_COPY: ActionCopy = {
@@ -137,6 +150,8 @@ export default function WorkflowStepStaffActionModal({
   onConfirm,
   capturePayAndStart = false,
   captureComplianceEvidence = false,
+  followUpInterview = false,
+  interviewNotesRequired = false,
 }: {
   action: StaffStepAction | null;
   variant?: StaffStepVariant;
@@ -144,6 +159,10 @@ export default function WorkflowStepStaffActionModal({
   capturePayAndStart?: boolean;
   /** Recruiter must enter vendor + Passed/Failed/Waived for Background Check / Drug / OIG. */
   captureComplianceEvidence?: boolean;
+  /** Follow-up interview step: completion copy names the follow-up. */
+  followUpInterview?: boolean;
+  /** Interview completed with nothing booked (e.g. a direct call): notes are the record it happened. */
+  interviewNotesRequired?: boolean;
   /** Optional steps never block the candidate, so reject copy must not say they do. */
   optional?: boolean;
   /** Staff completing a candidate upload step after uploading the documents themselves. */
@@ -212,9 +231,17 @@ export default function WorkflowStepStaffActionModal({
           description:
             "The step is marked as rejected. It's optional, so the candidate can still move to the next stage. Add the reason for the record.",
         }
-      : baseCopy;
-  const showNotify = action === "complete" && !verifySubmission;
-  const noteRequired = action === "reject";
+      : baseCopy && followUpInterview && variant === "interview" && action === "complete"
+        ? {
+            ...baseCopy,
+            title: () => "Mark follow-up interview as completed?",
+            confirm: "Follow-up Interview Completed",
+          }
+        : baseCopy;
+  const showNotify = (action === "complete" || action === "not_required") && !verifySubmission;
+  const interviewNotesNeeded = interviewNotesRequired && variant === "interview" && action === "complete";
+  const reasonRequired = action === "reject" || action === "not_required";
+  const noteRequired = reasonRequired || interviewNotesNeeded;
   const payRequired = capturePayAndStart && action === "complete";
   const payValid = !payRequired || (agreedPayRate.trim().length > 0 && agreedStartDate.trim().length > 0);
   const complianceRequired = captureComplianceEvidence && action === "complete";
@@ -363,11 +390,13 @@ export default function WorkflowStepStaffActionModal({
               ) : null}
 
               <label className="mt-4 block text-sm font-medium text-slate-700" htmlFor="workflow-step-staff-note">
-                {noteRequired
+                {reasonRequired
                   ? "Reason (required)"
-                  : variant === "interview"
-                    ? "Interview notes (optional)"
-                    : "Note (optional)"}
+                  : interviewNotesNeeded
+                    ? "Interview notes (required)"
+                    : variant === "interview"
+                      ? "Interview notes (optional)"
+                      : "Note (optional)"}
               </label>
               <textarea
                 id="workflow-step-staff-note"
@@ -377,10 +406,14 @@ export default function WorkflowStepStaffActionModal({
                 rows={4}
                 disabled={submitting}
                 placeholder={
-                  noteRequired
+                  action === "not_required"
+                    ? "For example: strong first interview, no second round needed"
+                    : reasonRequired
                     ? variant === "interview"
                       ? "Why didn't the candidate pass the interview?"
                       : "Why is this step rejected?"
+                    : interviewNotesNeeded
+                      ? "Summary of your call: when you spoke, strengths, concerns, next steps"
                     : variant === "interview"
                       ? "Interview feedback, strengths, concerns, or next steps"
                       : onBehalf

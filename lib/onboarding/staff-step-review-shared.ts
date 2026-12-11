@@ -1,6 +1,7 @@
 import type { OnboardingStepStatus } from "@/lib/onboarding/types";
 
-export const STAFF_STEP_ACTIONS = ["complete", "needs_review", "reject", "reopen"] as const;
+/** `not_required` is only offered on Follow-up interview steps (see `allowedStaffActions`). */
+export const STAFF_STEP_ACTIONS = ["complete", "needs_review", "reject", "reopen", "not_required"] as const;
 
 export type StaffStepAction = (typeof STAFF_STEP_ACTIONS)[number];
 
@@ -71,7 +72,10 @@ export function completionOwnerLabel(owner: string | null | undefined): string {
  * internal select (Selected / On Hold / Not Selected).
  */
 export type StaffDecisionVariant = "verification" | "selection";
-/** Interview steps record the interview outcome: Mark Completed or Reject, switchable later. */
+/**
+ * Interview steps record the interview outcome: Interview Completed or Reject, switchable later.
+ * Follow-up interviews can also be marked Not Required.
+ */
 export type StaffStepVariant = "default" | "interview" | StaffDecisionVariant;
 export type StaffDecisionAction = "complete" | "needs_review" | "reject";
 
@@ -135,12 +139,19 @@ export function staffActionTargetStatus(action: StaffStepAction): OnboardingStep
   if (action === "complete") return "completed";
   if (action === "needs_review") return "in_progress";
   if (action === "reject") return "failed";
+  if (action === "not_required") return "skipped";
   return "pending";
 }
 
+export type AllowedStaffActionOptions = {
+  /** Follow-up interview steps are conditional, so staff may mark them Not Required. */
+  followUpInterview?: boolean;
+};
+
 export function allowedStaffActions(
   status: OnboardingStepStatus | string | null | undefined,
-  variant: StaffStepVariant = "default"
+  variant: StaffStepVariant = "default",
+  options: AllowedStaffActionOptions = {}
 ): StaffStepAction[] {
   const value = String(status ?? "pending").trim().toLowerCase();
   if (isDecisionVariant(variant)) {
@@ -151,20 +162,27 @@ export function allowedStaffActions(
     if (value === "completed") return ["reject"];
     if (value === "failed") return ["complete"];
     if (value === "skipped") return ["reopen"];
-    return ["complete", "reject"];
+    return options.followUpInterview ? ["complete", "not_required", "reject"] : ["complete", "reject"];
   }
   if (value === "completed" || value === "skipped") return ["reopen"];
   if (value === "failed") return ["reopen"];
   return ["complete", "reject"];
 }
 
-export function staffActionLabel(action: StaffStepAction, variant: StaffStepVariant = "default"): string {
+export function staffActionLabel(
+  action: StaffStepAction,
+  variant: StaffStepVariant = "default",
+  options: AllowedStaffActionOptions = {}
+): string {
+  if (action === "not_required") return "Not Required";
   if (variant === "selection" && action === "complete") return "Mark as Qualified";
   if (isDecisionVariant(variant) && action !== "reopen") {
     const label = decisionLabel(variant, action);
     return variant === "verification" && action === "reject" ? "Reject" : label;
   }
-  if (variant === "interview" && action === "complete") return "Mark Completed";
+  if (variant === "interview" && action === "complete") {
+    return options.followUpInterview ? "Follow-up Interview Completed" : "Interview Completed";
+  }
   if (action === "complete") return "Mark as complete";
   if (action === "needs_review") return "Need to Review";
   if (action === "reject") return "Reject";
@@ -176,6 +194,16 @@ export function staffActionResultMessage(
   email: StaffStepEmailResult | null,
   variant: StaffStepVariant = "default"
 ): { tone: "success" | "warning"; message: string } {
+  if (action === "not_required") {
+    const base = "Follow-up interview marked as not required. The candidate can move on to the next step.";
+    if (email?.sent) {
+      const emailNote = email.nextStepTitle
+        ? ` The candidate was emailed a link to continue with "${email.nextStepTitle}".`
+        : " The candidate was emailed a link to continue.";
+      return { tone: "success", message: `${base}${emailNote}` };
+    }
+    return { tone: "success", message: base };
+  }
   if (isDecisionVariant(variant) && action !== "reopen") {
     const base = DECISION_COPY[variant].results[action];
     if (action === "complete" && email?.sent) {

@@ -37,6 +37,7 @@ export type InterviewStepStatusKey =
   | "scheduled"
   | "awaiting_decision"
   | "completed"
+  | "not_required"
   | "rejected";
 
 export type StepPillTone = "success" | "warning" | "danger" | "info" | "neutral";
@@ -46,6 +47,7 @@ const INTERVIEW_STEP_STATUS: Record<InterviewStepStatusKey, { label: string; ton
   scheduled: { label: "Scheduled", tone: "info" },
   awaiting_decision: { label: "Awaiting Decision", tone: "warning" },
   completed: { label: "Completed", tone: "success" },
+  not_required: { label: "Not Required", tone: "neutral" },
   rejected: { label: "Rejected", tone: "danger" },
 };
 
@@ -77,6 +79,24 @@ export function isInterviewStep(step: {
 }
 
 type InterviewStepLike = Parameters<typeof isInterviewStep>[0] & { interview?: InterviewStepSummary | null };
+
+/**
+ * The Follow-up interview step (library key `follow-up-interview`, or a custom step titled that way).
+ * Follow-ups are conditional: staff may mark them Not Required. The first interview is always required.
+ */
+export function isFollowUpInterviewStep(step: Parameters<typeof isInterviewStep>[0]): boolean {
+  if (!isInterviewStep(step)) return false;
+  const hay = `${step.stepKey ?? ""} ${step.stepType ?? ""} ${step.onboardingType ?? ""} ${step.title ?? ""}`;
+  return /follow[\s_-]*up/i.test(hay);
+}
+
+/** Interview actions the hire journey row can start directly (opens the step's confirm dialog). */
+export type InterviewQuickAction = "complete" | "not_required";
+
+/** Button label for completing an interview without a scheduled meeting (e.g. after a direct call). */
+export function interviewCompletedLabel(step: Parameters<typeof isInterviewStep>[0]): string {
+  return isFollowUpInterviewStep(step) ? "Follow-up Interview Completed" : "Interview Completed";
+}
 
 export function withInterviewSummary<T extends InterviewStepLike>(steps: T[], summary: InterviewStepSummary): T[] {
   return steps.map((step) => (isInterviewStep(step) ? { ...step, interview: summary } : step));
@@ -112,6 +132,7 @@ export function interviewStepStatus(step: {
   if (!step.interview) return null;
   let key: InterviewStepStatusKey;
   if (step.displayStatus === "completed" || step.displayStatus === "approved") key = "completed";
+  else if (step.displayStatus === "skipped" || step.displayStatus === "not_applicable") key = "not_required";
   else if (step.displayStatus === "rejected" || step.displayStatus === "blocked") key = "rejected";
   else if (!step.interview.latest) key = "not_scheduled";
   else if (

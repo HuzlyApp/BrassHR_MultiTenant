@@ -225,6 +225,7 @@ export async function sendCandidateStepEmail(
   const eligibility = resolveStaffStepEligibility(ctx.tenantStep, "pending", {
     stepType: asText(ctx.record.step_type),
     settings: asObject(ctx.record.settings),
+    title: asText(ctx.record.title),
   });
   if (eligibility.allowed) {
     return {
