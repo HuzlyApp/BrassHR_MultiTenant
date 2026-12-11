@@ -34,6 +34,7 @@ import {
   LAUNCH_PAD_PROGRESS_EVENT,
   syncLaunchPadProgress,
 } from "@/app/admin_recruiter/launch-pad/progress";
+import { CLIENT_PORTAL_SIDEBAR_SECTIONS } from "@/lib/facilities/client-portal-nav";
 import { visibleSidebarSections } from "@/lib/auth/sidebar-access";
 import SidebarNavIcon from "@/app/admin_recruiter/components/SidebarNavIcon";
 import { StaffProfileAvatar } from "@/app/admin_recruiter/components/StaffProfileAvatar";
@@ -221,7 +222,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   }, [canAccessLaunchPad, organization?.id]);
 
   const sidebarSections = useMemo(() => {
-    if (facilityManager && clientPortal) return [{ label: "Dashboard", href: "/admin_recruiter/clients", iconType: "Dashboard", matchPrefixes: ["/admin_recruiter/clients", "/admin_recruiter/facilities"] }] satisfies SidebarSection[];
+    if (facilityManager && clientPortal) return CLIENT_PORTAL_SIDEBAR_SECTIONS;
     if (facilityManager) return [{ label: "Facilities", href: "/admin_recruiter/facilities", iconType: "Clients", matchPrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/my-facilities"] }] satisfies SidebarSection[];
     const clientSections = clientSidebarSectionsForEdition(edition);
     const base = unrestrictedAccess
@@ -314,7 +315,9 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
       sidebarSections.map((section) => {
         const childActive =
           section.children?.some((child) => linkOrNestedIsActive(child, isLinkActive)) ?? false;
-        const sectionPathActive = isPathActive(section.matchPrefixes);
+        const sectionPathActive = clientPortal
+          ? sidebarLinkIsActive({ ...section, matchExact: true }, pathname, pendingHref)
+          : isPathActive(section.matchPrefixes);
         const sectionActive =
           section.controlsActiveState === false
             ? false
@@ -327,7 +330,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
           children: section.children?.map((child) => decorateSidebarLink(child, isLinkActive)) ?? [],
         };
       }),
-    [pathname, pendingHref, sidebarSections]
+    [pathname, pendingHref, sidebarSections, clientPortal]
   );
 
   useEffect(() => {
@@ -369,7 +372,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
       if (labels.every((label) => prev.includes(label))) return prev;
       return Array.from(new Set([...prev, ...labels]));
     });
-  }, [pathname, pendingHref, sidebarSections]);
+  }, [pathname, pendingHref, sidebarSections, clientPortal]);
 
   /** Leaving Settings routes closes the Settings accordion in the main sidebar. */
   useEffect(() => {
@@ -807,6 +810,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
             ) : (
               <Link
                 href={section.href}
+                prefetch={clientPortal ? false : undefined}
                 onClick={() => handleNavClick(section.href)}
                 aria-current={section.active ? "page" : undefined}
                 title={isCollapsed ? section.label : undefined}

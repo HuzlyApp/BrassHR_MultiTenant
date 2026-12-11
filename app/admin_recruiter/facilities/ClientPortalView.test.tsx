@@ -1,0 +1,119 @@
+// @vitest-environment happy-dom
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import ClientPortalView from "./ClientPortalView";
+import type { ClientPortalData } from "@/lib/facilities/client-portal-data";
+import { CLIENT_PORTAL_VIEWS } from "@/lib/facilities/client-portal-nav";
+
+vi.mock("@/app/admin_recruiter/my-facilities/FacilityPersonProfile", () => ({ default: ({ person }: { person: { first_name: string } }) => <div data-testid="profile">{person.first_name}</div> }));
+const data = {
+  client: { name: "Care Client" }, facilities: [{ id: "north", name: "North Clinic" }, { id: "south", name: "South Clinic" }],
+  people: [{ id: "a", facility_id: "north", person_id: "candidate", kind: "applicant", first_name: "Alex", last_name: "Candidate", assigned_at: "2026-12-10" },
+    { id: "w", facility_id: "south", person_id: "worker", kind: "worker", first_name: "Sam", last_name: "Worker", assigned_at: "2026-12-10" }],
+  managers: [{ user_id: "manager", facility_id: "north", first_name: "Pat", last_name: "Manager" }],
+  activity: [{ id: "event", facility_id: "north", occurred_at: "2026-12-10T00:00:00Z", action: "facility_people.insert" }],
+  timesheetEntries: [{ id: "time", facility_id: "south", worker_id: "worker", work_date: "2026-12-10", regular_minutes: 480, overtime_minutes: 60, break_minutes: 30 }],
+  portalUser: { id: "self", first_name: "Client", last_name: "User" },
+};
+function mockFetch() { const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => data }); vi.stubGlobal("fetch", fetch); return fetch; }
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it.each(CLIENT_PORTAL_VIEWS)("opens $label with the correct data endpoint", async view => {
+  const fetch = mockFetch(); render(<ClientPortalView view={view.key} />);
+  expect(screen.getByRole("heading", { name: view.label })).toBeInTheDocument();
+  await screen.findByText("Care Client · Your assigned facilities");
+  expect(fetch).toHaveBeenCalledWith(`/api/admin/facility-portal?view=${view.key}`, expect.objectContaining({ cache: "no-store" }));
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
+it("filters candidates by facility and search and opens the scoped profile", async () => {
+  mockFetch(); render(<ClientPortalView view="candidates" />);
+  fireEvent.click(await screen.findByRole("button", { name: "View candidate" }));
+  expect(screen.getByTestId("profile")).toHaveTextContent("Alex");
+  expect(screen.queryByText("Sam Worker")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Filter by facility"), { target: { value: "south" } });
+  expect(screen.queryByRole("button", { name: "View candidate" })).not.toBeInTheDocument();
+  expect(screen.queryByTestId("profile")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Filter by facility"), { target: { value: "" } });
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nobody" } });
+  expect(screen.queryByRole("button", { name: "View candidate" })).not.toBeInTheDocument();
+});
+it("shows facility-specific daily hours and applies the facility filter", async () => {
+  mockFetch(); render(<ClientPortalView view="timesheets" />);
+  const table = await screen.findByRole("table");
+  await waitFor(() => expect(within(table).getByText("8.00 h")).toBeInTheDocument());
+  expect(within(table).getByText("1.00 h")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Filter by facility"), { target: { value: "north" } });
+  expect(screen.queryByText("Sam Worker")).not.toBeInTheDocument();
+});
+it("removes data and the open profile when access is revoked", async () => {
+  const fetch = mockFetch(); render(<ClientPortalView view="candidates" />);
+  fireEvent.click(await screen.findByRole("button", { name: "View candidate" }));
+  fetch.mockResolvedValue({ ok: false, json: async () => ({ error: "Facility access denied" }) });
+  fireEvent.focus(window);
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Facility access denied"));
+  expect(screen.queryByText("Alex Candidate")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("profile")).not.toBeInTheDocument();
+});
+
+it.each(CLIENT_PORTAL_VIEWS)("renders the $label table immediately from server data", view => {
+  const fetch = mockFetch();
+  render(<ClientPortalView view={view.key} initialData={data as unknown as ClientPortalData} />);
+  expect(screen.getByRole("heading", { name: view.label })).toBeInTheDocument();
+  expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(CLIENT_PORTAL_VIEWS)("keeps the $label page structure when there are no assigned facilities", view => {
+  mockFetch();
+  render(<ClientPortalView view={view.key} initialData={{ ...data, facilities: [], people: [], managers: [], timesheetEntries: [], activity: [] } as unknown as ClientPortalData} />);
+  expect(screen.getByText("No facilities assigned. Contact your administrator for access.")).toBeInTheDocument();
+  expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
+  expect(screen.getByRole("columnheader", { name: view.key === "users-roles" ? "User" : view.key === "audit-log" ? "When" : view.key === "invoices" ? "Invoice" : "Facility", exact: true })).toBeInTheDocument();
+});
+
+it("provides a retry after a server data failure", async () => {
+  const fetch = mockFetch();
+  render(<ClientPortalView view="users-roles" initialData={null} initialError="Could not load your client portal." />);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not load");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText("Client User");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("times out a stalled refresh and allows retry", async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
+  vi.stubGlobal("fetch", fetch);
+  render(<ClientPortalView view="candidates" />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+  expect(screen.getByRole("alert")).toHaveTextContent("took too long");
+  expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+});
+
+it("filters hours to a selected week", () => {
+  mockFetch(); render(<ClientPortalView view="timesheets" initialData={data as unknown as ClientPortalData} />);
+  fireEvent.change(screen.getByLabelText("Week starting"), { target: { value: "2026-12-07" } });
+  expect(screen.getByRole("table")).toHaveTextContent("Sam Worker");
+  fireEvent.click(screen.getByRole("button", { name: "Next week" }));
+  expect(screen.getByLabelText("Week starting")).toHaveValue("2026-12-14");
+  expect(screen.getByRole("table")).not.toHaveTextContent("Sam Worker");
+  fireEvent.click(screen.getByRole("button", { name: "Previous week" }));
+  expect(screen.getByRole("table")).toHaveTextContent("Sam Worker");
+});
+
+it("shows scoped hours in Reports and excludes unselected facilities", () => {
+  mockFetch(); render(<ClientPortalView view="reports" initialData={data as unknown as ClientPortalData} />);
+  fireEvent.click(screen.getByRole("button", { name: "Regular vs overtime hours" }));
+  expect(screen.getByRole("table")).toHaveTextContent("8.00 h");
+  fireEvent.change(screen.getByLabelText("Filter by facility"), { target: { value: "north" } });
+  expect(screen.getByRole("table")).not.toHaveTextContent("South Clinic");
+});
+
+it("filters the audit log by event category", () => {
+  mockFetch(); render(<ClientPortalView view="audit-log" initialData={data as unknown as ClientPortalData} />);
+  expect(screen.getByRole("table")).toHaveTextContent("Person assigned");
+  fireEvent.change(screen.getByLabelText("Filter audit activity"), { target: { value: "users" } });
+  expect(screen.getByRole("table")).not.toHaveTextContent("Person assigned");
+});
