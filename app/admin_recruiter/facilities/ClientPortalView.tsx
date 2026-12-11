@@ -7,6 +7,7 @@ import type { ClientPortalData } from "@/lib/facilities/client-portal-data";
 import { exportRowsAsCsv } from "@/lib/admin/export-list-download";
 import FacilityPersonProfile from "@/app/admin_recruiter/my-facilities/FacilityPersonProfile";
 import type { RosterPerson } from "@/lib/facilities/workspace-types";
+import { commercialReport, lineTotal, money, requestStatus } from "@/lib/facilities/client-commercial-data";
 
 const button = "inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm font-medium text-[#012352] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
 const input = "min-h-9 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]";
@@ -52,6 +53,9 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
   const [report, setReport] = useState("workforce");
   const [person, setPerson] = useState<RosterPerson | null>(null);
   const [week, setWeek] = useState("");
+  const [month, setMonth] = useState(new Date().toISOString().slice(0,7));
+  const [invoiceId, setInvoiceId] = useState("");
+  const [requestId, setRequestId] = useState("");
   const title = CLIENT_PORTAL_VIEWS.find(v => v.key === view)!.label;
   useEffect(() => {
     const controller = new AbortController();
@@ -93,18 +97,25 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
   const workers = allPeople.filter(p => p.kind === "worker");
   const managers = (data?.managers ?? []).filter(m => !m.facility_id || matches(m.facility_id));
   const count = (value: number) => data ? value : "—";
+  const commercial=data?.commercial??{staffRequests:[],invoices:[],budgets:[]};
+  const requests=commercial.staffRequests.filter(r=>matches(r.facility_id));
+  const invoices=commercial.invoices.map(i=>({...i,lines:i.lines.filter(l=>matches(l.facility_id))})).filter(i=>i.lines.length);
   const entries = (data?.timesheetEntries ?? []).filter(e => matches(e.facility_id) && (!week || e.work_date >= week && e.work_date <= weekEnd(week)));
   const statuses = [...new Set(allPeople.filter(p => p.kind === (view === "candidates" ? "applicant" : "worker")).map(p => p.status || p.assignment_status))];
   const viewOnly = <span className="inline-flex items-center gap-1 text-xs text-[#64748B]"><LockKeyhole className="h-3 w-3" aria-hidden />View-only access</span>;
   let content: ReactNode;
   switch (view) {
-    case "staff-requests":
+    case "staff-requests": {
+      const selected=requests.find(r=>r.id===requestId);
       content = <>
-        <Summary items={[{label:"Open requests",value:"—",detail:"Awaiting shared staffing records"},{label:"Pending HR approval",value:"—",detail:"Approval status has not been connected"},{label:"Filled positions",value:"—",detail:"Approved placements for your facilities"}]} />
+        <Summary items={[{label:"Open requests",value:count(requests.filter(r=>['open','paused','pending_approval'].includes(r.status)).length),detail:"Requests in your selected facilities"},{label:"Pending HR approval",value:count(requests.filter(r=>requestStatus(r)==='pending').length),detail:"Awaiting staffing approval"},{label:"Filled positions",value:count(requests.reduce((n,r)=>n+r.filled_positions,0)),detail:"Filled positions recorded by your staffing team"}]} />
         <div className="flex flex-wrap items-center justify-between gap-3"><Tabs label="Request status" items={[["all","All"],["pending","Pending HR"],["approved","Approved"],["other","Other"]]} value={filter} onChange={setFilter} /><button type="button" disabled title="This account has view-only access" className={button}>+ New request</button></div>
-        <DataTable headers={["Request","Facility","Position","Qty","Dates","Rate","Submitted by","Status"]} rows={[]} loading={loading} empty="Staffing request records are not connected to the client portal yet. Contact your staffing team for requests at your assigned facilities." />
+        <input type="search" aria-label="Search staff requests" placeholder="Search request or position" value={search} onChange={e=>setSearch(e.target.value)} className={input} />
+        <DataTable headers={["Request","Facility","Position","Qty","Start date","Bill rate","Submitted","Status"]} rows={requests.filter(r=>(filter==='all'||requestStatus(r)===filter)&&[r.title,r.job_number,facilityName(r.facility_id)].join(' ').toLowerCase().includes(search.toLowerCase())).map(r=>({id:r.id,cells:[<button key="open" type="button" onClick={()=>setRequestId(r.id)} className={button}>{r.job_number||r.id.slice(0,8)}</button>,facilityName(r.facility_id),r.title,r.positions_count,date(r.target_start_date),r.bill_rate==null?'—':`${money(Number(r.bill_rate),r.currency||'USD')} / ${r.rate_unit||'hour'}`,date(r.created_at),<Badge key="status">{r.status.replaceAll('_',' ')}</Badge>]}))} loading={loading} empty="No staff requests match your assigned facilities and filters." />
+        {selected&&<section aria-label="Staff request detail" className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5"><div className="flex justify-between gap-3"><h2 className="font-semibold">{selected.title}</h2><button type="button" className={button} onClick={()=>setRequestId('')}>Close request</button></div><p>{facilityName(selected.facility_id)} · {selected.positions_count} positions · {selected.status.replaceAll('_',' ')}</p><p className="whitespace-pre-wrap text-sm">{selected.public_description||'Contact your staffing team for further request details.'}</p>{viewOnly}</section>}
       </>;
       break;
+    }
     case "candidates":
     case "assignments": {
       const candidateView = view === "candidates";
@@ -125,26 +136,41 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
         <DataTable headers={["Worker","Facility","Work date","Regular","Overtime","Breaks"]} rows={entries.map(e=>({id:e.id,cells:[personName(data?.people.find(p=>p.kind==="worker"&&p.person_id===e.worker_id)),facilityName(e.facility_id),e.work_date,hours(e.regular_minutes),hours(e.overtime_minutes),hours(e.break_minutes)]}))} loading={loading} empty="No timesheet entries for workers in your assigned facilities for this period." />
       </>;
       break;
-    case "invoices":
+    case "invoices": {
+      const visible=invoices.filter(i=>filter==='all'||i.status===filter);
+      const selected=visible.find(i=>i.id===invoiceId);
+      const totals=(status?:string)=>{
+        const grouped=new Map<string,number>();for(const i of invoices.filter(i=>i.status!=='void'&&(!status||i.status===status)))grouped.set(i.currency,(grouped.get(i.currency)??0)+Math.round(lineTotal(i.lines)*100));
+        return data?([...grouped].map(([currency,cents])=>money(cents/100,currency)).join(' · ')||'—'):'—';
+      };
+      const download=()=>{if(selected)exportRowsAsCsv(selected.lines,[{header:'Invoice',value:()=>selected.invoice_number},{header:'Facility',value:l=>facilityName(l.facility_id)},{header:'Service date',value:l=>l.service_date},{header:'Description',value:l=>l.description},{header:'Quantity',value:l=>l.quantity},{header:'Unit rate',value:l=>l.unit_rate},{header:'Amount',value:l=>l.amount},{header:'Currency',value:()=>selected.currency}],`invoice-${selected.invoice_number}.csv`);};
       content = <>
-        <Summary items={[{label:"Invoice total",value:"—",detail:"Client billing has not been connected"},{label:"Outstanding",value:"—",detail:"Issued invoices awaiting payment"},{label:"Disputed",value:"—",detail:"Invoice lines under review"}]} />
-        <div className="flex flex-wrap items-center justify-between gap-3"><Tabs label="Invoice status" items={[["all","All invoices"],["issued","Issued"],["paid","Paid"],["disputed","Disputed"]]} value={filter} onChange={setFilter} /><button type="button" disabled title="No shared invoices available" className={button}><Download className="h-4 w-4" aria-hidden />Download invoice</button></div>
-        <DataTable headers={["Invoice","Service period","Issued","Due","Lines","Total","Status"]} rows={[]} loading={loading} empty="Invoice records are not connected to the client portal yet. Contact your staffing team for billing for your assigned facilities." />
+        <Summary items={[{label:"Invoice total",value:totals(),detail:"Non-void invoice lines in your selected facilities"},{label:"Outstanding",value:totals('issued'),detail:"Issued invoice lines awaiting payment"},{label:"Disputed",value:totals('disputed'),detail:"Lines on invoices marked disputed"}]} />
+        <div className="flex flex-wrap items-center justify-between gap-3"><Tabs label="Invoice status" items={[["all","All invoices"],["issued","Issued"],["paid","Paid"],["disputed","Disputed"],["void","Void"]]} value={filter} onChange={setFilter} /><button type="button" disabled={!selected} onClick={download} title="Select an invoice to download its visible lines as CSV" className={button}><Download className="h-4 w-4" aria-hidden />Download invoice CSV</button></div>
+        <p className="text-xs text-[#64748B]">Amounts and downloads include only lines for your selected, assigned facilities. Draft invoices are not shared.</p>
+        <DataTable headers={["Invoice","Service period","Issued","Due","Lines","Total","Status"]} rows={visible.map(i=>({id:i.id,cells:[<button key="open" type="button" onClick={()=>setInvoiceId(i.id)} className={button}>{i.invoice_number}</button>,`${i.service_start} – ${i.service_end}`,i.issued_at,i.due_at,i.lines.length,money(lineTotal(i.lines),i.currency),<Badge key="status">{i.status}</Badge>]}))} loading={loading} empty="No issued invoices match your assigned facilities and filters." />
+        {selected&&<section aria-label="Invoice lines" className="space-y-3"><h2 className="font-semibold">{selected.invoice_number} · Visible invoice lines</h2><DataTable headers={['Facility','Service date','Description','Quantity','Unit rate','Amount']} rows={selected.lines.map(l=>({id:l.id,cells:[facilityName(l.facility_id),l.service_date,l.description,l.quantity,money(Number(l.unit_rate),selected.currency),money(Number(l.amount),selected.currency)]}))} empty="No invoice lines in this scope." /></section>}
       </>;
       break;
+    }
     case "reports": {
-      const headers=report==="hours" ? ["Facility","Regular hours","Overtime hours","Total hours"] : ["Facility","Candidates","Workers","Facility managers"];
-      const reportRows=facilities.filter(f=>matches(f.id)).map(f=>{
+      let headers=report==="hours" ? ["Facility","Regular hours","Overtime hours","Total hours"] : ["Facility","Candidates","Workers","Facility managers"];
+      let reportRows: {id:string;cells:(string|number)[] }[]=facilities.filter(f=>matches(f.id)).map(f=>{
         const time=(data?.timesheetEntries??[]).filter(e=>e.facility_id===f.id);
         const reg=time.reduce((s,e)=>s+e.regular_minutes,0),ot=time.reduce((s,e)=>s+e.overtime_minutes,0);
         return {id:f.id,cells:report==="hours" ? [f.name,hours(reg),hours(ot),hours(reg+ot)] : [f.name,unique(candidates.filter(p=>p.facility_id===f.id).map(p=>p.person_id)),unique(workers.filter(p=>p.facility_id===f.id).map(p=>p.person_id)),unique(managers.filter(m=>m.facility_id===f.id).map(m=>m.user_id))]};
       });
-      const available=report==="workforce"||report==="hours";
+      if(['spend','trend','requests'].includes(report)){
+        const financial=commercialReport(commercial,facilities.filter(f=>matches(f.id)).map(f=>f.id),report,month);
+        headers=financial.headers;reportRows=financial.rows.map(row=>({...row,cells:row.cells.map((cell,i)=>report==='spend'&&i===0?facilityName(String(cell)):cell)}));
+      }
       content=<>
-        <div className="flex flex-wrap items-center justify-between gap-3"><Tabs label="Report type" items={reportTabs} value={report} onChange={setReport} /><button type="button" disabled={!available||!data||!reportRows.length} onClick={()=>exportRowsAsCsv(reportRows,headers.map((h,i)=>({header:h,value:row=>row.cells[i]})),`client-${report}-report.csv`)} className={button}><Download className="h-4 w-4" aria-hidden />Export CSV</button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><Tabs label="Report type" items={reportTabs} value={report} onChange={setReport} /><button type="button" disabled={!data||!reportRows.length} onClick={()=>exportRowsAsCsv(reportRows,headers.map((h,i)=>({header:h,value:row=>row.cells[i]})),`client-${report}-report.csv`)} className={button}><Download className="h-4 w-4" aria-hidden />Export CSV</button></div>
+        {report==='spend'&&<label className="text-sm text-[#64748B]">Budget month <input type="month" aria-label="Budget month" value={month} onChange={e=>setMonth(e.target.value||new Date().toISOString().slice(0,7))} className={input} /></label>}
         <Summary items={[{label:"Assigned facilities",value:count(facilities.filter(f=>matches(f.id)).length),detail:"Only your authorized locations",icon:Building2},{label:"Workers",value:count(unique(workers.map(p=>p.person_id))),detail:"Distinct workers in the selected scope",icon:Users},{label:"Candidates",value:count(unique(candidates.map(p=>p.person_id))),detail:"Distinct candidates in the selected scope"}]} />
         <h2 className="text-base font-semibold text-[#012352]">{reportTabs.find(([key])=>key===report)?.[1]}</h2>
-        {available ? <><p className="text-xs text-[#64748B]">{report==="hours" ? "Hours are calculated from the latest 200 daily entries for your assigned workers and facilities." : "Current facility assignments. A person assigned to multiple facilities appears in each facility's count."}</p><DataTable headers={headers} rows={reportRows} loading={loading} empty="No assigned facilities to report on." /></> : <DataTable headers={report==="requests" ? ["Status","Requests","Positions"] : ["Facility","Period","Spend","Budget"]} rows={[]} empty={report==="requests" ? "Staffing request reporting is not connected yet." : "Spend and budget reporting is not connected yet. Billing data is not shared with this portal."} />}
+        <p className="text-xs text-[#64748B]">{report==='hours'?'Hours are calculated from the latest 200 daily entries for your assigned workers and facilities.':report==='spend'||report==='trend'?'Spend uses issued, paid, and disputed invoice lines by service month. Draft and void invoices are excluded. Currencies are reported separately; a missing budget is shown as Not set.':report==='requests'?'Current non-draft staffing requests for your assigned facilities, grouped by status.':'Current facility assignments. A person assigned to multiple facilities appears in each facility count.'}</p>
+        <DataTable headers={headers} rows={reportRows} loading={loading} empty="No records match your assigned facilities and selected period." />
       </>;
       break;
     }

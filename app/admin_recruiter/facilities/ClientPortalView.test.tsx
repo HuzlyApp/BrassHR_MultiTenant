@@ -117,3 +117,46 @@ it("filters the audit log by event category", () => {
   fireEvent.change(screen.getByLabelText("Filter audit activity"), { target: { value: "users" } });
   expect(screen.getByRole("table")).not.toHaveTextContent("Person assigned");
 });
+
+const commercialData={...data,commercial:{
+ staffRequests:[{id:'request',facility_id:'north',title:'Registered Nurse',job_number:'REQ-1',positions_count:2,filled_positions:1,bill_rate:50,currency:'USD',rate_unit:'Hour',status:'open',approval_required:true,approved_at:null,created_at:'2026-12-10',target_start_date:'2026-12-14',public_description:'Assigned nursing request.'}],
+ invoices:[{id:'invoice',invoice_number:'INV-1',service_start:'2026-12-01',service_end:'2026-12-31',issued_at:'2026-12-11',due_at:'2027-01-01',currency:'USD',status:'issued',lines:[{id:'line-north',facility_id:'north',description:'North nursing',service_date:'2026-12-10',quantity:8,unit_rate:50,amount:400},{id:'line-south',facility_id:'south',description:'South nursing',service_date:'2026-12-10',quantity:2,unit_rate:50,amount:100}]}],
+ budgets:[{id:'budget',facility_id:'north',month:'2026-12-01',currency:'USD',amount:1000}]
+}} as unknown as ClientPortalData;
+
+it('renders and filters real staff requests and opens request details',()=>{
+ render(<ClientPortalView view="staff-requests" initialData={commercialData}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Pending HR',exact:true}));
+ expect(screen.getByRole('table')).toHaveTextContent('Registered Nurse');
+ fireEvent.click(screen.getByRole('button',{name:'REQ-1',exact:true}));
+ expect(screen.getByRole('region',{name:'Staff request detail'})).toHaveTextContent('Assigned nursing request.');
+ fireEvent.change(screen.getByLabelText('Filter by facility'),{target:{value:'south'}});
+ expect(screen.queryByRole('region',{name:'Staff request detail'})).not.toBeInTheDocument();
+ expect(screen.getByRole('table')).not.toHaveTextContent('REQ-1');
+});
+it('recalculates invoice totals and lines when the facility filter changes',()=>{
+ render(<ClientPortalView view="invoices" initialData={commercialData}/>);
+ fireEvent.click(screen.getByRole('button',{name:'INV-1',exact:true}));
+ expect(screen.getByRole('region',{name:'Invoice lines'})).toHaveTextContent('South nursing');
+ fireEvent.change(screen.getByLabelText('Filter by facility'),{target:{value:'north'}});
+ expect(screen.getByRole('region',{name:'Invoice lines'})).not.toHaveTextContent('South nursing');
+ expect(screen.getAllByRole('table')[0]).toHaveTextContent('$400.00');
+ expect(screen.getByRole('button',{name:'Download invoice CSV'})).toBeEnabled();
+ fireEvent.click(screen.getByRole('button',{name:'Paid',exact:true}));
+ expect(screen.queryByRole('region',{name:'Invoice lines'})).not.toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Download invoice CSV'})).toBeDisabled();
+});
+it('shows monthly spend, remaining budget and real request-status reporting',()=>{
+ render(<ClientPortalView view="reports" initialData={commercialData}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Spend vs budget',exact:true}));
+ fireEvent.change(screen.getByLabelText('Budget month'),{target:{value:'2026-12'}});
+ fireEvent.change(screen.getByLabelText('Filter by facility'),{target:{value:'north'}});
+ expect(screen.getByRole('table')).toHaveTextContent('$400.00');
+ expect(screen.getByRole('table')).toHaveTextContent('$600.00');
+ expect(screen.getByRole('table')).toHaveTextContent('40.0%');
+ fireEvent.change(screen.getByLabelText('Budget month'),{target:{value:'2027-01'}});
+ expect(screen.getByRole('table')).not.toHaveTextContent('$400.00');
+ fireEvent.click(screen.getByRole('button',{name:'Requests by status',exact:true}));
+ expect(screen.getByRole('table')).toHaveTextContent('open');
+ expect(screen.getByRole('button',{name:'Export CSV'})).toBeEnabled();
+});

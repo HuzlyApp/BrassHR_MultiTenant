@@ -1,12 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FacilityWorkspace } from "./workspace-types";
 import type { ClientPortalView } from "./client-portal-nav";
+import { loadClientCommercialData, type ClientCommercialData } from "./client-commercial-data";
 
 export type ClientTimesheetEntry = {
   id: string; facility_id: string; worker_id: string; work_date: string;
   regular_minutes: number; overtime_minutes: number; break_minutes: number;
 };
 export type ClientPortalData = FacilityWorkspace & {
+  commercial?: ClientCommercialData;
   timesheetEntries?: ClientTimesheetEntry[];
   portalUser?: { id: string; first_name: string | null; last_name: string | null } | null;
 };
@@ -19,7 +21,10 @@ export async function loadClientPortalData(sb: SupabaseClient, tenantId: string,
     if (user.error) throw user.error;
     return { ...workspace, portalUser: user.data };
   }
-  if (!ids.length) return { ...workspace, timesheetEntries: [], activity: [] };
+  if (!ids.length) return { ...workspace, commercial: {staffRequests:[],invoices:[],budgets:[]}, timesheetEntries: [], activity: [] };
+  if (view === "staff-requests" || view === "invoices" || view === "reports") {
+    workspace = { ...workspace, commercial: await loadClientCommercialData(sb, tenantId, workspace, view) } as ClientPortalData;
+  }
   if (view === "audit-log") {
     const events = await sb.from("facility_access_events").select("id,facility_id,occurred_at,action")
       .eq("tenant_id", tenantId).in("facility_id", ids).order("occurred_at", { ascending: false }).limit(200);
