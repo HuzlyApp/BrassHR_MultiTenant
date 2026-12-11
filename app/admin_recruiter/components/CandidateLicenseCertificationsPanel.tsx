@@ -201,7 +201,7 @@ export default function CandidateLicenseCertificationsPanel({
         error?: string;
       }>(profileUrl, { bust: true }),
       fetch(
-        `/api/admin/profession-documents?workerId=${encodeURIComponent(workerId)}&${bust}`,
+        `/api/admin/candidates/profession-documents?workerId=${encodeURIComponent(workerId)}&${bust}`,
         { cache: "no-store" }
       ),
       fetch(
@@ -534,7 +534,7 @@ export default function CandidateLicenseCertificationsPanel({
     if (!professionId) {
       throw new Error("Select a profession before adding licenses or certifications.");
     }
-    const response = await fetch("/api/admin/profession-documents", {
+    const response = await fetch("/api/admin/candidates/profession-documents", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -831,7 +831,7 @@ export default function CandidateLicenseCertificationsPanel({
     setDeleteError(null);
     setError(null);
     try {
-      const response = await fetch("/api/admin/profession-documents", {
+      const response = await fetch("/api/admin/candidates/profession-documents", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -910,7 +910,7 @@ export default function CandidateLicenseCertificationsPanel({
           <select
             id="license-cert-profession"
             value={professionName}
-            disabled={!settings?.canManage || professionOptions.length === 0}
+            disabled={!canEditCredentials || professionOptions.length === 0}
             onChange={(event) => setProfessionByName(event.target.value)}
             className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-[#D1D5DB] bg-white bg-[length:16px_16px] bg-[right_12px_center] bg-no-repeat px-3 pr-10 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:bg-[#F8FAFC]"
             style={{

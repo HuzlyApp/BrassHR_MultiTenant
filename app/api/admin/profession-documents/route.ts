@@ -128,6 +128,12 @@ export async function PUT(req: NextRequest) {
   }
 
   try {
+    if (workerId) {
+      const { data: worker, error } = await supabase.from("worker").select("id")
+        .eq("id", workerId).eq("tenant_id", tenantId).maybeSingle();
+      if (error) throw error;
+      if (!worker) return NextResponse.json({ error: "Worker not found" }, { status: 404 });
+    }
     const documents = await saveProfessionDocuments(
       supabase,
       tenantId,

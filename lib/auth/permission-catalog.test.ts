@@ -17,6 +17,17 @@ const ROOT = path.resolve(__dirname, "../..");
 const NON_PAGE_DIRS = new Set(["components", "hooks"]);
 
 describe("permission catalog", () => {
+  it("uses Hiring for candidate document operations while retaining Company settings protection", () => {
+    expect(classifyProtectedPath("/api/admin/candidates/profession-documents")).toMatchObject({
+      resourceKey: "hiring",
+    });
+    expect(classifyProtectedPath("/api/admin/candidates/account-files")).toMatchObject({
+      resourceKey: "hiring",
+    });
+    expect(classifyProtectedPath("/api/admin/profession-documents")).toMatchObject({
+      resourceKey: "settings_company",
+    });
+  });
   it("maps time APIs to existing Scheduling grants",()=>{
     for(const path of ["/api/v1/clock-events","/api/v1/clock-ins","/api/v1/timesheets","/api/v1/timesheets/id/approve"]) {
       expect(classifyProtectedPath(path)).toMatchObject({kind:"resource",resourceKey:"scheduling"});

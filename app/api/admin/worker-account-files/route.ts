@@ -38,7 +38,11 @@ export async function GET(req: NextRequest) {
 
     const auth = await requireApiSession();
     if (auth instanceof NextResponse) return auth;
-    if (isStaffRole(auth.role) && !canAccessWorkerSensitiveData(auth)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const assessmentOnly = isStaffRole(auth.role) && !canAccessWorkerSensitiveData(auth)
+      && req.nextUrl.pathname === "/api/admin/candidates/account-files" && source === "portal";
+    if (isStaffRole(auth.role) && !canAccessWorkerSensitiveData(auth) && !assessmentOnly) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const url = getSupabaseUrl();
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -173,13 +177,11 @@ export async function GET(req: NextRequest) {
         null;
       documentTitle = data?.license_type?.trim() || null;
     } else if (source === "portal") {
-      const { data, error } = await supabase
-        .from("worker_portal_documents")
+      let query = supabase.from("worker_portal_documents")
         .select("storage_path, file_url, title, original_file_name")
-        .eq("id", id)
-        .eq("worker_id", workerId)
-        .eq("tenant_id", tenantId)
-        .maybeSingle();
+        .eq("id", id).eq("worker_id", workerId).eq("tenant_id", tenantId);
+      if (assessmentOnly) query = query.eq("document_type", "skill_assessment");
+      const { data, error } = await query.maybeSingle();
       if (error) throw error;
       storagePath =
         (data?.storage_path as string | null)?.trim() ||

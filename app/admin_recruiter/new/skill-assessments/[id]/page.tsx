@@ -309,7 +309,7 @@ export default function NewApplicantSkillAssessmentsPage() {
     if (!applicantId) return;
     setPdfError(null);
     const res = await fetch(
-      `/api/admin/worker-account-files?workerId=${encodeURIComponent(applicantId)}&source=portal&id=${encodeURIComponent(fileId)}`
+      `/api/admin/candidates/account-files?workerId=${encodeURIComponent(applicantId)}&source=portal&action=view&id=${encodeURIComponent(fileId)}`
     );
     const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
     if (!res.ok || !json.url) {

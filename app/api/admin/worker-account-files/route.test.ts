@@ -119,3 +119,27 @@ describe("BUG-410 authorized document access auditing", () => {
     expect(mocks.audit).not.toHaveBeenCalled();
   });
 });
+
+ describe("candidate assessment PDF access", () => {
+  const assessmentRequest = () => GET(new NextRequest(`https://qa.invalid/api/admin/candidates/account-files?workerId=${workerId}&source=portal&id=document-id&action=view&redirect=true`));
+  it("permits assessment-only staff viewing with a tenant-scoped document type filter", async () => {
+    mocks.sensitive = false;
+    const response = await assessmentRequest();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toMatch(/^inline;/);
+    expect(mocks.filters).toContainEqual(["worker_portal_documents", "document_type", "skill_assessment"]);
+    expect(mocks.filters).toContainEqual(["worker_portal_documents", "tenant_id", "tenant-a"]);
+  });
+  it("cannot resolve a document outside the assessment query", async () => {
+    mocks.sensitive = false;
+    mocks.fileFound = false;
+    expect((await assessmentRequest()).status).toBe(404);
+    expect(mocks.sign).not.toHaveBeenCalled();
+  });
+  it("still rejects a worker from another tenant", async () => {
+    mocks.sensitive = false;
+    mocks.allowed = false;
+    expect((await assessmentRequest()).status).toBe(403);
+    expect(mocks.sign).not.toHaveBeenCalled();
+  });
+});
