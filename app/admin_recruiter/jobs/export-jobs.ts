@@ -4,7 +4,7 @@ import {
   formatExportDate,
   type ExportColumn,
 } from "@/lib/admin/export-list-download";
-import type { JobColumnId } from "./job-columns";
+import { filterJobColumnsForEdition, type JobColumnId } from "./job-columns";
 import {
   applicantCount,
   formatJobListCommissionFeeText,
@@ -161,12 +161,17 @@ export function buildJobExportColumns(
   columnOrder?: JobColumnId[] | null,
   isSmb = false
 ): ExportColumn<JobListRow>[] {
-  const ordered = (columnOrder ?? [])
-    .filter((id): id is JobColumnId => typeof id === "string" && id !== "actions");
+  // SMB Edition FSD J4: MSP/Client, MSP Source Job ID and Commission Fee never export for SMB.
+  const ordered = filterJobColumnsForEdition(
+    (columnOrder ?? []).filter(
+      (id): id is JobColumnId => typeof id === "string" && id !== "actions"
+    ),
+    isSmb
+  );
+  const defaults = filterJobColumnsForEdition(DEFAULT_EXPORT_COLUMN_IDS, isSmb);
 
-  const fromVisible = flattenBuilders(ordered.length ? ordered : DEFAULT_EXPORT_COLUMN_IDS);
-  const built =
-    fromVisible.length > 0 ? fromVisible : flattenBuilders(DEFAULT_EXPORT_COLUMN_IDS);
+  const fromVisible = flattenBuilders(ordered.length ? ordered : defaults);
+  const built = fromVisible.length > 0 ? fromVisible : flattenBuilders(defaults);
   // SMB Edition FSD J5: Placement type exports Remote / Hybrid / On-site only.
   const columns = isSmb
     ? built.map((col) =>
@@ -175,6 +180,9 @@ export function buildJobExportColumns(
           : col
       )
     : built;
+
+  // SMB Edition FSD J4: every SMB job is internal, so the Internal / MSP Source Type column is dropped.
+  if (isSmb) return columns.filter((col) => col.header !== SOURCE_TYPE_COLUMN.header);
 
   const hasSource = columns.some((col) => col.header === SOURCE_TYPE_COLUMN.header);
   return hasSource ? columns : [SOURCE_TYPE_COLUMN, ...columns];
