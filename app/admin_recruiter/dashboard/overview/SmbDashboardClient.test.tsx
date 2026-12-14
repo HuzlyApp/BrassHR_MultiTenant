@@ -66,6 +66,15 @@ const payload: SmbDashboardPayload = {
       href: "/admin_recruiter/scheduling",
     },
   ],
+  openJobs: [],
+  needsAttention: [
+    {
+      id: "cand-1",
+      name: "Maria Lopez",
+      subtitle: "Started onboarding 3 days ago",
+      href: "/admin_recruiter/new/profile/cand-1",
+    },
+  ],
 };
 
 it("renders the SMB dashboard from /api/admin/smb-dashboard", async () => {
@@ -86,6 +95,26 @@ it("renders the SMB dashboard from /api/admin/smb-dashboard", async () => {
   expect(screen.getByText("Jessica Williams clocked in")).toBeInTheDocument();
   expect(screen.getByText("Christmas Day")).toBeInTheDocument();
   expect(screen.queryByText("Jobs by Client")).not.toBeInTheDocument();
+});
+
+it("shows SMB Quick Actions and the Needs Attention list (BUG-539)", async () => {
+  edition.value = "smb";
+  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(payload)));
+
+  render(<DashboardOverviewClient />);
+
+  expect(await screen.findByText("Maria Lopez")).toBeInTheDocument();
+  expect(screen.getByText("Started onboarding 3 days ago").closest("a")).toHaveAttribute(
+    "href",
+    "/admin_recruiter/new/profile/cand-1"
+  );
+  expect(screen.getByRole("link", { name: "Create a job" })).toHaveAttribute("href", "/admin_recruiter/jobs/new");
+  expect(screen.getByRole("link", { name: "Review applicants" })).toHaveAttribute("href", "/admin_recruiter/applications");
+  expect(screen.getByRole("link", { name: "Schedule an interview" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Approve PTO" })).toBeInTheDocument();
+  expect(screen.queryByText("Manage Clients")).not.toBeInTheDocument();
+  expect(screen.queryByText("View Submission")).not.toBeInTheDocument();
 });
 
 it("keeps the Staffing dashboard on the original endpoint", async () => {

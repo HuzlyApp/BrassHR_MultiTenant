@@ -1,8 +1,9 @@
 "use client";
 
 import { Check, Plus } from "lucide-react";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import {
-  JOB_FORM_JOB_TYPES,
+  jobFormJobTypesForEdition,
   parseJobFormJobTypes,
   toggleJobFormJobType,
 } from "./job-form-shared";
@@ -29,6 +30,7 @@ export function JobTypeChipSelect({
   labelClassName = "mb-1.5 block cursor-pointer text-sm font-normal text-[#64748B]",
 }: JobTypeChipSelectProps) {
   const selected = new Set(parseJobFormJobTypes(value));
+  const options = jobFormJobTypesForEdition(useSeededTenantEdition() === "smb", selected);
 
   return (
     <div>
@@ -37,7 +39,7 @@ export function JobTypeChipSelect({
         <JobFormRequiredMark />
       </span>
       <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
-        {JOB_FORM_JOB_TYPES.map((option) => {
+        {options.map((option) => {
           const isSelected = selected.has(option);
           return (
             <button

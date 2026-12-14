@@ -6,6 +6,7 @@ import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageL
 import { SchedulingSubNav } from "@/app/admin_recruiter/scheduling/SchedulingSubNav";
 import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import { addEasternDays, easternDateString, formatEastern, startOfEasternWeek } from "@/lib/datetime/eastern";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 
 function offTypeBadge(type: string) {
   switch (type.toLowerCase()) {
@@ -23,6 +24,8 @@ function offTypeBadge(type: string) {
 }
 
 export default function WhoIsOffPage() {
+  // SMB Edition (FSD T1): the employer's own work sites, never client "facilities".
+  const siteLabel = useSeededTenantEdition() === "smb" ? "Work site" : "Facility";
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<OffRecord[]>([]);
   const [totalResults, setTotalResults] = useState(0);
@@ -209,10 +212,10 @@ export default function WhoIsOffPage() {
                 setSelectedFacility(e.target.value);
                 setPage(1);
               }}
-              aria-label="Filter by facility"
+              aria-label={`Filter by ${siteLabel.toLowerCase()}`}
               className={`${filterControlClassName} w-full sm:w-auto`}
             >
-              <option value="all">All Facilities</option>
+              <option value="all">{siteLabel === "Facility" ? "All Facilities" : "All work sites"}</option>
               {facilities.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
@@ -279,7 +282,7 @@ export default function WhoIsOffPage() {
                 </div>
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
                   <div>
-                    <dt className="text-[#94A3B8]">Facility</dt>
+                    <dt className="text-[#94A3B8]">{siteLabel}</dt>
                     <dd className="font-medium text-[#334155]">{item.facility}</dd>
                   </div>
                   <div>
@@ -323,7 +326,7 @@ export default function WhoIsOffPage() {
                   </div>
                 </th>
                 <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-                  Facility
+                  {siteLabel}
                 </th>
                 <th
                   onClick={() => handleSort("offType")}

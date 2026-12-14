@@ -95,7 +95,7 @@ export function WorkersFilterBar({
               onKeyDown={(e) => {
                 if (e.key === "Enter") onSearch();
               }}
-              placeholder={isSmb ? "Search employee" : "Search worker"}
+              placeholder="Search worker"
               className="w-full min-w-0 bg-transparent px-3 py-1.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
             />
           </div>

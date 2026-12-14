@@ -361,7 +361,8 @@ export default function NewApplicantProfilePage() {
   const [commOpen, setCommOpen] = useState(false);
   const pageLoading = loading;
   const [approvingForWork, setApprovingForWork] = useState(false);
-  const approveAsWorkerLabel = editionTerms(useSeededTenantEdition()).approveAsWorker;
+  const profileTerms = editionTerms(useSeededTenantEdition());
+  const approveAsWorkerLabel = profileTerms.approveAsWorker;
   const [fieldSaving, setFieldSaving] = useState(false);
   const [fieldOptions, setFieldOptions] = useState<{
     states: SelectOption[];
@@ -1510,7 +1511,7 @@ export default function NewApplicantProfilePage() {
                     <div className={PROFILE_CARD_CLASS}>
                       <div className={PROFILE_CARD_HEADER_CLASS}>
                         <h2 className={`${PROFILE_CARD_TITLE_CLASS} min-w-0 truncate`}>
-                          Facilities Assigned
+                          {profileTerms.facilities} Assigned
                         </h2>
                         {canAssignMoreFacilities ? (
                           <button
@@ -1523,7 +1524,7 @@ export default function NewApplicantProfilePage() {
                         ) : (
                           <ProfileSectionNavLink
                             href={profileSectionLinks.facilities}
-                            ariaLabel="Open facility assignments"
+                            ariaLabel={`Open ${profileTerms.facility.toLowerCase()} assignments`}
                           />
                         )}
                       </div>
@@ -1545,7 +1546,7 @@ export default function NewApplicantProfilePage() {
                               ))}
                             </div>
                           ) : (
-                            "This candidate is not added to facilities yet"
+                            `This candidate is not added to ${profileTerms.facilities.toLowerCase()} yet`
                           )}
                         </div>
                       </div>

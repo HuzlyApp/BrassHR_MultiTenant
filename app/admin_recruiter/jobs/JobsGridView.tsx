@@ -289,6 +289,7 @@ function JobGridCard({
   isSelected,
   menuOpen,
   selectionMode = false,
+  isSmb = false,
   onOpenMenu,
   onToggleSelect,
 }: {
@@ -298,6 +299,7 @@ function JobGridCard({
   isSelected: boolean;
   menuOpen: boolean;
   selectionMode?: boolean;
+  isSmb?: boolean;
   onOpenMenu: (job: JobListRow, anchor: HTMLElement) => void;
   onToggleSelect?: (jobId: string) => void;
 }) {
@@ -409,7 +411,8 @@ function JobGridCard({
 
       {/* Bottom: Source Badge & Actions */}
       <div className="flex items-center justify-between pt-1">
-        <JobSourceTypeBadge job={job} />
+        {/* SMB: every job is internal, so the Internal/MSP badge is Staffing-only (FSD J2). */}
+        {isSmb ? <span aria-hidden /> : <JobSourceTypeBadge job={job} />}
         {!blockNavigation ? (
           <div className="flex shrink-0 items-center gap-2">
             {publicHref ? (
@@ -561,6 +564,7 @@ export function JobsGridView({
             isSelected={selectedIds?.has(job.id) ?? false}
             menuOpen={openMenu?.job.id === job.id}
             selectionMode={selectionMode}
+            isSmb={isSmb}
             onToggleSelect={onToggleSelect}
             onOpenMenu={(nextJob, anchor) => {
               setOpenMenu((current) =>

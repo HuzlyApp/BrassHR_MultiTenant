@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowDown,
+  Briefcase,
   CalendarDays,
   CalendarClock,
   CircleAlert,
@@ -395,6 +396,76 @@ function RecentActivityPanel({ items, loading }: { items: SmbDashboardPayload["r
   );
 }
 
+/** FSD 4.3: SMB Quick Actions. Manage Clients and View Submission are Staffing-only. */
+const QUICK_ACTIONS: ReadonlyArray<{ label: string; href: string; icon: LucideIcon }> = [
+  { label: "Create a job", href: "/admin_recruiter/jobs/new", icon: Briefcase },
+  { label: "Review applicants", href: "/admin_recruiter/applications", icon: UserPlus },
+  { label: "Schedule an interview", href: "/admin_recruiter/calendar", icon: CalendarDays },
+  { label: "Post a shift", href: SHIFTS_ROUTE, icon: Clock3 },
+  { label: "Approve PTO", href: REQUESTS_ROUTE, icon: Palmtree },
+];
+
+function QuickActionsPanel() {
+  return (
+    <section className={PANEL_CLASS} aria-label="Quick actions">
+      <div className={PANEL_HEADER_CLASS}>
+        <h2 className={PANEL_TITLE_CLASS}>Quick Actions</h2>
+      </div>
+      <div className="flex flex-wrap gap-2 px-5 py-4">
+        {QUICK_ACTIONS.map(({ label, href, icon: Icon }) => (
+          <Link
+            key={label}
+            href={href}
+            className="inline-flex items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-[12px] font-semibold leading-4 text-[#012352] transition hover:border-[color:var(--brand-primary)] hover:text-[color:var(--brand-primary)]"
+          >
+            <Icon className="size-3.5" aria-hidden />
+            {label}
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** FSD H3: people waiting on onboarding. */
+function NeedsAttentionPanel({ items, loading }: { items: SmbDashboardPayload["needsAttention"]; loading: boolean }) {
+  return (
+    <section className={PANEL_CLASS}>
+      <div className={PANEL_HEADER_CLASS}>
+        <h2 className={PANEL_TITLE_CLASS}>Needs Attention</h2>
+        <Link href="/admin_recruiter/applications" className={PANEL_LINK_CLASS}>
+          View All <ArrowRight className="size-3" aria-hidden />
+        </Link>
+      </div>
+      {loading ? (
+        <SkeletonList count={5} />
+      ) : items.length === 0 ? (
+        <PanelMessage>Nobody is waiting on onboarding.</PanelMessage>
+      ) : (
+        <ul className="flex flex-1 flex-col gap-px bg-[#ECF1F9]">
+          {items.map((item) => (
+            <li key={item.id} className="bg-white">
+              <Link
+                href={item.href}
+                className="flex h-12 items-center justify-between gap-3 px-5 transition hover:bg-[#F8FAFC]"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <CircleAlert className="size-4 shrink-0 text-[#F59E0B]" aria-hidden />
+                  <span className="min-w-0">
+                    <span className="block truncate text-[12px] font-medium leading-4 text-[#012352]">{item.name}</span>
+                    <span className="block truncate text-[10px] leading-[15px] text-[#6B7280]">{item.subtitle}</span>
+                  </span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-[#9CA3AF]" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** FSD H4: Open Jobs by Department / Location (SMB has no clients, so no Jobs by Client). */
 function OpenJobsPanel({ items, loading }: { items: SmbDashboardPayload["openJobs"]; loading: boolean }) {
   return (
@@ -619,6 +690,8 @@ export default function SmbDashboardClient() {
         />
       </div>
 
+      <QuickActionsPanel />
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <WorkforceOverviewPanel data={data?.workforce ?? []} loading={loading} />
         <BusinessSnapshotPanel snapshot={data?.snapshot} loading={loading} />
@@ -629,7 +702,10 @@ export default function SmbDashboardClient() {
         <UpcomingEventsPanel items={data?.upcomingEvents ?? []} loading={loading} />
       </div>
 
-      <OpenJobsPanel items={data?.openJobs ?? []} loading={loading} />
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <NeedsAttentionPanel items={data?.needsAttention ?? []} loading={loading} />
+        <OpenJobsPanel items={data?.openJobs ?? []} loading={loading} />
+      </div>
     </div>
   );
 }

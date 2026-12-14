@@ -569,7 +569,8 @@ export function renderJobListCell(
           >
             {jobListDisplayTitle(job)}
           </Link>
-          <JobSourceTypeBadge job={job} />
+          {/* SMB: every job is internal, so the Internal/MSP badge is Staffing-only (FSD J2). */}
+          {ctx.isSmb ? null : <JobSourceTypeBadge job={job} />}
         </div>
       )
     // case "jobId":

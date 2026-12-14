@@ -131,6 +131,26 @@ export const JOB_FORM_JOB_TYPES = [
 
 export type JobFormJobType = (typeof JOB_FORM_JOB_TYPES)[number];
 
+/** Staffing contract job types that SMB Edition does not offer (FSD J5 / J16). */
+export const SMB_HIDDEN_JOB_FORM_JOB_TYPES: ReadonlySet<string> = new Set([
+  "Travel Contract",
+  "Local Contract",
+]);
+
+/**
+ * Employment-type chips for the tenant's edition. SMB hides the Staffing contract types,
+ * except one that is already selected on a saved job, so it can still be cleared.
+ */
+export function jobFormJobTypesForEdition(
+  isSmb: boolean,
+  selected: ReadonlySet<string> = new Set()
+): JobFormJobType[] {
+  if (!isSmb) return [...JOB_FORM_JOB_TYPES];
+  return JOB_FORM_JOB_TYPES.filter(
+    (type) => !SMB_HIDDEN_JOB_FORM_JOB_TYPES.has(type) || selected.has(type)
+  );
+}
+
 /** Map older chip labels onto the current catalog (case / wording drift). */
 const JOB_FORM_JOB_TYPE_ALIASES: Record<string, JobFormJobType> = {
   "travel contract": "Travel Contract",

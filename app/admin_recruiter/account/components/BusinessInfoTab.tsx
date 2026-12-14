@@ -19,6 +19,7 @@ import SearchableSelectField from "@/app/tenant-onboarding/SearchableSelectField
 import AccountTenantHeader from "./AccountTenantHeader";
 import CompanyAccountSummaryCard from "./CompanyAccountSummaryCard";
 import FirmaIntegrationPanel from "./FirmaIntegrationPanel";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import { activeUserFacingIndustries, industryKeyFromLegacyLabel } from "@/lib/ai-catalog/industry-catalog";
 import {
   AddressField,
@@ -46,6 +47,8 @@ function SectionCard({ title, description, children }: { title: string; descript
 }
 
 export default function BusinessInfoTab() {
+  // SMB Edition: an SMB company hires for itself, so no "staffing" wording.
+  const isSmb = useSeededTenantEdition() === "smb";
   const { user, profile, organization, settings, checklist, loading, error, refresh } =
     useAccountData();
 
@@ -434,7 +437,7 @@ export default function BusinessInfoTab() {
         </section>
       ) : (
         <>
-          <SectionCard title="Company Details" description="Basic company identity and staffing focus.">
+          <SectionCard title="Company Details" description={isSmb ? "Basic company identity and industry." : "Basic company identity and staffing focus."}>
             <div className="flex flex-col gap-5">
               <TextField
                 label="Company Name"

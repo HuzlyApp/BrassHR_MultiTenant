@@ -31,6 +31,7 @@ import {
 import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import SettingsSelect from "@/app/admin_recruiter/settings/SettingsSelect";
 import { adminWorkerProfileHref } from "@/app/admin_recruiter/workers/worker-profile-links";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import {
   addEasternDays,
   easternDateString,
@@ -56,6 +57,15 @@ import {
 } from "@/lib/scheduling/employee-schedule";
 
 const MAX_RANGE_DAYS = 31;
+
+/**
+ * SMB Edition (FSD T1/T4): SMB has no client facilities. Shifts are tied to the employer's own
+ * work sites (Work Sites menu), so SMB never sees "Facility" or "Client" wording here.
+ */
+const SCHEDULE_SITE_TERMS = {
+  staffing: { one: "Facility", all: "All Facilities", select: "Select Facility", scope: "across all facilities" },
+  smb: { one: "Work site", all: "All work sites", select: "Select work site", scope: "across all work sites" },
+} as const;
 
 type RangePreset = "this_week" | "next_7" | "next_14" | "next_30" | "custom";
 
@@ -201,6 +211,8 @@ type DepartmentOption = {
 
 export default function SchedulePageClient() {
   const router = useRouter();
+  const isSmb = useSeededTenantEdition() === "smb";
+  const siteTerms = SCHEDULE_SITE_TERMS[isSmb ? "smb" : "staffing"];
   const pathname = usePathname() ?? "/admin_recruiter/calendar/shifts";
   const searchParams = useSearchParams();
   const urlView: ScheduleViewMode = searchParams.get("view") === "list" ? "list" : "calendar";
@@ -634,7 +646,7 @@ export default function SchedulePageClient() {
       "End",
       "Title",
       "Department",
-      "Facility",
+      siteTerms.one,
       "Rate",
       "Notes",
     ];
@@ -867,7 +879,8 @@ export default function SchedulePageClient() {
 
   const secondaryFilters = (
     [
-      { key: "client", label: "Client", allLabel: "All clients", options: Array.from(new Set(employees.map((employee) => employee.client).filter(Boolean))).map((value) => ({ value: value!, label: value! })) },
+      // SMB has no clients: the Client filter is Staffing-only.
+      ...(isSmb ? [] : [{ key: "client", label: "Client", allLabel: "All clients", options: Array.from(new Set(employees.map((employee) => employee.client).filter(Boolean))).map((value) => ({ value: value!, label: value! })) }] as const),
       { key: "position", label: "Position", allLabel: "All positions", options: Array.from(new Set(employees.map((employee) => employee.jobRole).filter(Boolean))).map((value) => ({ value, label: value })) },
       { key: "location", label: "Location", allLabel: "All locations", options: Array.from(new Set(employees.map((employee) => employee.location).filter(Boolean))).map((value) => ({ value: value!, label: value! })) },
       { key: "status", label: "Status", allLabel: "All statuses", options: Array.from(new Set(employees.map((employee) => employee.status).filter(Boolean))).map((value) => ({ value: value!, label: value! })) },
@@ -886,7 +899,7 @@ export default function SchedulePageClient() {
             Schedules
           </h1>
           <p className="mt-1 text-xs leading-4 text-[#6B7280]">
-            View and manage employee schedules across all facilities
+            View and manage {isSmb ? "worker" : "employee"} schedules {siteTerms.scope}
           </p>
         </div>
 
@@ -1169,14 +1182,14 @@ export default function SchedulePageClient() {
                 />
               ))}
               <SettingsSelect
-                aria-label="Filter by facility"
+                aria-label={`Filter by ${siteTerms.one.toLowerCase()}`}
                 value={selectedFacility}
                 onChange={setSelectedFacility}
                 className="min-w-0 w-[calc(50%-0.25rem)] sm:w-[140px] md:w-[160px]"
                 size="sm"
                 triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[10px] leading-[15px] cursor-pointer"
                 options={[
-                  { value: "all", label: "All Facilities" },
+                  { value: "all", label: siteTerms.all },
                   ...facilities.map((f) => ({
                     value: f.id,
                     label: f.name,
@@ -1471,7 +1484,7 @@ export default function SchedulePageClient() {
                   </div>
                   <div>
                     <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-                      Facility
+                      {siteTerms.one}
                     </dt>
                     <dd className="mt-1 text-sm font-medium text-[#0F172A]">
                       {selectedShift.facility || "—"}
@@ -1542,15 +1555,15 @@ export default function SchedulePageClient() {
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#334155]">Facility</label>
+                    <label className="mb-1 block text-xs font-semibold text-[#334155]">{siteTerms.one}</label>
                     <SettingsSelect
-                      aria-label="Select facility"
+                      aria-label={`Select ${siteTerms.one.toLowerCase()}`}
                       value={editShiftFacilityId}
                       onChange={setEditShiftFacilityId}
-                      placeholder="Select Facility"
+                      placeholder={siteTerms.select}
                       triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
                       options={[
-                        { value: "", label: "Select Facility" },
+                        { value: "", label: siteTerms.select },
                         ...facilities.map((f) => ({
                           value: f.id,
                           label: f.name,
@@ -1721,15 +1734,15 @@ export default function SchedulePageClient() {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#334155]">Facility</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#334155]">{siteTerms.one}</label>
                   <SettingsSelect
-                    aria-label="Select facility"
+                    aria-label={`Select ${siteTerms.one.toLowerCase()}`}
                     value={newShiftFacilityId}
                     onChange={setNewShiftFacilityId}
-                    placeholder="Select Facility"
+                    placeholder={siteTerms.select}
                     triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
                     options={[
-                      { value: "", label: "Select Facility" },
+                      { value: "", label: siteTerms.select },
                       ...facilities.map((f) => ({
                         value: f.id,
                         label: f.name,

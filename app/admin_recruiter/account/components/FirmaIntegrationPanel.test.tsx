@@ -23,7 +23,7 @@ describe("FirmaIntegrationPanel", () => {
     global.fetch = originalFetch;
   });
 
-  it("shows global fallback source when tenant workspace is null", async () => {
+  it("shows a connected status for the shared fallback without exposing workspace ids", async () => {
     global.fetch = vi.fn(async () =>
       Response.json({
         firma_workspace_id: null,
@@ -33,15 +33,55 @@ describe("FirmaIntegrationPanel", () => {
       })
     ) as typeof fetch;
 
-    render(<FirmaIntegrationPanel />);
+    const { container } = render(<FirmaIntegrationPanel />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Effective workspace:/)).toBeInTheDocument();
+      expect(screen.getByText(/Connected \(shared platform workspace\)/)).toBeInTheDocument();
     });
 
-    expect(screen.getByText("workspace_global_test")).toBeInTheDocument();
-    expect(screen.getByText(/Server environment fallback/)).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain("workspace_global_test");
     expect(screen.queryByText(/No e-signature workspace is configured/i)).not.toBeInTheDocument();
+  });
+
+  it("shows Connected for the organization workspace and hides its id", async () => {
+    global.fetch = vi.fn(async () =>
+      Response.json({
+        firma_workspace_id: "ws_tenant_123",
+        effective_workspace_id: "ws_tenant_123",
+        env_fallback_workspace_id: null,
+        source: "tenant",
+      })
+    ) as typeof fetch;
+
+    const { container } = render(<FirmaIntegrationPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Connected")).toBeInTheDocument();
+    });
+    expect(container.innerHTML).not.toContain("ws_tenant_123");
+  });
+
+  it("replaces a raw provider provisioning error with a plain message (BUG-548)", async () => {
+    global.fetch = vi.fn(async () =>
+      Response.json({
+        firma_workspace_id: null,
+        effective_workspace_id: "ws_fallback_9",
+        env_fallback_workspace_id: "ws_fallback_9",
+        source: "env",
+        firma_workspace_provisioning_status: "failed",
+        firma_workspace_provisioning_error:
+          "Firma returned workspace ws_new_1 but it is not visible on GET /workspaces",
+      })
+    ) as typeof fetch;
+
+    const { container } = render(<FirmaIntegrationPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Unable to create the e-signature workspace.")).toBeInTheDocument();
+    });
+    expect(container.innerHTML).not.toContain("ws_new_1");
+    expect(container.innerHTML).not.toContain("GET /workspaces");
+    expect(container.innerHTML).not.toContain("ws_fallback_9");
   });
 
   it("warns when neither tenant workspace nor env fallback is configured", async () => {
@@ -60,7 +100,6 @@ describe("FirmaIntegrationPanel", () => {
       expect(screen.getByText(/No e-signature workspace is configured/i)).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/Not configured/)).toBeInTheDocument();
-    expect(screen.getByText(/None/)).toBeInTheDocument();
+    expect(screen.getByText(/Not connected/)).toBeInTheDocument();
   });
 });
