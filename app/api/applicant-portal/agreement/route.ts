@@ -1,10 +1,63 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildWorkerAgreementSections } from "@/lib/admin/build-worker-agreement-sections";
 import type { AdminAttachmentRequirement } from "@/lib/onboarding/build-admin-attachment-requirements";
+import { formatApiError } from "@/lib/api/format-api-error";
+import { pickAgreementEmploymentType } from "@/lib/applicant-portal/agreement-employment-type";
 import { documentStatusLabel } from "@/lib/applicant-portal/documents";
 import { requireApprovedApplicant } from "@/lib/applicant-portal/request";
 import { resolveStorageAccessibleUrl } from "@/lib/supabase/resolve-storage-accessible-url";
+import type { SupabaseClient } from "@supabase/supabase-js";
 export const runtime = "nodejs";
+
+function oneJoin<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+/** The worker table has no employment_type column. Read the job, then payroll records. */
+async function loadAgreementEmploymentType(
+  supabase: SupabaseClient,
+  workerId: string,
+  tenantId: string
+): Promise<string | null> {
+  const [jobRes, payrollRes, workerRes] = await Promise.all([
+    supabase
+      .from("job_applications")
+      .select("job_requisitions(employment_type)")
+      .eq("worker_id", workerId)
+      .eq("tenant_id", tenantId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("workers")
+      .select("worker_type")
+      .eq("candidate_id", workerId)
+      .eq("tenant_id", tenantId)
+      .maybeSingle(),
+    supabase
+      .from("worker")
+      .select("converted_worker_type")
+      .eq("id", workerId)
+      .eq("tenant_id", tenantId)
+      .maybeSingle(),
+  ]);
+
+  if (jobRes.error) console.warn("[applicant-portal/agreement] job employment type", jobRes.error);
+  if (payrollRes.error) console.warn("[applicant-portal/agreement] payroll type", payrollRes.error);
+  if (workerRes.error) console.warn("[applicant-portal/agreement] converted type", workerRes.error);
+
+  const job = oneJoin(
+    (jobRes.data as { job_requisitions?: { employment_type?: string | null } | Array<{ employment_type?: string | null }> | null } | null)
+      ?.job_requisitions
+  );
+
+  return pickAgreementEmploymentType([
+    job?.employment_type,
+    payrollRes.data?.worker_type,
+    workerRes.data?.converted_worker_type,
+  ]);
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -14,7 +67,7 @@ export async function GET(req: NextRequest) {
     const workerId = auth.applicant.id;
     const tenantId = auth.applicant.tenant_id;
 
-    const [firmaRes, docsRes, reviewsRes, submittedRes, requiredRes, agreementsRes, workerRes] = await Promise.all([
+    const [firmaRes, docsRes, reviewsRes, submittedRes, requiredRes, agreementsRes, employmentType] = await Promise.all([
       auth.supabase
         .from("worker_firma_signing_sessions")
         .select("signing_request_id,firma_status,iframe_url,updated_at")
@@ -28,7 +81,8 @@ export async function GET(req: NextRequest) {
           "document_url, document_name, agreement_w2_url, agreement_i9_url, updated_at"
         )
         .eq("worker_id", workerId)
-        .maybeSingle(),
+        .order("updated_at", { ascending: false })
+        .limit(1),
       auth.supabase
         .from("worker_legacy_document_reviews")
         .select("document_key, status, review_notes")
@@ -48,12 +102,7 @@ export async function GET(req: NextRequest) {
         .select("id, request_id, status, created_at")
         .eq("user_id", auth.user.id)
         .order("created_at", { ascending: false }),
-      auth.supabase
-        .from("worker")
-        .select("employment_type")
-        .eq("id", workerId)
-        .eq("tenant_id", tenantId)
-        .maybeSingle(),
+      loadAgreementEmploymentType(auth.supabase, workerId, tenantId),
     ]);
 
     if (firmaRes.error) throw firmaRes.error;
@@ -62,9 +111,8 @@ export async function GET(req: NextRequest) {
     if (submittedRes.error) throw submittedRes.error;
     if (requiredRes.error) throw requiredRes.error;
     if (agreementsRes.error) throw agreementsRes.error;
-    if (workerRes.error) throw workerRes.error;
 
-    const docs = docsRes.data;
+    const docs = Array.isArray(docsRes.data) ? docsRes.data[0] : docsRes.data;
     const legacyDocumentReviews = Object.fromEntries(
       (reviewsRes.data ?? [])
         .map((row) => {
@@ -175,10 +223,7 @@ export async function GET(req: NextRequest) {
         iframe_url: firmaSigning?.iframe_url ?? null,
         updated_at: firmaSigning?.updated_at ?? null,
       },
-      employmentType:
-        typeof workerRes.data?.employment_type === "string"
-          ? workerRes.data.employment_type
-          : null,
+      employmentType,
     };
 
     const agreements = (agreementsRes.data ?? []).map((row) => ({
@@ -221,7 +266,7 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     console.error("[applicant-portal/agreement:get]", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Could not load agreement" },
+      { error: formatApiError(err, "Could not load agreement") },
       { status: 500 }
     );
   }
