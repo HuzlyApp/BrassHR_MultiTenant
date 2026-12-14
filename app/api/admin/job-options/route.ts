@@ -5,6 +5,7 @@ import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { industryKeyFromLegacyLabel } from "@/lib/ai-catalog/industry-catalog";
 import { resolveOnboardingLibraryForFlows } from "@/lib/onboarding/onboarding-libraries";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 export async function GET() {
   const auth = await requireStaffApiSession();
@@ -48,6 +49,37 @@ export async function GET() {
     const error = professions.error ?? specialties.error ?? workflows.error ?? tenant.error;
     if (error) throw error;
 
+    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+    let departments: Array<{ id: string; name: string }> = [];
+    let locations: Array<{ id: string; name: string }> = [];
+    if (smb) {
+      const [departmentRows, locationRows] = await Promise.all([
+        supabase
+          .from("departments")
+          .select("id, name")
+          .eq("tenant_id", tenantId)
+          .eq("is_active", true)
+          .order("name"),
+        supabase
+          .from("facilities")
+          .select("id, name, facility_name")
+          .eq("tenant_id", tenantId)
+          .is("archived_at", null)
+          .order("name"),
+      ]);
+      if (departmentRows.error) throw departmentRows.error;
+      if (locationRows.error) throw locationRows.error;
+      departments = (departmentRows.data ?? [])
+        .map((row) => ({ id: String(row.id), name: String(row.name ?? "").trim() }))
+        .filter((row) => row.id && row.name);
+      locations = (locationRows.data ?? [])
+        .map((row) => ({
+          id: String(row.id),
+          name: String(row.name ?? row.facility_name ?? "").trim(),
+        }))
+        .filter((row) => row.id && row.name);
+    }
+
     const tenantName = tenant.data?.name ? String(tenant.data.name).trim() : "";
     const employerOfRecordOptions = tenantName
       ? [{ id: String(tenant.data?.id ?? tenantId), name: tenantName }]
@@ -65,6 +97,8 @@ export async function GET() {
           : [],
       employmentTypes: EMPLOYMENT_TYPES,
       sourceTypes: SOURCE_TYPES,
+      departments,
+      locations,
       employerOfRecordOptions,
       canManageWorkflows: auth.role === "admin" || auth.godAdmin,
       primaryIndustryKey,

@@ -8,6 +8,26 @@ import { JobReviewEditModal } from "./JobReviewEditModal";
 import { defaultJobFormUiState } from "./job-form-shared";
 import type { JobRequisitionInput } from "@/lib/jobs/types";
 
+it("shows Department and Location on the SMB requisition step only", () => {
+  const props = {
+    job: { sourceType: "Internal" as const, employmentType: "W2" as const },
+    ui: defaultJobFormUiState(),
+    fieldErrors: {},
+    professions: [],
+    employmentTypes: ["W2" as const],
+    onJobChange: vi.fn(),
+    onUiChange: vi.fn(),
+    departments: [{ id: "dept-1", name: "Kitchen" }],
+    locations: [{ id: "site-1", name: "Austin Store" }],
+  };
+  const staffing = render(<JobFormStepRequisition {...props} />);
+  expect(screen.queryByLabelText(/^Department/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Location/)).not.toBeInTheDocument();
+  staffing.rerender(<JobFormStepRequisition {...props} isSmb />);
+  expect(screen.getByLabelText(/^Department/)).toBeInTheDocument();
+  expect(screen.getByLabelText(/^Location/)).toBeInTheDocument();
+});
+
 it("explains position limits, selects the old value, and bounds typed values", () => {
   const onUiChange = vi.fn();
   render(<JobFormStepRequisition job={{ sourceType: "Internal", professionId: "profession-a", employmentType: "W2" }} ui={defaultJobFormUiState()} fieldErrors={{}} professions={[]} employmentTypes={["W2"]} onJobChange={vi.fn()} onUiChange={onUiChange} />);

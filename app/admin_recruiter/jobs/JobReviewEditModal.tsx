@@ -54,6 +54,8 @@ import { JobFormRequiredMark } from "./JobFormRequiredMark";
 
 export type ReviewEditFieldId =
   | "jobId"
+  | "department"
+  | "smbLocation"
   | "jobTitle"
   | "profession"
   | "jobLocation"
@@ -105,6 +107,8 @@ type Props = {
   /** CSS vars for portal (Radix mounts outside tenant branding wrapper). */
   brandVars?: CSSProperties;
   professions: JobFormOption[];
+  departments?: JobFormOption[];
+  locations?: JobFormOption[];
   employmentTypes: EmploymentType[];
   sourceTypes: SourceType[];
   employerOfRecordOptions: JobFormOption[];
@@ -235,6 +239,17 @@ function applicationDeadlineBounds() {
   };
 }
 
+function catalogChoices(
+  options: JobFormOption[],
+  selectedId: string | null | undefined,
+  selectedName: string | null | undefined,
+  fallbackName: string
+): JobFormOption[] {
+  const id = selectedId?.trim() ?? "";
+  if (!id || options.some((item) => item.id === id)) return options;
+  return [{ id, name: selectedName?.trim() || fallbackName }, ...options];
+}
+
 export function JobReviewEditModal({
   open,
   field,
@@ -244,6 +259,8 @@ export function JobReviewEditModal({
   brandStyle,
   brandVars,
   professions,
+  departments = [],
+  locations = [],
   employmentTypes,
   sourceTypes,
   employerOfRecordOptions,
@@ -392,6 +409,72 @@ export function JobReviewEditModal({
                   placeholder="Optional, e.g. REQ-1024"
                   autoComplete="off"
                 />
+              </div>
+            ) : null}
+
+            {field === "department" ? (
+              <div>
+                <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-department">
+                  Department
+                </label>
+                <select
+                  id="review-edit-department"
+                  className={JOB_FORM_SELECT_CLASS}
+                  style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+                  value={draft.job.departmentId ?? ""}
+                  onChange={(event) => {
+                    const nextId = event.target.value || null;
+                    const selected = departments.find((item) => item.id === nextId);
+                    setDraft((current) => ({
+                      ...current,
+                      job: {
+                        ...current.job,
+                        departmentId: nextId,
+                        department: selected?.name ?? null,
+                      },
+                    }));
+                  }}
+                >
+                  <option value="">Select department</option>
+                  {catalogChoices(departments, draft.job.departmentId, draft.job.department, "Selected department").map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            {field === "smbLocation" ? (
+              <div>
+                <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-smb-location">
+                  Location
+                </label>
+                <select
+                  id="review-edit-smb-location"
+                  className={JOB_FORM_SELECT_CLASS}
+                  style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+                  value={draft.job.facilityId ?? ""}
+                  onChange={(event) => {
+                    const nextId = event.target.value || null;
+                    const selected = locations.find((item) => item.id === nextId);
+                    setDraft((current) => ({
+                      ...current,
+                      job: {
+                        ...current.job,
+                        facilityId: nextId,
+                        facility: selected?.name ?? null,
+                      },
+                    }));
+                  }}
+                >
+                  <option value="">Select location</option>
+                  {catalogChoices(locations, draft.job.facilityId, draft.job.facility, "Selected location").map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             ) : null}
 
