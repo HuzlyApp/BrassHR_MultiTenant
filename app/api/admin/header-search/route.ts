@@ -29,6 +29,10 @@ type JobRow = {
   location: string | null;
   employment_type?: string | null;
   placement_type?: string | null;
+  source_type?: string | null;
+  msp_name?: string | null;
+  msp_client?: string | null;
+  external_requisition_id?: string | null;
 };
 
 function personName(row: WorkerRow): string {
@@ -111,7 +115,7 @@ export async function GET(req: NextRequest) {
         .from("job_requisitions")
         .select(
           smb
-            ? "id, public_title, internal_requisition_number, status, location, employment_type, placement_type, source_type, msp_name, msp_client, source_job_id"
+            ? "id, public_title, internal_requisition_number, status, location, employment_type, placement_type, source_type, msp_name, msp_client, external_requisition_id"
             : "id, public_title, source_job_title, status, location"
         )
         .eq("tenant_id", tenantId)
@@ -153,7 +157,7 @@ export async function GET(req: NextRequest) {
     if (smb && candidateIdSet.size > 0) {
       const { data: appLinks } = await supabase
         .from("job_applications")
-        .select("worker_id, job_requisitions(employment_type, placement_type, source_type, msp_name, msp_client, source_job_id)")
+        .select("worker_id, job_requisitions(employment_type, placement_type, source_type, msp_name, msp_client, external_requisition_id)")
         .eq("tenant_id", tenantId)
         .in("worker_id", Array.from(candidateIdSet));
       const appsByWorker = new Map<string, Array<{
@@ -162,13 +166,13 @@ export async function GET(req: NextRequest) {
         source_type?: unknown;
         msp_name?: unknown;
         msp_client?: unknown;
-        source_job_id?: unknown;
+        external_requisition_id?: unknown;
       }>>();
       for (const link of (appLinks ?? []) as Array<{
         worker_id?: string | null;
         job_requisitions?:
-          | { employment_type?: unknown; placement_type?: unknown; source_type?: unknown; msp_name?: unknown; msp_client?: unknown; source_job_id?: unknown }
-          | Array<{ employment_type?: unknown; placement_type?: unknown; source_type?: unknown; msp_name?: unknown; msp_client?: unknown; source_job_id?: unknown }>
+          | { employment_type?: unknown; placement_type?: unknown; source_type?: unknown; msp_name?: unknown; msp_client?: unknown; external_requisition_id?: unknown }
+          | Array<{ employment_type?: unknown; placement_type?: unknown; source_type?: unknown; msp_name?: unknown; msp_client?: unknown; external_requisition_id?: unknown }>
           | null;
       }>) {
         const wid = link.worker_id?.trim() ?? "";

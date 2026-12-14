@@ -241,6 +241,8 @@ export function isStaffingOnlyRecordForSmb(row: {
   mspClient?: unknown;
   source_job_id?: unknown;
   sourceJobId?: unknown;
+  external_requisition_id?: unknown;
+  externalRequisitionId?: unknown;
 }): boolean {
   const emp = cleanText(row.employment_type ?? row.employmentType);
   if (isRnrEmploymentType(emp) || emp.toUpperCase() === "EOR") return true;
@@ -253,7 +255,8 @@ export function isStaffingOnlyRecordForSmb(row: {
   if (
     Boolean(cleanText(row.msp_name ?? row.mspName)) ||
     Boolean(cleanText(row.msp_client ?? row.mspClient)) ||
-    Boolean(cleanText(row.source_job_id ?? row.sourceJobId))
+    Boolean(cleanText(row.source_job_id ?? row.sourceJobId)) ||
+    Boolean(cleanText(row.external_requisition_id ?? row.externalRequisitionId))
   ) {
     return true;
   }
