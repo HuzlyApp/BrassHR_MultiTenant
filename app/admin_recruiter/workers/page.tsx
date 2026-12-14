@@ -810,7 +810,7 @@ export default function WorkersPage() {
             title="Approve an applicant through their assigned W2 or 1099 onboarding workflow."
             className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-3 py-2 text-center text-sm text-white sm:flex-none"
           >
-            {isSmb ? "Add employee from applicants" : "Add worker from applicants"}
+            Add worker from applicants
           </Link>
         ) : null}
         <button

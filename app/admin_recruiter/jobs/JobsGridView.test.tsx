@@ -56,3 +56,28 @@ describe("SMB job card menu", () => {
     expect(handlers.onReopenJob).toHaveBeenCalledWith("job-1");
   });
 });
+
+describe("Internal badge (BUG-545)", () => {
+  function renderCards(isSmb: boolean) {
+    return render(
+      <JobsGridView
+        jobs={[{ id: "job-1", public_title: "Cashier", status: "open", source_type: "Internal" } as JobListRow]}
+        loading={false}
+        emptyMessage="None"
+        tenantSlug="qa"
+        isSmb={isSmb}
+        {...handlers}
+      />
+    );
+  }
+
+  it("hides the Internal label on SMB job cards", () => {
+    renderCards(true);
+    expect(screen.queryByText("Internal")).toBeNull();
+  });
+
+  it("keeps the Internal label for Staffing", () => {
+    renderCards(false);
+    expect(screen.getByText("Internal")).toBeTruthy();
+  });
+});

@@ -118,7 +118,7 @@ export function WorkersMetricsCards({ counts, loading = false, isSmb = false }: 
                 <p className="truncate text-xs text-[#64748B]">
                   {counts?.topDepartment
                     ? `Most: ${counts.topDepartment.name} (${counts.topDepartment.count})`
-                    : "No departments set yet"}
+                    : "No one is assigned to a department yet"}
                 </p>
               ) : null}
               <p className="text-2xl font-semibold leading-8 text-black">

@@ -60,6 +60,14 @@ export type SmbEventItem = {
   href: string;
 };
 
+/** FSD H3 / 4.3: a person still waiting on onboarding (Needs Attention widget). */
+export type SmbNeedsAttentionItem = {
+  id: string;
+  name: string;
+  subtitle: string;
+  href: string;
+};
+
 export type SmbWorkforceDay = {
   date: string;
   label: string;
@@ -92,6 +100,8 @@ export type SmbDashboardPayload = {
   upcomingEvents: SmbEventItem[];
   /** FSD H4: open jobs grouped by department and location (replaces Staffing's Jobs by Client). */
   openJobs: SmbOpenJobsGroup[];
+  /** FSD H3: people waiting on onboarding, longest-waiting first. */
+  needsAttention: SmbNeedsAttentionItem[];
 };
 
 type AttendanceRow = {
@@ -285,6 +295,22 @@ function rowsOrEmpty<T>(label: string, res: { data: unknown; error: { message: s
   return (res.data ?? []) as T[];
 }
 
+/** Needs Attention: people in onboarding, longest-waiting first (FSD H3). */
+export function buildNeedsAttention(
+  rows: ReadonlyArray<NameRow & { created_at: string | null }>,
+  now: Date = new Date()
+): SmbNeedsAttentionItem[] {
+  return [...rows]
+    .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")))
+    .slice(0, FEED_LIMIT)
+    .map((row) => ({
+      id: row.id,
+      name: applicantDisplayName(row.first_name, row.last_name),
+      subtitle: row.created_at ? `Started onboarding ${agoLabel(row.created_at, now).toLowerCase()}` : "Onboarding",
+      href: `/admin_recruiter/new/profile/${encodeURIComponent(row.id)}`,
+    }));
+}
+
 export async function buildSmbDashboardPayload(
   supabase: SupabaseClient,
   tenantId: string,
@@ -360,7 +386,7 @@ export async function buildSmbDashboardPayload(
       .limit(500),
     supabase
       .from("worker")
-      .select("id, created_at", { count: "exact" })
+      .select("id, first_name, last_name, created_at", { count: "exact" })
       .eq("tenant_id", tenantId)
       .in("status", ONBOARDING_STATUSES)
       .order("created_at", { ascending: false })
@@ -428,7 +454,7 @@ export async function buildSmbDashboardPayload(
   const weekShifts = rowsOrEmpty<ScheduleShiftRow>("employee_schedule_shifts", weekShiftsRes);
   const attendance = rowsOrEmpty<AttendanceRow>("applicant_attendance_logs", attendanceRes);
   const pendingRequests = rowsOrEmpty<{ id: string; created_at: string }>("worker_requests:pending", pendingRequestsRes);
-  const onboarding = rowsOrEmpty<{ id: string; created_at: string }>("worker:onboarding", onboardingRes);
+  const onboarding = rowsOrEmpty<NameRow & { created_at: string }>("worker:onboarding", onboardingRes);
   const recentHires = rowsOrEmpty<NameRow & { candidate_id: string; converted_at: string }>("workers", recentHiresRes);
   const recentHolidays = rowsOrEmpty<{ id: string; name: string; holiday_date: string; created_at: string }>(
     "tenant_holidays:recent",
@@ -512,7 +538,7 @@ export async function buildSmbDashboardPayload(
   // Recent activity
   const activity: SmbActivityItem[] = [
     ...attendance.slice(0, FEED_LIMIT).map((row): SmbActivityItem => {
-      const name = nameOf(candidateNames, row.worker_id, "An employee");
+      const name = nameOf(candidateNames, row.worker_id, "A worker");
       const clockedOut = row.status === "clocked_out" && row.clock_out_at;
       const at = clockedOut ? (row.clock_out_at as string) : row.clock_in_at;
       return {
@@ -528,7 +554,7 @@ export async function buildSmbDashboardPayload(
     ...recentHires
       .filter((row) => row.converted_at)
       .map((row): SmbActivityItem => {
-        const name = applicantDisplayName(row.first_name, row.last_name) || "A new employee";
+        const name = applicantDisplayName(row.first_name, row.last_name) || "A new worker";
         return {
           id: `hire-${row.id}`,
           kind: "recruitment",
@@ -560,7 +586,7 @@ export async function buildSmbDashboardPayload(
     ...recentRequests.map((row): SmbActivityItem => ({
       id: `request-${row.id}`,
       kind: "time_off",
-      title: `${nameOf(candidateNames, row.worker_id, "An employee")} requested ${
+      title: `${nameOf(candidateNames, row.worker_id, "A worker")} requested ${
         row.request_type === "time_off" && row.off_type ? row.off_type.toLowerCase() : REQUEST_TYPE_LABEL[row.request_type] ?? "a request"
       }`,
       subtitle: row.status === "pending" ? "Awaiting review" : `Request ${row.status}`,
@@ -663,6 +689,7 @@ export async function buildSmbDashboardPayload(
     },
     recentActivity: activity,
     upcomingEvents,
+    needsAttention: buildNeedsAttention(onboarding, now),
     openJobs: groupOpenJobsByDepartmentLocation(
       rowsOrEmpty<{ department: string | null; facility_name: string | null; location: string | null }>(
         "job_requisitions:open",

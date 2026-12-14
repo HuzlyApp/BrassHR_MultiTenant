@@ -65,6 +65,7 @@ import {
   isCenterAlignedJobColumn,
   loadJobColumnOrder,
   saveJobColumnOrder,
+  smbJobColumns,
   visibleJobColumnsForTab,
   type JobColumnId,
   type JobSortField,
@@ -79,7 +80,7 @@ import { JobsCardBulkSelectHeader } from "./JobsCardBulkSelectHeader";
 import { JobsViewToggle, type JobsListingView } from "./JobsViewToggle";
 import { JobsAdvancedSearchBar } from "./JobsAdvancedSearchBar";
 import { jobMatchesDashboardSearchTags } from "@/lib/jobs/jobs-list-search";
-import { jobFormJobTypesInclude, parseJobFormJobTypes } from "./job-form-shared";
+import { jobFormJobTypesInclude, parseJobFormJobTypes, SMB_HIDDEN_JOB_FORM_JOB_TYPES } from "./job-form-shared";
 import { parseSkillsFilterParam } from "@/lib/jobs/application-skills-filter";
 import { CandidatesListSkeleton } from "@/app/admin_recruiter/candidates/CandidatesListSkeleton";
 import AddCandidateModal from "@/app/admin_recruiter/applications/AddCandidateModal";
@@ -155,10 +156,7 @@ function parseJobTab(value: string | null): JobTab {
 }
 
 /** Staffing contract job types left out of the SMB Placement Type filter (FSD J5). */
-const SMB_HIDDEN_PLACEMENT_FILTER_VALUES: ReadonlySet<string> = new Set([
-  "Travel Contract",
-  "Local Contract",
-]);
+const SMB_HIDDEN_PLACEMENT_FILTER_VALUES = SMB_HIDDEN_JOB_FORM_JOB_TYPES;
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
@@ -2525,8 +2523,8 @@ export default function AdminRecruiterJobsPage() {
               )
             : JOB_COLUMN_OPTIONS
         }
-        value={filterJobColumnsForEdition(listColumnOrder, isSmb)}
-        defaultValue={filterJobColumnsForEdition(DEFAULT_JOB_COLUMNS, isSmb)}
+        value={isSmb ? smbJobColumns(listColumnOrder) : listColumnOrder}
+        defaultValue={isSmb ? smbJobColumns(DEFAULT_JOB_COLUMNS) : DEFAULT_JOB_COLUMNS}
         title="Edit Columns"
         description="Choose which columns appear in the jobs list and drag to reorder them."
         onSave={(order) => {

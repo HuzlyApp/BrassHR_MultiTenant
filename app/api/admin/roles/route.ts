@@ -8,6 +8,7 @@ import { parseRolePermissionGrants } from "@/lib/auth/parse-role-permissions";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadStaffRoles, matchStaffRole } from "@/lib/admin/staff-roles";
+import { omitFacilityPortalRolesForSmb } from "@/lib/auth/app-role";
 import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
@@ -127,15 +128,20 @@ export async function GET() {
         )
       );
 
-    return NextResponse.json({
-      edition,
-      roles: ((roles ?? []) as {
+    const listedRoles = omitFacilityPortalRolesForSmb(
+      (roles ?? []) as {
         role_key: string;
         label: string;
         description?: string | null;
         is_system?: boolean;
         is_admin?: boolean;
-      }[]).map((role) => ({
+      }[],
+      smb
+    );
+
+    return NextResponse.json({
+      edition,
+      roles: listedRoles.map((role) => ({
         roleKey: role.role_key,
         label: role.label,
         description: role.description ?? "",

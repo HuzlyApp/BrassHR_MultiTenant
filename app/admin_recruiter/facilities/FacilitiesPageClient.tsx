@@ -477,7 +477,7 @@ export default function FacilitiesPage() {
             {isSmb ? "Work Sites" : "Locations"}
           </h1>
           <p className={CANDIDATES_PAGE_SUBTITLE_CLASS} style={CANDIDATES_PAGE_SUBTITLE_STYLE}>
-            {isSmb ? "View work sites and assigned employees" : "View locations and assigned workers"}
+            {isSmb ? "View work sites and assigned workers" : "View locations and assigned workers"}
           </p>
         </div>
         {canEditOrganization ? (
@@ -597,7 +597,9 @@ export default function FacilitiesPage() {
         <section className="rounded-xl border border-[#E5E7EB] bg-white p-3 sm:p-4 lg:p-5">
           {!selectedFacility ? (
             <div className="rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-4 py-8 text-center text-sm text-[#6B7280] sm:px-6 sm:py-10">
-              Select a facility to view its applicants, workers, and managers.
+              {isSmb
+                ? "Select a work site to view its applicants, workers, and managers."
+                : "Select a facility to view its applicants, workers, and managers."}
             </div>
           ) : (
             <>

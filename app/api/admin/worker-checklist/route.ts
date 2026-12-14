@@ -543,7 +543,8 @@ export async function GET(req: NextRequest) {
       },
       {
         id: "new_hire",
-        title: "New Hire Agreement",
+        // SMB Edition FSD 3.3 group 5. Staffing keeps "New Hire Agreement".
+        title: smbTenant ? "New Hire Paperwork" : "New Hire Agreement",
         subtitle: "Payroll and workforce accounts",
         rows: [
           buildPipelineChecklistRow("w2_i9"),
@@ -554,7 +555,8 @@ export async function GET(req: NextRequest) {
       },
       {
         id: "final",
-        title: "Final Onboarding Steps",
+        // SMB Edition FSD 3.3 group 6. Staffing keeps "Final Onboarding Steps".
+        title: smbTenant ? "First Day Ready" : "Final Onboarding Steps",
         subtitle: "Welcome communication and badge",
         rows: [
           buildPipelineChecklistRow("welcome_email"),
@@ -568,8 +570,8 @@ export async function GET(req: NextRequest) {
       "Initial Screening",
       "Compliance Screening",
       smbTenant ? "Location / Role Requirements" : "Facility Requirements",
-      "New Hire Agreement",
-      "Final Onboarding",
+      smbTenant ? "New Hire Paperwork" : "New Hire Agreement",
+      smbTenant ? "First Day Ready" : "Final Onboarding",
     ]
 
     const docSectionDone = verifiedDone >= verifiedTotal

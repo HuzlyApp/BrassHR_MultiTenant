@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  JOB_FORM_JOB_TYPES,
+  jobFormJobTypesForEdition,
   jobFormJobTypesInclude,
   parseJobFormJobTypes,
   serializeJobFormJobTypes,
@@ -60,5 +62,23 @@ describe("job form employment type chips", () => {
   it("matches a filter against any selected type", () => {
     expect(jobFormJobTypesInclude("Full-time, Part-time", "Part-time")).toBe(true);
     expect(jobFormJobTypesInclude("Full-time, Part-time", "Permanent")).toBe(false);
+  });
+});
+
+describe("jobFormJobTypesForEdition (BUG-541)", () => {
+  it("hides Travel and Local Contract for SMB", () => {
+    const smb = jobFormJobTypesForEdition(true);
+    expect(smb).not.toContain("Travel Contract");
+    expect(smb).not.toContain("Local Contract");
+    expect(smb).toContain("Full-time");
+    expect(smb).toContain("Fixed term");
+  });
+
+  it("keeps an already-selected contract type visible so it can be cleared", () => {
+    expect(jobFormJobTypesForEdition(true, new Set(["Travel Contract"]))).toContain("Travel Contract");
+  });
+
+  it("offers every type to Staffing", () => {
+    expect(jobFormJobTypesForEdition(false)).toEqual([...JOB_FORM_JOB_TYPES]);
   });
 });

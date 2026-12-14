@@ -103,6 +103,28 @@ export function filterJobColumnsForEdition(
 }
 
 /**
+ * SMB Edition FSD J5: the jobs list shows the Employment Type (full-time, part-time, ...)
+ * column. Inserted after Placement type (or Location) when a layout does not have it yet.
+ */
+function ensureSmbEmploymentTypeColumn(columns: JobColumnId[]): JobColumnId[] {
+  if (columns.includes("jobType")) return columns
+  const next = [...columns]
+  const anchor = next.includes("placementType") ? "placementType" : "location"
+  const anchorIdx = next.indexOf(anchor)
+  if (anchorIdx >= 0) next.splice(anchorIdx + 1, 0, "jobType")
+  else {
+    const actionsIdx = next.indexOf("actions")
+    next.splice(actionsIdx >= 0 ? actionsIdx : next.length, 0, "jobType")
+  }
+  return next
+}
+
+/** Columns an SMB tenant sees for a saved layout: Staffing-only columns removed, Employment Type added. */
+export function smbJobColumns(columns: JobColumnId[]): JobColumnId[] {
+  return ensureSmbEmploymentTypeColumn(filterJobColumnsForEdition(columns, true))
+}
+
+/**
  * - SMB hides MSP/Client, MSP Source Job ID, and Commission Fee
  * - Internal tab hides MSP/Client
  * - All / MSP / Hot / status tabs default MSP/Client after Location when missing
@@ -116,7 +138,7 @@ export function visibleJobColumnsForTab(
     savedOrder && savedOrder.length > 0 ? [...savedOrder] : [...DEFAULT_JOB_COLUMNS]
 
   if (isSmb) {
-    return filterJobColumnsForEdition(base, true)
+    return smbJobColumns(base)
   }
 
   if (tab === "internal") {
