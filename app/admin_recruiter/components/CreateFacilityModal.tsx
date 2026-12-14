@@ -30,6 +30,8 @@ type Props = {
   open: boolean;
   workerId?: string;
   initialClientId?: string;
+  /** SMB work sites belong to the company, so the client organization picker stays hidden. */
+  hideClientOrganization?: boolean;
   onClose: () => void;
   onSuccess: (result: { assigned: boolean; facilityId?: string }) => void;
   onAssignExisting?: (facilityId: string) => Promise<void>;
@@ -55,6 +57,7 @@ export default function CreateFacilityModal({
   open,
   workerId,
   initialClientId = "",
+  hideClientOrganization = false,
   onClose,
   onSuccess,
   onAssignExisting,
@@ -89,7 +92,7 @@ export default function CreateFacilityModal({
   }, [open, initialClientId]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || hideClientOrganization) return;
     let active = true;
     setClientLoadError(null);
     void fetch("/api/admin/facilities", { cache: "no-store" })
@@ -100,7 +103,7 @@ export default function CreateFacilityModal({
       })
       .catch((error) => { if (active) { setClientOptions([]); setClientLoadError(error instanceof Error ? error.message : "Could not load client organizations."); } });
     return () => { active = false; };
-  }, [open]);
+  }, [open, hideClientOrganization]);
 
   useEffect(() => {
     if (!open) return;
@@ -248,7 +251,12 @@ export default function CreateFacilityModal({
 
   function validateClient(): boolean {
     const nextErrors: Partial<Record<keyof FacilityFormInput, string>> = {};
-    if (!form.clientId || !clientOptions.some((client) => client.id === form.clientId)) nextErrors.clientId = "Choose a client organization.";
+    if (
+      !hideClientOrganization &&
+      (!form.clientId || !clientOptions.some((client) => client.id === form.clientId))
+    ) {
+      nextErrors.clientId = "Choose a client organization.";
+    }
     const nameError = validateClientCompanyName(form.name, "Facility name");
     if (nameError) nextErrors.name = nameError;
     if (!form.streetAddress.trim()) nextErrors.streetAddress = "Street address is required.";
@@ -388,17 +396,21 @@ export default function CreateFacilityModal({
             </div>
           ) : null}
 
-          <label className="block">
-            <FieldLabel required>Client organization</FieldLabel>
-            <select className={FIELD} value={form.clientId ?? ""} aria-invalid={Boolean(errors.clientId)}
-              onChange={(event) => updateField("clientId", event.target.value)}>
-              <option value="">Select a client organization</option>
-              {clientOptions.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-            </select>
-            {errors.clientId ? <span role="alert" className="mt-1 block text-xs text-red-600">{errors.clientId}</span> : null}
-          </label>
-          {clientLoadError ? <p role="alert" className="text-sm text-red-600">{clientLoadError}</p> : null}
-          {!clientLoadError && clientOptions.length === 0 ? <p className="text-xs text-[#64748B]">Create a client organization before creating a facility.</p> : null}
+          {hideClientOrganization ? null : (
+            <>
+              <label className="block">
+                <FieldLabel required>Client organization</FieldLabel>
+                <select className={FIELD} value={form.clientId ?? ""} aria-invalid={Boolean(errors.clientId)}
+                  onChange={(event) => updateField("clientId", event.target.value)}>
+                  <option value="">Select a client organization</option>
+                  {clientOptions.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+                </select>
+                {errors.clientId ? <span role="alert" className="mt-1 block text-xs text-red-600">{errors.clientId}</span> : null}
+              </label>
+              {clientLoadError ? <p role="alert" className="text-sm text-red-600">{clientLoadError}</p> : null}
+              {!clientLoadError && clientOptions.length === 0 ? <p className="text-xs text-[#64748B]">Create a client organization before creating a facility.</p> : null}
+            </>
+          )}
 
           <div>
           <TextField

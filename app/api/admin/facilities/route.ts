@@ -1,8 +1,10 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { FacilityValidationError } from "@/lib/facilities/errors";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFacilitiesForTenant } from "@/lib/facilities/facility-management-service";
-import { createFacility, validateFacilityFormInput } from "@/lib/facilities/facility-service";
+import { createFacility, ensureSmbCompanyClient, validateFacilityFormInput } from "@/lib/facilities/facility-service";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import { verifyFacilityPostalCityMatch } from "@/lib/facilities/postal-verification";
 import type { CreateFacilityResult, FacilityFormInput } from "@/lib/facilities/types";
 import { resolveWorkerContext } from "@/lib/facilities/worker-access";
@@ -49,6 +51,29 @@ export async function GET(req: NextRequest) {
   }
 }
 
+async function prepareFacilityInput(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: FacilityFormInput
+): Promise<string | null> {
+  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+  if (smb && !parseRequiredUuid(input.clientId ?? "", "client organization").ok) {
+    input.clientId = await ensureSmbCompanyClient(supabase, tenantId);
+  }
+  return validateFacilityFormInput(input);
+}
+
+function duplicateFacilityResponse(facility: CreateFacilityResult["facility"] | FacilityFormInput | object) {
+  return NextResponse.json(
+    {
+      duplicate: true,
+      facility,
+      message: "A facility with this name and address already exists.",
+    },
+    { status: 409 }
+  );
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Record<string, unknown> & {
@@ -57,18 +82,6 @@ export async function POST(req: NextRequest) {
     };
 
     const input = parseFacilityInput(body);
-    const validationError = validateFacilityFormInput(input);
-    if (validationError) {
-      return NextResponse.json({ error: validationError }, { status: 400 });
-    }
-    const postalMismatch = await verifyFacilityPostalCityMatch(input);
-    if (postalMismatch && !postalMismatch.unverified) {
-      return NextResponse.json(
-        { error: postalMismatch.error, field: postalMismatch.field },
-        { status: 400 }
-      );
-    }
-
     const workerIdRaw = body.workerId?.trim() || "";
     const shouldAssign = body.assignToWorker !== false;
 
@@ -76,21 +89,18 @@ export async function POST(req: NextRequest) {
       const resolved = await resolveWorkerContext(workerIdRaw);
       if ("error" in resolved && resolved.error) return resolved.error;
 
+      const validationError = await prepareFacilityInput(resolved.supabase, resolved.tenantId, input);
+      if (validationError) return NextResponse.json({ error: validationError }, { status: 400 });
+      const postalMismatch = await verifyFacilityPostalCityMatch(input);
+      if (postalMismatch && !postalMismatch.unverified) {
+        return NextResponse.json({ error: postalMismatch.error, field: postalMismatch.field }, { status: 400 });
+      }
+
       const result = await createFacility(resolved.supabase, resolved.tenantId, input, {
         assignToWorkerAuthId: shouldAssign ? resolved.workerAuthId : undefined,
         staffUserId: resolved.staffUserId,
       });
-
-      if ("duplicate" in result && result.duplicate) {
-        return NextResponse.json(
-          {
-            duplicate: true,
-            facility: result.facility,
-            message: "A facility with this name and address already exists.",
-          },
-          { status: 409 }
-        );
-      }
+      if ("duplicate" in result && result.duplicate) return duplicateFacilityResponse(result.facility);
 
       const created = result as CreateFacilityResult;
       return NextResponse.json({
@@ -101,25 +111,22 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const tenantResolved = await resolveTenantContext(
+    const resolved = await resolveTenantContext(
       typeof body.tenantId === "string" ? body.tenantId : undefined
     );
-    if ("error" in tenantResolved && tenantResolved.error) return tenantResolved.error;
+    if ("error" in resolved && resolved.error) return resolved.error;
 
-    const result = await createFacility(tenantResolved.supabase, tenantResolved.tenantId, input, {
-      staffUserId: tenantResolved.staffUserId,
-    });
-
-    if ("duplicate" in result && result.duplicate) {
-      return NextResponse.json(
-        {
-          duplicate: true,
-          facility: result.facility,
-          message: "A facility with this name and address already exists.",
-        },
-        { status: 409 }
-      );
+    const validationError = await prepareFacilityInput(resolved.supabase, resolved.tenantId, input);
+    if (validationError) return NextResponse.json({ error: validationError }, { status: 400 });
+    const postalMismatch = await verifyFacilityPostalCityMatch(input);
+    if (postalMismatch && !postalMismatch.unverified) {
+      return NextResponse.json({ error: postalMismatch.error, field: postalMismatch.field }, { status: 400 });
     }
+
+    const result = await createFacility(resolved.supabase, resolved.tenantId, input, {
+      staffUserId: resolved.staffUserId,
+    });
+    if ("duplicate" in result && result.duplicate) return duplicateFacilityResponse(result.facility);
 
     const created = result as CreateFacilityResult;
     return NextResponse.json({
