@@ -155,7 +155,7 @@ export function takeClosestAttendanceLog(
 function rowFromParts(
   id: string,
   workerId: string,
-  name: string,
+  name: string | null | undefined,
   email: string | null,
   jobRole: string | null,
   jobRequisitionId: string | null,
@@ -171,7 +171,7 @@ function rowFromParts(
     id,
     worker_id: workerId,
     attendance_log_id: log?.id ?? null,
-    applicant_name: name.trim() || "Worker",
+    applicant_name: name?.trim() || "Worker",
     applicant_email: email,
     job_role: jobRole,
     job_requisition_id: jobRequisitionId,
@@ -200,7 +200,7 @@ export function buildClockInRows(
   now = new Date()
 ): ClockInRow[] {
   const logsByPersonDate = new Map<string, ClockInAttendanceLog[]>();
-  for (const log of [...logs].sort((a, b) => a.clockInAt.localeCompare(b.clockInAt))) {
+  for (const log of [...logs].sort((a, b) => (a.clockInAt ?? "").localeCompare(b.clockInAt ?? ""))) {
     const key = pairKey(log.workerId, log.attendanceDate);
     const bucket = logsByPersonDate.get(key) ?? [];
     bucket.push(log);
@@ -209,9 +209,9 @@ export function buildClockInRows(
 
   const rows: ClockInRow[] = [];
   const orderedShifts = [...shifts].sort((a, b) => {
-    const byDate = a.workDate.localeCompare(b.workDate);
+    const byDate = (a.workDate ?? "").localeCompare(b.workDate ?? "");
     if (byDate !== 0) return byDate;
-    return a.startTime.localeCompare(b.startTime);
+    return (a.startTime ?? "").localeCompare(b.startTime ?? "");
   });
 
   for (const shift of orderedShifts) {
@@ -244,7 +244,7 @@ export function buildClockInRows(
         rowFromParts(
           log.id,
           log.workerId,
-          log.employeeName || "Worker",
+          log.employeeName?.trim() || "Worker",
           log.email ?? null,
           log.jobRole ?? null,
           log.jobRequisitionId ?? null,

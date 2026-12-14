@@ -623,20 +623,63 @@ export default function ProfessionDocumentsPanel({
     setSaved(nextSaved);
   }, []);
 
+  const loadRequestRef = useRef(0);
+
   const load = useCallback(async (options?: { silent?: boolean }) => {
+    const requestId = ++loadRequestRef.current;
     if (!options?.silent) setLoading(true);
     setError(null);
     try {
       const response = await fetch("/api/admin/profession-documents", { cache: "no-store" });
       const payload = (await response.json()) as CatalogPayload;
       if (!response.ok) throw new Error(payload.error || "Could not load documents");
+      if (requestId !== loadRequestRef.current) return;
       applyPayload(payload);
     } catch (err) {
+      if (requestId !== loadRequestRef.current) return;
       setError(err instanceof Error ? err.message : "Could not load documents");
     } finally {
-      if (!options?.silent) setLoading(false);
+      if (requestId === loadRequestRef.current && !options?.silent) setLoading(false);
     }
   }, [applyPayload]);
+
+  const rememberCreatedProfession = useCallback(
+    (
+      created: {
+        id?: string;
+        name?: string;
+        catalog_key?: string | null;
+        catalogKey?: string | null;
+        industry_key?: string | null;
+        industryKey?: string | null;
+      },
+      fallback: { name: string; industryKey: string; catalogKey?: string | null }
+    ) => {
+      const id = created.id?.trim();
+      if (!id) return;
+      const row = normalizeProfession({
+        id,
+        name: created.name?.trim() || fallback.name,
+        catalogKey: created.catalogKey ?? created.catalog_key ?? fallback.catalogKey ?? null,
+        industryKey: created.industryKey ?? created.industry_key ?? fallback.industryKey,
+        documents: [],
+      });
+      setProfessions((current) =>
+        current.some((item) => item.id === row.id)
+          ? current
+          : [...current, row].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setDrafts((current) => (current[row.id] ? current : { ...current, [row.id]: [] }));
+      setSaved((current) => (current[row.id] ? current : { ...current, [row.id]: "[]" }));
+      if (row.catalogKey) {
+        setAvailableProfessions((current) =>
+          current.filter((option) => option.key !== row.catalogKey)
+        );
+      }
+      setExpandedByIndustry((current) => ({ ...current, [fallback.industryKey]: true }));
+    },
+    []
+  );
 
   useEffect(() => {
     void load();
@@ -1148,14 +1191,30 @@ export default function ProfessionDocumentsPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const payload = (await response.json()) as { error?: string; profession?: { id?: string } };
+      const payload = (await response.json()) as {
+        error?: string;
+        profession?: {
+          id?: string;
+          name?: string;
+          catalog_key?: string | null;
+          catalogKey?: string | null;
+          industry_key?: string | null;
+          industryKey?: string | null;
+        };
+      };
       if (!response.ok) throw new Error(payload.error || "Could not add profession");
-      const createdId = payload.profession?.id?.trim() || null;
       setCustomNameByIndustry((current) => ({ ...current, [body.industryKey]: "" }));
       setSelectedCatalogKeyByIndustry((current) => ({ ...current, [body.industryKey]: "" }));
       setConfirmRemove(false);
       toast.success("Profession added");
       await load({ silent: true });
+      if (payload.profession) {
+        rememberCreatedProfession(payload.profession, {
+          name: body.name?.trim() || body.catalogKey || "Profession",
+          industryKey: body.industryKey,
+          catalogKey: body.catalogKey ?? null,
+        });
+      }
       setExpandedByIndustry((current) => ({ ...current, [body.industryKey]: true }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not add profession");
@@ -1259,7 +1318,15 @@ export default function ProfessionDocumentsPanel({
           industryKey: industryKeyForCreate,
         }),
       });
-      const payload = (await response.json()) as { error?: string; profession?: { id?: string } };
+      const payload = (await response.json()) as {
+        error?: string;
+        profession?: {
+          id?: string;
+          name?: string;
+          catalog_key?: string | null;
+          industry_key?: string | null;
+        };
+      };
       if (!response.ok) throw new Error(payload.error || "Could not add profession");
       const createdId = payload.profession?.id?.trim() || null;
       if (createdId && value.assessmentIds.length) {
@@ -1268,6 +1335,12 @@ export default function ProfessionDocumentsPanel({
       setCustomProfessionIndustryKey(null);
       toast.success("Profession added");
       await load({ silent: true });
+      if (payload.profession) {
+        rememberCreatedProfession(payload.profession, {
+          name: value.name,
+          industryKey: industryKeyForCreate,
+        });
+      }
       setExpandedByIndustry((current) => ({
         ...current,
         [industryKeyForCreate]: true,
