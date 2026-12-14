@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { removeStoredStorageFile } from "@/lib/supabase/resolve-storage-accessible-url";
 import type { TenantOnboardingConfig, TenantRequiredDocument } from "@/lib/onboarding/types";
 
 export const PROFESSION_DOCUMENT_KINDS = ["certificate", "license", "vaccination", "other"] as const;
@@ -548,6 +549,10 @@ export async function deleteWorkerDocumentFile(
   if (!worker) throw new Error("Worker is required.");
 
   if (input.professionUploadId) {
+    const existing = await supabase.from("worker_profession_document_uploads").select("file_url")
+      .eq("tenant_id", tenantId).eq("worker_id", worker).eq("id", input.professionUploadId).maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data?.file_url) await removeStoredStorageFile(supabase, existing.data.file_url);
     const { data, error } = await supabase
       .from("worker_profession_document_uploads")
       .delete()
@@ -562,6 +567,10 @@ export async function deleteWorkerDocumentFile(
   }
 
   if (input.submittedDocumentId) {
+    const existing = await supabase.from("worker_submitted_documents").select("file_url")
+      .eq("tenant_id", tenantId).eq("worker_id", worker).eq("id", input.submittedDocumentId).maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data?.file_url) await removeStoredStorageFile(supabase, existing.data.file_url);
     const { data, error } = await supabase
       .from("worker_submitted_documents")
       .delete()

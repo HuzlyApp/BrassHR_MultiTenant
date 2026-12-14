@@ -853,6 +853,7 @@ export async function applyStaffWorkflowStepAction(
     request?: Request;
     /** Staff completing a candidate's upload step after collecting the documents themselves. */
     onBehalfOfCandidate?: boolean;
+    adverseResultConfirmed?: boolean;
     /** The caller already sent this step's email before marking it complete. */
     skipConfiguredCompletionEmail?: boolean;
     agreedPayRate?: string | null;
@@ -882,6 +883,13 @@ export async function applyStaffWorkflowStepAction(
     stepRecordId: params.stepRecordId,
   });
   if (!ctx.ok) return ctx;
+
+  if (action === "complete" && [ctx.mapped.stepType, ctx.mapped.stepKey, ctx.record.step_type].some((value) => String(value ?? "").replaceAll("_", "-") === "adverse-action-process")) {
+    if (params.adverseResultConfirmed !== true || !note) return {
+      ok: false, status: 400, code: "ADVERSE_RESULT_REQUIRED",
+      error: "Confirm an adverse result and describe the completed action. This optional step can be left untouched when no adverse result exists.",
+    };
+  }
 
   const initial = staffEligibilityFor(ctx);
   if (ctx.applicationId && await isApplicationFrozen(supabase, tenantId, ctx.applicationId)) {

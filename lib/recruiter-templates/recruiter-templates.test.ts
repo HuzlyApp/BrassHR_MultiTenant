@@ -1,11 +1,17 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
   canPublish,
+  saveRecruiterTemplateSchema,
   syncRecruiterTemplateSchema,
   validateFieldMappings,
   validatePublishReady,
   validateRoleOrders,
 } from "@/lib/recruiter-templates/validation";
+
+it("rejects markup in document template names (BUG-404)", () => {
+  expect(saveRecruiterTemplateSchema.shape.name.safeParse('<img src="x">').success).toBe(false);
+  expect(saveRecruiterTemplateSchema.shape.name.safeParse("Employee agreement").success).toBe(true);
+});
 
 describe("validateRoleOrders", () => {
   it("flags duplicate signing orders", () => {

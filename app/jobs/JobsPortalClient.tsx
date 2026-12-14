@@ -374,6 +374,7 @@ export default function JobsPortalClient() {
   };
 
   const applySearchTags = (tags: string[]) => {
+    setLoading(true);
     const serialized = serializePublicJobsQueryTags(tags);
     const nextTags = parsePublicJobsQueryTags(serialized);
     setQueryTags(nextTags);

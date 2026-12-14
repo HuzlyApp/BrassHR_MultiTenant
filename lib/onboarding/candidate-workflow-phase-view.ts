@@ -148,23 +148,23 @@ async function syncMissingFlowSteps(
 
   const { data: flow, error } = await supabase
     .from("onboarding_flows")
-    .select("name, builder_draft")
+    .select("name, published_builder_draft")
     .eq("tenant_id", params.tenantId)
     .eq("id", flowId)
     .maybeSingle();
-  if (error || !flow?.builder_draft) return false;
+  if (error || !flow?.published_builder_draft) return false;
 
   const recordIds = params.records
     .filter((row) => asText(row.workflow_instance_id) === activeId)
     .map((row) => asText(row.snapshot_step_id))
     .filter((id): id is string => Boolean(id));
-  if (!workflowDraftHasNewSteps(recordIds, flow.builder_draft)) return false;
+  if (!workflowDraftHasNewSteps(recordIds, flow.published_builder_draft)) return false;
 
   await syncWorkflowInstanceToDraft(supabase, {
     tenantId: params.tenantId,
     instanceId: activeId,
     workerId: params.workerId,
-    draft: flow.builder_draft,
+    draft: flow.published_builder_draft,
     flowName: asText(flow.name),
   });
   return true;
@@ -258,6 +258,7 @@ export async function loadCandidateWorkflowPhaseView(
       .from("worker_documents")
       .select("tenant_id, ssn_url, drivers_license_url")
       .eq("worker_id", workerId)
+      .eq("tenant_id", tenantId)
       .limit(1),
   ]);
 

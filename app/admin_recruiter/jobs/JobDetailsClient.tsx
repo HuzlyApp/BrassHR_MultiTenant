@@ -1,4 +1,5 @@
 "use client";
+import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
 
 import Link from "next/link";
 import { detailLoadError } from "@/lib/ui/not-found-message";
@@ -791,6 +792,8 @@ export default function JobDetailsClient({ jobId }: Props) {
         <div className={`${JOB_FORM_PAGE_CARD_CLASS} p-4 sm:p-6 lg:p-8`}>
           <p className="mt-8 text-sm text-[#64748B]">Loading job details…</p>
         </div>
+      ) : error && !job && /not found|invalid.*id/i.test(error) ? (
+        <ResourceNotFound resource="Job" href="/admin_recruiter/jobs" listLabel="Jobs" />
       ) : error && !job ? (
         <div className={`${JOB_FORM_PAGE_CARD_CLASS} p-4 sm:p-6 lg:p-8`}>
           <p className="mt-8 text-sm text-red-600">{error}</p>

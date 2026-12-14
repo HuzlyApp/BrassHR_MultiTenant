@@ -22,6 +22,7 @@ const actionBodySchema = z.object({
   notifyCandidate: z.boolean().optional(),
   clientOrigin: z.string().trim().optional(),
   onBehalfOfCandidate: z.boolean().optional(),
+  adverseResultConfirmed: z.boolean().optional(),
   /** Recruiter verifying a candidate step the candidate already submitted. */
   verifyCandidateSubmission: z.boolean().optional(),
   agreedPayRate: z.string().trim().max(32).optional(),
@@ -150,6 +151,7 @@ export async function POST(req: Request, context: CandidateStepRouteContext) {
       origin: resolveApplicantEmailAppOrigin(req, body.clientOrigin),
       request: req,
       onBehalfOfCandidate: body.onBehalfOfCandidate === true,
+      adverseResultConfirmed: body.adverseResultConfirmed === true,
       agreedPayRate: body.agreedPayRate ?? null,
       agreedStartDate: body.agreedStartDate ?? null,
       complianceEvidence: body.complianceEvidence ?? null,

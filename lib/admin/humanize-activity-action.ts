@@ -21,6 +21,10 @@ export function humanizeActivityAction(action: string | null | undefined): strin
 
   const key = raw.replace(/^activity[._]/i, "").replace(/[_]+/g, ".");
   const known: Record<string, string> = {
+    "worker.note.create": "Added note",
+    "workflow.step.staff.complete": "Completed workflow step",
+    "workflow.step.on.behalf.complete": "Completed workflow step on behalf of candidate",
+    "workflow_step.on_behalf_complete": "Completed workflow step on behalf of candidate",
     "worker.profile.view": "Viewed profile",
     "worker.profile.self_view": "Viewed own profile",
     "worker.profile.field_update": "Updated profile field",

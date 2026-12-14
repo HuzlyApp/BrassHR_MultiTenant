@@ -21,6 +21,7 @@ import {
   sanitizeESignatureUserMessage,
 } from "@/lib/e-signature/user-facing";
 import { notifyRecruiterOnAgreementStepCompletion } from "@/lib/onboarding/notify-recruiter-on-agreement-step";
+import { resolveApplicationContextForWorker } from "@/lib/jobs/resolve-application-context";
 
 export const runtime = "nodejs";
 
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
     const stepKey = req.nextUrl.searchParams.get("stepKey")?.trim() || "";
     const stepId = req.nextUrl.searchParams.get("stepId")?.trim() || "";
     const tenantSlug = req.nextUrl.searchParams.get("tenantSlug")?.trim() || "";
-    const applicationId = req.nextUrl.searchParams.get("applicationId")?.trim() || "";
+    let applicationId = req.nextUrl.searchParams.get("applicationId")?.trim() || "";
     const preferDraftConfig = req.nextUrl.searchParams.get("preview") === "draft";
     if (!applicantId || !stepKey) {
       return NextResponse.json({ error: "Missing applicantId or stepKey" }, { status: 400 });
@@ -105,6 +106,9 @@ export async function GET(req: NextRequest) {
         { status: 404 }
       );
     }
+    const context = await resolveApplicationContextForWorker({ supabase, tenantId: resolved.tenantId, workerId, applicationId });
+    if (context.ambiguous || (applicationId && !context.applicationId)) return NextResponse.json({ error: "Choose the application for this signing request." }, { status: 400 });
+    applicationId = context.applicationId || "";
 
     const profile = await resolveApplicantSigningProfile(supabase, workerId, applicantId);
     if (!profile) {
@@ -161,7 +165,8 @@ export async function GET(req: NextRequest) {
     const progressPayload = await ensureWorkerOnboardingProgress(
       supabase,
       workerId,
-      resolved.tenantId
+      resolved.tenantId,
+      applicationId || null
     );
     const progressStatus = completed
       ? "completed"
@@ -228,6 +233,7 @@ export async function GET(req: NextRequest) {
           updated_at: new Date().toISOString(),
         })
         .eq("worker_onboarding_progress_id", progressPayload.progressId)
+        .eq("tenant_id", resolved.tenantId)
         .eq("onboarding_step_id", resolved.step.id);
 
       if (upErr) throw upErr;
@@ -236,6 +242,7 @@ export async function GET(req: NextRequest) {
         worker_onboarding_progress_id: progressPayload.progressId,
         worker_id: workerId,
         tenant_id: resolved.tenantId,
+        application_id: applicationId || null,
         onboarding_step_id: resolved.step.id,
         status: nextStatus,
         completed_at: effectiveCompletedAt,

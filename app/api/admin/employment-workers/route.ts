@@ -75,7 +75,7 @@ type DirectoryApplication = {
   job_requisitions?: DirectoryJob | DirectoryJob[] | null;
 };
 type DirectoryFacility = { name?: string | null; clients?: { company_name?: string | null; tenant_id?: string } | { company_name?: string | null; tenant_id?: string }[] | null };
-type DirectoryShift = { facility?: DirectoryFacility | DirectoryFacility[] | null; start_time?: string | null; end_time?: string | null; shift_type?: string | null };
+type DirectoryShift = { facility?: DirectoryFacility | DirectoryFacility[] | null; start_date?: string | null; end_date?: string | null; shift_type?: string | null };
 type DirectoryAssignment = { worker_id: string; assigned_at?: string | null; shifts?: DirectoryShift | DirectoryShift[] | null };
 
 function isMissingColumnError(err: unknown, columns: string[]): boolean {
@@ -310,8 +310,8 @@ export async function GET(req: NextRequest) {
             shifts (
               id,
               facility_id,
-              start_time,
-              end_time,
+              start_date,
+              end_date,
               facility (
                 id,
                 name,
@@ -393,7 +393,7 @@ export async function GET(req: NextRequest) {
         // Dynamic Assignment Start Date:
         const rawStartDate =
           jobReq?.target_start_date ||
-          shift?.start_time ||
+          shift?.start_date ||
           assignment?.assigned_at ||
           row.converted_at ||
           linkedApp?.hired_at ||
@@ -402,7 +402,7 @@ export async function GET(req: NextRequest) {
         const assignmentStartDate = formatYMDToSlash(rawStartDate) || "—";
 
         // Dynamic Assignment End Date:
-        let assignmentEndDate = formatYMDToSlash(shift?.end_time);
+        let assignmentEndDate = formatYMDToSlash(shift?.end_date);
         if (!assignmentEndDate && rawStartDate && jobReq?.duration) {
           const dur = String(jobReq.duration).toLowerCase();
           const num = parseInt(dur, 10);

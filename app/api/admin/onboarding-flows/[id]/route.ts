@@ -180,6 +180,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       libraryId: nextLibraryId,
       employmentType,
       builderDraft,
+      publish: body.publish === true,
       updatedBy: auth.userId,
       expectedUpdatedAt: body.expectedUpdatedAt,
     });

@@ -366,7 +366,7 @@ function CandidateDetailChromeInner({
             applicationDate={formatHeaderDate(
               profile?.application_applied_at ?? worker?.created_at
             )}
-            jobId={worker?.job_id ?? profile?.job_id ?? profile?.job_requisition_id ?? null}
+            jobId={worker?.job_id ?? profile?.job_id ?? null}
             source={profile?.activity?.source ?? null}
             progressPercent={progressPercent}
             progressInProgress={progressInProgress}

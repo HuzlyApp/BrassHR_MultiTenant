@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase-env";
 import { resolveTenantIdBySlug } from "@/lib/onboarding/resolve-worker-context";
-import { stripSkillAssessmentCorrectAnswers } from "@/lib/skill-assessment/catalog";
+import { applicantSkillCategories, stripSkillAssessmentCorrectAnswers } from "@/lib/skill-assessment/catalog";
 import { loadSkillAssessmentIntro } from "@/lib/skill-assessment/intro";
 import {
   loadTenantSkillAssessmentSettings,
@@ -43,6 +43,25 @@ export async function GET(req: NextRequest) {
       console.warn("[skill-assessment-catalog] intro", error);
       return null;
     });
+
+    const jobToken = req.nextUrl.searchParams.get("job_token")?.trim();
+    let professionId: string | null = null;
+    if (jobToken) {
+      const { data: job, error } = await supabase.from("job_requisitions")
+        .select("profession_id, professions(name)")
+        .eq("tenant_id", tenantId).eq("public_job_token", jobToken).maybeSingle();
+      if (error) throw error;
+      if (!job) return NextResponse.json({ error: "Job not found." }, { status: 404 });
+      professionId = job.profession_id;
+      const profession = Array.isArray(job.professions) ? job.professions[0] : job.professions;
+      if (profession?.name) {
+        const linked = await supabase.from("tenant_professions").select("id")
+          .eq("tenant_id", tenantId).eq("name", profession.name).eq("is_active", true).limit(1).maybeSingle();
+        if (linked.error) throw linked.error;
+        professionId = linked.data?.id ?? professionId;
+      }
+    }
+    catalog.categories = applicantSkillCategories(catalog, professionId);
 
     return NextResponse.json({
       catalog,

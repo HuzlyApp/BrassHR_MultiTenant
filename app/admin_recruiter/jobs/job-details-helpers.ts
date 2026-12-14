@@ -133,7 +133,7 @@ export function formatJobDetailsPay(job: JobDetailsRow): string {
 
 export function formatJobDetailsPostedDate(job: JobDetailsRow): string {
   const status = String(job.status).trim().toLowerCase();
-  if (!job.published_at) return "Not posted";
+  if (!job.published_at) return ["closed", "filled", "archived"].includes(status) ? "Publication date unavailable" : "Not posted";
   if (status === "draft") return "Not posted";
   const posted = formatJobDetailsDate(job.published_at);
   if (status === "archived") return `${posted} (archived)`;

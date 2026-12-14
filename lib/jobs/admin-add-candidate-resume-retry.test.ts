@@ -175,6 +175,8 @@ describe("adminAddCandidateFromResume resume save", () => {
       resumeFile: resumeFile(),
       workCity: "Atlanta",
       workState: "GA",
+      firstName: "Recruiter",
+      lastName: "Edited",
     });
     await vi.runAllTimersAsync();
     const result = await pending;
@@ -183,6 +185,9 @@ describe("adminAddCandidateFromResume resume save", () => {
     expect(inserts[0]?.job_application_id).toBe("app-1");
     expect(profileUpdates).toHaveLength(0);
     expect(result.applicationId).toBe("app-1");
+    expect(result.candidateName).toBe("Recruiter Edited");
+    expect(inserts[0]?.parsed_data).toMatchObject({ first_name: "Recruiter", last_name: "Edited" });
+    expect(createAdminJobApplicationMock).toHaveBeenCalledWith(supabase, expect.objectContaining({ name: "Recruiter Edited" }));
     expect(portalEmailMock).toHaveBeenCalledTimes(1);
     expect(portalEmailMock).toHaveBeenCalledWith(supabase, expect.objectContaining({ tenantId: "tenant-1", workerId: "worker-1" }));
     expect(result.portalEmail).toEqual({ sent: true });

@@ -4,6 +4,16 @@ import { createResilientFetch } from "./resilient-fetch";
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("Supabase fetch cancellation and retries", () => {
+  it("shares one latency budget across attempts instead of restarting the timeout", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn().mockImplementationOnce(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); throw new TypeError("fetch failed"); })
+      .mockResolvedValue(Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetcher);
+    const pending = createResilientFetch({ timeoutMs: 100 })("https://db.test/rest/v1/jobs");
+    const rejected = expect(pending).rejects.toThrow("fetch failed");
+    await vi.advanceTimersByTimeAsync(500); await rejected;
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it("retries transient read failures", async () => {
     vi.useFakeTimers();
     const fetch = vi.fn().mockRejectedValueOnce(new TypeError("fetch failed"))

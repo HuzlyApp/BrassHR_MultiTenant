@@ -150,7 +150,7 @@ async function loadPublishedFlowForReassign(
   tenantId: string,
   workflowId: string
 ): Promise<PublishedFlowForReassign> {
-  const flow = await getOnboardingFlowById(supabase, tenantId, workflowId);
+  const flow = await getOnboardingFlowById(supabase, tenantId, workflowId, { publishedOnly: true });
   if (!flow) {
     throw new JobValidationError(
       "The selected workflow is unavailable.",

@@ -780,6 +780,12 @@ export default function CandidateWorkflowStepModal({
 
   async function sendCandidateEmail() {
     if (!workerId || !stepId) return;
+    const recipient = inspection?.candidateEmail?.trim();
+    if (!recipient) {
+      setNotice({ tone: "warning", message: "The candidate has no email address. Add an email before sending." });
+      return;
+    }
+    if (!window.confirm(`Send the email for "${title}" to ${recipient}?`)) return;
     setSubmitting(true);
     setSendingEmail(true);
     setNotice(null);
@@ -829,6 +835,13 @@ export default function CandidateWorkflowStepModal({
     const onBehalf = direct?.onBehalf ?? pendingOnBehalf;
     const verify = direct?.verify ?? pendingVerify;
     if (!workerId || !stepId || !action) return;
+    const adverseAction = action === "complete" && [inspection?.step.stepType, inspection?.step.stepKey].some((value) => value?.replaceAll("_", "-") === "adverse-action-process");
+    let note = input.note;
+    if (adverseAction) {
+      if (!window.confirm("Confirm that screening returned an adverse result and the adverse-action process is complete. If no adverse result exists, leave this optional step untouched.")) return;
+      note = window.prompt("Describe the adverse result and the action completed for the record.", note)?.trim() || "";
+      if (!note) { setActionError("Add an adverse-result and action note before completing this step."); return; }
+    }
     setSubmitting(true);
     setActionError(null);
     try {
@@ -840,7 +853,8 @@ export default function CandidateWorkflowStepModal({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action,
-            note: input.note || null,
+            note: note || null,
+            ...(adverseAction ? { adverseResultConfirmed: true } : {}),
             notifyCandidate: input.notifyCandidate,
             clientOrigin: window.location.origin,
             ...(onBehalf ? { onBehalfOfCandidate: true } : {}),
@@ -1807,7 +1821,7 @@ export default function CandidateWorkflowStepModal({
       </Dialog.Portal>
       {/* Reject, Need to Review, and Reopen. Pay/start complete uses this dialog. */}
       <WorkflowStepStaffActionModal
-        action={pendingAction === "complete" && !capturePayAndStart ? null : pendingAction}
+        action={!open || (pendingAction === "complete" && !capturePayAndStart) ? null : pendingAction}
         capturePayAndStart={capturePayAndStart && pendingAction === "complete"}
         variant={variant}
         optional={inspection ? !inspection.step.required : false}

@@ -459,7 +459,7 @@ export async function resolvePublishedFlowForJobWorkflow(
   tenantId: string,
   workflowId: string
 ) {
-  const flow = await getOnboardingFlowById(supabase, tenantId, workflowId);
+  const flow = await getOnboardingFlowById(supabase, tenantId, workflowId, { publishedOnly: true });
   if (!flow) {
     throw new JobValidationError(
       "The workflow assigned to this job is unavailable.",
@@ -632,11 +632,22 @@ export async function saveJobRequisition(
     /** API imports must reject held locations even when creating drafts. */
     enforceServiceArea?: boolean;
     expectedUpdatedAt?: string;
+    idempotencyKey?: string;
     /** @deprecated Prefer confirmWorkflowChange — kept for older clients. */
     confirmRoutingChange?: boolean;
     screeningQuestions?: JobScreeningQuestionInput[];
   } & JobWorkflowAssignmentOptions
 ) {
+  const existingImport = async () => {
+    const { data, error } = await supabase.from("job_requisitions").select("*")
+      .eq("tenant_id", tenantId).eq("idempotency_key", options.idempotencyKey!).maybeSingle();
+    if (error) throw error;
+    return data ? { job: data, workflow: null, screeningQuestions: [], serviceAreaWarning: null } : null;
+  };
+  if (!options.jobId && options.idempotencyKey) {
+    const existing = await existingImport();
+    if (existing) return existing;
+  }
   // Form / mappings use tenant_professions ids; job_requisitions.profession_id
   // stores professions ids. Keep the form id for workflow matching so save does
   // not rematch against a different id space and drop a specific mapping.
@@ -887,6 +898,7 @@ export async function saveJobRequisition(
       ...patch,
       tenant_id: tenantId,
       created_by: actorUserId,
+      ...(options.idempotencyKey ? { idempotency_key: options.idempotencyKey } : {}),
     })
     .select(selectCols)
     .single();
@@ -914,12 +926,17 @@ export async function saveJobRequisition(
           ...legacyPatch,
           tenant_id: tenantId,
           created_by: actorUserId,
+          ...(options.idempotencyKey ? { idempotency_key: options.idempotencyKey } : {}),
         })
         .select(selectCols)
         .single();
       data = retry.data;
       error = retry.error;
     }
+  }
+  if (error && options.idempotencyKey && error.code === "23505") {
+    const existing = await existingImport();
+    if (existing) return existing;
   }
   if (error) throwJobWriteError(error);
   const savedJobId = String(data.id);
