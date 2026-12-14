@@ -67,6 +67,9 @@ const GENERIC_FILE_STEM_RE =
 
 const DEFAULT_GROK_CHAR_BUDGET = 3500
 
+/** PDF page headers/footers are document metadata, never candidate names. */
+const PAGE_MARKER_RE = /^(?:[-–—]\s*)?(?:(?:page|pg\.?)\s*\d+(?:\s*(?:of|\/)\s*\d+)?|\d+\s*(?:of|\/)\s*\d+|\d+)(?:\s*[-–—])?\s*$/i
+
 export type ResumeFieldExtractOptions = {
   fileName?: string | null
 }
@@ -192,6 +195,9 @@ export function parseNameAndTitle(line: string): {
   job_role: string
 } {
   const cleaned = stripContactFromPersonName(line)
+  if (PAGE_MARKER_RE.test(cleaned)) {
+    return { first_name: "", last_name: "", job_role: "" }
+  }
   const tokens = cleaned.split(/\s+/).filter(Boolean)
   while (tokens.length && /^(resume|cv)$/i.test(tokens[tokens.length - 1]!)) tokens.pop()
   while (tokens.length && NAME_PREFIXES.has(tokens[0]!.toLowerCase().replace(/\./g, ""))) {
@@ -316,7 +322,7 @@ export function sanitizeParsedIdentityFields(
   let first_name = header.first_name || stripContactFromPersonName(parsed.first_name)
   let last_name = header.last_name
   const job_role = parsed.job_role.trim() || header.job_role
-  if (/_|\b(?:resume|curriculum vitae)\b/i.test(`${parsed.first_name} ${parsed.last_name}`)) {
+  if (PAGE_MARKER_RE.test(`${parsed.first_name} ${parsed.last_name}`.trim()) || /_|\b(?:resume|curriculum vitae)\b/i.test(`${parsed.first_name} ${parsed.last_name}`)) {
     const fromText = preExtractResumeFields(resumeText)
     first_name = fromText.first_name ?? ""
     last_name = fromText.last_name ?? ""
@@ -398,7 +404,7 @@ export function preExtractResumeFields(
     }
   }
 
-  const nameLine = allLines.find((line) => !SECTION_HEADER_RE.test(line) && !/_(?:resume|cv)(?:\.(?:pdf|docx?))?$/i.test(line) && !/\.(?:pdf|docx?)$/i.test(line)) ?? ""
+  const nameLine = allLines.find((line) => !PAGE_MARKER_RE.test(line) && !SECTION_HEADER_RE.test(line) && !/_(?:resume|cv)(?:\.(?:pdf|docx?))?$/i.test(line) && !/\.(?:pdf|docx?)$/i.test(line)) ?? ""
   const fromHeader = parseNameAndTitle(nameLine)
   let job_role = fromHeader.job_role
   if (!job_role) {
