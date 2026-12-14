@@ -83,6 +83,20 @@ export function canTransitionJobStatus(
   return allowedJobStatusTransitions(from).includes(target);
 }
 
+/** SMB job-card menu: close an open job, or reopen one that is already on the Closed tab. */
+export function smbJobListLifecycleAction(
+  status: string | null | undefined
+): "close" | "reopen" | null {
+  const current = normalizeJobRequisitionStatus(status);
+  if (current !== "closed" && current !== "filled" && allowedJobStatusTransitions(current).includes("closed")) {
+    return "close";
+  }
+  if ((current === "closed" || current === "filled") && allowedJobStatusTransitions(current).includes("open")) {
+    return "reopen";
+  }
+  return null;
+}
+
 export function jobStatusDisplayLabel(status: string | null | undefined): string {
   switch (normalizeJobRequisitionStatus(status)) {
     case "open":

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Archive, ExternalLink, Loader2, MoreHorizontal, PlusSquare, SquarePen, Trash2, UserPlus } from "lucide-react";
+import { Archive, CircleX, ExternalLink, Loader2, MoreHorizontal, PlusSquare, RotateCcw, SquarePen, Trash2, UserPlus } from "lucide-react";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 import { CandidatesListSkeleton } from "@/app/admin_recruiter/candidates/CandidatesListSkeleton";
@@ -11,6 +11,7 @@ import { prefetchJobDetails } from "@/lib/admin/staff-detail-fetch-cache";
 import {
   jobStatusDisplayLabel,
   normalizeJobRequisitionStatus,
+  smbJobListLifecycleAction,
 } from "@/lib/jobs/job-status";
 import { employmentTypeDisplayLabel } from "@/lib/jobs/employment-type";
 import {
@@ -60,12 +61,15 @@ type JobsGridViewProps = {
   onDelete: (jobId: string) => void;
   onArchive: (jobId: string) => void;
   onUnarchive: (jobId: string) => void;
+  onCloseJob?: (jobId: string) => void;
+  onReopenJob?: (jobId: string) => void;
   canEditJobs?: boolean;
   canDeleteJobs?: boolean;
+  isSmb?: boolean;
 };
 
 const MENU_WIDTH = 196;
-const MENU_ESTIMATED_HEIGHT = 220;
+const MENU_ESTIMATED_HEIGHT = 280;
 const MENU_ITEM_CLASS =
   "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm font-medium text-[color:var(--brand-secondary)] transition hover:bg-[color-mix(in_srgb,var(--brand-secondary)_6%,white)]";
 const MENU_ICON_CLASS = "h-4 w-4 shrink-0 text-[#94A3B8]";
@@ -97,8 +101,11 @@ function JobGridCardMenu({
   onDelete,
   onArchive,
   onUnarchive,
+  onCloseJob,
+  onReopenJob,
   canEditJobs = true,
   canDeleteJobs = true,
+  isSmb = false,
 }: {
   job: JobListRow;
   anchor: HTMLElement;
@@ -108,14 +115,18 @@ function JobGridCardMenu({
   onDelete: (jobId: string) => void;
   onArchive: (jobId: string) => void;
   onUnarchive: (jobId: string) => void;
+  onCloseJob?: (jobId: string) => void;
+  onReopenJob?: (jobId: string) => void;
   canEditJobs?: boolean;
   canDeleteJobs?: boolean;
+  isSmb?: boolean;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const branding = useTenantBranding();
   const brandVars = brandingToCssVars(branding) as CSSProperties;
   const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" });
   const archived = normalizeJobRequisitionStatus(String(job.status ?? "")) === "archived";
+  const lifecycleAction = isSmb && canEditJobs ? smbJobListLifecycleAction(job.status) : null;
 
   const updatePosition = useCallback(() => {
     const rect = anchor.getBoundingClientRect();
@@ -236,6 +247,34 @@ function JobGridCardMenu({
         >
           <Archive className={MENU_ICON_CLASS} aria-hidden />
           {archived ? "Unarchive Job" : "Archive Job"}
+        </button>
+      ) : null}
+      {lifecycleAction === "close" && onCloseJob ? (
+        <button
+          type="button"
+          role="menuitem"
+          className={MENU_ITEM_CLASS}
+          onClick={() => {
+            onClose();
+            onCloseJob(job.id);
+          }}
+        >
+          <CircleX className={MENU_ICON_CLASS} aria-hidden />
+          Close Job
+        </button>
+      ) : null}
+      {lifecycleAction === "reopen" && onReopenJob ? (
+        <button
+          type="button"
+          role="menuitem"
+          className={MENU_ITEM_CLASS}
+          onClick={() => {
+            onClose();
+            onReopenJob(job.id);
+          }}
+        >
+          <RotateCcw className={MENU_ICON_CLASS} aria-hidden />
+          Reopen Job
         </button>
       ) : null}
     </div>,
@@ -426,8 +465,11 @@ export function JobsGridView({
   onDelete,
   onArchive,
   onUnarchive,
+  onCloseJob,
+  onReopenJob,
   canEditJobs = true,
   canDeleteJobs = true,
+  isSmb = false,
 }: JobsGridViewProps) {
   const [openMenu, setOpenMenu] = useState<{ job: JobListRow; anchor: HTMLElement } | null>(null);
 
@@ -564,8 +606,11 @@ export function JobsGridView({
           onDelete={onDelete}
           onArchive={onArchive}
           onUnarchive={onUnarchive}
+          onCloseJob={onCloseJob}
+          onReopenJob={onReopenJob}
           canEditJobs={canEditJobs}
           canDeleteJobs={canDeleteJobs}
+          isSmb={isSmb}
         />
       ) : null}
     </>

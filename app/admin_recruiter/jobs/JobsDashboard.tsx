@@ -134,8 +134,15 @@ type JobsDashboardProps = {
   onDelete: (jobId: string) => void;
   onArchive: (jobId: string) => void;
   onUnarchive: (jobId: string) => void;
+  onCloseJob?: (jobId: string) => void;
+  onReopenJob?: (jobId: string) => void;
+  onBulkClose?: () => void;
+  onBulkReopen?: () => void;
+  selectedClosableCount?: number;
+  selectedReopenableCount?: number;
   canEditJobs?: boolean;
   canDeleteJobs?: boolean;
+  isSmb?: boolean;
 };
 
 function JobsKpiIcon({ src, bg, leafWidth, leafHeight }: KpiIcon) {
@@ -255,8 +262,15 @@ export function JobsDashboard({
   onDelete,
   onArchive,
   onUnarchive,
+  onCloseJob,
+  onReopenJob,
+  onBulkClose,
+  onBulkReopen,
+  selectedClosableCount = 0,
+  selectedReopenableCount = 0,
   canEditJobs = true,
   canDeleteJobs = true,
+  isSmb = false,
 }: JobsDashboardProps) {
   const [appliedSearchTags, setAppliedSearchTags] = useState<string[]>([]);
   const [statusCards, setStatusCards] = useState<KpiCard[] | null>(null);
@@ -450,6 +464,11 @@ export function JobsDashboard({
             onUnpublish={onBulkUnpublish}
             onArchive={onBulkArchive}
             onDelete={onBulkDelete}
+            isSmb={isSmb}
+            closeDisabled={selectedClosableCount === 0}
+            reopenDisabled={selectedReopenableCount === 0}
+            onCloseJobs={onBulkClose}
+            onReopenJobs={onBulkReopen}
             onExportCsv={onExportCsv}
             onExportXls={onExportXls}
             onImportFromMsp={onImportFromMsp}
@@ -496,8 +515,11 @@ export function JobsDashboard({
             onDelete={onDelete}
             onArchive={onArchive}
             onUnarchive={onUnarchive}
+            onCloseJob={onCloseJob}
+            onReopenJob={onReopenJob}
             canEditJobs={canEditJobs}
             canDeleteJobs={canDeleteJobs}
+            isSmb={isSmb}
           />
         </div>
       </section>

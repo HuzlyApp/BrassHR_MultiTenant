@@ -1028,7 +1028,9 @@ export default function AdminConsolePanel({
                                         confirmLabel: "Change role",
                                         run: () =>
                                           runAction(
-                                            `/api/admin/users/${row.userId}`,
+                                            row.userId
+                                              ? `/api/admin/users/${row.userId}`
+                                              : `/api/admin/users/invitations/${row.invitationId}`,
                                             {
                                               method: "PATCH",
                                               body: JSON.stringify({ action: "change_role", role: option.key }),

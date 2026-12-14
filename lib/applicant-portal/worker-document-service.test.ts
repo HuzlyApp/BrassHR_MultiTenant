@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { inferUploaderFromStoragePath } from "@/lib/applicant-portal/worker-document-service";
+import {
+  applicantDocumentLists,
+  inferUploaderFromStoragePath,
+} from "@/lib/applicant-portal/worker-document-service";
 
 describe("inferUploaderFromStoragePath", () => {
   it("treats portal paths as worker uploads", () => {
@@ -23,5 +26,20 @@ describe("inferUploaderFromStoragePath", () => {
     expect(
       inferUploaderFromStoragePath("tenant/worker/admin/drivers_license_url/file.pdf")
     ).toEqual({ role: "Admin", userId: null });
+  });
+});
+
+describe("applicantDocumentLists", () => {
+  it("keeps an uploaded other file when the latest application is closed", () => {
+    const lists = applicantDocumentLists(
+      [{ id: "doc-1", source: "portal", title: "QA-TEST Roundeleven worker doc" }],
+      [{ id: "req-1", title: "License" }],
+      true
+    );
+    expect(lists.portalDocuments).toEqual([
+      { id: "doc-1", source: "portal", title: "QA-TEST Roundeleven worker doc" },
+    ]);
+    expect(lists.missingRequired).toEqual([]);
+    expect(lists.documentsLocked).toBe(true);
   });
 });

@@ -282,7 +282,7 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
       sections?: AgreementSection[];
       error?: string;
     };
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(payload.error || "Could not load agreement");
     setAgreementSections(payload.sections ?? []);
   }
 
@@ -412,7 +412,7 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
   }
 
   const teamDocuments = agreementSections.filter(
-    (section) => section.hasFile || section.uploadRequested
+    (section) => section.id === "w2" || section.hasFile || section.uploadRequested
   );
 
   const otherDocuments = [...requiredDocuments, ...portalDocuments]

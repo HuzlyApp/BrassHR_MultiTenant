@@ -4,6 +4,7 @@ import {
   jobLifecycleForSave,
   isOpenJobRequisitionStatus,
   normalizeJobRequisitionStatus,
+  smbJobListLifecycleAction,
 } from "@/lib/jobs/job-status";
 
 describe("normalizeJobRequisitionStatus", () => {
@@ -57,5 +58,15 @@ describe("saving job lifecycle", () => {
   it("creates new jobs as draft until published", () => {
     expect(jobLifecycleForSave(null, false, "2026-11-25").status).toBe("draft");
     expect(jobLifecycleForSave(null, true, "2026-11-25").published_at).toBe("2026-11-25");
+  });
+});
+
+describe("smbJobListLifecycleAction", () => {
+  it("closes an open job and reopens a closed or filled job", () => {
+    expect(smbJobListLifecycleAction("open")).toBe("close");
+    expect(smbJobListLifecycleAction("paused")).toBe("close");
+    expect(smbJobListLifecycleAction("closed")).toBe("reopen");
+    expect(smbJobListLifecycleAction("filled")).toBe("reopen");
+    expect(smbJobListLifecycleAction("archived")).toBeNull();
   });
 });
