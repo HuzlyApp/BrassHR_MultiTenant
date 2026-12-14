@@ -11,6 +11,7 @@ import {
   canonicalStaffApiPath,
   grantAllows,
   matchPrefixedKey,
+  matchPrefixedKeys,
   pathMatchesPrefix,
   SMB_GATED_PERMISSION_RESOURCES,
   type PermissionAction,
@@ -86,21 +87,27 @@ async function loadResources(supabase: SupabaseClient): Promise<ResourceRow[] | 
 function classifyLoaded(pathname: string, resources: ResourceRow[]): {
   kind: "shell" | "god_only" | "resource" | "unmapped";
   resourceKey?: string;
+  resourceKeys?: string[];
   alwaysGranted?: boolean;
 } {
   const path = canonicalStaffApiPath(pathname.split("?")[0] || "/");
   if (GOD_ADMIN_API_PREFIXES.some((prefix) => pathMatchesPrefix(path, prefix))) return { kind: "god_only" };
   if (SHELL_API_PREFIXES.some((prefix) => pathMatchesPrefix(path, prefix))) return { kind: "shell" };
-  const resourceKey = matchPrefixedKey(
-    path,
-    resources.map((resource) => ({
-      key: resource.key,
-      prefixes: path.startsWith("/api/") ? (resource.api_prefixes ?? []) : (resource.page_prefixes ?? []),
-    }))
-  );
-  if (!resourceKey) return { kind: "unmapped" };
-  const row = resources.find((resource) => resource.key === resourceKey);
-  return { kind: "resource", resourceKey, alwaysGranted: row?.always_granted === true };
+  const entries = resources.map((resource) => ({
+    key: resource.key,
+    prefixes: path.startsWith("/api/") ? (resource.api_prefixes ?? []) : (resource.page_prefixes ?? []),
+  }));
+  const resourceKeys = matchPrefixedKeys(path, entries);
+  if (resourceKeys.length === 0) return { kind: "unmapped" };
+  const matched = resourceKeys
+    .map((key) => resources.find((resource) => resource.key === key))
+    .filter((row): row is ResourceRow => Boolean(row));
+  return {
+    kind: "resource",
+    resourceKey: matched[0]?.key ?? matchPrefixedKey(path, entries) ?? undefined,
+    resourceKeys: matched.map((row) => row.key),
+    alwaysGranted: matched.some((row) => row.always_granted === true),
+  };
 }
 
 async function resolveTenantId(
@@ -243,7 +250,16 @@ async function authorizeStaffHttpAccessUncached(input: {
       return forbidden(EDITION_GATED_DETAIL, "edition_gated");
     }
   }
-  if (edition === "smb" && classified.kind === "resource" && SMB_GATED_PERMISSION_RESOURCES.has(classified.resourceKey ?? "")) {
+  const matchedResourceKeys =
+    classified.kind === "resource"
+      ? (classified.resourceKeys?.length ? classified.resourceKeys : [classified.resourceKey].filter(Boolean))
+      : [];
+  if (
+    edition === "smb" &&
+    classified.kind === "resource" &&
+    matchedResourceKeys.length > 0 &&
+    matchedResourceKeys.every((key) => SMB_GATED_PERMISSION_RESOURCES.has(key ?? ""))
+  ) {
     return forbidden(EDITION_GATED_DETAIL, "edition_gated");
   }
 
@@ -312,6 +328,7 @@ async function authorizeStaffHttpAccessUncached(input: {
   if (classified.kind === "unmapped") return forbidden("Resource unavailable", "unmapped");
 
   const allowDecision = (): AccessDecision => ({ ok: true });
+  let allowedResourceKey = classified.resourceKey ?? "api_endpoint";
   const auditExternalIfNeeded = () => {
     if (!externalAccess.isExternal) return;
     const isMutation = input.method.toUpperCase() !== "GET" && input.method.toUpperCase() !== "HEAD";
@@ -321,7 +338,7 @@ async function authorizeStaffHttpAccessUncached(input: {
       tenantId,
       actorUserId: input.user.id,
       action: isExport ? "external_user.export" : `external_user.${input.method.toLowerCase()}`,
-      entityType: classified.resourceKey ?? "api_endpoint",
+      entityType: allowedResourceKey,
       access: externalAccess,
       details: { pathname: input.pathname, method: input.method },
     });
@@ -333,9 +350,17 @@ async function authorizeStaffHttpAccessUncached(input: {
   }
 
   const action: PermissionAction = actionForMethod(input.method);
-  const grant = await loadGrant(supabase, tenantId, roleKey, classified.resourceKey ?? "");
-  if (grant === "error") return forbidden("Permission data unavailable", "unavailable");
-  if (!grantAllows(grant, action)) return forbidden("Insufficient permission");
+  const grantKeys =
+    edition === "smb"
+      ? matchedResourceKeys.filter((key) => key && !SMB_GATED_PERMISSION_RESOURCES.has(key))
+      : matchedResourceKeys;
+  const grants = await Promise.all(
+    grantKeys.map(async (key) => ({ key: key ?? "", grant: await loadGrant(supabase, tenantId, roleKey, key ?? "") }))
+  );
+  if (grants.some((row) => row.grant === "error")) return forbidden("Permission data unavailable", "unavailable");
+  const allowed = grants.find((row) => row.grant !== "error" && grantAllows(row.grant, action));
+  if (!allowed) return forbidden("Insufficient permission");
+  allowedResourceKey = allowed.key || allowedResourceKey;
   auditExternalIfNeeded();
   return allowDecision();
 }

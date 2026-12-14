@@ -463,7 +463,9 @@ export function jobRequisitionInputFromApiRow(row: Record<string, unknown>): Job
     employmentType,
     employerOfRecord: String(row.employer_of_record ?? ""),
     department: String(row.department ?? ""),
+    ...(row.department_id ? { departmentId: String(row.department_id) } : {}),
     facility: String(row.facility ?? ""),
+    ...(row.facility_id ? { facilityId: String(row.facility_id) } : {}),
     billRate: row.bill_rate == null ? null : Number(row.bill_rate),
     commissionPercent:
       row.commission_percent == null ? null : Number(row.commission_percent),
@@ -790,6 +792,10 @@ export type JobFormOptionsPayload = {
   workflows?: JobFormOption[];
   employmentTypes: EmploymentType[];
   sourceTypes: SourceType[];
+  /** SMB catalog. Empty for Staffing. */
+  departments?: JobFormOption[];
+  /** SMB work sites, labeled Location. Empty for Staffing. */
+  locations?: JobFormOption[];
   employerOfRecordOptions: JobFormOption[];
   canManageWorkflows: boolean;
   primaryIndustryKey?: string | null;

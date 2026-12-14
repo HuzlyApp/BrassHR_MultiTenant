@@ -611,6 +611,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       if (!current.employmentType) {
         errors.employmentType = "Payroll Employment Type is required.";
       }
+      if (isSmb) {
+        if (!current.departmentId?.trim()) errors.departmentId = "Department is required.";
+        if (!current.facilityId?.trim()) errors.facilityId = "Location is required.";
+      }
     }
 
     return errors;
@@ -1214,6 +1218,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   onUiChange={updateUi}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
                   isSmb={isSmb}
+                  departments={options?.departments ?? []}
+                  locations={options?.locations ?? []}
                 />
                 <JobFormWorkflowBanner
                   workflowName={workflow?.workflowName}
@@ -1415,6 +1421,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         brandStyle={brandStyle}
         brandVars={brandVars}
         professions={professionChoices}
+        departments={options?.departments ?? []}
+        locations={options?.locations ?? []}
         employmentTypes={employmentTypesForEdition(
           options?.employmentTypes ?? ["W2", "1099", "Contract"],
           edition

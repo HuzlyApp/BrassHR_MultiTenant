@@ -77,7 +77,9 @@ export const jobRequisitionInputSchema = z.object({
   employmentType: z.enum(EMPLOYMENT_TYPES),
   employerOfRecord: optionalText,
   department: optionalText,
+  departmentId: optionalText.pipe(z.uuid().nullable()),
   facility: optionalText,
+  facilityId: optionalText.pipe(z.uuid().nullable()),
   billRate: optionalNonNegativeNumber,
   payRateMin: optionalNonNegativeNumber,
   payRateMax: optionalNonNegativeNumber,
@@ -183,6 +185,8 @@ const JOB_MUTATION_FIELD_LABELS: Record<string, string> = {
   sourceJobUrl: "Source job URL",
   publicDescription: "Job description",
   industryKey: "Industry",
+  departmentId: "Department",
+  facilityId: "Location",
   action: "Save action",
 };
 
@@ -222,7 +226,8 @@ export function jobApplicationDeadlineError(value: string | null | undefined): s
 
 export function validatePublishableJob(
   input: JobRequisitionInput,
-  workflowId: string | null
+  workflowId: string | null,
+  options?: { requireDepartmentAndLocation?: boolean }
 ): FieldErrors {
   const errors: FieldErrors = {};
   const isMsp = input.sourceType === "MSP";
@@ -253,6 +258,11 @@ export function validatePublishableJob(
 
   if (!input.professionId && !input.profession?.trim()) {
     errors.professionId = "Profession is required.";
+  }
+
+  if (options?.requireDepartmentAndLocation) {
+    if (!input.departmentId?.trim()) errors.departmentId = "Department is required.";
+    if (!input.facilityId?.trim()) errors.facilityId = "Location is required.";
   }
 
   if (!isMsp) {

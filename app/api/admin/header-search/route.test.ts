@@ -20,13 +20,18 @@ vi.mock("@/lib/supabase/service-role", () => ({
 import { GET } from "./route";
 
 function mockDb(tables: Record<string, unknown[]>) {
-  const queries: Array<{ table: string; filters: Array<[string, unknown]> }> = [];
+  const queries: Array<{ table: string; select?: string; filters: Array<[string, unknown]> }> = [];
   const client = {
     from: (table: string) => {
-      const entry = { table, filters: [] as Array<[string, unknown]> };
+      const entry = { table, select: undefined as string | undefined, filters: [] as Array<[string, unknown]> };
       queries.push(entry);
       const chain = {
-        select: () => chain,
+        select: (columns?: string) => {
+          entry.select = columns;
+          return chain;
+        },
+        maybeSingle: () =>
+          Promise.resolve({ data: (tables[table] ?? [])[0] ?? null, error: null }),
         eq: (col: string, val: unknown) => {
           entry.filters.push([col, val]);
           return chain;
@@ -114,5 +119,84 @@ describe("GET /api/admin/header-search (BUG-529)", () => {
     expect(res.status).toBe(200);
     const json = (await res.json()) as { people: Array<{ href: string }> };
     expect(json.people).toEqual([]);
+  });
+});
+
+describe("GET /api/admin/header-search (BUG-538)", () => {
+  it("searches SMB jobs on real columns and hides staffing-only requisitions", async () => {
+    const { client, queries } = mockDb({
+      tenant_categories: [{ category: "SMB" }],
+      worker: [
+        {
+          id: "candidate-smb",
+          first_name: "Kitchen",
+          last_name: "Lead",
+          email: "kitchen@example.com",
+          job_role: "Cashier",
+          status: "approved",
+        },
+        {
+          id: "candidate-msp",
+          first_name: "MSP",
+          last_name: "Only",
+          email: "msp@example.com",
+          job_role: "RN",
+          status: "approved",
+        },
+      ],
+      workers: [],
+      job_requisitions: [
+        {
+          id: "job-smb",
+          public_title: "Kitchen Cashier",
+          status: "published",
+          location: "Austin",
+          employment_type: "W2",
+          placement_type: "Internal",
+          source_type: "Internal",
+        },
+        {
+          id: "job-msp",
+          public_title: "Travel RN",
+          status: "published",
+          location: "Dallas",
+          employment_type: "Contract",
+          placement_type: "Recruit_and_Release",
+          source_type: "MSP",
+          msp_name: "Aya",
+          external_requisition_id: "REQ-9",
+        },
+      ],
+      job_applications: [
+        {
+          worker_id: "candidate-msp",
+          job_requisitions: {
+            employment_type: "Contract",
+            placement_type: "Recruit_and_Release",
+            source_type: "MSP",
+            external_requisition_id: "REQ-9",
+          },
+        },
+      ],
+    });
+    mocks.createServiceRoleClient.mockReturnValue(client);
+
+    const res = await GET(new NextRequest("https://app.test/api/admin/header-search?q=Kitchen"));
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      people: Array<{ id: string }>;
+      jobs: Array<{ id: string; label: string }>;
+    };
+    expect(json.jobs).toEqual([
+      expect.objectContaining({ id: "job:job-smb", label: "Kitchen Cashier" }),
+    ]);
+    expect(json.people.map((person) => person.id)).toEqual(["person:candidate-smb"]);
+
+    const jobSelect = queries.find((query) => query.table === "job_requisitions")?.select ?? "";
+    expect(jobSelect).toContain("external_requisition_id");
+    expect(jobSelect).not.toContain("source_job_id");
+    const applicationSelect = queries.find((query) => query.table === "job_applications")?.select ?? "";
+    expect(applicationSelect).toContain("external_requisition_id");
+    expect(applicationSelect).not.toContain("source_job_id");
   });
 });

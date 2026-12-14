@@ -7,6 +7,7 @@ import {
   PUBLIC_ACCEPTING_JOB_STATUS_QUERY,
   JobValidationError,
   type EmploymentType,
+  type FieldErrors,
   type JobRequisitionInput,
   type JobStatus,
   type JobWorkflowAssignmentOptions,
@@ -20,6 +21,7 @@ import {
   workflowNoMatchMessage,
 } from "@/lib/jobs/validation";
 import { parseIndustryKey, InvalidIndustryKeyError, industryKeyFromLegacyLabel } from "@/lib/ai-catalog/industry-catalog";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import {
   formatDateOnlyUtc,
   isJobRequisitionOpen,
@@ -173,6 +175,7 @@ function toJobRow(input: JobRequisitionInput) {
     employment_type: input.employmentType,
     employer_of_record: clean(input.employerOfRecord),
     department: clean(input.department),
+    ...(input.departmentId !== undefined ? { department_id: clean(input.departmentId) } : {}),
     facility,
     bill_rate: input.billRate ?? null,
     pay_rate_min: input.payRateMin ?? null,
@@ -248,6 +251,7 @@ function toJobRow(input: JobRequisitionInput) {
     eor_type: deriveEorType(input),
     external_req_id: externalRequisitionId,
     facility_name: facility,
+    ...(input.facilityId !== undefined ? { facility_id: clean(input.facilityId) } : {}),
     job_duration: duration,
     benefits_summary: benefits,
     pay_rate: suggestedPayRate,
@@ -519,13 +523,70 @@ async function professionName(
   return data?.name ? String(data.name) : professionId;
 }
 
+async function applySmbDepartmentAndLocation(
+  supabase: DbClient,
+  tenantId: string,
+  input: JobRequisitionInput,
+  publish: boolean
+): Promise<JobRequisitionInput> {
+  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+  if (!smb) return input;
+
+  const departmentId = clean(input.departmentId);
+  const facilityId = clean(input.facilityId);
+  const errors: FieldErrors = {};
+  let department = input.department ?? null;
+  let facility = input.facility ?? null;
+
+  if (publish && !departmentId) errors.departmentId = "Department is required.";
+  if (publish && !facilityId) errors.facilityId = "Location is required.";
+
+  if (departmentId && !errors.departmentId) {
+    const { data, error } = await supabase
+      .from("departments")
+      .select("id, name")
+      .eq("tenant_id", tenantId)
+      .eq("id", departmentId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data?.name) errors.departmentId = "Select a department from your organization.";
+    else department = String(data.name).trim();
+  }
+
+  if (facilityId && !errors.facilityId) {
+    const { data, error } = await supabase
+      .from("facilities")
+      .select("id, name, facility_name")
+      .eq("tenant_id", tenantId)
+      .eq("id", facilityId)
+      .maybeSingle();
+    if (error) throw error;
+    const name = String(data?.name ?? data?.facility_name ?? "").trim();
+    if (!name) errors.facilityId = "Select a location from your organization.";
+    else facility = name;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    throw new JobValidationError("Complete the required fields before publishing.", errors);
+  }
+
+  return {
+    ...input,
+    ...(input.departmentId !== undefined || departmentId ? { departmentId, department } : {}),
+    ...(input.facilityId !== undefined || facilityId ? { facilityId, facility } : {}),
+  };
+}
+
 async function requirePublishable(
   supabase: DbClient,
   tenantId: string,
   input: JobRequisitionInput,
   match: WorkflowMatch | null
 ): Promise<void> {
-  const fieldErrors = validatePublishableJob(input, match?.workflowId ?? null);
+  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+  const fieldErrors = validatePublishableJob(input, match?.workflowId ?? null, {
+    requireDepartmentAndLocation: smb,
+  });
   if (Object.keys(fieldErrors).length === 0) return;
 
   let message = "Complete the required fields before publishing.";
@@ -580,6 +641,7 @@ export async function saveJobRequisition(
   // stores professions ids. Keep the form id for workflow matching so save does
   // not rematch against a different id space and drop a specific mapping.
   const routingProfessionId = input.professionId?.trim() || null;
+  input = await applySmbDepartmentAndLocation(supabase, tenantId, input, options.publish);
   input.professionId = await resolveProfessionIdForSave(supabase, tenantId, input);
 
   let existingJobForMatchInvalidation: Record<string, unknown> | null = null;
@@ -932,9 +994,11 @@ export async function transitionJobStatus(
       .maybeSingle();
     if (jobRowError) throw jobRowError;
     if (jobRow) {
+      const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
       const fieldErrors = validatePublishableJob(
         jobRowToInput(jobRow as Record<string, unknown>),
-        jobRow.workflow_id ? String(jobRow.workflow_id) : null
+        jobRow.workflow_id ? String(jobRow.workflow_id) : null,
+        { requireDepartmentAndLocation: smb }
       );
       if (Object.keys(fieldErrors).length > 0) {
         throw new JobValidationError("Complete the required fields before publishing.", fieldErrors);
@@ -1130,7 +1194,9 @@ function jobRowToInput(row: Record<string, unknown>): JobRequisitionInput {
     employmentType: (row.employment_type as EmploymentType) || "W2",
     employerOfRecord: row.employer_of_record ? String(row.employer_of_record) : null,
     department: row.department ? String(row.department) : null,
+    departmentId: row.department_id ? String(row.department_id) : null,
     facility: row.facility ? String(row.facility) : null,
+    facilityId: row.facility_id ? String(row.facility_id) : null,
     billRate: row.bill_rate == null ? null : Number(row.bill_rate),
     commissionPercent:
       row.commission_percent == null ? null : Number(row.commission_percent),
