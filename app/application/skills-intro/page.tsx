@@ -3,12 +3,14 @@
 
 import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes"
 import { applicationPath } from "@/lib/tenant/with-tenant"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import OnboardingLayout from "@/app/components/OnboardingLayout"
 import OnboardingStepper from "@/app/components/OnboardingStepper"
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext"
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding"
+import { resolveClientOnboardingTenantSlug } from "@/lib/tenant/client-onboarding-slug"
+import { skillAssessmentIntroText } from "@/lib/skill-assessment/intro"
 import { useOnboardingConfigOptional } from "@/app/components/onboarding/OnboardingConfigProvider"
 import { routeForApplicantStep } from "@/lib/onboarding/resolve-applicant-step-route"
 import {
@@ -38,6 +40,30 @@ export default function SkillAssessmentIntro() {
     const router = useRouter()
     const nav = useOnboardingStepNav()
     const onboarding = useOnboardingConfigOptional()
+    const [intro, setIntro] = useState(() => skillAssessmentIntroText({}))
+
+    useEffect(() => {
+        const search = typeof window !== "undefined" ? window.location.search : ""
+        const params = new URLSearchParams(search)
+        const query = new URLSearchParams()
+        const tenantSlug = resolveClientOnboardingTenantSlug(search)
+        const jobToken = params.get("job_token")?.trim() || params.get("jobToken")?.trim() || ""
+        const applicationId = params.get("applicationId")?.trim() || ""
+        if (tenantSlug) query.set("slug", tenantSlug)
+        if (jobToken) query.set("job_token", jobToken)
+        if (applicationId) query.set("applicationId", applicationId)
+        let cancelled = false
+        void fetch(`/api/onboarding/skill-assessment-catalog?${query.toString()}`, { cache: "no-store" })
+            .then(async (res) => {
+                const payload = (await res.json().catch(() => null)) as { intro?: string } | null
+                const next = payload?.intro?.trim()
+                if (!cancelled && res.ok && next) setIntro(next)
+            })
+            .catch(() => {})
+        return () => {
+            cancelled = true
+        }
+    }, [])
 
     const skillStep =
       nav.currentStep ??
@@ -167,10 +193,7 @@ export default function SkillAssessmentIntro() {
 
                     {/* Description */}
                     <p className="mb-6 text-xs font-normal leading-5 text-slate-600 max-[399px]:text-xs sm:mb-8 sm:text-[13px]">
-                        This checklist is meant to serve as a general guideline for our client
-                        facilities as to the level of your skills within your nursing specialty.
-                        Please use the scale below to describe your experience/expertise in each
-                        area listed below.
+                        {intro}
                     </p>
 
                     {/* Proficiency Scale */}

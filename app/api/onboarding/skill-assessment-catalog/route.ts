@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase-env";
 import { resolveTenantIdBySlug } from "@/lib/onboarding/resolve-worker-context";
 import { stripSkillAssessmentCorrectAnswers } from "@/lib/skill-assessment/catalog";
+import { loadSkillAssessmentIntro } from "@/lib/skill-assessment/intro";
 import {
   loadTenantSkillAssessmentSettings,
   publishedCatalogForApplicants,
@@ -35,9 +36,17 @@ export async function GET(req: NextRequest) {
     const catalog = published.scoring.showResultsToApplicant
       ? published
       : stripSkillAssessmentCorrectAnswers(published);
+    const intro = await loadSkillAssessmentIntro(supabase, tenantId, catalog, {
+      jobToken: req.nextUrl.searchParams.get("job_token") || req.nextUrl.searchParams.get("jobToken"),
+      applicationId: req.nextUrl.searchParams.get("applicationId"),
+    }).catch((error) => {
+      console.warn("[skill-assessment-catalog] intro", error);
+      return null;
+    });
 
     return NextResponse.json({
       catalog,
+      intro,
       enabled: published.enabled,
       allowSkip: published.allowSkip,
       scoring: {
