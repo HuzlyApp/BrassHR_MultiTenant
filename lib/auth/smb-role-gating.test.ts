@@ -8,11 +8,11 @@ import {
 import { isStaffingOnlyRecordForSmb } from "@/lib/tenant/smb-gating";
 
 describe("SMB S4 role permissions and N4 record gating", () => {
-  it("gates mail and chat resources in SMB while keeping Staffing untouched", () => {
+  it("gates mail in SMB and keeps worker chat available", () => {
     expect(SMB_GATED_PERMISSION_RESOURCES.has("mail")).toBe(true);
-    expect(SMB_GATED_PERMISSION_RESOURCES.has("chat")).toBe(true);
+    expect(SMB_GATED_PERMISSION_RESOURCES.has("chat")).toBe(false);
     expect(isPermissionResourceAllowedForEdition("mail", "smb")).toBe(false);
-    expect(isPermissionResourceAllowedForEdition("chat", "smb")).toBe(false);
+    expect(isPermissionResourceAllowedForEdition("chat", "smb")).toBe(true);
     expect(isPermissionResourceAllowedForEdition("mail", "staffing")).toBe(true);
     expect(isPermissionResourceAllowedForEdition("hiring", "smb")).toBe(true);
   });

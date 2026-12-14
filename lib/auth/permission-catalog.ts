@@ -473,8 +473,9 @@ export function grantAllows(grant: StoredGrant | null, action: PermissionAction)
   return normalized.canDelete;
 }
 
-/** Staffing-only permission resources gated off in SMB Edition (FSD S4 / Sec 5.6). */
-export const SMB_GATED_PERMISSION_RESOURCES: ReadonlySet<string> = new Set(["mail", "chat"]);
+/** Staffing-only permission resources gated off in SMB Edition (FSD S4 / Sec 5.6).
+ * Mail stays Staffing-only. Worker chat is shared, so SMB admins can load conversations. */
+export const SMB_GATED_PERMISSION_RESOURCES: ReadonlySet<string> = new Set(["mail"]);
 
 export function isPermissionResourceAllowedForEdition(
   resourceKey: string,

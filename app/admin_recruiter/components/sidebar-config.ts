@@ -637,8 +637,8 @@ export const CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = [
   HELP_SUPPORT_SECTION,
 ];
 
-/** Staffing-only sidebar rows (hidden for SMB edition). */
-const STAFFING_ONLY_SIDEBAR_LABELS = new Set(["Clients", "Mail", "Chat"]);
+/** Staffing-only sidebar rows (hidden for SMB edition). Chat stays visible. */
+const STAFFING_ONLY_SIDEBAR_LABELS = new Set(["Clients", "Mail"]);
 
 const SMB_WORK_SITES_SECTION: SidebarSection = {
   label: "Work Sites",
@@ -650,7 +650,7 @@ const SMB_WORK_SITES_SECTION: SidebarSection = {
 
 /**
  * SMB owner rail: Launch Pad, Dashboard, Hiring, People, Work Sites, Schedule,
- * Time, Reports, Settings, Help — without Clients / Mail / Chat.
+ * Time, Reports, Chat, Settings, Help — without Clients / Mail.
  */
 export const SMB_CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = CLIENT_SIDEBAR_SECTIONS.flatMap(
   (section) => {
