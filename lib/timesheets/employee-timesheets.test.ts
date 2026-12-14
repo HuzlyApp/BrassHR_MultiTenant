@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadEmployeeTimesheets } from "./employee-timesheets";
 
-function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1", status: "submitted" }], error: unknown = null, approvalGate = Promise.resolve(), entryCount = 1) {
+function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1", status: "submitted" }], error: unknown = null, approvalGate = Promise.resolve(), entryCount = 1, workerCount = 101, beforeRead?: (table: string) => Promise<void>) {
   const calls: Array<[string, string, ...unknown[]]> = [];
   const records: Record<string, unknown[]> = {
     employee_timesheet_entries: [{ id: "entry", worker_id: "employee-1", facility_id: "facility", department_id: "department", work_date: "2026-11-16", regular_minutes: 480, overtime_minutes: 0, break_minutes: 30, clock_in: "08:00", clock_out: "16:30" }],
@@ -11,12 +11,12 @@ function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1",
     timesheets: sheets,
   };
   records.employee_timesheet_entries = Array.from({ length: entryCount }, (_, index) => ({
-    ...(records.employee_timesheet_entries[0] as object), id: `entry-${index}`, worker_id: `employee-${index % 101 + 1}`,
+    ...(records.employee_timesheet_entries[0] as object), id: `entry-${index}`, worker_id: `employee-${index % workerCount + 1}`,
   }));
   const supabase = { from(table: string) {
     const result = { data: records[table] ?? [], error: table === "timesheets" ? error : null };
     const chain: object = new Proxy({}, { get: (_, method: string) => method === "then"
-      ? async (resolve: (value: unknown) => unknown) => { if (table === "timesheets") await approvalGate; return resolve(result); }
+      ? async (resolve: (value: unknown) => unknown) => { if (table === "timesheets") await approvalGate; await beforeRead?.(table); return resolve(result); }
       : (...args: unknown[]) => {
         calls.push([table, method, ...args]);
         if (method === "range") result.data = (records[table] ?? []).slice(args[0] as number, (args[1] as number) + 1);
@@ -28,6 +28,33 @@ function database(sheets: unknown[] = [{ id: "sheet-1", worker_id: "employee-1",
 }
 
 describe("weekly timesheet approval identity", () => {
+  it("overlaps two lookup chunks without starting an unbounded number of requests", async () => {
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    const first = new Promise<void>(resolve => { releaseFirst = resolve; });
+    const second = new Promise<void>(resolve => { releaseSecond = resolve; });
+    let workerReads = 0;
+    const { supabase, calls } = database([], null, undefined, 401, 301, async table => {
+      if (table !== "workers") return;
+      workerReads++;
+      if (workerReads === 1) await first;
+      if (workerReads === 2) await second;
+    });
+    const loading = loadEmployeeTimesheets(supabase, "tenant-a", "2026-11-16", "2026-11-22", { page: 1, limit: 5 });
+    try {
+      await vi.waitFor(() => expect(workerReads).toBe(2));
+      expect(calls.filter(call => call[0] === "workers" && call[1] === "in")).toHaveLength(2);
+    } finally {
+      releaseFirst(); releaseSecond();
+    }
+    const result = await loading;
+    expect(workerReads).toBe(4);
+    expect(result.metrics.totalHours).toBe("3208h");
+    expect(result.total).toBe(301);
+    expect(calls.filter(call => call[0] === "workers" && call[1] === "in").map(call => (call[3] as string[]).length)).toEqual([100, 100, 100, 1]);
+    const signals = calls.filter(call => call[1] === "abortSignal").map(call => call[2]);
+    expect(new Set(signals).size).toBe(1);
+  });
   it("loads a full large week with bounded ID lists and a shared request deadline", async () => {
     const { supabase, calls } = database([], null, undefined, 501);
     const result = await loadEmployeeTimesheets(supabase, "tenant-a", "2026-11-16", "2026-11-22", { page: 1, limit: 5 });

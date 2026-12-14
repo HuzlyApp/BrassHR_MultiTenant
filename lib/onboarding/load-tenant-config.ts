@@ -66,23 +66,24 @@ async function loadTenantOnboardingConfigUncached(
   let configId: string | null = null;
   let version = 1;
 
-  const { data: tenantRow } = await supabase
-    .from("tenants")
-    .select("onboarding_config_version")
-    .eq("id", tenantId)
-    .maybeSingle();
+  const [{ data: tenantRow }, { data: configRow, error: cfgErr }] = await Promise.all([
+    supabase
+      .from("tenants")
+      .select("onboarding_config_version")
+      .eq("id", tenantId)
+      .maybeSingle(),
+    supabase
+      .from("tenant_onboarding_configs")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("is_active", true)
+      .maybeSingle(),
+  ]);
 
   if (tenantRow && typeof tenantRow === "object") {
     const v = (tenantRow as { onboarding_config_version?: number }).onboarding_config_version;
     if (typeof v === "number") version = v;
   }
-
-  const { data: configRow, error: cfgErr } = await supabase
-    .from("tenant_onboarding_configs")
-    .select("id")
-    .eq("tenant_id", tenantId)
-    .eq("is_active", true)
-    .maybeSingle();
 
   if (cfgErr) throw cfgErr;
 
@@ -149,7 +150,7 @@ async function loadTenantOnboardingConfigUncached(
 
   const stepIds = steps.map((s) => s.id);
 
-  const { data: docsRaw, error: docsErr } = await supabase
+  const docsQuery = supabase
     .from("tenant_required_documents")
     .select(
       "id, onboarding_step_id, title, description, is_required, sort_order, accepted_file_types, max_file_size_mb"
@@ -158,7 +159,20 @@ async function loadTenantOnboardingConfigUncached(
     .in("onboarding_step_id", stepIds.length ? stepIds : ["00000000-0000-0000-0000-000000000000"])
     .order("sort_order", { ascending: true });
 
+  let assessmentsQuery = supabase
+    .from("tenant_skill_assessments")
+    .select("id, onboarding_step_id, title, description, is_enabled")
+    .eq("tenant_id", tenantId)
+    .in("onboarding_step_id", stepIds.length ? stepIds : ["00000000-0000-0000-0000-000000000000"]);
+
+  if (workerFacing) {
+    assessmentsQuery = assessmentsQuery.eq("is_enabled", true);
+  }
+
+  const [{ data: docsRaw, error: docsErr }, { data: assessmentsRaw, error: assErr }] =
+    await Promise.all([docsQuery, assessmentsQuery]);
   if (docsErr) throw docsErr;
+  if (assErr) throw assErr;
 
   const requiredDocuments: TenantRequiredDocument[] = (docsRaw ?? []).map((d) => ({
     id: String(d.id),
@@ -182,19 +196,6 @@ async function loadTenantOnboardingConfigUncached(
     max_file_size_mb: Number(d.max_file_size_mb) || 10,
   }));
 
-  let assessmentsQuery = supabase
-    .from("tenant_skill_assessments")
-    .select("id, onboarding_step_id, title, description, is_enabled")
-    .eq("tenant_id", tenantId)
-    .in("onboarding_step_id", stepIds.length ? stepIds : ["00000000-0000-0000-0000-000000000000"]);
-
-  if (workerFacing) {
-    assessmentsQuery = assessmentsQuery.eq("is_enabled", true);
-  }
-
-  const { data: assessmentsRaw, error: assErr } = await assessmentsQuery;
-  if (assErr) throw assErr;
-
   const assessmentIds = (assessmentsRaw ?? []).map((a) => String(a.id));
 
   let questionsSelect =
@@ -204,15 +205,14 @@ async function loadTenantOnboardingConfigUncached(
       "id, assessment_id, question_text, question_type, options, is_required, sort_order, points";
   }
 
-  const { data: questionsRaw, error: qErr } = await supabase
-    .from("tenant_skill_assessment_questions")
-    .select(questionsSelect)
-    .eq("tenant_id", tenantId)
-    .in(
-      "assessment_id",
-      assessmentIds.length ? assessmentIds : ["00000000-0000-0000-0000-000000000000"]
-    )
-    .order("sort_order", { ascending: true });
+  const { data: questionsRaw, error: qErr } = assessmentIds.length
+    ? await supabase
+        .from("tenant_skill_assessment_questions")
+        .select(questionsSelect)
+        .eq("tenant_id", tenantId)
+        .in("assessment_id", assessmentIds)
+        .order("sort_order", { ascending: true })
+    : { data: [], error: null };
 
   if (qErr) throw qErr;
 
