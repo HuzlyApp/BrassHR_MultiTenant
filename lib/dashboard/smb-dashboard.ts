@@ -1,6 +1,4 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fetchWorkerStatusMetrics } from "@/lib/dashboard/worker-status-metrics";
-import { resolveWorkforceBuckets } from "@/lib/dashboard/workforce-analytics";
 import { applicantDisplayName } from "@/lib/interviews/format";
 import { PUBLIC_ACCEPTING_JOB_STATUS_QUERY } from "@/lib/jobs/types";
 import {
@@ -251,6 +249,33 @@ function formatTimeOfDay(time: string | null): string {
   return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? "PM" : "AM"}`;
 }
 
+/**
+ * Same rows as the Workers page: this tenant, not archived, directory role worker.
+ * Applicants in the hiring pipeline are not included.
+ */
+async function countVisibleDirectoryWorkers(
+  supabase: SupabaseClient,
+  tenantId: string
+): Promise<number> {
+  const run = (withRole: boolean) => {
+    let query = supabase
+      .from("workers")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .is("archived_at", null);
+    if (withRole) query = query.eq("directory_role", "worker");
+    return query;
+  };
+
+  let res = await run(true);
+  if (res.error && /directory_role/i.test(res.error.message)) res = await run(false);
+  if (res.error) {
+    console.warn("[smb-dashboard] workers count", res.error.message);
+    return 0;
+  }
+  return res.count ?? 0;
+}
+
 /** Throw on query errors for core data; log and fall back to empty for optional feeds. */
 function rowsOrEmpty<T>(label: string, res: { data: unknown; error: { message: string } | null }): T[] {
   if (res.error) {
@@ -281,7 +306,7 @@ export async function buildSmbDashboardPayload(
 
   const [
     profileRes,
-    statusMetrics,
+    directoryWorkerCount,
     convertedThisWeekRes,
     weekShiftsRes,
     attendanceRes,
@@ -298,7 +323,7 @@ export async function buildSmbDashboardPayload(
     openJobsRes,
   ] = await Promise.all([
     supabase.from("users").select("first_name, last_name").eq("id", userId).maybeSingle(),
-    fetchWorkerStatusMetrics(supabase, tenantId),
+    countVisibleDirectoryWorkers(supabase, tenantId),
     supabase
       .from("workers")
       .select("id", { count: "exact", head: true })
@@ -458,9 +483,8 @@ export async function buildSmbDashboardPayload(
     rowsOrEmpty<NameRow>("workers:names", employeeNamesRes).map((row) => [row.id, row])
   );
 
-  // Stats
-  const buckets = resolveWorkforceBuckets(statusMetrics);
-  const totalEmployees = buckets.active + buckets.newHires;
+  // Total Workers matches the Workers list. Do not fall back to pipeline applicants.
+  const totalEmployees = directoryWorkerCount;
   const joinedThisWeek = convertedThisWeekRes.error ? 0 : convertedThisWeekRes.count ?? 0;
 
   const workforce = buildWorkforceWeek(weekDates, todayKey, weekShifts, attendance);
