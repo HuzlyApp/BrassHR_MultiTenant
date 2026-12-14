@@ -7,11 +7,13 @@ type ChunkQueryResult<T> = {
 
 /** Run Supabase `.in()` filters in chunks to avoid HTTP header overflow (16KB limit). */
 export async function queryInChunks<T>(
-  ids: string[],
+  ids: ReadonlyArray<string | null | undefined>,
   fetchChunk: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: unknown | null }>,
   chunkSize = DEFAULT_CHUNK_SIZE
 ): Promise<ChunkQueryResult<T>> {
-  const unique = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+  const unique = Array.from(
+    new Set(ids.map((id) => (typeof id === "string" ? id.trim() : "")).filter(Boolean))
+  );
   if (unique.length === 0) return { data: [], error: null };
 
   const merged: T[] = [];

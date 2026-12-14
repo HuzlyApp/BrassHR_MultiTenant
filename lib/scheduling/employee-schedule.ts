@@ -85,9 +85,11 @@ export type ParsedEmployeeScheduleShift = {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/;
 
-export function formatClockLabel(value: string): string {
-  const match = TIME_RE.exec(value.trim());
-  if (!match) return value;
+export function formatClockLabel(value: string | null | undefined): string {
+  const raw = value?.trim() ?? "";
+  if (!raw) return "—";
+  const match = TIME_RE.exec(raw);
+  if (!match) return raw;
   const hour = Number(match[1]);
   const minute = match[2];
   const suffix = hour >= 12 ? "PM" : "AM";
@@ -117,14 +119,21 @@ function formatDurationShort(minutes: number): string {
  * range like "1:00 AM - 4:00 AM" with no indication that only 2 hours
  * actually passed (BUG-456).
  */
-export function formatShiftRange(startTime: string, endTime: string, workDate?: string): string {
-  const overnight = endTime.slice(0, 5) < startTime.slice(0, 5);
-  const base = `${formatClockLabel(startTime)} - ${formatClockLabel(endTime)}${overnight ? " (next day)" : ""}`;
+export function formatShiftRange(
+  startTime: string | null | undefined,
+  endTime: string | null | undefined,
+  workDate?: string
+): string {
+  const start = startTime ?? "";
+  const end = endTime ?? "";
+  if (!start || !end) return "—";
+  const overnight = end.slice(0, 5) < start.slice(0, 5);
+  const base = `${formatClockLabel(start)} - ${formatClockLabel(end)}${overnight ? " (next day)" : ""}`;
   if (!workDate) return base;
 
-  const startMinutes = wallClockMinutesOfDay(startTime);
-  const endMinutes = wallClockMinutesOfDay(endTime);
-  const interval = shiftIntervalMinutes({ workDate, startTime, endTime });
+  const startMinutes = wallClockMinutesOfDay(start);
+  const endMinutes = wallClockMinutesOfDay(end);
+  const interval = shiftIntervalMinutes({ workDate, startTime: start, endTime: end });
   if (startMinutes === null || endMinutes === null || !interval) return base;
 
   const wallClockDelta = overnight ? endMinutes + 1440 - startMinutes : endMinutes - startMinutes;

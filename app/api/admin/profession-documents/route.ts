@@ -205,6 +205,8 @@ export async function GET(req: NextRequest) {
         responsibleParty: normalizeResponsiblePartyRow(profession as Record<string, unknown>),
         documents: documents.get(profession.id) ?? [],
       })),
+    }, {
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not load profession documents";
