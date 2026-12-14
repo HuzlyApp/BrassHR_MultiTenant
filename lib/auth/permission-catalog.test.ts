@@ -7,6 +7,7 @@ import {
   actionForMethod,
   classifyProtectedPath,
   editorPermissionResources,
+  matchPrefixedKeys,
   applyGrantSelection,
   grantAllows,
   seededGrantForRole,
@@ -58,6 +59,18 @@ describe("permission catalog", () => {
     expect(classifyProtectedPath("/admin_recruiter/launch-pad?step=logo")).toMatchObject({
       kind: "resource",
       resourceKey: "dashboard",
+    });
+  });
+
+  it("shares candidate profession documents with hiring and people, not only company settings", () => {
+    const keys = matchPrefixedKeys(
+      "/api/admin/profession-documents",
+      PERMISSION_RESOURCES.map((resource) => ({ key: resource.key, prefixes: resource.apiPrefixes }))
+    );
+    expect(keys).toEqual(["hiring", "people", "settings_company"]);
+    expect(classifyProtectedPath("/api/admin/profession-documents")).toMatchObject({
+      kind: "resource",
+      resourceKey: "hiring",
     });
   });
 
