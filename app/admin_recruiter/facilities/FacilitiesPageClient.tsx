@@ -482,7 +482,9 @@ export default function FacilitiesPage() {
         </div>
         {canEditOrganization ? (
           <div className="flex flex-wrap items-center gap-2">
-          <LinkExistingFacility initialClientId={clientId} onLinked={async facilityId => { await loadFacilities(); setSelectedFacilityId(facilityId); }} />
+          {isSmb ? null : (
+            <LinkExistingFacility initialClientId={clientId} onLinked={async facilityId => { await loadFacilities(); setSelectedFacilityId(facilityId); }} />
+          )}
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
@@ -728,7 +730,8 @@ export default function FacilitiesPage() {
       {showCreateModal ? (
         <CreateFacilityModal
           open={showCreateModal}
-          initialClientId={clientId}
+          hideClientOrganization={isSmb}
+          initialClientId={isSmb ? "" : clientId}
           onClose={() => setShowCreateModal(false)}
           onSuccess={({ facilityId }) => {
             void loadFacilities().then(() => {

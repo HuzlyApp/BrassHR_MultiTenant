@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { assertApprovedFacilityWorker, createFacility, unassignWorkerFromFacility, validateFacilityFormInput } from "./facility-service";
+import { assertApprovedFacilityWorker, createFacility, ensureSmbCompanyClient, unassignWorkerFromFacility, validateFacilityFormInput } from "./facility-service";
 import { verifyFacilityPostalCityMatch } from "./postal-verification";
 import { FacilityValidationError } from "./errors";
 import type { FacilityFormInput } from "./types";
@@ -41,6 +41,22 @@ describe("facility validation", () => {
     await expect(createFacility(db, tenantId, valid)).rejects.toThrow("from this tenant");
     expect(calls.find((call) => call.table === "clients")?.filters).toEqual([["tenant_id", tenantId], ["id", clientId], ["archived_at", null]]);
     expect(calls.some((call) => call.inserted)).toBe(false);
+  });
+  it("reuses the SMB company client that matches the tenant name", async () => {
+    const { db, calls } = database({
+      tenants: { name: "Fitness Gym" },
+      clients: [{ id: clientId, company_name: "Fitness Gym" }],
+    });
+    await expect(ensureSmbCompanyClient(db, tenantId)).resolves.toBe(clientId);
+    expect(calls.some((call) => call.inserted)).toBe(false);
+  });
+  it("creates a company client when an SMB tenant has none", async () => {
+    const { db, calls } = database({ tenants: { name: "Fitness Gym" }, clients: [] });
+    await ensureSmbCompanyClient(db, tenantId);
+    expect(calls.find((call) => call.inserted)?.inserted).toMatchObject({
+      tenant_id: tenantId,
+      company_name: "Fitness Gym",
+    });
   });
   it("persists the explicitly selected tenant client", async () => {
     const { db, calls } = database({ clients: { id: clientId }, facility: [] });

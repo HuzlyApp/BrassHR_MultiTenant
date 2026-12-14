@@ -403,7 +403,7 @@ export async function createFacility(
     return { duplicate: true, facility: duplicate };
   }
 
-  const clientId = input.clientId!.trim();
+  const clientId = input.clientId?.trim() ?? "";
   const { data: client, error: clientError } = await supabase.from("clients").select("id")
     .eq("tenant_id", tenantId).eq("id", clientId).is("archived_at", null).maybeSingle();
   if (clientError) throw clientError;
@@ -454,6 +454,48 @@ export async function createFacility(
     assigned,
     assignmentId,
   };
+}
+
+/** SMB work sites have no client picker. Reuse the company record, or create one from the tenant name. */
+export async function ensureSmbCompanyClient(
+  supabase: SupabaseClient,
+  tenantId: string
+): Promise<string> {
+  const { data: tenant, error: tenantError } = await supabase
+    .from("tenants")
+    .select("name")
+    .eq("id", tenantId)
+    .maybeSingle();
+  if (tenantError) throw tenantError;
+  const companyName = String((tenant as { name?: string | null } | null)?.name ?? "").trim() || "Company";
+
+  const { data: existing, error: existingError } = await supabase
+    .from("clients")
+    .select("id, company_name")
+    .eq("tenant_id", tenantId)
+    .is("archived_at", null)
+    .order("created_at", { ascending: true });
+  if (existingError) throw existingError;
+  const match = ((existing ?? []) as Array<{ id?: string; company_name?: string | null }>).find(
+    (row) => String(row.company_name ?? "").trim().toLowerCase() === companyName.toLowerCase()
+  );
+  if (match?.id) return String(match.id);
+
+  const { data: created, error } = await supabase
+    .from("clients")
+    .insert({
+      tenant_id: tenantId,
+      user_id: null,
+      company_name: companyName,
+      w2_capable: true,
+      verification_status: "pending",
+      onboarding_status: "pending",
+      onboarding_completed_at: null,
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return String(created.id);
 }
 
 export function validateFacilityFormInput(input: FacilityFormInput): string | null {
