@@ -95,12 +95,14 @@ export async function loadStaffRoles(supabase: SupabaseClient): Promise<StaffRol
 }
 
 export async function loadAssignableStaffRoles(supabase: SupabaseClient, tenantId: string): Promise<StaffRole[]> {
-  const system = await loadStaffRoles(supabase);
-  const { data, error } = await supabase
-    .from("tenant_roles")
-    .select("role_key, label, is_admin")
-    .eq("tenant_id", tenantId)
-    .eq("is_system", false);
+  const [system, { data, error }] = await Promise.all([
+    loadStaffRoles(supabase),
+    supabase
+      .from("tenant_roles")
+      .select("role_key, label, is_admin")
+      .eq("tenant_id", tenantId)
+      .eq("is_system", false),
+  ]);
   if (error) throw error;
   const custom = ((data ?? []) as { role_key: string; label: string; is_admin?: boolean | null }[]).map((row, index) => ({
     key: String(row.role_key),

@@ -21,23 +21,28 @@ export async function GET() {
   try {
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) return NextResponse.json({ error: "Select a tenant before managing users." }, { status: 400 });
-    const users = await listStaffDirectory(supabase, { tenantId, actorUserId: auth.userId });
-    let roles: Array<{ key: string; label: string; isAdmin: boolean }> = [];
-    try {
-      const { data: tenantRoles, error: tenantRoleError } = await supabase
-        .from("tenant_roles")
-        .select("role_key, label, is_admin")
-        .eq("tenant_id", tenantId)
-        .order("label", { ascending: true });
-      if (tenantRoleError) throw tenantRoleError;
-      roles = ((tenantRoles ?? []) as { role_key: string; label: string; is_admin?: boolean }[]).map((role) => ({
-        key: role.role_key,
-        label: role.label,
-        isAdmin: role.is_admin === true,
-      }));
-    } catch (error) {
-      console.error("[admin/users] tenant roles", error instanceof Error ? error.message : error);
-    }
+    const [users, roles] = await Promise.all([
+      listStaffDirectory(supabase, { tenantId, actorUserId: auth.userId }),
+      (async () => {
+        let roles: Array<{ key: string; label: string; isAdmin: boolean }> = [];
+        try {
+          const { data: tenantRoles, error: tenantRoleError } = await supabase
+            .from("tenant_roles")
+            .select("role_key, label, is_admin")
+            .eq("tenant_id", tenantId)
+            .order("label", { ascending: true });
+          if (tenantRoleError) throw tenantRoleError;
+          roles = ((tenantRoles ?? []) as { role_key: string; label: string; is_admin?: boolean }[]).map((role) => ({
+            key: role.role_key,
+            label: role.label,
+            isAdmin: role.is_admin === true,
+          }));
+        } catch (error) {
+          console.error("[admin/users] tenant roles", error instanceof Error ? error.message : error);
+        }
+        return roles;
+      })(),
+    ]);
     return NextResponse.json({ users, roles, canManage: true });
   } catch (error) {
     const mapped = staffDirectoryErrorResponse(error);

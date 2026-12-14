@@ -216,13 +216,20 @@ export async function loadEmployeeTimesheets(
   // Bound IN lists so a large tenant cannot exceed the API's URL length limit.
   async function lookup<T>(table: string, columns: string, ids: string[], period = false): Promise<T[]> {
     const rows: T[] = [];
-    for (let offset = 0; offset < ids.length; offset += 100) {
-      let query = supabase.from(table).select(columns).eq("tenant_id", tenantId)
-        .in(table === "timesheets" ? "worker_id" : "id", ids.slice(offset, offset + 100));
-      if (period) query = query.eq("period_start", startDate).eq("period_end", endDate);
-      const { data, error } = await query.abortSignal(signal);
-      if (error) throw error;
-      rows.push(...(data ?? []) as T[]);
+    // At most two chunks per table are in flight; preserve chunk order on merge.
+    for (let offset = 0; offset < ids.length; offset += 200) {
+      const chunks = [ids.slice(offset, offset + 100), ids.slice(offset + 100, offset + 200)]
+        .filter(chunk => chunk.length > 0);
+      const results = await Promise.all(chunks.map(chunk => {
+        let query = supabase.from(table).select(columns).eq("tenant_id", tenantId)
+          .in(table === "timesheets" ? "worker_id" : "id", chunk);
+        if (period) query = query.eq("period_start", startDate).eq("period_end", endDate);
+        return query.abortSignal(signal);
+      }));
+      for (const { data, error } of results) {
+        if (error) throw error;
+        rows.push(...(data ?? []) as T[]);
+      }
     }
     return rows;
   }
