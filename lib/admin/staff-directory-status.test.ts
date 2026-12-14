@@ -122,6 +122,8 @@ describe("staff directory status", () => {
     expect(row.statusLabel).toBe("Invitation Pending");
     expect(row.roleLabel).toBe("Recruiter");
     expect(row.canResend).toBe(true);
+    expect(row.canChangeRole).toBe(true);
+    expect(row.canSuspend).toBe(true);
   });
 
   it("does not offer resend when there is no invitation to resend", () => {
@@ -173,8 +175,11 @@ describe("staff directory status", () => {
       createdByName: "Owner",
     });
     expect(recruiter.canResend).toBe(true);
+    expect(recruiter.canChangeRole).toBe(true);
+    expect(recruiter.canSuspend).toBe(false);
     expect(recruiter.roleLabel).toBe("Recruiter");
     expect(admin.canResend).toBe(true);
+    expect(admin.canChangeRole).toBe(true);
     expect(admin.roleLabel).toBe("Admin");
   });
 

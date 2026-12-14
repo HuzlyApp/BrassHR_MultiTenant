@@ -213,6 +213,44 @@ describe("AdminConsolePanel resend invitation", () => {
     expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
   });
 
+  it("changes a pending invitation role through the invitation route", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/api/admin/users") && method === "GET") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            users: [{ ...pendingRecruiter, canChangeRole: true }],
+            roles: [
+              { key: "admin", label: "Admin", isAdmin: true },
+              { key: "recruiter", label: "Recruiter", isAdmin: false },
+            ],
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    render(<AdminConsolePanel />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Recruiters" })).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Recruiters" }));
+    await waitFor(() => expect(screen.getByText("Ada Lovelace")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Actions for Ada Lovelace" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change to Admin" }));
+    await user.click(screen.getByRole("button", { name: "Change role" }));
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/admin/users/invitations/inv-recruiter",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ action: "change_role", role: "admin" }),
+        })
+      );
+    });
+  });
+
   it("posts the invitation id when resend is clicked", async () => {
     const user = userEvent.setup();
     render(<AdminConsolePanel />);

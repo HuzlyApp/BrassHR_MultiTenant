@@ -1320,6 +1320,88 @@ export async function updateStaffDisplayName(
   return row;
 }
 
+export async function updatePendingInvitationRole(
+  supabase: SupabaseClient,
+  params: {
+    tenantId: string;
+    actor: DirectoryActor;
+    invitationId: string;
+    role?: StaffConsoleRole;
+    request?: Request;
+  }
+): Promise<StaffDirectoryRow> {
+  const { data, error } = await supabase
+    .from("staff_invitations")
+    .select(
+      "id, tenant_id, email, first_name, last_name, role, invited_by, invited_user_id, status, expires_at, sent_at, accepted_at, created_at"
+    )
+    .eq("id", params.invitationId)
+    .eq("tenant_id", params.tenantId)
+    .maybeSingle();
+  if (error) throw new StaffDirectoryError(error.message, "INTERNAL", 500);
+  const invite = data as InvitationRow | null;
+  if (!invite) throw new StaffDirectoryError("Invitation not found.", "NOT_FOUND", 404);
+  if (invite.status === "accepted" || invite.status === "revoked") {
+    throw new StaffDirectoryError("This invitation can no longer be changed.", "CONFLICT", 409);
+  }
+
+  if (invite.invited_user_id) {
+    return updateStaffMembership(supabase, {
+      tenantId: params.tenantId,
+      actor: params.actor,
+      userId: invite.invited_user_id,
+      action: "change_role",
+      role: params.role,
+      request: params.request,
+    });
+  }
+
+  const catalog = await loadAssignableStaffRoles(supabase, params.tenantId);
+  const isSmb = await isSmbTenant(supabase, params.tenantId).catch(() => false);
+  const nextRole = matchStaffRole(params.role, catalog);
+  if (!nextRole?.isAssignable || !nextRole.isStaff) {
+    throw new StaffDirectoryError("Choose a role from the list.", "VALIDATION", 400);
+  }
+  if (isSmb && isFacilityPortalRole(nextRole.key)) {
+    throw new StaffDirectoryError(
+      "Client and facility portal roles are not available in SMB Edition.",
+      "FORBIDDEN",
+      403
+    );
+  }
+  if (isFacilityPortalRole(nextRole.key)) {
+    throw new StaffDirectoryError(
+      "This invitation cannot be changed to a facility role until the account exists.",
+      "VALIDATION",
+      400
+    );
+  }
+
+  const { error: updateError } = await supabase
+    .from("staff_invitations")
+    .update({ role: nextRole.storageKey, updated_at: nowIso() })
+    .eq("id", invite.id)
+    .eq("tenant_id", params.tenantId);
+  if (updateError) throw new StaffDirectoryError(updateError.message, "INTERNAL", 500);
+
+  await audit({
+    actorUserId: params.actor.userId,
+    tenantId: params.tenantId,
+    action: "staff.role.changed",
+    entityId: invite.id,
+    metadata: { invitation_id: invite.id, previous_role: invite.role, new_role: nextRole.key },
+    request: params.request,
+  });
+
+  const rows = await listStaffDirectory(supabase, {
+    tenantId: params.tenantId,
+    actorUserId: params.actor.userId,
+  });
+  const row = rows.find((item) => item.invitationId === invite.id);
+  if (!row) throw new StaffDirectoryError("Role updated but the directory could not be refreshed.", "INTERNAL", 500);
+  return row;
+}
+
 export async function updateStaffMembership(
   supabase: SupabaseClient,
   params: {
@@ -1385,6 +1467,12 @@ export async function updateStaffMembership(
         { user_id: params.userId, tenant_id: params.tenantId, role: dbRole, is_active: true },
         { onConflict: "user_id,tenant_id" }
       );
+    await supabase
+      .from("staff_invitations")
+      .update({ role: dbRole, updated_at: nowIso() })
+      .eq("tenant_id", params.tenantId)
+      .eq("invited_user_id", params.userId)
+      .in("status", ["pending", "failed", "expired"]);
     if (user?.tenant_id === params.tenantId) {
       await supabase.from("users").update({ role: dbRole }).eq("id", params.userId);
       const { data: authUser } = await supabase.auth.admin.getUserById(params.userId);

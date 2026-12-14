@@ -5,6 +5,7 @@ import {
   removeStaffMembership,
   resendStaffInvitation,
   staffDirectoryErrorResponse,
+  updatePendingInvitationRole,
   updateStaffDisplayName,
 } from "@/lib/admin/staff-directory";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
@@ -36,7 +37,18 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       action?: unknown;
       firstName?: unknown;
       lastName?: unknown;
+      role?: unknown;
     } | null;
+    if (body?.action === "change_role") {
+      const user = await updatePendingInvitationRole(supabase, {
+        tenantId,
+        actor: { userId: auth.userId, email: auth.email },
+        invitationId: id,
+        role: typeof body.role === "string" ? body.role : undefined,
+        request: req,
+      });
+      return NextResponse.json({ ok: true, user });
+    }
     if (body?.action !== "update_name") {
       return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
     }
