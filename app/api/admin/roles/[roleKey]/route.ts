@@ -7,6 +7,7 @@ import { parseRolePermissionGrants } from "@/lib/auth/parse-role-permissions";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadStaffRoles, matchStaffRole } from "@/lib/admin/staff-roles";
+import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
@@ -69,12 +70,16 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (existingError) return NextResponse.json({ error: "Forbidden", detail: "Permission data unavailable" }, { status: 403 });
   if (!existing) return NextResponse.json({ error: "Role not found." }, { status: 404 });
 
+  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+  if (smb && isFacilityPortalRole(key)) {
+    return NextResponse.json({ error: "Role not found." }, { status: 404 });
+  }
+
   const body = (await request.json().catch(() => null)) as {
     label?: unknown;
     description?: unknown;
     permissions?: unknown;
   } | null;
-  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
   if (smb && Array.isArray(body?.permissions)) {
     const requestedGated = (body.permissions as Array<Record<string, unknown>>).some((row) => {
       const resourceKey = typeof row?.resourceKey === "string" ? row.resourceKey.trim() : "";
@@ -168,6 +173,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
     .maybeSingle();
   if (existingError) return NextResponse.json({ error: "Forbidden", detail: "Permission data unavailable" }, { status: 403 });
   if (!existing) return NextResponse.json({ error: "Role not found." }, { status: 404 });
+  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+  if (smb && isFacilityPortalRole(key)) {
+    return NextResponse.json({ error: "Role not found." }, { status: 404 });
+  }
   if ((existing as { is_system?: boolean }).is_system) {
     return NextResponse.json({ error: "System roles cannot be deleted." }, { status: 400 });
   }
