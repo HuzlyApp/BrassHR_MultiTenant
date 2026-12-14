@@ -4,6 +4,7 @@ import { requireApprovedApplicant } from "@/lib/applicant-portal/request";
 import { createSignedPortalFileUrl, uploadApplicantPortalFile } from "@/lib/applicant-portal/upload";
 import {
   documentUploaderRoleDisplay,
+  applicantDocumentLists,
   listWorkerDocumentsForApplicant,
 } from "@/lib/applicant-portal/worker-document-service";
 import { WORKER_REQUIRED_FILES_BUCKET } from "@/lib/supabase-storage-buckets";
@@ -138,19 +139,12 @@ export async function GET(req: NextRequest) {
       uploadedByRoleLabel: documentUploaderRoleDisplay(doc.uploadedByRoleLabel),
     });
 
-    if (documentsLocked) {
-      return NextResponse.json({
-        portalDocuments: [],
-        requiredDocuments: [],
-        missingRequired: [],
-        documentsLocked: true,
-      });
-    }
-
+    const lists = applicantDocumentLists(documents, missingRequired, documentsLocked);
     return NextResponse.json({
-      portalDocuments: documents.filter((doc) => doc.source === "portal").map(serialize),
-      requiredDocuments: documents.filter((doc) => doc.source === "required").map(serialize),
-      missingRequired,
+      portalDocuments: lists.portalDocuments.map(serialize),
+      requiredDocuments: lists.requiredDocuments.map(serialize),
+      missingRequired: lists.missingRequired,
+      documentsLocked: lists.documentsLocked,
     });
   } catch (err) {
     console.error("[applicant-portal/documents:get]", err);

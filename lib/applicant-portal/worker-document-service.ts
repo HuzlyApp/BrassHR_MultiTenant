@@ -173,6 +173,20 @@ export async function enrichDocumentUploaders<
   });
 }
 
+/** Uploaded files stay visible after a job is closed. Only new required requests are hidden. */
+export function applicantDocumentLists<T extends { source: string }>(
+  documents: T[],
+  missingRequired: unknown[],
+  documentsLocked: boolean
+) {
+  return {
+    portalDocuments: documents.filter((doc) => doc.source === "portal"),
+    requiredDocuments: documents.filter((doc) => doc.source === "required"),
+    missingRequired: documentsLocked ? [] : missingRequired,
+    documentsLocked,
+  };
+}
+
 export async function listWorkerDocumentsForApplicant(
   supabase: SupabaseClient,
   workerId: string,
