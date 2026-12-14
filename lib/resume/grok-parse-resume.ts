@@ -128,6 +128,7 @@ Schema:
 }
 
 Rules:
+- Ignore page numbers and page headers/footers such as "Page 1" or "1 of 3" when extracting the person's name.
 - first_name and last_name are the person's name only. Never put a job title, email, phone, LinkedIn URL, or pipe-separated contact line in last_name.
 - "Sr SAP Consultant", "Senior Engineer", and similar phrases are job_role, not last_name. A last initial such as "K" is a valid last_name.
 - City and state are geographic locations from the header or contact block (City, ST or City, State). Never use software/ERP module codes (MM, SD, FI, CO, PP, QM) as city or state.

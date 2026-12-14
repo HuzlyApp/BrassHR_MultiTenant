@@ -74,6 +74,17 @@ describe("resolveAdminCandidateIdentity", () => {
 });
 
 describe("prepareResumeCandidate", () => {
+  it.each(["empty", "unavailable", "local"])("extracts the uploaded applicant name after Page 1 when AI is %s", async (mode) => {
+    if (mode === "unavailable") grokParseResumeCachedMock.mockRejectedValue(new Error("xAI unavailable"));
+    else grokParseResumeCachedMock.mockResolvedValue({});
+    extractResumeTextFromUploadMock.mockResolvedValue(`Page 1\n${READABLE_RESUME}`);
+    const result = await prepareResumeCandidate({
+      resumeFile: new File(["pdf fixture"], "resume.pdf", { type: "application/pdf" }),
+      preferLocalIdentity: mode === "local",
+    });
+    expect(result.parsed).toMatchObject({ first_name: "Jordan", last_name: "Lee", email: "jordan.lee@clinic.org" });
+    expect(result.qualityOk).toBe(mode !== "unavailable");
+  });
   beforeEach(() => {
     grokParseResumeCachedMock.mockReset();
     extractResumeTextFromUploadMock.mockReset();

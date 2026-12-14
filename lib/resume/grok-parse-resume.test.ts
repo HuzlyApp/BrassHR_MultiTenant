@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { __setGrokClientForTests, grokParseResume } from "@/lib/resume/grok-parse-resume"
 
 describe("grokParseResume", () => {
+  it("repairs a page marker returned as the AI name and supplies the real name in hints", async () => {
+    const create = vi.fn().mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ first_name: "Page", last_name: "1" }) } }] });
+    __setGrokClientForTests({ chat: { completions: { create } } } as never);
+    const result = await grokParseResume("Page 1\nKRUPA PATEL\nkrupa@example.com");
+    expect(result.normalized).toMatchObject({ first_name: "KRUPA", last_name: "PATEL" });
+    expect(create.mock.calls[0][0].messages[0].content).toContain("first_name: KRUPA");
+  });
   it("keeps explicit resume sections when AI omits them", async () => {
     const create = vi.fn().mockResolvedValue({ choices: [{ message: { content: "{}" } }] });
     __setGrokClientForTests({ chat: { completions: { create } } } as never);

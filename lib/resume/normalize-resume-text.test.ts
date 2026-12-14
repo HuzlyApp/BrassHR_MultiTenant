@@ -19,6 +19,16 @@ across MM, SD, FI/CO, ABAP, BW, and SAP Ariba in a healthcare enterprise environ
 `.trim()
 
 describe("preExtractResumeFields", () => {
+  it.each(["Page 1", "PAGE 1 OF 3", "Page 1/3", "Pg. 1", "1 of 3", "1 / 3", "1", "— Page 1 —"])("skips the PDF page marker %s before the applicant name", (marker) => {
+    expect(preExtractResumeFields(`${marker}\nKRUPA PATEL\nHealthcare Business Analyst\nkrupa@example.com`)).toMatchObject({
+      first_name: "KRUPA", last_name: "PATEL",
+    });
+    expect(parseNameAndTitle(marker)).toEqual({ first_name: "", last_name: "", job_role: "" });
+  });
+
+  it("preserves Page as an actual surname", () => {
+    expect(preExtractResumeFields("Jordan Page\njordan@example.com")).toMatchObject({ first_name: "Jordan", last_name: "Page" });
+  });
   it("retains explicit summary and skills without consuming later employment or education", () => {
     const result = preExtractResumeFields("Jane Doe\njane@example.com\nProfessional Summary\nRegistered nurse with ICU experience.\nSkills: ICU, First aid\n• Patient care\nWork Experience\nClinic A\nEducation\nUniversity");
     expect(result.summary).toBe("Registered nurse with ICU experience.");
@@ -155,6 +165,12 @@ describe("parseNameAndTitle", () => {
 })
 
 describe("sanitizeParsedIdentityFields", () => {
+  it("replaces an AI page-marker name with the actual resume header", () => {
+    expect(sanitizeParsedIdentityFields(
+      normalizeParsedResume({ first_name: "Page", last_name: "1" }),
+      "Page 1\nKRUPA PATEL\nkrupa@example.com",
+    )).toMatchObject({ first_name: "KRUPA", last_name: "PATEL" });
+  });
   it("strips contact details Grok stuffed into last_name and drops SAP module cities", () => {
     const cleaned = sanitizeParsedIdentityFields(
       normalizeParsedResume({
