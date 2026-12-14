@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import CandidateWorkflowStepModal from "@/app/admin_recruiter/components/CandidateWorkflowStepModal";
 import { candidateAiAnalysisHref } from "@/app/admin_recruiter/candidates/candidate-links";
 import type { KnownStageApplication } from "@/app/admin_recruiter/components/StageStatusSequenceButtons";
@@ -100,6 +100,7 @@ export function HireStageBoard({
   const [inspection, setInspection] = useState<WorkflowStepInspection | null>(null);
   const [inspectionLoading, setInspectionLoading] = useState(false);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
+  const inspectionRequest = useRef(0);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleSubmitting, setScheduleSubmitting] = useState(false);
   const [scheduleSuccess, setScheduleSuccess] = useState<string | null>(null);
@@ -162,6 +163,7 @@ export function HireStageBoard({
 
   async function fetchInspection(stepId: string, options?: { silent?: boolean }) {
     if (!workerId) return;
+    const requestId = ++inspectionRequest.current;
     if (!options?.silent) {
       setInspection(null);
       setInspectionError(null);
@@ -173,17 +175,18 @@ export function HireStageBoard({
         { cache: "no-store" }
       );
       const json = (await res.json()) as WorkflowStepInspection & { error?: string };
+      if (requestId !== inspectionRequest.current) return;
       if (!res.ok) {
         if (!options?.silent) setInspectionError(json.error || "Failed to load step details.");
         return;
       }
       setInspection(json);
     } catch (err) {
-      if (!options?.silent) {
+      if (requestId === inspectionRequest.current && !options?.silent) {
         setInspectionError(err instanceof Error ? err.message : "Failed to load step details.");
       }
     } finally {
-      if (!options?.silent) setInspectionLoading(false);
+      if (requestId === inspectionRequest.current && !options?.silent) setInspectionLoading(false);
     }
   }
 
@@ -195,6 +198,8 @@ export function HireStageBoard({
   }
 
   function closeStep() {
+    inspectionRequest.current++;
+    setInspectionLoading(false);
     setPhoneCallOpen(false);
     setOpenStepId(null);
     setInspection(null);

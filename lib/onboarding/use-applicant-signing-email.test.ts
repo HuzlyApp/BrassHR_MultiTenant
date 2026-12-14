@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useApplicantSigningEmail } from "@/lib/onboarding/use-applicant-signing-email";
 
-vi.mock("@/lib/supabase-browser", () => ({
+vi.mock("@/lib/supabase-applicant-browser", () => ({
   supabaseBrowser: {
     auth: {
       getUser: vi.fn(async () => ({ data: { user: null }, error: null })),

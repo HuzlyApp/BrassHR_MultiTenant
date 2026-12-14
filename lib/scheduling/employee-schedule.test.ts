@@ -8,6 +8,7 @@ import {
   shiftsOverlap,
   calendarViewRange,
   matchesScheduleEmployeeFilters,
+  shiftIntervalMinutes,
 } from "./employee-schedule";
 import { easternDateString } from "@/lib/datetime/eastern";
 
@@ -109,6 +110,12 @@ describe("formatShiftRange", () => {
 });
 
 describe("shiftsOverlap", () => {
+  it("counts elapsed hours across both daylight-saving transitions (BUG-456)", () => {
+    const spring = shiftIntervalMinutes({ workDate: "2026-03-08", startTime: "01:00", endTime: "04:00" })!;
+    const autumn = shiftIntervalMinutes({ workDate: "2026-11-01", startTime: "00:00", endTime: "03:00" })!;
+    expect(spring.end - spring.start).toBe(120);
+    expect(autumn.end - autumn.start).toBe(240);
+  });
   it("detects partial same-day overlap (BUG-124)", () => {
     expect(
       shiftsOverlap(

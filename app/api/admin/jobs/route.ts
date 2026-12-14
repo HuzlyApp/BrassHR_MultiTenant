@@ -24,6 +24,7 @@ import { TenantWaitlistedError } from "@/lib/service-area/errors";
 import { isServiceAreaValidationCode } from "@/lib/service-area/http";
 import { serviceAreaMessage } from "@/lib/service-area/copy";
 import { formatApiError } from "@/lib/api/format-api-error";
+import { isUuid } from "@/lib/validation/uuid";
 import {
   matchesExternalJobScope,
   recordExternalUserAudit,
@@ -290,6 +291,7 @@ export async function POST(req: NextRequest) {
       jobId: jobId || undefined,
       publish: parsed.data.action === "publish",
       expectedUpdatedAt: parsed.data.expectedUpdatedAt,
+      idempotencyKey: !jobId && isUuid(req.headers.get("x-idempotency-key") || "") ? req.headers.get("x-idempotency-key")! : undefined,
       confirmRoutingChange: rawRecord.confirmRoutingChange === true,
       confirmWorkflowChange: rawRecord.confirmWorkflowChange === true,
       updateExistingApplicantsWorkflow: rawRecord.updateExistingApplicantsWorkflow === true,

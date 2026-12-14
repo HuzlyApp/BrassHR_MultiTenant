@@ -189,6 +189,8 @@ export async function saveAdminTenantEmailTemplate(
   });
 
   const variables = resolved.template.variables;
+  const globalDefaults = (await listGlobalKeys(supabase, input.locale))
+    .find((template) => template.template_key === input.template_key);
   validateVariableDefinitions(variables);
   const allowed = new Set(variables.map((v) => v.key));
 
@@ -250,7 +252,7 @@ export async function saveAdminTenantEmailTemplate(
 
     const row = mapEmailTemplateRow(data as Record<string, unknown>);
     await invalidateTenantCache("email_templates", tenantId);
-    return toAdminItem(input.template_key, row, "tenant", row);
+    return toAdminItem(input.template_key, row, "tenant", row, globalDefaults);
   }
 
   const version = await nextVersion(supabase, tenantId, input.template_key, input.locale);
@@ -289,5 +291,5 @@ export async function saveAdminTenantEmailTemplate(
   const row = mapEmailTemplateRow(data as Record<string, unknown>);
   await invalidateTenantCache("email_templates", tenantId);
   await invalidateTableCache("email_templates");
-  return toAdminItem(input.template_key, row, "tenant", row);
+  return toAdminItem(input.template_key, row, "tenant", row, globalDefaults);
 }

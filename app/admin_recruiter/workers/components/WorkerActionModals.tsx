@@ -7,16 +7,15 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { BRAAS_PRIMARY, readableTextOnBrand } from "@/lib/tenant/tenant-branding";
 
 export type FacilitiesModalProps = {
+  isSmb?: boolean;
   worker: WorkerListRow | null;
   onClose: () => void;
 };
 
-export function FacilitiesModal({ worker, onClose }: FacilitiesModalProps) {
+export function FacilitiesModal({ worker, onClose, isSmb = false }: FacilitiesModalProps) {
   if (!worker) return null;
 
-  const facilities = worker.facilities?.length
-    ? worker.facilities
-    : [`${worker.client || "Client"} Main Facility`];
+  const facilities = worker.facilities ?? [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
@@ -27,7 +26,7 @@ export function FacilitiesModal({ worker, onClose }: FacilitiesModalProps) {
               <Building2 className="size-5" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-[#0F172A]">Assigned Facilities</h3>
+              <h3 className="text-base font-semibold text-[#0F172A]">Assigned {isSmb ? "Locations" : "Facilities"}</h3>
               <p className="text-xs text-[#64748B]">{worker.name} • {worker.jobRole}</p>
             </div>
           </div>
@@ -42,15 +41,16 @@ export function FacilitiesModal({ worker, onClose }: FacilitiesModalProps) {
 
         <div className="mt-4 space-y-3">
           <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-            <p className="text-xs font-semibold text-[#475569]">Client Organization</p>
+            <p className="text-xs font-semibold text-[#475569]">{isSmb ? "Company" : "Client Organization"}</p>
             <p className="text-sm font-semibold text-[#0F172A] mt-0.5">{worker.client || "Unassigned"}</p>
           </div>
 
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-2">
-              Facility Locations
+              {isSmb ? "Locations" : "Facility Locations"}
             </p>
             <div className="space-y-2">
+              {facilities.length === 0 ? <p className="text-sm text-[#64748B]">No assigned {isSmb ? "locations" : "facilities"}.</p> : null}
               {facilities.map((fac, idx) => (
                 <div
                   key={idx}
@@ -86,6 +86,7 @@ export function FacilitiesModal({ worker, onClose }: FacilitiesModalProps) {
 export type DirectoryRoleOption = "worker" | "manager";
 
 export type ChangeManagerModalProps = {
+  isSmb?: boolean;
   worker: WorkerListRow | null;
   onClose: () => void;
   onSaveDirectoryRole: (workerId: string, role: DirectoryRoleOption) => void | Promise<void>;
@@ -94,6 +95,7 @@ export type ChangeManagerModalProps = {
 };
 
 export function ChangeManagerModal({
+  isSmb = false,
   worker,
   onClose,
   onSaveDirectoryRole,
@@ -148,7 +150,7 @@ export function ChangeManagerModal({
                 className="w-full cursor-pointer appearance-none rounded-xl border border-[#CBD5E1] bg-white py-2.5 pl-3.5 pr-10 text-sm text-[#1E293B] shadow-2xs focus:border-[#BC8B41] focus:outline-none disabled:opacity-60"
               >
                 <option value="manager">Manager</option>
-                <option value="worker">Worker</option>
+                <option value="worker">{isSmb ? "Employee" : "Worker"}</option>
               </select>
               <ChevronDown
                 className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
@@ -158,8 +160,8 @@ export function ChangeManagerModal({
           </div>
           <p className="text-xs text-[#64748B]">
             {selectedRole === "manager"
-              ? "Moving this person to Manager removes them from the Workers list and shows them on the Managers list."
-              : "Keeping Worker leaves this person on the Workers list."}
+              ? `Moving this person to Manager removes them from the ${isSmb ? "Employees" : "Workers"} list and shows them on the Managers list.`
+              : `Keeping ${isSmb ? "Employee" : "Worker"} leaves this person on the ${isSmb ? "Employees" : "Workers"} list.`}
           </p>
           {error ? (
             <p role="alert" className="text-xs text-red-700">

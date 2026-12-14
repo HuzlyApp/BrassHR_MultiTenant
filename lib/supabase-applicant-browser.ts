@@ -2,10 +2,10 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isPortalRole, parseAppRole } from "@/lib/auth/app-role";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { supabaseBrowser as staffSupabaseBrowser } from "@/lib/supabase-browser";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase-env";
 
-/** Separate from recruiter/admin `supabaseBrowser` so applicant preview never replaces staff login. */
+/** Separate from recruiter/admin `staffSupabaseBrowser` so applicant preview never replaces staff login. */
 const APPLICANT_AUTH_STORAGE_KEY = "brasshr-applicant-auth";
 /** Isolated authenticated candidate/worker portal storage so portal logins never overwrite staff cookies. */
 const PORTAL_AUTH_STORAGE_KEY = "brasshr-portal-auth";
@@ -34,7 +34,7 @@ export function getPortalAuthClient(): SupabaseClient {
     const url = getSupabaseUrl();
     const key = getSupabaseAnonKey();
     if (!url || !key) {
-      return supabaseBrowser;
+      return staffSupabaseBrowser;
     }
     dedicatedPortalAuthClient = createClient(url, key, {
       auth: {
@@ -60,11 +60,11 @@ export async function getActivePortalAuthClient(): Promise<SupabaseClient> {
   } catch {
     /* check fallback */
   }
-  if (isolated !== supabaseBrowser) {
+  if (isolated !== staffSupabaseBrowser) {
     try {
-      const { data } = await supabaseBrowser.auth.getSession();
+      const { data } = await staffSupabaseBrowser.auth.getSession();
       if (data.session?.access_token && hasPortalRoleUser(data.session.user)) {
-        return supabaseBrowser;
+        return staffSupabaseBrowser;
       }
     } catch {
       /* ignore */
@@ -80,7 +80,7 @@ export async function getPortalAuthAccessToken(options?: {
   try {
     const client = await getActivePortalAuthClient();
     const { data: sessionData } = await client.auth.getSession();
-    if (sessionData.session?.user && !hasPortalRoleUser(sessionData.session.user) && client === supabaseBrowser) {
+    if (sessionData.session?.user && !hasPortalRoleUser(sessionData.session.user) && client === staffSupabaseBrowser) {
       return null;
     }
     let token = sessionData.session?.access_token ?? null;
@@ -101,8 +101,8 @@ export async function getPortalAuthAccessToken(options?: {
 /** Sign out only the portal session; never clear an active staff/admin session in the shared cookie jar. */
 export async function signOutPortalAuth(): Promise<void> {
   const isolated = getPortalAuthClient();
-  if (isolated === supabaseBrowser) {
-    await supabaseBrowser.auth.signOut();
+  if (isolated === staffSupabaseBrowser) {
+    await staffSupabaseBrowser.auth.signOut();
     return;
   }
   try {
@@ -111,9 +111,9 @@ export async function signOutPortalAuth(): Promise<void> {
     /* ignore */
   }
   try {
-    const { data } = await supabaseBrowser.auth.getSession();
+    const { data } = await staffSupabaseBrowser.auth.getSession();
     if (hasPortalRoleUser(data.session?.user)) {
-      await supabaseBrowser.auth.signOut({ scope: "local" });
+      await staffSupabaseBrowser.auth.signOut({ scope: "local" });
     }
   } catch {
     /* ignore */
@@ -132,7 +132,7 @@ export function getApplicantSupabaseClient(): SupabaseClient {
     }
     applicantClient = createClient(url, key, {
       auth: {
-        // Isolated from staff `supabaseBrowser` via storageKey. Must persist so a
+        // Isolated from staff `staffSupabaseBrowser` via storageKey. Must persist so a
         // refresh does not mint a new anonymous user that 409s against brass_applicant_access.
         storageKey: APPLICANT_AUTH_STORAGE_KEY,
         persistSession: true,
@@ -150,3 +150,12 @@ export function getApplicantSupabaseClient(): SupabaseClient {
   }
   return applicantClient;
 }
+
+/** Lazy equivalent of the staff browser client, using the applicant's isolated session. */
+export const supabaseBrowser = new Proxy({} as SupabaseClient, {
+  get(_target, property) {
+    const client = getApplicantSupabaseClient();
+    const value = Reflect.get(client, property);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});

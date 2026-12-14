@@ -181,6 +181,17 @@ export default function WorkersPage() {
   const { canEdit, edition } = useModulePermission("people");
   const isSmb = edition === "smb";
   const terms = editionTerms(edition);
+  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
+  useEffect(() => {
+    if (!isSmb) return;
+    let current = true;
+    void fetch("/api/admin/departments", { cache: "no-store" }).then(async (response) => {
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (current) setDepartments(payload.departments ?? []);
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [isSmb]);
   const [showArchived, setShowArchived] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
@@ -310,10 +321,10 @@ export default function WorkersPage() {
       inactive,
       assigned,
       newlyOnboarded,
-      departments: byDepartment.departments,
+      departments: isSmb ? departments.length : byDepartment.departments,
       topDepartment: byDepartment.top,
     };
-  }, [workers]);
+  }, [workers, departments, isSmb]);
 
   // Unique options for filters
   const roleOptions = useMemo(() => {
@@ -373,7 +384,7 @@ export default function WorkersPage() {
   }, [workers]);
 
   const departmentOptions = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(departments.map((department) => department.name));
     if (extendedFilters.department && extendedFilters.department !== "All") {
       set.add(extendedFilters.department);
     }
@@ -381,7 +392,7 @@ export default function WorkersPage() {
       if (w.department && w.department !== "—") set.add(w.department);
     }
     return ["All", ...Array.from(set).sort()];
-  }, [workers, extendedFilters.department]);
+  }, [workers, departments, extendedFilters.department]);
 
   const shiftTypeOptions = useMemo(() => {
     const set = new Set<string>(["Day", "Night", "Rotating"]);

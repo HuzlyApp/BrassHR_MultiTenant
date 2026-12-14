@@ -205,6 +205,7 @@ export const CANDIDATE_STEP_AWAITING_REVIEW_MESSAGE =
 
 export type WorkflowStepInspection = {
   ok: true;
+  candidateEmail?: string | null;
   kind: WorkflowStepInspectionKind;
   step: MappedAssignedStep;
   /** Job application the workflow instance belongs to, when it is tied to one. */
@@ -662,7 +663,7 @@ export async function loadCandidateWorkflowStepInspection(
 
   const { data: worker, error: workerError } = await supabase
     .from("worker")
-    .select("id, user_id, first_name, last_name, status, converted_at, converted_worker_id, conversion_status")
+    .select("id, user_id, email, first_name, last_name, status, converted_at, converted_worker_id, conversion_status")
     .eq("id", workerId)
     .eq("tenant_id", tenantId)
     .maybeSingle();
@@ -1713,6 +1714,7 @@ export async function loadCandidateWorkflowStepInspection(
   return {
     ok: true,
     kind,
+    candidateEmail: asText(worker.email),
     step,
     applicationId: applicationId ?? null,
     workflowName: asText(instance.workflow_name),

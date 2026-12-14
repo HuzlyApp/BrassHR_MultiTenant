@@ -4,6 +4,7 @@ import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
+import { createResilientFetch } from "@/lib/supabase/resilient-fetch"
 import { resolveWorkerLocationFields } from "@/lib/admin/resolve-worker-location-fields"
 import {
   buildWorkerUpdatePayload,
@@ -128,7 +129,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Supabase service role not configured" }, { status: 503 })
     }
 
-    const supabase = createClient(url, key)
+    const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: createResilientFetch() } })
     const selectedTenantId = await resolveStaffTenantId(supabase, auth)
     if (!selectedTenantId) return NextResponse.json({ error: "Select a company first." }, { status: 400 })
     const compactHeader = req.nextUrl.searchParams.get("view") === "header"
@@ -743,7 +744,8 @@ export async function GET(req: NextRequest) {
     const activityWithActors = await resolveActivityActorNames(supabase, mergedActivityRows, selectedTenantId)
     const activityLogs = collapseRepeatedProfileViews(activityWithActors.map((row) => ({
       id: row.id ?? null,
-      action: asTrimmedString(row.action),
+      action: (row.details as Record<string, unknown> | null)?.on_behalf_of_candidate === true && row.action === "workflow_step.staff_complete"
+        ? "workflow_step.on_behalf_complete" : asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
       entity_id: row.entity_id ?? null,
       details: row.details ?? null,
@@ -923,6 +925,7 @@ export async function GET(req: NextRequest) {
             "industry_key, source_type, profession_id, specialty_id, specialty, internal_requisition_number, external_requisition_id, professions(name)"
           )
           .eq("id", resolvedJobRequisitionId)
+          .eq("tenant_id", selectedTenantId)
           .maybeSingle()
         if (jobIndustryErr) {
           console.warn("[admin/worker-profile] job industry lookup", jobIndustryErr)

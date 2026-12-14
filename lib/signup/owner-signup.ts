@@ -66,6 +66,7 @@ export type OwnerSignupPayload = {
   phone?: string;
   companyName?: string;
   companyWebsite?: string;
+  companySize?: string;
   industry?: string;
   /** Additional / all selected industry labels (primary is industries[0] or industry). */
   industries?: string[];
@@ -123,6 +124,7 @@ export function normalizeOwnerSignupBody(body: Record<string, unknown>): Partial
     phone: normalizePhoneInput(String(body.phone ?? "")),
     companyName: String(body.companyName ?? "").trim(),
     companyWebsite: normalizeOptionalWebsite(body.companyWebsite),
+    companySize: String(body.companySize ?? "").trim(),
     industry: industries[0] ?? "",
     industries,
     isStaffingCompany,
@@ -214,6 +216,9 @@ export function buildOwnerSignupUserMetadata(payload: OwnerSignupPayload) {
     zip_code: payload.zipCode || null,
     company_name: payload.companyName || null,
     company_website: payload.companyWebsite || null,
+    company_size: payload.companySize || null,
+    address_line_1: payload.address1 || null,
+    address_line_2: payload.address2 || null,
     industry: primaryLabel || null,
     industries,
     industry_key: industryKey,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabaseBrowser as supabase } from "@/lib/supabase-browser";
+import { supabaseBrowser as supabase } from "@/lib/supabase-applicant-browser";
 import {
   normalizeApplicantEmail,
   pickDeliverableEmailFromSources,

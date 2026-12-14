@@ -282,6 +282,9 @@ describe("ensureDefaultTenantOnboardingFlows", () => {
     await ensureDefaultTenantOnboardingFlows(supabase as never, "tenant-1", "library-1", "user-1");
 
     expect(supabase.inserts).toHaveLength(3);
+    for (const { payload } of supabase.inserts) {
+      expect(payload.published_builder_draft).toEqual(payload.builder_draft);
+    }
     expect(supabase.inserts.map((row) => row.payload.name)).toEqual([
       DEFAULT_ONBOARDING_FLOW_NAME,
       DEFAULT_W2_FLOW_NAME,

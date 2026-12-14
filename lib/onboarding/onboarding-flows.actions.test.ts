@@ -100,4 +100,18 @@ describe("workflow configuration actions", () => {
     expect(calls).toContainEqual(["eq", "id", "flow-a"]);
     expect(mocks.replace).not.toHaveBeenCalled();
   });
+  it("keeps autosaved edits out of the published snapshot", async () => {
+    const { client, calls } = db();
+    await updateOnboardingFlow(client, "tenant-a", "flow-a", { builderDraft: mocks.draft as never, updatedBy: "staff-a" });
+    expect(calls.find(([method]) => method === "update")?.[1]).not.toHaveProperty("published_builder_draft");
+  });
+  it("does not expose an autosaved builder draft to applicants without a published snapshot", async () => {
+    const { client } = db();
+    expect(await getOnboardingFlowById(client, "tenant-a", "flow-a", { publishedOnly: true })).toBeNull();
+  });
+  it("replaces the published snapshot only on explicit publish", async () => {
+    const { client, calls } = db();
+    await updateOnboardingFlow(client, "tenant-a", "flow-a", { builderDraft: mocks.draft as never, publish: true, updatedBy: "staff-a" });
+    expect(calls.find(([method]) => method === "update")?.[1]).toHaveProperty("published_builder_draft", mocks.draft);
+  });
 });

@@ -71,7 +71,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
     }
 
-    const safe = q.replace(/[%_,]/g, " ").replace(/"/g, "").trim();
+    const safe = q.slice(0, 200).replace(/[%_,]/g, " ").replace(/["\\]/g, "").trim();
+    if (!safe) return NextResponse.json({ people: [], jobs: [] });
     const quoted = `"%${safe}%"`;
     const tenantId = scope.tenantId;
     const smb = await isSmbTenant(supabase, tenantId).catch(() => false);

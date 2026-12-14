@@ -7,6 +7,7 @@ export const JOB_STATUSES = [
   "archived",
 ] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
+export const MAX_JOB_POSITIONS = 10_000;
 
 /** Statuses that appear on the public jobs board and accept applications. */
 export const PUBLIC_ACCEPTING_JOB_STATUSES = ["open"] as const;

@@ -28,7 +28,7 @@ describe("enrichTenantConfigFromPublishedFlow", () => {
                 limit: () => ({
                   maybeSingle: async () => ({
                     data: {
-                      builder_draft: {
+                      published_builder_draft: {
                         nodes: [
                           {
                             id: "step-agreement_signature",

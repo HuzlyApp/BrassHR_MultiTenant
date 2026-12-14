@@ -25,4 +25,8 @@ describe("job summary", () => {
       )
     ).toMatch(/November 23, 2026.*archived/i);
   });
+  it("does not call a historically closed job unposted when its publication timestamp is missing", () => {
+    expect(formatJobDetailsPostedDate(job({ status: "closed" }))).toBe("Publication date unavailable");
+    expect(formatJobDetailsPostedDate(job({ status: "closed", published_at: "2026-11-02T12:00:00Z" }))).toContain("November 2, 2026");
+  });
 });

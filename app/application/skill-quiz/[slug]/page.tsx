@@ -111,6 +111,8 @@ export default function SkillQuizBySlugPage() {
       const tenantSlug = resolveClientOnboardingTenantSlug(search)
       const query = new URLSearchParams()
       if (tenantSlug) query.set("slug", tenantSlug)
+      const jobToken = new URLSearchParams(search).get("job_token")
+      if (jobToken) query.set("job_token", jobToken)
       const res = await fetch(`/api/onboarding/skill-assessment-catalog?${query.toString()}`, {
         cache: "no-store",
       })

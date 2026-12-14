@@ -3,7 +3,7 @@ export function createResilientFetch(options?: {
   timeoutMs?: number;
   retries?: number;
 }): typeof fetch {
-  const timeoutMs = options?.timeoutMs ?? 30_000;
+  const timeoutMs = options?.timeoutMs ?? 15_000;
   const retries = options?.retries ?? 2;
 
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -12,13 +12,16 @@ export function createResilientFetch(options?: {
     const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
     const callerSignal = init?.signal ?? request?.signal;
     const canRetry = method === "GET" || method === "HEAD";
+    const deadline = Date.now() + timeoutMs;
 
     for (let attempt = 0; attempt <= retries; attempt += 1) {
-      // Fetch resolves at headers; keep the deadline active while its body is read.
-      const deadline = AbortSignal.timeout(timeoutMs);
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw lastError ?? new DOMException("Request timed out", "TimeoutError");
+      // Keep the remaining total budget active while the response body is read.
+      const attemptDeadline = AbortSignal.timeout(remaining);
       const signal = callerSignal
-        ? AbortSignal.any([callerSignal, deadline])
-        : deadline;
+        ? AbortSignal.any([callerSignal, attemptDeadline])
+        : attemptDeadline;
 
       try {
         const response = await fetch(input, {

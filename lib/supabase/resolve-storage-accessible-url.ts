@@ -58,6 +58,31 @@ export type ResolveStorageAccessibleUrlOptions = {
   downloadFileName?: string | null;
 };
 
+/** Remove the object before its database reference so previously issued URLs stop working. */
+export async function removeStoredStorageFile(supabase: SupabaseClient, stored: string): Promise<void> {
+  const reference = parseStoredStorageReference(stored);
+  if (!reference || reference.kind !== "storage") {
+    throw new Error("This file must be removed by its storage provider before it can be deleted.");
+  }
+  const { error } = await supabase.storage.from(reference.bucket).remove([reference.path]);
+  if (error) throw error;
+}
+
+/** Authenticated routes authorize the database row before serving these private bytes. */
+export async function downloadStoredStorageFile(supabase: SupabaseClient, stored: string, fileName: string): Promise<Response | null> {
+  const reference = parseStoredStorageReference(stored);
+  if (!reference || reference.kind !== "storage") return null;
+  const { data, error } = await supabase.storage.from(reference.bucket).download(reference.path);
+  if (error || !data) return null;
+  const safeName = fileName.replace(/[\r\n"\\/]/g, "_");
+  return new Response(data, { headers: {
+    "Cache-Control": "private, no-store, max-age=0",
+    "Content-Disposition": `attachment; filename="${safeName.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+    "Content-Type": data.type || "application/octet-stream",
+    "X-Content-Type-Options": "nosniff",
+  } });
+}
+
 async function trySignedUrl(
   supabase: SupabaseClient,
   bucket: string,

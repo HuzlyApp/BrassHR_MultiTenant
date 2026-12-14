@@ -9,6 +9,7 @@ export const REFERENCE_VERIFICATION_LIBRARY_ID = "reference-verification";
 export const ALWAYS_OPTIONAL_STEP_LIBRARY_IDS: ReadonlySet<string> = new Set([
   REFERENCE_VERIFICATION_LIBRARY_ID,
   "internal-select",
+  "adverse-action-process",
 ]);
 
 /**
