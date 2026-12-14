@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApprovedApplicant } from "@/lib/applicant-portal/request";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
-import { applicationAnswerRows } from "@/lib/applicant-portal/application-summary";
+import { applicationSummaryAnswers } from "@/lib/applicant-portal/application-summary";
 
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -19,12 +19,25 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
         .eq("id", applicant.id).eq("tenant_id", applicant.tenant_id).maybeSingle(),
       supabase.from("worker_references").select("id, reference_first_name, reference_last_name, reference_email, reference_phone")
         .eq("worker_id", applicant.id).eq("tenant_id", applicant.tenant_id).order("created_at", { ascending: true }),
-      supabase.from("worker_onboarding_step_progress").select("id, data, status, tenant_onboarding_steps(title)")
+      supabase.from("worker_onboarding_step_progress").select("id, data, onboarding_step_id")
         .eq("worker_id", applicant.id).eq("tenant_id", applicant.tenant_id).eq("application_id", id.value).limit(100),
     ]);
     if (profile.error) throw profile.error;
-    if (references.error) throw references.error;
-    if (steps.error) throw steps.error;
+    if (references.error) console.warn("[application-summary] references", references.error.message);
+    if (steps.error) console.warn("[application-summary] steps", steps.error.message);
+
+    const stepRows = steps.error ? [] : steps.data ?? [];
+    const stepIds = [...new Set(stepRows.map((step) => step.onboarding_step_id).filter((stepId): stepId is string => Boolean(stepId)))];
+    const titles = new Map<string, string>();
+    if (stepIds.length > 0) {
+      const titleRows = await supabase.from("tenant_onboarding_steps").select("id, title")
+        .eq("tenant_id", applicant.tenant_id).in("id", stepIds);
+      if (titleRows.error) console.warn("[application-summary] step titles", titleRows.error.message);
+      for (const row of titleRows.data ?? []) {
+        if (row.id && row.title) titles.set(row.id, row.title);
+      }
+    }
+
     const p = profile.data;
     return NextResponse.json({ summary: {
       submittedAt: application.data.submitted_at || application.data.created_at,
@@ -34,15 +47,13 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
         { label: "Profession", value: p.job_role },
         { label: "Address", value: [p.address1, p.address2, p.city, p.state, p.zip].filter(Boolean).join(", ") },
       ] : [],
-      references: (references.data || []).map(r => ({
+      references: references.error ? [] : (references.data || []).map(r => ({
         id: r.id, name: [r.reference_first_name, r.reference_last_name].filter(Boolean).join(" "), email: r.reference_email, phone: r.reference_phone,
       })),
-      answers: (steps.data || []).map(step => ({
-        id: step.id, title: ((Array.isArray(step.tenant_onboarding_steps) ? step.tenant_onboarding_steps[0] : step.tenant_onboarding_steps) as { title?: string } | null)?.title || "Application step",
-        fields: applicationAnswerRows(step.data),
-      })).filter(step => step.fields.length > 0),
+      answers: applicationSummaryAnswers(stepRows, titles),
     } }, { headers: { "Cache-Control": "private, no-store" } });
-  } catch {
+  } catch (err) {
+    console.error("[application-summary]", err);
     return NextResponse.json({ error: "Could not load application information. Please try again." }, { status: 500 });
   }
 }
