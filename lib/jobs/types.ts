@@ -49,7 +49,11 @@ export type JobRequisitionInput = {
   employmentType: EmploymentType;
   employerOfRecord?: string | null;
   department?: string | null;
+  /** Catalog department. SMB job wizard requires this; the label is copied to `department`. */
+  departmentId?: string | null;
   facility?: string | null;
+  /** Work site (`facilities.id`). SMB job wizard requires this as Location. */
+  facilityId?: string | null;
   billRate?: number | null;
   payRateMin?: number | null;
   payRateMax?: number | null;

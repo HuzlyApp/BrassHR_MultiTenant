@@ -112,6 +112,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       "/api/admin/skill-assessment-pdf",
       "/api/admin/skill-assessment-results",
       "/api/admin/match-analysis",
+      // Candidate License/Certifications calls this. Also listed on People and Company settings.
+      "/api/admin/profession-documents",
     ],
     sortOrder: 20,
     alwaysGranted: false,
@@ -123,7 +125,14 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     kind: "module",
     parentKey: null,
     pagePrefixes: ["/admin_recruiter/workers", "/admin_recruiter/managers"],
-    apiPrefixes: ["/api/admin/workers", "/api/admin/employment-workers", "/api/admin/team-members", "/api/admin/worker-*"],
+    apiPrefixes: [
+      "/api/admin/workers",
+      "/api/admin/employment-workers",
+      "/api/admin/team-members",
+      "/api/admin/worker-*",
+      // Worker profile documents use the same catalog API as candidate screens.
+      "/api/admin/profession-documents",
+    ],
     sortOrder: 30,
     alwaysGranted: false,
   },
@@ -208,6 +217,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       "/api/admin/launch-pad",
       "/api/admin/assessment-settings",
       "/api/admin/hire-journey-theme",
+      // Shared with Hiring and People so candidate license/document screens are not company-settings-only.
       "/api/admin/profession-documents",
       "/api/admin/departments",
       "/api/admin/integrations",
@@ -323,19 +333,34 @@ export function pathMatchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
-export function matchPrefixedKey(
+/** Every resource whose longest matching prefix ties. Shared APIs (for example profession documents) can belong to more than one module. */
+export function matchPrefixedKeys(
   pathname: string,
   entries: readonly { key: string; prefixes: readonly string[] }[]
-): string | null {
-  let best: { key: string; length: number } | null = null;
+): string[] {
+  let bestLength = -1;
+  const keys: string[] = [];
   for (const entry of entries) {
     for (const prefix of entry.prefixes) {
       if (!pathMatchesPrefix(pathname, prefix)) continue;
       const length = prefix.endsWith("*") ? prefix.length - 1 : prefix.length;
-      if (!best || length > best.length) best = { key: entry.key, length };
+      if (length > bestLength) {
+        bestLength = length;
+        keys.length = 0;
+        keys.push(entry.key);
+      } else if (length === bestLength && !keys.includes(entry.key)) {
+        keys.push(entry.key);
+      }
     }
   }
-  return best?.key ?? null;
+  return keys;
+}
+
+export function matchPrefixedKey(
+  pathname: string,
+  entries: readonly { key: string; prefixes: readonly string[] }[]
+): string | null {
+  return matchPrefixedKeys(pathname, entries)[0] ?? null;
 }
 
 export type PathClass =

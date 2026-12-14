@@ -5,6 +5,9 @@ import { Download, Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import BrandedDeleteIcon from "@/app/admin_recruiter/components/BrandedDeleteIcon";
 import BrandedEditIcon from "@/app/admin_recruiter/components/BrandedEditIcon";
+import BrandedFileTypeIcon from "@/app/admin_recruiter/components/BrandedFileTypeIcon";
+import { documentAccessLink, documentPreviewLink } from "@/lib/admin/document-access-link";
+import { isPdfFile, pathOrUrlForExtension } from "@/lib/document-upload-helpers";
 import AddLicenseCertModal, {
   type LicenseCertFormValues,
   type LicenseCertKind,
@@ -26,6 +29,8 @@ type AttachmentRequirement = {
   filename: string;
   required_document_id?: string | null;
   submitted_document_id?: string | null;
+  legacy_document_key?: string | null;
+  step_type?: string | null;
   status?: string | null;
   document_kind?: ProfessionDocumentKind | null;
   has_expiration?: boolean;
@@ -92,6 +97,8 @@ type DisplayRow = {
   issuingOrganization: string | null;
   validity: string | null;
   documentUrl: string | null;
+  /** Authorized view/download URL. Falls back to the stored file URL. */
+  viewUrl: string | null;
   filename: string | null;
   uploadedBy: string | null;
   professionUploadId: string | null;
@@ -161,6 +168,78 @@ function ValidityStatusBadge({ status }: { status: CredentialValidityStatus }) {
 
 function nameKey(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ");
+}
+
+function fileIconType(filename: string, url: string | null): "jpeg" | "pdf" | "docx" {
+  if (isPdfFile(null, filename, url)) return "pdf";
+  const path = pathOrUrlForExtension(filename || url || "");
+  if (/\.(docx?|rtf)$/i.test(path)) return "docx";
+  if (/\.(png|jpe?g|webp|gif)$/i.test(path)) return "jpeg";
+  return "pdf";
+}
+
+function displayFileName(filename: string | null | undefined, url: string | null): string {
+  const name = filename?.trim();
+  if (name && name !== "—") return name;
+  if (!url || url.startsWith("blob:") || url.startsWith("/api/")) return "View file";
+  const path = url.split("?")[0] ?? "";
+  const base = decodeURIComponent(path.split("/").pop() || "");
+  return base || "View file";
+}
+
+function credentialAccessUrl(
+  workerId: string,
+  requirement: AttachmentRequirement | undefined,
+  file: { id: string; url: string | null } | null,
+  fallbackUrl: string | null
+): string | null {
+  const url = fallbackUrl || file?.url || requirement?.url;
+  if (!url) return null;
+  if (!requirement) return url;
+  return (
+    documentAccessLink(
+      workerId,
+      {
+        id: requirement.id,
+        stepType: requirement.step_type ?? null,
+        submittedDocumentId: requirement.submitted_document_id ?? null,
+        legacyDocumentKey: requirement.legacy_document_key ?? null,
+      },
+      {
+        id: file?.id || requirement.submitted_document_id || requirement.id,
+        url,
+      }
+    ) || url
+  );
+}
+
+function CredentialFileName({
+  filename,
+  viewUrl,
+}: {
+  filename: string | null;
+  viewUrl: string | null;
+}) {
+  if (!viewUrl) return <span className="text-sm text-[#9CA3AF]">—</span>;
+  const label = displayFileName(filename, viewUrl);
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <BrandedFileTypeIcon
+        type={fileIconType(label, viewUrl)}
+        className="h-7 w-7 shrink-0"
+      />
+      <button
+        type="button"
+        onClick={() =>
+          window.open(documentPreviewLink(viewUrl), "_blank", "noopener,noreferrer")
+        }
+        className="max-w-[220px] truncate text-left text-sm font-semibold text-[color:var(--brand-primary)] hover:underline"
+        title={label}
+      >
+        {label}
+      </button>
+    </div>
+  );
 }
 
 export default function CandidateLicenseCertificationsPanel({
@@ -415,6 +494,7 @@ export default function CandidateLicenseCertificationsPanel({
           validity:
             local?.validity ?? requirement?.validity ?? credential?.validity ?? null,
           documentUrl: fileUrl,
+          viewUrl: credentialAccessUrl(workerId, requirement, primaryFile, fileUrl),
           filename,
           uploadedBy: fileUrl ? uploadedBy : null,
           professionUploadId: primaryFile?.id ?? null,
@@ -474,6 +554,7 @@ export default function CandidateLicenseCertificationsPanel({
             null,
           validity: local?.validity ?? row.validity ?? credential?.validity ?? null,
           documentUrl: fileUrl,
+          viewUrl: credentialAccessUrl(workerId, row, primaryFile, fileUrl),
           filename,
           uploadedBy: fileUrl ? uploadedBy : null,
           professionUploadId: primaryFile?.id ?? null,
@@ -503,6 +584,7 @@ export default function CandidateLicenseCertificationsPanel({
           issuingOrganization: local?.issuingOrganization ?? row.issuing_organization,
           validity: local?.validity ?? row.validity,
           documentUrl,
+          viewUrl: documentUrl,
           filename: local?.filename || row.original_file_name || null,
           uploadedBy: documentUrl ? local?.uploadedBy ?? null : null,
           professionUploadId: null,
@@ -511,7 +593,7 @@ export default function CandidateLicenseCertificationsPanel({
       });
 
     return [...fromSettings, ...fromRequirementsOnly, ...fromCredentialsOnly];
-  }, [selectedProfession, requirements, credentials, localMetaByName]);
+  }, [selectedProfession, requirements, credentials, localMetaByName, workerId]);
 
   const licenseRows = rows.filter((row) => row.kind === "license");
   const certificateRows = rows.filter((row) => row.kind === "certificate");
@@ -1195,20 +1277,23 @@ function CredentialMobileCard({
       </dl>
 
       <div className="mt-3 border-t border-[#F1F5F9] pt-3">
-        {row.documentUrl ? (
-          <a
-            href={row.documentUrl}
-            download={row.filename || undefined}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[color:var(--brand-primary)] underline-offset-2 transition hover:underline"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden />
-            Download
-          </a>
-        ) : (
-          <span className="text-sm text-[#9CA3AF]">No file uploaded</span>
-        )}
+        <CredentialFileName filename={row.filename} viewUrl={row.viewUrl} />
+        <div className="mt-3">
+          {row.documentUrl ? (
+            <a
+              href={row.viewUrl || row.documentUrl}
+              download={row.filename || undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[color:var(--brand-primary)] underline-offset-2 transition hover:underline"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden />
+              Download
+            </a>
+          ) : (
+            <span className="text-sm text-[#9CA3AF]">No file uploaded</span>
+          )}
+        </div>
       </div>
     </article>
   );
@@ -1282,7 +1367,7 @@ function CredentialSection({
       {/* Desktop / tablet: table with contained horizontal scroll */}
       <div className="hidden min-w-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white md:block">
         <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain">
-          <table className="w-full min-w-[720px] border-collapse text-left">
+          <table className="w-full min-w-[880px] border-collapse text-left">
             <thead>
               <tr className="border-b border-[#E5E7EB] bg-[#F8FAFC]">
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#64748B]">
@@ -1310,6 +1395,9 @@ function CredentialSection({
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#64748B]">
                   Validity
                 </th>
+                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+                  File name
+                </th>
                 {columns === "license" ? (
                   <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#64748B]">
                     Scope
@@ -1330,7 +1418,7 @@ function CredentialSection({
               {rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={columns === "certificate" ? 10 : 8}
+                    colSpan={columns === "certificate" ? 11 : 9}
                     className="px-4 py-8 text-center text-sm text-[#6B7280]"
                   >
                     No {title.toLowerCase()} yet.
@@ -1377,6 +1465,9 @@ function CredentialSection({
                         status={resolveCredentialValidity(row.documentUrl, row.expiryDate)}
                       />
                     </td>
+                    <td className="px-4 py-3.5">
+                      <CredentialFileName filename={row.filename} viewUrl={row.viewUrl} />
+                    </td>
                     {columns === "license" ? (
                       <td className="px-4 py-3.5 text-sm text-[#374151]">{dash(row.scope)}</td>
                     ) : null}
@@ -1386,7 +1477,7 @@ function CredentialSection({
                     <td className="px-4 py-3.5 text-sm">
                       {row.documentUrl ? (
                         <a
-                          href={row.documentUrl}
+                          href={row.viewUrl || row.documentUrl}
                           download={row.filename || undefined}
                           target="_blank"
                           rel="noopener noreferrer"

@@ -21,8 +21,32 @@ import {
 } from "@/lib/professions/service";
 import { isExternalAccessExpired } from "@/lib/auth/external-users";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
+
+/** Candidate document adds follow Hiring or People edit, not Company settings. */
+export async function staffCanEditCandidateDocuments(
+  supabase: SupabaseClient,
+  tenantId: string,
+  role: string,
+  godAdmin: boolean
+): Promise<boolean> {
+  if (godAdmin || role.trim().toLowerCase() === "admin") return true;
+  const roleKey = role.trim().toLowerCase();
+  if (!roleKey) return false;
+  const { data, error } = await supabase
+    .from("tenant_role_permissions")
+    .select("resource_key, can_edit")
+    .eq("tenant_id", tenantId)
+    .eq("role_key", roleKey)
+    .in("resource_key", ["hiring", "people"]);
+  if (error) return false;
+  return (data ?? []).some(
+    (row) =>
+      (row as { can_edit?: boolean }).can_edit === true
+  );
+}
 
 function duplicateMessage(error: unknown): string | null {
   const message = error instanceof Error ? error.message : "";
@@ -62,6 +86,12 @@ export async function GET(req: NextRequest) {
       listAvailableCatalogProfessions(supabase, tenantId, industryLabelForKey),
     ]);
     const isAdmin = auth.role === "admin" || auth.godAdmin;
+    const canEditCandidateDocuments = await staffCanEditCandidateDocuments(
+      supabase,
+      tenantId,
+      auth.role,
+      auth.godAdmin
+    );
 
     const responsiblePartyOptions: {
       internalUsers: Array<{ id: string; name: string; email: string }>;
@@ -152,6 +182,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       canManage: isAdmin,
+      /** Hiring or People edit can add candidate documents. Catalog management stays canManage. */
+      canEditCandidateDocuments,
       /** Staff can add/upload on candidate Licenses tab; field delete is ownership-scoped. */
       canEditCandidateCredentials: true,
       currentUserId: auth.userId,
@@ -173,6 +205,8 @@ export async function GET(req: NextRequest) {
         responsibleParty: normalizeResponsiblePartyRow(profession as Record<string, unknown>),
         documents: documents.get(profession.id) ?? [],
       })),
+    }, {
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not load profession documents";

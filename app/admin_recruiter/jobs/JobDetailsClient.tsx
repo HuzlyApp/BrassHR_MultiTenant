@@ -493,6 +493,7 @@ export default function JobDetailsClient({ jobId }: Props) {
   // SMB Edition FSD J17: Requisition # and Department take the place of the hidden MSP fields.
   const smbRequisitionNumber = isSmb ? job?.internal_requisition_number?.trim() || "" : "";
   const smbDepartment = isSmb ? job?.department?.trim() || "" : "";
+  const smbLocation = isSmb ? job?.facility_name?.trim() || job?.facility?.trim() || "" : "";
   const createdByLabel = job ? formatJobDetailsCreatedBy(job) : "";
   const pay = job ? formatJobDetailsPay(job) : "—";
   const posted = job ? formatJobDetailsPostedDate(job) : "—";
@@ -880,6 +881,13 @@ export default function JobDetailsClient({ jobId }: Props) {
                       <span className="mx-1.5 font-semibold text-[#1D2739]">•</span>
                       <span className="font-semibold text-[#1D2739]">Department:</span>{" "}
                       {smbDepartment}
+                    </>
+                  ) : null}
+                  {smbLocation ? (
+                    <>
+                      <span className="mx-1.5 font-semibold text-[#1D2739]">•</span>
+                      <span className="font-semibold text-[#1D2739]">Location:</span>{" "}
+                      {smbLocation}
                     </>
                   ) : null}
                 </p>

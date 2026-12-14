@@ -11,40 +11,49 @@ export type SkillAnswerRow = {
   answer_value: number
 }
 
-function isUpsertConflictSpecError(error: { code?: string; message?: string }): boolean {
-  return error.code === "42P10" || (error.message ?? "").includes("ON CONFLICT")
+type SkillAnswerWriteRow = {
+  applicant_id: string
+  tenant_id: string
+  category_id: string
+  skill_id: string
+  answer_value: number
 }
 
-/** Insert or update one answer row without relying on PostgREST upsert. */
+function isUniqueViolation(error: { code?: string; message?: string }): boolean {
+  return error.code === "23505" || (error.message ?? "").toLowerCase().includes("duplicate key")
+}
+
+/**
+ * Insert or update one rating without PostgREST upsert.
+ * Uniqueness on this table is partial (`application_id` null vs set), so
+ * `ON CONFLICT (applicant_id, category_id, skill_id)` raises 42P10 (BUG-555).
+ */
 async function saveSkillAnswerRow(
   supabase: SupabaseClient,
-  row: {
-    applicant_id: string
-    tenant_id: string
-    category_id: string
-    skill_id: string
-    answer_value: number
-  }
+  row: SkillAnswerWriteRow
 ): Promise<{ ok: boolean; error?: string }> {
+  const now = new Date().toISOString()
   const { data: existing, error: findErr } = await supabase
     .from("applicant_skill_assessment_answers")
     .select("id")
     .eq("applicant_id", row.applicant_id)
     .eq("category_id", row.category_id)
     .eq("skill_id", row.skill_id)
-    .maybeSingle()
+    .order("updated_at", { ascending: false })
+    .limit(1)
 
   if (findErr) return { ok: false, error: findErr.message }
 
-  if (existing?.id) {
+  const existingId = existing?.[0]?.id ? String(existing[0].id) : ""
+  if (existingId) {
     const { error: upErr } = await supabase
       .from("applicant_skill_assessment_answers")
       .update({
         answer_value: row.answer_value,
         tenant_id: row.tenant_id,
-        updated_at: new Date().toISOString(),
+        updated_at: now,
       })
-      .eq("id", existing.id)
+      .eq("id", existingId)
     if (upErr) return { ok: false, error: upErr.message }
     return { ok: true }
   }
@@ -56,7 +65,30 @@ async function saveSkillAnswerRow(
     skill_id: row.skill_id,
     answer_value: row.answer_value,
   })
-  if (insErr) return { ok: false, error: insErr.message }
+  if (!insErr) return { ok: true }
+  if (!isUniqueViolation(insErr)) return { ok: false, error: insErr.message }
+
+  const { data: raced, error: racedErr } = await supabase
+    .from("applicant_skill_assessment_answers")
+    .select("id")
+    .eq("applicant_id", row.applicant_id)
+    .eq("category_id", row.category_id)
+    .eq("skill_id", row.skill_id)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+  if (racedErr) return { ok: false, error: racedErr.message }
+  const racedId = raced?.[0]?.id ? String(raced[0].id) : ""
+  if (!racedId) return { ok: false, error: insErr.message }
+
+  const { error: retryErr } = await supabase
+    .from("applicant_skill_assessment_answers")
+    .update({
+      answer_value: row.answer_value,
+      tenant_id: row.tenant_id,
+      updated_at: now,
+    })
+    .eq("id", racedId)
+  if (retryErr) return { ok: false, error: retryErr.message }
   return { ok: true }
 }
 
@@ -108,29 +140,13 @@ export async function upsertSkillAnswerRow(
     return { ok: false, error: "no_tenant_id" }
   }
 
-  const row = {
+  return saveSkillAnswerRow(supabase, {
     applicant_id: ctx.id,
     tenant_id: ctx.tenantId,
     category_id: params.categoryId,
     skill_id: params.skillId,
     answer_value: params.answerValue,
-  }
-
-  const { error } = await supabase.from("applicant_skill_assessment_answers").upsert(
-    {
-      ...row,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "applicant_id,category_id,skill_id" }
-  )
-
-  if (error) {
-    if (isUpsertConflictSpecError(error)) {
-      return saveSkillAnswerRow(supabase, row)
-    }
-    return { ok: false, error: error.message }
-  }
-  return { ok: true }
+  })
 }
 
 /** Avoid PostgREST PGRST116 when duplicate legacy rows exist. */

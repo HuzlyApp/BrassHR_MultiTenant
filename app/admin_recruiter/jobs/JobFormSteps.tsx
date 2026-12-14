@@ -314,6 +314,17 @@ function WorkLocationTypeField({
   );
 }
 
+function catalogChoices(
+  options: JobFormOption[],
+  selectedId: string | null | undefined,
+  selectedName: string | null | undefined,
+  fallbackName: string
+): JobFormOption[] {
+  const id = selectedId?.trim() ?? "";
+  if (!id || options.some((item) => item.id === id)) return options;
+  return [{ id, name: selectedName?.trim() || fallbackName }, ...options];
+}
+
 export function JobFormStepRequisition({
   job,
   ui,
@@ -324,6 +335,8 @@ export function JobFormStepRequisition({
   onUiChange,
   onServiceAreaBlockedChange,
   isSmb = false,
+  departments = [],
+  locations = [],
 }: {
   job: JobRequisitionInput;
   ui: JobFormUiState;
@@ -335,7 +348,13 @@ export function JobFormStepRequisition({
   onServiceAreaBlockedChange?: (blocked: boolean, message: string | null) => void;
   /** SMB Edition: optional Requisition # under Job Title (FSD J12). */
   isSmb?: boolean;
+  /** SMB catalog departments (FSD J11). */
+  departments?: JobFormOption[];
+  /** SMB work sites, shown as Location (FSD J11). */
+  locations?: JobFormOption[];
 }) {
+  const departmentChoices = catalogChoices(departments, job.departmentId, job.department, "Selected department");
+  const locationChoices = catalogChoices(locations, job.facilityId, job.facility, "Selected location");
   // Staffing edition: include RNR (stored as Contract) so RnR jobs can be created (BUG-315).
   const requisitionEmploymentTypes = employmentTypes.filter(
     (type) => type === "W2" || type === "1099" || type === "Contract"
@@ -394,6 +413,69 @@ export function JobFormStepRequisition({
             </div>
           ) : null}
         </div>
+
+        {isSmb ? (
+          <div className="grid gap-4 min-[700px]:grid-cols-2">
+            <div>
+              <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-department">
+                Department
+                <JobFormRequiredMark />
+              </label>
+              <select
+                id="job-department"
+                className={`${JOB_FORM_SELECT_CLASS} ${job.departmentId ? "text-[#334155]" : "text-[#94A3B8]"}`}
+                style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+                value={job.departmentId ?? ""}
+                onChange={(event) => {
+                  const nextId = event.target.value || null;
+                  const selected = departmentChoices.find((item) => item.id === nextId);
+                  onJobChange("departmentId", nextId);
+                  onJobChange("department", selected?.name ?? null);
+                }}
+              >
+                <option value="">Select department</option>
+                {departmentChoices.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              {departments.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-500">Add a department in Settings, then choose it here.</p>
+              ) : null}
+              <FieldError error={fieldErrors.departmentId} />
+            </div>
+            <div>
+              <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-work-site">
+                Location
+                <JobFormRequiredMark />
+              </label>
+              <select
+                id="job-work-site"
+                className={`${JOB_FORM_SELECT_CLASS} ${job.facilityId ? "text-[#334155]" : "text-[#94A3B8]"}`}
+                style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+                value={job.facilityId ?? ""}
+                onChange={(event) => {
+                  const nextId = event.target.value || null;
+                  const selected = locationChoices.find((item) => item.id === nextId);
+                  onJobChange("facilityId", nextId);
+                  onJobChange("facility", selected?.name ?? null);
+                }}
+              >
+                <option value="">Select location</option>
+                {locationChoices.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              {locations.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-500">Add a work site in Settings, then choose it here.</p>
+              ) : null}
+              <FieldError error={fieldErrors.facilityId} />
+            </div>
+          </div>
+        ) : null}
 
         <div>
           {/* Job Industry — hidden on create/edit form (keep tenant primary industry_key for AI prompts).
@@ -2363,6 +2445,22 @@ export function JobFormStepReview({
           value={job.internalRequisitionNumber ?? ""}
           addLabel="requisition #"
           onEdit={() => onEditField("jobId")}
+        />
+      ) : null}
+      {isSmb ? (
+        <ReviewRow
+          label="Department"
+          value={job.department ?? ""}
+          error={fieldErrors.departmentId}
+          onEdit={() => onEditField("department")}
+        />
+      ) : null}
+      {isSmb ? (
+        <ReviewRow
+          label="Location"
+          value={job.facility ?? ""}
+          error={fieldErrors.facilityId}
+          onEdit={() => onEditField("smbLocation")}
         />
       ) : null}
       {job.sourceType !== "MSP" ? (

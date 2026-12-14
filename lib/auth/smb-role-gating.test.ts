@@ -52,6 +52,7 @@ describe("SMB S4 role permissions and N4 record gating", () => {
     expect(isStaffingOnlyRecordForSmb({ worker_type: "rnr" })).toBe(true);
     expect(isStaffingOnlyRecordForSmb({ source_type: "MSP" })).toBe(true);
     expect(isStaffingOnlyRecordForSmb({ msp_name: "AyaMSP" })).toBe(true);
+    expect(isStaffingOnlyRecordForSmb({ external_requisition_id: "REQ-9" })).toBe(true);
     expect(isStaffingOnlyRecordForSmb({ employment_type: "w2", source_type: "Internal" })).toBe(false);
   });
 });

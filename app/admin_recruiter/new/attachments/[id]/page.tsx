@@ -85,6 +85,8 @@ type SettingsProfession = {
 
 type SettingsCatalog = {
   canManage: boolean;
+  /** Hiring or People edit. Separate from company-settings canManage. */
+  canEditCandidateDocuments?: boolean;
   workerProfessionId: string | null;
   savedProfessionId: string | null;
   professions: SettingsProfession[];
@@ -184,6 +186,9 @@ export default function NewApplicantAttachmentsFilledPage() {
     .map((profession) => profession.name)
     .filter(Boolean);
   const professionName = selectedProfession?.name?.trim() || "";
+  const canAddDocuments = Boolean(
+    settings?.canEditCandidateDocuments || settings?.canManage
+  );
 
   function setProfessionByName(name: string) {
     if (professionLocked) return;
@@ -523,8 +528,8 @@ export default function NewApplicantAttachmentsFilledPage() {
   }
 
   const openTopUploadPicker = () => {
-    if (!settings?.canManage) {
-      setUploadError("Only an administrator can add documents.");
+    if (!canAddDocuments) {
+      setUploadError("You do not have permission to add documents.");
       return;
     }
     setAddModalError(null);
@@ -533,8 +538,8 @@ export default function NewApplicantAttachmentsFilledPage() {
 
   async function handleAddDocument(values: DocumentFormValues) {
     if (!applicantId) return;
-    if (!settings?.canManage) {
-      setAddModalError("Only an administrator can add documents.");
+    if (!canAddDocuments) {
+      setAddModalError("You do not have permission to add documents.");
       return;
     }
     if (!values.file) {
@@ -693,7 +698,7 @@ export default function NewApplicantAttachmentsFilledPage() {
                         <select
                           id="documents-profession"
                           value={professionName}
-                          disabled={!settings?.canManage || professionOptions.length === 0}
+                          disabled={!canAddDocuments || professionOptions.length === 0}
                           onChange={(event) => setProfessionByName(event.target.value)}
                           className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-[#D1D5DB] bg-white bg-[length:16px_16px] bg-[right_12px_center] bg-no-repeat px-3 pr-10 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary)] disabled:cursor-not-allowed disabled:bg-[#F8FAFC]"
                           style={{
@@ -740,7 +745,7 @@ export default function NewApplicantAttachmentsFilledPage() {
                         }))
                       }
                       onTopUploadClick={openTopUploadPicker}
-                      topUploadDisabled={Boolean(uploadingId) || addingDocument || !settings?.canManage}
+                      topUploadDisabled={Boolean(uploadingId) || addingDocument || !canAddDocuments}
                     />
 
                     <AddDocumentModal

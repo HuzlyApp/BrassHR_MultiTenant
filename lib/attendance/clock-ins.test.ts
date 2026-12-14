@@ -118,6 +118,18 @@ describe("buildClockInRows", () => {
     expect(evening?.from_schedule).toBe(true);
   });
 
+  it("keeps a past week loading when a shift time or worker name is missing (BUG-533)", () => {
+    const rows = buildClockInRows(
+      [shift({ startTime: null as unknown as string, endTime: null as unknown as string, employeeName: null as unknown as string })],
+      [log({ workerId: "other-worker", clockInAt: null as unknown as string, employeeName: null })],
+      now
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.applicant_name).toBe("Worker");
+    expect(rows[0]?.scheduled_shift).toBe("—");
+    expect(rows[0]?.computed_status).toBe("Not Clocked In");
+  });
+
   it("exposes the attendance log id for scheduled and unscheduled rows", () => {
     const [scheduled] = buildClockInRows([shift()], [log()], now);
     const [unscheduled] = buildClockInRows([], [log({ id: "orphan-log" })], now);
