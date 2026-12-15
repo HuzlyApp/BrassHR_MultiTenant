@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { sendCandidateEmailSchema } from "@/lib/communication/schemas";
 import { emailDeliveryValidationMessage } from "@/lib/email/email-domain";
 import { Loader2, Send } from "lucide-react";
 import { communicationDirectionFromRow } from "@/lib/communication/direction";
@@ -137,7 +138,10 @@ export function EmailComposeForm({
   editableTo?: boolean;
   onToEmailChange?: (value: string) => void;
 }) {
-  const recipientError = emailDeliveryValidationMessage(toEmail ?? "");
+  const recipient = toEmail?.trim() ?? "";
+  const recipientError = recipient && !sendCandidateEmailSchema.shape.toEmail.safeParse(recipient).success
+    ? "Enter a valid recipient email."
+    : emailDeliveryValidationMessage(recipient);
   const canSend = Boolean(toEmail?.trim()) && !recipientError && subject.trim().length > 0 && body.trim().length > 0 && !sending;
   const showComposer = composeReady || Boolean(toEmail?.trim());
   const fieldLabelWidth = leadingRow || templateRow ? "w-20" : "w-12";
