@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ADMIN_LAUNCH_PAD_ROUTE, OWNER_WORKSPACE_PREPARATION_ROUTE } from "@/lib/signup/smb-post-signup";
+import { waitForWorkspaceOriginReady } from "@/lib/signup/wait-for-workspace-url";
 
 /** Recover unfinished signups and old continuation links without the retired wizard. */
 export default function PrepareWorkspacePage() {
@@ -30,7 +31,9 @@ export default function PrepareWorkspacePage() {
           return;
         }
         if (!res.ok) throw new Error(payload.error ?? "Could not prepare your workspace.");
-        window.location.replace(payload.redirectTo ?? ADMIN_LAUNCH_PAD_ROUTE);
+        const targetUrl = payload.redirectTo ?? ADMIN_LAUNCH_PAD_ROUTE;
+        await waitForWorkspaceOriginReady(targetUrl);
+        window.location.replace(targetUrl);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not prepare your workspace.");
       }
