@@ -37,9 +37,8 @@ it("shows Department and Location on the SMB requisition step only", () => {
   const smbProfession = screen.getByLabelText(/^Profession/);
   expect(smbJobTitle.closest(".grid")).toBe(smbRequisitionNumber.closest(".grid"));
   expect(smbJobTitle.closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
-  expect(smbProfession.closest(".grid")).toBe(screen.getByText("Payroll Employment Type").closest(".grid"));
+  expect(smbProfession.closest(".grid")).toBe(screen.getByLabelText("Application Deadline").closest(".grid"));
   expect(smbProfession.closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
-  expect(screen.getByLabelText("Application Deadline").closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
 });
 
 it("explains position limits, selects the old value, and bounds typed values", () => {

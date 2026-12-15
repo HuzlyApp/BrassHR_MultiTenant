@@ -417,18 +417,29 @@ export function JobFormStepRequisition({
     </div>
   );
 
-  const payrollEmploymentRadios = employmentLabels.map((label) => (
-    <BrandedRadio
-      key={label}
-      name="employment-type"
-      label={label}
-      checked={Boolean(job.employmentType) && employmentTypeLabel(job.employmentType) === label}
-      onChange={() => {
-        const nextType = employmentTypeFromLabel(label);
-        onJobChange("employmentType", nextType);
-      }}
-    />
-  ));
+  const applicationDeadlineField = (
+    <PublicField label="Application Deadline">
+      <div className="relative">
+        <input
+          id="application-deadline"
+          type="date"
+          min={deadlineBounds.min}
+          max={deadlineBounds.max}
+          className={`${JOB_FORM_INPUT_CLASS} pr-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:h-10 [&::-webkit-calendar-picker-indicator]:w-10 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
+          value={job.applicationDeadline ?? ""}
+          onChange={(event) => {
+            const next = event.target.value || null;
+            onJobChange("applicationDeadline", next);
+          }}
+        />
+        <Calendar
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
+          aria-hidden
+        />
+      </div>
+      <FieldError error={fieldErrors.applicationDeadline} />
+    </PublicField>
+  );
 
   return (
     <div className="flex flex-1 flex-col">
@@ -564,29 +575,33 @@ export function JobFormStepRequisition({
         {isSmb ? (
           <div className="grid gap-4 min-[700px]:grid-cols-2">
             {professionField}
-            <div>
-              <span className={JOB_FORM_LABEL_CLASS}>
-                Payroll Employment Type
-                <JobFormRequiredMark />
-              </span>
-              <div className={`${JOB_FORM_RADIO_OPTIONS_CLASS} min-h-10 items-center`}>
-                {payrollEmploymentRadios}
-              </div>
-              <FieldError error={fieldErrors.employmentType} />
+            {applicationDeadlineField}
+          </div>
+        ) : null}
+
+        <div>
+          <div className="flex flex-col gap-3 min-[700px]:flex-row min-[700px]:flex-wrap min-[700px]:items-center min-[700px]:gap-x-10 min-[700px]:gap-y-3">
+            <span className={`${JOB_FORM_LABEL_CLASS} mb-0 shrink-0`}>
+              Payroll Employment Type
+              <JobFormRequiredMark />
+            </span>
+            <div className={JOB_FORM_RADIO_OPTIONS_CLASS}>
+              {employmentLabels.map((label) => (
+                <BrandedRadio
+                  key={label}
+                  name="employment-type"
+                  label={label}
+                  checked={Boolean(job.employmentType) && employmentTypeLabel(job.employmentType) === label}
+                  onChange={() => {
+                    const nextType = employmentTypeFromLabel(label);
+                    onJobChange("employmentType", nextType);
+                  }}
+                />
+              ))}
             </div>
           </div>
-        ) : (
-          <div>
-            <div className="flex flex-col gap-3 min-[700px]:flex-row min-[700px]:flex-wrap min-[700px]:items-center min-[700px]:gap-x-10 min-[700px]:gap-y-3">
-              <span className={`${JOB_FORM_LABEL_CLASS} mb-0 shrink-0`}>
-                Payroll Employment Type
-                <JobFormRequiredMark />
-              </span>
-              <div className={JOB_FORM_RADIO_OPTIONS_CLASS}>{payrollEmploymentRadios}</div>
-            </div>
-            <FieldError error={fieldErrors.employmentType} />
-          </div>
-        )}
+          <FieldError error={fieldErrors.employmentType} />
+        </div>
 
         {/* Figma: 12px between Job Location and Add Additional Location row */}
         {/* SMB: Job Location is hidden; the server sets it from the work site or company address. */}
@@ -790,29 +805,11 @@ export function JobFormStepRequisition({
           </div>
         </div>
 
-        <div className="grid gap-4 min-[700px]:grid-cols-2">
-          <PublicField label="Application Deadline">
-            <div className="relative">
-              <input
-                id="application-deadline"
-                type="date"
-                min={deadlineBounds.min}
-                max={deadlineBounds.max}
-                className={`${JOB_FORM_INPUT_CLASS} pr-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:h-10 [&::-webkit-calendar-picker-indicator]:w-10 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
-                value={job.applicationDeadline ?? ""}
-                onChange={(event) => {
-                  const next = event.target.value || null;
-                  onJobChange("applicationDeadline", next);
-                }}
-              />
-              <Calendar
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
-                aria-hidden
-              />
-            </div>
-            <FieldError error={fieldErrors.applicationDeadline} />
-          </PublicField>
-        </div>
+        {isSmb ? null : (
+          <div className="grid gap-4 min-[700px]:grid-cols-2">
+            {applicationDeadlineField}
+          </div>
+        )}
       </div>
 
       <div className={`${JOB_FORM_FIELDS_CLASS} mt-auto pt-[30px]`}>
