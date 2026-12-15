@@ -59,12 +59,24 @@ export default function IdleSessionGuard() {
 
   useEffect(() => {
     let cancelled = false;
+    const pendingChecks = new Map<string, Promise<Response>>();
 
     const checkStaff = async (touch: boolean) => {
       const path = pathnameRef.current;
       if (!(path.startsWith("/admin_recruiter") || path.startsWith("/godadmin") || path.startsWith("/braas-hr"))) return;
       try {
-        const response = await fetch("/api/auth/session-activity", { method: touch ? "POST" : "GET", cache: "no-store" });
+        const method = touch ? "POST" : "GET";
+        // Mount, auth events and visibility may ask at once; share only concurrent checks.
+        const key = method + ":" + (lastTrackedUserIdRef.current ?? "initial");
+        let pending = pendingChecks.get(key);
+        if (!pending) {
+          pending = fetch("/api/auth/session-activity", { method, cache: "no-store" });
+          pendingChecks.set(key, pending);
+          const clear = () => { if (pendingChecks.get(key) === pending) pendingChecks.delete(key); };
+          void pending.then(clear, clear);
+        }
+        const response = await pending;
+        if (cancelled) return;
         if (response.status === 401 && trackedRef.current) {
           const currentSession = await getBrowserSession().catch(() => null);
           const currentRole = parseAppRole(currentSession?.user?.app_metadata?.role);
@@ -203,6 +215,7 @@ export default function IdleSessionGuard() {
       if (cancelled) return;
       staffRef.current = Boolean(session?.user && (isStaffRole(parseAppRole(session.user.app_metadata?.role) || "") || isGodAdminUser(session.user)));
       trackedRef.current = isTrackedSessionUser(session?.user);
+      lastTrackedUserIdRef.current = session?.user?.id ?? null;
       if (staffRef.current) { await checkStaff(false); return; }
       if (trackedRef.current) {
         if (!staffRef.current && isIdleSessionExpired(readActivityCookie())) {

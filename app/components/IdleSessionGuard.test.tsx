@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   signOut: vi.fn(),
@@ -22,7 +22,7 @@ beforeEach(() => {
   mocks.browserSession = { user: { id: "staff" } };
   mocks.signOut.mockResolvedValue({ error: null });
 });
-afterEach(() => { document.cookie = `${IDLE_SESSION_COOKIE}=; Path=/; Max-Age=0`; vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); document.cookie = `${IDLE_SESSION_COOKIE}=; Path=/; Max-Age=0`; vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe("BUG-380 idle admin sessions", () => {
   it("does not reset idle time when mounting or receiving a refreshed SIGNED_IN event", async () => {
     const previous = Date.now() - IDLE_TIMEOUT_MS + 1000;
@@ -49,4 +49,17 @@ describe("BUG-380 idle admin sessions", () => {
     expect(mocks.signOut).not.toHaveBeenCalled();
     expect(mocks.replace).toHaveBeenCalledWith("/admin?error=session_replaced");
   });
+});
+
+it("BUG-086 coalesces simultaneous checks for the same staff identity and checks freshly after completion", async () => {
+ mocks.browserSession = {user: {id: "staff-1", app_metadata: {role: "admin"}}};
+ let release!: (response: Response) => void;
+ const fetcher = vi.fn(() => new Promise<Response>(resolve => {release = resolve;})); vi.stubGlobal("fetch", fetcher);
+ await act(async () => {render(<IdleSessionGuard />);});
+ await act(async () => {mocks.listener?.("INITIAL_SESSION", mocks.browserSession);mocks.listener?.("SIGNED_IN", mocks.browserSession);});
+ expect(fetcher).toHaveBeenCalledTimes(1);
+ await act(async () => release(new Response("{}", {status: 200})));
+ await act(async () => {mocks.listener?.("TOKEN_REFRESHED", mocks.browserSession);});
+ expect(fetcher).toHaveBeenCalledTimes(2);
+ await act(async () => release(new Response("{}", {status: 200})));
 });
