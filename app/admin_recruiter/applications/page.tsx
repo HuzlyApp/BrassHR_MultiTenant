@@ -1022,7 +1022,7 @@ export default function JobApplicationsPage() {
     setWorkflowFilter("");
     setMatchScoreFilter("");
     setDateAppliedFilter("");
-    setSkillsFilter([]);
+    setSkillsFilter((current) => current.length ? [] : current);
     setRowActionsMenu(null);
     setStatusMenu(null);
     setStatusBusyId(null);
