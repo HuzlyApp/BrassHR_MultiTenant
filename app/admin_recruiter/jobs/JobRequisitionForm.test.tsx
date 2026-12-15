@@ -214,3 +214,20 @@ it("does not keep a prior reference job title when continuing Setup with no refe
   await screen.findByText("Job requisition");
   expect(screen.getByTestId("job-title")).toHaveTextContent("");
 });
+
+it("BUG-435 does not expose an editable empty form when a requested job is missing", async () => {
+ mocks.fetch.mockImplementation(async (url: string) => url.includes("/api/admin/jobs/missing-job") ? Response.json({error: "Job not found."}, {status: 404}) : Response.json({professions: [], specialties: []}));
+ render(<JobRequisitionForm jobId="missing-job" />);
+ expect(await screen.findByRole("heading", {name: "Job unavailable"})).toBeInTheDocument();
+ expect(screen.getByRole("alert")).toHaveTextContent("Job not found.");
+ expect(screen.queryByText("Job requisition")).toBeNull(); expect(screen.queryByRole("button", {name: "Save draft"})).toBeNull();
+ expect(screen.getByRole("link", {name: "Back to jobs"})).toBeInTheDocument();
+});
+it("BUG-583 keeps a direct compensation URL while the existing job is loaded", async () => {
+ window.history.replaceState(null, "", "/admin_recruiter/jobs/job-a/edit?step=compensation");
+ let release!: (response: Response) => void; const pending = new Promise<Response>(resolve => {release = resolve;});
+ mocks.fetch.mockImplementation(async (url: string) => url === "/api/admin/jobs/job-a" ? pending : Response.json({professions: [], specialties: []}));
+ render(<JobRequisitionForm jobId="job-a" />); expect(screen.getByRole("status")).toHaveTextContent("Loading the saved job");
+ await act(async () => release(Response.json({job: {id: "job-a", public_title: "QA role", source_type: "Internal", employment_type: "W2", status: "open"}})));
+ await screen.findByRole("heading", {name: "Compensation"}); expect(window.location.search).toBe("?step=compensation");
+});
