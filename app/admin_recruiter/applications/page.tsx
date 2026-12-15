@@ -1212,12 +1212,17 @@ export default function JobApplicationsPage() {
     setJobSortBy("newest");
   }, []);
 
+  const resolvedActiveTab = useMemo(
+    () => resolveApplicationTabParam(String(activeTab), statusOptions),
+    [activeTab, statusOptions]
+  );
+
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
     async function run() {
       const requestJobId = jobId;
-      const tab = resolveApplicationTabParam(String(activeTab), statusOptions);
+      const tab = resolvedActiveTab;
       const params = new URLSearchParams();
       params.set("page", String(page));
       params.set("pageSize", String(pageSize));
@@ -1306,7 +1311,7 @@ export default function JobApplicationsPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, activeTab, statusOptions, debouncedCandidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort, roleFilter, clientFilter, matchFilter, ownerFilter, keywordQuery]);
+  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, resolvedActiveTab, debouncedCandidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort, roleFilter, clientFilter, matchFilter, ownerFilter, keywordQuery]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1957,10 +1962,6 @@ export default function JobApplicationsPage() {
     );
   }, [statusTabs]);
 
-  const resolvedActiveTab = useMemo(
-    () => resolveApplicationTabParam(String(activeTab), statusOptions),
-    [activeTab, statusOptions]
-  );
 
   /** When ?tab=closed, jump to the concrete status tab that owns the closed candidates. */
   useEffect(() => {

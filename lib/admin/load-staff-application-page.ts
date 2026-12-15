@@ -454,13 +454,12 @@ export async function loadStaffApplicationPage(
     }
   }
 
-  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
-  const rawApplications = await decorateApplications(
-    supabase,
-    tenantId,
-    await hydrateApplications(supabase, tenantId, pageIdsForHydrate),
-    appliedJobsById
-  );
+  const [smb, rawApplications] = await Promise.all([
+    isSmbTenant(supabase, tenantId).catch(() => false),
+    hydrateApplications(supabase, tenantId, pageIdsForHydrate).then((rows) =>
+      decorateApplications(supabase, tenantId, rows, appliedJobsById)
+    ),
+  ]);
   const applications = smb
     ? rawApplications.map((row) => {
         const record = row as Record<string, unknown>;
