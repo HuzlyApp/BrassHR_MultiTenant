@@ -18,6 +18,8 @@ import { getPublishedJobByToken } from "@/lib/jobs/service";
 import { isOpenJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { resolvePublicTenant } from "@/lib/jobs/tenant";
 import { resolveAppOrigin } from "@/lib/resolve-app-origin";
+import { resolveApplicantEmailOrigin } from "@/lib/email/applicant-public-origin";
+import { pickTenantVanityLabel } from "@/lib/tenant/tenant-vanity-url";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadTenantBrandingBySlug } from "@/lib/tenant/load-tenant-branding-server";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
@@ -68,7 +70,12 @@ const loadPublishedPublicJob = cache(async (token: string, tenantQuery?: string)
   const job = await getPublishedJobByToken(supabase, tenant.id, token, { includeUnavailable: true });
   if (!job) return null;
   const branding = await loadTenantBrandingBySlug(tenant.slug);
-  const origin = resolveAppOrigin({ headers: requestHeaders });
+  const appOrigin = resolveAppOrigin({ headers: requestHeaders });
+  // Share links open on this tenant's own host (`{subdomain}.{root}`), not the platform apex.
+  // Local / preview deploys keep the current origin and rely on `?tenant=`.
+  const vanityLabel = pickTenantVanityLabel(tenant);
+  const origin =
+    appOrigin && vanityLabel ? resolveApplicantEmailOrigin(appOrigin, vanityLabel) : appOrigin;
   const sharePath = buildPublicJobSharePath(tenant.slug, String(job.public_job_token ?? token));
   const shareUrl = sharePath ? absolutePublicJobShareUrl(sharePath, origin) : "";
   return { tenant, job, branding, shareUrl };
@@ -164,7 +171,7 @@ export default async function PublicJobDetailPage({
   });
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900" style={brandVars}>
+    <main className="tenant-branded-surface min-h-screen bg-slate-50 text-slate-900" style={brandVars}>
       {acceptingApplications ? <script nonce={(await headers()).get("x-nonce") ?? undefined} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }} /> : null}
       {!acceptingApplications ? <div role="status" className="border-b border-amber-200 bg-amber-50 px-5 py-4 text-center text-sm font-medium text-amber-900">
         {job.status === "paused" ? "This job is paused." : job.status === "filled" ? "This position has been filled." : "This job is closed."} Applications are no longer being accepted. <Link className="underline" href={`/jobs?tenant=${encodeURIComponent(tenant.slug)}`}>Browse available jobs</Link>

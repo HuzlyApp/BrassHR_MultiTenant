@@ -1,5 +1,8 @@
+import { brandScaledFontSize, brandScaledLineHeight } from "@/lib/tenant/tenant-branding";
+
 /**
- * Shared Job Posting typography. Job posting copy uses one 14px size
+ * Shared Job Posting typography. Job posting copy uses one body size (design 14px,
+ * scaled by the tenant "Base font size" setting)
  * across form, editor, preview, card, modal, admin details, and public views.
  * Bold/italic remain available; heading tags must not change size.
  */
@@ -38,13 +41,17 @@ export const JOB_POSTING_METADATA_CLASS = "text-sm font-normal leading-5 text-[#
 export const JOB_POSTING_COMPANY_CLASS =
   "text-sm font-semibold uppercase tracking-wide text-[color:var(--brand-primary)]";
 
+/** Design body size of job-description copy (moves with the tenant "Base font size"). */
+const JOB_DESCRIPTION_DESIGN_FONT_PX = 14;
+const JOB_DESCRIPTION_DESIGN_LINE_HEIGHT_PX = 24;
+
 const JOB_DESCRIPTION_FLAT_TEXT = `
-    font-size: 14px !important;
-    line-height: 1.5rem !important;
+    font-size: ${brandScaledFontSize(JOB_DESCRIPTION_DESIGN_FONT_PX)} !important;
+    line-height: max(${JOB_DESCRIPTION_DESIGN_LINE_HEIGHT_PX}px, ${brandScaledLineHeight(JOB_DESCRIPTION_DESIGN_LINE_HEIGHT_PX)}) !important;
     font-family: inherit !important;
 `;
 
-/** Shared job-description HTML: one 14px size, no heading size hierarchy. */
+/** Shared job-description HTML: one tenant-scaled body size, no heading size hierarchy. */
 export const JOB_POSTING_DESCRIPTION_CSS = `
   .job-posting-description.job-description-html,
   .job-posting-description.job-description-html * {
