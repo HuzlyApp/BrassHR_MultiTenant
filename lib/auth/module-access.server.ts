@@ -373,10 +373,12 @@ export async function loadSessionGrants(input: {
   const supabase = createServiceRoleClient();
   if (!supabase) return forbidden("Permission data unavailable", "unavailable");
 
-  const godAdmin = await userIsGodAdmin(supabase, input.user);
+  const [godAdmin, resources, opened] = await Promise.all([
+    userIsGodAdmin(supabase, input.user),
+    loadResources(supabase),
+    authorizeStaffHttpAccess({ user: input.user, pathname: "/api/admin/access", method: "GET", tenantSlug: input.tenantSlug }),
+  ]);
   if (godAdmin === "error") return forbidden("Permission data unavailable", "unavailable");
-
-  const resources = await loadResources(supabase);
   if (!resources) return forbidden("Permission data unavailable", "unavailable");
   if (godAdmin) {
     return {
@@ -391,12 +393,6 @@ export async function loadSessionGrants(input: {
     };
   }
 
-  const opened = await authorizeStaffHttpAccess({
-    user: input.user,
-    pathname: "/api/admin/access",
-    method: "GET",
-    tenantSlug: input.tenantSlug,
-  });
   if (!opened.ok) return opened;
 
   const { data: profile, error: profileError } = await timeSpan("db-users-profile", () =>

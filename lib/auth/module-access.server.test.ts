@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "@supabase/supabase-js";
-import { authorizeStaffHttpAccess } from "./module-access.server";
+import { authorizeStaffHttpAccess, loadSessionGrants } from "./module-access.server";
 
 const state = vi.hoisted(() => ({
   active: true, edit: true, resourceRead: false, godRead: null as Promise<unknown> | null,
@@ -146,4 +146,12 @@ it("BUG-086 overlaps tenant edition and role checks without caching authorizatio
  await vi.waitFor(() => expect(state.staffRolesRead).toBe(true));
  release({data: {category: "Staffing"}, error: null}); expect(await pending).toEqual({ok: true});
  state.editionRead = null; state.active = false; expect(await authorizeStaffHttpAccess(input)).toMatchObject({ok: false, status: 403});
+});
+
+it("BUG-086 begins access catalog loading while session-grant God Admin reads are pending", async () => {
+ let release!: (value: unknown) => void; state.godRead = new Promise(resolve => {release = resolve;});
+ const pending = loadSessionGrants({user: input.user});
+ await vi.waitFor(() => expect(state.resourceRead).toBe(true));
+ release({data: null, error: {message: "read unavailable"}});
+ expect(await pending).toMatchObject({ok: false, code: "unavailable"});
 });
