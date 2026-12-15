@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { JobFormStepCompensation, JobFormStepRequisition, JobFormStepReview, JobFormWorkflowBanner } from "./JobFormSteps";
+import { JobFormStepCompensation, JobFormStepMspDetails, JobFormStepRequisition, JobFormStepReview, JobFormWorkflowBanner } from "./JobFormSteps";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import { JobScreeningQuestionsEditor } from "./JobScreeningQuestionsEditor";
 import { JobReviewEditModal } from "./JobReviewEditModal";
@@ -40,6 +40,37 @@ it("shows Department and Location on the SMB requisition step only", () => {
   expect(smbProfession.closest(".grid")).toBe(screen.getByLabelText("Application Deadline").closest(".grid"));
   expect(smbProfession.closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
 });
+
+it.each(["Recruit_and_Release" as const, "Recruit_and_EOR" as const])(
+  "arranges %s MSP fields in 50% two-column rows",
+  (placementType) => {
+    render(
+      <JobFormStepMspDetails
+        job={{ sourceType: "MSP", placementType, employmentType: "W2" }}
+        ui={defaultJobFormUiState()}
+        fieldErrors={{}}
+        professions={[{ id: "rn", name: "Registered Nurse" }]}
+        onJobChange={vi.fn()}
+        onUiChange={vi.fn()}
+      />
+    );
+    const titleGrid = screen.getByLabelText(/^Source Job Title/).closest(".grid");
+    expect(titleGrid).toBe(screen.getByLabelText(/^Profession/).closest(".grid"));
+    expect(titleGrid).toHaveClass("min-[700px]:grid-cols-2");
+
+    const refGrid = screen.getByLabelText("Internal Reference / Source Job ID").closest(".grid");
+    expect(refGrid).toBe(screen.getByLabelText("MSP Name").closest(".grid"));
+    expect(refGrid).toHaveClass("min-[700px]:grid-cols-2");
+
+    const clientGrid = screen.getByLabelText("Contract Group / Client").closest(".grid");
+    expect(clientGrid).toBe(screen.getByLabelText("Direct Source Job URL").closest(".grid"));
+    expect(clientGrid).toHaveClass("min-[700px]:grid-cols-2");
+
+    const matchGrid = screen.getByLabelText("Acceptable Match Rate").closest(".grid");
+    expect(matchGrid).toBe(screen.getByLabelText("Work Location Type").closest(".grid"));
+    expect(matchGrid).toHaveClass("min-[700px]:grid-cols-2");
+  }
+);
 
 it("explains position limits, selects the old value, and bounds typed values", () => {
   const onUiChange = vi.fn();

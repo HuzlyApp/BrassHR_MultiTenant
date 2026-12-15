@@ -951,54 +951,56 @@ export function JobFormStepMspDetails({
         </div>
       ) : null}
 
-      <div>
-        <label className={JOB_FORM_LABEL_CLASS} htmlFor="source-job-title">
-          Source Job Title
-          <JobFormRequiredMark />
-        </label>
-        <input
-          id="source-job-title"
-          className={JOB_FORM_INPUT_CLASS}
-          value={job.sourceJobTitle ?? ""}
-          onChange={(event) => {
-            const next = event.target.value;
-            onJobChange("sourceJobTitle", next);
-            // MSP: Job Title and Source Job Title are the same field.
-            onJobChange("publicTitle", next);
-          }}
-          placeholder="e.g. Registered Nurse - Acute Care"
-        />
-        <FieldError error={fieldErrors.sourceJobTitle} />
-      </div>
+      <div className="grid gap-4 min-[700px]:grid-cols-2">
+        <div>
+          <label className={JOB_FORM_LABEL_CLASS} htmlFor="source-job-title">
+            Source Job Title
+            <JobFormRequiredMark />
+          </label>
+          <input
+            id="source-job-title"
+            className={JOB_FORM_INPUT_CLASS}
+            value={job.sourceJobTitle ?? ""}
+            onChange={(event) => {
+              const next = event.target.value;
+              onJobChange("sourceJobTitle", next);
+              // MSP: Job Title and Source Job Title are the same field.
+              onJobChange("publicTitle", next);
+            }}
+            placeholder="e.g. Registered Nurse - Acute Care"
+          />
+          <FieldError error={fieldErrors.sourceJobTitle} />
+        </div>
 
-      <div>
-        <label className={JOB_FORM_LABEL_CLASS} htmlFor="msp-profession">
-          Profession
-          <JobFormRequiredMark />
-        </label>
-        <select
-          id="msp-profession"
-          className={JOB_FORM_SELECT_CLASS}
-          style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
-          value={job.professionId ?? ""}
-          onChange={(event) => {
-            const nextId = event.target.value || null;
-            const selected = professions.find((item) => item.id === nextId);
-            onJobChange("professionId", nextId);
-            onJobChange("profession", selected?.name ?? null);
-            if ((job.professionId || null) !== nextId) {
-              onJobChange("specialtyId", null);
-            }
-          }}
-        >
-          <option value="">Select Profession</option>
-          {professions.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-        <FieldError error={fieldErrors.professionId} />
+        <div>
+          <label className={JOB_FORM_LABEL_CLASS} htmlFor="msp-profession">
+            Profession
+            <JobFormRequiredMark />
+          </label>
+          <select
+            id="msp-profession"
+            className={JOB_FORM_SELECT_CLASS}
+            style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+            value={job.professionId ?? ""}
+            onChange={(event) => {
+              const nextId = event.target.value || null;
+              const selected = professions.find((item) => item.id === nextId);
+              onJobChange("professionId", nextId);
+              onJobChange("profession", selected?.name ?? null);
+              if ((job.professionId || null) !== nextId) {
+                onJobChange("specialtyId", null);
+              }
+            }}
+          >
+            <option value="">Select Profession</option>
+            {professions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+          <FieldError error={fieldErrors.professionId} />
+        </div>
       </div>
 
       {/* Job Industry — hidden on MSP create/edit form (industry_key still from tenant primary).
@@ -1024,56 +1026,73 @@ export function JobFormStepMspDetails({
       </div>
       */}
 
-      <div>
-        <label className={JOB_FORM_LABEL_CLASS} htmlFor="source-job-id">
-          Internal Reference / Source Job ID
-        </label>
-        <div className="relative">
-          <input
-            id="source-job-id"
-            className={`${JOB_FORM_INPUT_CLASS} pr-10`}
-            value={job.externalRequisitionId ?? ""}
-            onChange={(event) => onJobChange("externalRequisitionId", event.target.value)}
-            placeholder="e.g. 122ZO3892"
-          />
-          <button
-            type="button"
-            onClick={() => void copySourceJobId()}
-            className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-[#94A3B8] transition hover:bg-[#F8FAFC] hover:text-[#334155]"
-            aria-label="Copy Internal Reference / Source Job ID"
-          >
-            <Copy className="h-4 w-4" />
-          </button>
+      <div className="grid gap-4 min-[700px]:grid-cols-2">
+        <div>
+          <label className={JOB_FORM_LABEL_CLASS} htmlFor="source-job-id">
+            Internal Reference / Source Job ID
+          </label>
+          <div className="relative">
+            <input
+              id="source-job-id"
+              className={`${JOB_FORM_INPUT_CLASS} pr-10`}
+              value={job.externalRequisitionId ?? ""}
+              onChange={(event) => onJobChange("externalRequisitionId", event.target.value)}
+              placeholder="e.g. 122ZO3892"
+            />
+            <button
+              type="button"
+              onClick={() => void copySourceJobId()}
+              className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-[#94A3B8] transition hover:bg-[#F8FAFC] hover:text-[#334155]"
+              aria-label="Copy Internal Reference / Source Job ID"
+            >
+              <Copy className="h-4 w-4" />
+            </button>
+          </div>
+          <FieldError error={fieldErrors.externalRequisitionId} />
         </div>
-        <FieldError error={fieldErrors.externalRequisitionId} />
+
+        <div>
+          <label className={JOB_FORM_LABEL_CLASS} htmlFor="msp-client-name">
+            MSP Name
+          </label>
+          <input
+            id="msp-client-name"
+            className={JOB_FORM_INPUT_CLASS}
+            value={job.mspClient ?? ""}
+            onChange={(event) => onJobChange("mspClient", event.target.value)}
+            placeholder="e.g. Novant"
+          />
+          <FieldError error={fieldErrors.mspClient} />
+        </div>
       </div>
 
-      <div>
-        <label className={JOB_FORM_LABEL_CLASS} htmlFor="msp-client-name">
-          MSP Name
-        </label>
-        <input
-          id="msp-client-name"
-          className={JOB_FORM_INPUT_CLASS}
-          value={job.mspClient ?? ""}
-          onChange={(event) => onJobChange("mspClient", event.target.value)}
-          placeholder="e.g. Novant"
-        />
-        <FieldError error={fieldErrors.mspClient} />
-      </div>
+      <div className="grid gap-4 min-[700px]:grid-cols-2">
+        <div>
+          <label className={JOB_FORM_LABEL_CLASS} htmlFor="msp-contract-group">
+            Contract Group / Client
+          </label>
+          <input
+            id="msp-contract-group"
+            className={JOB_FORM_INPUT_CLASS}
+            value={job.mspName ?? ""}
+            onChange={(event) => onJobChange("mspName", event.target.value)}
+            placeholder="e.g. Probationary"
+          />
+          <FieldError error={fieldErrors.mspName} />
+        </div>
 
-      <div>
-        <label className={JOB_FORM_LABEL_CLASS} htmlFor="msp-contract-group">
-          Contract Group / Client
-        </label>
-        <input
-          id="msp-contract-group"
-          className={JOB_FORM_INPUT_CLASS}
-          value={job.mspName ?? ""}
-          onChange={(event) => onJobChange("mspName", event.target.value)}
-          placeholder="e.g. Probationary"
-        />
-        <FieldError error={fieldErrors.mspName} />
+        <div>
+          <label className={JOB_FORM_LABEL_CLASS} htmlFor="source-job-url">
+            Direct Source Job URL
+          </label>
+          <input
+            id="source-job-url"
+            className={JOB_FORM_INPUT_CLASS}
+            value={job.sourceJobUrl ?? ""}
+            onChange={(event) => onJobChange("sourceJobUrl", event.target.value)}
+            placeholder="https://"
+          />
+        </div>
       </div>
 
       <div>
@@ -1096,19 +1115,6 @@ export function JobFormStepMspDetails({
           locationType={ui.jobLocationType || job.jobLocationType}
           remoteAllowedStates={job.remoteAllowedStates}
           onBlockedChange={onServiceAreaBlockedChange}
-        />
-      </div>
-
-      <div>
-        <label className={JOB_FORM_LABEL_CLASS} htmlFor="source-job-url">
-          Direct Source Job URL
-        </label>
-        <input
-          id="source-job-url"
-          className={JOB_FORM_INPUT_CLASS}
-          value={job.sourceJobUrl ?? ""}
-          onChange={(event) => onJobChange("sourceJobUrl", event.target.value)}
-          placeholder="https://"
         />
       </div>
 
@@ -1180,6 +1186,11 @@ export function JobFormStepMspDetails({
           value={ui.jobLocationType}
           onChange={(next) => onUiChange({ jobLocationType: next })}
         />
+        <AcceptableMatchRateField
+          id="msp-acceptable-match-rate"
+          value={job.acceptableMatchRate ?? ""}
+          onChange={(next) => onJobChange("acceptableMatchRate", next || null)}
+        />
         {showsRemoteAllowedStatesField(ui.jobLocationType) ? (
           <RemoteAllowedStatesField
             value={job.remoteAllowedStates ?? []}
@@ -1191,12 +1202,6 @@ export function JobFormStepMspDetails({
           />
         ) : null}
       </div>
-
-      <AcceptableMatchRateField
-        id="msp-acceptable-match-rate"
-        value={job.acceptableMatchRate ?? ""}
-        onChange={(next) => onJobChange("acceptableMatchRate", next || null)}
-      />
 
       {/* Required Credentials / Certifications & Special Requirement / Restrictions hidden for now
       <div>
