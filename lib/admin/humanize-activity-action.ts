@@ -1,13 +1,18 @@
 /**
  * Turn audit/activity action keys (e.g. worker.profile.view) into readable labels.
  */
-export function collapseRepeatedProfileViews<T extends { action: string | null; created_at: string | null; actor_user_id?: string | null }>(rows: T[]): T[] {
+/** Keep the latest daily read per actor/record in history; stored audit rows remain untouched. */
+export function collapseRepeatedProfileViews<T extends { action: string | null; created_at: string | null; actor_user_id?: string | null; actor_name?: string | null; entity_id?: string | null }>(rows: T[]): T[] {
   const seen = new Set<string>();
   return rows.filter((row) => {
-    if (humanizeActivityAction(row.action) !== "Viewed profile" || !row.created_at) return true;
-    const minute = `${row.actor_user_id ?? ""}:${row.created_at.slice(0, 16)}`;
-    if (seen.has(minute)) return false;
-    seen.add(minute);
+    const action = humanizeActivityAction(row.action);
+    if ((action !== "Viewed profile" && action !== "Viewed checklist") || !row.created_at) return true;
+    const actor = row.actor_user_id || row.actor_name;
+    // Unattributed legacy reads only collapse inside one minute, avoiding unrelated visits.
+    const period = row.created_at.slice(0, actor ? 10 : 16);
+    const key = JSON.stringify([action, actor ?? "", row.entity_id ?? "", period]);
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 }
