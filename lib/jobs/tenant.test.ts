@@ -53,6 +53,7 @@ describe("resolvePublicTenant", () => {
     await expect(resolvePublicTenant(supabase as never, "acme")).resolves.toEqual({
       id: "tenant-acme",
       slug: "acme",
+      subdomain: "acme",
       name: "Acme",
       category: "SMB",
     });

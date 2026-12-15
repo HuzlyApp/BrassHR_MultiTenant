@@ -18,6 +18,8 @@ import { getPublishedJobByToken } from "@/lib/jobs/service";
 import { isOpenJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { resolvePublicTenant } from "@/lib/jobs/tenant";
 import { resolveAppOrigin } from "@/lib/resolve-app-origin";
+import { resolveApplicantEmailOrigin } from "@/lib/email/applicant-public-origin";
+import { pickTenantVanityLabel } from "@/lib/tenant/tenant-vanity-url";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadTenantBrandingBySlug } from "@/lib/tenant/load-tenant-branding-server";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
@@ -68,7 +70,12 @@ const loadPublishedPublicJob = cache(async (token: string, tenantQuery?: string)
   const job = await getPublishedJobByToken(supabase, tenant.id, token, { includeUnavailable: true });
   if (!job) return null;
   const branding = await loadTenantBrandingBySlug(tenant.slug);
-  const origin = resolveAppOrigin({ headers: requestHeaders });
+  const appOrigin = resolveAppOrigin({ headers: requestHeaders });
+  // Share links open on this tenant's own host (`{subdomain}.{root}`), not the platform apex.
+  // Local / preview deploys keep the current origin and rely on `?tenant=`.
+  const vanityLabel = pickTenantVanityLabel(tenant);
+  const origin =
+    appOrigin && vanityLabel ? resolveApplicantEmailOrigin(appOrigin, vanityLabel) : appOrigin;
   const sharePath = buildPublicJobSharePath(tenant.slug, String(job.public_job_token ?? token));
   const shareUrl = sharePath ? absolutePublicJobShareUrl(sharePath, origin) : "";
   return { tenant, job, branding, shareUrl };

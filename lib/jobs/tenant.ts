@@ -8,6 +8,8 @@ import { getTenantCategory, type TenantCategory } from "@/lib/tenant/tenant-cate
 export type ResolvedPublicTenant = {
   id: string;
   slug: string;
+  /** Vanity host label (`{subdomain}.{ROOT_DOMAIN}`), when configured. */
+  subdomain?: string | null;
   name: string;
   category: TenantCategory;
 };
@@ -49,6 +51,7 @@ export async function resolvePublicTenant(
   return {
     id,
     slug: String(data.slug ?? data.subdomain ?? slug).toLowerCase(),
+    subdomain: data.subdomain ? String(data.subdomain).toLowerCase() : null,
     name: String(data.name ?? "Careers"),
     category,
   };
