@@ -13,8 +13,9 @@ import { PanelLeftClose, X } from "lucide-react";
 /** Avoid fetching every protected destination while the current page is loading. */
 function Link(props: ComponentProps<typeof NextLink>) {
   const router = useRouter();
+  const pathname = usePathname();
   const prefetchDestination = () => {
-    if (props.prefetch !== false && typeof props.href === "string") router.prefetch(props.href);
+    if (props.prefetch !== false && typeof props.href === "string" && props.href.split("?")[0] !== pathname) router.prefetch(props.href);
   };
   return <NextLink {...props} prefetch={false}
     onMouseEnter={(event) => { props.onMouseEnter?.(event); prefetchDestination(); }}
