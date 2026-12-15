@@ -243,7 +243,23 @@ async function authorizeStaffHttpAccessUncached(input: {
   );
   if (!tenantId) return forbidden("Insufficient permission");
 
-  const edition = await getTenantEdition(supabase, tenantId).catch(() => null);
+  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }, edition, externalAccess] =
+    await Promise.all([
+      timeSpan("db-staff-roles", () =>
+        supabase.from("staff_roles").select("key, storage_key, aliases").eq("is_active", true),
+      ),
+      timeSpan("db-tenant-roles", () => supabase.from("tenant_roles").select("role_key").eq("tenant_id", tenantId)),
+      timeSpan("db-user-roles", () =>
+        supabase
+          .from("user_roles")
+          .select("role, is_active")
+          .eq("user_id", input.user.id)
+          .eq("tenant_id", tenantId)
+          .maybeSingle(),
+      ),
+      getTenantEdition(supabase, tenantId).catch(() => null),
+      resolveExternalUserAccess(supabase, tenantId, input.user.id).catch(() => ({ isExternal: false as const })),
+    ]);
   if (isStaffingOnlyPath(input.pathname)) {
     if (edition === "smb") {
       return forbidden(EDITION_GATED_DETAIL, "edition_gated");
@@ -262,21 +278,6 @@ async function authorizeStaffHttpAccessUncached(input: {
     return forbidden(EDITION_GATED_DETAIL, "edition_gated");
   }
 
-  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }] =
-    await Promise.all([
-      timeSpan("db-staff-roles", () =>
-        supabase.from("staff_roles").select("key, storage_key, aliases").eq("is_active", true),
-      ),
-      timeSpan("db-tenant-roles", () => supabase.from("tenant_roles").select("role_key").eq("tenant_id", tenantId)),
-      timeSpan("db-user-roles", () =>
-        supabase
-          .from("user_roles")
-          .select("role, is_active")
-          .eq("user_id", input.user.id)
-          .eq("tenant_id", tenantId)
-          .maybeSingle(),
-      ),
-    ]);
   if (aliasError || roleError || membershipError) return forbidden("Permission data unavailable", "unavailable");
 
   const tenantRoleKeys = new Set(
@@ -290,9 +291,6 @@ async function authorizeStaffHttpAccessUncached(input: {
   const roleKey = canonicalRoleKey(rawRole, (aliasData ?? []) as AliasRow[], tenantRoleKeys);
   if (!roleKey || !tenantRoleKeys.has(roleKey)) return forbidden("Insufficient permission", "not_staff");
 
-  const externalAccess = await resolveExternalUserAccess(supabase, tenantId, input.user.id).catch(() => ({
-    isExternal: false as const,
-  }));
   if (externalAccess.isExternal) {
     if (externalAccess.expired) {
       return forbidden("Your external partner access has expired.", "not_staff");

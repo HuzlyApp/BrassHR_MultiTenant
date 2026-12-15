@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   filters: [] as Array<[string, string, unknown]>,
   role: "admin",
   editionCategory: "Staffing",
+  editionRead: null as Promise<unknown> | null, staffRolesRead: false,
   grants: null as Record<string, { canView: boolean; canEdit: boolean; canDelete: boolean } | null> | null,
 }));
 const tenantId = "11111111-1111-4111-8111-111111111111";
@@ -28,8 +29,8 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
           { key: "dashboard", page_prefixes: ["/admin_recruiter/home"], api_prefixes: [], always_granted: true },
         ], error: null };
       }
-      if (table === "tenant_categories") return { data: { category: state.editionCategory }, error: null };
-      if (table === "staff_roles") return { data: [{ key: state.role, storage_key: state.role, aliases: [] }], error: null };
+      if (table === "tenant_categories") return state.editionRead ?? { data: { category: state.editionCategory }, error: null };
+      if (table === "staff_roles") { state.staffRolesRead = true; return { data: [{ key: state.role, storage_key: state.role, aliases: [] }], error: null }; }
       if (table === "tenant_roles") return { data: [{ role_key: state.role }], error: null };
       if (table === "user_roles") return { data: { role: state.role, is_active: true }, error: null };
       if (table === "tenant_role_permissions") {
@@ -58,7 +59,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
 }) }));
 const input = { user: { id: "staff-a", app_metadata: {}, user_metadata: {} } as User, pathname: "/api/admin/jobs", method: "POST" };
 
-beforeEach(() => { state.godRead = null; state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; state.grants = null; });
+beforeEach(() => { state.godRead = null; state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; state.editionRead = null; state.staffRolesRead = false; state.grants = null; });
 
 describe("fresh staff authorization reads", () => {
   it("authorizes the bare recruiter landing URL using dashboard grants while rejecting disabled staff", async () => {
@@ -137,4 +138,12 @@ it("starts permission catalog reads while the fresh admin-flag lookup is pending
 it("fails closed if the concurrent admin-flag lookup fails", async () => {
   state.godRead = Promise.resolve({ data: null, error: { message: "offline" } });
   expect(await authorizeStaffHttpAccess(input)).toMatchObject({ ok: false, code: "unavailable" });
+});
+
+it("BUG-086 overlaps tenant edition and role checks without caching authorization", async () => {
+ let release!: (result: unknown) => void; state.editionRead = new Promise(resolve => {release = resolve;});
+ const pending = authorizeStaffHttpAccess(input);
+ await vi.waitFor(() => expect(state.staffRolesRead).toBe(true));
+ release({data: {category: "Staffing"}, error: null}); expect(await pending).toEqual({ok: true});
+ state.editionRead = null; state.active = false; expect(await authorizeStaffHttpAccess(input)).toMatchObject({ok: false, status: 403});
 });
