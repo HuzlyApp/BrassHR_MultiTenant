@@ -284,7 +284,7 @@ export async function POST(req: Request) {
   } else {
     const { data: tenant, error: tErr } = await svc
       .from("tenants")
-      .insert({ ...brandingRow, plan: "starter" })
+      .insert({ ...brandingRow, base_font_size: "md", plan: "starter" })
       .select(
         "id, name, slug, subdomain, domain, logo_url, primary_color, secondary_color, accent_color, welcome_headline, welcome_subtitle, auth_background_image_url"
       )

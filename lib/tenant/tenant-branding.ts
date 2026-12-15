@@ -197,8 +197,8 @@ export const FALLBACK_ACCENT = BRAAS_ACCENT;
 const DEFAULT_LOGO = "/images/new-logo-nexus.svg";
 const DEFAULT_BACKGROUND = "/images/handshake.jpg";
 const DEFAULT_FONT_ID: TenantBrandingFontId = "inter";
-/** Small (14px) matches the original design body size; used when a tenant has no saved size. */
-const DEFAULT_FONT_SIZE_ID: TenantBrandingFontSizeId = "sm";
+/** Medium (16px) is the default base font size when a tenant has no saved size. */
+const DEFAULT_FONT_SIZE_ID: TenantBrandingFontSizeId = "md";
 const DEFAULT_FONT_COLOR = "#0F172A";
 const DEFAULT_HEADING_COLOR = "#0F172A";
 const DEFAULT_MUTED_COLOR = "#64748B";

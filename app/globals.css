@@ -13,7 +13,7 @@
   --brand-font-primary: Arial, Helvetica, sans-serif;
   --brand-font-heading: Arial, Helvetica, sans-serif;
   --brand-font-body: Arial, Helvetica, sans-serif;
-  --brand-font-size: 14px;
+  --brand-font-size: 16px;
   --brand-text: #0f172a;
   --brand-heading: #0f172a;
   --brand-muted: #64748b;
@@ -335,7 +335,7 @@ a[href] {
 /* Tenant typography — cascade saved branding across all role screens for this tenant */
 .tenant-branded-surface {
   font-family: var(--brand-font-body);
-  font-size: var(--brand-font-size, 14px);
+  font-size: var(--brand-font-size, 16px);
   color: var(--brand-text);
 }
 
@@ -390,11 +390,11 @@ a[href] {
  */
 .tenant-branded-surface,
 .tenant-branded-text {
-  --brand-font-delta: calc(var(--brand-font-size, 14px) - 14px);
+  --brand-font-delta: calc(var(--brand-font-size, 16px) - 14px);
 }
 /* Unclassed text in portals inherits body: keep it on the tenant base size too. */
 .tenant-branded-text body {
-  font-size: var(--brand-font-size, 14px);
+  font-size: var(--brand-font-size, 16px);
 }
 :is(.tenant-branded-surface, .tenant-branded-text) .text-\[8px\] {
   font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta)) * 12), 12px), 8px, calc(8px + var(--brand-font-delta))) !important;

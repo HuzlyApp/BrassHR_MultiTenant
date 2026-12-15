@@ -4,12 +4,36 @@ import {
   applyBrandingTypography,
   clearBrandingTypography,
 } from "@/lib/tenant/apply-branding-typography";
-import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
+import { brandingFromTenantRow, defaultTenantBranding } from "@/lib/tenant/tenant-branding";
 
 describe("applyBrandingTypography", () => {
   afterEach(() => {
     clearBrandingTypography();
     vi.unstubAllGlobals();
+  });
+
+  it("defaults base font size to 16px (md) when no size is configured", () => {
+    const fallback = defaultTenantBranding();
+    expect(fallback.baseFontSizeId).toBe("md");
+
+    const fromRow = brandingFromTenantRow({
+      id: "tenant-1",
+      name: "Test Tenant",
+      slug: "test-tenant",
+      logo_url: null,
+      primary_color: null,
+      secondary_color: null,
+      accent_color: null,
+      checkbox_color: null,
+      welcome_headline: null,
+      welcome_subtitle: null,
+      auth_background_image_url: null,
+      base_font_size: null,
+    });
+    expect(fromRow.baseFontSizeId).toBe("md");
+
+    applyBrandingTypography(fromRow);
+    expect(document.documentElement.style.getPropertyValue("--brand-font-size")).toBe("16px");
   });
 
   it("writes tenant typography CSS vars onto documentElement", () => {
