@@ -2,7 +2,7 @@
  * Turn audit/activity action keys (e.g. worker.profile.view) into readable labels.
  */
 /** Keep the latest daily read per actor/record in history; stored audit rows remain untouched. */
-export function collapseRepeatedProfileViews<T extends { action: string | null; created_at: string | null; actor_user_id?: string | null; actor_name?: string | null; entity_id?: string | null }>(rows: T[]): T[] {
+export function collapseRepeatedProfileViews<T extends { action: string | null; created_at: string | null; actor_user_id?: string | null; actor_name?: string | null; entity_id?: unknown }>(rows: T[]): T[] {
   const seen = new Set<string>();
   return rows.filter((row) => {
     const action = humanizeActivityAction(row.action);
