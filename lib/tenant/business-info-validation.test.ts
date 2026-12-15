@@ -198,3 +198,12 @@ describe("addressVerificationMessage", () => {
     ).not.toBeNull();
   });
 });
+
+describe("stored company industry compatibility (BUG-575)", () => {
+  it("allows edits when a company retains its recognized legacy industry", () => {
+    expect(validateBusinessInfoForm({ ...validInput, industry: "Technology / IT Services" }).industry).toBeUndefined();
+  });
+  it("continues rejecting an unrecognized industry", () => {
+    expect(validateBusinessInfoForm({ ...validInput, industry: "made-up industry" }).industry).toBe("Select a valid industry.");
+  });
+});
