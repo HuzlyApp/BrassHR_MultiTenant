@@ -45,7 +45,7 @@ import {
 } from "@/lib/onboarding/scoped-step-progress";
 import { RECRUITER_SCREENING_STEP_TYPE } from "@/lib/onboarding/recruiter-screening-progress";
 import { advanceApplicationToScreeningComplete } from "@/lib/onboarding/recruiter-screening-status";
-import { isInterviewStep } from "@/lib/onboarding/interview-step";
+import { isFollowUpInterviewStep, isInterviewStep } from "@/lib/onboarding/interview-step";
 import { advanceApplicationToInterviewComplete } from "@/lib/onboarding/interview-completion-status";
 import { advanceApplicationToSelected } from "@/lib/onboarding/selected-status";
 import {
@@ -159,7 +159,23 @@ export async function mapInstanceStepRecord(
 export type UnlinkedStepRecord = {
   stepType: string | null;
   settings: Record<string, unknown> | null;
+  /** Assigned step title; lets custom steps titled "Follow-up interview" count as follow-ups. */
+  title?: string | null;
 };
+
+/** Follow-up interview, judged from the assigned record and (when linked) its published tenant step. */
+export function isFollowUpInterviewRecord(
+  tenantStep: TenantOnboardingStep | null,
+  record?: UnlinkedStepRecord | null
+): boolean {
+  if (isFollowUpInterviewStep({ stepType: record?.stepType ?? null, title: record?.title ?? null })) return true;
+  if (!tenantStep) return false;
+  return isFollowUpInterviewStep({
+    stepKey: asText(tenantStep.metadata?.workflow_step_id),
+    stepType: tenantStep.step_type,
+    title: tenantStep.title,
+  });
+}
 
 export function staffStepVariant(
   tenantStep: TenantOnboardingStep | null,
@@ -195,10 +211,11 @@ export function resolveStaffStepEligibility(
   if (!tenantStep) {
     if (canReviewUnlinkedRecord(record)) {
       const variant = staffStepVariant(null, record!.stepType);
+      const followUpInterview = variant === "interview" && isFollowUpInterviewRecord(null, record);
       return {
         allowed: true,
         ownerLabel: staffOwnerLabel(asText(record!.settings?.completionOwner), record!.stepType),
-        actions: allowedStaffActions(currentStatus, variant),
+        actions: allowedStaffActions(currentStatus, variant, { followUpInterview }),
         variant,
         reason: null,
       };
@@ -222,10 +239,11 @@ export function resolveStaffStepEligibility(
   }
   const owner = getWorkflowSettings(tenantStep).completionOwner;
   const variant = staffStepVariant(tenantStep, record?.stepType);
+  const followUpInterview = variant === "interview" && isFollowUpInterviewRecord(tenantStep, record);
   return {
     allowed: true,
     ownerLabel: staffOwnerLabel(owner, record?.stepType ?? asText(tenantStep.metadata?.workflow_step_id)),
-    actions: allowedStaffActions(currentStatus, variant),
+    actions: allowedStaffActions(currentStatus, variant, { followUpInterview }),
     variant,
     reason: null,
   };
@@ -785,11 +803,16 @@ async function loadLinkedProgressRow(
   return load();
 }
 
-function staffEligibilityFor(ctx: StaffStepContext): StaffStepActionEligibility {
-  return resolveStaffStepEligibility(ctx.tenantStep, "pending", {
+function staffRecordFor(ctx: StaffStepContext): UnlinkedStepRecord {
+  return {
     stepType: asText(ctx.record.step_type),
     settings: asObject(ctx.record.settings),
-  });
+    title: asText(ctx.record.title),
+  };
+}
+
+function staffEligibilityFor(ctx: StaffStepContext): StaffStepActionEligibility {
+  return resolveStaffStepEligibility(ctx.tenantStep, "pending", staffRecordFor(ctx));
 }
 
 /**
@@ -876,6 +899,14 @@ export async function applyStaffWorkflowStepAction(
   if (action === "reject" && !note) {
     return { ok: false, status: 400, code: "NOTE_REQUIRED", error: "Add a note explaining why this step is rejected." };
   }
+  if (action === "not_required" && !note) {
+    return {
+      ok: false,
+      status: 400,
+      code: "NOTE_REQUIRED",
+      error: "Add a short reason why the follow-up interview isn't needed.",
+    };
+  }
 
   const ctx = await loadStaffStepContext(supabase, {
     workerId,
@@ -892,6 +923,17 @@ export async function applyStaffWorkflowStepAction(
   }
 
   const initial = staffEligibilityFor(ctx);
+  const followUpInterview =
+    initial.variant === "interview" && isFollowUpInterviewRecord(ctx.tenantStep, staffRecordFor(ctx));
+  // Only Follow-up interviews are conditional; the first interview (and every other step) must be done.
+  if (action === "not_required" && !followUpInterview) {
+    return {
+      ok: false,
+      status: 409,
+      code: "NOT_REQUIRED_NOT_ALLOWED",
+      error: "Only a follow-up interview can be marked Not Required. The first interview must be completed.",
+    };
+  }
   if (ctx.applicationId && await isApplicationFrozen(supabase, tenantId, ctx.applicationId)) {
     return { ok: false, status: 409, code: "APPLICATION_FROZEN", error: APPLICATION_FROZEN_MESSAGE };
   }
@@ -1045,7 +1087,7 @@ export async function applyStaffWorkflowStepAction(
     onBehalfDocumentIds = uploads.slots.flatMap((slot) =>
       slot.requiredDocumentId ? [slot.requiredDocumentId] : []
     );
-  } else if (!allowedStaffActions(currentStatus, initial.variant).includes(action)) {
+  } else if (!allowedStaffActions(currentStatus, initial.variant, { followUpInterview }).includes(action)) {
     return {
       ok: false,
       status: 409,
@@ -1170,7 +1212,7 @@ export async function applyStaffWorkflowStepAction(
   const welcomeAlreadySent =
     params.skipConfiguredCompletionEmail === true && configuredTemplateKey === "welcome";
 
-  if (nextStatus === "completed" && ctx.applicationId) {
+  if ((nextStatus === "completed" || nextStatus === "skipped") && ctx.applicationId) {
     try {
       await unlockPostHireWhenRequiredComplete(supabase, {
         tenantId,
@@ -1298,7 +1340,8 @@ export async function applyStaffWorkflowStepAction(
       }
     }
 
-    if (action === "complete" && params.notifyCandidate !== false) {
+    // A follow-up marked Not Required releases the candidate the same way a completed one does.
+    if ((action === "complete" || action === "not_required") && params.notifyCandidate !== false) {
       return await notifyCandidateNextStep(supabase, {
         tenantId,
         workerId,
@@ -1325,7 +1368,7 @@ export async function applyStaffWorkflowStepAction(
       }
     });
     const email: StaffStepEmailResult | null =
-      action === "complete" && params.notifyCandidate !== false
+      (action === "complete" || action === "not_required") && params.notifyCandidate !== false
         ? { sent: false, skipped: false, queued: true }
         : null;
     return { ok: true, status: nextStatus, review, email, applicationStatus };

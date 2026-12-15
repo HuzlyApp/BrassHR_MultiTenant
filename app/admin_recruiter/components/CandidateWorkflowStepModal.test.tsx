@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import CandidateWorkflowStepModal from "./CandidateWorkflowStepModal";
 import type { WorkflowStepInspection } from "@/lib/onboarding/candidate-workflow-step-inspection";
 import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
@@ -109,7 +109,14 @@ describe("phone interview", () => {
     expect(screen.getByRole("link", { name: "+1 (555) 123-4567" })).toHaveAttribute("href", "tel:+15551234567");
     expect(screen.queryByText(interviewInspection.emptyState!)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Mark Completed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Interview Completed" }));
+
+    // Nothing was scheduled, so the confirm dialog asks for a summary of the call first.
+    const confirm = within(await screen.findByRole("dialog", { name: "Mark interview as completed?" }));
+    const submit = confirm.getByRole("button", { name: "Interview Completed" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(confirm.getByRole("textbox"), { target: { value: "Spoke by phone, strong fit." } });
+    fireEvent.click(submit);
 
     await waitFor(() => expect(onStepUpdated).toHaveBeenCalledOnce());
     expect(fetch).toHaveBeenCalledOnce();
@@ -119,6 +126,16 @@ describe("phone interview", () => {
   it("allows recording a call when the candidate has no saved phone number", () => {
     render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={interviewInspection} workerId="worker-a" phoneCall={{ phone: null, initiallyOpen: true }} />);
     expect(screen.getByText("No phone number is available for this candidate.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mark Completed" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Interview Completed" })).toBeEnabled();
+  });
+
+  it("opens the confirm dialog straight away for a hire journey row action", async () => {
+    render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={interviewInspection} workerId="worker-a" initialInterviewAction="complete" />);
+    expect(await screen.findByRole("dialog", { name: "Mark interview as completed?" })).toBeInTheDocument();
+  });
+
+  it("ignores a Not Required row action the step doesn't allow", () => {
+    render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={interviewInspection} workerId="worker-a" initialInterviewAction="not_required" />);
+    expect(screen.queryByRole("dialog", { name: "Mark follow-up interview as not required?" })).toBeNull();
   });
 });
