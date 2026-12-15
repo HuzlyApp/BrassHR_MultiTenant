@@ -12,12 +12,21 @@ import { NextResponse } from "next/server";
 import { getCachedStaffAccessSeed } from "@/lib/auth/cached-session-grants";
 import { ONBOARDING_TENANT_SLUG_COOKIE } from "@/lib/tenant/constants";
 import { loadAuthTenantBranding } from "@/lib/tenant/load-public-tenant-branding";
+import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
 import { buildTenantDocumentMetadata } from "@/lib/tenant/tenant-document-metadata";
 
 /** Staff pages read the session cookie, so they cannot be prerendered. */
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const auth = await getCachedStaffApiSession();
+  if (!(auth instanceof NextResponse)) {
+    const scope = await getCachedStaffTenantScope(auth.authUser);
+    const branding = scope.mode === "scoped"
+      ? await loadPublicTenantBranding({ tenantId: scope.tenantId })
+      : defaultTenantBranding();
+    return buildTenantDocumentMetadata(branding);
+  }
   const cookieStore = await cookies();
   const headerList = await headers();
   const branding = await loadAuthTenantBranding({
