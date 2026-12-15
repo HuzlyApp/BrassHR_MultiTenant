@@ -86,10 +86,14 @@ function CandidateDetailFrame({ children }: { children: ReactNode }) {
 export default function AdminRecruiterShell({
   children,
   initialAccess,
+  initialAccessUserId,
+  initialBranding,
   facilityManager,
 }: {
   children: ReactNode;
   initialAccess?: StaffAccessRecord | null;
+  initialAccessUserId?: string;
+  initialBranding?: import("@/lib/tenant/tenant-branding").TenantBranding;
   facilityManager?: { role?: string; branding: import("@/lib/tenant/tenant-branding").TenantBranding; account: import("@/lib/account/types").AccountData };
 }) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -183,8 +187,8 @@ export default function AdminRecruiterShell({
   const showSettingsSecondColumn = inSettingsArea && !isMobileViewport;
 
   return (
-    <AdminStaffAuthGuard>
-      <AdminTenantBrandingProvider initialBranding={facilityManager?.branding}>
+    <AdminStaffAuthGuard initialAccess={initialAccess} initialAccessUserId={initialAccessUserId}>
+      <AdminTenantBrandingProvider initialBranding={facilityManager?.branding} liveInitialBranding={initialBranding}>
         <StaffAccessSeed initialAccess={initialAccess ?? null}>
           <AccountDataProvider initialData={facilityManager?.account}>
             <AccessDeniedNotice />

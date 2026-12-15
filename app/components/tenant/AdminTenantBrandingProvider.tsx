@@ -15,12 +15,12 @@ import { recruiterLogoutLoginHref } from "@/lib/auth/recruiter-sign-in";
  * recruiter home tenant or god-admin cookie). UI stays hidden until the API responds
  * so default Brass HR chrome never flashes.
  */
-export function AdminTenantBrandingProvider({ children, initialBranding }: { children: ReactNode; initialBranding?: import("@/lib/tenant/tenant-branding").TenantBranding }) {
+export function AdminTenantBrandingProvider({ children, initialBranding, liveInitialBranding }: { children: ReactNode; initialBranding?: import("@/lib/tenant/tenant-branding").TenantBranding; liveInitialBranding?: import("@/lib/tenant/tenant-branding").TenantBranding }) {
   if (initialBranding) return <TenantBrandingProvider branding={initialBranding}>{children}</TenantBrandingProvider>;
-  return <ResolvedAdminTenantBrandingProvider>{children}</ResolvedAdminTenantBrandingProvider>;
+  return <ResolvedAdminTenantBrandingProvider initialBranding={liveInitialBranding}>{children}</ResolvedAdminTenantBrandingProvider>;
 }
 
-function ResolvedAdminTenantBrandingProvider({ children }: { children: ReactNode }) {
+function ResolvedAdminTenantBrandingProvider({ children, initialBranding }: { children: ReactNode; initialBranding?: import("@/lib/tenant/tenant-branding").TenantBranding }) {
   const router = useRouter();
   const { branding, isLoading, isError, error, refetch } = useEffectiveBranding();
 
@@ -41,6 +41,10 @@ function ResolvedAdminTenantBrandingProvider({ children }: { children: ReactNode
       router.replace(recruiterLogoutLoginHref());
     }
   }, [isError, authFailure, router]);
+
+  if (isLoading && initialBranding) {
+    return <TenantBrandingProvider branding={initialBranding}>{children}</TenantBrandingProvider>;
+  }
 
   if (isLoading || (isError && authFailure)) {
     return <div className="min-h-screen bg-[#F4F4F4]" aria-hidden="true" />;
