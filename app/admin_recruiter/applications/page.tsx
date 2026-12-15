@@ -1262,6 +1262,7 @@ export default function JobApplicationsPage() {
       if (dateAppliedFilter) params.set("dateApplied", dateAppliedFilter);
       if (highlightMultiJobApplicants) params.set("multiJob", "1");
       setLoading(true);
+      setError("");
       try {
         const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         const payload = await response.json();
@@ -1283,7 +1284,11 @@ export default function JobApplicationsPage() {
         setError("");
       } catch (loadError) {
         if (cancelled) return;
-        setError(loadError instanceof Error ? loadError.message : "Failed to load applications");
+        setError(
+          loadError instanceof Error && loadError.name === "TimeoutError"
+            ? "Loading applicants took too long. Please try again."
+            : loadError instanceof Error ? loadError.message : "Failed to load applications"
+        );
         setRows([]);
         setListMeta({
           paged: false,
@@ -4104,8 +4109,9 @@ export default function JobApplicationsPage() {
         />
 
         {error ? (
-          <div className="mx-4 mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+          <div role="alert" className="mx-4 mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
             {error}
+            <button type="button" onClick={() => setApplicationsRefreshNonce((value) => value + 1)} className="ml-3 underline">Try again</button>
           </div>
         ) : null}
 
@@ -4117,7 +4123,7 @@ export default function JobApplicationsPage() {
               label="Loading applicants"
             />
           </div>
-        ) : viewMode === "grid" ? (
+        ) : error ? null : viewMode === "grid" ? (
           <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:gap-4 sm:p-5 lg:grid-cols-3">
             {displayRows.length === 0 ? (
               <p className="col-span-full px-2 py-16 text-center text-sm text-[#64748B]">
