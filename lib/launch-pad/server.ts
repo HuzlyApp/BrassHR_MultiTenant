@@ -1,4 +1,5 @@
 import "server-only";
+import type { SignupInterests } from "@/lib/signup/signup-interests";
 import { NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-effective-tenant";
@@ -39,4 +40,12 @@ export async function saveLaunchPadStep(ctx: LaunchPadContext, stepId: LaunchPad
     step_id: stepId,
   }, { onConflict: "tenant_id,step_id", ignoreDuplicates: true });
   if (error) throw new Error("Could not save Launch Pad progress. Please try again.");
+}
+
+export async function loadLaunchPadInterests(ctx: LaunchPadContext): Promise<SignupInterests> {
+  const { data, error } = await ctx.sb.from("tenant_signup_interests")
+    .select("interest_keys, skipped, answered_at").eq("tenant_id", ctx.tenantId).maybeSingle();
+  if (error) throw new Error("Could not load your signup interests. Please try again.");
+  return data ? { keys: data.interest_keys, skipped: data.skipped, answeredAt: data.answered_at }
+    : { keys: [], skipped: false, answeredAt: null };
 }
