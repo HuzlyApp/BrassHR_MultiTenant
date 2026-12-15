@@ -42,6 +42,7 @@ import type { JobScreeningQuestionInput } from "@/lib/jobs/screening-questions";
 import type { ReviewEditFieldId } from "./JobReviewEditModal";
 import { JobTypeChipSelect } from "./JobTypeChipSelect";
 import { BenefitsChipSelect } from "./BenefitsChipSelect";
+import { WorkflowOverrideSelect } from "./WorkflowOverrideSelect";
 import JobLocationAutocompleteField from "./JobLocationAutocompleteField";
 import ServiceAreaLocationHint from "./ServiceAreaLocationHint";
 import {
@@ -3026,38 +3027,19 @@ export function JobFormWorkflowBanner({
             )}
 
             {canManageWorkflows && onOverrideWorkflow ? (
-              <div className="mt-3 w-full min-w-0 max-w-full space-y-2">
+              <div className="mt-3 w-full min-w-0 max-w-[400px] space-y-2">
                 <label className={JOB_FORM_LABEL_CLASS} htmlFor="workflow-override">
                   Override assigned workflow
                 </label>
-                <select
+                <WorkflowOverrideSelect
                   id="workflow-override"
-                  className={`${JOB_FORM_SELECT_CLASS} ${
-                    fieldError
-                      ? "border-rose-400 text-[#334155]"
-                      : isManual && overrideWorkflowId
-                        ? "text-[#334155]"
-                        : "text-[#94A3B8]"
-                  }`}
-                  style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
-                  value={isManual ? (overrideWorkflowId ?? "") : ""}
-                  aria-invalid={Boolean(fieldError)}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (!value) {
-                      onResetToAutomatic?.();
-                      return;
-                    }
-                    onOverrideWorkflow(value);
-                  }}
-                >
-                  <option value="">Use automatic mapping</option>
-                  {publishedWorkflows.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
+                  workflows={publishedWorkflows}
+                  selectedWorkflowId={overrideWorkflowId}
+                  isManual={isManual}
+                  hasError={Boolean(fieldError)}
+                  onSelectWorkflow={onOverrideWorkflow}
+                  onResetToAutomatic={onResetToAutomatic}
+                />
                 {isManual && onResetToAutomatic ? (
                   <button
                     type="button"
