@@ -324,7 +324,7 @@ async function proxyInner(request: NextRequest) {
     return withSessionCookies(response, NextResponse.redirect(login));
   }
 
-  /** Idle timeout: end non-anonymous sessions after 2h without activity cookie updates. */
+  /** Idle timeout: end non-anonymous sessions after 10h without activity cookie updates. */
   if (user && !isAnonymousUser && !isStaffRole(parseAppRole(user.app_metadata?.role) || "") && !isGodAdminUser(user)) {
     const lastActivity = parseLastActivityMs(request.cookies.get(IDLE_SESSION_COOKIE)?.value);
     const sessionStartedAtMs = user.last_sign_in_at ? new Date(user.last_sign_in_at).getTime() : null;

@@ -1,3 +1,4 @@
+import { ABSOLUTE_SESSION_TIMEOUT_MS } from "@/lib/auth/idle-session";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { LOGIN_OTP_PROOF_TTL_SECONDS } from "@/lib/auth/login-otp-constants";
 
@@ -13,7 +14,7 @@ function proofSecret(): string {
 }
 
 export const STAFF_SESSION_PROOF_COOKIE = "brass_staff_session_proof";
-export const STAFF_SESSION_PROOF_SECONDS = 12 * 60 * 60;
+export const STAFF_SESSION_PROOF_SECONDS = ABSOLUTE_SESSION_TIMEOUT_MS / 1000;
 
 export function createStaffSessionProof(userId: string, sessionId: string, now = Date.now()): string {
   const payload = Buffer.from(JSON.stringify({ purpose: "staff-session", userId, sessionId, exp: now + STAFF_SESSION_PROOF_SECONDS * 1000 })).toString("base64url");
