@@ -604,7 +604,7 @@ export async function uploadInboundApplicantResume(
   const fullName = [firstName, lastName].join(" ");
 
   const existing = await findProfileByEmailOrPhone(supabase, input.tenantId, email, phone);
-  let created = !existing;
+  const created = !existing;
   let profileId = existing?.id ?? null;
   let workerId = existing?.workerId ?? null;
   let applicationId: string | null = null;
@@ -685,6 +685,8 @@ export async function uploadInboundApplicantResume(
           resumeFileName: uploaded.fileName,
           workLocation,
           source: "api",
+          // Inbound resume ingestion does not request an applicant portal invitation.
+          deferPortalEmail: true,
         });
         applicationId = String(result.application?.id ?? "").trim() || null;
       } catch (error) {
