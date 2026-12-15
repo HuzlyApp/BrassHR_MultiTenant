@@ -5,7 +5,7 @@ import JobDetailsClient from "./JobDetailsClient";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), push: vi.fn(), detail: vi.fn(), edit: true }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/app/components/tenant/TenantBrandingContext", () => ({ useTenantBranding: () => ({}) }));
-vi.mock("@/lib/tenant/tenant-branding", () => ({ brandingToCssVars: () => ({}) }));
+vi.mock("@/lib/tenant/tenant-branding", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/tenant/tenant-branding")>()), brandingToCssVars: () => ({}) }));
 vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useStaffModuleAccess: () => ({ canEdit: () => mocks.edit }) }));
 vi.mock("@/lib/admin/staff-detail-fetch-cache", () => ({ fetchStaffDetailJson: mocks.detail, invalidateStaffDetailCache: vi.fn(), jobDetailsApiUrl: (id: string) => `/api/admin/jobs/${id}` }));
 vi.mock("@/app/components/BrandedSvgIcon", () => ({ default: () => null }));
