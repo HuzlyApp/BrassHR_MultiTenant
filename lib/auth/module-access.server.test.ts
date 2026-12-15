@@ -3,7 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { authorizeStaffHttpAccess } from "./module-access.server";
 
 const state = vi.hoisted(() => ({
-  active: true, edit: true, resourceRead: false,
+  active: true, edit: true, resourceRead: false, godRead: null as Promise<unknown> | null,
   profile: null as Promise<unknown> | null,
   filters: [] as Array<[string, string, unknown]>,
   role: "admin",
@@ -16,7 +16,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
     let columns = "";
     let resourceKey = "";
     const execute = () => {
-      if (table === "users" && columns === "god_admin") return { data: { god_admin: false }, error: null };
+      if (table === "users" && columns === "god_admin") return state.godRead ?? { data: { god_admin: false }, error: null };
       if (table === "users") return state.profile ?? { data: { tenant_id: tenantId, role: "admin", is_active: state.active }, error: null };
       if (table === "permission_resources") {
         state.resourceRead = true;
@@ -58,7 +58,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
 }) }));
 const input = { user: { id: "staff-a", app_metadata: {}, user_metadata: {} } as User, pathname: "/api/admin/jobs", method: "POST" };
 
-beforeEach(() => { state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; state.grants = null; });
+beforeEach(() => { state.godRead = null; state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; state.grants = null; });
 
 describe("fresh staff authorization reads", () => {
   it("authorizes the bare recruiter landing URL using dashboard grants while rejecting disabled staff", async () => {
@@ -124,4 +124,17 @@ it("blocks Staffing-only routes and APIs for SMB tenants while keeping Work Site
   expect(await authorizeStaffHttpAccess({ ...input, pathname: "/api/admin/clients", method: "GET" })).toMatchObject({ ok: false, status: 403, code: "edition_gated" });
   expect(await authorizeStaffHttpAccess({ ...input, pathname: "/api/admin/job-applications/app-1/msp-submission", method: "POST" })).toMatchObject({ ok: false, status: 403, code: "edition_gated" });
   expect(await authorizeStaffHttpAccess({ ...input, pathname: "/admin_recruiter/facilities", method: "GET" })).toEqual({ ok: true });
+});
+
+it("starts permission catalog reads while the fresh admin-flag lookup is pending (BUG-086)", async () => {
+  let release!: (value: unknown) => void;
+  state.godRead = new Promise(resolve => { release = resolve; });
+  const pending = authorizeStaffHttpAccess(input);
+  await vi.waitFor(() => expect(state.resourceRead).toBe(true));
+  release({ data: { god_admin: false }, error: null });
+  expect(await pending).toEqual({ ok: true });
+});
+it("fails closed if the concurrent admin-flag lookup fails", async () => {
+  state.godRead = Promise.resolve({ data: null, error: { message: "offline" } });
+  expect(await authorizeStaffHttpAccess(input)).toMatchObject({ ok: false, code: "unavailable" });
 });
