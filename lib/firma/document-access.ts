@@ -17,3 +17,35 @@ export function isFirmaDocumentUrlStale(
 
   return expiresMs <= nowMs + FIRMA_DOCUMENT_URL_REFRESH_BUFFER_MS;
 }
+
+/** Stored signing downloads may contain a short-lived Supabase JWT. This only
+ * reads expiry to decide whether to ask Firma for a fresh URL; it grants no access. */
+export function isFirmaSigningDownloadUrlStale(url: string | null | undefined, nowMs = Date.now()): boolean {
+  if (!url?.trim()) return true;
+  try {
+    const parsed = new URL(url);
+    const token = parsed.searchParams.get("token");
+    if (!token) return false;
+    const payload = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"));
+    return typeof payload.exp !== "number" || !Number.isFinite(payload.exp) ||
+      payload.exp * 1000 <= nowMs + FIRMA_DOCUMENT_URL_REFRESH_BUFFER_MS;
+  } catch {
+    return true;
+  }
+}
+
+export async function resolveFirmaSigningDownloadUrl(
+  storedUrls: Array<string | null | undefined>,
+  refresh: (() => Promise<string | null>) | null,
+  nowMs = Date.now()
+): Promise<string | null> {
+  const usable = storedUrls.find((url) => !isFirmaSigningDownloadUrlStale(url, nowMs));
+  if (usable) return usable;
+  if (!refresh) return null;
+  try {
+    const fresh = await refresh();
+    return isFirmaSigningDownloadUrlStale(fresh, nowMs) ? null : fresh;
+  } catch {
+    return null;
+  }
+}

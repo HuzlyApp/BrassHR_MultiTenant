@@ -116,6 +116,7 @@ import {
   workflowStepIdFromMetadata,
 } from "@/lib/onboarding/firma-step-settings";
 import { tryGetFirmaSigningRequestDownload } from "@/lib/firma/client";
+import { resolveFirmaSigningDownloadUrl } from "@/lib/firma/document-access";
 import { resolveTenantFirmaWorkspaceId } from "@/lib/firma/resolve-tenant-workspace";
 import { isBackgroundCheckAuthorizationStep } from "@/lib/onboarding/authorizations-documents-step";
 import { isAgreementOrSignatureStep } from "@/lib/onboarding/is-agreement-step";
@@ -1380,24 +1381,14 @@ export async function loadCandidateWorkflowStepInspection(
         (mapped.displayStatus === "submitted" && mapped.status === "completed");
 
     const completedDoc = documents.find((doc) => doc.verificationStatus === "approved") ?? documents[0] ?? null;
-    let resolvedDownloadUrl =
-      asText(progressData.download_url) ??
-      asText(progressData.signed_document_url) ??
-      completedDoc?.downloadUrl ??
-      null;
-
-    if (!resolvedDownloadUrl && signingRequestId) {
-      try {
-        const wsId =
-          asText(session?.firma_workspace_id) ??
+    const resolvedDownloadUrl = await resolveFirmaSigningDownloadUrl(
+      [asText(progressData.download_url), asText(progressData.signed_document_url), completedDoc?.downloadUrl],
+      signingRequestId ? async () => {
+        const wsId = asText(session?.firma_workspace_id) ??
           (await resolveTenantFirmaWorkspaceId(supabase, tenantId).catch(() => null));
-        if (wsId) {
-          resolvedDownloadUrl = await tryGetFirmaSigningRequestDownload(signingRequestId, wsId);
-        }
-      } catch {
-        /* best effort fetch */
-      }
-    }
+        return wsId ? tryGetFirmaSigningRequestDownload(signingRequestId, wsId) : null;
+      } : null
+    );
 
     const firmaTemplateId =
       asText(recordSettings.firmaRecruiterTemplateId) ??
@@ -1418,8 +1409,8 @@ export async function loadCandidateWorkflowStepInspection(
           ? asText(session?.updated_at) ?? asText(progress?.completed_at) ?? asText(mapped.completedAt)
           : null,
         signerIdentity: candidateName || "Applicant",
-        completedDocumentUrl: resolvedDownloadUrl ?? completedDoc?.previewUrl ?? null,
-        downloadUrl: resolvedDownloadUrl ?? completedDoc?.downloadUrl ?? null,
+        completedDocumentUrl: resolvedDownloadUrl,
+        downloadUrl: resolvedDownloadUrl,
         signingRequestId,
         firmaStatus,
         canResync: Boolean(signingRequestId || session || mappedTenantStepId),
