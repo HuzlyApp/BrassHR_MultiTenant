@@ -17,6 +17,7 @@ import {
   validateWorkflowCompatibility,
   type MappingCandidate,
 } from "@/lib/workflow-mappings/validation";
+import { isWorkflowMappingEmploymentType } from "@/lib/workflow-mappings/employment-types";
 import { isRnrEmploymentType } from "@/lib/jobs/employment-type";
 import { resolveFlowProfessionId } from "@/lib/professions/service";
 import { resolveOnboardingLibraryForFlows } from "@/lib/onboarding/onboarding-libraries";
@@ -474,18 +475,11 @@ export async function listPublishedWorkflowOptions(
 
   return (data ?? []).filter((row) => {
     if (!filters?.employmentType) return true;
-    const workflowEmployment = (row as { employment_type?: string | null }).employment_type ?? null;
-    if (!workflowEmployment) return true;
-    if (filters.employmentType === "W2") {
-      return workflowEmployment !== "1099" && !isRnrEmploymentType(workflowEmployment);
-    }
-    if (filters.employmentType === "1099") {
-      return workflowEmployment !== "W2" && !isRnrEmploymentType(workflowEmployment);
-    }
-    if (isRnrEmploymentType(filters.employmentType)) {
-      return isRnrEmploymentType(workflowEmployment);
-    }
-    return workflowEmployment === filters.employmentType;
+    if (!isWorkflowMappingEmploymentType(filters.employmentType)) return false;
+    return validateWorkflowCompatibility({ employmentType: filters.employmentType }, {
+      id: String(row.id), tenantId, name: String(row.name), status: String(row.status),
+      employmentType: row.employment_type ?? null,
+    }) === null;
   });
 }
 
