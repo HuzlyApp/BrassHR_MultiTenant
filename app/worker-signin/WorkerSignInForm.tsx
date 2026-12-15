@@ -274,7 +274,7 @@ export default function WorkerSignInForm({ tenantSlug, brand, portal = "worker" 
   useEffect(() => {
     const err = searchParams.get("error");
     if (err === "idle") {
-      setError("You were signed out after 2 hours of inactivity. Please sign in again.");
+      setError("You were signed out after 10 hours of inactivity. Please sign in again.");
     } else if (err === "session_replaced") {
       setError("Your session ended because another account signed in from another tab in this browser. Please sign in again.");
     }

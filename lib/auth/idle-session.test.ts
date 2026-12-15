@@ -37,13 +37,22 @@ describe("isIdleSessionExpired", () => {
     expect(isIdleSessionExpired(now - IDLE_TIMEOUT_MS + 1, now)).toBe(false);
   });
 
+  it("keeps sessions valid past the former two-hour limit until ten hours", () => {
+    const sessionStart = now - 9 * 60 * 60 * 1000;
+    expect(isIdleSessionExpired(sessionStart, now, sessionStart)).toBe(false);
+    expect(isIdleSessionExpired(null, now, sessionStart)).toBe(false);
+    expect(isIdleSessionExpired(now, now, now - 10 * 60 * 60 * 1000)).toBe(false);
+    expect(isIdleSessionExpired(now, now, now - 10 * 60 * 60 * 1000 - 1)).toBe(true);
+    expect(isIdleSessionExpired(now - 10 * 60 * 60 * 1000 - 1, now)).toBe(true);
+  });
+
   it("is true after the idle window", () => {
     expect(isIdleSessionExpired(now - IDLE_TIMEOUT_MS - 1, now)).toBe(true);
   });
 
-  it("is true when session exceeds the 12-hour absolute ceiling (BUG-380)", () => {
+  it("is true when session exceeds the 10-hour absolute ceiling (BUG-380)", () => {
     const sessionStart = now - ABSOLUTE_SESSION_TIMEOUT_MS - 1000;
-    // Even with recent activity, absolute 12-hour ceiling expires session
+    // Even with recent activity, absolute 10-hour ceiling expires session
     expect(isIdleSessionExpired(now - 10_000, now, sessionStart)).toBe(true);
   });
 
