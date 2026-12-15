@@ -307,13 +307,17 @@ a[href] {
   gap: 12px;
 }
 
-/* Job descriptions: one 14px size — pasted headings/inline styles cannot enlarge text */
+/*
+ * Job descriptions: one body size — pasted headings/inline styles cannot enlarge text.
+ * The size follows the tenant "Base font size" (design 14px + --brand-font-delta), using
+ * the same formula as the text-sm remap below / brandScaledFontSize(14).
+ */
 .job-description-editor,
 .job-description-editor *,
 .job-description-html,
 .job-description-html * {
-  font-size: 14px !important;
-  line-height: 1.5rem !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta, 0px)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta, 0px))) !important;
+  line-height: max(24px, calc(24px + var(--brand-font-delta, 0px))) !important;
   font-family: inherit !important;
 }
 

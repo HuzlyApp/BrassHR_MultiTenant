@@ -13,6 +13,7 @@ import {
   JOB_POSTING_VALIDATION_CLASS,
 } from "./job-posting-typography";
 import { JOB_FORM_LABEL_CLASS, JOB_FORM_SECTION_TITLE_CLASS } from "./job-form-shared";
+import { brandScaledFontSize } from "@/lib/tenant/tenant-branding";
 
 describe("job posting typography tokens", () => {
   it("uses one 14px size for labels, titles, and body copy", () => {
@@ -38,9 +39,11 @@ describe("job posting typography tokens", () => {
     expect(JOB_FORM_SECTION_TITLE_CLASS).not.toContain("text-lg");
   });
 
-  it("forces description HTML including headings to 14px", () => {
-    expect(JOB_POSTING_DESCRIPTION_CSS).toContain("font-size: 14px !important");
-    expect(JOB_POSTING_DESCRIPTION_CSS).toContain("line-height: 1.5rem");
+  it("forces description HTML including headings to one tenant-scaled body size", () => {
+    expect(JOB_POSTING_DESCRIPTION_CSS).toContain(`font-size: ${brandScaledFontSize(14)} !important`);
+    expect(JOB_POSTING_DESCRIPTION_CSS).toContain("calc(14px + var(--brand-font-delta, 0px))");
+    expect(JOB_POSTING_DESCRIPTION_CSS).toContain("calc(24px + var(--brand-font-delta, 0px))");
+    expect(JOB_POSTING_DESCRIPTION_CSS).not.toContain("font-size: 14px !important");
     expect(JOB_POSTING_DESCRIPTION_CSS).not.toContain("font-size: 1rem");
     expect(JOB_POSTING_DESCRIPTION_CSS).not.toContain("font-size: 0.875rem");
   });
