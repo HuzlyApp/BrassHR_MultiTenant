@@ -51,6 +51,7 @@ import {
 import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
 import { evaluateJobServiceArea, requireApplyWorkLocation } from "@/lib/service-area/jobs";
 import { locationFromFreeText } from "@/lib/service-area/normalize";
+import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
 import {
   assertTenantCanOperate,
   evaluateServiceAreaWithDb,
@@ -532,16 +533,17 @@ export async function applySmbDepartmentAndLocation(
   const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
   if (!smb) return input;
 
+  // SMB: Department and Location (work site) are optional, so a new tenant can post a job
+  // before setting either up. The Job Location field is hidden; the job's city/state comes
+  // from the work site, else the job's existing location, else the company address.
   const departmentId = clean(input.departmentId);
   const facilityId = clean(input.facilityId);
   const errors: FieldErrors = {};
   let department = input.department ?? null;
   let facility = input.facility ?? null;
+  let facilityAddress: string | null = null;
 
-  if (publish && !departmentId) errors.departmentId = "Department is required.";
-  if (publish && !facilityId) errors.facilityId = "Location is required.";
-
-  if (departmentId && !errors.departmentId) {
+  if (departmentId) {
     const { data, error } = await supabase
       .from("departments")
       .select("id, name")
@@ -553,12 +555,12 @@ export async function applySmbDepartmentAndLocation(
     else department = String(data.name).trim();
   }
 
-  if (facilityId && !errors.facilityId) {
+  if (facilityId) {
     // Same source as the job-options Location picker: the canonical `facility` table,
     // tenant-scoped and not archived (BUG-567).
     const { data, error } = await supabase
       .from("facility")
-      .select("id, name")
+      .select("id, name, address")
       .eq("tenant_id", tenantId)
       .eq("id", facilityId)
       .is("archived_at", null)
@@ -566,18 +568,69 @@ export async function applySmbDepartmentAndLocation(
     if (error) throw error;
     const name = String(data?.name ?? "").trim();
     if (!name) errors.facilityId = "Select a location from your organization.";
-    else facility = name;
+    else {
+      facility = name;
+      facilityAddress = data?.address ? String(data.address) : null;
+    }
   }
 
   if (Object.keys(errors).length > 0) {
     throw new JobValidationError("Complete the required fields before publishing.", errors);
   }
 
+  const jobLocation = await resolveSmbJobLocation(supabase, tenantId, input, facilityAddress);
+  const isRemote = isRemoteJobLocationType(input.jobLocationType ?? input.schedule);
+  if (publish && !isRemote && !jobLocation) {
+    throw new JobValidationError("Complete the required fields before publishing.", {
+      facilityId:
+        "This job needs a city and state. Choose a location from Work Sites, or add your company address in Settings > Company Profile.",
+    });
+  }
+
   return {
     ...input,
+    ...(jobLocation ? { location: jobLocation.location, postalCode: jobLocation.postalCode } : {}),
     ...(input.departmentId !== undefined || departmentId ? { departmentId, department } : {}),
     ...(input.facilityId !== undefined || facilityId ? { facilityId, facility } : {}),
   };
+}
+
+/** "City, ST" plus ZIP when the text names a city and state; null otherwise. */
+function smbCityStateLocation(
+  raw: string | null | undefined,
+  postalCode?: string | null
+): { location: string; postalCode: string | null } | null {
+  const parsed = locationFromFreeText(raw, postalCode);
+  if (!parsed.city || !parsed.state) return null;
+  return { location: `${parsed.city}, ${parsed.state}`, postalCode: parsed.postalCode || null };
+}
+
+/**
+ * SMB job worksite (the Job Location field is hidden for SMB): the chosen work site's
+ * address, else the job's existing location (older jobs keep theirs), else the company
+ * address from signup / Company Profile.
+ */
+async function resolveSmbJobLocation(
+  supabase: DbClient,
+  tenantId: string,
+  input: JobRequisitionInput,
+  facilityAddress: string | null
+): Promise<{ location: string; postalCode: string | null } | null> {
+  const fromWorkSite = smbCityStateLocation(facilityAddress);
+  if (fromWorkSite) return fromWorkSite;
+  const existing = smbCityStateLocation(input.location, input.postalCode);
+  if (existing) return existing;
+  const { data, error } = await supabase
+    .from("tenants")
+    .select("city, state, postal_code, primary_city, primary_state, primary_postal_code")
+    .eq("id", tenantId)
+    .maybeSingle();
+  if (error) throw error;
+  const row = (data ?? {}) as Record<string, string | null | undefined>;
+  const city = row.city?.trim() || row.primary_city?.trim() || "";
+  const state = row.state?.trim() || row.primary_state?.trim() || "";
+  if (!city || !state) return null;
+  return smbCityStateLocation(`${city}, ${state}`, row.postal_code || row.primary_postal_code || null);
 }
 
 async function requirePublishable(
@@ -586,10 +639,7 @@ async function requirePublishable(
   input: JobRequisitionInput,
   match: WorkflowMatch | null
 ): Promise<void> {
-  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
-  const fieldErrors = validatePublishableJob(input, match?.workflowId ?? null, {
-    requireDepartmentAndLocation: smb,
-  });
+  const fieldErrors = validatePublishableJob(input, match?.workflowId ?? null);
   if (Object.keys(fieldErrors).length === 0) return;
 
   let message = "Complete the required fields before publishing.";
@@ -1014,11 +1064,9 @@ export async function transitionJobStatus(
       .maybeSingle();
     if (jobRowError) throw jobRowError;
     if (jobRow) {
-      const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
       const fieldErrors = validatePublishableJob(
         jobRowToInput(jobRow as Record<string, unknown>),
-        jobRow.workflow_id ? String(jobRow.workflow_id) : null,
-        { requireDepartmentAndLocation: smb }
+        jobRow.workflow_id ? String(jobRow.workflow_id) : null
       );
       if (Object.keys(fieldErrors).length > 0) {
         throw new JobValidationError("Complete the required fields before publishing.", fieldErrors);

@@ -6,6 +6,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import type { EmploymentType, JobRequisitionInput, SourceType } from "@/lib/jobs/types";
 import type { JobScreeningQuestionInput } from "@/lib/jobs/screening-questions";
 import { isMspRecruitAndRelease } from "@/lib/jobs/placement";
+import { JobFormFieldHint, SMB_DEPARTMENT_HINT, SMB_LOCATION_HINT } from "./JobFormFieldHint";
 import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import {
@@ -413,12 +414,18 @@ export function JobReviewEditModal({
             ) : null}
 
             {field === "department" ? (
-              <div>
-                <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-department">
-                  Department
-                </label>
+              <JobFormFieldHint
+                id="review-edit-department-hint"
+                hint={SMB_DEPARTMENT_HINT}
+                label={
+                  <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-department">
+                    Department
+                  </label>
+                }
+              >
                 <select
                   id="review-edit-department"
+                  aria-describedby="review-edit-department-hint"
                   className={JOB_FORM_SELECT_CLASS}
                   style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
                   value={draft.job.departmentId ?? ""}
@@ -442,16 +449,22 @@ export function JobReviewEditModal({
                     </option>
                   ))}
                 </select>
-              </div>
+              </JobFormFieldHint>
             ) : null}
 
             {field === "smbLocation" ? (
-              <div>
-                <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-smb-location">
-                  Location
-                </label>
+              <JobFormFieldHint
+                id="review-edit-smb-location-hint"
+                hint={SMB_LOCATION_HINT}
+                label={
+                  <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-smb-location">
+                    Location
+                  </label>
+                }
+              >
                 <select
                   id="review-edit-smb-location"
+                  aria-describedby="review-edit-smb-location-hint"
                   className={JOB_FORM_SELECT_CLASS}
                   style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
                   value={draft.job.facilityId ?? ""}
@@ -475,7 +488,7 @@ export function JobReviewEditModal({
                     </option>
                   ))}
                 </select>
-              </div>
+              </JobFormFieldHint>
             ) : null}
 
             {/* Job ID hidden for now

@@ -44,12 +44,12 @@ describe("archived job details deletion", () => {
 });
 
 describe("candidate actions require an open job", () => {
-  it.each([false, true])("cancels a job only after confirmation = %s", async (confirmed) => {
+  it.each([false, true])("closes a job only after confirmation = %s", async (confirmed) => {
     vi.stubGlobal("confirm", vi.fn(() => confirmed));
     mocks.detail.mockResolvedValue({ ok: true, payload: { job: { id: "job-a", public_title: "QA role", status: "draft", tags: [] } } });
     render(<JobDetailsClient jobId="job-a" />);
     fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Cancel job" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Close job" }));
     await waitFor(() => expect(mocks.fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(confirmed ? 1 : 0));
     if (confirmed) expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/jobs", expect.objectContaining({ method: "POST", body: JSON.stringify({ action: "cancel", jobId: "job-a" }) }));
   });

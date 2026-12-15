@@ -227,8 +227,7 @@ export function jobApplicationDeadlineError(value: string | null | undefined): s
 
 export function validatePublishableJob(
   input: JobRequisitionInput,
-  workflowId: string | null,
-  options?: { requireDepartmentAndLocation?: boolean }
+  workflowId: string | null
 ): FieldErrors {
   const errors: FieldErrors = {};
   const isMsp = input.sourceType === "MSP";
@@ -259,11 +258,6 @@ export function validatePublishableJob(
 
   if (!input.professionId && !input.profession?.trim()) {
     errors.professionId = "Profession is required.";
-  }
-
-  if (options?.requireDepartmentAndLocation) {
-    if (!input.departmentId?.trim()) errors.departmentId = "Department is required.";
-    if (!input.facilityId?.trim()) errors.facilityId = "Location is required.";
   }
 
   if (!isMsp) {

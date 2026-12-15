@@ -258,6 +258,14 @@ export const JOB_FORM_CENTER_COLUMN_CLASS =
 export const JOB_FORM_DESCRIPTION_COLUMN_CLASS =
   "mx-auto flex w-full min-h-0 min-w-0 max-w-none flex-1 flex-col px-3 py-4 sm:px-6 sm:py-5 min-[700px]:px-8 min-[700px]:py-5 lg:px-10";
 
+/**
+ * Create/edit job form steps (Setup, Job Requisition, MSP details, Compensation), both editions:
+ * full card width with no empty side space, inside the viewport-fitted card so the fields scroll
+ * and the Back/Continue buttons stay at the bottom.
+ */
+export const JOB_FORM_WIDE_FORM_COLUMN_CLASS =
+  "mx-auto flex w-full min-h-0 min-w-0 max-w-none flex-1 flex-col px-3 py-4 sm:px-6 sm:py-5 min-[700px]:px-8 min-[700px]:py-5 lg:px-10";
+
 export const JOB_FORM_PAGE_CARD_CLASS =
   "flex min-h-[calc(100dvh-6.5rem)] w-full min-w-0 flex-col overflow-x-hidden rounded-lg border border-[#E5E7EB] bg-white shadow-sm";
 

@@ -92,6 +92,7 @@ import {
   type CommissionFeeType,
 } from "./job-form-shared";
 import { JobFormRequiredMark } from "./JobFormRequiredMark";
+import { JobFormFieldHint, SMB_DEPARTMENT_HINT, SMB_LOCATION_HINT } from "./JobFormFieldHint";
 // Job Industry UI hidden on create — industry_key still set from tenant primary in JobRequisitionForm (AI prompts).
 // import { activeUserFacingIndustries } from "@/lib/ai-catalog/industry-catalog";
 
@@ -416,13 +417,18 @@ export function JobFormStepRequisition({
 
         {isSmb ? (
           <div className="grid gap-4 min-[700px]:grid-cols-2">
-            <div>
-              <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-department">
-                Department
-                <JobFormRequiredMark />
-              </label>
+            <JobFormFieldHint
+              id="job-department-hint"
+              hint={SMB_DEPARTMENT_HINT}
+              label={
+                <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-department">
+                  Department
+                </label>
+              }
+            >
               <select
                 id="job-department"
+                aria-describedby="job-department-hint"
                 className={`${JOB_FORM_SELECT_CLASS} ${job.departmentId ? "text-[#334155]" : "text-[#94A3B8]"}`}
                 style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
                 value={job.departmentId ?? ""}
@@ -441,17 +447,24 @@ export function JobFormStepRequisition({
                 ))}
               </select>
               {departments.length === 0 ? (
-                <p className="mt-1 text-xs text-slate-500">Add a department in Settings, then choose it here.</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  No departments yet. An admin can add them in Settings &gt; Departments.
+                </p>
               ) : null}
               <FieldError error={fieldErrors.departmentId} />
-            </div>
-            <div>
-              <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-work-site">
-                Location
-                <JobFormRequiredMark />
-              </label>
+            </JobFormFieldHint>
+            <JobFormFieldHint
+              id="job-work-site-hint"
+              hint={SMB_LOCATION_HINT}
+              label={
+                <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-work-site">
+                  Location
+                </label>
+              }
+            >
               <select
                 id="job-work-site"
+                aria-describedby="job-work-site-hint"
                 className={`${JOB_FORM_SELECT_CLASS} ${job.facilityId ? "text-[#334155]" : "text-[#94A3B8]"}`}
                 style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
                 value={job.facilityId ?? ""}
@@ -470,10 +483,12 @@ export function JobFormStepRequisition({
                 ))}
               </select>
               {locations.length === 0 ? (
-                <p className="mt-1 text-xs text-slate-500">Add a work site in Settings, then choose it here.</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  No locations yet. An admin can add them from Work Sites in the left menu.
+                </p>
               ) : null}
               <FieldError error={fieldErrors.facilityId} />
-            </div>
+            </JobFormFieldHint>
           </div>
         ) : null}
 
@@ -554,6 +569,8 @@ export function JobFormStepRequisition({
         </div>
 
         {/* Figma: 12px between Job Location and Add Additional Location row */}
+        {/* SMB: Job Location is hidden; the server sets it from the work site or company address. */}
+        {isSmb ? null : (
         <div className={JOB_FORM_LOCATION_CLUSTER_CLASS}>
           <JobLocationAutocompleteField
             id="job-location"
@@ -635,6 +652,7 @@ export function JobFormStepRequisition({
               ))
             : null}
         </div>
+        )}
 
         <div className="grid gap-4 min-[700px]:grid-cols-2">
           <AcceptableMatchRateField
@@ -2475,18 +2493,22 @@ export function JobFormStepReview({
       ) : null}
       {job.sourceType !== "MSP" ? (
         <>
-          <ReviewRow
-            label="Job Location"
-            value={job.location ?? ""}
-            error={fieldErrors.location}
-            onEdit={() => onEditField("jobLocation")}
-          />
-          <ReviewRow
-            label="Add Additional Location"
-            value={additionalLocationsValue}
-            addLabel="optional job information"
-            onEdit={() => onEditField("additionalLocation")}
-          />
+          {isSmb ? null : (
+            <>
+              <ReviewRow
+                label="Job Location"
+                value={job.location ?? ""}
+                error={fieldErrors.location}
+                onEdit={() => onEditField("jobLocation")}
+              />
+              <ReviewRow
+                label="Add Additional Location"
+                value={additionalLocationsValue}
+                addLabel="optional job information"
+                onEdit={() => onEditField("additionalLocation")}
+              />
+            </>
+          )}
           <ReviewRow
             label="Acceptable Match Rate"
             value={job.acceptableMatchRate ?? ""}
@@ -3114,9 +3136,8 @@ export function JobFormFooter({
   return (
     <div
       className={
-        isDescription || isReview
-          ? "mt-4 shrink-0 border-t border-[#E5E7EB] pt-4"
-          : "mt-8 border-t border-[#E5E7EB] pt-5"
+        // Every step pins its buttons below the scrolling fields.
+        "mt-4 shrink-0 border-t border-[#E5E7EB] pt-4"
       }
     >
       {isReview ? (
