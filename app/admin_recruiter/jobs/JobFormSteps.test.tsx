@@ -242,18 +242,37 @@ describe("review screening questions modal", () => {
 });
 
 describe("workflow banner layout", () => {
-  it("prevents flex-column collapse and renders the workflow selection dropdown", () => {
+  it("prevents flex-column collapse and renders a fixed-width searchable workflow dropdown", () => {
+    const onOverrideWorkflow = vi.fn();
+    const onResetToAutomatic = vi.fn();
     const { container } = render(
       <JobFormWorkflowBanner
         workflowWarning=""
         mappingLink="/admin_recruiter/dashboard/onboarding-flows?tab=mappings"
         canManageWorkflows
-        publishedWorkflows={[{ id: "flow-1", name: "RN Onboarding" }]}
-        onOverrideWorkflow={vi.fn()}
+        publishedWorkflows={[
+          { id: "flow-1", name: "RN Onboarding" },
+          { id: "flow-2", name: "Zipstaff W2 workflow" },
+        ]}
+        onOverrideWorkflow={onOverrideWorkflow}
+        onResetToAutomatic={onResetToAutomatic}
       />
     );
     const banner = container.firstElementChild;
     expect(banner).toHaveClass("shrink-0", "overflow-hidden");
-    expect(screen.getByLabelText("Override assigned workflow")).toBeInTheDocument();
+    const trigger = screen.getByLabelText("Override assigned workflow");
+    expect(trigger).toBeInTheDocument();
+    expect(trigger.parentElement).toHaveClass("max-w-[400px]");
+
+    fireEvent.click(trigger);
+    const searchInput = screen.getByPlaceholderText("Search workflows...");
+    expect(searchInput).toBeInTheDocument();
+    const listbox = screen.getByRole("listbox");
+    expect(listbox).toHaveClass("job-form-scroll", "max-h-56", "overflow-y-auto");
+
+    fireEvent.change(searchInput, { target: { value: "Zipstaff" } });
+    expect(screen.queryByRole("option", { name: "RN Onboarding" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Zipstaff W2 workflow" }));
+    expect(onOverrideWorkflow).toHaveBeenCalledWith("flow-2");
   });
 });
