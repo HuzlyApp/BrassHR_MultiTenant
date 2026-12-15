@@ -139,3 +139,19 @@ describe("phone interview", () => {
     expect(screen.queryByRole("dialog", { name: "Mark follow-up interview as not required?" })).toBeNull();
   });
 });
+
+it("BUG-566 shows evidence fields when staff can complete a candidate-owned compliance step", async () => {
+ const fetcher = vi.fn(() => new Promise<Response>(() => {}));vi.stubGlobal("fetch", fetcher);
+ const check = {...inspection, step: {...inspection.step, title: "Background check", stepType: "background-check"}, checkResult: {kind: "compliance",typeLabel: "Background check",status: "not_started",statusLabel: "Not Started",tone: "neutral",vendorName: null,externalRef: null,resultSummary: null,notes: null,completedAt: null,completedByName: null,updatedAt: null,facilityName: null}, staffAction: {allowed: false,actions: [],variant: "default"}, candidateReview: {canComplete: true,canVerify: false,verified: false}} as unknown as WorkflowStepInspection;
+ render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={check} workerId="worker-a" />);
+ expect(screen.getByLabelText(/Vendor/)).toBeVisible();expect(screen.getByRole("combobox",{name: /Result/})).toBeVisible();
+ fireEvent.change(screen.getByLabelText(/Vendor/),{target: {value: "QA evidence provider"}});
+ fireEvent.change(screen.getByRole("combobox",{name: /Result/}),{target: {value: "passed"}});
+ fireEvent.click(screen.getByRole("button", {name: "Mark as complete",exact: true}));
+ expect(fetcher).toHaveBeenCalledWith(expect.stringContaining("/workflow-steps/step-a"),expect.objectContaining({method: "POST",body: expect.stringContaining('"vendorName":"QA evidence provider"')}));
+});
+it("BUG-566 keeps compliance evidence read-only when staff has no completion action", () => {
+ const check = {...inspection,step: {...inspection.step,title: "Background check",stepType: "background-check"},candidateReview: {canComplete: false,canVerify: false,verified: false}} as unknown as WorkflowStepInspection;
+ render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={check} workerId="worker-a" />);
+ expect(screen.queryByRole("textbox",{name: /Vendor/})).toBeNull();
+});
