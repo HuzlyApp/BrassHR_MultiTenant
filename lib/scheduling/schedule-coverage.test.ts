@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import type { EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
+import {
+  buildCoverageGroups,
+  coverageLevel,
+  coverageStats,
+  filterCoverageGaps,
+  NO_LOCATION_ID,
+  overtimeHours,
+  positionAbbreviation,
+  scheduledHours,
+  shortShiftRange,
+} from "./schedule-coverage";
+
+function shift(partial: Partial<EmployeeScheduleShift> & { id: string }): EmployeeScheduleShift {
+  return {
+    workerId: "",
+    workDate: "2026-12-07",
+    startTime: "06:00",
+    endTime: "14:00",
+    title: "Registered Nurse",
+    facilityId: "fac-a",
+    facility: "Raleigh Main Campus",
+    departmentId: null,
+    department: null,
+    ratePerHour: null,
+    notes: null,
+    ...partial,
+  };
+}
+
+describe("coverage stats and levels", () => {
+  it("counts assigned shifts as filled and the rest as open", () => {
+    expect(coverageStats([shift({ id: "a", workerId: "w1" }), shift({ id: "b" }), shift({ id: "c", workerId: "w2" })])).toEqual({
+      need: 3,
+      filled: 2,
+      open: 1,
+      pct: 67,
+    });
+    expect(coverageStats([])).toEqual({ need: 0, filled: 0, open: 0, pct: 0 });
+  });
+
+  it("uses the reference thresholds (100% full, ≥50% partial, else gap)", () => {
+    expect(coverageLevel(0, 0)).toBe("empty");
+    expect(coverageLevel(2, 2)).toBe("full");
+    expect(coverageLevel(4, 2)).toBe("partial");
+    expect(coverageLevel(3, 1)).toBe("gap");
+  });
+});
+
+describe("labels", () => {
+  it("abbreviates common healthcare positions and falls back to initials", () => {
+    expect(positionAbbreviation("Registered Nurse")).toBe("RN");
+    expect(positionAbbreviation("Licensed Practical Nurse")).toBe("LPN");
+    expect(positionAbbreviation("Certified Nursing Assistant")).toBe("CNA");
+    expect(positionAbbreviation("Warehouse Staff")).toBe("WS");
+    expect(positionAbbreviation("Security")).toBe("SECU");
+  });
+
+  it("formats compact shift ranges", () => {
+    expect(shortShiftRange("06:00", "14:00")).toBe("6a–2p");
+    expect(shortShiftRange("22:30:00", "06:00:00")).toBe("10:30p–6a");
+    expect(shortShiftRange("12:00", "00:00")).toBe("12p–12a");
+  });
+});
+
+describe("buildCoverageGroups", () => {
+  const facilities = [
+    { id: "fac-a", name: "Raleigh Main Campus", clientId: "client-1" },
+    { id: "fac-b", name: "Garner Care Center", clientId: "client-1" },
+    { id: "fac-c", name: "Other Site", clientId: null },
+  ];
+  const clients = [{ id: "client-1", name: "Oakridge Regional Health" }];
+  const shifts = [
+    shift({ id: "1", workerId: "w1" }),
+    shift({ id: "2", workDate: "2026-12-07", startTime: "14:00", endTime: "22:00" }),
+    shift({ id: "3", facilityId: "fac-b", facility: "Garner Care Center", title: "Nursing Assistant", workerId: "w2" }),
+    shift({ id: "4", facilityId: "fac-c", facility: "Other Site", title: "Registered Nurse" }),
+    shift({ id: "5", facilityId: null, facility: "No facility", title: "Cook", workerId: "w3" }),
+  ];
+
+  it("groups Client → Location → Position with per-day cells for Staffing", () => {
+    const groups = buildCoverageGroups({ shifts, facilities, clients, groupByClient: true });
+    expect(groups.map((group) => group.client?.name)).toEqual(["Oakridge Regional Health", "Other locations"]);
+    const oakridge = groups[0];
+    expect(oakridge.locations.map((location) => location.name)).toEqual(["Garner Care Center", "Raleigh Main Campus"]);
+    expect(oakridge.stats).toMatchObject({ need: 3, filled: 2 });
+    const raleighRow = oakridge.locations[1].departments[0].rows[0];
+    expect(raleighRow).toMatchObject({ position: "Registered Nurse", abbreviation: "RN", stats: { need: 2, filled: 1, pct: 50 } });
+    expect(raleighRow.cells.get("2026-12-07")?.map((s) => s.id)).toEqual(["1", "2"]);
+    const other = groups[1];
+    expect(other.locations.at(-1)?.id).toBe(NO_LOCATION_ID);
+  });
+
+  it("uses a single location tier for SMB and separates departments", () => {
+    const groups = buildCoverageGroups({
+      shifts: [
+        shift({ id: "1", departmentId: "d-kitchen", department: "Kitchen", title: "Cook" }),
+        shift({ id: "2", departmentId: "d-front", department: "Front Desk", title: "Receptionist", workerId: "w1" }),
+      ],
+      facilities,
+      clients,
+      groupByClient: false,
+    });
+    expect(groups).toHaveLength(1);
+    expect(groups[0].client).toBeNull();
+    expect(groups[0].locations[0].departments.map((department) => department.name)).toEqual(["Front Desk", "Kitchen"]);
+  });
+
+  it("keeps only rows with open slots when filtering gaps", () => {
+    const groups = filterCoverageGaps(buildCoverageGroups({ shifts, facilities, clients, groupByClient: true }));
+    const positions = groups.flatMap((group) => group.locations.flatMap((location) => location.departments.flatMap((department) => department.rows.map((row) => `${location.name}:${row.position}`))));
+    expect(positions).toEqual(["Raleigh Main Campus:Registered Nurse", "Other Site:Registered Nurse"]);
+  });
+});
+
+describe("hours", () => {
+  it("sums scheduled hours and per-worker weekly overtime", () => {
+    const week = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"].map((workDate, index) =>
+      shift({ id: `s${index}`, workerId: "w1", workDate, startTime: "06:00", endTime: "16:00" })
+    );
+    expect(scheduledHours(week)).toBe(50);
+    expect(overtimeHours(week)).toBe(10);
+    expect(overtimeHours([shift({ id: "open", startTime: "00:00", endTime: "23:00" })])).toBe(0);
+  });
+});
