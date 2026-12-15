@@ -1,3 +1,4 @@
+import { normalizeJobRoleLabel } from "@/lib/jobs/job-role-label";
 import { NextRequest, NextResponse } from "next/server";
 import { getCachedStaffApiSession, getCachedStaffTenantScope } from "@/lib/auth/cached-staff-auth";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -463,7 +464,7 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
     const onboardHires = ((workersRes.data ?? []) as WorkerRow[]).map((worker) => ({
       id: worker.id,
       name: applicantDisplayName(worker.first_name, worker.last_name),
-      role: worker.job_role?.trim() || "Worker",
+      role: normalizeJobRoleLabel(worker.job_role) || "Worker",
       startLabel: daysUntilLabel(worker.created_at),
       status: (worker.status ?? "new").toLowerCase(),
     }));
@@ -510,7 +511,7 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
 
     const onboardingAttention: RankedAttentionItem[] = ((workersRes.data ?? []) as WorkerRow[]).map((worker) => {
       const name = applicantDisplayName(worker.first_name, worker.last_name);
-      const role = worker.job_role?.trim() || "Worker";
+      const role = normalizeJobRoleLabel(worker.job_role) || "Worker";
       const { subtitle, tone } = onboardingAttentionCopy((worker.status ?? "new").toLowerCase());
       return {
         item: {

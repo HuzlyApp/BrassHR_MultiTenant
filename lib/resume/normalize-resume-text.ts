@@ -1,3 +1,4 @@
+import { normalizeJobRoleLabel } from "@/lib/jobs/job-role-label";
 import { parseCityStateLocation } from "@/lib/location/city-state"
 import { sanitizeResumeEmail, type NormalizedParsedResume } from "@/lib/resumeParseQuality"
 
@@ -321,7 +322,7 @@ export function sanitizeParsedIdentityFields(
   )
   let first_name = header.first_name || stripContactFromPersonName(parsed.first_name)
   let last_name = header.last_name
-  const job_role = parsed.job_role.trim() || header.job_role
+  const job_role = normalizeJobRoleLabel(parsed.job_role.trim() || header.job_role)
   if (PAGE_MARKER_RE.test(`${parsed.first_name} ${parsed.last_name}`.trim()) || /_|\b(?:resume|curriculum vitae)\b/i.test(`${parsed.first_name} ${parsed.last_name}`)) {
     const fromText = preExtractResumeFields(resumeText)
     first_name = fromText.first_name ?? ""
@@ -410,12 +411,13 @@ export function preExtractResumeFields(
   if (!job_role) {
     for (const line of allLines.slice(0, 12)) {
       if (JOB_TITLE_HINTS.test(line) && !EMAIL_RE.test(line)) {
-        job_role = parseNameAndTitle(line).job_role || line.slice(0, 120)
+        job_role = normalizeJobRoleLabel(line).slice(0, 120)
         break
       }
     }
   }
 
+  job_role = normalizeJobRoleLabel(job_role)
   const first_name = fromHeader.first_name
   const last_name =
     fromHeader.last_name ||

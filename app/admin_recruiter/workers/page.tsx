@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeJobRoleLabel } from "@/lib/jobs/job-role-label";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
@@ -134,7 +135,7 @@ function mapApiWorkerToRow(w: Partial<EmploymentWorkerRecord> & { department_id?
     phone: w.phone?.trim() || "—",
     assignmentStartDate: dynamicStartDate,
     assignmentEndDate: dynamicEndDate,
-    jobRole: w.job_role || (snapshot.job_title as string | null) || "—",
+    jobRole: normalizeJobRoleLabel(w.job_role || (snapshot.job_title as string | null)) || "—",
     jobId: w.job_id || (snapshot.job_requisition_id as string | null) || (snapshot.job_id as string | null) || null,
     payRate: dynamicPayRate,
     status: formattedStatus,

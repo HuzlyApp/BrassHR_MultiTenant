@@ -1,3 +1,4 @@
+import { normalizeJobRoleLabel } from "@/lib/jobs/job-role-label";
 import { NextRequest, NextResponse } from "next/server";
 import { candidateProfileHref } from "@/app/admin_recruiter/candidates/candidate-links";
 import type { AdminHeaderSearchItem } from "@/lib/admin/admin-header-search";
@@ -195,7 +196,7 @@ export async function GET(req: NextRequest) {
     for (const row of employmentRows) {
       const profileId = row.candidate_id?.trim() ?? "";
       if (!profileId || !candidateIdSet.has(profileId) || hiddenCandidateIds.has(profileId) || peopleById.has(profileId)) continue;
-      const role = row.job_role?.trim();
+      const role = normalizeJobRoleLabel(row.job_role);
       const status = row.status?.trim();
       peopleById.set(profileId, {
         id: `person:${profileId}`,
@@ -207,7 +208,7 @@ export async function GET(req: NextRequest) {
     }
     for (const row of candidateRows) {
       if (hiddenCandidateIds.has(row.id) || peopleById.has(row.id)) continue;
-      const role = row.job_role?.trim();
+      const role = normalizeJobRoleLabel(row.job_role);
       const status = row.status?.trim();
       peopleById.set(row.id, {
         id: `person:${row.id}`,
