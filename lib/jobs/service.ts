@@ -523,7 +523,7 @@ async function professionName(
   return data?.name ? String(data.name) : professionId;
 }
 
-async function applySmbDepartmentAndLocation(
+export async function applySmbDepartmentAndLocation(
   supabase: DbClient,
   tenantId: string,
   input: JobRequisitionInput,
@@ -554,14 +554,17 @@ async function applySmbDepartmentAndLocation(
   }
 
   if (facilityId && !errors.facilityId) {
+    // Same source as the job-options Location picker: the canonical `facility` table,
+    // tenant-scoped and not archived (BUG-567).
     const { data, error } = await supabase
-      .from("facilities")
-      .select("id, name, facility_name")
+      .from("facility")
+      .select("id, name")
       .eq("tenant_id", tenantId)
       .eq("id", facilityId)
+      .is("archived_at", null)
       .maybeSingle();
     if (error) throw error;
-    const name = String(data?.name ?? data?.facility_name ?? "").trim();
+    const name = String(data?.name ?? "").trim();
     if (!name) errors.facilityId = "Select a location from your organization.";
     else facility = name;
   }

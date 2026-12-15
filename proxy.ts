@@ -22,6 +22,7 @@ import {
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { ADMIN_LAUNCH_PAD_ROUTE, OWNER_WORKSPACE_PREPARATION_ROUTE } from "@/lib/signup/smb-post-signup";
 import { ONBOARDING_TENANT_SLUG_COOKIE } from "@/lib/tenant/constants";
+import { staffPageTenantSlug } from "@/lib/tenant/staff-page-tenant-slug";
 import { hasOwnerTrialPreparationCookie } from "@/lib/auth/owner-trial-preparation-middleware";
 import { lookupTenantSlugBySubdomain } from "@/lib/tenant/lookup-tenant-subdomain";
 import {
@@ -172,13 +173,17 @@ async function moduleApiDenial(request: NextRequest, actor: User): Promise<NextR
   );
 }
 
-async function modulePageDenial(request: NextRequest, actor: User): Promise<NextResponse | null> {
+async function modulePageDenial(
+  request: NextRequest,
+  actor: User,
+  tenantSlug: string | null
+): Promise<NextResponse | null> {
   const pathname = request.nextUrl.pathname;
   const decision = await authorizeStaffHttpAccess({
     user: actor,
     pathname,
     method: "GET",
-    tenantSlug: request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null,
+    tenantSlug,
   });
   if (decision.ok) return null;
   if (decision.code === "unmapped") return new NextResponse("Page not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store" } });
@@ -738,8 +743,28 @@ async function proxyInner(request: NextRequest) {
       return NextResponse.redirect(login);
     }
 
-    const pageDenied = await modulePageDenial(request, user);
+    // An explicit ?tenant= (e.g. the post-signup Launch Pad link) names the workspace to open.
+    // Authorize against it rather than a stale cookie from another tenant, then make it the
+    // active tenant so server components and /api/admin calls scope to the same one.
+    const cookieTenant = request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null;
+    const pageTenant = staffPageTenantSlug({
+      queryTenant: request.nextUrl.searchParams.get("tenant"),
+      cookieTenant,
+    });
+    const pageDenied = await modulePageDenial(request, user, pageTenant.slug);
     if (pageDenied) return withSessionCookies(response, pageDenied);
+    if (
+      pageTenant.fromQuery &&
+      pageTenant.slug &&
+      pageTenant.slug !== cookieTenant?.trim().toLowerCase() &&
+      !isGodAdminUser(user)
+    ) {
+      response.cookies.set(ONBOARDING_TENANT_SLUG_COOKIE, pageTenant.slug, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: "lax",
+      });
+    }
 
     if (pathname !== ADMIN_LAUNCH_PAD_ROUTE && !isGodAdminUser(user) && !isAppRouterFlightRequest(request.headers, request.nextUrl.searchParams)) {
       const host = forwardedHostFromHeaders(request.headers);
