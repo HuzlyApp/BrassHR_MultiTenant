@@ -324,6 +324,9 @@ export default function WorkersPage() {
       newlyOnboarded,
       departments: isSmb ? departments.length : byDepartment.departments,
       topDepartment: byDepartment.top,
+      departmentBreakdown: departments.map(({ name }) => ({
+        name, count: workers.filter((worker) => worker.department?.trim() === name.trim()).length,
+      })),
     };
   }, [workers, departments, isSmb]);
 
