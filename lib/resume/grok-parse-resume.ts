@@ -134,7 +134,7 @@ Rules:
 - City and state are geographic locations from the header or contact block (City, ST or City, State). Never use software/ERP module codes (MM, SD, FI, CO, PP, QM) as city or state.
 - Prefer an explicit home/current location near the name/contact lines. If none is there, use a clear location only when the snippet states where the person currently lives or is based.
 - Extract ZIP / postal code into zip when present.
-- job_role is the current or most recent title (any industry, not only healthcare).
+- job_role is the current or most recent title (any industry, not only healthcare). Return the title only, never a summary sentence: "Software Developer with six years of Python and SQL experience" means job_role "Software Developer".
 - Repair obvious OCR/PDF typos in emails (gmail.cor → gmail.com, .con → .com on well-known providers).
 - If a field is already known below, only change it when the snippet clearly contradicts it; otherwise return the known value or fill missing fields.
 - Use an empty array for missing skills/experience/education and an empty string for missing scalar fields. Dates and optional experience/education attributes may be null. Never use a resume filename, heading or document title as a person's name.

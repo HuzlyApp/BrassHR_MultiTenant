@@ -250,3 +250,10 @@ describe("resume filename identity guards", () => {
     expect(sanitizeParsedIdentityFields(normalizeParsedResume({ first_name: "QA_TEST_Applicant", last_name: "TEST Applicant resume" }), "Jane Doe\njane@example.com")).toMatchObject({ first_name: "Jane", last_name: "Doe" });
   });
 });
+
+it("BUG-580 keeps experience descriptions out of parsed job roles", () => {
+ const text = "QA Candidate" + String.fromCharCode(10) + "Software Developer with six years of Python and SQL experience in Austin.";
+ expect(preExtractResumeFields(text).job_role).toBe("Software Developer");
+ const parsed = normalizeParsedResume({first_name: "QA", last_name: "Candidate", job_role: "Software Developer with six years of Python and SQL experience in Austin."});
+ expect(sanitizeParsedIdentityFields(parsed, text).job_role).toBe("Software Developer");
+});
