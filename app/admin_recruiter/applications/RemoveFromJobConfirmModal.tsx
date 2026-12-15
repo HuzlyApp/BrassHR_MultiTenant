@@ -51,7 +51,7 @@ export function RemoveFromJobConfirmModal({
           Remove from job?
         </h3>
         <p className="mt-2 text-sm leading-5 text-[#475569]">
-          Are you sure want to remove this applicant for this job ??
+          Are you sure you want to remove this applicant from this job?
         </p>
         {error ? <p className="mt-3 text-sm text-[#DC2626]">{error}</p> : null}
 
@@ -70,7 +70,7 @@ export function RemoveFromJobConfirmModal({
             onClick={onConfirm}
             className="rounded-lg bg-[#DC2626] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#B91C1C] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {busy ? "Removing…" : "Delete"}
+            {busy ? "Removing…" : "Remove"}
           </button>
         </div>
       </div>

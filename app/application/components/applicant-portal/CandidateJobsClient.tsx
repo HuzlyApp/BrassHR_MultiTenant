@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
+import { step1ZipInlineMessage } from "@/lib/onboardingStep1Validation";
 import toast from "react-hot-toast";
 import {
   CandidateFindJobsView,
@@ -146,6 +147,7 @@ function ApplyConfirmModal({
     if (match) onWorkCity(match);
   }, [open, workCity, cityOptions, onWorkCity]);
 
+  const zipError = step1ZipInlineMessage(workPostal, workState);
   if (!open) return null;
 
   return (
@@ -230,6 +232,8 @@ function ApplyConfirmModal({
             </label>
             <input
               id="worker-work-zip"
+              aria-invalid={Boolean(zipError)}
+              aria-describedby={zipError ? "worker-work-zip-error" : undefined}
               inputMode="numeric"
               autoComplete="postal-code"
               className={APPLY_ZIP_INPUT_CLASS}
@@ -238,6 +242,7 @@ function ApplyConfirmModal({
               onChange={(event) => onWorkPostal(event.target.value.replace(/\D/g, "").slice(0, 5))}
               placeholder="Code"
             />
+            {zipError ? <p id="worker-work-zip-error" role="alert" className="mt-1 text-sm text-red-700">{zipError}</p> : null}
           </div>
 
           {remoteJob ? <p className="text-sm text-[#64748B]">This is a remote position. Enter the location where you will work remotely.</p> : <fieldset>
@@ -285,7 +290,7 @@ function ApplyConfirmModal({
           </button>
           <button
             type="button"
-            disabled={submitDisabled || submitting || previewLoading}
+            disabled={submitDisabled || Boolean(zipError) || submitting || previewLoading}
             className={WORKER_BTN_PRIMARY}
             onClick={onConfirm}
           >
@@ -326,7 +331,7 @@ export function CandidateJobsClient() {
 
   const applyLocation = useMemo(() => {
     const stateCode = normalizeStateCode(workState);
-    return applyJob && workCity.trim() && stateCode && relocate
+    return applyJob && workCity.trim() && stateCode && relocate && !step1ZipInlineMessage(workPostal, workState)
       ? {
           city: workCity.trim(),
           state: stateCode,
