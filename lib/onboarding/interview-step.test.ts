@@ -78,25 +78,27 @@ describe("interview step status", () => {
   });
 
   it("only attaches interview data to interview steps", () => {
-    const summary = summarizeInterviews([]);
     const steps = withInterviewSummary(
       [
         { stepKey: "a", stepType: "interview-qualification", onboardingType: "custom", title: "Interview / Qualification" },
         { stepKey: "b", stepType: "internal-select", onboardingType: "custom", title: "Internal Select" },
       ],
-      summary
+      []
     );
-    expect(steps[0]!.interview).toBe(summary);
+    expect(steps[0]!.interview).toEqual(summarizeInterviews([]));
     expect(steps[1]!.interview).toBeUndefined();
     expect(isInterviewStep({ title: "Nexus Interview" })).toBe(true);
   });
 
-  it("offers Mark Completed / Reject on interview steps and lets staff switch the outcome", () => {
+  it("offers Interview Completed / Reject on interview steps and lets staff switch the outcome", () => {
     expect(staffStepVariantForLibraryId("interview-qualification")).toBe("interview");
     expect(allowedStaffActions("pending", "interview")).toEqual(["complete", "reject"]);
     expect(allowedStaffActions("completed", "interview")).toEqual(["reject"]);
     expect(allowedStaffActions("failed", "interview")).toEqual(["complete"]);
-    expect(staffActionLabel("complete", "interview")).toBe("Mark Completed");
+    expect(staffActionLabel("complete", "interview")).toBe("Interview Completed");
+    expect(staffActionLabel("complete", "interview", { followUpInterview: true })).toBe("Follow-up Interview Completed");
+    expect(allowedStaffActions("pending", "interview", { followUpInterview: true })).toEqual(["complete", "not_required", "reject"]);
+    expect(allowedStaffActions("skipped", "interview", { followUpInterview: true })).toEqual(["reopen"]);
     expect(staffActionLabel("reject", "interview")).toBe("Reject");
   });
 

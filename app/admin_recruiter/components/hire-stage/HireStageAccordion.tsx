@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { CalendarDays, ChevronRight, ChevronUp, Phone } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronRight, ChevronUp } from "lucide-react";
 import type { CandidateWorkflowStepView } from "@/lib/onboarding/candidate-workflow-phase-view";
 import {
   isReferenceVerificationStep,
@@ -10,7 +10,12 @@ import {
   stepDisplayStatusLabel,
   stepStatusPill,
 } from "@/lib/onboarding/assigned-workflow-steps";
-import { interviewStepStatus, STEP_PILL_TONE_CLASSES } from "@/lib/onboarding/interview-step";
+import {
+  interviewStepStatus,
+  isFollowUpInterviewStep,
+  STEP_PILL_TONE_CLASSES,
+  type InterviewQuickAction,
+} from "@/lib/onboarding/interview-step";
 import { hireStageSummaryPartColor } from "@/lib/tenant/hire-journey-theme";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
 import {
@@ -96,7 +101,7 @@ export function HireStageAccordion({
   knownApplication = null,
   onInspectStep,
   onScheduleInterview,
-  onPhoneCall,
+  onInterviewAction,
   onRefresh,
   onStatusChanged,
 }: {
@@ -108,7 +113,11 @@ export function HireStageAccordion({
   knownApplication?: KnownStageApplication | null;
   onInspectStep: (step: CandidateWorkflowStepView) => void;
   onScheduleInterview?: (step: CandidateWorkflowStepView) => void;
-  onPhoneCall?: (step: CandidateWorkflowStepView) => void;
+  /**
+   * "Interview Completed" (e.g. after a direct call, nothing scheduled) and, on Follow-up
+   * interviews only, "Not Required". Opens the step with that action's confirm dialog.
+   */
+  onInterviewAction?: (step: CandidateWorkflowStepView, action: InterviewQuickAction) => void;
   /** Reloads the journey; the pending-step icon becomes a refresh button when set. */
   onRefresh?: () => void | Promise<void>;
   onStatusChanged?: (next?: { statusName: string; statusId: string }) => void;
@@ -415,15 +424,26 @@ export function HireStageAccordion({
                             <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
                             Schedule
                           </button>
-                          {onPhoneCall ? (
+                          {onInterviewAction ? (
                             <button
                               type="button"
-                              onClick={() => onPhoneCall(step)}
+                              onClick={() => onInterviewAction(step, "complete")}
+                              title="The interview already happened, for example on a direct phone call"
                               className="inline-flex h-9 items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold"
                               style={{ borderColor: "var(--brand-primary)", color: "var(--brand-primary)" }}
                             >
-                              <Phone className="h-4 w-4 shrink-0" aria-hidden />
-                              Phone call
+                              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
+                              Interview Completed
+                            </button>
+                          ) : null}
+                          {onInterviewAction && isFollowUpInterviewStep(step) ? (
+                            <button
+                              type="button"
+                              onClick={() => onInterviewAction(step, "not_required")}
+                              title="No follow-up interview is needed for this candidate"
+                              className="inline-flex h-9 items-center justify-center rounded-md border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Not Required
                             </button>
                           ) : null}
                         </div>
