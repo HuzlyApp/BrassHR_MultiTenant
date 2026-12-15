@@ -439,6 +439,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     if (preview.professionId) params.set("professionId", preview.professionId);
     if (preview.specialtyId) params.set("specialtyId", preview.specialtyId);
     if (preview.location) params.set("location", preview.location);
+    // SMB: the server derives the worksite location from the work site (or company address).
+    if (isSmb && preview.facilityId) params.set("facilityId", preview.facilityId);
     if (preview.jobLocationType) params.set("locationType", preview.jobLocationType);
     if (preview.yearsOfExperience) params.set("yearsOfExperience", preview.yearsOfExperience);
 
@@ -491,6 +493,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     job.specialtyId,
     job.employmentType,
     job.location,
+    job.facilityId,
+    isSmb,
     job.jobLocationType,
     job.yearsOfExperience,
     ui.jobLocationType,
@@ -965,6 +969,15 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     }
   }
 
+  /** Errors can sit below the fold (e.g. the workflow banner); bring the first one into view. */
+  function scrollToFirstFieldError() {
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(".job-form-scroll .text-rose-600")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
   function handleNext() {
     setMessage("");
     setFieldErrors({});
@@ -975,6 +988,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       };
       if (Object.keys(errors).length > 0) {
         setFieldErrors((current) => ({ ...current, ...errors }));
+        scrollToFirstFieldError();
         return;
       }
       // Restricted locations can continue as draft; publish stays blocked on review.
