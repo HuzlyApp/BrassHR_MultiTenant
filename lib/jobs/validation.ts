@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   EMPLOYMENT_TYPES,
+  MAX_JOB_POSITIONS,
   JOB_STATUSES,
   PLACEMENT_TYPES,
   SOURCE_TYPES,
@@ -77,7 +78,9 @@ export const jobRequisitionInputSchema = z.object({
   employmentType: z.enum(EMPLOYMENT_TYPES),
   employerOfRecord: optionalText,
   department: optionalText,
+  departmentId: optionalText.pipe(z.uuid().nullable()),
   facility: optionalText,
+  facilityId: optionalText.pipe(z.uuid().nullable()),
   billRate: optionalNonNegativeNumber,
   payRateMin: optionalNonNegativeNumber,
   payRateMax: optionalNonNegativeNumber,
@@ -112,7 +115,7 @@ export const jobRequisitionInputSchema = z.object({
   responsibilities: optionalText,
   benefits: optionalText,
   applicationDeadline: optionalText,
-  numberOfPositions: optionalNonNegativeNumber,
+  numberOfPositions: optionalNonNegativeNumber.pipe(z.number().int().min(1).max(MAX_JOB_POSITIONS).nullable()),
   yearsOfExperience: optionalText,
   additionalLocations: z
     .union([z.array(z.string()), z.null()])
@@ -183,6 +186,8 @@ const JOB_MUTATION_FIELD_LABELS: Record<string, string> = {
   sourceJobUrl: "Source job URL",
   publicDescription: "Job description",
   industryKey: "Industry",
+  departmentId: "Department",
+  facilityId: "Location",
   action: "Save action",
 };
 
@@ -342,6 +347,9 @@ export function validateJobCompensationFields(
     if (typeof value === "number" && Number.isFinite(value) && value < 0) {
       errors[key] = message;
     }
+  }
+  if (input.numberOfPositions != null && (!Number.isInteger(input.numberOfPositions) || input.numberOfPositions < 1 || input.numberOfPositions > MAX_JOB_POSITIONS)) {
+    errors.numberOfPositions = `Number of positions must be a whole number between 1 and ${MAX_JOB_POSITIONS.toLocaleString("en-US")}.`;
   }
   if (
     typeof input.numberOfPositions === "number" &&

@@ -33,6 +33,12 @@ import {
   shouldExcludeFromApprovedCandidates,
   shouldExcludeFromCandidateLists,
 } from "@/lib/workers/candidate-conversion-filter";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
+import {
+  matchesExternalWorkerScope,
+  recordExternalUserAudit,
+  resolveExternalUserAccess,
+} from "@/lib/auth/external-users";
 import { ACTIVE_CANDIDATE_PIPELINE_STATUSES } from "@/lib/workers/candidate-status-label";
 import { applyWorkerTenantEq } from "@/lib/workers/tenant-query";
 import {
@@ -581,6 +587,9 @@ export async function GET(req: Request) {
         markPhase("attachBundleMs", attachStarted);
         withPhotos = photoRows;
 
+        const smbApps = tenantIdForApps
+          ? await isSmbTenant(supabase, tenantIdForApps).catch(() => false)
+          : false;
         let workersOut: Record<string, unknown>[] = headOnly ? [] : withPhotos;
 
         if (!headOnly && workersOut.length > 0 && applicationBundle) {
@@ -932,10 +941,10 @@ export async function GET(req: Request) {
                       application_status_key: summary.systemKey,
                       application_status_ambiguous: summary.ambiguous,
                       application_job_title: primaryJobTitle,
-                      application_client_name: summary.clientName,
+                      application_client_name: smbApps ? null : summary.clientName,
                       application_department: summary.departmentName ?? null,
-                      application_source_job_id: summary.sourceJobId,
-                      application_source_type: summary.sourceType,
+                      application_source_job_id: smbApps ? null : summary.sourceJobId,
+                      application_source_type: smbApps ? "Internal" : summary.sourceType,
                       application_reference_source: summary.referenceSource,
                     }
                   : primaryJobTitle
@@ -972,6 +981,51 @@ export async function GET(req: Request) {
               jobTitlesByWorker,
               appliedJobCounts,
             });
+            if (tenantScope.mode === "scoped") {
+              const externalAccess = await resolveExternalUserAccess(
+                supabase,
+                tenantScope.tenantId,
+                auth.userId
+              ).catch(() => ({ isExternal: false as const }));
+              if (externalAccess.isExternal) {
+                void recordExternalUserAudit(supabase, {
+                  tenantId: tenantScope.tenantId,
+                  actorUserId: auth.userId,
+                  action: "external_user.candidates.viewed",
+                  entityType: "worker",
+                  access: externalAccess,
+                  request: req,
+                });
+                workersOut = workersOut.filter((row) => {
+                  const rec = row as Record<string, unknown>;
+                  const applied = Array.isArray(rec.applied_jobs)
+                    ? (rec.applied_jobs as Array<Record<string, unknown>>)
+                    : [];
+                  if (
+                    matchesExternalWorkerScope(externalAccess, {
+                      department_id: (rec.department_id as string | null) ?? null,
+                      department:
+                        (rec.department_name as string | null) ??
+                        (rec.application_department as string | null) ??
+                        null,
+                      location: (rec.location as string | null) ?? null,
+                      job_requisition_id: (rec.job_requisition_id as string | null) ?? null,
+                      profession_id: (rec.profession_id as string | null) ?? null,
+                    })
+                  ) {
+                    return true;
+                  }
+                  return applied.some((aj) =>
+                    matchesExternalWorkerScope(externalAccess, {
+                      job_requisition_id: (aj.job_id as string | null) ?? (aj.jobId as string | null) ?? null,
+                      department: (aj.department as string | null) ?? null,
+                      location: (aj.location as string | null) ?? null,
+                      profession_id: (aj.profession_id as string | null) ?? null,
+                    })
+                  );
+                });
+              }
+            }
             // ID page already pages unique candidate profiles; keep collapse as a
             // safety net and align total if any on-page duplicates remain.
             const collapsedAway = beforeCollapse - workersOut.length;

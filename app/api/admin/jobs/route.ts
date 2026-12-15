@@ -1,3 +1,4 @@
+import { employmentTypesMatch } from "@/lib/jobs/employment-type";
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { JobValidationError, jobValidationHttpStatus, JOB_STATUSES, type JobStatus } from "@/lib/jobs/types";
@@ -23,6 +24,18 @@ import { TenantWaitlistedError } from "@/lib/service-area/errors";
 import { isServiceAreaValidationCode } from "@/lib/service-area/http";
 import { serviceAreaMessage } from "@/lib/service-area/copy";
 import { formatApiError } from "@/lib/api/format-api-error";
+import { isUuid } from "@/lib/validation/uuid";
+import {
+  matchesExternalJobScope,
+  recordExternalUserAudit,
+  resolveExternalUserAccess,
+} from "@/lib/auth/external-users";
+import {
+  findSmbJobPayloadViolation,
+  isSmbTenant,
+  redactStaffingJobFields,
+  smbEditionDeniedResponse,
+} from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 /** Background Quick Match after a job-description edit runs in `after()` on this route. */
@@ -61,13 +74,35 @@ export async function GET(req: NextRequest) {
   try {
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
+    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+    const externalAccess = await resolveExternalUserAccess(supabase, tenantId, auth.userId).catch(() => ({
+      isExternal: false as const,
+    }));
+
+    if (externalAccess.isExternal) {
+      void recordExternalUserAudit(supabase, {
+        tenantId,
+        actorUserId: auth.userId,
+        action: "external_user.jobs.viewed",
+        entityType: "job_requisition",
+        access: externalAccess,
+        request: req,
+      });
+    }
 
     if (req.nextUrl.searchParams.get("fields") === "reference") {
-      return NextResponse.json({ jobs: await listJobReferenceOptions(supabase, tenantId) });
+      const jobs = await listJobReferenceOptions(supabase, tenantId);
+      const scopedJobs = externalAccess.isExternal
+        ? jobs.filter((job) => matchesExternalJobScope(externalAccess, job as Record<string, unknown>))
+        : jobs;
+      return NextResponse.json({ jobs: smb ? scopedJobs.map((job) => redactStaffingJobFields(job)) : scopedJobs });
     }
     if (req.nextUrl.searchParams.get("fields") === "picker") {
       const jobs = await listJobPickerOptions(supabase, tenantId);
-      return NextResponse.json({ jobs });
+      const scopedJobs = externalAccess.isExternal
+        ? jobs.filter((job) => matchesExternalJobScope(externalAccess, job as Record<string, unknown>))
+        : jobs;
+      return NextResponse.json({ jobs: smb ? scopedJobs.map((job) => redactStaffingJobFields(job)) : scopedJobs });
     }
 
     const status = parseJobStatusFilter(req.nextUrl.searchParams.get("status"));
@@ -85,8 +120,11 @@ export async function GET(req: NextRequest) {
     const tenantSlug = String(tenantResult.data?.slug ?? tenantResult.data?.subdomain ?? "")
       .trim()
       .toLowerCase();
+    const scopedJobs = externalAccess.isExternal
+      ? jobs.filter((job) => matchesExternalJobScope(externalAccess, job as unknown as Record<string, unknown>))
+      : jobs;
     return NextResponse.json({
-      jobs,
+      jobs: smb ? scopedJobs.map((job) => redactStaffingJobFields(job as unknown as Record<string, unknown>)) : scopedJobs,
       tenantId,
       tenantSlug: tenantSlug || null,
       totalCandidateCount,
@@ -204,10 +242,56 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(failure, { status: 400 });
     }
 
-    const result = await saveJobRequisition(supabase, tenantId, auth.userId, parsed.data.job, {
+    const smb = await isSmbTenant(supabase, tenantId);
+
+    // SMB: the company is always the employer on record. Keep any stored employer name
+    // (hidden, never deleted) instead of trusting the hidden form value.
+    let storedEmployerOfRecord: string | null = null;
+    let storedEmploymentType: string | null = null;
+    if (smb && jobId) {
+      const { data: existing, error: existingError } = await supabase
+        .from("job_requisitions")
+        .select("employer_of_record, employment_type")
+        .eq("tenant_id", tenantId)
+        .eq("id", jobId)
+        .maybeSingle();
+      if (existingError) throw existingError;
+      storedEmployerOfRecord =
+        typeof existing?.employer_of_record === "string" ? existing.employer_of_record : null;
+      storedEmploymentType =
+        typeof existing?.employment_type === "string" ? existing.employment_type : null;
+    }
+
+    if (smb) {
+      const violation = findSmbJobPayloadViolation({
+        ...parsed.data.job,
+        // A job saved before a switch to SMB keeps its stored type (FSD 5.3: hidden, never
+        // deleted); only a new RnR / EOR choice is refused.
+        employmentType: employmentTypesMatch(parsed.data.job.employmentType, storedEmploymentType)
+          ? null
+          : parsed.data.job.employmentType,
+      });
+      if (violation) {
+        return smbEditionDeniedResponse(violation);
+      }
+    }
+
+    const jobInput = smb
+      ? {
+          ...parsed.data.job,
+          sourceType: "Internal" as const,
+          placementType: "Internal" as const,
+          eorType: null,
+          isEmployerOnRecord: true,
+          employerOfRecord: storedEmployerOfRecord,
+        }
+      : parsed.data.job;
+
+    const result = await saveJobRequisition(supabase, tenantId, auth.userId, jobInput, {
       jobId: jobId || undefined,
       publish: parsed.data.action === "publish",
       expectedUpdatedAt: parsed.data.expectedUpdatedAt,
+      idempotencyKey: !jobId && isUuid(req.headers.get("x-idempotency-key") || "") ? req.headers.get("x-idempotency-key")! : undefined,
       confirmRoutingChange: rawRecord.confirmRoutingChange === true,
       confirmWorkflowChange: rawRecord.confirmWorkflowChange === true,
       updateExistingApplicantsWorkflow: rawRecord.updateExistingApplicantsWorkflow === true,
@@ -220,7 +304,12 @@ export async function POST(req: NextRequest) {
             : undefined,
       screeningQuestions: parseScreeningQuestionsFromBody(rawRecord.screeningQuestions),
     });
-    return NextResponse.json(result, { status: jobId ? 200 : 201 });
+    return NextResponse.json(
+      smb && result.job && typeof result.job === "object"
+        ? { ...result, job: redactStaffingJobFields(result.job as Record<string, unknown>) }
+        : result,
+      { status: jobId ? 200 : 201 }
+    );
   } catch (error) {
     if (error instanceof JobValidationError) {
       const field = Object.keys(error.fieldErrors)[0] || "location";

@@ -82,15 +82,70 @@ export type WorkflowDocumentRow = {
   is_active: boolean;
 };
 
+export type ProfessionResponsiblePartyType =
+  | "worker"
+  | "internal_user"
+  | "external_user"
+  | "email_alias";
+
+export type ProfessionResponsibleParty = {
+  type: ProfessionResponsiblePartyType | null;
+  userId: string | null;
+  workerId: string | null;
+  emailAlias: string | null;
+};
+
+const VALID_RESPONSIBLE_TYPES = new Set<string>([
+  "worker",
+  "internal_user",
+  "external_user",
+  "email_alias",
+]);
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeResponsiblePartyRow(row: Record<string, unknown> | null | undefined): ProfessionResponsibleParty {
+  const rawType = typeof row?.responsible_party_type === "string" ? row.responsible_party_type.trim() : "";
+  const type = VALID_RESPONSIBLE_TYPES.has(rawType)
+    ? (rawType as ProfessionResponsiblePartyType)
+    : null;
+  return {
+    type,
+    userId: typeof row?.responsible_user_id === "string" && row.responsible_user_id ? row.responsible_user_id : null,
+    workerId: typeof row?.responsible_worker_id === "string" && row.responsible_worker_id ? row.responsible_worker_id : null,
+    emailAlias: typeof row?.responsible_email_alias === "string" && row.responsible_email_alias ? row.responsible_email_alias : null,
+  };
+}
+
 export async function listTenantProfessions(supabase: Db, tenantId: string) {
-  const [{ primaryKey, industries }, professionsResult] = await Promise.all([
-    listTenantIndustryKeys(supabase, tenantId),
-    supabase
+  const fetchProfessions = async () => {
+    const primary = await supabase
       .from("tenant_professions")
-      .select("id, name, catalog_key, industry_key, is_active, created_at, updated_at")
+      .select(
+        "id, name, catalog_key, industry_key, is_active, created_at, updated_at, responsible_party_type, responsible_user_id, responsible_worker_id, responsible_email_alias"
+      )
       .eq("tenant_id", tenantId)
       .eq("is_active", true)
-      .order("name", { ascending: true }),
+      .order("name", { ascending: true });
+    if (
+      primary.error &&
+      (primary.error.code === "42703" ||
+        /responsible_party_type|responsible_user_id|responsible_worker_id|responsible_email_alias/i.test(
+          primary.error.message ?? ""
+        ))
+    ) {
+      return supabase
+        .from("tenant_professions")
+        .select("id, name, catalog_key, industry_key, is_active, created_at, updated_at")
+        .eq("tenant_id", tenantId)
+        .eq("is_active", true)
+        .order("name", { ascending: true });
+    }
+    return primary;
+  };
+
+  const [{ primaryKey, industries }, professionsResult] = await Promise.all([
+    listTenantIndustryKeys(supabase, tenantId),
+    fetchProfessions(),
   ]);
   if (professionsResult.error) throw professionsResult.error;
 
@@ -439,6 +494,110 @@ export async function renameTenantProfession(
     if (isDuplicateProfessionError(error)) throw new Error("This profession already exists.");
     throw error;
   }
+  return data;
+}
+
+export async function updateTenantProfessionResponsibleParty(
+  supabase: Db,
+  tenantId: string,
+  professionId: string,
+  input: {
+    type?: unknown;
+    userId?: unknown;
+    workerId?: unknown;
+    emailAlias?: unknown;
+  } | null
+) {
+  const id = professionId.trim();
+  if (!PROFESSION_UUID.test(id)) throw new Error("Profession was not found.");
+
+  const { data: existing, error: existingError } = await supabase
+    .from("tenant_professions")
+    .select("id, is_active")
+    .eq("id", id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (existingError) throw existingError;
+  if (!existing || existing.is_active !== true) throw new Error("Profession was not found.");
+
+  const rawType = typeof input?.type === "string" ? input.type.trim() : "";
+  if (!rawType) {
+    const { data, error } = await supabase
+      .from("tenant_professions")
+      .update({
+        responsible_party_type: null,
+        responsible_user_id: null,
+        responsible_worker_id: null,
+        responsible_email_alias: null,
+      })
+      .eq("id", id)
+      .eq("tenant_id", tenantId)
+      .select("id, name, catalog_key, industry_key, is_active, responsible_party_type, responsible_user_id, responsible_worker_id, responsible_email_alias")
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
+  if (!VALID_RESPONSIBLE_TYPES.has(rawType)) {
+    throw new Error("Choose a valid responsible party type.");
+  }
+  const type = rawType as ProfessionResponsiblePartyType;
+
+  let responsibleUserId: string | null = null;
+  let responsibleWorkerId: string | null = null;
+  let responsibleEmailAlias: string | null = null;
+
+  if (type === "internal_user" || type === "external_user") {
+    const uid = typeof input?.userId === "string" ? input.userId.trim() : "";
+    if (!PROFESSION_UUID.test(uid)) throw new Error("Select a team member.");
+    const { data: roleRow, error: roleError } = await supabase
+      .from("user_roles")
+      .select("user_id, is_active, user_category")
+      .eq("tenant_id", tenantId)
+      .eq("user_id", uid)
+      .maybeSingle();
+    if (roleError) throw roleError;
+    if (!roleRow || roleRow.is_active === false) {
+      throw new Error("Selected user is not an active member of this organization.");
+    }
+    if (type === "external_user" && roleRow.user_category !== "external") {
+      throw new Error("Select an external partner user.");
+    }
+    responsibleUserId = uid;
+  } else if (type === "worker") {
+    const wid = typeof input?.workerId === "string" ? input.workerId.trim() : "";
+    if (!PROFESSION_UUID.test(wid)) throw new Error("Select an employee or worker.");
+    const { data: workerRow, error: workerError } = await supabase
+      .from("workers")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("id", wid)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (workerError) throw workerError;
+    if (!workerRow?.id) throw new Error("Selected worker was not found in this organization.");
+    responsibleWorkerId = wid;
+  } else if (type === "email_alias") {
+    const email = typeof input?.emailAlias === "string" ? input.emailAlias.trim().toLowerCase() : "";
+    if (!email || !EMAIL_RE.test(email) || email.length > 254) {
+      throw new Error("Enter a valid notification email address.");
+    }
+    responsibleEmailAlias = email;
+  }
+
+  const { data, error } = await supabase
+    .from("tenant_professions")
+    .update({
+      responsible_party_type: type,
+      responsible_user_id: responsibleUserId,
+      responsible_worker_id: responsibleWorkerId,
+      responsible_email_alias: responsibleEmailAlias,
+    })
+    .eq("id", id)
+    .eq("tenant_id", tenantId)
+    .select("id, name, catalog_key, industry_key, is_active, responsible_party_type, responsible_user_id, responsible_worker_id, responsible_email_alias")
+    .single();
+  if (error) throw error;
   return data;
 }
 

@@ -403,6 +403,36 @@ describe("listWorkflowTemplates", () => {
     expect(lists.savedTemplates).toEqual([]);
     expect(lists.presets.map((p) => p.id)).toEqual([PRESET_ID]);
   });
+
+  describe("presets by edition (SMB FSD P1/P2)", () => {
+    function withSmbPreset() {
+      const db = createDb();
+      db.templates.push({
+        ...db.templates[0]!,
+        id: "smb-w2-preset",
+        name: "W2 Employee Workflow (SMB)",
+        employment_type: "W2",
+        flow_name: "W2 Employee Workflow (SMB)",
+        edition: "smb",
+      } as (typeof db.templates)[number]);
+      return db;
+    }
+
+    it("shows Staffing tenants only the Staffing presets", async () => {
+      const db = withSmbPreset();
+      const lists = await listWorkflowTemplates(db.client, TENANT_A);
+      expect(lists.presets.map((p) => p.id)).toEqual([PRESET_ID]);
+      const explicit = await listWorkflowTemplates(db.client, TENANT_A, "staffing");
+      expect(explicit.presets.map((p) => p.id)).toEqual([PRESET_ID]);
+    });
+
+    it("shows SMB tenants only the SMB presets", async () => {
+      const db = withSmbPreset();
+      const lists = await listWorkflowTemplates(db.client, TENANT_A, "smb");
+      expect(lists.presets.map((p) => p.id)).toEqual(["smb-w2-preset"]);
+      expect(lists.presets[0]).toMatchObject({ isPreset: true, employmentType: "W2" });
+    });
+  });
 });
 
 describe("update and publish", () => {

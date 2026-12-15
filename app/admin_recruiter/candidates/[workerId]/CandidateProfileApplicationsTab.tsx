@@ -8,6 +8,7 @@ import {
 } from "@/lib/admin/candidate-profile-view";
 import { formatMatchScore } from "@/lib/jobs/match-analysis/display";
 import { isTerminalApplicationStatus } from "@/lib/onboarding/workflow-phase";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import { applicationReviewHref } from "./candidate-profile-ui";
 
 const CARD_CLASS = "rounded-xl border border-[#E5E7EB] bg-white";
@@ -43,7 +44,13 @@ type CandidateProfileApplicationsTabProps = {
   onScheduleInterview: () => void;
 };
 
-function ApplicationMobileCard({ row }: { row: CandidateProfileApplication }) {
+function ApplicationMobileCard({
+  row,
+  showBillRate,
+}: {
+  row: CandidateProfileApplication;
+  showBillRate: boolean;
+}) {
   const { matchStatus, matchScore } = applicationMatchFields(row);
   const frozen = isFrozenApplication(row);
   const statusNote = row.statusNote?.trim();
@@ -80,10 +87,12 @@ function ApplicationMobileCard({ row }: { row: CandidateProfileApplication }) {
             ) : null}
           </dd>
         </div>
-        <div className="min-w-0">
-          <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">Bill Rate</dt>
-          <dd className="mt-0.5 text-[#0F172A]">{displayValue(row.billRate)}</dd>
-        </div>
+        {showBillRate ? (
+          <div className="min-w-0">
+            <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">Bill Rate</dt>
+            <dd className="mt-0.5 text-[#0F172A]">{displayValue(row.billRate)}</dd>
+          </div>
+        ) : null}
         <div className="min-w-0">
           <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">
             Agreed Pay Rate
@@ -108,6 +117,8 @@ export function CandidateProfileApplicationsTab({
   onScheduleInterview,
 }: CandidateProfileApplicationsTabProps) {
   const canScheduleInterview = applications.some((row) => !isFrozenApplication(row));
+  // SMB FSD A11: bill rate is Staffing-only (the API also strips it for SMB tenants).
+  const showBillRate = useSeededTenantEdition() !== "smb";
 
   return (
     <section className={`${CARD_CLASS} mt-5 overflow-hidden`}>
@@ -143,7 +154,7 @@ export function CandidateProfileApplicationsTab({
           {/* BUG-148: stacked cards below 768px; desktop/web table unchanged at md+ */}
           <div className="flex flex-col gap-3 p-4 md:hidden">
             {applications.map((row) => (
-              <ApplicationMobileCard key={row.id} row={row} />
+              <ApplicationMobileCard key={row.id} row={row} showBillRate={showBillRate} />
             ))}
           </div>
           <div className="hidden overflow-x-auto overscroll-x-contain md:block">
@@ -154,7 +165,7 @@ export function CandidateProfileApplicationsTab({
                   <th className={TABLE_HEADER_CLASS}>Client</th>
                   <th className={TABLE_HEADER_CLASS}>Facility</th>
                   <th className={TABLE_HEADER_CLASS}>Location/Rem</th>
-                  <th className={TABLE_HEADER_CLASS}>Bill Rate</th>
+                  {showBillRate ? <th className={TABLE_HEADER_CLASS}>Bill Rate</th> : null}
                   <th className={TABLE_HEADER_CLASS}>Agreed Pay Rate</th>
                   <th className={TABLE_HEADER_CLASS}>Status</th>
                   <th className={TABLE_HEADER_CLASS}>Match Status</th>
@@ -191,7 +202,9 @@ export function CandidateProfileApplicationsTab({
                           {displayValue(row.location)}
                         </span>
                       </td>
-                      <td className={TABLE_CELL_CLASS}>{displayValue(row.billRate)}</td>
+                      {showBillRate ? (
+                        <td className={TABLE_CELL_CLASS}>{displayValue(row.billRate)}</td>
+                      ) : null}
                       <td className={TABLE_CELL_CLASS}>{displayValue(row.agreedPayRate)}</td>
                       <td className={TABLE_CELL_CLASS}>
                         <div className="min-w-0">

@@ -76,7 +76,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       "/admin_recruiter/dashboard",
       "/admin_recruiter/launch-pad",
     ],
-    apiPrefixes: ["/api/admin/dashboard-overview", "/api/admin/dashboard-analytics"],
+    apiPrefixes: ["/api/admin/dashboard-overview", "/api/admin/dashboard-analytics", "/api/admin/smb-dashboard"],
     sortOrder: 10,
     alwaysGranted: true,
   },
@@ -112,6 +112,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       "/api/admin/skill-assessment-pdf",
       "/api/admin/skill-assessment-results",
       "/api/admin/match-analysis",
+      // Candidate License/Certifications calls this. Also listed on People and Company settings.
+      "/api/admin/profession-documents",
     ],
     sortOrder: 20,
     alwaysGranted: false,
@@ -123,7 +125,14 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     kind: "module",
     parentKey: null,
     pagePrefixes: ["/admin_recruiter/workers", "/admin_recruiter/managers"],
-    apiPrefixes: ["/api/admin/workers", "/api/admin/employment-workers", "/api/admin/team-members", "/api/admin/worker-*"],
+    apiPrefixes: [
+      "/api/admin/workers",
+      "/api/admin/employment-workers",
+      "/api/admin/team-members",
+      "/api/admin/worker-*",
+      // Worker profile documents use the same catalog API as candidate screens.
+      "/api/admin/profession-documents",
+    ],
     sortOrder: 30,
     alwaysGranted: false,
   },
@@ -133,8 +142,8 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
     description: "Manage facilities, clients, and locations.",
     kind: "module",
     parentKey: null,
-    pagePrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/clients"],
-    apiPrefixes: ["/api/admin/facilities", "/api/admin/facility-assignments", "/api/admin/clients"],
+    pagePrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/clients", "/admin_recruiter/my-facilities"],
+    apiPrefixes: ["/api/admin/facilities", "/api/admin/facility-assignments", "/api/admin/clients", "/api/admin/facility-portal"],
     sortOrder: 40,
     alwaysGranted: false,
   },
@@ -208,6 +217,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
       "/api/admin/launch-pad",
       "/api/admin/assessment-settings",
       "/api/admin/hire-journey-theme",
+      // Shared with Hiring and People so candidate license/document screens are not company-settings-only.
       "/api/admin/profession-documents",
       "/api/admin/departments",
       "/api/admin/integrations",
@@ -323,19 +333,34 @@ export function pathMatchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
-export function matchPrefixedKey(
+/** Every resource whose longest matching prefix ties. Shared APIs (for example profession documents) can belong to more than one module. */
+export function matchPrefixedKeys(
   pathname: string,
   entries: readonly { key: string; prefixes: readonly string[] }[]
-): string | null {
-  let best: { key: string; length: number } | null = null;
+): string[] {
+  let bestLength = -1;
+  const keys: string[] = [];
   for (const entry of entries) {
     for (const prefix of entry.prefixes) {
       if (!pathMatchesPrefix(pathname, prefix)) continue;
       const length = prefix.endsWith("*") ? prefix.length - 1 : prefix.length;
-      if (!best || length > best.length) best = { key: entry.key, length };
+      if (length > bestLength) {
+        bestLength = length;
+        keys.length = 0;
+        keys.push(entry.key);
+      } else if (length === bestLength && !keys.includes(entry.key)) {
+        keys.push(entry.key);
+      }
     }
   }
-  return best?.key ?? null;
+  return keys;
+}
+
+export function matchPrefixedKey(
+  pathname: string,
+  entries: readonly { key: string; prefixes: readonly string[] }[]
+): string | null {
+  return matchPrefixedKeys(pathname, entries)[0] ?? null;
 }
 
 export type PathClass =
@@ -448,11 +473,62 @@ export function grantAllows(grant: StoredGrant | null, action: PermissionAction)
   return normalized.canDelete;
 }
 
+/** Staffing-only permission resources gated off in SMB Edition (FSD S4 / Sec 5.6).
+ * Mail stays Staffing-only. Worker chat is shared, so SMB admins can load conversations. */
+export const SMB_GATED_PERMISSION_RESOURCES: ReadonlySet<string> = new Set(["mail"]);
+
+export function isPermissionResourceAllowedForEdition(
+  resourceKey: string,
+  edition: "smb" | "staffing" | null | undefined
+): boolean {
+  if (edition !== "smb") return true;
+  return !SMB_GATED_PERMISSION_RESOURCES.has(resourceKey);
+}
+
+export function permissionResourceDisplayForEdition<
+  T extends { key: string; label: string; description: string },
+>(resource: T, edition: "smb" | "staffing" | null | undefined): T {
+  if (edition === "smb" && resource.key === "organization") {
+    return {
+      ...resource,
+      label: "Work Sites & Locations",
+      description: "Manage work sites and locations.",
+    };
+  }
+  return resource;
+}
+
 /** Seed grants. Admin keeps every configurable action. Limited staff keep prior screens only. */
-export function seededGrantForRole(isAdmin: boolean, resourceKey: string): StoredGrant | null {
+export function seededGrantForRole(
+  isAdmin: boolean,
+  resourceKey: string,
+  options?: { roleKey?: string | null; edition?: "smb" | "staffing" | null }
+): StoredGrant | null {
   const resource = PERMISSION_RESOURCES.find((item) => item.key === resourceKey);
   if (!resource || resource.alwaysGranted) return null;
+  if (options?.edition === "smb" && SMB_GATED_PERMISSION_RESOURCES.has(resourceKey)) {
+    return null;
+  }
   if (isAdmin) return { canView: true, canEdit: true, canDelete: true };
+  if (options?.edition === "smb" && options?.roleKey === "manager") {
+    const canView = [
+      "hiring",
+      "jobs",
+      "scheduling",
+      "people",
+      "organization",
+      "settings_profile",
+      "settings_notifications",
+    ].includes(resourceKey);
+    const canEdit = [
+      "hiring",
+      "jobs",
+      "scheduling",
+      "settings_profile",
+      "settings_notifications",
+    ].includes(resourceKey);
+    return canView ? { canView: true, canEdit, canDelete: false } : null;
+  }
   if ((LIMITED_STAFF_RESOURCE_KEYS as readonly string[]).includes(resourceKey)) {
     return { canView: true, canEdit: true, canDelete: true };
   }
@@ -472,6 +548,8 @@ export function roleKeyFromLabel(label: string): string | null {
 }
 
 export const RESERVED_ROLE_KEYS = new Set([
+  "client_portal",
+  "facility_manager",
   "worker",
   "god_admin",
   "owner",

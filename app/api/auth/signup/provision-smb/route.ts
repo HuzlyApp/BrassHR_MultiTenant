@@ -20,6 +20,9 @@ import { createStaffSessionProof, STAFF_SESSION_PROOF_COOKIE, STAFF_SESSION_PROO
 type Body = {
   companyName?: string;
   companyWebsite?: string;
+  companySize?: string;
+  address?: string;
+  zipCode?: string;
   industry?: string;
   industries?: string[];
   city?: string;
@@ -234,9 +237,9 @@ export async function POST(req: Request) {
         state,
         phone,
         email: adminEmail,
-        address: "",
-        zipCode: "",
-        companySize: "",
+        address: String(body.address ?? meta.address_line_1 ?? "").trim(),
+        zipCode: String(body.zipCode ?? meta.zip_code ?? "").trim(),
+        companySize: String(body.companySize ?? meta.company_size ?? "").trim(),
         businessInfoSkipped: true,
         category: smbCategoryLabel({ isStaffingCompany }),
         primaryColor: "#BC8B41",

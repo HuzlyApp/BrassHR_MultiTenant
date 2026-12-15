@@ -1,12 +1,45 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { JobFormStepCompensation, JobFormStepRequisition, JobFormStepReview } from "./JobFormSteps";
+import { JobFormStepCompensation, JobFormStepRequisition, JobFormStepReview, JobFormWorkflowBanner } from "./JobFormSteps";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import { JobScreeningQuestionsEditor } from "./JobScreeningQuestionsEditor";
 import { JobReviewEditModal } from "./JobReviewEditModal";
 import { defaultJobFormUiState } from "./job-form-shared";
 import type { JobRequisitionInput } from "@/lib/jobs/types";
+
+it("shows Department and Location on the SMB requisition step only", () => {
+  const props = {
+    job: { sourceType: "Internal" as const, employmentType: "W2" as const },
+    ui: defaultJobFormUiState(),
+    fieldErrors: {},
+    professions: [],
+    employmentTypes: ["W2" as const],
+    onJobChange: vi.fn(),
+    onUiChange: vi.fn(),
+    departments: [{ id: "dept-1", name: "Kitchen" }],
+    locations: [{ id: "site-1", name: "Austin Store" }],
+  };
+  const staffing = render(<JobFormStepRequisition {...props} />);
+  expect(screen.queryByLabelText(/^Department/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Location/)).not.toBeInTheDocument();
+  const jobTitle = screen.getByLabelText(/^Job Title/);
+  const profession = screen.getByLabelText(/^Profession/);
+  expect(jobTitle.closest(".grid")).toBe(profession.closest(".grid"));
+  expect(jobTitle.closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
+  expect(screen.getByLabelText("Application Deadline").closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
+
+  staffing.rerender(<JobFormStepRequisition {...props} isSmb />);
+  expect(screen.getByLabelText(/^Department/)).toBeInTheDocument();
+  expect(screen.getByLabelText(/^Location/)).toBeInTheDocument();
+  const smbJobTitle = screen.getByLabelText(/^Job Title/);
+  const smbRequisitionNumber = screen.getByLabelText("Requisition #");
+  const smbProfession = screen.getByLabelText(/^Profession/);
+  expect(smbJobTitle.closest(".grid")).toBe(smbRequisitionNumber.closest(".grid"));
+  expect(smbJobTitle.closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
+  expect(smbProfession.closest(".grid")).toBe(screen.getByLabelText("Application Deadline").closest(".grid"));
+  expect(smbProfession.closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
+});
 
 it("explains position limits, selects the old value, and bounds typed values", () => {
   const onUiChange = vi.fn();
@@ -205,5 +238,41 @@ describe("review screening questions modal", () => {
         ],
       })
     );
+  });
+});
+
+describe("workflow banner layout", () => {
+  it("prevents flex-column collapse and renders a fixed-width searchable workflow dropdown", () => {
+    const onOverrideWorkflow = vi.fn();
+    const onResetToAutomatic = vi.fn();
+    const { container } = render(
+      <JobFormWorkflowBanner
+        workflowWarning=""
+        mappingLink="/admin_recruiter/dashboard/onboarding-flows?tab=mappings"
+        canManageWorkflows
+        publishedWorkflows={[
+          { id: "flow-1", name: "RN Onboarding" },
+          { id: "flow-2", name: "Zipstaff W2 workflow" },
+        ]}
+        onOverrideWorkflow={onOverrideWorkflow}
+        onResetToAutomatic={onResetToAutomatic}
+      />
+    );
+    const banner = container.firstElementChild;
+    expect(banner).toHaveClass("shrink-0", "overflow-hidden");
+    const trigger = screen.getByLabelText("Override assigned workflow");
+    expect(trigger).toBeInTheDocument();
+    expect(trigger.parentElement).toHaveClass("max-w-[400px]");
+
+    fireEvent.click(trigger);
+    const searchInput = screen.getByPlaceholderText("Search workflows...");
+    expect(searchInput).toBeInTheDocument();
+    const listbox = screen.getByRole("listbox");
+    expect(listbox).toHaveClass("job-form-scroll", "max-h-56", "overflow-y-auto");
+
+    fireEvent.change(searchInput, { target: { value: "Zipstaff" } });
+    expect(screen.queryByRole("option", { name: "RN Onboarding" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Zipstaff W2 workflow" }));
+    expect(onOverrideWorkflow).toHaveBeenCalledWith("flow-2");
   });
 });

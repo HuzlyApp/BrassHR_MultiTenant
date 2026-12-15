@@ -13,6 +13,7 @@ import {
   DEFAULT_WORKER_COLUMNS,
   WORKER_COLUMN_OPTIONS,
   ensureFixedWorkerColumns,
+  filterWorkerColumnsForEdition,
   workerColumnDisplayLabel,
   type WorkerColumnId,
   type WorkerColumnOption,
@@ -23,6 +24,7 @@ export type WorkersEditColumnsModalProps = {
   onOpenChange: (open: boolean) => void;
   value: WorkerColumnId[];
   onSave: (order: WorkerColumnId[]) => void;
+  isSmb?: boolean;
 };
 
 export function WorkersEditColumnsModal({
@@ -30,6 +32,7 @@ export function WorkersEditColumnsModal({
   onOpenChange,
   value,
   onSave,
+  isSmb = false,
 }: WorkersEditColumnsModalProps) {
   const branding = useTenantBranding();
   const brandVars = brandingToCssVars(branding) as CSSProperties;
@@ -53,13 +56,19 @@ export function WorkersEditColumnsModal({
 
   const selectedSet = useMemo(() => new Set(draftMiddleOrder), [draftMiddleOrder]);
 
+  const availableOptions = useMemo(() => {
+    if (!isSmb) return WORKER_COLUMN_OPTIONS;
+    const allowed = new Set(filterWorkerColumnsForEdition(WORKER_COLUMN_OPTIONS.map((c) => c.id), true));
+    return WORKER_COLUMN_OPTIONS.filter((c) => allowed.has(c.id));
+  }, [isSmb]);
+
   const filteredOptions = useMemo(() => {
     const q = fieldSearch.trim().toLowerCase();
-    if (!q) return WORKER_COLUMN_OPTIONS;
-    return WORKER_COLUMN_OPTIONS.filter((c) =>
+    if (!q) return availableOptions;
+    return availableOptions.filter((c) =>
       c.label.toLowerCase().includes(q) || c.header.toLowerCase().includes(q)
     );
-  }, [fieldSearch]);
+  }, [availableOptions, fieldSearch]);
 
   const toggleColumn = useCallback((id: WorkerColumnId) => {
     if (id === "name" || id === "profile") return; // Fixed columns cannot be toggled
@@ -76,12 +85,12 @@ export function WorkersEditColumnsModal({
   }, []);
 
   const resetToDefault = useCallback(() => {
-    const defaultMiddle = DEFAULT_WORKER_COLUMNS.filter(
+    const defaultMiddle = filterWorkerColumnsForEdition(DEFAULT_WORKER_COLUMNS, isSmb).filter(
       (id) => id !== "name" && id !== "profile"
     );
     setDraftMiddleOrder(defaultMiddle);
     setFieldSearch("");
-  }, []);
+  }, [isSmb]);
 
   const removeColumn = useCallback((id: WorkerColumnId) => {
     setDraftMiddleOrder((prev) => prev.filter((x) => x !== id));

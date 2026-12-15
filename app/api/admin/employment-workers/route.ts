@@ -13,6 +13,12 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
+import { isSmbTenant, redactStaffingWorkerFields } from "@/lib/tenant/smb-gating";
+import {
+  matchesExternalWorkerScope,
+  recordExternalUserAudit,
+  resolveExternalUserAccess,
+} from "@/lib/auth/external-users";
 
 export const runtime = "nodejs";
 
@@ -60,7 +66,7 @@ type DirectoryJob = {
   msp_client?: string | null; msp_name?: string | null; target_start_date?: string | null;
   duration?: string | null; pay_rate_min?: number | null; pay_rate_max?: number | null;
   bill_rate?: number | null; department?: string | null; shift_type?: string | null;
-  shift_details?: string | null; hours_per_week?: number | null; location?: string | null;
+  shift_details?: string | null; hours_per_week?: number | null; location?: string | null; profession_id?: string | null;
 };
 type DirectoryApplication = {
   id: string; worker_id: string | null; job_requisition_id?: string | null;
@@ -69,7 +75,7 @@ type DirectoryApplication = {
   job_requisitions?: DirectoryJob | DirectoryJob[] | null;
 };
 type DirectoryFacility = { name?: string | null; clients?: { company_name?: string | null; tenant_id?: string } | { company_name?: string | null; tenant_id?: string }[] | null };
-type DirectoryShift = { facility?: DirectoryFacility | DirectoryFacility[] | null; start_time?: string | null; end_time?: string | null; shift_type?: string | null };
+type DirectoryShift = { facility?: DirectoryFacility | DirectoryFacility[] | null; start_date?: string | null; end_date?: string | null; shift_type?: string | null };
 type DirectoryAssignment = { worker_id: string; assigned_at?: string | null; shifts?: DirectoryShift | DirectoryShift[] | null };
 
 function isMissingColumnError(err: unknown, columns: string[]): boolean {
@@ -264,7 +270,8 @@ export async function GET(req: NextRequest) {
             shift_type,
             shift_details,
             hours_per_week,
-            location
+            location,
+            profession_id
           )
         `)
         .order("created_at", { ascending: false });
@@ -303,8 +310,8 @@ export async function GET(req: NextRequest) {
             shifts (
               id,
               facility_id,
-              start_time,
-              end_time,
+              start_date,
+              end_date,
               facility (
                 id,
                 name,
@@ -386,7 +393,7 @@ export async function GET(req: NextRequest) {
         // Dynamic Assignment Start Date:
         const rawStartDate =
           jobReq?.target_start_date ||
-          shift?.start_time ||
+          shift?.start_date ||
           assignment?.assigned_at ||
           row.converted_at ||
           linkedApp?.hired_at ||
@@ -395,7 +402,7 @@ export async function GET(req: NextRequest) {
         const assignmentStartDate = formatYMDToSlash(rawStartDate) || "—";
 
         // Dynamic Assignment End Date:
-        let assignmentEndDate = formatYMDToSlash(shift?.end_time);
+        let assignmentEndDate = formatYMDToSlash(shift?.end_date);
         if (!assignmentEndDate && rawStartDate && jobReq?.duration) {
           const dur = String(jobReq.duration).toLowerCase();
           const num = parseInt(dur, 10);
@@ -457,6 +464,7 @@ export async function GET(req: NextRequest) {
           department_id: String(candidate?.department_id ?? "").trim() || null,
           specialty: (snapshot.specialty as string | null) || candidate?.specialty || null,
           profession: (snapshot.profession as string | null) || candidate?.profession || null,
+          profession_id: jobReq?.profession_id || (typeof snapshot.profession_id === "string" ? snapshot.profession_id : null),
           shift_type: jobReq?.shift_type || shift?.shift_type || null,
           shift_details: jobReq?.shift_details || null,
           hours_per_week: jobReq?.hours_per_week ? String(jobReq.hours_per_week) : null,
@@ -466,12 +474,51 @@ export async function GET(req: NextRequest) {
       })
     );
 
+    // Fail closed: if the edition lookup errors, still return the directory but with
+    // Staffing-only fields (client, assignment, bill rate) hidden rather than leaking them.
+    const smb = await isSmbTenant(supabase, tenantId).catch((editionError: unknown) => {
+      console.error("[admin/employment-workers] edition lookup failed; hiding Staffing-only fields", editionError);
+      return true;
+    });
+    const externalAccess = await resolveExternalUserAccess(supabase, tenantId, auth.userId).catch(() => ({
+      isExternal: false as const,
+    }));
+    if (externalAccess.isExternal) {
+      void recordExternalUserAudit(supabase, {
+        tenantId,
+        actorUserId: auth.userId,
+        action: "external_user.employees.viewed",
+        entityType: "worker",
+        access: externalAccess,
+        request: req,
+      });
+    }
+    const filteredWorkers = workers
+      .filter((worker) => {
+        if (!smb) return true;
+        const wt = String(worker.worker_type ?? "").trim().toLowerCase();
+        return wt !== "eor" && wt !== "rnr" && wt !== "recruit_and_release" && wt !== "recruit_and_eor";
+      })
+      .filter((worker) => {
+        if (!externalAccess.isExternal) return true;
+        return matchesExternalWorkerScope(externalAccess, {
+          department: worker.department,
+          department_id: (worker as { department_id?: string | null }).department_id ?? null,
+          location: worker.location,
+          job_requisition_id: worker.job_id,
+          profession_id: (worker as { profession_id?: string | null }).profession_id ?? null,
+        });
+      });
+    const outputWorkers = smb
+      ? filteredWorkers.map((worker) => redactStaffingWorkerFields(worker as unknown as Record<string, unknown>))
+      : filteredWorkers;
+
     return NextResponse.json({
       tab,
       tabLabel: employmentWorkerTabLabel(tab),
       directoryRole,
-      total: workers.length,
-      workers,
+      total: outputWorkers.length,
+      workers: outputWorkers,
     });
   } catch (err: unknown) {
     console.error("[admin/employment-workers]", err);

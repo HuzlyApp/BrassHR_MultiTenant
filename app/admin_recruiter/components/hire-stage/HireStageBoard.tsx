@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import CandidateWorkflowStepModal from "@/app/admin_recruiter/components/CandidateWorkflowStepModal";
 import { candidateAiAnalysisHref } from "@/app/admin_recruiter/candidates/candidate-links";
 import type { KnownStageApplication } from "@/app/admin_recruiter/components/StageStatusSequenceButtons";
@@ -8,8 +8,10 @@ import { ScheduleInterviewModal } from "@/app/admin_recruiter/calendar/component
 import {
   invitationSuccessMessage,
   type InterviewInvitationSummary,
+  type InterviewRound,
   type ScheduleInterviewPayload,
 } from "@/lib/interviews/schedule-payload";
+import { interviewRoundForStep, type InterviewQuickAction } from "@/lib/onboarding/interview-step";
 import SuccessModal from "@/app/components/SuccessModal";
 import type {
   CandidateWorkflowAssignmentView,
@@ -93,9 +95,12 @@ export function HireStageBoard({
   const progressMeta = useMemo(() => hireStageProgressMeta(stages), [stages]);
 
   const [openStepId, setOpenStepId] = useState<string | null>(null);
+  const [scheduleRound, setScheduleRound] = useState<InterviewRound>("interview");
+  const [initialInterviewAction, setInitialInterviewAction] = useState<InterviewQuickAction | null>(null);
   const [inspection, setInspection] = useState<WorkflowStepInspection | null>(null);
   const [inspectionLoading, setInspectionLoading] = useState(false);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
+  const inspectionRequest = useRef(0);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleSubmitting, setScheduleSubmitting] = useState(false);
   const [scheduleSuccess, setScheduleSuccess] = useState<string | null>(null);
@@ -158,6 +163,7 @@ export function HireStageBoard({
 
   async function fetchInspection(stepId: string, options?: { silent?: boolean }) {
     if (!workerId) return;
+    const requestId = ++inspectionRequest.current;
     if (!options?.silent) {
       setInspection(null);
       setInspectionError(null);
@@ -169,27 +175,32 @@ export function HireStageBoard({
         { cache: "no-store" }
       );
       const json = (await res.json()) as WorkflowStepInspection & { error?: string };
+      if (requestId !== inspectionRequest.current) return;
       if (!res.ok) {
         if (!options?.silent) setInspectionError(json.error || "Failed to load step details.");
         return;
       }
       setInspection(json);
     } catch (err) {
-      if (!options?.silent) {
+      if (requestId === inspectionRequest.current && !options?.silent) {
         setInspectionError(err instanceof Error ? err.message : "Failed to load step details.");
       }
     } finally {
-      if (!options?.silent) setInspectionLoading(false);
+      if (requestId === inspectionRequest.current && !options?.silent) setInspectionLoading(false);
     }
   }
 
-  function openStep(step: CandidateWorkflowStepView) {
+  function openStep(step: CandidateWorkflowStepView, interviewAction: InterviewQuickAction | null = null) {
     if (lifecycle === "pre_hire" && isStepLockedAfterScreeningRejection(step, steps)) return;
+    setInitialInterviewAction(interviewAction);
     setOpenStepId(step.id);
     void fetchInspection(step.id);
   }
 
   function closeStep() {
+    inspectionRequest.current++;
+    setInspectionLoading(false);
+    setInitialInterviewAction(null);
     setOpenStepId(null);
     setInspection(null);
     setInspectionError(null);
@@ -202,7 +213,9 @@ export function HireStageBoard({
     ]);
   }
 
-  function openSchedule() {
+  function openSchedule(step?: CandidateWorkflowStepView) {
+    const source = step ?? steps.find((item) => item.id === openStepId);
+    setScheduleRound(source ? interviewRoundForStep(source) : "interview");
     closeStep();
     setScheduleError(null);
     setScheduleOpen(true);
@@ -327,8 +340,9 @@ export function HireStageBoard({
                 lifecycle={lifecycle}
                 applicationId={applicationId}
                 knownApplication={knownApplication}
-                onInspectStep={openStep}
+                onInspectStep={(step) => openStep(step)}
                 onScheduleInterview={openSchedule}
+                onInterviewAction={workerId ? (step, action) => openStep(step, action) : undefined}
                 onRefresh={onWorkflowChanged}
                 onStatusChanged={(next) => {
                   if (next && onStatusChanged) onStatusChanged(next);
@@ -373,7 +387,9 @@ export function HireStageBoard({
         inspection={inspection}
         workerId={workerId}
         onStepUpdated={handleStepUpdated}
-        onScheduleInterview={lifecycle === "pre_hire" && workerId ? openSchedule : undefined}
+        onScheduleInterview={lifecycle === "pre_hire" && workerId ? () => openSchedule() : undefined}
+        phoneCall={lifecycle === "pre_hire" && workerId ? { phone: profile.phone ?? null } : undefined}
+        initialInterviewAction={lifecycle === "pre_hire" ? initialInterviewAction : null}
       />
 
       {workerId ? (
@@ -397,9 +413,10 @@ export function HireStageBoard({
           fixedApplicantName={profile.name || "Candidate"}
           fixedApplicationId={applicationId ?? undefined}
           fixedJobTitle={jobTitle ?? undefined}
-          defaultTitle={
-            jobTitle ? `Interview — ${jobTitle}` : `Interview — ${profile.name || "Candidate"}`
-          }
+          defaultInterviewRound={scheduleRound}
+          defaultTitle={`${scheduleRound === "follow_up" ? "Follow-up interview" : "Interview"} — ${
+            jobTitle || profile.name || "Candidate"
+          }`}
         />
       ) : null}
       <SuccessModal

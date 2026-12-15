@@ -14,10 +14,39 @@ import {
   renameWorkerDocumentFile,
   saveProfessionDocuments,
 } from "@/lib/professions/profession-documents";
-import { listAvailableCatalogProfessions, listTenantProfessions } from "@/lib/professions/service";
+import {
+  listAvailableCatalogProfessions,
+  listTenantProfessions,
+  normalizeResponsiblePartyRow,
+} from "@/lib/professions/service";
+import { isExternalAccessExpired } from "@/lib/auth/external-users";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
+
+/** Candidate document adds follow Hiring or People edit, not Company settings. */
+export async function staffCanEditCandidateDocuments(
+  supabase: SupabaseClient,
+  tenantId: string,
+  role: string,
+  godAdmin: boolean
+): Promise<boolean> {
+  if (godAdmin || role.trim().toLowerCase() === "admin") return true;
+  const roleKey = role.trim().toLowerCase();
+  if (!roleKey) return false;
+  const { data, error } = await supabase
+    .from("tenant_role_permissions")
+    .select("resource_key, can_edit")
+    .eq("tenant_id", tenantId)
+    .eq("role_key", roleKey)
+    .in("resource_key", ["hiring", "people"]);
+  if (error) return false;
+  return (data ?? []).some(
+    (row) =>
+      (row as { can_edit?: boolean }).can_edit === true
+  );
+}
 
 function duplicateMessage(error: unknown): string | null {
   const message = error instanceof Error ? error.message : "";
@@ -57,8 +86,104 @@ export async function GET(req: NextRequest) {
       listAvailableCatalogProfessions(supabase, tenantId, industryLabelForKey),
     ]);
     const isAdmin = auth.role === "admin" || auth.godAdmin;
+    const canEditCandidateDocuments = await staffCanEditCandidateDocuments(
+      supabase,
+      tenantId,
+      auth.role,
+      auth.godAdmin
+    );
+
+    const responsiblePartyOptions: {
+      internalUsers: Array<{ id: string; name: string; email: string }>;
+      externalUsers: Array<{ id: string; name: string; email: string; firmName: string | null }>;
+      workers: Array<{ id: string; name: string; email: string | null }>;
+    } = { internalUsers: [], externalUsers: [], workers: [] };
+
+    try {
+      let roleQuery = await supabase
+        .from("user_roles")
+        .select("user_id, role, is_active, user_category, external_firm_name, access_expires_at")
+        .eq("tenant_id", tenantId);
+      if (roleQuery.error && (roleQuery.error.code === "42703" || /user_category/i.test(roleQuery.error.message ?? ""))) {
+        roleQuery = (await supabase
+          .from("user_roles")
+          .select("user_id, role, is_active")
+          .eq("tenant_id", tenantId)) as typeof roleQuery;
+      }
+      const roleRows = (roleQuery.data ?? []) as Array<{
+        user_id: string;
+        role?: string;
+        is_active?: boolean | null;
+        user_category?: string | null;
+        external_firm_name?: string | null;
+        access_expires_at?: string | null;
+      }>;
+      const activeRoleRows = roleRows.filter(
+        (r) =>
+          r.is_active !== false &&
+          !(r.user_category === "external" && isExternalAccessExpired(r.access_expires_at))
+      );
+      const staffIds = [...new Set(activeRoleRows.map((r) => r.user_id).filter(Boolean))];
+      const [usersRes, workersRes] = await Promise.all([
+        staffIds.length > 0
+          ? supabase.from("users").select("id, first_name, last_name, email, is_active").in("id", staffIds)
+          : Promise.resolve({ data: [], error: null }),
+        supabase
+          .from("workers")
+          .select("id, first_name, last_name, email")
+          .eq("tenant_id", tenantId)
+          .is("archived_at", null)
+          .order("first_name", { ascending: true })
+          .limit(200),
+      ]);
+      const usersById = new Map(
+        ((usersRes?.data ?? []) as Array<{
+          id: string;
+          first_name?: string | null;
+          last_name?: string | null;
+          email?: string | null;
+          is_active?: boolean | null;
+        }>)
+          .filter((u) => u.is_active !== false)
+          .map((u) => [u.id, u])
+      );
+      for (const roleRow of activeRoleRows) {
+        const u = usersById.get(roleRow.user_id);
+        if (!u) continue;
+        const name = [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || u.email || "User";
+        if (roleRow.user_category === "external") {
+          responsiblePartyOptions.externalUsers.push({
+            id: u.id,
+            name,
+            email: u.email ?? "",
+            firmName: roleRow.external_firm_name ?? null,
+          });
+        } else {
+          responsiblePartyOptions.internalUsers.push({
+            id: u.id,
+            name,
+            email: u.email ?? "",
+          });
+        }
+      }
+      responsiblePartyOptions.workers = ((workersRes?.data ?? []) as Array<{
+        id: string;
+        first_name?: string | null;
+        last_name?: string | null;
+        email?: string | null;
+      }>).map((w) => ({
+        id: w.id,
+        name: [w.first_name, w.last_name].filter(Boolean).join(" ").trim() || w.email || "Worker",
+        email: w.email ?? null,
+      }));
+    } catch {
+      /* Optional picker options in minimal test mocks */
+    }
+
     return NextResponse.json({
       canManage: isAdmin,
+      /** Hiring or People edit can add candidate documents. Catalog management stays canManage. */
+      canEditCandidateDocuments,
       /** Staff can add/upload on candidate Licenses tab; field delete is ownership-scoped. */
       canEditCandidateCredentials: true,
       currentUserId: auth.userId,
@@ -68,6 +193,7 @@ export async function GET(req: NextRequest) {
       workerProfessionId,
       savedProfessionId,
       availableProfessions,
+      responsiblePartyOptions,
       professions: catalog.professions.map((profession) => ({
         id: profession.id,
         name: profession.name,
@@ -76,8 +202,11 @@ export async function GET(req: NextRequest) {
         isActive: profession.is_active !== false,
         createdAt: (profession as { created_at?: string | null }).created_at ?? null,
         updatedAt: (profession as { updated_at?: string | null }).updated_at ?? null,
+        responsibleParty: normalizeResponsiblePartyRow(profession as Record<string, unknown>),
         documents: documents.get(profession.id) ?? [],
       })),
+    }, {
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not load profession documents";

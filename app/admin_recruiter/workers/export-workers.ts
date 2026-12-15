@@ -37,10 +37,18 @@ const WORKER_EXPORT_COLUMNS: ExportColumn<WorkerListRow>[] = [
   { header: "Created Date", value: (row) => formatExportDate(row.createdAt) },
 ];
 
-export function exportWorkersCsv(rows: WorkerListRow[], filename = "workers.csv") {
-  exportRowsAsCsv(rows, WORKER_EXPORT_COLUMNS, filename);
+/** SMB Edition FSD W4: no clients or bill rates, so the SMB export leaves those columns out. */
+const SMB_HIDDEN_EXPORT_HEADERS: ReadonlySet<string> = new Set(["Bill Rate", "Client"]);
+
+export function workerExportColumnsForEdition(isSmb: boolean): ExportColumn<WorkerListRow>[] {
+  if (!isSmb) return WORKER_EXPORT_COLUMNS;
+  return WORKER_EXPORT_COLUMNS.filter((column) => !SMB_HIDDEN_EXPORT_HEADERS.has(column.header));
 }
 
-export function exportWorkersXls(rows: WorkerListRow[], filename = "workers.xls") {
-  exportRowsAsXls(rows, WORKER_EXPORT_COLUMNS, filename);
+export function exportWorkersCsv(rows: WorkerListRow[], filename = "workers.csv", isSmb = false) {
+  exportRowsAsCsv(rows, workerExportColumnsForEdition(isSmb), filename);
+}
+
+export function exportWorkersXls(rows: WorkerListRow[], filename = "workers.xls", isSmb = false) {
+  exportRowsAsXls(rows, workerExportColumnsForEdition(isSmb), filename);
 }

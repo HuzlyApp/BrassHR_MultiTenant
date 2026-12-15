@@ -24,7 +24,7 @@ import ErrorModal from "@/app/components/ErrorModal";
 import SuccessModal from "@/app/components/SuccessModal";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import toast from "react-hot-toast";
-import { normalizeJobRequisitionStatus, jobStatusDisplayLabel } from "@/lib/jobs/job-status";
+import { normalizeJobRequisitionStatus, jobStatusDisplayLabel, smbJobListLifecycleAction } from "@/lib/jobs/job-status";
 import { notFoundMessage } from "@/lib/ui/not-found-message";
 import { employmentTypeDisplayLabel } from "@/lib/jobs/employment-type";
 import { prefetchJobDetails } from "@/lib/admin/staff-detail-fetch-cache";
@@ -58,12 +58,14 @@ import { isJobRequisitionOpen } from "@/lib/jobs/public-application-routing";
 import {
   DEFAULT_JOB_COLUMNS,
   JOB_COLUMN_OPTIONS,
+  filterJobColumnsForEdition,
   jobColumnLabel,
   jobListColumnClassName,
   isSortableJobColumn,
   isCenterAlignedJobColumn,
   loadJobColumnOrder,
   saveJobColumnOrder,
+  smbJobColumns,
   visibleJobColumnsForTab,
   type JobColumnId,
   type JobSortField,
@@ -78,7 +80,7 @@ import { JobsCardBulkSelectHeader } from "./JobsCardBulkSelectHeader";
 import { JobsViewToggle, type JobsListingView } from "./JobsViewToggle";
 import { JobsAdvancedSearchBar } from "./JobsAdvancedSearchBar";
 import { jobMatchesDashboardSearchTags } from "@/lib/jobs/jobs-list-search";
-import { jobFormJobTypesInclude, parseJobFormJobTypes } from "./job-form-shared";
+import { jobFormJobTypesInclude, parseJobFormJobTypes, SMB_HIDDEN_JOB_FORM_JOB_TYPES } from "./job-form-shared";
 import { parseSkillsFilterParam } from "@/lib/jobs/application-skills-filter";
 import { CandidatesListSkeleton } from "@/app/admin_recruiter/candidates/CandidatesListSkeleton";
 import AddCandidateModal from "@/app/admin_recruiter/applications/AddCandidateModal";
@@ -152,6 +154,9 @@ function parseJobTab(value: string | null): JobTab {
   if (value && JOB_TABS.some((tab) => tab.id === value)) return value as JobTab;
   return "all";
 }
+
+/** Staffing contract job types left out of the SMB Placement Type filter (FSD J5). */
+const SMB_HIDDEN_PLACEMENT_FILTER_VALUES = SMB_HIDDEN_JOB_FORM_JOB_TYPES;
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
@@ -595,6 +600,7 @@ function JobActionsMenuPortal({
   tenantSlug,
   duplicateBusy = false,
   canEditJobs = true,
+  isSmb = false,
   onClose,
   onImportFromMsp,
   onAddCandidate,
@@ -609,6 +615,7 @@ function JobActionsMenuPortal({
   tenantSlug: string | null;
   duplicateBusy?: boolean;
   canEditJobs?: boolean;
+  isSmb?: boolean;
   onClose: () => void;
   onImportFromMsp: () => void;
   onAddCandidate: (job: JobListRow) => void;
@@ -774,7 +781,7 @@ function JobActionsMenuPortal({
           View Public Listing
         </Link>
       ) : null}
-      {canEditJobs ? (
+      {canEditJobs && !isSmb ? (
         <button
           type="button"
           role="menuitem"
@@ -821,7 +828,8 @@ export default function AdminRecruiterJobsPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const showListing = searchParams.get("view") === "all";
-  const { canEdit, canDelete } = useStaffModuleAccess();
+  const { canEdit, canDelete, edition } = useStaffModuleAccess();
+  const isSmb = edition === "smb";
   const canEditJobs = canEdit("jobs");
   const canDeleteJobs = canDelete("jobs");
 
@@ -836,6 +844,15 @@ export default function AdminRecruiterJobsPage() {
   const jobsRequestRef = useRef(0);
   const jobsNetworkReadyRef = useRef(false);
   const [jobTab, setJobTab] = useState<JobTab>(() => parseJobTab(searchParams.get("tab")));
+  useEffect(() => {
+    if (isSmb && (jobTab === "internal" || jobTab === "msp")) {
+      setJobTab("all");
+    }
+  }, [isSmb, jobTab]);
+  const visibleJobTabs = useMemo(
+    () => (isSmb ? JOB_TABS.filter((tab) => tab.id !== "internal" && tab.id !== "msp") : JOB_TABS),
+    [isSmb]
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionErrorModal, setActionErrorModal] = useState<JobActionErrorModalState | null>(null);
@@ -1111,7 +1128,11 @@ export default function AdminRecruiterJobsPage() {
         selectJobTab("all");
       } else if (action === "close") {
         toast.success(`${jobTitle} closed`, { duration: ACTION_TOAST_DURATION_MS });
+        if (showListing) setJobTab("closed");
       } else if (action === "publish" || action === "resume") {
+        if (showListing && job && (jobListStatus(job) === "closed" || jobListStatus(job) === "filled")) {
+          setJobTab("open");
+        }
         setActionSuccessModal({
           title: "Job opened successfully",
           message: `"${jobTitle}" is now open for applications.`,
@@ -1218,7 +1239,7 @@ export default function AdminRecruiterJobsPage() {
 
       if (locationFilter && !locationsMatchCityState(jobLocation(job), locationFilter)) return false;
 
-      if (locationTypeFilter && jobPlacementType(job) !== locationTypeFilter) return false;
+      if (locationTypeFilter && jobPlacementType(job, isSmb) !== locationTypeFilter) return false;
 
       if (specialtyFilter && relationNameFromJob(job.specialties) !== specialtyFilter) return false;
 
@@ -1245,6 +1266,7 @@ export default function AdminRecruiterJobsPage() {
     });
   }, [
     jobs,
+    isSmb,
     jobTab,
     showStarredOnly,
     professionFilter,
@@ -1268,8 +1290,8 @@ export default function AdminRecruiterJobsPage() {
 
     const next = [...filteredJobs];
     next.sort((a, b) => {
-      const left = jobSortValue(a, sortField);
-      const right = jobSortValue(b, sortField);
+      const left = jobSortValue(a, sortField, isSmb);
+      const right = jobSortValue(b, sortField, isSmb);
       let cmp = 0;
       if (typeof left === "number" && typeof right === "number") {
         cmp = left - right;
@@ -1282,7 +1304,7 @@ export default function AdminRecruiterJobsPage() {
       return sortDirection === "asc" ? cmp : -cmp;
     });
     return next;
-  }, [filteredJobs, sortField, sortDirection]);
+  }, [filteredJobs, isSmb, sortField, sortDirection]);
 
   /** Selected rows when any are checked; otherwise current filtered/sorted result set. */
   const exportJobs = useMemo(() => {
@@ -1295,9 +1317,10 @@ export default function AdminRecruiterJobsPage() {
     () =>
       visibleJobColumnsForTab(
         listColumnOrder.length ? listColumnOrder : DEFAULT_JOB_COLUMNS,
-        jobTab
+        jobTab,
+        isSmb
       ),
-    [jobTab, listColumnOrder]
+    [isSmb, jobTab, listColumnOrder]
   );
 
   const handleExportCsv = useCallback(() => {
@@ -1305,16 +1328,16 @@ export default function AdminRecruiterJobsPage() {
       toast.error("No jobs to export");
       return;
     }
-    exportJobsCsv(exportJobs, { columnOrder: listColumns });
-  }, [exportJobs, listColumns]);
+    exportJobsCsv(exportJobs, { columnOrder: listColumns, isSmb });
+  }, [exportJobs, isSmb, listColumns]);
 
   const handleExportXls = useCallback(() => {
     if (exportJobs.length === 0) {
       toast.error("No jobs to export");
       return;
     }
-    exportJobsXls(exportJobs, { columnOrder: listColumns });
-  }, [exportJobs, listColumns]);
+    exportJobsXls(exportJobs, { columnOrder: listColumns, isSmb });
+  }, [exportJobs, isSmb, listColumns]);
 
   const totalPages = Math.max(1, Math.ceil(sortedJobs.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -1596,6 +1619,56 @@ export default function AdminRecruiterJobsPage() {
     return count;
   }, [jobs, selectedIds]);
 
+  const selectedClosableCount = useMemo(() => {
+    let count = 0;
+    for (const job of jobs) {
+      if (selectedIds.has(job.id) && smbJobListLifecycleAction(job.status) === "close") count += 1;
+    }
+    return count;
+  }, [jobs, selectedIds]);
+
+  const selectedReopenableCount = useMemo(() => {
+    let count = 0;
+    for (const job of jobs) {
+      if (selectedIds.has(job.id) && smbJobListLifecycleAction(job.status) === "reopen") count += 1;
+    }
+    return count;
+  }, [jobs, selectedIds]);
+
+  function handleCloseJob(jobId: string) {
+    if (publishBusyIds.has(jobId)) return;
+    void transition(jobId, "close");
+  }
+
+  function handleReopenJob(jobId: string) {
+    if (publishBusyIds.has(jobId)) return;
+    const job = jobs.find((item) => item.id === jobId);
+    if (!job) return;
+    const action = statusActionForTarget(jobListStatus(job), "open");
+    if (!action || action === "set_status") return;
+    void transition(jobId, action);
+  }
+
+  async function handleBulkClose() {
+    const targets = jobs.filter(
+      (job) => selectedIds.has(job.id) && smbJobListLifecycleAction(job.status) === "close"
+    );
+    for (const job of targets) {
+      await transition(job.id, "close");
+    }
+  }
+
+  async function handleBulkReopen() {
+    const targets = jobs.filter(
+      (job) => selectedIds.has(job.id) && smbJobListLifecycleAction(job.status) === "reopen"
+    );
+    for (const job of targets) {
+      const action = statusActionForTarget(jobListStatus(job), "open");
+      if (!action || action === "set_status") continue;
+      await transition(job.id, action);
+    }
+  }
+
   const professionOptions = useMemo(() => {
     const values = new Set<string>();
     for (const job of jobs) {
@@ -1609,11 +1682,13 @@ export default function AdminRecruiterJobsPage() {
     const values = new Set<string>();
     for (const job of jobs) {
       for (const type of parseJobFormJobTypes(jobShiftType(job))) {
+        // SMB Edition FSD J5: staffing contract types are not offered as SMB filter values.
+        if (isSmb && SMB_HIDDEN_PLACEMENT_FILTER_VALUES.has(type)) continue;
         values.add(type);
       }
     }
     return Array.from(values).sort((a, b) => a.localeCompare(b));
-  }, [jobs]);
+  }, [isSmb, jobs]);
 
   const locationOptions = useMemo(() => {
     return uniqueCityStateOptions(
@@ -1624,11 +1699,11 @@ export default function AdminRecruiterJobsPage() {
   const locationTypeOptions = useMemo(() => {
     const values = new Set<string>();
     for (const job of jobs) {
-      const value = jobPlacementType(job);
+      const value = jobPlacementType(job, isSmb);
       if (value) values.add(value);
     }
     return Array.from(values).sort((a, b) => a.localeCompare(b));
-  }, [jobs]);
+  }, [isSmb, jobs]);
 
   const specialtyOptions = useMemo(() => {
     const values = new Set<string>();
@@ -1840,8 +1915,10 @@ export default function AdminRecruiterJobsPage() {
       onPublishToggle: handlePublishToggle,
       onStatusChange: handleStatusChange,
       canEditJobs,
+      isSmb,
     };
   }, [
+    isSmb,
     branding.secondaryHex,
     tenantSlug,
     hotBusyIds,
@@ -1913,8 +1990,15 @@ export default function AdminRecruiterJobsPage() {
           onUnarchive={(jobId) => {
             void transition(jobId, "unarchive");
           }}
+          onCloseJob={handleCloseJob}
+          onReopenJob={handleReopenJob}
+          onBulkClose={() => void handleBulkClose()}
+          onBulkReopen={() => void handleBulkReopen()}
+          selectedClosableCount={selectedClosableCount}
+          selectedReopenableCount={selectedReopenableCount}
           canEditJobs={canEditJobs}
           canDeleteJobs={canDeleteJobs}
+          isSmb={isSmb}
         />
         <AddCandidateModal
           open={Boolean(addCandidateJob)}
@@ -2003,7 +2087,7 @@ export default function AdminRecruiterJobsPage() {
         aria-label="Jobs navigation"
       >
         <div className="flex w-max flex-nowrap items-center gap-5">
-          {JOB_TABS.map((tab) => {
+          {visibleJobTabs.map((tab) => {
             const active = jobTab === tab.id;
             return (
               <button
@@ -2092,7 +2176,7 @@ export default function AdminRecruiterJobsPage() {
                   className={`${JOBS_OUTLINE_ACTION_BUTTON_CLASS} cursor-pointer gap-1.5 max-[419px]:hidden`}
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  Import Bulk Jobs
+                  Import Jobs
                 </button>
               ) : null}
               {canEditJobs ? (
@@ -2212,6 +2296,11 @@ export default function AdminRecruiterJobsPage() {
               setDeleteError(null);
               setDeleteConfirmOpen(true);
             }}
+            isSmb={isSmb}
+            closeDisabled={selectedClosableCount === 0}
+            reopenDisabled={selectedReopenableCount === 0}
+            onCloseJobs={() => void handleBulkClose()}
+            onReopenJobs={() => void handleBulkReopen()}
             onExportCsv={handleExportCsv}
             onExportXls={handleExportXls}
             onImportFromMsp={handleImportFromMsp}
@@ -2266,8 +2355,11 @@ export default function AdminRecruiterJobsPage() {
               onUnarchive={(jobId) => {
                 void transition(jobId, "unarchive");
               }}
+              onCloseJob={handleCloseJob}
+              onReopenJob={handleReopenJob}
               canEditJobs={canEditJobs}
               canDeleteJobs={canDeleteJobs}
+              isSmb={isSmb}
             />
           </div>
         ) : loading ? (
@@ -2393,6 +2485,7 @@ export default function AdminRecruiterJobsPage() {
           tenantSlug={tenantSlug}
           duplicateBusy={duplicateBusyId === openActionsMenu.job.id}
           canEditJobs={canEditJobs}
+          isSmb={isSmb}
           onClose={() => setOpenActionsMenu(null)}
           onImportFromMsp={handleImportFromMsp}
           onAddCandidate={(job) => {
@@ -2423,9 +2516,15 @@ export default function AdminRecruiterJobsPage() {
         key={editColumnsOpen ? "job-cols-open" : "job-cols-closed"}
         open={editColumnsOpen}
         onOpenChange={setEditColumnsOpen}
-        options={JOB_COLUMN_OPTIONS}
-        value={listColumnOrder}
-        defaultValue={DEFAULT_JOB_COLUMNS}
+        options={
+          isSmb
+            ? JOB_COLUMN_OPTIONS.filter((col) =>
+                filterJobColumnsForEdition([col.id], true).length > 0
+              )
+            : JOB_COLUMN_OPTIONS
+        }
+        value={isSmb ? smbJobColumns(listColumnOrder) : listColumnOrder}
+        defaultValue={isSmb ? smbJobColumns(DEFAULT_JOB_COLUMNS) : DEFAULT_JOB_COLUMNS}
         title="Edit Columns"
         description="Choose which columns appear in the jobs list and drag to reorder them."
         onSave={(order) => {
@@ -2438,6 +2537,7 @@ export default function AdminRecruiterJobsPage() {
         key={editFiltersOpen ? "job-filters-open" : "job-filters-closed"}
         open={editFiltersOpen}
         onOpenChange={setEditFiltersOpen}
+        isSmb={isSmb}
         value={editFiltersValue}
         options={{
           professions: professionOptions,

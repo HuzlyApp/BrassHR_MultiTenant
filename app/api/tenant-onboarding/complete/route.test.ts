@@ -267,6 +267,11 @@ describe("tenant-onboarding complete route", () => {
     expect(body.ok).toBe(true);
     expect(insertPayload.current?.name).toBe("Workspacetesty");
   });
+  it("retains valid signup details when optional business setup is skipped (NEW-SMB-2)", async () => {
+    const response = await completeTenant({ businessInfoSkipped: true, industry: "Healthcare", city: "Los Angeles", state: "California", address: "123 Main Street", phone: "2135550198", email: "owner@company.test", zipCode: "90012" });
+    expect(response.status).toBe(200);
+    expect(insertPayload.current).toMatchObject({ industry: "Healthcare", city: "Los Angeles", state: "California", address_line_1: "123 Main Street", phone: "2135550198", email: "owner@company.test", postal_code: "90012" });
+  });
 
   it("creates tenant when business step was skipped with leftover invalid phone", async () => {
     const response = await completeTenant({

@@ -33,7 +33,8 @@ import {
   readPasswordRecoveryLinkParams,
 } from "@/lib/auth/password-recovery-session";
 import { createEphemeralAuthClient } from "@/lib/supabase/ephemeral-auth-client";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { supabaseBrowser as staffSupabaseBrowser } from "@/lib/supabase-browser";
+import { getPortalAuthClient } from "@/lib/supabase-applicant-browser";
 
 const BRAAS_BUTTON_GRADIENT = "linear-gradient(90deg, #BC8B41 0%, #E9B771 100%)";
 const KEY_ICON = "/icons/braas-HR/key.svg";
@@ -181,6 +182,7 @@ export function PasswordSetupContent({ mode }: { mode: PasswordSetupMode }) {
   const searchParams = useSearchParams();
   const tenantSlug = searchParams.get("tenant")?.trim().toLowerCase() || null;
   const signInHref = buildPostResetSignInHref(searchParams.get("return"), tenantSlug);
+  const supabaseBrowser = /^\/(worker|candidate)-signin/.test(signInHref) ? getPortalAuthClient() : staffSupabaseBrowser;
   const forgotHref = buildForgotPasswordHref({
     returnTo: searchParams.get("return"),
     tenant: tenantSlug,

@@ -54,13 +54,13 @@ import { withLeafDropZones } from "./workflow-canvas-utils";
 import { rejectWorkflowStepTextDrop } from "./workflow-step-drag";
 
 const FOOTER_BTN =
-  "flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border bg-white px-3 text-sm font-medium transition hover:bg-[#fafafa] disabled:cursor-not-allowed disabled:opacity-50 max-[999px]:h-5 max-[999px]:gap-1 max-[999px]:rounded-md max-[999px]:px-1.5 max-[999px]:text-[10px] max-[999px]:leading-none";
+  "flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border bg-white px-3 text-sm font-medium transition hover:bg-[#fafafa] disabled:cursor-not-allowed disabled:opacity-50 max-[999px]:h-8 max-[999px]:gap-1 max-[999px]:rounded-md max-[999px]:px-1.5 max-[999px]:text-[10px] max-[999px]:leading-none";
 const FOOTER_BTN_PRIMARY =
-  "flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold text-white transition hover:brightness-[0.97] disabled:cursor-not-allowed disabled:opacity-70 max-[999px]:h-5 max-[999px]:gap-1 max-[999px]:rounded-md max-[999px]:px-2 max-[999px]:text-[10px] max-[999px]:leading-none";
-const FOOTER_ICON = "h-3.5 w-3.5 max-[999px]:h-2 max-[999px]:w-2";
+  "flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold text-white transition hover:brightness-[0.97] disabled:cursor-not-allowed disabled:opacity-70 max-[999px]:h-8 max-[999px]:gap-1 max-[999px]:rounded-md max-[999px]:px-2 max-[999px]:text-[10px] max-[999px]:leading-none";
+const FOOTER_ICON = "h-3.5 w-3.5 max-[999px]:h-3.5 max-[999px]:w-3.5";
 const CANVAS_PANEL_BTN =
-  "pointer-events-auto inline-flex h-10 items-center gap-2 rounded-lg border bg-white px-3 text-sm font-semibold shadow-sm max-[999px]:h-[22px] max-[999px]:gap-1 max-[999px]:rounded-md max-[999px]:px-2 max-[999px]:text-[11px] max-[999px]:leading-none";
-const CANVAS_PANEL_ICON = "h-4 w-4 max-[999px]:h-[9px] max-[999px]:w-[9px]";
+  "pointer-events-auto inline-flex h-10 items-center gap-2 rounded-lg border bg-white px-3 text-sm font-semibold shadow-sm max-[999px]:h-8 max-[999px]:gap-1 max-[999px]:rounded-md max-[999px]:px-2 max-[999px]:text-[11px] max-[999px]:leading-none";
+const CANVAS_PANEL_ICON = "h-4 w-4 max-[999px]:h-3.5 max-[999px]:w-3.5";
 
 export type WorkflowBuilderProps = {
   title: string;
@@ -600,7 +600,7 @@ function WorkflowBuilderInner({
         />
 
         <main
-          className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
+          className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${
             fillParent
               ? "p-0"
               : "px-2 pb-2 pt-1.5 min-[1000px]:px-4 min-[1000px]:pb-4 min-[1000px]:pt-2"
@@ -634,7 +634,7 @@ function WorkflowBuilderInner({
           ) : null}
           {!hideCanvasHeader ? (
           <div
-            className={`relative flex shrink-0 items-center ${titleCentered ? "justify-center" : "justify-between"}`}
+            className={`relative flex shrink-0 flex-wrap items-center gap-2 ${titleCentered ? "justify-center" : "justify-between"}`}
             style={{
               paddingTop: 14,
               paddingBottom: 14,
@@ -644,7 +644,7 @@ function WorkflowBuilderInner({
             }}
           >
             <div
-              className={`${titleCentered ? "absolute left-1/2 flex -translate-x-1/2 flex-col items-center text-center" : "pl-2"}`}
+              className={`min-w-0 max-w-full ${titleCentered ? "flex flex-col items-center text-center min-[1000px]:absolute min-[1000px]:left-1/2 min-[1000px]:-translate-x-1/2" : "pl-2"}`}
             >
               {editableTitle && editingTitle ? (
                 <input
@@ -698,7 +698,7 @@ function WorkflowBuilderInner({
               ) : null}
             </div>
 
-            <div className={`flex items-center gap-2 ${titleCentered ? "absolute right-8" : ""}`}>
+            <div className={`flex max-w-full items-center gap-2 overflow-x-auto ${titleCentered ? "min-[1000px]:absolute min-[1000px]:right-8" : ""}`}>
               <SaveTemplateButton
                 compact
                 saving={savingTemplate}
@@ -938,15 +938,15 @@ function SaveTemplateButton({
       onClick={onClick}
       disabled={saving || disabled}
       className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border bg-white text-sm font-medium transition hover:bg-[#fafafa] disabled:cursor-not-allowed disabled:opacity-70 ${
-        compact ? "h-9 px-3.5 max-[999px]:h-[22px] max-[999px]:rounded-md max-[999px]:px-1.5 max-[999px]:text-[10px] max-[999px]:leading-none" : "h-10 px-3 max-[999px]:h-5 max-[999px]:rounded-md max-[999px]:px-1.5 max-[999px]:text-[10px] max-[999px]:leading-none"
+        compact ? "h-9 px-3.5 max-[999px]:h-8 max-[999px]:rounded-md max-[999px]:px-1.5 max-[999px]:text-[10px] max-[999px]:leading-none" : "h-10 px-3 max-[999px]:h-8 max-[999px]:rounded-md max-[999px]:px-1.5 max-[999px]:text-[10px] max-[999px]:leading-none"
       }`}
       style={{ borderColor: compact ? CARD_BORDER : "#d0d5dd", color: TEXT_PRIMARY }}
       aria-busy={saving}
     >
       {saving ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin max-[999px]:h-2 max-[999px]:w-2" style={{ color: "var(--brand-primary)" }} />
+        <Loader2 className="h-3.5 w-3.5 animate-spin max-[999px]:h-3.5 max-[999px]:w-3.5" style={{ color: "var(--brand-primary)" }} />
       ) : (
-        <Save className="h-3.5 w-3.5 max-[999px]:h-2 max-[999px]:w-2" />
+        <Save className="h-3.5 w-3.5 max-[999px]:h-3.5 max-[999px]:w-3.5" />
       )}
       <span className="max-[999px]:hidden">{saving ? "Saving…" : "Save as template"}</span>
     </button>

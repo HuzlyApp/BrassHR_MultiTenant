@@ -13,6 +13,7 @@ import {
   type SerializableWorkflowState,
 } from "@/lib/onboarding/workflow-builder-serialization";
 import { requireWorkflowAdmin } from "@/lib/auth/workflow-admin";
+import { getTenantEdition } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -48,7 +49,12 @@ export async function GET() {
       );
     }
 
-    const lists = await listWorkflowTemplates(supabase as OnboardingDbClient, tenantId);
+    // If the edition cannot be read, show the Staffing presets: a Staffing tenant must never lose them.
+    const edition = await getTenantEdition(supabase, tenantId).catch((editionError: unknown) => {
+      console.error("[workflow-templates] edition lookup failed; showing Staffing presets", editionError);
+      return "staffing" as const;
+    });
+    const lists = await listWorkflowTemplates(supabase as OnboardingDbClient, tenantId, edition);
     return NextResponse.json(lists);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to load templates";

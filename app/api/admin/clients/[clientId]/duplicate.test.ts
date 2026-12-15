@@ -5,12 +5,14 @@ import { PATCH } from "./route";
 const state = vi.hoisted(() => ({ duplicate: false, error: false, updates: 0, filters: [] as unknown[][] }));
 vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => ({ userId: "staff-a" }) }));
 vi.mock("@/lib/jobs/tenant", () => ({ resolveStaffTenantId: async () => "tenant-a" }));
-vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ from: () => {
+vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ from: (table: string) => {
   let mutation = false;
   const chain: object = new Proxy({}, { get: (_, key) => key === "then"
     ? (resolve: (value: unknown) => void) => resolve(mutation
       ? { data: { id: "client-a" }, error: null }
-      : { data: state.duplicate ? { id: "other-client" } : null, error: state.error ? { message: "unavailable" } : null })
+      : table === "tenant_categories"
+        ? { data: null, error: null }
+        : { data: state.duplicate ? { id: "other-client" } : null, error: state.error ? { message: "unavailable" } : null })
     : (...args: unknown[]) => {
       if (key === "update") { mutation = true; state.updates++; }
       state.filters.push([key, ...args]); return chain;

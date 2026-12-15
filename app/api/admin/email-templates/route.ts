@@ -10,6 +10,8 @@ import {
 import { EmailTemplateError } from "@/lib/email-templates/errors";
 import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-effective-tenant";
 import { getResendFromDomainForUi } from "@/lib/email/from-address";
+import { findClientMergeFieldsInEmailTemplate } from "@/lib/recruiter-templates/smb-template-guard";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 function handleError(e: unknown): NextResponse {
   if (e instanceof ZodError) {
@@ -70,7 +72,18 @@ export async function GET(req: Request) {
       .eq("id", tenantId)
       .maybeSingle();
 
-    const templates = await listAdminEmailTemplates(supabase, tenantId, locale);
+    const rawTemplates = await listAdminEmailTemplates(supabase, tenantId, locale);
+    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+    const templates = smb
+      ? rawTemplates.map((item) => {
+          const check = findClientMergeFieldsInEmailTemplate(item);
+          return {
+            ...item,
+            has_client_merge_fields: check.hasClientMergeFields,
+            flagged_client_merge_fields: check.matchedFields,
+          };
+        })
+      : rawTemplates;
 
     return NextResponse.json({
       tenantId,
@@ -113,6 +126,20 @@ export async function PUT(req: Request) {
     }
 
     const body = adminSaveEmailTemplateSchema.parse(await req.json());
+    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+    if (smb) {
+      const check = findClientMergeFieldsInEmailTemplate(body);
+      if (check.hasClientMergeFields) {
+        return NextResponse.json(
+          {
+            error: `Client merge fields are not allowed in SMB Edition templates: ${check.matchedFields.join(", ")}`,
+            code: "EDITION_GATED",
+            flagged_client_merge_fields: check.matchedFields,
+          },
+          { status: 400 }
+        );
+      }
+    }
     const template = await saveAdminTenantEmailTemplate(
       supabase,
       tenantId,

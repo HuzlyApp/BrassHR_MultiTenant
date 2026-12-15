@@ -78,7 +78,7 @@ export async function enrichTenantConfigFromPublishedFlow(
   // Prefer the newest published flow, but only use its published canvas (never pending_builder_draft).
   const { data: flowRow, error } = await supabase
     .from("onboarding_flows")
-    .select("builder_draft")
+    .select("published_builder_draft")
     .eq("tenant_id", tenantId)
     .eq("status", "published")
     .order("updated_at", { ascending: false })
@@ -87,7 +87,7 @@ export async function enrichTenantConfigFromPublishedFlow(
 
   if (error) throw error;
 
-  const draftRaw = flowRow?.builder_draft;
+  const draftRaw = flowRow?.published_builder_draft;
   if (!draftRaw || typeof draftRaw !== "object") return config;
   // BUG-362/466: only published top-level nodes; ignore pending_builder_draft.
   const publishedNodes = Array.isArray((draftRaw as { nodes?: unknown }).nodes)

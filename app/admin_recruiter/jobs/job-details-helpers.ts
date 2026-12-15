@@ -39,6 +39,9 @@ export type JobDetailsRow = {
   msp_client_name?: string | null;
   /** MSP Internal Reference / Source Job ID captured on job create. */
   external_requisition_id?: string | null;
+  /** Optional internal Requisition # (SMB Edition FSD J12 / J17). */
+  internal_requisition_number?: string | null;
+  department?: string | null;
   created_by?: string | null;
   createdBy?: {
     id: string;
@@ -130,7 +133,7 @@ export function formatJobDetailsPay(job: JobDetailsRow): string {
 
 export function formatJobDetailsPostedDate(job: JobDetailsRow): string {
   const status = String(job.status).trim().toLowerCase();
-  if (!job.published_at) return "Not posted";
+  if (!job.published_at) return ["closed", "filled", "archived"].includes(status) ? "Publication date unavailable" : "Not posted";
   if (status === "draft") return "Not posted";
   const posted = formatJobDetailsDate(job.published_at);
   if (status === "archived") return `${posted} (archived)`;

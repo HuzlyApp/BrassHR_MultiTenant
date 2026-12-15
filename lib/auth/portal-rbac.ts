@@ -16,6 +16,7 @@ const WORKER_API_PREFIXES = [
   "/api/applicant-portal/documents",
   "/api/applicant-portal/agreement",
   "/api/applicant-portal/help",
+  "/api/applicant-portal/taskboard",
 ];
 
 function matchesPrefix(pathname: string, prefix: string): boolean {

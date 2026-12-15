@@ -21,6 +21,9 @@ import { loadStaffUsersByIds } from "@/lib/account/resolve-staff-users";
 import { formatApiError } from "@/lib/api/format-api-error";
 import { embeddedRelationName } from "@/lib/jobs/profession-text";
 import { resolveTenantProfessionForForm } from "@/lib/jobs/resolve-profession";
+import { isSmbTenant, redactStaffingJobFields } from "@/lib/tenant/smb-gating";
+
+import { isUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
 
@@ -61,6 +64,9 @@ const JOB_DETAILS_SELECT = [
   "msp_client",
   "msp_client_name",
   "external_requisition_id",
+  // SMB Edition FSD J17: job header shows Requisition # and Department.
+  "internal_requisition_number",
+  "department",
   "created_by",
   "tags",
   "assigned_recruiter_user_id",
@@ -93,6 +99,7 @@ export async function GET(
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
     const { id } = await context.params;
+    if (!isUuid(id)) return NextResponse.json({ error: "Job not found" }, { status: 404 });
     const detailsView = new URL(req.url).searchParams.get("view") === "details";
     const jobSelect = detailsView
       ? JOB_DETAILS_SELECT
@@ -141,7 +148,9 @@ export async function GET(
       }
     }
 
+    const smb = await isSmbTenant(supabase, tenantId);
     const showSubmission =
+      !smb &&
       String(jobRow.source_type ?? "")
         .trim()
         .toLowerCase() === "msp";
@@ -178,19 +187,21 @@ export async function GET(
       applications: (applications ?? []).length,
     });
 
+    const responseJob = {
+      ...jobRow,
+      profession_id: formProfessionId || jobRow.profession_id || null,
+      professions: formProfessionName
+        ? { name: formProfessionName }
+        : jobRow.professions ?? null,
+      status: normalizeJobRequisitionStatus(String(jobRow.status ?? "")),
+      tags: normalizeJobTags(jobRow.tags),
+      assigned_recruiter_user_id: jobRow.assigned_recruiter_user_id ?? null,
+      is_hot: Boolean(jobRow.is_hot),
+      createdBy,
+    };
+
     return NextResponse.json({
-      job: {
-        ...jobRow,
-        profession_id: formProfessionId || jobRow.profession_id || null,
-        professions: formProfessionName
-          ? { name: formProfessionName }
-          : jobRow.professions ?? null,
-        status: normalizeJobRequisitionStatus(String(jobRow.status ?? "")),
-        tags: normalizeJobTags(jobRow.tags),
-        assigned_recruiter_user_id: jobRow.assigned_recruiter_user_id ?? null,
-        is_hot: Boolean(jobRow.is_hot),
-        createdBy,
-      },
+      job: smb ? redactStaffingJobFields(responseJob) : responseJob,
       tenant: tenant
         ? {
             id: String(tenant.id),

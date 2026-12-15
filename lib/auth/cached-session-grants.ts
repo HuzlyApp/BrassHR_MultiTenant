@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import type { StaffAccessRecord } from "@/lib/admin/staff-access-cache";
 import { getCachedStaffApiSession, getCachedStaffTenantScope } from "@/lib/auth/cached-staff-auth";
 import { loadSessionGrants } from "@/lib/auth/module-access.server";
+import { resolveExternalUserAccess } from "@/lib/auth/external-users";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { parseEdition, type Edition } from "@/lib/tenant/edition-features";
 import { getTenantCategory } from "@/lib/tenant/tenant-category";
@@ -39,12 +40,23 @@ async function loadViewerStaffAccess(): Promise<StaffAccessRecord | null> {
   const scope = await getCachedStaffTenantScope(auth.authUser);
   const tenantId = scope.mode === "scoped" ? scope.tenantId : "all";
   const edition = scope.mode === "scoped" ? await resolveViewerEdition(scope.tenantId) : null;
+  let externalMfaRequired = false;
+  if (scope.mode === "scoped" && !result.godAdmin) {
+    const supabase = createServiceRoleClient();
+    if (supabase) {
+      const extAccess = await resolveExternalUserAccess(supabase, scope.tenantId, auth.userId).catch(() => ({
+        isExternal: false as const,
+      }));
+      externalMfaRequired = extAccess.isExternal;
+    }
+  }
   return {
     tenantId,
     godAdmin: result.godAdmin,
     grants: result.grants,
     viewKeys: result.grants.filter((grant) => grant.canView).map((grant) => grant.key),
     edition,
+    ...(externalMfaRequired ? { externalMfaRequired: true } : {}),
   };
 }
 

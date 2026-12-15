@@ -1,6 +1,8 @@
+import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import type { User } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isPortalRole } from "@/lib/auth/app-role";
+import { facilityManagerPathAllows } from "@/lib/facilities/manager-path-access";
 import { isGodAdminUser } from "@/lib/auth/god-admin";
 import {
   GOD_ADMIN_API_PREFIXES,
@@ -9,17 +11,22 @@ import {
   canonicalStaffApiPath,
   grantAllows,
   matchPrefixedKey,
+  matchPrefixedKeys,
   pathMatchesPrefix,
+  SMB_GATED_PERMISSION_RESOURCES,
   type PermissionAction,
   type StoredGrant,
 } from "@/lib/auth/permission-catalog";
 import { noteServerTimingTenant, timeSpan } from "@/lib/perf/server-timing";
+import { resolveExternalUserAccess, recordExternalUserAudit } from "@/lib/auth/external-users";
+import { createClient as createSsrClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { EDITION_GATED_DETAIL, getTenantEdition, isStaffingOnlyPath } from "@/lib/tenant/smb-gating";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export type AccessDenialCode = "not_staff" | "denied" | "unavailable" | "unmapped";
+export type AccessDenialCode = "not_staff" | "denied" | "unavailable" | "unmapped" | "edition_gated";
 
 export type AccessDecision =
   | { ok: true }
@@ -80,21 +87,27 @@ async function loadResources(supabase: SupabaseClient): Promise<ResourceRow[] | 
 function classifyLoaded(pathname: string, resources: ResourceRow[]): {
   kind: "shell" | "god_only" | "resource" | "unmapped";
   resourceKey?: string;
+  resourceKeys?: string[];
   alwaysGranted?: boolean;
 } {
   const path = canonicalStaffApiPath(pathname.split("?")[0] || "/");
   if (GOD_ADMIN_API_PREFIXES.some((prefix) => pathMatchesPrefix(path, prefix))) return { kind: "god_only" };
   if (SHELL_API_PREFIXES.some((prefix) => pathMatchesPrefix(path, prefix))) return { kind: "shell" };
-  const resourceKey = matchPrefixedKey(
-    path,
-    resources.map((resource) => ({
-      key: resource.key,
-      prefixes: path.startsWith("/api/") ? (resource.api_prefixes ?? []) : (resource.page_prefixes ?? []),
-    }))
-  );
-  if (!resourceKey) return { kind: "unmapped" };
-  const row = resources.find((resource) => resource.key === resourceKey);
-  return { kind: "resource", resourceKey, alwaysGranted: row?.always_granted === true };
+  const entries = resources.map((resource) => ({
+    key: resource.key,
+    prefixes: path.startsWith("/api/") ? (resource.api_prefixes ?? []) : (resource.page_prefixes ?? []),
+  }));
+  const resourceKeys = matchPrefixedKeys(path, entries);
+  if (resourceKeys.length === 0) return { kind: "unmapped" };
+  const matched = resourceKeys
+    .map((key) => resources.find((resource) => resource.key === key))
+    .filter((row): row is ResourceRow => Boolean(row));
+  return {
+    kind: "resource",
+    resourceKey: matched[0]?.key ?? matchPrefixedKey(path, entries) ?? undefined,
+    resourceKeys: matched.map((row) => row.key),
+    alwaysGranted: matched.some((row) => row.always_granted === true),
+  };
 }
 
 async function resolveTenantId(
@@ -222,7 +235,6 @@ async function authorizeStaffHttpAccessUncached(input: {
 
   const classified = classifyLoaded(input.pathname, resources);
   if (classified.kind === "god_only") return forbidden("Insufficient permission");
-  if (classified.kind === "unmapped") return forbidden("Resource unavailable", "unmapped");
 
   const tenantId = await resolveTenantId(
     supabase,
@@ -231,6 +243,25 @@ async function authorizeStaffHttpAccessUncached(input: {
     normalizeId(profileRow?.tenant_id ?? null)
   );
   if (!tenantId) return forbidden("Insufficient permission");
+
+  const edition = await getTenantEdition(supabase, tenantId).catch(() => null);
+  if (isStaffingOnlyPath(input.pathname)) {
+    if (edition === "smb") {
+      return forbidden(EDITION_GATED_DETAIL, "edition_gated");
+    }
+  }
+  const matchedResourceKeys =
+    classified.kind === "resource"
+      ? (classified.resourceKeys?.length ? classified.resourceKeys : [classified.resourceKey].filter(Boolean))
+      : [];
+  if (
+    edition === "smb" &&
+    classified.kind === "resource" &&
+    matchedResourceKeys.length > 0 &&
+    matchedResourceKeys.every((key) => SMB_GATED_PERMISSION_RESOURCES.has(key ?? ""))
+  ) {
+    return forbidden(EDITION_GATED_DETAIL, "edition_gated");
+  }
 
   const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }] =
     await Promise.all([
@@ -260,13 +291,78 @@ async function authorizeStaffHttpAccessUncached(input: {
   const roleKey = canonicalRoleKey(rawRole, (aliasData ?? []) as AliasRow[], tenantRoleKeys);
   if (!roleKey || !tenantRoleKeys.has(roleKey)) return forbidden("Insufficient permission", "not_staff");
 
-  if (classified.kind === "shell" || classified.alwaysGranted) return { ok: true };
+  const externalAccess = await resolveExternalUserAccess(supabase, tenantId, input.user.id).catch(() => ({
+    isExternal: false as const,
+  }));
+  if (externalAccess.isExternal) {
+    if (externalAccess.expired) {
+      return forbidden("Your external partner access has expired.", "not_staff");
+    }
+    const normPath = input.pathname.split("?")[0]?.trim() || "/";
+    const mfaExemptPath =
+      normPath === "/api/admin/access" ||
+      normPath.startsWith("/api/admin/profile") ||
+      normPath.startsWith("/api/auth");
+    if (!mfaExemptPath) {
+      let mfaVerifiedSession = false;
+      try {
+        const ssr = await createSsrClient();
+        const { data: aalData } = await ssr.auth.mfa.getAuthenticatorAssuranceLevel();
+        mfaVerifiedSession = aalData?.currentLevel === "aal2";
+      } catch {
+        const factors = (input.user as { factors?: Array<{ factor_type?: string; status?: string }> }).factors;
+        mfaVerifiedSession =
+          Array.isArray(factors) &&
+          factors.some((factor) => factor.factor_type === "totp" && factor.status === "verified");
+      }
+      if (!mfaVerifiedSession) {
+        return forbidden("Multi-factor authentication is required for external partner accounts.", "denied");
+      }
+    }
+  }
+
+  if (isFacilityPortalRole(roleKey)) {
+    return facilityManagerPathAllows(input.pathname, input.method, roleKey)
+      ? { ok: true } : forbidden("Facility access only");
+  }
+  if (classified.kind === "unmapped") return forbidden("Resource unavailable", "unmapped");
+
+  const allowDecision = (): AccessDecision => ({ ok: true });
+  let allowedResourceKey = classified.resourceKey ?? "api_endpoint";
+  const auditExternalIfNeeded = () => {
+    if (!externalAccess.isExternal) return;
+    const isMutation = input.method.toUpperCase() !== "GET" && input.method.toUpperCase() !== "HEAD";
+    const isExport = /export|download|csv|pdf/i.test(input.pathname);
+    if (!isMutation && !isExport) return;
+    void recordExternalUserAudit(supabase, {
+      tenantId,
+      actorUserId: input.user.id,
+      action: isExport ? "external_user.export" : `external_user.${input.method.toLowerCase()}`,
+      entityType: allowedResourceKey,
+      access: externalAccess,
+      details: { pathname: input.pathname, method: input.method },
+    });
+  };
+
+  if (classified.kind === "shell" || classified.alwaysGranted) {
+    auditExternalIfNeeded();
+    return allowDecision();
+  }
 
   const action: PermissionAction = actionForMethod(input.method);
-  const grant = await loadGrant(supabase, tenantId, roleKey, classified.resourceKey ?? "");
-  if (grant === "error") return forbidden("Permission data unavailable", "unavailable");
-  if (!grantAllows(grant, action)) return forbidden("Insufficient permission");
-  return { ok: true };
+  const grantKeys =
+    edition === "smb"
+      ? matchedResourceKeys.filter((key) => key && !SMB_GATED_PERMISSION_RESOURCES.has(key))
+      : matchedResourceKeys;
+  const grants = await Promise.all(
+    grantKeys.map(async (key) => ({ key: key ?? "", grant: await loadGrant(supabase, tenantId, roleKey, key ?? "") }))
+  );
+  if (grants.some((row) => row.grant === "error")) return forbidden("Permission data unavailable", "unavailable");
+  const allowed = grants.find((row) => row.grant !== "error" && grantAllows(row.grant, action));
+  if (!allowed) return forbidden("Insufficient permission");
+  allowedResourceKey = allowed.key || allowedResourceKey;
+  auditExternalIfNeeded();
+  return allowDecision();
 }
 
 /** Grants for the signed-in user. Tenant and role come from the server session, not the client. */
@@ -366,10 +462,15 @@ export async function loadSessionGrants(input: {
     )
   );
 
+  const edition = await getTenantEdition(supabase, tenantId).catch(() => null);
   return {
     ok: true,
     godAdmin: false,
     grants: resources.map((resource) => {
+      if (isFacilityPortalRole(roleKey)) return { key: resource.key, canView: false, canEdit: false, canDelete: false };
+      if (edition === "smb" && SMB_GATED_PERMISSION_RESOURCES.has(resource.key)) {
+        return { key: resource.key, canView: false, canEdit: false, canDelete: false };
+      }
       if (resource.always_granted) return { key: resource.key, canView: true, canEdit: true, canDelete: true };
       const row = grantMap.get(resource.key);
       return {

@@ -9,6 +9,7 @@ import { queryInChunks } from "@/lib/supabase/chunked-in-query"
 import { narrowWorkerRowsByTenant } from "@/lib/workers/tenant-query"
 import { buildCacheKey, CACHE_TTL_SECONDS, getOrSetCache } from "@/lib/cache"
 import { enforceRateLimit } from "@/lib/security/rate-limit"
+import { isSmbTenant, isStaffingOnlyRecordForSmb, redactStaffingWorkerFields } from "@/lib/tenant/smb-gating"
 
 type RpcRow = Record<string, unknown>
 type ContactLookupRow = { id: string | null; email: string | null; phone: string | null }
@@ -191,7 +192,11 @@ export async function POST(req: Request) {
     "tenantId" in tenantScope && tenantScope.tenantId
       ? ["tenant", String(tenantScope.tenantId)]
       : ["admin", auth.userId]
-  const cacheKey = buildCacheKey("worker_search", scope, { lat, lng, radius, place })
+  const isSmb =
+    "tenantId" in tenantScope && tenantScope.tenantId
+      ? await isSmbTenant(supabase, String(tenantScope.tenantId)).catch(() => false)
+      : false
+  const cacheKey = buildCacheKey("worker_search", scope, { lat, lng, radius, place, isSmb })
 
   const narrowed = await getOrSetCache(
     cacheKey,
@@ -318,11 +323,47 @@ export async function POST(req: Request) {
           ...(assignedRecruiterUserId ? { assigned_recruiter_user_id: assignedRecruiterUserId } : {}),
         }
       })
-      return narrowWorkerRowsByTenant(
+      const scopedRows = await narrowWorkerRowsByTenant(
         supabase,
         tenantScope,
         enriched as Record<string, unknown>[]
       )
+      if (tenantIdForApps && (await isSmbTenant(supabase, tenantIdForApps).catch(() => false))) {
+        const ids = scopedRows.map((r) => (typeof r.id === "string" ? r.id : "")).filter(Boolean)
+        const hiddenIds = new Set<string>()
+        if (ids.length > 0) {
+          const { data: appLinks } = await supabase
+            .from("job_applications")
+            .select("worker_id, job_requisitions(employment_type, placement_type)")
+            .eq("tenant_id", tenantIdForApps)
+            .in("worker_id", ids)
+          const byWorker = new Map<string, Array<{ employment_type?: unknown; placement_type?: unknown }>>()
+          for (const link of (appLinks ?? []) as Array<{
+            worker_id?: string | null
+            job_requisitions?: { employment_type?: unknown; placement_type?: unknown } | Array<{ employment_type?: unknown; placement_type?: unknown }> | null
+          }>) {
+            const wid = typeof link.worker_id === "string" ? link.worker_id.trim() : ""
+            if (!wid) continue
+            const job = Array.isArray(link.job_requisitions) ? link.job_requisitions[0] : link.job_requisitions
+            if (!job) continue
+            const list = byWorker.get(wid) ?? []
+            list.push(job)
+            byWorker.set(wid, list)
+          }
+          for (const [wid, jobs] of byWorker) {
+            if (jobs.length > 0 && jobs.every((j) => isStaffingOnlyRecordForSmb(j))) {
+              hiddenIds.add(wid)
+            }
+          }
+        }
+        return scopedRows
+          .filter((r) => {
+            const id = typeof r.id === "string" ? r.id : ""
+            return !hiddenIds.has(id) && !isStaffingOnlyRecordForSmb(r)
+          })
+          .map((r) => redactStaffingWorkerFields(r))
+      }
+      return scopedRows
     },
     CACHE_TTL_SECONDS.searchResults
   )

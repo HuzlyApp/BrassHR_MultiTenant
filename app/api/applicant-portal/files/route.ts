@@ -24,12 +24,13 @@ export async function GET(req: NextRequest) {
       .limit(1)
       .maybeSingle();
     if (latestApplicationError) throw latestApplicationError;
-    if (
-      await isApplicationDocumentAccessLocked(auth.supabase, {
+    const documentsLocked =
+      source !== "portal" &&
+      (await isApplicationDocumentAccessLocked(auth.supabase, {
         tenantId: auth.applicant.tenant_id,
         applicationId: latestApplication?.id ? String(latestApplication.id) : null,
-      })
-    ) {
+      }));
+    if (documentsLocked) {
       return NextResponse.json(
         { error: "Documents are not available for archived or closed applications." },
         { status: 403 }

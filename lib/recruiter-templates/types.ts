@@ -52,6 +52,9 @@ export type RecruiterTemplateRow = {
   updated_by: string | null;
   published_at: string | null;
   last_synced_at?: string | null;
+  edition_scope?: "both" | "staffing" | "smb";
+  has_client_merge_fields?: boolean;
+  flagged_client_merge_fields?: string[];
   created_at: string;
   updated_at: string;
 };
@@ -70,6 +73,9 @@ export type RecruiterTemplateListItem = Pick<
   | "status"
   | "firma_template_id"
   | "document_file_name"
+  | "edition_scope"
+  | "has_client_merge_fields"
+  | "flagged_client_merge_fields"
   | "created_at"
   | "updated_at"
   | "published_at"

@@ -6,6 +6,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import type { EmploymentType, JobRequisitionInput, SourceType } from "@/lib/jobs/types";
 import type { JobScreeningQuestionInput } from "@/lib/jobs/screening-questions";
 import { isMspRecruitAndRelease } from "@/lib/jobs/placement";
+import { JobFormFieldHint, SMB_DEPARTMENT_HINT, SMB_LOCATION_HINT } from "./JobFormFieldHint";
 import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import {
@@ -54,6 +55,8 @@ import { JobFormRequiredMark } from "./JobFormRequiredMark";
 
 export type ReviewEditFieldId =
   | "jobId"
+  | "department"
+  | "smbLocation"
   | "jobTitle"
   | "profession"
   | "jobLocation"
@@ -105,6 +108,8 @@ type Props = {
   /** CSS vars for portal (Radix mounts outside tenant branding wrapper). */
   brandVars?: CSSProperties;
   professions: JobFormOption[];
+  departments?: JobFormOption[];
+  locations?: JobFormOption[];
   employmentTypes: EmploymentType[];
   sourceTypes: SourceType[];
   employerOfRecordOptions: JobFormOption[];
@@ -235,6 +240,17 @@ function applicationDeadlineBounds() {
   };
 }
 
+function catalogChoices(
+  options: JobFormOption[],
+  selectedId: string | null | undefined,
+  selectedName: string | null | undefined,
+  fallbackName: string
+): JobFormOption[] {
+  const id = selectedId?.trim() ?? "";
+  if (!id || options.some((item) => item.id === id)) return options;
+  return [{ id, name: selectedName?.trim() || fallbackName }, ...options];
+}
+
 export function JobReviewEditModal({
   open,
   field,
@@ -244,6 +260,8 @@ export function JobReviewEditModal({
   brandStyle,
   brandVars,
   professions,
+  departments = [],
+  locations = [],
   employmentTypes,
   sourceTypes,
   employerOfRecordOptions,
@@ -378,6 +396,101 @@ export function JobReviewEditModal({
               isLocationField ? "overflow-visible pb-[22rem]" : "overflow-y-auto pb-8"
             }`}
           >
+            {/* Requisition # (SMB Edition FSD J12). Only the SMB review row opens this field. */}
+            {field === "jobId" ? (
+              <div>
+                <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-requisition-number">
+                  Requisition #
+                </label>
+                <input
+                  id="review-edit-requisition-number"
+                  className={JOB_FORM_INPUT_CLASS}
+                  value={draft.job.internalRequisitionNumber ?? ""}
+                  onChange={(event) => patchJob("internalRequisitionNumber", event.target.value)}
+                  placeholder="Optional, e.g. REQ-1024"
+                  autoComplete="off"
+                />
+              </div>
+            ) : null}
+
+            {field === "department" ? (
+              <JobFormFieldHint
+                id="review-edit-department-hint"
+                hint={SMB_DEPARTMENT_HINT}
+                label={
+                  <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-department">
+                    Department
+                  </label>
+                }
+              >
+                <select
+                  id="review-edit-department"
+                  aria-describedby="review-edit-department-hint"
+                  className={JOB_FORM_SELECT_CLASS}
+                  style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+                  value={draft.job.departmentId ?? ""}
+                  onChange={(event) => {
+                    const nextId = event.target.value || null;
+                    const selected = departments.find((item) => item.id === nextId);
+                    setDraft((current) => ({
+                      ...current,
+                      job: {
+                        ...current.job,
+                        departmentId: nextId,
+                        department: selected?.name ?? null,
+                      },
+                    }));
+                  }}
+                >
+                  <option value="">Select department</option>
+                  {catalogChoices(departments, draft.job.departmentId, draft.job.department, "Selected department").map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </JobFormFieldHint>
+            ) : null}
+
+            {field === "smbLocation" ? (
+              <JobFormFieldHint
+                id="review-edit-smb-location-hint"
+                hint={SMB_LOCATION_HINT}
+                label={
+                  <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-smb-location">
+                    Location
+                  </label>
+                }
+              >
+                <select
+                  id="review-edit-smb-location"
+                  aria-describedby="review-edit-smb-location-hint"
+                  className={JOB_FORM_SELECT_CLASS}
+                  style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+                  value={draft.job.facilityId ?? ""}
+                  onChange={(event) => {
+                    const nextId = event.target.value || null;
+                    const selected = locations.find((item) => item.id === nextId);
+                    setDraft((current) => ({
+                      ...current,
+                      job: {
+                        ...current.job,
+                        facilityId: nextId,
+                        facility: selected?.name ?? null,
+                      },
+                    }));
+                  }}
+                >
+                  <option value="">Select location</option>
+                  {catalogChoices(locations, draft.job.facilityId, draft.job.facility, "Selected location").map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </JobFormFieldHint>
+            ) : null}
+
             {/* Job ID hidden for now
             {field === "jobId" ? (
               <div>

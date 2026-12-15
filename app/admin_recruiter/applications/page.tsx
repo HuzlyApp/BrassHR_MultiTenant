@@ -168,6 +168,8 @@ import {
   type ApplicationListBucket,
 } from "@/lib/admin/staff-application-list-query";
 import { filterApplicationStatusesForSource } from "@/lib/jobs/msp-submission";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { workTypeForEdition } from "@/lib/admin/candidate-profile-view";
 
 type ApplicationStatus = string;
 
@@ -830,6 +832,7 @@ export default function JobApplicationsPage() {
   const brandStyle = brandingToCssVars(branding) as CSSProperties;
   const primaryColor = branding.primaryHex || BRAAS_PRIMARY;
   const router = useRouter();
+  const isSmb = useSeededTenantEdition() === "smb";
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const jobMenuRef = useRef<HTMLDivElement>(null);
@@ -1734,6 +1737,18 @@ export default function JobApplicationsPage() {
 
   const dynamicClientOptions = useMemo(() => {
     const set = new Set<string>();
+    // SMB Edition FSD A2: no clients, so the same filter lists job Departments instead.
+    if (isSmb) {
+      for (const job of jobOptions) {
+        const department = String((job as Record<string, unknown>).department ?? "").trim();
+        if (department) set.add(department);
+      }
+      for (const row of rows) {
+        const department = String(one(row.job_requisitions).department ?? "").trim();
+        if (department) set.add(department);
+      }
+      return ["All", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+    }
     for (const job of jobOptions) {
       const c = String(
         (job as Record<string, unknown>).facility_name ??
@@ -1759,7 +1774,7 @@ export default function JobApplicationsPage() {
     }
     const sorted = Array.from(set).sort((a, b) => a.localeCompare(b));
     return ["All", ...sorted];
-  }, [jobOptions, rows]);
+  }, [isSmb, jobOptions, rows]);
 
   const dynamicOwnerOptions = useMemo(() => {
     const set = new Set<string>();
@@ -2115,11 +2130,12 @@ export default function JobApplicationsPage() {
       });
     }
 
-    // Client filter
+    // Client filter (SMB: Department filter, FSD A2)
     if (clientFilter && clientFilter !== "All") {
       const normClient = clientFilter.toLowerCase().trim();
       next = next.filter((row) => {
         const job = one(row.job_requisitions);
+        if (isSmb) return String(job.department ?? "").toLowerCase().trim() === normClient;
         const c = String(
           job.facility_name ??
           job.client_name ??
@@ -2185,7 +2201,7 @@ export default function JobApplicationsPage() {
     }
 
     return sortApplicationRows(next, listSort);
-  }, [rows, resolvedActiveTab, locationFilter, listSort, candidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, statusOptions, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, listMeta.paged]);
+  }, [rows, resolvedActiveTab, locationFilter, listSort, candidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, statusOptions, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, listMeta.paged, isSmb]);
 
   const multiJobApplicantCount = useMemo(() => {
     if (listMeta.paged && !hasClientFilters) return listMeta.multiJobApplicantCount;
@@ -2294,9 +2310,12 @@ export default function JobApplicationsPage() {
     return `/admin_recruiter/applications/review?${params.toString()}`;
   }, [jobId, listingJobFilter, selectedIds, displayRows, rows]);
 
-  const listColumns = ensureActionsLast(
+  const rawListColumns = ensureActionsLast(
     listColumnOrder.length ? listColumnOrder : DEFAULT_APPLICATION_COLUMNS
   );
+  const listColumns = isSmb
+    ? rawListColumns.filter((id) => id !== "clientName")
+    : rawListColumns;
   // Selection is for export / archive / delete / analyze — not claim-gated.
   const allVisibleSelected =
     displayRows.length > 0 && displayRows.every((row) => selectedIds.has(row.id));
@@ -3513,7 +3532,13 @@ export default function JobApplicationsPage() {
         );
       }
       case "workType": {
-        const type = rowWorkType(row);
+        // SMB FSD A5: only W2 / 1099; EOR and RnR values are never shown.
+        const type = isSmb
+          ? workTypeForEdition(
+              row.work_type?.trim() || String(one(row.job_requisitions).employment_type ?? ""),
+              "smb"
+            )
+          : rowWorkType(row);
         if (!type) {
           return <span className="text-xs text-[#94A3B8]">—</span>;
         }
@@ -4003,6 +4028,7 @@ export default function JobApplicationsPage() {
 
       {/* Search & Filter Toolbar matching Figma */}
       <ApplicantsFilterBar
+        isSmb={isSmb}
         applicantQuery={candidateSearchQuery}
         onApplicantQueryChange={setCandidateSearchQuery}
         keywordQuery={keywordQuery}
@@ -4315,9 +4341,13 @@ export default function JobApplicationsPage() {
         key={editColumnsOpen ? "application-cols-open" : "application-cols-closed"}
         open={editColumnsOpen}
         onOpenChange={setEditColumnsOpen}
-        options={APPLICATION_EDITABLE_COLUMNS}
-        value={listColumnOrder.filter((id) => id !== "actions")}
-        defaultValue={DEFAULT_APPLICATION_COLUMNS.filter((id) => id !== "actions")}
+        options={
+          isSmb
+            ? APPLICATION_EDITABLE_COLUMNS.filter((col) => col.id !== "clientName")
+            : APPLICATION_EDITABLE_COLUMNS
+        }
+        value={listColumnOrder.filter((id) => id !== "actions" && (!isSmb || id !== "clientName"))}
+        defaultValue={DEFAULT_APPLICATION_COLUMNS.filter((id) => id !== "actions" && (!isSmb || id !== "clientName"))}
         title="Edit Columns"
         description="Choose which columns appear in the candidates list and drag to reorder them."
         onSave={(order) => {
@@ -4331,6 +4361,7 @@ export default function JobApplicationsPage() {
         key={editFiltersOpen ? "application-filters-open" : "application-filters-closed"}
         open={editFiltersOpen}
         onOpenChange={setEditFiltersOpen}
+        isSmb={isSmb}
         value={editFiltersValue}
         sortBy={sortBy}
         onSortByChange={handleSortByChange}

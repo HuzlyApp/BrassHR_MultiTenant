@@ -4,6 +4,7 @@ import { maskSensitiveIdentifier } from "@/lib/security/pii";
 import { PRIVATE_DOCUMENT_URL_TTL_SECONDS } from "@/lib/supabase/resolve-storage-accessible-url";
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@supabase/supabase-js"
+import { createResilientFetch } from "@/lib/supabase/resilient-fetch"
 import { resolveWorkerLocationFields } from "@/lib/admin/resolve-worker-location-fields"
 import {
   buildWorkerUpdatePayload,
@@ -109,7 +110,7 @@ export async function GET(req: NextRequest) {
     }
     const idCheck = parseRequiredUuid(workerIdRaw, "workerId")
     if (!idCheck.ok) {
-      return NextResponse.json({ error: idCheck.error }, { status: 400 })
+      return NextResponse.json({ error: "Worker not found" }, { status: 404 })
     }
     const workerId = idCheck.value
     const applicationIdRaw = req.nextUrl.searchParams.get("applicationId")?.trim() || ""
@@ -128,7 +129,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Supabase service role not configured" }, { status: 503 })
     }
 
-    const supabase = createClient(url, key)
+    const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: createResilientFetch() } })
     const selectedTenantId = await resolveStaffTenantId(supabase, auth)
     if (!selectedTenantId) return NextResponse.json({ error: "Select a company first." }, { status: 400 })
     const compactHeader = req.nextUrl.searchParams.get("view") === "header"
@@ -287,6 +288,30 @@ export async function GET(req: NextRequest) {
         application_applied_at: summary?.appliedAt ?? null,
       }, { headers: { "Cache-Control": "private, no-store" } })
     }
+
+    // These profile projections are independent of document URLs and workflow mapping.
+    // Start them together after authorization rather than serializing them at response time.
+    const profileDetailsPromise = Promise.all([
+      loadWorkerProfileEducation(supabase, workerId, { jobApplicationId: applicationId })
+        .then((result) => result.items).catch((error) => {
+          console.warn("[admin/worker-profile] education load", error)
+          return [] as Awaited<ReturnType<typeof loadWorkerProfileEducation>>["items"]
+        }),
+      loadWorkerProfileExperience(supabase, workerId, { jobApplicationId: applicationId })
+        .then((result) => result.items).catch((error) => {
+          console.warn("[admin/worker-profile] experience load", error)
+          return [] as Awaited<ReturnType<typeof loadWorkerProfileExperience>>["items"]
+        }),
+    ])
+    const applicationSummaryPromise = tenantIdForWorker
+      ? import("@/lib/jobs/application-statuses/attach-worker-application-status")
+          .then(({ getApplicationStatusSummaryForWorker }) => getApplicationStatusSummaryForWorker(supabase, { tenantId: tenantIdForWorker, workerId }))
+          .catch((error) => { console.warn("[admin/worker-profile] application summary lookup", error); return null })
+      : Promise.resolve(null)
+    const profileLocationPromise = supabase.from("applicant_profiles").select("city_state_zip")
+      .eq("tenant_id", selectedTenantId).eq("worker_id", workerId)
+      .order("updated_at", { ascending: false }).limit(1).maybeSingle()
+      .then(({ data }) => asTrimmedString(data?.city_state_zip))
 
     const { data: docRow } = docResult
 
@@ -716,6 +741,7 @@ export async function GET(req: NextRequest) {
         .from("activity_logs")
         .select("id, action, entity_type, entity_id, user_id, details, created_at")
         .eq("entity_type", "job_application")
+        .eq("tenant_id", selectedTenantId)
         .in("entity_id", jobApplicationIds)
         .order("created_at", { ascending: false })
         .limit(50)
@@ -743,7 +769,8 @@ export async function GET(req: NextRequest) {
     const activityWithActors = await resolveActivityActorNames(supabase, mergedActivityRows, selectedTenantId)
     const activityLogs = collapseRepeatedProfileViews(activityWithActors.map((row) => ({
       id: row.id ?? null,
-      action: asTrimmedString(row.action),
+      action: (row.details as Record<string, unknown> | null)?.on_behalf_of_candidate === true && row.action === "workflow_step.staff_complete"
+        ? "workflow_step.on_behalf_complete" : asTrimmedString(row.action),
       entity_type: asTrimmedString(row.entity_type),
       entity_id: row.entity_id ?? null,
       details: row.details ?? null,
@@ -866,6 +893,7 @@ export async function GET(req: NextRequest) {
         const { error: promoteErr } = await supabase
           .from("worker")
           .update({ status: "for_approval", updated_at: now })
+          .eq("tenant_id", selectedTenantId)
           .eq("id", workerId)
         if (!promoteErr) {
           statusNorm = "for_approval"
@@ -876,20 +904,7 @@ export async function GET(req: NextRequest) {
       console.warn("[admin/worker-profile] for_approval promotion", promoteErr)
     }
 
-    let appSummary: import("@/lib/jobs/application-statuses/attach-worker-application-status").WorkerApplicationStatusSummary | null = null
-    if (tenantIdForWorker) {
-      try {
-        const { getApplicationStatusSummaryForWorker } = await import(
-          "@/lib/jobs/application-statuses/attach-worker-application-status"
-        )
-        appSummary = await getApplicationStatusSummaryForWorker(supabase, {
-          tenantId: tenantIdForWorker,
-          workerId,
-        })
-      } catch (appErr) {
-        console.warn("[admin/worker-profile] application summary lookup", appErr)
-      }
-    }
+    const appSummary = await applicationSummaryPromise
 
     const { formatApplicationReferenceSourceLabel } = await import(
       "@/lib/jobs/application-reference-source"
@@ -923,6 +938,7 @@ export async function GET(req: NextRequest) {
             "industry_key, source_type, profession_id, specialty_id, specialty, internal_requisition_number, external_requisition_id, professions(name)"
           )
           .eq("id", resolvedJobRequisitionId)
+          .eq("tenant_id", selectedTenantId)
           .maybeSingle()
         if (jobIndustryErr) {
           console.warn("[admin/worker-profile] job industry lookup", jobIndustryErr)
@@ -1074,20 +1090,7 @@ export async function GET(req: NextRequest) {
     }
 
 
-    let applicantLocationFallback: string | null = null
-    if (tenantIdForWorker) {
-      const { data: profileRows } = await supabase
-        .from("applicant_profiles")
-        .select("city_state_zip")
-        .eq("tenant_id", tenantIdForWorker)
-        .eq("worker_id", workerId)
-        .order("updated_at", { ascending: false })
-        .limit(1)
-      applicantLocationFallback = asTrimmedString(
-        (profileRows?.[0] as { city_state_zip?: string | null } | undefined)?.city_state_zip
-      )
-    }
-
+    const applicantLocationFallback = await profileLocationPromise
     const resolvedLocation = resolveWorkerLocationFields({
       city: asTrimmedString(w.city),
       state: asTrimmedString(w.state),
@@ -1095,25 +1098,7 @@ export async function GET(req: NextRequest) {
       fallbackLocation: applicantLocationFallback,
     })
 
-    let educationItems: Awaited<ReturnType<typeof loadWorkerProfileEducation>>["items"] = []
-    try {
-      const loadedEducation = await loadWorkerProfileEducation(supabase, workerId, {
-        jobApplicationId: applicationId,
-      })
-      educationItems = loadedEducation.items
-    } catch (educationErr) {
-      console.warn("[admin/worker-profile] education load", educationErr)
-    }
-
-    let experienceItems: Awaited<ReturnType<typeof loadWorkerProfileExperience>>["items"] = []
-    try {
-      const loadedExperience = await loadWorkerProfileExperience(supabase, workerId, {
-        jobApplicationId: applicationId,
-      })
-      experienceItems = loadedExperience.items
-    } catch (experienceErr) {
-      console.warn("[admin/worker-profile] experience load", experienceErr)
-    }
+    const [educationItems, experienceItems] = await profileDetailsPromise
 
     void writeActivityLog({
       actorUserId: auth.devBypass ? null : auth.userId,

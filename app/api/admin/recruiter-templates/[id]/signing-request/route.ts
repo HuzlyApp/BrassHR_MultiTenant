@@ -6,7 +6,10 @@ import {
 import {
   createRecruiterTemplateSigningRequest,
   createSigningRequestFromDuplicate,
+  getRecruiterTemplateDetail,
 } from "@/lib/recruiter-templates/service";
+import { findClientMergeFieldsInRecruiterTemplate } from "@/lib/recruiter-templates/smb-template-guard";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import { createSigningRequestSchema } from "@/lib/recruiter-templates/validation";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -17,6 +20,21 @@ export async function POST(req: NextRequest, context: RouteContext) {
     if (ctx instanceof NextResponse) return ctx;
 
     const { id } = await context.params;
+    const smb = await isSmbTenant(ctx.supabase, ctx.tenantId).catch(() => false);
+    if (smb) {
+      const detail = await getRecruiterTemplateDetail(ctx.supabase, ctx.tenantId, id);
+      const mergeCheck = findClientMergeFieldsInRecruiterTemplate(detail);
+      if (mergeCheck.hasClientMergeFields) {
+        return NextResponse.json(
+          {
+            error: `Templates with client merge fields cannot be sent in SMB Edition: ${mergeCheck.matchedFields.join(", ")}`,
+            code: "EDITION_GATED",
+            flagged_client_merge_fields: mergeCheck.matchedFields,
+          },
+          { status: 400 }
+        );
+      }
+    }
     const url = new URL(req.url);
     const mode = url.searchParams.get("mode");
 

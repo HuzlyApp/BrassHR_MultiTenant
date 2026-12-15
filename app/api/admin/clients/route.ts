@@ -11,6 +11,7 @@ import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { parseContactPersonFromAbout } from "@/lib/facilities/address";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { formatApiError } from "@/lib/api/format-api-error";
+import { requireStaffingEdition } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -143,6 +144,9 @@ export async function GET(req: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
     const limit = Math.max(1, Math.min(100, parseInt(searchParams.get("limit") || "5", 10) || 5));
     const tenantId = scope.tenantId;
+
+    const editionDenied = await requireStaffingEdition(supabase, tenantId);
+    if (editionDenied) return editionDenied;
 
     const [clientsRes, facilitiesRes, shiftsRes, assignmentsRes] = await Promise.all([
       supabase
@@ -306,6 +310,9 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+
+    const editionDenied = await requireStaffingEdition(supabase, scope.tenantId);
+    if (editionDenied) return editionDenied;
     const companyName = String(body.companyName ?? body.company_name ?? "").trim();
     const nameError = validateClientCompanyName(companyName);
     if (nameError) return NextResponse.json({ error: nameError }, { status: 400 });

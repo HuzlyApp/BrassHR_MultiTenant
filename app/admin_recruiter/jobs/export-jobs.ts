@@ -4,7 +4,7 @@ import {
   formatExportDate,
   type ExportColumn,
 } from "@/lib/admin/export-list-download";
-import type { JobColumnId } from "./job-columns";
+import { filterJobColumnsForEdition, type JobColumnId } from "./job-columns";
 import {
   applicantCount,
   formatJobListCommissionFeeText,
@@ -158,14 +158,31 @@ function flattenBuilders(
  * Falls back to a full default set when order is empty / only actions.
  */
 export function buildJobExportColumns(
-  columnOrder?: JobColumnId[] | null
+  columnOrder?: JobColumnId[] | null,
+  isSmb = false
 ): ExportColumn<JobListRow>[] {
-  const ordered = (columnOrder ?? [])
-    .filter((id): id is JobColumnId => typeof id === "string" && id !== "actions");
+  // SMB Edition FSD J4: MSP/Client, MSP Source Job ID and Commission Fee never export for SMB.
+  const ordered = filterJobColumnsForEdition(
+    (columnOrder ?? []).filter(
+      (id): id is JobColumnId => typeof id === "string" && id !== "actions"
+    ),
+    isSmb
+  );
+  const defaults = filterJobColumnsForEdition(DEFAULT_EXPORT_COLUMN_IDS, isSmb);
 
-  const fromVisible = flattenBuilders(ordered.length ? ordered : DEFAULT_EXPORT_COLUMN_IDS);
-  const columns =
-    fromVisible.length > 0 ? fromVisible : flattenBuilders(DEFAULT_EXPORT_COLUMN_IDS);
+  const fromVisible = flattenBuilders(ordered.length ? ordered : defaults);
+  const built = fromVisible.length > 0 ? fromVisible : flattenBuilders(defaults);
+  // SMB Edition FSD J5: Placement type exports Remote / Hybrid / On-site only.
+  const columns = isSmb
+    ? built.map((col) =>
+        col.header === "Placement type"
+          ? { ...col, value: (row: JobListRow) => jobPlacementType(row, true) }
+          : col
+      )
+    : built;
+
+  // SMB Edition FSD J4: every SMB job is internal, so the Internal / MSP Source Type column is dropped.
+  if (isSmb) return columns.filter((col) => col.header !== SOURCE_TYPE_COLUMN.header);
 
   const hasSource = columns.some((col) => col.header === SOURCE_TYPE_COLUMN.header);
   return hasSource ? columns : [SOURCE_TYPE_COLUMN, ...columns];
@@ -173,16 +190,16 @@ export function buildJobExportColumns(
 
 export function exportJobsCsv(
   rows: JobListRow[],
-  options?: { columnOrder?: JobColumnId[] | null; filename?: string }
+  options?: { columnOrder?: JobColumnId[] | null; filename?: string; isSmb?: boolean }
 ) {
-  const columns = buildJobExportColumns(options?.columnOrder);
+  const columns = buildJobExportColumns(options?.columnOrder, options?.isSmb);
   exportRowsAsCsv(rows, columns, options?.filename ?? "jobs.csv");
 }
 
 export function exportJobsXls(
   rows: JobListRow[],
-  options?: { columnOrder?: JobColumnId[] | null; filename?: string }
+  options?: { columnOrder?: JobColumnId[] | null; filename?: string; isSmb?: boolean }
 ) {
-  const columns = buildJobExportColumns(options?.columnOrder);
+  const columns = buildJobExportColumns(options?.columnOrder, options?.isSmb);
   exportRowsAsXls(rows, columns, options?.filename ?? "jobs.xls");
 }

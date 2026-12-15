@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Edge, Node } from "@xyflow/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
+import { isUuid } from "@/lib/validation/uuid";
 import toast from "react-hot-toast";
 
 import BuilderWorkflowHeaderSlots from "@/app/admin_recruiter/components/BuilderWorkflowHeaderSlots";
@@ -355,6 +356,11 @@ export default function TenantOnboardingWorkflowBuilder({
       setFlowProfessionName(null);
       setFlowEmploymentType(null);
       setFlowLoadError(null);
+      return;
+    }
+    if (!isUuid(flowIdFromUrl)) {
+      setEditingFlow(null);
+      setFlowLoadError("Flow not found");
       return;
     }
     if (!tenantId) return;
@@ -1489,8 +1495,9 @@ export default function TenantOnboardingWorkflowBuilder({
     return true;
   }, [editingTemplate, isViewOnly]);
 
+  const flowMissing = Boolean(flowLoadError) || Boolean(flowIdFromUrl && !isUuid(flowIdFromUrl));
   const dashboardHeaderSlots =
-    isDashboard && workflowHeader ? (
+    isDashboard && workflowHeader && !flowMissing && (!flowIdFromUrl || editingFlow) ? (
       <BuilderWorkflowHeaderSlots
         title={flowTitle}
         editableTitle={!isViewOnly}
@@ -1567,12 +1574,12 @@ export default function TenantOnboardingWorkflowBuilder({
       content
     );
 
-  if (flowLoadError) {
+  if (flowMissing) {
     return wrapDashboard(
       <div className="flex h-full min-h-[400px] flex-col items-center justify-center p-8 text-center">
         <div className="max-w-md rounded-2xl border border-red-200 bg-red-50 p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-red-900">Workflow Not Found</h2>
-          <p className="mt-2 text-sm text-red-700">{flowLoadError}</p>
+          <p className="mt-2 text-sm text-red-700">{flowLoadError || "Flow not found"}</p>
           <div className="mt-4 flex justify-center gap-3">
             <button
               type="button"

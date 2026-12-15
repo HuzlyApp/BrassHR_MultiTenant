@@ -667,11 +667,12 @@ export default function InterviewsPageClient({
       endsAt: interview.endsAt || interview.startsAt,
       timezone: EASTERN_TIME_ZONE,
       title: interview.title,
+      interviewRound: interview.interviewRound ?? "interview",
       meetingType: interview.meetingType || "online",
       meetingLink: interview.meetingLink,
       location: interview.location,
       notes: interview.notes,
-      candidateNotes: null,
+      candidateNotes: interview.candidateNotes ?? null,
       interviewers: interview.interviewers.map((item) => ({
         userId: item.userId,
         email: item.email,

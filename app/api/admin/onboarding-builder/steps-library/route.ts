@@ -4,6 +4,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-effective-tenant";
 import type { OnboardingDbClient } from "@/lib/onboarding/load-tenant-config";
 import { loadOnboardingStepLibrary } from "@/lib/onboarding/load-step-library";
+import { isSmbTenant, removeStaffingOnlyLibrarySteps } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -30,7 +31,14 @@ export async function GET() {
       );
     }
 
-    const categories = await loadOnboardingStepLibrary(supabase as OnboardingDbClient, tenantId);
+    const library = await loadOnboardingStepLibrary(supabase as OnboardingDbClient, tenantId);
+    // SMB FSD P2: the MSP / client Submission stage is Staffing-only. If the edition cannot be
+    // read, keep the full library: a Staffing tenant must never lose steps it relies on.
+    const smb = await isSmbTenant(supabase, tenantId).catch((editionError: unknown) => {
+      console.error("[onboarding-builder/steps-library] edition lookup failed; showing full library", editionError);
+      return false;
+    });
+    const categories = smb ? removeStaffingOnlyLibrarySteps(library) : library;
 
     if (!categories.length) {
       return NextResponse.json({

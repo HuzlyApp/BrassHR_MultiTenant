@@ -106,6 +106,42 @@ describe("AdminConsolePanel resend invitation", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([["facility_manager", "Facility Manager"], ["client_portal", "Client"]])("requires and submits explicit facility grants when inviting %s", async (roleKey, label) => {
+    const clientId = "11111111-1111-4111-8111-111111111111";
+    const facilityId = "22222222-2222-4222-8222-222222222222";
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith("facility-options")) return { ok: true, json: async () => ({ clients: [{ id: clientId, name: "Clinic Client" }], availableFacilities: [{ id: facilityId, name: "Clinic Facility", clientId }], clientId: null, facilities: [] }) } as Response;
+      if (init?.method === "POST") return { ok: true, json: async () => ({ user: { status: "pending" } }) } as Response;
+      return { ok: true, json: async () => ({ users: [], roles: [{ key: "recruiter", label: "Recruiter", isAdmin: false }, { key: "facility_manager", label: "Facility Manager", isAdmin: false }, { key: "client_portal", label: "Client", isAdmin: false }] }) } as Response;
+    });
+    render(<AdminConsolePanel />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Invite User" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Invite User" }));
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Facility" } });
+    fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Manager" } });
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "facility.manager@clinic.org" } });
+    fireEvent.click(screen.getByRole("button", { name: "Role", exact: true }));
+    fireEvent.click(screen.getByRole("option", { name: label, exact: true }));
+    const client = await screen.findByRole("combobox", { name: roleKey === "client_portal" ? "Client organization" : "Facility Manager client" });
+    expect(client).toBeVisible();
+    expect(screen.getByText("Client and facility access")).toBeVisible();
+    const send = screen.getByRole("button", { name: "Send invitation" });
+    expect(send).toBeDisabled();
+    fireEvent.submit(send.closest("form")!);
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose a client before sending this invitation.");
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    fireEvent.change(client, { target: { value: clientId } });
+    expect(screen.queryByText("Choose a client before sending this invitation.")).not.toBeInTheDocument();
+    expect(send).toBeEnabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Clinic Facility", exact: true }));
+    if (roleKey === "client_portal") expect(screen.queryByRole("checkbox", { name: "Allow assigning and unassigning people" })).not.toBeInTheDocument();
+    else expect(screen.getByRole("checkbox", { name: "Allow assigning and unassigning people" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    const post = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "POST")!;
+    expect(JSON.parse(String(post[1]?.body))).toMatchObject({ role: roleKey, facilityAccess: { clientId, facilities: [{ facilityId, canManageAssignments: false }] } });
+  });
+
   it("splits admins and recruiters and keeps resend in the row menu", async () => {
     const user = userEvent.setup();
     render(<AdminConsolePanel />);
@@ -175,6 +211,44 @@ describe("AdminConsolePanel resend invitation", () => {
     expect(screen.getByRole("button", { name: "Send invitation" })).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("real inbox you control");
     expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  });
+
+  it("changes a pending invitation role through the invitation route", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/api/admin/users") && method === "GET") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            users: [{ ...pendingRecruiter, canChangeRole: true }],
+            roles: [
+              { key: "admin", label: "Admin", isAdmin: true },
+              { key: "recruiter", label: "Recruiter", isAdmin: false },
+            ],
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    render(<AdminConsolePanel />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Recruiters" })).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Recruiters" }));
+    await waitFor(() => expect(screen.getByText("Ada Lovelace")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Actions for Ada Lovelace" }));
+    await user.click(screen.getByRole("menuitem", { name: "Change to Admin" }));
+    await user.click(screen.getByRole("button", { name: "Change role" }));
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/admin/users/invitations/inv-recruiter",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ action: "change_role", role: "admin" }),
+        })
+      );
+    });
   });
 
   it("posts the invitation id when resend is clicked", async () => {

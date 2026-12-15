@@ -16,8 +16,9 @@ type AccountDataContextValue = AccountData & {
 
 const AccountDataContext = createContext<AccountDataContextValue | null>(null);
 
-export function AccountDataProvider({ children }: { children: ReactNode }) {
-  const value = useAccountDataQuery();
+export function AccountDataProvider({ children, initialData }: { children: ReactNode; initialData?: AccountData }) {
+  const live = useAccountDataQuery(!initialData);
+  const value = initialData ? { ...initialData, loading: false, error: null, refresh: async () => {} } : live;
   return <AccountDataContext.Provider value={value}>{children}</AccountDataContext.Provider>;
 }
 

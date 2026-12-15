@@ -4,12 +4,18 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import AuthenticatorChallengeCard from "@/app/components/auth/AuthenticatorChallengeCard";
-import { readAuthenticatorChallengeState } from "@/lib/auth/authenticator-mfa";
+import {
+  AUTHENTICATOR_ISSUER_FALLBACK,
+  enrollAuthenticator,
+  listAuthenticatorFactors,
+  readAuthenticatorChallengeState,
+  verifyAuthenticatorCode,
+} from "@/lib/auth/authenticator-mfa";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { getBrowserSession, isAuthLockContentionError } from "@/lib/auth/browser-session";
 import { recruiterLogoutLoginHref } from "@/lib/auth/recruiter-sign-in";
 
-type StaffGate = "checking" | "ready" | "challenge" | "unavailable";
+type StaffGate = "checking" | "ready" | "challenge" | "enroll_external_mfa" | "unavailable";
 
 /**
  * Sends anonymous sessions back to sign-in, and holds the admin app until a
@@ -19,6 +25,10 @@ export function AdminStaffAuthGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [gate, setGate] = useState<StaffGate>("checking");
   const [checkAttempt, setCheckAttempt] = useState(0);
+  const [enrollData, setEnrollData] = useState<{ factorId: string; qrSrc: string; secret: string } | null>(null);
+  const [enrollCode, setEnrollCode] = useState("");
+  const [enrollError, setEnrollError] = useState<string | null>(null);
+  const [enrollBusy, setEnrollBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,13 +58,40 @@ export function AdminStaffAuthGuard({ children }: { children: ReactNode }) {
       try {
         const challengeState = await readAuthenticatorChallengeState(supabaseBrowser);
         if (cancelled || requestId !== request) return;
-        setGate(
-          challengeState === "challenge"
-            ? "challenge"
-            : challengeState === "unavailable"
-              ? "unavailable"
-              : "ready"
-        );
+        if (challengeState === "challenge") {
+          setGate("challenge");
+          return;
+        }
+        if (challengeState === "unavailable") {
+          setGate("unavailable");
+          return;
+        }
+        // Mandatory MFA check for external / third-party users who have not yet enrolled TOTP.
+        try {
+          const accessRes = await fetch("/api/admin/access", { cache: "no-store" });
+          if (accessRes.ok) {
+            const access = (await accessRes.json()) as { externalMfaRequired?: boolean };
+            if (access?.externalMfaRequired === true) {
+              const factors = await listAuthenticatorFactors(supabaseBrowser);
+              const hasVerified = factors.some((f) => f.status === "verified");
+              if (!hasVerified) {
+                const enrolled = await enrollAuthenticator(supabaseBrowser, AUTHENTICATOR_ISSUER_FALLBACK);
+                if (cancelled || requestId !== request) return;
+                setEnrollData(enrolled);
+                setGate("enroll_external_mfa");
+                return;
+              }
+            }
+          }
+        } catch (mfaCheckError) {
+          if (cancelled || requestId !== request) return;
+          if (mfaCheckError instanceof Error && /authenticator/i.test(mfaCheckError.message)) {
+            setEnrollError(mfaCheckError.message);
+            setGate("enroll_external_mfa");
+            return;
+          }
+        }
+        setGate("ready");
       } catch (error) {
         if (cancelled || requestId !== request) return;
         if (isAuthLockContentionError(error)) {
@@ -114,6 +151,94 @@ export function AdminStaffAuthGuard({ children }: { children: ReactNode }) {
           router.replace(recruiterLogoutLoginHref());
         }}
       />
+    );
+  }
+
+  if (gate === "enroll_external_mfa") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F4F4] px-4 py-8">
+        <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-[#111827]">Multi-Factor Authentication Required</h2>
+          <p className="mt-1 text-sm text-[#4B5563]">
+            External partner accounts must set up an authenticator app before accessing organization data.
+          </p>
+          {enrollData ? (
+            <div className="mt-4 space-y-4">
+              <div className="flex justify-center rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={enrollData.qrSrc} alt="Authenticator QR Code" className="h-40 w-40" />
+              </div>
+              <div className="rounded-lg bg-[#F9FAFB] px-3 py-2 text-xs text-[#374151]">
+                Setup key: <code className="font-mono font-semibold select-all">{enrollData.secret}</code>
+              </div>
+              <form
+                className="space-y-3"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!enrollData || enrollBusy) return;
+                  setEnrollError(null);
+                  setEnrollBusy(true);
+                  try {
+                    await verifyAuthenticatorCode(supabaseBrowser, enrollData.factorId, enrollCode);
+                    setGate("ready");
+                  } catch (err) {
+                    setEnrollError(err instanceof Error ? err.message : "Verification failed.");
+                  } finally {
+                    setEnrollBusy(false);
+                  }
+                }}
+              >
+                <label className="block text-xs font-medium text-[#374151]">
+                  6-digit code
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={enrollCode}
+                    onChange={(e) => setEnrollCode(e.target.value)}
+                    placeholder="123456"
+                    className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm tracking-widest"
+                  />
+                </label>
+                {enrollError && <p className="text-xs text-red-600">{enrollError}</p>}
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await supabaseBrowser.auth.signOut();
+                      router.replace(recruiterLogoutLoginHref());
+                    }}
+                    className="h-9 rounded-lg border border-[#D1D5DB] px-3 text-sm font-medium text-[#374151]"
+                  >
+                    Sign out
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={enrollBusy}
+                    className="h-9 rounded-lg bg-[#012352] px-4 text-sm font-medium text-white disabled:opacity-60"
+                  >
+                    {enrollBusy ? "Verifying..." : "Verify & Continue"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {enrollError && <p className="text-sm text-red-600">{enrollError}</p>}
+              <button
+                type="button"
+                onClick={() => {
+                  setGate("checking");
+                  setCheckAttempt((a) => a + 1);
+                }}
+                className="h-9 rounded-lg bg-[#012352] px-4 text-sm font-medium text-white"
+              >
+                Retry Setup
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
     );
   }
 

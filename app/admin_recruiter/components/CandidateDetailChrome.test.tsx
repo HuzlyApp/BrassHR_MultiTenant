@@ -32,10 +32,11 @@ describe("persistent candidate header", () => {
     act(() => dispatchCandidatePipelineRefresh(workerId, { statusName: "Follow Up", statusId: "follow" }));
     expect(screen.getByText("Follow Up")).toBeInTheDocument();
   });
-  it("shows the applied job identifier when there is no external MSP requisition number", async () => {
-    mocks.load.mockResolvedValueOnce({ ok: true, payload: { worker: { first_name: "QA" }, job_requisition_id: "applied-job-a" } });
+  it("does not expose the database UUID when there is no display job identifier", async () => {
+    mocks.load.mockResolvedValueOnce({ ok: true, payload: { worker: { first_name: "QA" }, job_requisition_id: "11111111-1111-4111-8111-111111111111" } });
     render(<CandidateDetailChrome>Profile</CandidateDetailChrome>);
-    await waitFor(() => expect(screen.getByTestId("job-id")).toHaveTextContent("applied-job-a"));
+    await waitFor(() => expect(mocks.load).toHaveBeenCalled());
+    expect(screen.getByTestId("job-id")).toBeEmptyDOMElement();
   });
   it("counts the same 25 pre-hire steps on Profile and Pre-hire instead of mixing in 19 post-hire steps", async () => {
     mocks.load.mockResolvedValueOnce({ ok: true, payload: { worker: { first_name: "QA" }, onboardingSteps: [

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { ChevronDown, ChevronUp, Shield } from "lucide-react";
 import { BrandColoredSvg } from "@/app/admin_recruiter/components/hire-stage/BrandColoredSvg";
+import { brandScaledFontSize, brandScaledLineHeight } from "@/lib/tenant/tenant-branding";
 
 type StageUiStatus = "completed" | "current" | "locked";
 
@@ -673,7 +674,7 @@ function PostHireSummaryBanner({
             </span>
             <p
               className="mt-2 truncate font-semibold"
-              style={{ color: "#012352", fontSize: 18, lineHeight: "28px" }}
+              style={{ color: "#012352", fontSize: brandScaledFontSize(18), lineHeight: brandScaledLineHeight(28) }}
             >
               James Michael Aragon
             </p>
@@ -783,9 +784,9 @@ function PostTaskCard({ task }: { task: PostTask }) {
           style={{
             color: locked ? "#9CA3AF" : "#000000",
             fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif",
-            fontSize: 16.1,
+            fontSize: brandScaledFontSize(16.1),
             fontWeight: 600,
-            lineHeight: "22px",
+            lineHeight: brandScaledLineHeight(22),
           }}
         >
           {task.title}
@@ -965,9 +966,9 @@ function PostStageColumn({
             style={{
               color: "#000000",
               fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif",
-              fontSize: 21.12,
+              fontSize: brandScaledFontSize(21.12),
               fontWeight: 600,
-              lineHeight: "30px",
+              lineHeight: brandScaledLineHeight(30),
             }}
           >
             {stage.name}

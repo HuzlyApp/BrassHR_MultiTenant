@@ -1,5 +1,27 @@
 export type InterviewMeetingType = "online" | "phone" | "in_person";
 
+/** Hiring journey step a booking belongs to: Interview or Follow-up interview. */
+export type InterviewRound = "interview" | "follow_up";
+
+export const INTERVIEW_ROUND_OPTIONS: ReadonlyArray<{ value: InterviewRound; label: string }> = [
+  { value: "interview", label: "Interview" },
+  { value: "follow_up", label: "Follow-up interview" },
+];
+
+/** Longest candidate message kept; it is emailed and shown to staff. */
+export const CANDIDATE_NOTES_MAX_LENGTH = 2000;
+
+/** Trimmed candidate message, or null when empty or not a string. */
+export function normalizeCandidateNotes(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.trim();
+  return text ? text.slice(0, CANDIDATE_NOTES_MAX_LENGTH) : null;
+}
+
+export function parseInterviewRound(raw: unknown): InterviewRound {
+  return String(raw ?? "").trim().toLowerCase() === "follow_up" ? "follow_up" : "interview";
+}
+
 export type ScheduleInterviewInterviewer = {
   userId?: string | null;
   email: string;
@@ -14,6 +36,8 @@ export type ScheduleInterviewPayload = {
   endsAt: string;
   timezone: string;
   title: string;
+  /** Omitted by older callers; the API treats that as a first-round interview. */
+  interviewRound?: InterviewRound;
   meetingType: InterviewMeetingType;
   meetingLink?: string | null;
   location?: string | null;

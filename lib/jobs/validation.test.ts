@@ -20,6 +20,11 @@ const validJob: JobRequisitionInput = {
 };
 
 describe("job requisition validation", () => {
+  it("never requires a department or location to publish (optional for SMB too)", () => {
+    const errors = validatePublishableJob(validJob, "workflow-1");
+    expect(errors.departmentId).toBeUndefined();
+    expect(errors.facilityId).toBeUndefined();
+  });
   it.each([0, 1.5, 1000, 99999999])("rejects invalid position count %s on draft and publish requests", numberOfPositions => {
     for (const action of ["save_draft", "publish"]) {
       expect(jobMutationSchema.safeParse({ action, job: { ...validJob, numberOfPositions } }).success).toBe(false);

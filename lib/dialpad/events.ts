@@ -9,6 +9,7 @@ export type DialpadEvent = {
   external_id: string;
   payload: Record<string, unknown>;
   received_at?: string;
+  person_ids?: string[];
 };
 
 export function verifyDialpadEvent(token: string, secret: string): Record<string, unknown> {

@@ -451,11 +451,20 @@ export async function listWorkerResumesForApplicant(
 
   if (error) throw error;
   const rows = (data ?? []) as WorkerResumeRow[];
-  let items = rows.map(serializeWorkerResume);
-  items = await enrichResumeJobTitles(supabase, workerId, tenantId, items);
-  return enrichResumeUploaders(supabase, workerId, tenantId, items, rows, {
-    includeUploaderPhotos: options?.includeUploaderPhotos !== false,
-  });
+  const items = rows.map(serializeWorkerResume);
+  // These enrichments read independent metadata; neither needs the other's result.
+  const [titledItems, uploadedItems] = await Promise.all([
+    enrichResumeJobTitles(supabase, workerId, tenantId, items),
+    enrichResumeUploaders(supabase, workerId, tenantId, items, rows, {
+      includeUploaderPhotos: options?.includeUploaderPhotos !== false,
+    }),
+  ]);
+  const titlesById = new Map(titledItems.map((item) => [item.id, item]));
+  return uploadedItems.map((item) => ({
+    ...item,
+    jobTitle: titlesById.get(item.id)?.jobTitle ?? null,
+    jobApplicationId: titlesById.get(item.id)?.jobApplicationId ?? item.jobApplicationId,
+  }));
 }
 
 type WorkerApplicationForResume = {
@@ -567,6 +576,7 @@ async function enrichResumeUploaders(
     const { data: staffRows, error: staffError } = await supabase
       .from("users")
       .select("id, first_name, last_name, profile_photo")
+      .eq("tenant_id", tenantId)
       .in("id", staffIdsToLoad);
     if (staffError) throw staffError;
     await Promise.all(

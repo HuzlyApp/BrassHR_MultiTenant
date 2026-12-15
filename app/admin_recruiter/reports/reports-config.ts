@@ -416,17 +416,37 @@ export const REPORT_DEFINITIONS: ReportDefinition[] = [
   },
 ];
 
-export function getCategoryCount(categoryId: ReportCategoryId): number {
-  if (categoryId === "all") return REPORT_DEFINITIONS.length;
-  return REPORT_DEFINITIONS.filter((r) => r.category === categoryId).length;
+type ReportEdition = "smb" | "staffing" | null | undefined;
+
+/** Finance (margin / billing) reports are Staffing-only (SMB FSD R1). */
+const SMB_HIDDEN_REPORT_CATEGORIES: ReadonlySet<ReportCategoryId> = new Set(["finance"]);
+
+function isReportCategoryHidden(categoryId: ReportCategoryId, edition: ReportEdition): boolean {
+  return edition === "smb" && SMB_HIDDEN_REPORT_CATEGORIES.has(categoryId);
+}
+
+/** Report Center categories for the tenant edition. Staffing (or unknown) keeps every category. */
+export function reportCategoriesForEdition(edition: ReportEdition): ReportCategory[] {
+  return REPORT_CATEGORIES.filter((category) => !isReportCategoryHidden(category.id, edition));
+}
+
+function reportDefinitionsForEdition(edition: ReportEdition): ReportDefinition[] {
+  return REPORT_DEFINITIONS.filter((report) => !isReportCategoryHidden(report.category, edition));
+}
+
+export function getCategoryCount(categoryId: ReportCategoryId, edition?: ReportEdition): number {
+  const reports = reportDefinitionsForEdition(edition);
+  if (categoryId === "all") return reports.length;
+  return reports.filter((r) => r.category === categoryId).length;
 }
 
 export function getReportsForCategory(
   categoryId: ReportCategoryId,
   searchQuery: string,
   suggestedOnly = false,
+  edition?: ReportEdition,
 ): ReportDefinition[] {
-  let reports = REPORT_DEFINITIONS;
+  let reports = reportDefinitionsForEdition(edition);
 
   if (categoryId !== "all") {
     reports = reports.filter((r) => r.category === categoryId);

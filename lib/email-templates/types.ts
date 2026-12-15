@@ -59,4 +59,6 @@ export type AdminEmailTemplateItem = {
   version: number;
   status: EmailTemplateStatus;
   is_active: boolean;
+  has_client_merge_fields?: boolean;
+  flagged_client_merge_fields?: string[];
 };

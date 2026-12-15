@@ -11,6 +11,7 @@ it("uses nonces without inline scripts, production eval, or unrestricted connect
   expect(connections).toContain("https://database.supabase.co");
   expect(connections).toContain("wss://database.supabase.co");
   expect(connections).not.toMatch(/(?:^|\s)(?:https:|wss:|\*)(?:\s|$)/);
+  expect(policy).toContain("frame-src 'self' https://app.firma.dev https://api.firma.dev https://dialpad.com https://app.dialpad.com https://*.dialpad.com");
   expect(APP_PERMISSIONS_POLICY).not.toContain("=*");
   expect(APP_PERMISSIONS_POLICY).toContain("display-capture=()");
 });

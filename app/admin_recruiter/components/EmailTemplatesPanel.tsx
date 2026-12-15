@@ -270,6 +270,11 @@ export default function EmailTemplatesPanel() {
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{label}</span>
+                  {t.has_client_merge_fields ? (
+                    <span className="mt-0.5 inline-flex rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                      Client merge fields — edit for SMB
+                    </span>
+                  ) : null}
                   {t.is_tenant_override ? (
                     <span className="mt-0.5 block text-xs text-[color:var(--brand-primary)]">
                       Customized
@@ -320,6 +325,12 @@ export default function EmailTemplatesPanel() {
               </div>
             ) : null}
           </div>
+          {selected?.has_client_merge_fields ? (
+            <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              <span className="font-semibold">Client merge fields detected:</span>{" "}
+              {selected.flagged_client_merge_fields?.join(", ")}. Replace these placeholders before saving for SMB Edition.
+            </div>
+          ) : null}
           {selected?.variables.length ? (
             <div className="mb-4 flex min-w-0 flex-wrap gap-2 text-xs text-[#64748B]">
               <p className="w-full">Insert a placeholder into the last focused subject or body field:</p>

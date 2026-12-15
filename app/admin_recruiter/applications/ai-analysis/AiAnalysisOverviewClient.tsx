@@ -22,6 +22,8 @@ import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import BrandedFileTypeIcon from "@/app/admin_recruiter/components/BrandedFileTypeIcon";
 import { ListTableCheckbox } from "@/app/admin_recruiter/components/ListTableCheckbox";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { preHireStageDisplayName } from "@/lib/onboarding/smb-pre-hire-stages";
 import {
   CANDIDATES_PAGE_TITLE_STYLE,
 } from "@/app/admin_recruiter/candidates/candidates-typography";
@@ -685,6 +687,7 @@ export function AiAnalysisOverviewClient({
   embedded = false,
 }: AiAnalysisOverviewClientProps) {
   const router = useRouter();
+  const isSmb = useSeededTenantEdition() === "smb";
   const branding = useTenantBranding();
   const brandStyle = brandingToCssVars(branding) as CSSProperties;
   const [clientNavContext, setClientNavContext] = useState<RecruiterNavContext>({});
@@ -1534,6 +1537,7 @@ export function AiAnalysisOverviewClient({
           unlockedIndex={unlockedIndex}
           canAdvance={canAdvance}
           onSelect={selectProgressionStep}
+          hideSubmission={isSmb}
         />
       </div>
 
@@ -1731,7 +1735,10 @@ export function AiAnalysisOverviewClient({
               <div>
                 <h2 className="text-xl font-bold text-[#101828]">This Job</h2>
                 <p className="mt-2 text-sm text-[#475467]">
-                  Stage · <span className="font-semibold text-[#101828]">{preHireStageName}</span>
+                  Stage ·{" "}
+                  <span className="font-semibold text-[#101828]">
+                    {preHireStageDisplayName(preHireStageName, isSmb ? "smb" : "staffing")}
+                  </span>
                 </p>
                 {statusName ? (
                   <p className="mt-1 text-sm text-[#475467]">
@@ -1792,7 +1799,7 @@ export function AiAnalysisOverviewClient({
             </div>
           ) : null}
 
-          {viewedStep >= 4 ? (
+          {viewedStep >= 4 && !isSmb ? (
             <section className={`${CARD} ${STEP_SCROLL_MARGIN_CLASS}`} id="match-step-submission">
               <SectionHeaderBlock>
                 <SectionTitle>Optimized submission résumé</SectionTitle>

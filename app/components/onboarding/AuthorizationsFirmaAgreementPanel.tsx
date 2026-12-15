@@ -15,6 +15,7 @@ import {
 } from "@/lib/onboarding/firma-step-settings";
 import { isDeliverableApplicantEmail } from "@/lib/onboardingStep1Validation";
 import type { TenantOnboardingStep } from "@/lib/onboarding/types";
+import { useOnboardingConfigOptional } from "@/app/components/onboarding/OnboardingConfigProvider";
 
 type FirmaSessionResponse = {
   session?: {
@@ -73,6 +74,7 @@ export function AuthorizationsFirmaAgreementPanel({
 
   const stepKey = step?.step_key ?? "";
   const stepId = step?.id ?? "";
+  const applicationId = useOnboardingConfigOptional()?.applicationId ?? null;
   const hasFirmaTemplate = step ? stepUsesFirmaSigning(step) : false;
   const emailValid = isDeliverableApplicantEmail(signerEmail);
   const emailCheckReady = !signerEmailLoading;
@@ -112,6 +114,7 @@ export function AuthorizationsFirmaAgreementPanel({
         });
         if (stepId) query.set("stepId", stepId);
         if (tenantSlug) query.set("tenantSlug", tenantSlug);
+        if (applicationId) query.set("applicationId", applicationId);
 
         const res = await fetch(`/api/onboarding/firma-sign/status?${query.toString()}`, {
           cache: "no-store",
@@ -139,7 +142,7 @@ export function AuthorizationsFirmaAgreementPanel({
     return () => {
       cancelled = true;
     };
-  }, [applicantId, stepKey, stepId, tenantSlug, hasFirmaTemplate, emailValid]);
+  }, [applicantId, stepKey, stepId, tenantSlug, hasFirmaTemplate, emailValid, applicationId]);
 
   const refreshStatus = useCallback(async () => {
     if (!applicantId || !stepKey || !signingRequestId) return;
@@ -154,6 +157,7 @@ export function AuthorizationsFirmaAgreementPanel({
       });
       if (stepId) query.set("stepId", stepId);
       if (tenantSlug) query.set("tenantSlug", tenantSlug);
+      if (applicationId) query.set("applicationId", applicationId);
       const res = await fetch(`/api/onboarding/firma-sign/status?${query.toString()}`, {
         cache: "no-store",
       });
@@ -181,7 +185,7 @@ export function AuthorizationsFirmaAgreementPanel({
     } finally {
       statusRequestInFlight.current = false;
     }
-  }, [applicantId, stepKey, stepId, tenantSlug, signingRequestId, firmaStatus]);
+  }, [applicantId, stepKey, stepId, tenantSlug, signingRequestId, firmaStatus, applicationId]);
 
   useEffect(() => {
     if (!signingRequestId || !applicantId || !stepKey) return;
@@ -226,6 +230,7 @@ export function AuthorizationsFirmaAgreementPanel({
       });
       if (stepId) query.set("stepId", stepId);
       if (tenantSlug) query.set("tenantSlug", tenantSlug);
+      if (applicationId) query.set("applicationId", applicationId);
 
       const res = await fetch(`/api/onboarding/firma-sign/session?${query.toString()}`, {
         cache: "no-store",
@@ -271,6 +276,7 @@ export function AuthorizationsFirmaAgreementPanel({
     stepId,
     stepKey,
     tenantSlug,
+    applicationId,
   ]);
 
   if (!step) {

@@ -79,6 +79,7 @@ function createSupabase(options: {
 }) {
   const inserts: Array<Record<string, unknown>> = [];
   const profileUpdates: Array<Record<string, unknown>> = [];
+  const workerUpdates: Array<{ payload: Record<string, unknown>; filters: unknown[][] }> = [];
   let insertCount = 0;
 
   const supabase = {
@@ -90,6 +91,10 @@ function createSupabase(options: {
       },
     },
     from(table: string) {
+      if (table === "worker") return { update: (payload: Record<string, unknown>) => {
+        const filters: unknown[][] = []; workerUpdates.push({ payload, filters });
+        const q = { eq: (...args: unknown[]) => { filters.push(args); return q; }, then: (resolve: (value: unknown) => unknown) => Promise.resolve({ error: null }).then(resolve) }; return q;
+      } };
       if (table === "applicant_profiles") {
         return {
           select: () =>
@@ -126,7 +131,7 @@ function createSupabase(options: {
     },
   };
 
-  return { supabase, inserts, profileUpdates };
+  return { supabase, inserts, profileUpdates, workerUpdates };
 }
 
 describe("adminAddCandidateFromResume resume save", () => {
@@ -160,7 +165,7 @@ describe("adminAddCandidateFromResume resume save", () => {
   });
 
   it("retries a statement timeout and saves the resume on the third attempt", async () => {
-    const { supabase, inserts, profileUpdates } = createSupabase({
+    const { supabase, inserts, profileUpdates, workerUpdates } = createSupabase({
       insertErrors: [TIMEOUT, TIMEOUT, null],
     });
     createAdminJobApplicationMock.mockResolvedValue({
@@ -175,6 +180,8 @@ describe("adminAddCandidateFromResume resume save", () => {
       resumeFile: resumeFile(),
       workCity: "Atlanta",
       workState: "GA",
+      firstName: "Recruiter",
+      lastName: "Edited",
     });
     await vi.runAllTimersAsync();
     const result = await pending;
@@ -183,6 +190,10 @@ describe("adminAddCandidateFromResume resume save", () => {
     expect(inserts[0]?.job_application_id).toBe("app-1");
     expect(profileUpdates).toHaveLength(0);
     expect(result.applicationId).toBe("app-1");
+    expect(result.candidateName).toBe("Recruiter Edited");
+    expect(inserts[0]?.parsed_data).toMatchObject({ first_name: "Recruiter", last_name: "Edited" });
+    expect(workerUpdates).toEqual([{ payload: expect.objectContaining({ first_name: "Recruiter", last_name: "Edited" }), filters: [["tenant_id", "tenant-1"], ["id", "worker-1"]] }]);
+    expect(createAdminJobApplicationMock).toHaveBeenCalledWith(supabase, expect.objectContaining({ name: "Recruiter Edited" }));
     expect(portalEmailMock).toHaveBeenCalledTimes(1);
     expect(portalEmailMock).toHaveBeenCalledWith(supabase, expect.objectContaining({ tenantId: "tenant-1", workerId: "worker-1" }));
     expect(result.portalEmail).toEqual({ sent: true });

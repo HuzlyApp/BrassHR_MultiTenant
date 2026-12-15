@@ -21,7 +21,7 @@ import {
 import { ensureApplicantWorker } from "@/lib/onboarding/ensure-applicant-worker"
 import { isDraftPreviewApplicantId, isOnboardingDraftPreview } from "@/lib/onboarding/is-draft-preview"
 import { resolveClientOnboardingTenantSlug } from "@/lib/tenant/client-onboarding-slug"
-import { supabaseBrowser } from "@/lib/supabase-browser"
+import { supabaseBrowser } from "@/lib/supabase-applicant-browser"
 import { formatPhoneNumber, normalizePhoneInput } from "@/lib/phone"
 import { PERSON_NAME_MAX_LENGTH } from "@/lib/person-name"
 import {

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { CalendarDays, ChevronRight, ChevronUp } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronRight, ChevronUp } from "lucide-react";
 import type { CandidateWorkflowStepView } from "@/lib/onboarding/candidate-workflow-phase-view";
 import {
   isReferenceVerificationStep,
@@ -10,7 +10,12 @@ import {
   stepDisplayStatusLabel,
   stepStatusPill,
 } from "@/lib/onboarding/assigned-workflow-steps";
-import { interviewStepStatus, STEP_PILL_TONE_CLASSES } from "@/lib/onboarding/interview-step";
+import {
+  interviewStepStatus,
+  isFollowUpInterviewStep,
+  STEP_PILL_TONE_CLASSES,
+  type InterviewQuickAction,
+} from "@/lib/onboarding/interview-step";
 import { hireStageSummaryPartColor } from "@/lib/tenant/hire-journey-theme";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
 import {
@@ -32,6 +37,9 @@ import {
   type KnownStageApplication,
 } from "@/app/admin_recruiter/components/StageStatusSequenceButtons";
 import { isPreHireStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { preHireStageDisplayName } from "@/lib/onboarding/smb-pre-hire-stages";
+import { brandScaledFontSize, brandScaledLineHeight } from "@/lib/tenant/tenant-branding";
 
 function formatCompletedOn(value: string | null | undefined, prefix = "Completed"): string | null {
   if (!value) return null;
@@ -93,6 +101,7 @@ export function HireStageAccordion({
   knownApplication = null,
   onInspectStep,
   onScheduleInterview,
+  onInterviewAction,
   onRefresh,
   onStatusChanged,
 }: {
@@ -104,10 +113,16 @@ export function HireStageAccordion({
   knownApplication?: KnownStageApplication | null;
   onInspectStep: (step: CandidateWorkflowStepView) => void;
   onScheduleInterview?: (step: CandidateWorkflowStepView) => void;
+  /**
+   * "Interview Completed" (e.g. after a direct call, nothing scheduled) and, on Follow-up
+   * interviews only, "Not Required". Opens the step with that action's confirm dialog.
+   */
+  onInterviewAction?: (step: CandidateWorkflowStepView, action: InterviewQuickAction) => void;
   /** Reloads the journey; the pending-step icon becomes a refresh button when set. */
   onRefresh?: () => void | Promise<void>;
   onStatusChanged?: (next?: { statusName: string; statusId: string }) => void;
 }) {
+  const edition = useSeededTenantEdition();
   const seed = useMemo(() => defaultOpenIds(stages), [stages]);
   const [openIds, setOpenIds] = useState<Set<string>>(seed);
   const { refreshingId, refreshStep } = useStepStatusRefresh(onRefresh);
@@ -196,7 +211,7 @@ export function HireStageAccordion({
 
                 <div className="min-w-0 flex-1">
                   <h3 className="font-semibold" style={PRE_HIRE_TITLE_STYLE}>
-                    {stage.name}
+                    {lifecycle === "pre_hire" ? preHireStageDisplayName(stage.name, edition) : stage.name}
                   </h3>
                   <p
                     className="mt-0.5 inline-flex flex-wrap items-center gap-1.5 text-xs font-medium sm:text-sm"
@@ -339,7 +354,7 @@ export function HireStageAccordion({
                   return (
                     <div
                       key={step.id}
-                      className={`relative mx-3 mb-3 flex flex-row items-center gap-3 rounded-xl border px-3 py-3 last:mb-4 sm:mx-5 sm:px-4 ${
+                      className={`relative mx-3 mb-3 flex flex-row flex-wrap items-center gap-3 rounded-xl border px-3 py-3 last:mb-4 sm:mx-5 sm:flex-nowrap sm:px-4 ${
                         showSchedule ? "" : "max-sm:pr-12"
                       } ${lockedByScreening ? "opacity-60" : ""}`}
                       style={{
@@ -367,9 +382,9 @@ export function HireStageAccordion({
                               color: lockedByScreening ? "#64748B" : "#000000",
                               fontFamily:
                                 "var(--font-tenant-branding-inter), Inter, sans-serif",
-                              fontSize: 16.1,
+                              fontSize: brandScaledFontSize(16.1),
                               fontWeight: 600,
-                              lineHeight: "22px",
+                              lineHeight: brandScaledLineHeight(22),
                             }}
                           >
                             {step.title}
@@ -396,17 +411,42 @@ export function HireStageAccordion({
                         }
                       >
                       {showSchedule ? (
-                        <button
-                          type="button"
-                          onClick={() => onScheduleInterview?.(step)}
-                          className="inline-flex h-9 w-auto items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold leading-5 text-white sm:min-w-[191px]"
-                          style={{
-                            backgroundColor: "var(--brand-primary)",
-                          }}
-                        >
-                          <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={2} />
-                          Schedule Interview
-                        </button>
+                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onScheduleInterview?.(step)}
+                            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold leading-5 text-white"
+                            style={{
+                              backgroundColor: "var(--brand-primary)",
+                              height: 36,
+                            }}
+                          >
+                            <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
+                            Schedule
+                          </button>
+                          {onInterviewAction ? (
+                            <button
+                              type="button"
+                              onClick={() => onInterviewAction(step, "complete")}
+                              title="The interview already happened, for example on a direct phone call"
+                              className="inline-flex h-9 items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold"
+                              style={{ borderColor: "var(--brand-primary)", color: "var(--brand-primary)" }}
+                            >
+                              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
+                              Interview Completed
+                            </button>
+                          ) : null}
+                          {onInterviewAction && isFollowUpInterviewStep(step) ? (
+                            <button
+                              type="button"
+                              onClick={() => onInterviewAction(step, "not_required")}
+                              title="No follow-up interview is needed for this candidate"
+                              className="inline-flex h-9 items-center justify-center rounded-md border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Not Required
+                            </button>
+                          ) : null}
+                        </div>
                       ) : null}
 
                       {pill ? (

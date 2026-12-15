@@ -30,9 +30,17 @@ const ROOT_COLOR_VARS = [
 const DEFAULT_ROOT_FONT_SIZE_PX = 16;
 
 /**
+ * Marks <html> while tenant branding is active so the text-size remap in globals.css
+ * also reaches portaled modals/menus rendered directly into document.body.
+ */
+export const TENANT_BRANDED_TEXT_CLASS = "tenant-branded-text";
+
+/**
  * Push the active tenant's typography + brand colors onto `document.documentElement`.
  * Hostname-scoped branding means only the current tenant session is affected.
- * Rem-based Tailwind sizes scale from the root font-size (`base font size`).
+ * Base font size is applied to text only (via --brand-font-size and the remap rules in
+ * globals.css); the root font-size stays at the browser default so rem spacing and
+ * layout do not shrink or grow with the tenant setting.
  * Color vars on :root keep createPortal overlays (Add Position, etc.) on brand secondary
  * instead of the teal globals.css fallback.
  */
@@ -58,7 +66,8 @@ export function applyBrandingTypography(branding: TenantBranding): void {
     const value = vars[key];
     if (value) root.style.setProperty(key, value);
   }
-  root.style.fontSize = `${sizePx}px`;
+  root.style.fontSize = `${DEFAULT_ROOT_FONT_SIZE_PX}px`;
+  root.classList.add(TENANT_BRANDED_TEXT_CLASS);
 }
 
 /** Restore browser defaults when no tenant branding is active. */
@@ -73,4 +82,5 @@ export function clearBrandingTypography(): void {
     root.style.removeProperty(key);
   }
   root.style.fontSize = `${DEFAULT_ROOT_FONT_SIZE_PX}px`;
+  root.classList.remove(TENANT_BRANDED_TEXT_CLASS);
 }

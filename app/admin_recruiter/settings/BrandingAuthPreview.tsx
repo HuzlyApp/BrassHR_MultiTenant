@@ -7,6 +7,8 @@ import {
   brandingFontFamily,
   brandingFontSizePx,
   brandingToCssVars,
+  brandScaledFontSizePx,
+  BRAND_DESIGN_BODY_FONT_PX,
   normalizeBrandingImageSrc,
   type TenantBranding,
 } from "@/lib/tenant/tenant-branding";
@@ -20,11 +22,15 @@ type BrandingAuthPreviewProps = {
 
 const SIGNUP_STEP_LABELS = ["Personal Info", "Company Info", "Account Created"] as const;
 
-/** Preview text scales from tenant base font size (em inherits shell fontSize). */
+/**
+ * Preview text follows the same rule as the live app (globals.css remap): the design
+ * size (based on a 14px body) moves by the selected base size minus 14px, with an 11px
+ * floor. Uses the unsaved selection so the preview updates as the dropdown changes.
+ */
 function previewTextStyle(
   branding: TenantBranding,
   role: "primary" | "heading" | "body",
-  fontSizeEm: number,
+  designPx: number,
   extras?: CSSProperties
 ): CSSProperties {
   const fontId =
@@ -35,7 +41,7 @@ function previewTextStyle(
         : branding.bodyFontId;
   return {
     fontFamily: brandingFontFamily(fontId),
-    fontSize: `${fontSizeEm}em`,
+    fontSize: `${brandScaledFontSizePx(designPx, branding.baseFontSizeId)}px`,
     lineHeight: 1.35,
     ...extras,
   };
@@ -46,7 +52,7 @@ function PreviewField({ branding, label }: { branding: TenantBranding; label: st
     <div>
       <span
         className="mb-1 block font-normal"
-        style={previewTextStyle(branding, "body", 0.75, { color: "var(--brand-text)" })}
+        style={previewTextStyle(branding, "body", 12, { color: "var(--brand-text)" })}
       >
         {label}
       </span>
@@ -87,7 +93,7 @@ function PreviewRightPanel({
           </div>
           <p
             className="line-clamp-3 leading-snug"
-            style={previewTextStyle(branding, "body", 0.7, { color: "var(--brand-text)" })}
+            style={previewTextStyle(branding, "body", 11, { color: "var(--brand-text)" })}
           >
             {tagline}
           </p>
@@ -138,7 +144,7 @@ function PreviewSignupStepper({
                 </span>
                 <span
                   className="mt-1.5 line-clamp-2 text-center leading-tight"
-                  style={previewTextStyle(branding, "body", 0.55, {
+                  style={previewTextStyle(branding, "body", 9, {
                     color: isPending ? "var(--brand-muted)" : primaryHex,
                   })}
                 >
@@ -159,19 +165,19 @@ function TypographySample({ branding }: { branding: TenantBranding }) {
     <div className="mt-3 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2.5">
       <p
         className="font-semibold"
-        style={previewTextStyle(branding, "primary", 1, { color: "var(--brand-heading)" })}
+        style={previewTextStyle(branding, "primary", 16, { color: "var(--brand-heading)" })}
       >
         Primary · Aa
       </p>
       <p
         className="mt-1 font-semibold"
-        style={previewTextStyle(branding, "heading", 1, { color: "var(--brand-heading)" })}
+        style={previewTextStyle(branding, "heading", 16, { color: "var(--brand-heading)" })}
       >
         Heading · Aa
       </p>
       <p
         className="mt-1"
-        style={previewTextStyle(branding, "body", 0.9, { color: "var(--brand-text)" })}
+        style={previewTextStyle(branding, "body", BRAND_DESIGN_BODY_FONT_PX, { color: "var(--brand-text)" })}
       >
         Body · Base size {sizeLabel}
       </p>
@@ -179,8 +185,17 @@ function TypographySample({ branding }: { branding: TenantBranding }) {
   );
 }
 
+function previewShellStyle(branding: TenantBranding): CSSProperties {
+  return {
+    ...(brandingToCssVars(branding) as CSSProperties),
+    ["--brand-font-delta" as string]: `${
+      brandingFontSizePx(branding.baseFontSizeId) - BRAND_DESIGN_BODY_FONT_PX
+    }px`,
+  } as CSSProperties;
+}
+
 function LoginPreview({ branding }: { branding: TenantBranding }) {
-  const shellStyle = brandingToCssVars(branding) as CSSProperties;
+  const shellStyle = previewShellStyle(branding);
   const buttonStyle = brandingAuthButtonStyle(true);
 
   return (
@@ -196,19 +211,19 @@ function LoginPreview({ branding }: { branding: TenantBranding }) {
           <div className="mb-2 h-0.5 w-6 rounded-full" style={{ backgroundColor: "var(--brand-primary)" }} />
           <p
             className="mb-1 font-medium"
-            style={previewTextStyle(branding, "primary", 0.7, { color: "var(--brand-primary)" })}
+            style={previewTextStyle(branding, "primary", 11, { color: "var(--brand-primary)" })}
           >
             Primary font
           </p>
           <h2
             className="font-bold leading-tight"
-            style={previewTextStyle(branding, "heading", 1.15, { color: "var(--brand-heading)" })}
+            style={previewTextStyle(branding, "heading", 18, { color: "var(--brand-heading)" })}
           >
             {branding.headline}
           </h2>
           <p
             className="mt-1.5"
-            style={previewTextStyle(branding, "body", 0.8, { color: "var(--brand-muted)" })}
+            style={previewTextStyle(branding, "body", 13, { color: "var(--brand-muted)" })}
           >
             {branding.subtitle || "Body font sample for supporting text."}
           </p>
@@ -221,7 +236,7 @@ function LoginPreview({ branding }: { branding: TenantBranding }) {
           <div className="mt-2 flex justify-end">
             <span
               className="font-medium"
-              style={previewTextStyle(branding, "body", 0.65, { color: "var(--brand-primary)" })}
+              style={previewTextStyle(branding, "body", 10, { color: "var(--brand-primary)" })}
             >
               Forgot Password?
             </span>
@@ -229,7 +244,7 @@ function LoginPreview({ branding }: { branding: TenantBranding }) {
 
           <div className="mt-2 flex items-start gap-1.5">
             <span className="mt-0.5 h-3 w-3 shrink-0 rounded border border-gray-300 bg-white" aria-hidden />
-            <span style={previewTextStyle(branding, "body", 0.65, { color: "var(--brand-muted)" })}>
+            <span style={previewTextStyle(branding, "body", 10, { color: "var(--brand-muted)" })}>
               Terms &amp; Conditions
             </span>
           </div>
@@ -237,13 +252,13 @@ function LoginPreview({ branding }: { branding: TenantBranding }) {
           <div className="mt-3 flex gap-2">
             <div
               className="flex-1 rounded-md border border-gray-300 py-1.5 text-center font-medium text-gray-700"
-              style={previewTextStyle(branding, "body", 0.7)}
+              style={previewTextStyle(branding, "body", 11)}
             >
               Cancel
             </div>
             <div
               className="flex-1 rounded-md py-1.5 text-center font-medium text-white"
-              style={{ ...buttonStyle, ...previewTextStyle(branding, "primary", 0.7, { color: "#ffffff" }) }}
+              style={{ ...buttonStyle, ...previewTextStyle(branding, "primary", 11, { color: "#ffffff" }) }}
             >
               {branding.buttonText}
             </div>
@@ -265,7 +280,7 @@ function LoginPreview({ branding }: { branding: TenantBranding }) {
 }
 
 function SignupPreview({ branding }: { branding: TenantBranding }) {
-  const shellStyle = brandingToCssVars(branding) as CSSProperties;
+  const shellStyle = previewShellStyle(branding);
   const buttonStyle = brandingAuthButtonStyle(true);
   const signupLogo = normalizeBrandingImageSrc(
     branding.signupLogoUrl || branding.logoUrl,
@@ -285,19 +300,19 @@ function SignupPreview({ branding }: { branding: TenantBranding }) {
           <div className="mt-5">
             <p
               className="mb-1 font-medium"
-              style={previewTextStyle(branding, "primary", 0.7, { color: "var(--brand-primary)" })}
+              style={previewTextStyle(branding, "primary", 11, { color: "var(--brand-primary)" })}
             >
               Primary font
             </p>
             <h2
               className="font-semibold leading-tight"
-              style={previewTextStyle(branding, "heading", 1.1, { color: "var(--brand-heading)" })}
+              style={previewTextStyle(branding, "heading", 18, { color: "var(--brand-heading)" })}
             >
               {branding.signupHeadline}
             </h2>
             <p
               className="mt-1.5 leading-snug"
-              style={previewTextStyle(branding, "body", 0.75, { color: "var(--brand-muted)" })}
+              style={previewTextStyle(branding, "body", 12, { color: "var(--brand-muted)" })}
             >
               {branding.signupSubheadline}
             </p>
@@ -317,7 +332,7 @@ function SignupPreview({ branding }: { branding: TenantBranding }) {
 
           <div
             className="mt-4 flex h-9 w-full shrink-0 items-center justify-center rounded-[6px] font-semibold text-white"
-            style={{ ...buttonStyle, ...previewTextStyle(branding, "primary", 0.75, { color: "#ffffff" }) }}
+            style={{ ...buttonStyle, ...previewTextStyle(branding, "primary", 12, { color: "#ffffff" }) }}
           >
             Submit and Continue
           </div>

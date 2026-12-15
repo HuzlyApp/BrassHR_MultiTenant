@@ -13,6 +13,7 @@ type MatchProgressionStepperProps = {
   unlockedIndex: number;
   canAdvance: boolean;
   onSelect: (index: number) => void;
+  hideSubmission?: boolean;
 };
 
 type StepTone = "current" | "completed" | "upcoming";
@@ -212,7 +213,11 @@ export function MatchProgressionStepper({
   unlockedIndex,
   canAdvance,
   onSelect,
+  hideSubmission = false,
 }: MatchProgressionStepperProps) {
+  const steps = hideSubmission
+    ? MATCH_PROGRESSION_STEPS.filter((step) => step.id !== "submission")
+    : MATCH_PROGRESSION_STEPS;
   const mobileScrollerRef = useRef<HTMLDivElement>(null);
   const mobileStepRefs = useRef<Array<HTMLLIElement | null>>([]);
   const didCenterOnMount = useRef(false);
@@ -243,7 +248,7 @@ export function MatchProgressionStepper({
         className="w-full min-w-0 overflow-x-auto overscroll-x-contain pb-1 [-ms-overflow-style:none] [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
       >
         <ol className="flex w-max items-stretch gap-2 px-[max(0.75rem,calc((100%-min(17.5rem,78vw))/2))]">
-          {MATCH_PROGRESSION_STEPS.map((step, index) => (
+          {steps.map((step, index) => (
             <StepButton
               key={step.id}
               step={step}
@@ -264,7 +269,7 @@ export function MatchProgressionStepper({
       {/* Desktop web: horizontal track with scroll only when needed */}
       <div className="hidden w-full min-w-0 overflow-x-auto pb-1 lg:block">
         <ol className="flex w-full min-w-0 items-stretch lg:min-w-0">
-          {MATCH_PROGRESSION_STEPS.flatMap((step, index) => {
+          {steps.flatMap((step, index) => {
             const nodes = [
               <StepButton
                 key={step.id}
@@ -276,7 +281,7 @@ export function MatchProgressionStepper({
                 onSelect={onSelect}
               />,
             ];
-            if (index < MATCH_PROGRESSION_STEPS.length - 1) {
+            if (index < steps.length - 1) {
               nodes.push(
                 <li
                   key={`${step.id}-chevron`}

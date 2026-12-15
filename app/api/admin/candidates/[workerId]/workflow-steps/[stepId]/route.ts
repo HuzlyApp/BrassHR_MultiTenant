@@ -22,6 +22,7 @@ const actionBodySchema = z.object({
   notifyCandidate: z.boolean().optional(),
   clientOrigin: z.string().trim().optional(),
   onBehalfOfCandidate: z.boolean().optional(),
+  adverseResultConfirmed: z.boolean().optional(),
   /** Recruiter verifying a candidate step the candidate already submitted. */
   verifyCandidateSubmission: z.boolean().optional(),
   agreedPayRate: z.string().trim().max(32).optional(),
@@ -146,10 +147,12 @@ export async function POST(req: Request, context: CandidateStepRouteContext) {
       actor: { userId: resolved.auth.userId, email: resolved.auth.email },
       // Auto-email the candidate when completing unlocks their next step.
       // Callers may pass false to opt out (e.g. welcome-email already sent).
-      notifyCandidate: body.action === "complete" && body.notifyCandidate !== false,
+      notifyCandidate:
+        (body.action === "complete" || body.action === "not_required") && body.notifyCandidate !== false,
       origin: resolveApplicantEmailAppOrigin(req, body.clientOrigin),
       request: req,
       onBehalfOfCandidate: body.onBehalfOfCandidate === true,
+      adverseResultConfirmed: body.adverseResultConfirmed === true,
       agreedPayRate: body.agreedPayRate ?? null,
       agreedStartDate: body.agreedStartDate ?? null,
       complianceEvidence: body.complianceEvidence ?? null,

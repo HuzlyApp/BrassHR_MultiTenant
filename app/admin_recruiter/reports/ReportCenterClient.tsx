@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowRight, ChevronRight, Search } from "lucide-react";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import {
   getReportsForCategory,
-  REPORT_CATEGORIES,
+  reportCategoriesForEdition,
   type ReportCategoryId,
   type ReportDefinition,
 } from "@/app/admin_recruiter/reports/reports-config";
@@ -116,10 +117,15 @@ export default function ReportCenterClient() {
   const [activeCategory, setActiveCategory] = useState<ReportCategoryId>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [includePlanned, setIncludePlanned] = useState(false);
+  const edition = useSeededTenantEdition();
+  const categories = useMemo(() => reportCategoriesForEdition(edition), [edition]);
 
   const visibleReports = useMemo(
-    () => getReportsForCategory(activeCategory, searchQuery).filter(report => includePlanned || report.href),
-    [activeCategory, searchQuery, includePlanned],
+    () =>
+      getReportsForCategory(activeCategory, searchQuery, false, edition).filter(
+        report => includePlanned || report.href,
+      ),
+    [activeCategory, searchQuery, includePlanned, edition],
   );
 
   const sectionTitle = includePlanned ? "Available and planned reports" : "Available reports";
@@ -155,13 +161,13 @@ export default function ReportCenterClient() {
       <div className="flex min-h-[640px] flex-col gap-5 rounded-xl border border-[#E5E7EB] bg-white p-5 lg:flex-row">
         <aside className="w-full shrink-0 rounded-md border border-[#E5E7EB] p-5 lg:w-[290px]">
           <nav className="flex flex-col gap-2" aria-label="Report categories">
-            {REPORT_CATEGORIES.map((category) => (
+            {categories.map((category) => (
               <CategoryNavItem
                 key={category.id}
                 categoryId={category.id}
                 label={category.label}
                 icon={category.icon}
-                count={getReportsForCategory(category.id, "").filter(report => includePlanned || report.href).length}
+                count={getReportsForCategory(category.id, "", false, edition).filter(report => includePlanned || report.href).length}
                 active={activeCategory === category.id}
                 onSelect={setActiveCategory}
               />

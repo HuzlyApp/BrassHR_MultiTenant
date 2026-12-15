@@ -16,13 +16,13 @@ const EMPTY: AccountData = {
   checklist: null,
 };
 
-export function useAccountDataQuery() {
+export function useAccountDataQuery(enabled = true) {
   const queryClient = useQueryClient();
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
 
   const query = useQuery({
     queryKey: [...ACCOUNT_DATA_QUERY_KEY, userId ?? "signed-out"],
-    enabled: Boolean(userId),
+    enabled: enabled && Boolean(userId),
     queryFn: async () => {
       const data = await fetchAccountData(supabaseBrowser);
       if (data.user?.id !== userId) throw new Error("The signed-in account changed. Please reload.");
@@ -32,6 +32,7 @@ export function useAccountDataQuery() {
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const {
       data: { subscription },
     } = supabaseBrowser.auth.onAuthStateChange((_event, session) => {
@@ -39,7 +40,7 @@ export function useAccountDataQuery() {
       void queryClient.invalidateQueries({ queryKey: ACCOUNT_DATA_QUERY_KEY });
     });
     return () => subscription.unsubscribe();
-  }, [queryClient]);
+  }, [enabled, queryClient]);
 
   return {
     ...EMPTY,

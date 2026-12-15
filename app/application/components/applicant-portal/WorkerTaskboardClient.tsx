@@ -1,6 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useApplicantPortal } from "./ApplicantPortalProvider";
+import { applicantPortalApiPath } from "@/lib/applicant-portal/client-tenant";
+import type { CandidateHiringJourney } from "@/lib/applicant-portal/hiring-journey";
+import { setScopedApplicantId } from "@/lib/tenant/scoped-storage";
 import { Check, Play, Square } from "lucide-react";
 import {
   ListPaginationControls,
@@ -29,6 +33,7 @@ type WorkerTask = {
     avatarTone: string;
   };
   status: TaskStatus;
+  href?: string | null;
 };
 
 const STATUS_FILTERS = [
@@ -39,66 +44,6 @@ const STATUS_FILTERS = [
 ] as const;
 
 type StatusFilterId = (typeof STATUS_FILTERS)[number]["id"];
-
-/**
- * Demo rows matching Figma worker Taskboard until a tasks API exists.
- * Assigned-by is limited to Manager/HR to match Admin → Settings → Task
- * ("Manager / HR assignment only", default on).
- */
-const DEMO_TASKS: WorkerTask[] = [
-  {
-    id: "1",
-    code: "T01",
-    title: "Complete Employee Handbook Acknowledgement",
-    dueLabel: "11/27/2026 8AM",
-    assignedBy: {
-      name: "John Smith",
-      department: "HR Department",
-      initials: "JS",
-      avatarTone: "bg-[#DBEAFE] text-[#1D4ED8]",
-    },
-    status: "in_progress",
-  },
-  {
-    id: "2",
-    code: "T02",
-    title: "Confirm your company email",
-    dueLabel: "11/15/2026 9AM",
-    assignedBy: {
-      name: "Miley Cervantes",
-      department: "HR Department",
-      initials: "MC",
-      avatarTone: "bg-[#FCE7F3] text-[#BE185D]",
-    },
-    status: "in_progress",
-  },
-  {
-    id: "3",
-    code: "T03",
-    title: "Complete new-hire orientation checklist",
-    dueLabel: "11/8/2026 12PM",
-    assignedBy: {
-      name: "Kevin Lee",
-      department: "Manager",
-      initials: "KL",
-      avatarTone: "bg-[#FFEDD5] text-[#C2410C]",
-    },
-    status: "pending",
-  },
-  {
-    id: "4",
-    code: "T04",
-    title: "Update Emergency Contacts",
-    dueLabel: "11/5/2026 2AM",
-    assignedBy: {
-      name: "John Smith",
-      department: "HR Department",
-      initials: "JS",
-      avatarTone: "bg-[#DBEAFE] text-[#1D4ED8]",
-    },
-    status: "completed",
-  },
-];
 
 const STATUS_BADGE: Record<TaskStatus, { label: string; className: string }> = {
   in_progress: {
@@ -118,26 +63,55 @@ const STATUS_BADGE: Record<TaskStatus, { label: string; className: string }> = {
 const PAGE_SIZE_OPTIONS = [4, 10, 25];
 
 export function WorkerTaskboardClient() {
+  const { sessionReady, authHeaders } = useApplicantPortal();
+  const [tasks, setTasks] = useState<WorkerTask[]>([]);
+  const [journey, setJourney] = useState<CandidateHiringJourney | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!sessionReady) return;
+    let current = true;
+    async function load() {
+      try {
+        const headers = await authHeaders();
+        if (!headers) throw new Error("Please sign in again.");
+        const response = await fetch(applicantPortalApiPath("/api/applicant-portal/taskboard"), { headers, cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Could not load assigned tasks.");
+        if (!current) return;
+        const assigned = payload.journey as CandidateHiringJourney | null;
+        setJourney(assigned);
+        setTasks((assigned?.steps ?? []).map((step, index) => ({
+          id: step.id, code: `T${String(index + 1).padStart(2, "0")}`, title: step.title, dueLabel: "—",
+          assignedBy: { name: "Hiring team", department: assigned?.workflowName || "", initials: "HT", avatarTone: "bg-[#DBEAFE] text-[#1D4ED8]" },
+          status: step.complete ? "completed" : step.status === "in_progress" ? "in_progress" : "pending", href: step.href,
+        })));
+      } catch (error) { if (current) setError(error instanceof Error ? error.message : "Could not load assigned tasks."); }
+      finally { if (current) setLoading(false); }
+    }
+    void load();
+    return () => { current = false; };
+  }, [sessionReady, authHeaders]);
   const [filter, setFilter] = useState<StatusFilterId>("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(4);
 
   const counts = useMemo(() => {
-    const pending = DEMO_TASKS.filter((t) => t.status === "pending").length;
-    const inProgress = DEMO_TASKS.filter((t) => t.status === "in_progress").length;
-    const completed = DEMO_TASKS.filter((t) => t.status === "completed").length;
+    const pending = tasks.filter((t) => t.status === "pending").length;
+    const inProgress = tasks.filter((t) => t.status === "in_progress").length;
+    const completed = tasks.filter((t) => t.status === "completed").length;
     return {
-      all: DEMO_TASKS.length,
+      all: tasks.length,
       pending,
       in_progress: inProgress,
       completed,
     };
-  }, []);
+  }, [tasks]);
 
   const filtered = useMemo(() => {
-    if (filter === "all") return DEMO_TASKS;
-    return DEMO_TASKS.filter((task) => task.status === filter);
-  }, [filter]);
+    if (filter === "all") return tasks;
+    return tasks.filter((task) => task.status === filter);
+  }, [filter, tasks]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -156,6 +130,10 @@ export function WorkerTaskboardClient() {
             Your assigned tasks and required actions.
           </p>
         </div>
+
+        {loading ? <p role="status" className="mb-4 text-sm">Loading assigned tasks…</p> : null}
+        {error ? <p role="alert" className="mb-4 text-sm text-red-700">{error}</p> : null}
+        {journey?.workflowProgress ? <p className="mb-4 text-sm">Onboarding Workflow Progress: {journey.workflowProgress.percent}% complete ({journey.workflowProgress.complete} of {journey.workflowProgress.total} steps). The tasks below are assigned to you.</p> : null}
 
         <div className="mb-5 flex flex-wrap gap-2">
           {STATUS_FILTERS.map((item) => {
@@ -239,7 +217,12 @@ export function WorkerTaskboardClient() {
                         <td className="whitespace-nowrap px-4 py-4 text-right">
                           <button
                             type="button"
-                            disabled={isCompleted}
+                            disabled={isCompleted || !task.href}
+                            onClick={() => {
+                              if (!task.href) return;
+                              if (journey?.applicantId) setScopedApplicantId(journey.applicantId);
+                              window.location.assign(task.href);
+                            }}
                             className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
                               isCompleted
                                 ? "cursor-not-allowed bg-[#E5E7EB] text-[#9CA3AF]"
@@ -253,7 +236,7 @@ export function WorkerTaskboardClient() {
                             ) : (
                               <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
                             )}
-                            {isCompleted ? "Completed" : isInProgress ? "Progress" : "Start Task"}
+                            {isCompleted ? "Completed" : !task.href ? "Awaiting review" : isInProgress ? "Continue task" : "Start Task"}
                           </button>
                         </td>
                       </tr>

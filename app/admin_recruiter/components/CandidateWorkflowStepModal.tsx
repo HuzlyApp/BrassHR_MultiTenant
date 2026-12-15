@@ -14,6 +14,7 @@ import {
   Handshake,
   Layers,
   Mail,
+  Phone,
   RefreshCw,
   ShieldCheck,
   UploadCloud,
@@ -21,7 +22,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { fetchWithTimeout } from "@/lib/http/fetch-with-timeout";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
@@ -54,7 +55,9 @@ import {
   candidateInterviewStatusLabel,
   candidateInterviewStatusTone,
   interviewStepStatus,
+  isFollowUpInterviewStep,
   type CandidateInterview,
+  type InterviewQuickAction,
   type StepPillTone,
 } from "@/lib/onboarding/interview-step";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
@@ -67,6 +70,8 @@ import StepDocumentUploadsSection, { ExtraFilesSection } from "./StepDocumentUpl
 import type { StepUploadSlot } from "@/lib/onboarding/staff-step-documents";
 import { StageContextNotesSection } from "./StageContextNotesSection";
 import { hireStageLabelForStep } from "@/lib/onboarding/hire-stage-groups";
+import { preHireStageDisplayName } from "@/lib/onboarding/smb-pre-hire-stages";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import { isPreHireStatusStageName } from "@/lib/jobs/application-statuses/stage-assignments";
 import { isWelcomeEmailWorkflowStep } from "@/lib/onboarding/welcome-email-step";
 import { isPayAndStartDateWorkflowStep } from "@/lib/onboarding/pay-and-start-date-step";
@@ -417,6 +422,8 @@ export default function CandidateWorkflowStepModal({
   workerId,
   onStepUpdated,
   onScheduleInterview,
+  phoneCall,
+  initialInterviewAction = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -428,10 +435,23 @@ export default function CandidateWorkflowStepModal({
   onStepUpdated?: () => void | Promise<void>;
   /** Shown on interview steps until the interview outcome is recorded. */
   onScheduleInterview?: () => void;
+  /**
+   * Enables the Phone call option on open interview steps. `initiallyOpen` shows the call panel
+   * as soon as the step opens.
+   */
+  phoneCall?: { phone: string | null; initiallyOpen?: boolean };
+  /**
+   * Opens the confirm dialog for this action as soon as the step loads (hire journey row
+   * "Interview Completed" / "Not Required" buttons). Ignored when the action isn't allowed.
+   */
+  initialInterviewAction?: InterviewQuickAction | null;
 }) {
   const branding = useTenantBranding();
   const hireJourneyTheme = useHireJourneyTheme();
   const [activeInspectionOverride, setActiveInspectionOverride] = useState<WorkflowStepInspection | null>(null);
+  const [phoneCallActive, setPhoneCallActive] = useState(Boolean(phoneCall?.initiallyOpen));
+  const phoneCallSectionRef = useRef<HTMLDivElement>(null);
+  const initialActionConsumedRef = useRef<string | null>(null);
   const inspection = activeInspectionOverride ?? initialInspection;
   const currentInspection = inspection;
   const title = inspection?.step.title ?? "Notes";
@@ -453,6 +473,7 @@ export default function CandidateWorkflowStepModal({
 
   useEffect(() => {
     setActiveInspectionOverride(null);
+    setPhoneCallActive(Boolean(phoneCall?.initiallyOpen));
     setPendingAction(null);
     setPendingOnBehalf(false);
     setPendingVerify(false);
@@ -531,6 +552,21 @@ export default function CandidateWorkflowStepModal({
   const staffAction = currentInspection?.staffAction;
   const staffReview = currentInspection?.staffReview ?? null;
   const canAct = Boolean(workerId && staffAction?.allowed && staffAction.actions.length);
+  const followUpInterview = Boolean(currentInspection && isFollowUpInterviewStep(currentInspection.step));
+
+  // Row buttons open the step and go straight to the confirm dialog, once per open.
+  useEffect(() => {
+    if (!open) {
+      initialActionConsumedRef.current = null;
+      return;
+    }
+    if (!initialInterviewAction || !stepId || !canAct) return;
+    const key = `${stepId}:${initialInterviewAction}`;
+    if (initialActionConsumedRef.current === key) return;
+    if (!staffAction?.actions.includes(initialInterviewAction)) return;
+    initialActionConsumedRef.current = key;
+    setPendingAction(initialInterviewAction);
+  }, [open, stepId, canAct, staffAction, initialInterviewAction]);
   const KindIcon = currentInspection ? KIND_ICONS[currentInspection.kind] : Layers;
   const variant = staffAction?.variant ?? "default";
   const capturePayAndStart = Boolean(
@@ -581,12 +617,20 @@ export default function CandidateWorkflowStepModal({
   );
   const latestInterviewId = currentInspection?.step.interview?.latest?.id ?? null;
   const activeInterviewCount = currentInspection?.step.interview?.count ?? 0;
-  const canSchedule = Boolean(
-    onScheduleInterview &&
-      interviewState &&
-      interviewState.key !== "completed" &&
-      interviewState.key !== "rejected"
+  const interviewOpen = Boolean(
+    interviewState && interviewState.key !== "completed" && interviewState.key !== "rejected"
   );
+  const canSchedule = Boolean(onScheduleInterview && interviewOpen);
+  const canPhoneCall = Boolean(phoneCall && interviewOpen);
+  const showPhoneCall = Boolean(phoneCall && interviewState && phoneCallActive);
+
+  function startPhoneCall() {
+    setPhoneCallActive(true);
+    window.requestAnimationFrame(() => {
+      phoneCallSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      phoneCallSectionRef.current?.focus({ preventScroll: true });
+    });
+  }
   const documentUploads = currentInspection?.documentUploads ?? null;
   const candidateUploadStep = Boolean(documentUploads && !staffAction?.allowed);
   const candidateReview = currentInspection?.candidateReview ?? null;
@@ -665,6 +709,12 @@ export default function CandidateWorkflowStepModal({
       lifecycle: hireLifecycle,
     });
   }, [hireLifecycle, inspection]);
+  // Stored stage name stays the status key; SMB tenants only see SMB wording.
+  const tenantEdition = useSeededTenantEdition();
+  const hireStageLabel =
+    hireStageName && hireLifecycle === "pre_hire"
+      ? preHireStageDisplayName(hireStageName, tenantEdition)
+      : hireStageName;
   const showStageStatus =
     hireLifecycle === "pre_hire" &&
     Boolean(inspection?.applicationId) &&
@@ -754,6 +804,12 @@ export default function CandidateWorkflowStepModal({
 
   async function sendCandidateEmail() {
     if (!workerId || !stepId) return;
+    const recipient = inspection?.candidateEmail?.trim();
+    if (!recipient) {
+      setNotice({ tone: "warning", message: "The candidate has no email address. Add an email before sending." });
+      return;
+    }
+    if (!window.confirm(`Send the email for "${title}" to ${recipient}?`)) return;
     setSubmitting(true);
     setSendingEmail(true);
     setNotice(null);
@@ -803,6 +859,13 @@ export default function CandidateWorkflowStepModal({
     const onBehalf = direct?.onBehalf ?? pendingOnBehalf;
     const verify = direct?.verify ?? pendingVerify;
     if (!workerId || !stepId || !action) return;
+    const adverseAction = action === "complete" && [inspection?.step.stepType, inspection?.step.stepKey].some((value) => value?.replaceAll("_", "-") === "adverse-action-process");
+    let note = input.note;
+    if (adverseAction) {
+      if (!window.confirm("Confirm that screening returned an adverse result and the adverse-action process is complete. If no adverse result exists, leave this optional step untouched.")) return;
+      note = window.prompt("Describe the adverse result and the action completed for the record.", note)?.trim() || "";
+      if (!note) { setActionError("Add an adverse-result and action note before completing this step."); return; }
+    }
     setSubmitting(true);
     setActionError(null);
     try {
@@ -814,7 +877,8 @@ export default function CandidateWorkflowStepModal({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action,
-            note: input.note || null,
+            note: note || null,
+            ...(adverseAction ? { adverseResultConfirmed: true } : {}),
             notifyCandidate: input.notifyCandidate,
             clientOrigin: window.location.origin,
             ...(onBehalf ? { onBehalfOfCandidate: true } : {}),
@@ -846,7 +910,7 @@ export default function CandidateWorkflowStepModal({
       const noticeWithStatus = statusName
         ? { ...resultNotice, message: `${resultNotice.message} Progress status updated to "${statusName}".` }
         : resultNotice;
-      if (action === "complete") {
+      if (action === "complete" || action === "not_required") {
         if (noticeWithStatus.tone === "warning") {
           toast.error(noticeWithStatus.message);
         } else {
@@ -1011,7 +1075,7 @@ export default function CandidateWorkflowStepModal({
                   <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                     <h3 className="text-sm font-semibold text-slate-900">Application status</h3>
                     <p className="mt-1 text-sm text-slate-600">
-                      Stage · <span className="font-semibold text-slate-900">{hireStageName}</span>
+                      Stage · <span className="font-semibold text-slate-900">{hireStageLabel}</span>
                     </p>
                   </section>
                 ) : null}
@@ -1027,12 +1091,34 @@ export default function CandidateWorkflowStepModal({
                     subtitle={
                       hireLifecycle === "post_hire"
                         ? "Notes for this Post-Hire step only."
-                        : `Notes for this step only${hireStageName ? ` (${hireStageName})` : ""}.`
+                        : `Notes for this step only${hireStageLabel ? ` (${hireStageLabel})` : ""}.`
                     }
                   />
                 ) : null}
 
-                {inspection.emptyState ? (
+                {showPhoneCall && phoneCall ? (
+                  <div ref={phoneCallSectionRef} tabIndex={-1} className="outline-none">
+                  <Section title="Phone call">
+                    <p className="text-sm text-slate-600">
+                      Call the candidate without scheduling a meeting. After the call, select{" "}
+                      {followUpInterview ? "Follow-up Interview Completed" : "Interview Completed"} and add a
+                      summary of the conversation.
+                      {followUpInterview ? " If no follow-up is needed, select Not Required." : ""}
+                    </p>
+                    {phoneCall.phone?.trim() ? (
+                      <a
+                        href={`tel:${phoneCall.phone.replace(/[^+\d]/g, "")}`}
+                        className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-[color:var(--brand-primary)] underline"
+                      >
+                        <Phone className="h-4 w-4" aria-hidden />
+                        {phoneCall.phone}
+                      </a>
+                    ) : (
+                      <p className="mt-3 text-sm text-amber-800">No phone number is available for this candidate.</p>
+                    )}
+                  </Section>
+                  </div>
+                ) : inspection.emptyState ? (
                   <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                     {inspection.emptyState}
                   </p>
@@ -1227,7 +1313,9 @@ export default function CandidateWorkflowStepModal({
                       <Meta
                         label="Decision"
                         value={
-                          isDecisionVariant(variant) && staffReview.decision !== "reopen"
+                          staffReview.decision === "not_required"
+                            ? "Not Required"
+                            : isDecisionVariant(variant) && staffReview.decision !== "reopen"
                             ? decisionLabel(variant, staffReview.decision)
                             : staffReview.decision === "complete"
                               ? candidateReview ? "Verified · Completed" : "Completed"
@@ -1650,6 +1738,26 @@ export default function CandidateWorkflowStepModal({
                     {activeInterviewCount > 0 ? "Schedule Another Interview" : "Schedule Interview"}
                   </button>
                 ) : null}
+                {canPhoneCall ? (
+                  <button
+                    type="button"
+                    onClick={startPhoneCall}
+                    disabled={submitting}
+                    aria-pressed={phoneCallActive}
+                    title="Interview the candidate by phone without scheduling a meeting"
+                    className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition hover:bg-slate-50 disabled:opacity-50"
+                    style={{
+                      borderColor: "var(--brand-primary)",
+                      color: "var(--brand-primary)",
+                      ...(phoneCallActive
+                        ? { background: "color-mix(in srgb, var(--brand-primary) 8%, white)" }
+                        : {}),
+                    }}
+                  >
+                    <Phone className="h-4 w-4" aria-hidden />
+                    Phone call
+                  </button>
+                ) : null}
                 {canVerifyCandidate || authorizationOpen ? (
                   <button
                     type="button"
@@ -1702,7 +1810,8 @@ export default function CandidateWorkflowStepModal({
                     onClick={() => {
                       setActionError(null);
                       if (action === "complete") {
-                        if (capturePayAndStart) {
+                        // Interviews confirm in a dialog so the recruiter can record call notes.
+                        if (capturePayAndStart || variant === "interview") {
                           setPendingOnBehalf(false);
                           setPendingVerify(false);
                           setPendingAction("complete");
@@ -1732,7 +1841,9 @@ export default function CandidateWorkflowStepModal({
                             : "border border-slate-300 text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    {submitting && !sendingEmail ? "Saving…" : staffActionLabel(action, variant)}
+                    {submitting && !sendingEmail
+                      ? "Saving…"
+                      : staffActionLabel(action, variant, { followUpInterview })}
                   </button>
                 ))}
               </div>
@@ -1742,9 +1853,15 @@ export default function CandidateWorkflowStepModal({
       </Dialog.Portal>
       {/* Reject, Need to Review, and Reopen. Pay/start complete uses this dialog. */}
       <WorkflowStepStaffActionModal
-        action={pendingAction === "complete" && !capturePayAndStart ? null : pendingAction}
+        action={
+          !open || (pendingAction === "complete" && !capturePayAndStart && variant !== "interview")
+            ? null
+            : pendingAction
+        }
         capturePayAndStart={capturePayAndStart && pendingAction === "complete"}
         variant={variant}
+        followUpInterview={followUpInterview}
+        interviewNotesRequired={activeInterviewCount === 0}
         optional={inspection ? !inspection.step.required : false}
         onBehalf={pendingOnBehalf}
         verifySubmission={pendingVerify}

@@ -1,6 +1,7 @@
 import type { SidebarIconType } from "@/app/admin_recruiter/components/sidebar-icons";
 import { CANDIDATE_ROUTE_PREFIXES } from "@/app/admin_recruiter/components/candidates-tabs-config";
 import { ADMIN_LAUNCH_PAD_ROUTE as LAUNCH_PAD_ROUTE } from "@/lib/signup/smb-post-signup";
+import { editionTerms } from "@/lib/tenant/edition-terminology";
 
 export type SidebarLink = {
   label: string;
@@ -252,11 +253,13 @@ const RECRUITMENT_CHILDREN: SidebarLink[] = [
   },
 ];
 
+const WORKERS_ROUTE = "/admin_recruiter/workers";
+
 const WORKFORCE_CHILDREN: SidebarLink[] = [
   {
     label: "Workers",
-    href: "/admin_recruiter/workers",
-    matchPrefixes: ["/admin_recruiter/workers"],
+    href: WORKERS_ROUTE,
+    matchPrefixes: [WORKERS_ROUTE],
   },
   {
     label: "Managers",
@@ -634,16 +637,40 @@ export const CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = [
   HELP_SUPPORT_SECTION,
 ];
 
-/** Staffing-only sidebar rows (hidden for SMB edition). */
-const STAFFING_ONLY_SIDEBAR_LABELS = new Set(["Clients", "Mail", "Chat"]);
+/** Staffing-only sidebar rows (hidden for SMB edition). Chat stays visible. */
+const STAFFING_ONLY_SIDEBAR_LABELS = new Set(["Clients", "Mail"]);
+
+const SMB_WORK_SITES_SECTION: SidebarSection = {
+  label: "Work Sites",
+  href: FACILITIES_ROUTE,
+  resourceKey: "organization",
+  iconType: ICON.organization,
+  matchPrefixes: [FACILITIES_ROUTE, "/admin_recruiter/my-facilities"],
+};
 
 /**
- * SMB owner rail (Figma): Launch Pad, Dashboard, Hiring, People, Schedule, Time,
- * Reports, Settings, Help — without Clients / Mail / Chat.
+ * SMB owner rail: Launch Pad, Dashboard, Hiring, People, Work Sites, Schedule,
+ * Time, Reports, Chat, Settings, Help — without Clients / Mail.
  */
-export const SMB_CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = CLIENT_SIDEBAR_SECTIONS.filter(
-  (section) => !STAFFING_ONLY_SIDEBAR_LABELS.has(section.label)
+export const SMB_CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = CLIENT_SIDEBAR_SECTIONS.flatMap(
+  (section) => {
+    if (section.label === "Clients") return [SMB_WORK_SITES_SECTION];
+    if (STAFFING_ONLY_SIDEBAR_LABELS.has(section.label)) return [];
+    return [withSmbTerminology(section)];
+  }
 );
+
+/** People → Workers uses the SMB terminology map (now "Workers", same as Staffing). Copies the section; Staffing is untouched. */
+function withSmbTerminology(section: SidebarSection): SidebarSection {
+  if (!section.children?.some((child) => child.href === WORKERS_ROUTE)) return section;
+  const terms = editionTerms("smb");
+  return {
+    ...section,
+    children: section.children.map((child) =>
+      child.href === WORKERS_ROUTE ? { ...child, label: terms.workers } : child
+    ),
+  };
+}
 
 /** Pick the tenant owner sidebar for the classified product edition. */
 export function clientSidebarSectionsForEdition(

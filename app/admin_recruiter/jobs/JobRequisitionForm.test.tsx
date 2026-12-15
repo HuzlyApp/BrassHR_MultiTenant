@@ -62,7 +62,7 @@ it("does not treat an automatically stored empty draft as a reviewable job", asy
   expect(new URLSearchParams(window.location.search).get("step")).toBe("setup");
 });
 
-it("uses the wide viewport-fitted layout on the description and review steps and centered column on other steps", () => {
+it("uses the full-width viewport-fitted layout on every step, with no centered column", () => {
   window.history.replaceState(null, "", "/admin_recruiter/jobs/new?step=description");
   writeJobRequisitionFormDraft({jobId:null,step:"description",job:{sourceType:"Internal",publicTitle:"QA-TEST Nurse",publicDescription:"Nursing care",employmentType:"W2",location:"Charlotte, NC"},ui:defaultJobFormUiState(),mspSourcedByClient:false,mspPlacementType:null,referenceJobId:null,assignmentMode:"automatic",overrideWorkflowId:null,termsAccepted:false,screeningQuestions:[],confirmRoutingChange:false});
   mocks.fetch.mockImplementation(() => new Promise(() => {}));
@@ -84,7 +84,15 @@ it("uses the wide viewport-fitted layout on the description and review steps and
   window.history.replaceState(null, "", "/admin_recruiter/jobs/new?step=requisition");
   writeJobRequisitionFormDraft({jobId:null,step:"requisition",job:{sourceType:"Internal",publicTitle:"QA-TEST Nurse",publicDescription:"Nursing care",employmentType:"W2",location:"Charlotte, NC"},ui:defaultJobFormUiState(),mspSourcedByClient:false,mspPlacementType:null,referenceJobId:null,assignmentMode:"automatic",overrideWorkflowId:null,termsAccepted:false,screeningQuestions:[],confirmRoutingChange:false});
   render(<JobRequisitionForm />);
-  expect(screen.getByRole("heading", { name: "Create a job post" }).closest(".min-\\[700px\\]\\:max-w-\\[760px\\]")).toBeTruthy();
+  const container2 = screen.getByRole("heading", { name: "Create a job post" }).closest(".max-w-none");
+  expect(container2).toBeTruthy();
+  expect(document.querySelector(".min-\\[700px\\]\\:max-w-\\[760px\\]")).toBeNull();
+  // Fields scroll inside the card; Back/Continue stay pinned below them.
+  const scrollArea = document.querySelector(".job-form-scroll.min-\\[700px\\]\\:overflow-y-auto");
+  expect(scrollArea).toBeTruthy();
+  expect(scrollArea).toHaveClass("space-y-5");
+  expect(scrollArea).not.toHaveClass("flex-col");
+  expect(document.querySelector(".min-\\[700px\\]\\:overflow-hidden")).toBeTruthy();
 });
 
 it("continues to Review immediately while metadata requests remain pending", async () => {

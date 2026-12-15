@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { requireWorkflowAdmin } from "@/lib/auth/workflow-admin";
 import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-effective-tenant";
-import { deactivateTenantProfession, renameTenantProfession } from "@/lib/professions/service";
+import {
+  deactivateTenantProfession,
+  normalizeResponsiblePartyRow,
+  renameTenantProfession,
+  updateTenantProfessionResponsibleParty,
+} from "@/lib/professions/service";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const runtime = "nodejs";
@@ -30,12 +35,39 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   }
 
   const { id } = await context.params;
-  const body = (await req.json().catch(() => ({}))) as { name?: string };
-  const name = typeof body.name === "string" ? body.name : "";
+  const body = (await req.json().catch(() => ({}))) as {
+    name?: string;
+    responsibleParty?: {
+      type?: unknown;
+      userId?: unknown;
+      workerId?: unknown;
+      emailAlias?: unknown;
+    } | null;
+  };
+  const name = typeof body.name === "string" ? body.name.trim() : "";
 
   try {
-    const profession = await renameTenantProfession(supabase, tenantId, id, name);
-    return NextResponse.json({ profession });
+    let profession: Record<string, unknown> | null = null;
+    if (name) {
+      profession = (await renameTenantProfession(supabase, tenantId, id, name)) as Record<string, unknown>;
+    }
+    if (body.responsibleParty !== undefined) {
+      profession = (await updateTenantProfessionResponsibleParty(
+        supabase,
+        tenantId,
+        id,
+        body.responsibleParty
+      )) as Record<string, unknown>;
+    }
+    if (!profession) {
+      return NextResponse.json({ error: "Profession name or responsible party is required." }, { status: 400 });
+    }
+    return NextResponse.json({
+      profession: {
+        ...profession,
+        responsibleParty: normalizeResponsiblePartyRow(profession),
+      },
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not update profession";
     const status = /already exists/i.test(message)

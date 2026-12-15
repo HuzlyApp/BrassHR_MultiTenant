@@ -1,12 +1,10 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAccountData } from "@/app/admin_recruiter/hooks/useAccountData";
-import { FIELD, FieldLabel } from "./account-form-fields";
 import {
   AccountErrorBanner,
   AccountLoadingSkeleton,
-  AccountSaveButton,
   AccountSuccessBanner,
 } from "./AccountFormStatus";
 import {
@@ -29,12 +27,10 @@ export default function FirmaIntegrationPanel() {
   const { organization, loading, error } = useAccountData();
   const [firmaWorkspaceId, setFirmaWorkspaceId] = useState("");
   const [effectiveWorkspaceId, setEffectiveWorkspaceId] = useState<string | null>(null);
-  const [envFallbackId, setEnvFallbackId] = useState<string | null>(null);
   const [source, setSource] = useState<"tenant" | "env" | null>(null);
   const [provisioningStatus, setProvisioningStatus] = useState<string | null>(null);
   const [provisioningError, setProvisioningError] = useState<string | null>(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [provisioning, setProvisioning] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
@@ -65,13 +61,12 @@ export default function FirmaIntegrationPanel() {
         if (cancelled) return;
         setFirmaWorkspaceId(payload.firma_workspace_id ?? "");
         setEffectiveWorkspaceId(payload.effective_workspace_id);
-        setEnvFallbackId(payload.env_fallback_workspace_id);
         setSource(payload.source);
         setProvisioningStatus(payload.firma_workspace_provisioning_status ?? null);
+        // The stored error is the provider's raw diagnostic (workspace ids, endpoints). It is for
+        // logs only; admins get a plain message.
         setProvisioningError(
-          payload.firma_workspace_provisioning_error
-            ? sanitizeESignatureUserMessage(payload.firma_workspace_provisioning_error)
-            : null
+          payload.firma_workspace_provisioning_error ? E_SIGNATURE_USER_ERRORS.workspaceUnavailable : null
         );
       } catch (err) {
         if (!cancelled) {
@@ -156,47 +151,6 @@ export default function FirmaIntegrationPanel() {
     !firmaWorkspaceId.trim() &&
     (provisioningStatus === "failed" || provisioningStatus === "not_configured" || !effectiveWorkspaceId);
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!organization?.id) return;
-
-    setSaving(true);
-    setSaveError(null);
-    setSaveSuccess(null);
-
-    try {
-      const res = await fetch("/api/admin/tenant-firma-settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          firma_workspace_id: firmaWorkspaceId.trim() || null,
-        }),
-      });
-      const payload = (await res.json().catch(() => ({}))) as FirmaSettingsResponse & {
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(
-          sanitizeESignatureUserMessage(payload.error, `Failed to save ${E_SIGNATURE_SETTINGS_LABEL}`)
-        );
-      }
-
-      setFirmaWorkspaceId(payload.firma_workspace_id ?? "");
-      setEffectiveWorkspaceId(payload.effective_workspace_id);
-      setSource(payload.source);
-      setSaveSuccess(`${E_SIGNATURE_WORKSPACE_LABEL} settings saved.`);
-    } catch (err) {
-      setSaveError(
-        sanitizeESignatureUserMessage(
-          err instanceof Error ? err.message : null,
-          `Failed to save ${E_SIGNATURE_SETTINGS_LABEL}`
-        )
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
   if (loading || settingsLoading) {
     return <AccountLoadingSkeleton rows={3} />;
   }
@@ -210,9 +164,8 @@ export default function FirmaIntegrationPanel() {
       <div className="mb-4">
         <h2 className="text-lg font-semibold text-slate-900">{E_SIGNATURE_SETTINGS_LABEL}</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Assign an e-signature workspace for this organization. Signature templates and applicant
-          signing requests are created in this workspace. Leave blank to use the server&apos;s
-          global workspace fallback when configured by your platform administrator.
+          Signature templates and applicant signing requests are created in your organization&apos;s
+          e-signature workspace.
         </p>
       </div>
 
@@ -229,36 +182,16 @@ export default function FirmaIntegrationPanel() {
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <FieldLabel htmlFor="e-signature-workspace-id">Workspace ID</FieldLabel>
-          <input
-            id="e-signature-workspace-id"
-            className={FIELD}
-            value={firmaWorkspaceId}
-            onChange={(event) => setFirmaWorkspaceId(event.target.value)}
-            placeholder={
-              envFallbackId
-                ? `Uses server fallback (${envFallbackId})`
-                : "Enter workspace ID"
-            }
-            autoComplete="off"
-            disabled={true}
-          />
-        </div>
-
+      <div className="space-y-4">
         <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">
           <p>
-            <span className="font-medium">Effective workspace:</span>{" "}
-            {effectiveWorkspaceId ?? "Not configured"}
-          </p>
-          <p className="mt-1">
-            <span className="font-medium">Source:</span>{" "}
-            {source === "tenant"
-              ? "Organization setting"
-              : source === "env"
-                ? "Server environment fallback"
-                : "None"}
+            <span className="font-medium">Status:</span>{" "}
+            {/* Connection status only: workspace ids are provider internals (BUG-548). */}
+            {source === "tenant" && effectiveWorkspaceId
+              ? "Connected"
+              : source === "env" && effectiveWorkspaceId
+                ? "Connected (shared platform workspace)"
+                : "Not connected"}
           </p>
         </div>
 
@@ -266,12 +199,12 @@ export default function FirmaIntegrationPanel() {
           <p className="text-sm text-amber-800">{provisioningError}</p>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-3">
-          {showProvisionButton ? (
+        {showProvisionButton ? (
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => void handleProvisionWorkspace()}
-              disabled={provisioning || saving}
+              disabled={provisioning}
               className="inline-flex h-10 items-center justify-center rounded-[6px] border bg-white px-4 text-sm font-medium transition hover:bg-[color:color-mix(in_srgb,var(--brand-secondary)_8%,white)] disabled:opacity-60"
               style={{ color: "var(--brand-secondary)", borderColor: "var(--brand-secondary)" }}
             >
@@ -279,11 +212,9 @@ export default function FirmaIntegrationPanel() {
                 ? `Creating ${E_SIGNATURE_WORKSPACE_LABEL}…`
                 : `Create ${E_SIGNATURE_WORKSPACE_LABEL}`}
             </button>
-          ) : null}
-
-          <AccountSaveButton saving={saving} label={`Save ${E_SIGNATURE_SETTINGS_LABEL}`} />
-        </div>
-      </form>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

@@ -31,6 +31,12 @@ import {
   parseSkillsFilterParam,
 } from "@/lib/jobs/application-skills-filter";
 import { loadStaffApplicationPage } from "@/lib/admin/load-staff-application-page";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
+import {
+  matchesExternalWorkerScope,
+  recordExternalUserAudit,
+  resolveExternalUserAccess,
+} from "@/lib/auth/external-users";
 
 export const runtime = "nodejs";
 
@@ -65,6 +71,10 @@ export async function GET(req: NextRequest) {
     const tenantId = await resolveStaffTenantId(db, auth);
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
 
+    const externalAccess = await resolveExternalUserAccess(db, tenantId, auth.userId).catch(() => ({
+      isExternal: false as const,
+    }));
+
     const listParams = req.nextUrl.searchParams;
     if (
       listParams.has("page") ||
@@ -72,6 +82,31 @@ export async function GET(req: NextRequest) {
       listParams.get("export") === "1"
     ) {
       const body = await loadStaffApplicationPage(db, tenantId, listParams);
+      if (externalAccess.isExternal) {
+        void recordExternalUserAudit(db, {
+          tenantId,
+          actorUserId: auth.userId,
+          action: listParams.get("export") === "1" ? "external_user.applications.exported" : "external_user.applications.viewed",
+          entityType: "job_application",
+          access: externalAccess,
+          request: req,
+        });
+        if (Array.isArray((body as { applications?: unknown }).applications)) {
+          const filtered = ((body as { applications: Array<Record<string, unknown>> }).applications).filter((row) => {
+            const jobObj = Array.isArray(row.job_requisitions)
+              ? (row.job_requisitions[0] as Record<string, unknown> | undefined)
+              : (row.job_requisitions as Record<string, unknown> | undefined);
+            return matchesExternalWorkerScope(externalAccess, {
+              job_requisition_id: (row.job_requisition_id as string | null) ?? null,
+              profession_id: (jobObj?.profession_id as string | null) ?? null,
+              department: (jobObj?.department as string | null) ?? null,
+              location: (jobObj?.location as string | null) ?? null,
+            });
+          });
+          (body as { applications: unknown[]; total?: number }).applications = filtered;
+          (body as { total?: number }).total = filtered.length;
+        }
+      }
       return NextResponse.json(body);
     }
 
@@ -86,7 +121,7 @@ export async function GET(req: NextRequest) {
     const ascending = req.nextUrl.searchParams.get("sortDir") === "asc";
     const PAGE_SIZE = 1000;
 
-    const applicationSelect = `id, status, status_id, source, workflow_phase, post_hire_activated_at, created_at, submitted_at, updated_at, job_requisition_id, workflow_id, applicant_workflow_instance_id, worker_id, assigned_recruiter_user_id, ai_match_status, ai_match_score, ai_match_category, ai_match_action, ai_match_readiness, ai_match_display_category, ai_match_stage, ai_analyzed_at, ai_analysis_error, ai_analysis_progress, application_statuses(id, name, system_key, color), job_requisitions(public_title, profession_id, employment_type, location, facility, facility_name, internal_requisition_number, source_type, msp_name, status, professions(name)), onboarding_flows(name), ${JOB_APPLICATION_APPLICANT_EMBED}`;
+    const applicationSelect = `id, status, status_id, source, workflow_phase, post_hire_activated_at, created_at, submitted_at, updated_at, job_requisition_id, workflow_id, applicant_workflow_instance_id, worker_id, assigned_recruiter_user_id, ai_match_status, ai_match_score, ai_match_category, ai_match_action, ai_match_readiness, ai_match_display_category, ai_match_stage, ai_analyzed_at, ai_analysis_error, ai_analysis_progress, application_statuses(id, name, system_key, color), job_requisitions(public_title, profession_id, employment_type, location, facility, facility_name, department, internal_requisition_number, source_type, msp_name, status, professions(name)), onboarding_flows(name), ${JOB_APPLICATION_APPLICANT_EMBED}`;
 
     function buildListQuery() {
       let query = db
@@ -263,8 +298,31 @@ export async function GET(req: NextRequest) {
         ? await loadRequirementOutcomeCountsByApplication(supabase, tenantId, applicationIds)
         : new Map();
 
+    const smb = await isSmbTenant(db, tenantId).catch(() => false);
+    const scopedApplications = externalAccess.isExternal
+      ? applications.filter((row) => {
+          const jobRaw = (row as { job_requisitions?: Record<string, unknown> | Array<Record<string, unknown>> | null }).job_requisitions;
+          const jobObj = Array.isArray(jobRaw) ? jobRaw[0] : jobRaw;
+          return matchesExternalWorkerScope(externalAccess, {
+            job_requisition_id: (row as { job_requisition_id?: string | null }).job_requisition_id ?? null,
+            profession_id: (jobObj?.profession_id as string | null) ?? null,
+            department: (jobObj?.department as string | null) ?? null,
+            location: (jobObj?.location as string | null) ?? null,
+          });
+        })
+      : applications;
+    if (externalAccess.isExternal) {
+      void recordExternalUserAudit(db, {
+        tenantId,
+        actorUserId: auth.userId,
+        action: "external_user.applications.viewed",
+        entityType: "job_application",
+        access: externalAccess,
+        request: req,
+      });
+    }
     return NextResponse.json({
-      applications: applications.map((row) => {
+      applications: scopedApplications.map((row) => {
         const statusJoin = Array.isArray(
           (row as { application_statuses?: unknown }).application_statuses
         )
@@ -274,8 +332,15 @@ export async function GET(req: NextRequest) {
         const applicationId = (row as { id: string }).id;
         const assignedRecruiterUserId = (row as { assigned_recruiter_user_id?: string | null })
           .assigned_recruiter_user_id;
+        const rawJob = (row as { job_requisitions?: Record<string, unknown> | Array<Record<string, unknown>> | null }).job_requisitions;
+        const redactedJob = !smb || !rawJob
+          ? rawJob
+          : Array.isArray(rawJob)
+            ? rawJob.map((job) => ({ ...job, source_type: "Internal", msp_name: null }))
+            : { ...rawJob, source_type: "Internal", msp_name: null };
         return {
           ...row,
+          ...(smb ? { job_requisitions: redactedJob } : {}),
           statusName: statusJoin?.name ?? null,
           appliedJobCount: workerIdValue ? countByWorker.get(workerIdValue) ?? 1 : 1,
           statusNote: noteByApplication.get(applicationId) || null,

@@ -13,6 +13,7 @@ import {
 } from "@/lib/interviews/format";
 import { addEasternDays, easternDateString, easternHour, formatEastern } from "@/lib/datetime/eastern";
 import { localDateString, localTimeString, scheduleRowToIso } from "@/lib/interviews/schedule-fields";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 
@@ -267,6 +268,8 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
       jobsRes,
       licensesRes,
       scheduledShiftCountRes,
+      editionRes,
+      employeesRes,
     ] = await Promise.all([
       supabase
         .from("users")
@@ -339,6 +342,10 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
         .limit(10),
       supabase.from("employee_schedule_shifts").select("id", { count: "exact", head: true })
         .eq("tenant_id", tenantId).eq("work_date", selectedDate),
+      supabase.from("tenant_categories").select("category").eq("tenant_id", tenantId).maybeSingle(),
+      supabase.from("workers").select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId).eq("directory_role", "worker")
+        .eq("status", "active").is("archived_at", null),
     ]);
 
     if (jobsRes.error) console.warn("[admin/dashboard-overview] job_requisitions", jobsRes.error.message);
@@ -350,6 +357,8 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
     if (shiftsRes.error) throw shiftsRes.error;
     if (workersRes.error) throw workersRes.error;
     if (facilityShiftsRes.error) throw facilityShiftsRes.error;
+    if (editionRes.error) throw editionRes.error;
+    if (employeesRes.error) throw employeesRes.error;
 
     const schedules = (scheduleRes.data ?? []) as InterviewScheduleRow[];
     const licenseRows = (licensesRes.error ? [] : (licensesRes.data ?? [])) as LicenseRecordRow[];
@@ -482,8 +491,8 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
     const workforceBuckets = resolveWorkforceBuckets(workerStatusMetrics);
     const stats = {
       activeWorkers: {
-        value: workforceBuckets.active,
-        changePct: pctChange(workforceBuckets.active, Math.max(0, workforceBuckets.active - newCandidatesCurrent)),
+        value: editionRes.data?.category === "smb" ? employeesRes.count ?? 0 : workforceBuckets.active,
+        changePct: editionRes.data?.category === "smb" ? null : pctChange(workforceBuckets.active, Math.max(0, workforceBuckets.active - newCandidatesCurrent)),
       },
       newCandidates: {
         value: newCandidatesCurrent,
@@ -547,13 +556,16 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
       .slice(0, 5)
       .map((entry) => entry.item);
 
-    const jobsByClient = ((jobsRes.error ? [] : (jobsRes.data ?? [])) as JobRequisitionRow[]).map((row) => ({
-      id: row.id,
-      clientName: jobClientName(row),
-      role: jobRoleName(row),
-      agoLabel: agoLabel(row.created_at),
-      href: `/admin_recruiter/jobs/${row.id}`,
-    }));
+    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+    const jobsByClient = smb
+      ? []
+      : ((jobsRes.error ? [] : (jobsRes.data ?? [])) as JobRequisitionRow[]).map((row) => ({
+          id: row.id,
+          clientName: jobClientName(row),
+          role: jobRoleName(row),
+          agoLabel: agoLabel(row.created_at),
+          href: `/admin_recruiter/jobs/${row.id}`,
+        }));
 
     return {
       greeting: greetingForHour(easternHour(new Date())),

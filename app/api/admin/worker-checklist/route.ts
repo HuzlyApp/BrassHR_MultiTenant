@@ -32,6 +32,8 @@ import {
 } from "@/lib/admin/promote-for-approval"
 import { isEligibleForFinalApprovalView } from "@/lib/admin/final-approval"
 import { formatPipelineStatusLabel } from "@/lib/workers/candidate-status-label"
+import { isSmbTenant } from "@/lib/tenant/smb-gating"
+import { formatWorkerPayRateDisplay } from "@/lib/admin/worker-pay-rate"
 
 export const runtime = "nodejs"
 
@@ -306,6 +308,57 @@ export async function GET(req: NextRequest) {
 
     const pipelineRowsByKey = await loadWorkerPipelineChecklistItems(supabase, workerId)
 
+    // SMB Edition FSD P8: Facility Specific Requirements read as Location / Role Requirements.
+    // If the edition cannot be read, keep the Staffing wording.
+    const smbTenant = checklistTenantId
+      ? await isSmbTenant(supabase, checklistTenantId).catch((editionError: unknown) => {
+          console.error("[admin/worker-checklist] edition lookup failed; using Staffing labels", editionError)
+          return false
+        })
+      : false
+    const facilityRequirementsTitle = smbTenant
+      ? "Location / Role Requirements"
+      : "Facility Specific Requirements"
+
+    // SMB Edition FSD P5: Position Setup (Department, Location, confirmed pay rate) replaces
+    // Claimed & Assigned Facilities. Read only for SMB, so Staffing runs no extra queries.
+    let positionSetup: { department: string; location: string; payRate: string } | null = null
+    if (smbTenant && checklistTenantId) {
+      const [payResult, applicationResult] = await Promise.all([
+        supabase
+          .from("worker")
+          .select("hourly_rate, pay_rate_period")
+          .eq("id", workerId)
+          .eq("tenant_id", checklistTenantId)
+          .maybeSingle(),
+        supabase
+          .from("job_applications")
+          .select("job_requisitions(department, facility_name, location)")
+          .eq("worker_id", workerId)
+          .eq("tenant_id", checklistTenantId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ])
+      if (payResult.error) console.warn("[admin/worker-checklist] position pay rate", payResult.error)
+      if (applicationResult.error) console.warn("[admin/worker-checklist] position job", applicationResult.error)
+      const jobEmbed = (applicationResult.data as { job_requisitions?: unknown } | null)?.job_requisitions
+      const job = (Array.isArray(jobEmbed) ? jobEmbed[0] : jobEmbed) as
+        | { department?: unknown; facility_name?: unknown; location?: unknown }
+        | null
+        | undefined
+      const pay = payResult.data as { hourly_rate?: unknown; pay_rate_period?: unknown } | null
+      const payRate =
+        pay?.hourly_rate != null && String(pay.hourly_rate).trim() !== ""
+          ? formatWorkerPayRateDisplay(String(pay.hourly_rate), asTrimmedString(pay.pay_rate_period) || null)
+          : ""
+      positionSetup = {
+        department: asTrimmedString(job?.department),
+        location: asTrimmedString(job?.facility_name) || asTrimmedString(job?.location),
+        payRate: payRate === "—" ? "" : payRate,
+      }
+    }
+
     const callLogs = checklistTenantId ? await loadWorkerCallLogs(supabase, workerId, checklistTenantId).catch(() => []) : []
     const callLogOutcomeById = new Map<string, CallLogOutcome>(
       callLogs.map((log) => [log.id, log.outcome])
@@ -389,8 +442,47 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const sections: ChecklistSection[] = [
+    const verifiedDocumentRows: ChecklistRow[] = [
       {
+        id: "verified_header",
+        title: "Verified Documents",
+        subtitle: `Verified ${verifiedDone} of ${verifiedTotal}`,
+        state: verifiedDone === verifiedTotal ? "complete" : "pending",
+        badge: verifiedDone === verifiedTotal ? "Complete" : "In progress",
+      },
+      ...documentChecks.map((doc) => ({
+        id: `doc_${doc.id}`,
+        title: doc.title,
+        state: doc.ok ? ("uploaded" as const) : ("pending" as const),
+        checked: doc.ok,
+        badge: doc.ok ? "Uploaded" : "Pending",
+      })),
+    ]
+
+    function positionSetupRow(id: string, title: string, value: string, missing: string): ChecklistRow {
+      return {
+        id,
+        title,
+        subtitle: value || missing,
+        state: value ? "complete" : "pending",
+        checked: Boolean(value),
+        badge: stateBadge(value ? "complete" : "pending", value ? "Complete" : "Pending"),
+      }
+    }
+
+    const firstSection: ChecklistSection = positionSetup
+      ? {
+          // Same section id, so checklist navigation and onboarding cards keep working.
+          id: "claimed",
+          title: "Position Setup",
+          subtitle: "Department, location and confirmed pay rate",
+          rows: [
+            positionSetupRow("position_department", "Department", positionSetup.department, "No department set"),
+            positionSetupRow("position_location", "Location", positionSetup.location, "No location set"),
+            positionSetupRow("position_pay_rate", "Confirmed Pay Rate", positionSetup.payRate, "No pay rate confirmed"),
+          ],
+        }
+      : {
         id: "claimed",
         title: "Claimed & Assigned Facilities",
         subtitle: "Facility onboarding and verified documents",
@@ -411,22 +503,12 @@ export async function GET(req: NextRequest) {
             checked: false,
             badge: stateBadge("pending", "Pending"),
           },
-          {
-            id: "verified_header",
-            title: "Verified Documents",
-            subtitle: `Verified ${verifiedDone} of ${verifiedTotal}`,
-            state: verifiedDone === verifiedTotal ? "complete" : "pending",
-            badge: verifiedDone === verifiedTotal ? "Complete" : "In progress",
-          },
-          ...documentChecks.map((doc) => ({
-            id: `doc_${doc.id}`,
-            title: doc.title,
-            state: doc.ok ? ("uploaded" as const) : ("pending" as const),
-            checked: doc.ok,
-            badge: doc.ok ? "Uploaded" : "Pending",
-          })),
+          ...verifiedDocumentRows,
         ],
-      },
+      }
+
+    const sections: ChecklistSection[] = [
+      firstSection,
       {
         id: "screening",
         title: "Initial Screening / Interview",
@@ -439,8 +521,12 @@ export async function GET(req: NextRequest) {
       {
         id: "compliance",
         title: "Pre-employment Compliance Screening",
-        subtitle: "OIG, drug screen, and background",
+        subtitle: positionSetup
+          ? "Verified documents, OIG, drug screen, and background"
+          : "OIG, drug screen, and background",
         rows: [
+          // SMB Edition FSD P5: Verified Documents moves into the compliance group.
+          ...(positionSetup ? verifiedDocumentRows : []),
           buildPipelineChecklistRow("oig"),
           buildPipelineChecklistRow("drug"),
           buildPipelineChecklistRow("bg"),
@@ -448,7 +534,7 @@ export async function GET(req: NextRequest) {
       },
       {
         id: "facility_req",
-        title: "Facility Specific Requirements",
+        title: facilityRequirementsTitle,
         subtitle: "eSign and statements",
         rows: [
           buildPipelineChecklistRow("fac_approval"),
@@ -457,7 +543,8 @@ export async function GET(req: NextRequest) {
       },
       {
         id: "new_hire",
-        title: "New Hire Agreement",
+        // SMB Edition FSD 3.3 group 5. Staffing keeps "New Hire Agreement".
+        title: smbTenant ? "New Hire Paperwork" : "New Hire Agreement",
         subtitle: "Payroll and workforce accounts",
         rows: [
           buildPipelineChecklistRow("w2_i9"),
@@ -468,7 +555,8 @@ export async function GET(req: NextRequest) {
       },
       {
         id: "final",
-        title: "Final Onboarding Steps",
+        // SMB Edition FSD 3.3 group 6. Staffing keeps "Final Onboarding Steps".
+        title: smbTenant ? "First Day Ready" : "Final Onboarding Steps",
         subtitle: "Welcome communication and badge",
         rows: [
           buildPipelineChecklistRow("welcome_email"),
@@ -478,12 +566,12 @@ export async function GET(req: NextRequest) {
     ]
 
     const trackerLabels = [
-      "Claimed & Assigned Facilities",
+      positionSetup ? "Position Setup" : "Claimed & Assigned Facilities",
       "Initial Screening",
       "Compliance Screening",
-      "Facility Requirements",
-      "New Hire Agreement",
-      "Final Onboarding",
+      smbTenant ? "Location / Role Requirements" : "Facility Requirements",
+      smbTenant ? "New Hire Paperwork" : "New Hire Agreement",
+      smbTenant ? "First Day Ready" : "Final Onboarding",
     ]
 
     const docSectionDone = verifiedDone >= verifiedTotal
@@ -550,6 +638,31 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // SMB Edition FSD P8: hide the Location / Role Requirements group while it has nothing
+    // recorded. Display only: approval and promotion above already used every section.
+    const hideFacilityRequirements =
+      smbTenant && !pipelineRowsByKey.has("fac_approval") && !pipelineRowsByKey.has("sworn")
+    const facilityRequirementsTrackerIndex = trackerLabels.indexOf("Location / Role Requirements")
+    // SMB tracker ticks follow the regrouped sections (display only; promotion above used trackDone).
+    const displayTrackDone = positionSetup
+      ? trackDone.map((done, index) => {
+          if (index === 0) {
+            return Boolean(positionSetup.department && positionSetup.location && positionSetup.payRate)
+          }
+          if (index === 2) return done && docSectionDone
+          return done
+        })
+      : trackDone
+    const responseSections = hideFacilityRequirements
+      ? sections.filter((section) => section.id !== "facility_req")
+      : sections
+    const responseTracker = hideFacilityRequirements && facilityRequirementsTrackerIndex >= 0
+      ? {
+          labels: trackerLabels.filter((_, index) => index !== facilityRequirementsTrackerIndex),
+          done: displayTrackDone.filter((_, index) => index !== facilityRequirementsTrackerIndex),
+        }
+      : { labels: trackerLabels, done: displayTrackDone }
+
     return NextResponse.json({
       worker: {
         id: String(worker.id),
@@ -576,11 +689,8 @@ export async function GET(req: NextRequest) {
         verifiedDocuments: { done: verifiedDone, total: verifiedTotal },
         skillAssessments: { completed: completedAssessments, total: totalAssessments },
       },
-      tracker: {
-        labels: trackerLabels,
-        done: trackDone,
-      },
-      sections,
+      tracker: responseTracker,
+      sections: responseSections,
       activity_history: activityHistory,
       permissions: {
         canManualCompleteScreening: isStaffRole(auth.role),

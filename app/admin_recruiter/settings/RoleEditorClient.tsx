@@ -1,4 +1,5 @@
 "use client";
+import { isFacilityPortalRole } from "@/lib/auth/app-role";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -9,7 +10,9 @@ import toast from "react-hot-toast";
 import SuccessModal from "@/app/components/SuccessModal";
 import {
   applyGrantSelection,
+  permissionResourceDisplayForEdition,
   seededGrantForRole,
+  SMB_GATED_PERMISSION_RESOURCES,
   withRequiredView,
 } from "@/lib/auth/permission-catalog";
 import {
@@ -58,6 +61,7 @@ function emptyGrants(resources: ResourceRow[]): Grant[] {
 }
 
 function grantsForRole(role: RoleRow, resources: ResourceRow[]): Grant[] {
+  if (isFacilityPortalRole(role.roleKey)) return emptyGrants(resources);
   return resources.map((resource) => {
     const existing = role.permissions.find((permission) => permission.resourceKey === resource.key);
     if (existing) {
@@ -96,7 +100,7 @@ export default function RoleEditorClient({
   const router = useRouter();
   const queryClient = useQueryClient();
   const invalidateModuleAccess = useInvalidateStaffModuleAccess();
-  const { canEdit, canDelete, canView, loading: permissionLoading } = useModulePermission("settings_company");
+  const { canEdit, canDelete, canView, loading: permissionLoading, edition } = useModulePermission("settings_company");
 
   const [resources, setResources] = useState<ResourceRow[]>([]);
   const [editing, setEditing] = useState<RoleRow | null>(null);
@@ -159,20 +163,25 @@ export default function RoleEditorClient({
 
   const filteredResources = useMemo(() => {
     const needle = moduleQuery.trim().toLowerCase();
-    return resources.filter((resource) => {
-      const grant = grants.find((item) => item.resourceKey === resource.key);
-      const enabled = isModuleEnabled(grant);
-      const matchesQuery =
-        !needle ||
-        resource.label.toLowerCase().includes(needle) ||
-        resource.description.toLowerCase().includes(needle);
-      const matchesStatus =
-        statusFilter === "all" ||
-        (statusFilter === "active" && enabled) ||
-        (statusFilter === "inactive" && !enabled);
-      return matchesQuery && matchesStatus;
-    });
-  }, [grants, moduleQuery, resources, statusFilter]);
+    return resources
+      .filter((resource) => {
+        // SMB Edition FSD S4: hide permissions for Staffing-only modules. Their saved grants are kept.
+        if (edition === "smb" && SMB_GATED_PERMISSION_RESOURCES.has(resource.key)) return false;
+        const displayed = permissionResourceDisplayForEdition(resource, edition);
+        const grant = grants.find((item) => item.resourceKey === resource.key);
+        const enabled = isModuleEnabled(grant);
+        const matchesQuery =
+          !needle ||
+          displayed.label.toLowerCase().includes(needle) ||
+          displayed.description.toLowerCase().includes(needle);
+        const matchesStatus =
+          statusFilter === "all" ||
+          (statusFilter === "active" && enabled) ||
+          (statusFilter === "inactive" && !enabled);
+        return matchesQuery && matchesStatus;
+      })
+      .map((resource) => permissionResourceDisplayForEdition(resource, edition));
+  }, [edition, grants, moduleQuery, resources, statusFilter]);
 
   function toggle(resourceKey: string, action: Action, checked: boolean) {
     setGrants((current) =>
@@ -210,7 +219,11 @@ export default function RoleEditorClient({
     setNameError(null);
     setSaving(true);
     try {
-      const editableKeys = new Set(resources.map((resource) => resource.key));
+      const editableKeys = new Set(
+        resources
+          .map((resource) => resource.key)
+          .filter((key) => edition !== "smb" || !SMB_GATED_PERMISSION_RESOURCES.has(key))
+      );
       const payload = {
         label: trimmed,
         description: description.trim(),
@@ -338,6 +351,7 @@ export default function RoleEditorClient({
 
         <div className="mt-8">
           <h2 className="text-base font-semibold text-[#0F172A]">Permissions</h2>
+          {isFacilityPortalRole(editing?.roleKey) && <p className="mt-2 text-sm text-slate-600">Clients and Facility Managers access only assigned facilities. Client dashboards include facility managers, applicants, and workers with read-only profiles. Manage account facility access in User Management.</p>}
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
             <label className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 sm:max-w-[320px]">
               <Search className="h-4 w-4 text-[#94A3B8]" aria-hidden />
@@ -390,7 +404,7 @@ export default function RoleEditorClient({
                           <input
                             type="checkbox"
                             checked={grant?.[action.key] === true}
-                            disabled={!canEdit || alwaysOn || (!enabled && action.key !== "canView")}
+                            disabled={!canEdit || isFacilityPortalRole(editing?.roleKey) || alwaysOn || (!enabled && action.key !== "canView")}
                             onChange={(event) => toggle(resource.key, action.key, event.target.checked)}
                             className="h-4 w-4 rounded border-[#CBD5E1] text-[#012352] accent-[#012352]"
                           />
@@ -402,7 +416,7 @@ export default function RoleEditorClient({
                         role="switch"
                         aria-checked={enabled || alwaysOn}
                         aria-label={`Enable ${resource.label}`}
-                        disabled={!canEdit || alwaysOn}
+                        disabled={!canEdit || isFacilityPortalRole(editing?.roleKey) || alwaysOn}
                         onClick={() => setModuleEnabled(resource.key, !(enabled || alwaysOn))}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
                           enabled || alwaysOn ? "bg-[#012352]" : "bg-[#CBD5E1]"

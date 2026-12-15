@@ -7,6 +7,7 @@ export const JOB_STATUSES = [
   "archived",
 ] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
+export const MAX_JOB_POSITIONS = 10_000;
 
 /** Statuses that appear on the public jobs board and accept applications. */
 export const PUBLIC_ACCEPTING_JOB_STATUSES = ["open"] as const;
@@ -49,7 +50,11 @@ export type JobRequisitionInput = {
   employmentType: EmploymentType;
   employerOfRecord?: string | null;
   department?: string | null;
+  /** Catalog department. SMB job wizard requires this; the label is copied to `department`. */
+  departmentId?: string | null;
   facility?: string | null;
+  /** Work site (`facilities.id`). SMB job wizard requires this as Location. */
+  facilityId?: string | null;
   billRate?: number | null;
   payRateMin?: number | null;
   payRateMax?: number | null;

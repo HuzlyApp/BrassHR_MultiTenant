@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
+import { summarizeWorkTypes, workTypeForEdition } from "@/lib/admin/candidate-profile-view";
 import { loadCandidateProfile } from "@/lib/admin/load-candidate-profile";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
@@ -40,7 +42,25 @@ export async function GET(req: Request, context: RouteContext) {
       return NextResponse.json({ error: "Candidate not found" }, { status: 404 });
     }
 
-    return NextResponse.json(profile);
+    // SMB FSD A11: bill rate is Staffing-only, so SMB responses never carry it.
+    // If the edition cannot be read, hide it rather than risk showing it to an SMB tenant.
+    const smb = await isSmbTenant(supabase, tenantId).catch((editionError: unknown) => {
+      console.error("[admin/candidates/profile] edition lookup failed; hiding bill rate", editionError);
+      return true;
+    });
+    if (!smb) return NextResponse.json(profile);
+    // SMB FSD A5 / A14: Work Type is only W2 or 1099; EOR / RnR values are never shown.
+    const applications = profile.applications.map((application) => ({
+      ...application,
+      billRate: null,
+      workType: workTypeForEdition(application.workType, "smb"),
+    }));
+    return NextResponse.json({
+      ...profile,
+      applications,
+      // Blank (legacy EOR / RnR) rows are left out so no "Other" slice or label appears.
+      workTypeSummary: summarizeWorkTypes(applications.filter((application) => application.workType)),
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to load candidate profile" },

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AdminRecruiterHeader } from "./AdminRecruiterHeader";
 const state = vi.hoisted(() => ({
   pathname: "/admin_recruiter/dashboard",
-  push: vi.fn(),
+  push: vi.fn(), headerEnabled: vi.fn(), conversationsEnabled: vi.fn(),
   account: { user: null as { id: string } | null, profile: null as { first_name: string; role: string } | null, organization: null, loading: true },
   header: { userId: null as string | null, roleLabel: null as string | null, notifications: [], unreadNotifications: 0, isLoading: true },
 }));
@@ -14,8 +14,8 @@ vi.mock("@/app/admin_recruiter/hooks/useAccountData", () => ({ useAccountData: (
 vi.mock("@/app/components/tenant/TenantBrandingContext", () => ({ useTenantBranding: () => ({}) }));
 vi.mock("./GodAdminTenantSwitcher", () => ({ default: () => null }));
 vi.mock("@/lib/supabase-browser", () => ({ supabaseBrowser: {} }));
-vi.mock("@/lib/admin/hooks/use-admin-header-data", () => ({ ADMIN_HEADER_DATA_QUERY_KEY: ["header"], useAdminHeaderData: () => state.header }));
-vi.mock("@/lib/messaging/hooks/use-staff-conversations", () => ({ useStaffConversations: () => ({ conversations: [], unreadMessages: 0, isLoading: true }) }));
+vi.mock("@/lib/admin/hooks/use-admin-header-data", () => ({ ADMIN_HEADER_DATA_QUERY_KEY: ["header"], useAdminHeaderData: (enabled: boolean) => { state.headerEnabled(enabled); return state.header; } }));
+vi.mock("@/lib/messaging/hooks/use-staff-conversations", () => ({ useStaffConversations: (enabled: boolean) => { state.conversationsEnabled(enabled); return { conversations: [], unreadMessages: 0, isLoading: true }; } }));
 vi.mock("@/lib/messaging/hooks/use-mark-conversation-read", () => ({ useMarkConversationRead: () => ({}) }));
 vi.mock("@/lib/messaging/useApplicantConversationsRealtime", () => ({ useApplicantConversationsRealtime: () => undefined }));
 describe("shared recruiter header loading", () => {
@@ -73,4 +73,21 @@ it("opens the message conversation from an already-read notification", () => {
   expect(state.push).toHaveBeenCalledWith("/admin_recruiter/messages?workerId=worker");
   expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
   Object.assign(state.header, { notifications: [] });
+});
+
+it("keeps the shared header and identity while hiding unavailable manager tools", () => {
+  Object.assign(state.account, { user: { id: "manager" }, profile: { first_name: "Facility User", role: "facility_manager" }, loading: false });
+  Object.assign(state.header, { userId: "another-admin", roleLabel: "Admin", isLoading: false });
+  render(<QueryClientProvider client={new QueryClient()}><AdminRecruiterHeader facilityManager sidebarCollapsed onSidebarToggle={() => {}} /></QueryClientProvider>);
+  expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
+  expect(screen.getByText("Facility Manager")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Open messages" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Notifications" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Help and support" })).not.toBeInTheDocument();
+  expect(state.headerEnabled).toHaveBeenLastCalledWith(false);
+  expect(state.conversationsEnabled).toHaveBeenLastCalledWith(false);
+  fireEvent.click(screen.getByRole("button", { name: "Open profile menu" }));
+  expect(screen.getByRole("button", { name: "Logout" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Account & Settings" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Profile" })).not.toBeInTheDocument();
 });

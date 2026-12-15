@@ -42,6 +42,7 @@ import type { JobScreeningQuestionInput } from "@/lib/jobs/screening-questions";
 import type { ReviewEditFieldId } from "./JobReviewEditModal";
 import { JobTypeChipSelect } from "./JobTypeChipSelect";
 import { BenefitsChipSelect } from "./BenefitsChipSelect";
+import { WorkflowOverrideSelect } from "./WorkflowOverrideSelect";
 import JobLocationAutocompleteField from "./JobLocationAutocompleteField";
 import ServiceAreaLocationHint from "./ServiceAreaLocationHint";
 import {
@@ -85,12 +86,14 @@ import {
   formatCommissionEstimateFromPayRate,
   formatExpectedHoursValue,
   formatPayRatePeriodLabel,
+  smbJobShowsDuration,
   type JobFormOption,
   type JobFormStep,
   type JobFormUiState,
   type CommissionFeeType,
 } from "./job-form-shared";
 import { JobFormRequiredMark } from "./JobFormRequiredMark";
+import { JobFormFieldHint, SMB_DEPARTMENT_HINT, SMB_LOCATION_HINT } from "./JobFormFieldHint";
 // Job Industry UI hidden on create — industry_key still set from tenant primary in JobRequisitionForm (AI prompts).
 // import { activeUserFacingIndustries } from "@/lib/ai-catalog/industry-catalog";
 
@@ -313,6 +316,17 @@ function WorkLocationTypeField({
   );
 }
 
+function catalogChoices(
+  options: JobFormOption[],
+  selectedId: string | null | undefined,
+  selectedName: string | null | undefined,
+  fallbackName: string
+): JobFormOption[] {
+  const id = selectedId?.trim() ?? "";
+  if (!id || options.some((item) => item.id === id)) return options;
+  return [{ id, name: selectedName?.trim() || fallbackName }, ...options];
+}
+
 export function JobFormStepRequisition({
   job,
   ui,
@@ -322,6 +336,9 @@ export function JobFormStepRequisition({
   onJobChange,
   onUiChange,
   onServiceAreaBlockedChange,
+  isSmb = false,
+  departments = [],
+  locations = [],
 }: {
   job: JobRequisitionInput;
   ui: JobFormUiState;
@@ -331,13 +348,99 @@ export function JobFormStepRequisition({
   onJobChange: <K extends keyof JobRequisitionInput>(key: K, value: JobRequisitionInput[K]) => void;
   onUiChange: (patch: Partial<JobFormUiState>) => void;
   onServiceAreaBlockedChange?: (blocked: boolean, message: string | null) => void;
+  /** SMB Edition: optional Requisition # under Job Title (FSD J12). */
+  isSmb?: boolean;
+  /** SMB catalog departments (FSD J11). */
+  departments?: JobFormOption[];
+  /** SMB work sites, shown as Location (FSD J11). */
+  locations?: JobFormOption[];
 }) {
+  const departmentChoices = catalogChoices(departments, job.departmentId, job.department, "Selected department");
+  const locationChoices = catalogChoices(locations, job.facilityId, job.facility, "Selected location");
   // Staffing edition: include RNR (stored as Contract) so RnR jobs can be created (BUG-315).
   const requisitionEmploymentTypes = employmentTypes.filter(
     (type) => type === "W2" || type === "1099" || type === "Contract"
   );
   const employmentLabels = requisitionEmploymentTypes.map((type) => employmentTypeLabel(type));
   const deadlineBounds = applicationDeadlineBounds();
+
+  const professionField = (
+    <div>
+      {/* Job Industry — hidden on create/edit form (keep tenant primary industry_key for AI prompts).
+      <div>
+        <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-industry">
+          Job Industry
+        </label>
+        <select
+          id="job-industry"
+          className={JOB_FORM_SELECT_CLASS}
+          style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+          value={job.industryKey ?? ""}
+          onChange={(event) => onJobChange("industryKey", event.target.value || null)}
+        >
+          <option value="">Select industry</option>
+          {activeUserFacingIndustries().map((item) => (
+            <option key={item.key} value={item.key}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+        <FieldError error={fieldErrors.industryKey} />
+      </div>
+      */}
+      <label className={JOB_FORM_LABEL_CLASS} htmlFor="profession">
+        Profession
+        <JobFormRequiredMark />
+      </label>
+      <select
+        id="profession"
+        className={JOB_FORM_SELECT_CLASS}
+        style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+        value={job.professionId ?? ""}
+        onChange={(event) => {
+          const nextId = event.target.value || null;
+          const selected = professions.find((item) => item.id === nextId);
+          onJobChange("professionId", nextId);
+          onJobChange("profession", selected?.name ?? null);
+          if ((job.professionId || null) !== nextId) {
+            onJobChange("specialtyId", null);
+          }
+        }}
+      >
+        <option value="">Select Profession</option>
+        {professions.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+      <FieldError error={fieldErrors.professionId} />
+    </div>
+  );
+
+  const applicationDeadlineField = (
+    <PublicField label="Application Deadline">
+      <div className="relative">
+        <input
+          id="application-deadline"
+          type="date"
+          min={deadlineBounds.min}
+          max={deadlineBounds.max}
+          className={`${JOB_FORM_INPUT_CLASS} pr-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:h-10 [&::-webkit-calendar-picker-indicator]:w-10 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
+          value={job.applicationDeadline ?? ""}
+          onChange={(event) => {
+            const next = event.target.value || null;
+            onJobChange("applicationDeadline", next);
+          }}
+        />
+        <Calendar
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
+          aria-hidden
+        />
+      </div>
+      <FieldError error={fieldErrors.applicationDeadline} />
+    </PublicField>
+  );
 
   return (
     <div className="flex flex-1 flex-col">
@@ -358,7 +461,7 @@ export function JobFormStepRequisition({
             <FieldError error={fieldErrors.internalRequisitionNumber} />
           </div>
           */}
-          <div className="min-[700px]:col-span-2">
+          <div>
             <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-title">
               Job Title
               <JobFormRequiredMark />
@@ -373,59 +476,109 @@ export function JobFormStepRequisition({
             <p id="job-title-limit" className="mt-1 text-xs text-slate-500">{(job.publicTitle ?? "").length}/200 characters</p>
             <FieldError error={fieldErrors.publicTitle} />
           </div>
+          {isSmb ? (
+            <div>
+              <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-requisition-number">
+                Requisition #
+              </label>
+              <input
+                id="job-requisition-number"
+                className={JOB_FORM_INPUT_CLASS}
+                value={job.internalRequisitionNumber ?? ""}
+                onChange={(event) => onJobChange("internalRequisitionNumber", event.target.value)}
+                placeholder="Optional, e.g. REQ-1024"
+                autoComplete="off"
+              />
+              <FieldError error={fieldErrors.internalRequisitionNumber} />
+            </div>
+          ) : (
+            professionField
+          )}
         </div>
 
-        <div>
-          {/* Job Industry — hidden on create/edit form (keep tenant primary industry_key for AI prompts).
-          <div>
-            <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-industry">
-              Job Industry
-            </label>
-            <select
-              id="job-industry"
-              className={JOB_FORM_SELECT_CLASS}
-              style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
-              value={job.industryKey ?? ""}
-              onChange={(event) => onJobChange("industryKey", event.target.value || null)}
-            >
-              <option value="">Select industry</option>
-              {activeUserFacingIndustries().map((item) => (
-                <option key={item.key} value={item.key}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <FieldError error={fieldErrors.industryKey} />
-          </div>
-          */}
-          <label className={JOB_FORM_LABEL_CLASS} htmlFor="profession">
-            Profession
-            <JobFormRequiredMark />
-          </label>
-          <select
-            id="profession"
-            className={JOB_FORM_SELECT_CLASS}
-            style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
-            value={job.professionId ?? ""}
-            onChange={(event) => {
-              const nextId = event.target.value || null;
-              const selected = professions.find((item) => item.id === nextId);
-              onJobChange("professionId", nextId);
-              onJobChange("profession", selected?.name ?? null);
-              if ((job.professionId || null) !== nextId) {
-                onJobChange("specialtyId", null);
+        {isSmb ? (
+          <div className="grid gap-4 min-[700px]:grid-cols-2">
+            <JobFormFieldHint
+              id="job-department-hint"
+              hint={SMB_DEPARTMENT_HINT}
+              label={
+                <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-department">
+                  Department
+                </label>
               }
-            }}
-          >
-            <option value="">Select Profession</option>
-            {professions.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-          <FieldError error={fieldErrors.professionId} />
-        </div>
+            >
+              <select
+                id="job-department"
+                aria-describedby="job-department-hint"
+                className={`${JOB_FORM_SELECT_CLASS} ${job.departmentId ? "text-[#334155]" : "text-[#94A3B8]"}`}
+                style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+                value={job.departmentId ?? ""}
+                onChange={(event) => {
+                  const nextId = event.target.value || null;
+                  const selected = departmentChoices.find((item) => item.id === nextId);
+                  onJobChange("departmentId", nextId);
+                  onJobChange("department", selected?.name ?? null);
+                }}
+              >
+                <option value="">Select department</option>
+                {departmentChoices.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              {departments.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-500">
+                  No departments yet. An admin can add them in Settings &gt; Departments.
+                </p>
+              ) : null}
+              <FieldError error={fieldErrors.departmentId} />
+            </JobFormFieldHint>
+            <JobFormFieldHint
+              id="job-work-site-hint"
+              hint={SMB_LOCATION_HINT}
+              label={
+                <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-work-site">
+                  Location
+                </label>
+              }
+            >
+              <select
+                id="job-work-site"
+                aria-describedby="job-work-site-hint"
+                className={`${JOB_FORM_SELECT_CLASS} ${job.facilityId ? "text-[#334155]" : "text-[#94A3B8]"}`}
+                style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+                value={job.facilityId ?? ""}
+                onChange={(event) => {
+                  const nextId = event.target.value || null;
+                  const selected = locationChoices.find((item) => item.id === nextId);
+                  onJobChange("facilityId", nextId);
+                  onJobChange("facility", selected?.name ?? null);
+                }}
+              >
+                <option value="">Select location</option>
+                {locationChoices.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              {locations.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-500">
+                  No locations yet. An admin can add them from Work Sites in the left menu.
+                </p>
+              ) : null}
+              <FieldError error={fieldErrors.facilityId} />
+            </JobFormFieldHint>
+          </div>
+        ) : null}
+
+        {isSmb ? (
+          <div className="grid gap-4 min-[700px]:grid-cols-2">
+            {professionField}
+            {applicationDeadlineField}
+          </div>
+        ) : null}
 
         <div>
           <div className="flex flex-col gap-3 min-[700px]:flex-row min-[700px]:flex-wrap min-[700px]:items-center min-[700px]:gap-x-10 min-[700px]:gap-y-3">
@@ -452,6 +605,8 @@ export function JobFormStepRequisition({
         </div>
 
         {/* Figma: 12px between Job Location and Add Additional Location row */}
+        {/* SMB: Job Location is hidden; the server sets it from the work site or company address. */}
+        {isSmb ? null : (
         <div className={JOB_FORM_LOCATION_CLUSTER_CLASS}>
           <JobLocationAutocompleteField
             id="job-location"
@@ -533,6 +688,7 @@ export function JobFormStepRequisition({
               ))
             : null}
         </div>
+        )}
 
         <div className="grid gap-4 min-[700px]:grid-cols-2">
           <AcceptableMatchRateField
@@ -650,29 +806,11 @@ export function JobFormStepRequisition({
           </div>
         </div>
 
-        <div className="grid gap-4 min-[700px]:grid-cols-1">
-          <PublicField label="Application Deadline">
-            <div className="relative">
-              <input
-                id="application-deadline"
-                type="date"
-                min={deadlineBounds.min}
-                max={deadlineBounds.max}
-                className={`${JOB_FORM_INPUT_CLASS} pr-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:h-10 [&::-webkit-calendar-picker-indicator]:w-10 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
-                value={job.applicationDeadline ?? ""}
-                onChange={(event) => {
-                  const next = event.target.value || null;
-                  onJobChange("applicationDeadline", next);
-                }}
-              />
-              <Calendar
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
-                aria-hidden
-              />
-            </div>
-            <FieldError error={fieldErrors.applicationDeadline} />
-          </PublicField>
-        </div>
+        {isSmb ? null : (
+          <div className="grid gap-4 min-[700px]:grid-cols-2">
+            {applicationDeadlineField}
+          </div>
+        )}
       </div>
 
       <div className={`${JOB_FORM_FIELDS_CLASS} mt-auto pt-[30px]`}>
@@ -1148,14 +1286,18 @@ export function JobFormStepCompensation({
   fieldErrors,
   onJobChange,
   onUiChange,
+  isSmb = false,
 }: {
   job: JobRequisitionInput;
   ui: JobFormUiState;
   fieldErrors: Record<string, string>;
   onJobChange: <K extends keyof JobRequisitionInput>(key: K, value: JobRequisitionInput[K]) => void;
   onUiChange: (patch: Partial<JobFormUiState>) => void;
+  /** SMB Edition: Duration only for time-bound job types (FSD J16). */
+  isSmb?: boolean;
 }) {
   const [creatingBenefit, setCreatingBenefit] = useState(false);
+  const showDuration = !isSmb || smbJobShowsDuration(job.shiftType, job.duration);
   const [newBenefitName, setNewBenefitName] = useState("");
   const isMspRnr = isMspRecruitAndRelease(job);
   const hoursShowBy = ui.hoursShowBy || "Fixed Hours";
@@ -1798,20 +1940,22 @@ export function JobFormStepCompensation({
         </div>
 
         <div className="mt-4 grid gap-4 min-[700px]:grid-cols-2">
-          <div>
-            <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-duration">
-              Duration
-            </label>
-            <input
-              id="job-duration"
-              type="text"
-              className={JOB_FORM_INPUT_CLASS}
-              value={job.duration ?? ""}
-              onChange={(event) => onJobChange("duration", event.target.value || null)}
-              placeholder={JOB_FORM_DURATION_PLACEHOLDER}
-              autoComplete="off"
-            />
-          </div>
+          {showDuration ? (
+            <div>
+              <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-duration">
+                Duration
+              </label>
+              <input
+                id="job-duration"
+                type="text"
+                className={JOB_FORM_INPUT_CLASS}
+                value={job.duration ?? ""}
+                onChange={(event) => onJobChange("duration", event.target.value || null)}
+                placeholder={JOB_FORM_DURATION_PLACEHOLDER}
+                autoComplete="off"
+              />
+            </div>
+          ) : null}
 
           <div>
             <label className={JOB_FORM_LABEL_CLASS} htmlFor="compensation-start-date">
@@ -2243,6 +2387,7 @@ export function JobFormStepReview({
   fieldErrors = {},
   onServiceAreaBlockedChange,
   screeningQuestions = [],
+  isSmb = false,
 }: {
   job: JobRequisitionInput;
   ui: JobFormUiState;
@@ -2252,6 +2397,8 @@ export function JobFormStepReview({
   fieldErrors?: Record<string, string>;
   onServiceAreaBlockedChange?: (blocked: boolean, message: string | null) => void;
   screeningQuestions?: JobScreeningQuestionInput[];
+  /** SMB Edition: Requisition # row (J12) and Duration only for time-bound jobs (J16). */
+  isSmb?: boolean;
 }) {
   const [descriptionViewOpen, setDescriptionViewOpen] = useState(false);
   const descriptionHtml = job.publicDescription?.trim() || "";
@@ -2328,6 +2475,30 @@ export function JobFormStepReview({
         onEdit={() => onEditField("jobId")}
       />
       */}
+      {isSmb ? (
+        <ReviewRow
+          label="Requisition #"
+          value={job.internalRequisitionNumber ?? ""}
+          addLabel="requisition #"
+          onEdit={() => onEditField("jobId")}
+        />
+      ) : null}
+      {isSmb ? (
+        <ReviewRow
+          label="Department"
+          value={job.department ?? ""}
+          error={fieldErrors.departmentId}
+          onEdit={() => onEditField("department")}
+        />
+      ) : null}
+      {isSmb ? (
+        <ReviewRow
+          label="Location"
+          value={job.facility ?? ""}
+          error={fieldErrors.facilityId}
+          onEdit={() => onEditField("smbLocation")}
+        />
+      ) : null}
       {job.sourceType !== "MSP" ? (
         <ReviewRow
           label="Job Title"
@@ -2340,18 +2511,22 @@ export function JobFormStepReview({
       ) : null}
       {job.sourceType !== "MSP" ? (
         <>
-          <ReviewRow
-            label="Job Location"
-            value={job.location ?? ""}
-            error={fieldErrors.location}
-            onEdit={() => onEditField("jobLocation")}
-          />
-          <ReviewRow
-            label="Add Additional Location"
-            value={additionalLocationsValue}
-            addLabel="optional job information"
-            onEdit={() => onEditField("additionalLocation")}
-          />
+          {isSmb ? null : (
+            <>
+              <ReviewRow
+                label="Job Location"
+                value={job.location ?? ""}
+                error={fieldErrors.location}
+                onEdit={() => onEditField("jobLocation")}
+              />
+              <ReviewRow
+                label="Add Additional Location"
+                value={additionalLocationsValue}
+                addLabel="optional job information"
+                onEdit={() => onEditField("additionalLocation")}
+              />
+            </>
+          )}
           <ReviewRow
             label="Acceptable Match Rate"
             value={job.acceptableMatchRate ?? ""}
@@ -2569,12 +2744,14 @@ export function JobFormStepReview({
               />
             </>
           )}
-          <ReviewRow
-            label="Duration"
-            value={job.duration ?? ""}
-            addLabel="duration"
-            onEdit={() => onEditField("jobDuration")}
-          />
+          {!isSmb || smbJobShowsDuration(job.shiftType, job.duration) ? (
+            <ReviewRow
+              label="Duration"
+              value={job.duration ?? ""}
+              addLabel="duration"
+              onEdit={() => onEditField("jobDuration")}
+            />
+          ) : null}
           <ReviewRow
             label="Start Date"
             value={formatReviewDate(job.targetStartDate)}
@@ -2788,7 +2965,7 @@ export function JobFormWorkflowBanner({
 
   return (
     <div
-      className={`mt-6 overflow-hidden rounded-xl border ${
+      className={`mt-6 shrink-0 overflow-hidden rounded-xl border ${
         hasWorkflow
           ? "border-[color:color-mix(in_srgb,var(--brand-primary)_22%,#E5E7EB)] bg-[color:color-mix(in_srgb,var(--brand-primary)_7%,white)]"
           : "border-amber-200/90 bg-gradient-to-br from-amber-50 to-[#FFFBF5]"
@@ -2850,38 +3027,19 @@ export function JobFormWorkflowBanner({
             )}
 
             {canManageWorkflows && onOverrideWorkflow ? (
-              <div className="mt-3 w-full min-w-0 max-w-full space-y-2">
+              <div className="mt-3 w-full min-w-0 max-w-[400px] space-y-2">
                 <label className={JOB_FORM_LABEL_CLASS} htmlFor="workflow-override">
                   Override assigned workflow
                 </label>
-                <select
+                <WorkflowOverrideSelect
                   id="workflow-override"
-                  className={`${JOB_FORM_SELECT_CLASS} ${
-                    fieldError
-                      ? "border-rose-400 text-[#334155]"
-                      : isManual && overrideWorkflowId
-                        ? "text-[#334155]"
-                        : "text-[#94A3B8]"
-                  }`}
-                  style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
-                  value={isManual ? (overrideWorkflowId ?? "") : ""}
-                  aria-invalid={Boolean(fieldError)}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (!value) {
-                      onResetToAutomatic?.();
-                      return;
-                    }
-                    onOverrideWorkflow(value);
-                  }}
-                >
-                  <option value="">Use automatic mapping</option>
-                  {publishedWorkflows.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
+                  workflows={publishedWorkflows}
+                  selectedWorkflowId={overrideWorkflowId}
+                  isManual={isManual}
+                  hasError={Boolean(fieldError)}
+                  onSelectWorkflow={onOverrideWorkflow}
+                  onResetToAutomatic={onResetToAutomatic}
+                />
                 {isManual && onResetToAutomatic ? (
                   <button
                     type="button"
@@ -2977,9 +3135,8 @@ export function JobFormFooter({
   return (
     <div
       className={
-        isDescription || isReview
-          ? "mt-4 shrink-0 border-t border-[#E5E7EB] pt-4"
-          : "mt-8 border-t border-[#E5E7EB] pt-5"
+        // Every step pins its buttons below the scrolling fields.
+        "mt-4 shrink-0 border-t border-[#E5E7EB] pt-4"
       }
     >
       {isReview ? (

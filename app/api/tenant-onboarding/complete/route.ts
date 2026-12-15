@@ -140,19 +140,19 @@ export async function POST(req: Request) {
     subdomain: subdomainFinal,
     adminEmail: effectiveAdminEmail,
   });
-  // Skip means ignore business fields entirely (partial ZIP/phone leftovers must not block).
+  // Keep valid signup details even when the optional business step was skipped.
+  // Invalid partial drafts are still ignored so skipping cannot block setup.
+  const optionalErrors = validateBusinessInfoForm(businessInput, businessContext);
+  const skippedBusinessInput = Object.fromEntries(
+    Object.entries(businessInput).map(([key, value]) => [
+      key, optionalErrors[key as keyof typeof businessInput] ? "" : value,
+    ])
+  ) as typeof businessInput;
+  if (!skippedBusinessInput.state) skippedBusinessInput.zipCode = "";
   const businessInputForValidation = businessInfoSkipped
     ? {
+        ...skippedBusinessInput,
         companyName: resolvedCompanyName,
-        industry: "",
-        companySize: "",
-        state: "",
-        city: "",
-        address: "",
-        phone: "",
-        email: "",
-        zipCode: "",
-        ein: "",
       }
     : businessInput;
 
@@ -284,7 +284,7 @@ export async function POST(req: Request) {
   } else {
     const { data: tenant, error: tErr } = await svc
       .from("tenants")
-      .insert({ ...brandingRow, plan: "starter" })
+      .insert({ ...brandingRow, base_font_size: "md", plan: "starter" })
       .select(
         "id, name, slug, subdomain, domain, logo_url, primary_color, secondary_color, accent_color, welcome_headline, welcome_subtitle, auth_background_image_url"
       )

@@ -80,11 +80,40 @@ type DocumentDraft = {
   sortOrder: number;
 };
 
+type ResponsiblePartyType = "worker" | "internal_user" | "external_user" | "email_alias";
+
+type ResponsiblePartyConfig = {
+  type: ResponsiblePartyType | null;
+  userId: string | null;
+  workerId: string | null;
+  emailAlias: string | null;
+};
+
+type ResponsiblePartyOptions = {
+  internalUsers: Array<{ id: string; name: string; email: string }>;
+  externalUsers: Array<{ id: string; name: string; email: string; firmName: string | null }>;
+  workers: Array<{ id: string; name: string; email: string | null }>;
+};
+
+const EMPTY_RESPONSIBLE_PARTY: ResponsiblePartyConfig = {
+  type: null,
+  userId: null,
+  workerId: null,
+  emailAlias: null,
+};
+
+const EMPTY_RESPONSIBLE_OPTIONS: ResponsiblePartyOptions = {
+  internalUsers: [],
+  externalUsers: [],
+  workers: [],
+};
+
 type ProfessionRow = {
   id: string;
   name: string;
   catalogKey: string | null;
   industryKey: string | null;
+  responsibleParty?: ResponsiblePartyConfig;
   documents: DocumentDraft[];
 };
 
@@ -109,6 +138,7 @@ type CatalogPayload = {
   industries?: IndustryOption[];
   professions: ProfessionRow[];
   availableProfessions?: CatalogProfessionOption[];
+  responsiblePartyOptions?: ResponsiblePartyOptions;
   error?: string;
 };
 
@@ -442,6 +472,7 @@ function normalizeProfession(row: ProfessionRow): ProfessionRow {
     ...row,
     catalogKey: row.catalogKey ?? null,
     industryKey: row.industryKey ?? null,
+    responsibleParty: row.responsibleParty ?? EMPTY_RESPONSIBLE_PARTY,
     documents: row.documents.map((doc) => ({
       ...doc,
       // Settings UI only supports Certificate / License (hide Other / Vaccination).
@@ -512,6 +543,11 @@ export default function ProfessionDocumentsPanel({
   const [editingProfessionId, setEditingProfessionId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [savingProfessionName, setSavingProfessionName] = useState(false);
+  const [responsibleOptions, setResponsibleOptions] =
+    useState<ResponsiblePartyOptions>(EMPTY_RESPONSIBLE_OPTIONS);
+  const [responsibleDraft, setResponsibleDraft] =
+    useState<ResponsiblePartyConfig>(EMPTY_RESPONSIBLE_PARTY);
+  const [savingResponsible, setSavingResponsible] = useState(false);
   const [rowMenuId, setRowMenuId] = useState<string | null>(null);
   const [rowMenuStyle, setRowMenuStyle] = useState<CSSProperties>({ visibility: "hidden" });
   const [industryMenuKey, setIndustryMenuKey] = useState<string | null>(null);
@@ -567,6 +603,9 @@ export default function ProfessionDocumentsPanel({
       return nextIndustries[0]?.key ?? null;
     });
     setAvailableProfessions(payload.availableProfessions ?? []);
+    if (payload.responsiblePartyOptions) {
+      setResponsibleOptions(payload.responsiblePartyOptions);
+    }
     setSelectedCatalogKeyByIndustry((current) => {
       const next: Record<string, string> = {};
       for (const industry of nextIndustries) {
@@ -584,20 +623,63 @@ export default function ProfessionDocumentsPanel({
     setSaved(nextSaved);
   }, []);
 
+  const loadRequestRef = useRef(0);
+
   const load = useCallback(async (options?: { silent?: boolean }) => {
+    const requestId = ++loadRequestRef.current;
     if (!options?.silent) setLoading(true);
     setError(null);
     try {
       const response = await fetch("/api/admin/profession-documents", { cache: "no-store" });
       const payload = (await response.json()) as CatalogPayload;
       if (!response.ok) throw new Error(payload.error || "Could not load documents");
+      if (requestId !== loadRequestRef.current) return;
       applyPayload(payload);
     } catch (err) {
+      if (requestId !== loadRequestRef.current) return;
       setError(err instanceof Error ? err.message : "Could not load documents");
     } finally {
-      if (!options?.silent) setLoading(false);
+      if (requestId === loadRequestRef.current && !options?.silent) setLoading(false);
     }
   }, [applyPayload]);
+
+  const rememberCreatedProfession = useCallback(
+    (
+      created: {
+        id?: string;
+        name?: string;
+        catalog_key?: string | null;
+        catalogKey?: string | null;
+        industry_key?: string | null;
+        industryKey?: string | null;
+      },
+      fallback: { name: string; industryKey: string; catalogKey?: string | null }
+    ) => {
+      const id = created.id?.trim();
+      if (!id) return;
+      const row = normalizeProfession({
+        id,
+        name: created.name?.trim() || fallback.name,
+        catalogKey: created.catalogKey ?? created.catalog_key ?? fallback.catalogKey ?? null,
+        industryKey: created.industryKey ?? created.industry_key ?? fallback.industryKey,
+        documents: [],
+      });
+      setProfessions((current) =>
+        current.some((item) => item.id === row.id)
+          ? current
+          : [...current, row].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setDrafts((current) => (current[row.id] ? current : { ...current, [row.id]: [] }));
+      setSaved((current) => (current[row.id] ? current : { ...current, [row.id]: "[]" }));
+      if (row.catalogKey) {
+        setAvailableProfessions((current) =>
+          current.filter((option) => option.key !== row.catalogKey)
+        );
+      }
+      setExpandedByIndustry((current) => ({ ...current, [fallback.industryKey]: true }));
+    },
+    []
+  );
 
   useEffect(() => {
     void load();
@@ -1109,14 +1191,30 @@ export default function ProfessionDocumentsPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const payload = (await response.json()) as { error?: string; profession?: { id?: string } };
+      const payload = (await response.json()) as {
+        error?: string;
+        profession?: {
+          id?: string;
+          name?: string;
+          catalog_key?: string | null;
+          catalogKey?: string | null;
+          industry_key?: string | null;
+          industryKey?: string | null;
+        };
+      };
       if (!response.ok) throw new Error(payload.error || "Could not add profession");
-      const createdId = payload.profession?.id?.trim() || null;
       setCustomNameByIndustry((current) => ({ ...current, [body.industryKey]: "" }));
       setSelectedCatalogKeyByIndustry((current) => ({ ...current, [body.industryKey]: "" }));
       setConfirmRemove(false);
       toast.success("Profession added");
       await load({ silent: true });
+      if (payload.profession) {
+        rememberCreatedProfession(payload.profession, {
+          name: body.name?.trim() || body.catalogKey || "Profession",
+          industryKey: body.industryKey,
+          catalogKey: body.catalogKey ?? null,
+        });
+      }
       setExpandedByIndustry((current) => ({ ...current, [body.industryKey]: true }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not add profession");
@@ -1220,7 +1318,15 @@ export default function ProfessionDocumentsPanel({
           industryKey: industryKeyForCreate,
         }),
       });
-      const payload = (await response.json()) as { error?: string; profession?: { id?: string } };
+      const payload = (await response.json()) as {
+        error?: string;
+        profession?: {
+          id?: string;
+          name?: string;
+          catalog_key?: string | null;
+          industry_key?: string | null;
+        };
+      };
       if (!response.ok) throw new Error(payload.error || "Could not add profession");
       const createdId = payload.profession?.id?.trim() || null;
       if (createdId && value.assessmentIds.length) {
@@ -1229,6 +1335,12 @@ export default function ProfessionDocumentsPanel({
       setCustomProfessionIndustryKey(null);
       toast.success("Profession added");
       await load({ silent: true });
+      if (payload.profession) {
+        rememberCreatedProfession(payload.profession, {
+          name: value.name,
+          industryKey: industryKeyForCreate,
+        });
+      }
       setExpandedByIndustry((current) => ({
         ...current,
         [industryKeyForCreate]: true,
@@ -1350,6 +1462,49 @@ export default function ProfessionDocumentsPanel({
     setSelectedIndustryKey(industryKeyForProfession);
     setExpandedByIndustry((current) => ({ ...current, [industryKeyForProfession]: true }));
   }, [professionFilterId, professions, industryFilterKey]);
+
+  const selectedDetailProfession = isDetailView
+    ? professions.find((row) => row.id === requestedProfessionId) ?? null
+    : null;
+
+  useEffect(() => {
+    setResponsibleDraft(selectedDetailProfession?.responsibleParty ?? EMPTY_RESPONSIBLE_PARTY);
+  }, [selectedDetailProfession]);
+
+  async function saveResponsibleParty() {
+    if (!selectedDetailProfession || !canManage || savingResponsible) return;
+    setSavingResponsible(true);
+    try {
+      const response = await fetch(
+        `/api/admin/professions/${encodeURIComponent(selectedDetailProfession.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ responsibleParty: responsibleDraft }),
+        }
+      );
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        profession?: { responsibleParty?: ResponsiblePartyConfig };
+      };
+      if (!response.ok) {
+        throw new Error(payload.error || "Could not update responsible party");
+      }
+      const nextConfig = payload.profession?.responsibleParty ?? responsibleDraft;
+      setProfessions((current) =>
+        current.map((row) =>
+          row.id === selectedDetailProfession.id
+            ? { ...row, responsibleParty: nextConfig }
+            : row
+        )
+      );
+      toast.success("Responsible party updated");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update responsible party");
+    } finally {
+      setSavingResponsible(false);
+    }
+  }
 
   async function save() {
     if (!selectedId || !canManage || saving) return;
@@ -1483,6 +1638,129 @@ export default function ProfessionDocumentsPanel({
                   </button>
                 </div>
               ) : null}
+            </div>
+
+            <div className="border-b border-[#F1F5F9] bg-[#F8FAFC]/70 px-4 py-3.5 sm:px-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div>
+                    <p className="text-xs font-semibold text-[#0F172A]">
+                      Expiration &amp; Credential Responsible Party
+                    </p>
+                    <p className="text-xs text-[#64748B]">
+                      Choose who receives credential expiration alerts (defaults to Compliance Admin if unset or inactive).
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Responsible party type"
+                      disabled={!canManage || savingResponsible}
+                      value={responsibleDraft.type ?? ""}
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        if (!raw) {
+                          setResponsibleDraft(EMPTY_RESPONSIBLE_PARTY);
+                        } else {
+                          setResponsibleDraft({
+                            type: raw as ResponsiblePartyType,
+                            userId: null,
+                            workerId: null,
+                            emailAlias: null,
+                          });
+                        }
+                      }}
+                      className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#012352] disabled:bg-[#F8FAFC]"
+                    >
+                      <option value="">Compliance Admin (Default fallback)</option>
+                      <option value="worker">Assigned Worker / Employee</option>
+                      <option value="internal_user">Internal User (HR / Compliance)</option>
+                      <option value="external_user">External / Third-Party Contact</option>
+                      <option value="email_alias">Email Alias (Email-only alerts)</option>
+                    </select>
+
+                    {responsibleDraft.type === "worker" ? (
+                      <select
+                        aria-label="Select responsible worker"
+                        disabled={!canManage || savingResponsible}
+                        value={responsibleDraft.workerId ?? ""}
+                        onChange={(event) =>
+                          setResponsibleDraft((cur) => ({ ...cur, workerId: event.target.value || null }))
+                        }
+                        className="h-9 min-w-[220px] rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#012352]"
+                      >
+                        <option value="">Select worker / employee…</option>
+                        {responsibleOptions.workers.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name}{w.email ? ` (${w.email})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+
+                    {responsibleDraft.type === "internal_user" ? (
+                      <select
+                        aria-label="Select responsible internal user"
+                        disabled={!canManage || savingResponsible}
+                        value={responsibleDraft.userId ?? ""}
+                        onChange={(event) =>
+                          setResponsibleDraft((cur) => ({ ...cur, userId: event.target.value || null }))
+                        }
+                        className="h-9 min-w-[220px] rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#012352]"
+                      >
+                        <option value="">Select internal user…</option>
+                        {responsibleOptions.internalUsers.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} ({u.email})
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+
+                    {responsibleDraft.type === "external_user" ? (
+                      <select
+                        aria-label="Select responsible external user"
+                        disabled={!canManage || savingResponsible}
+                        value={responsibleDraft.userId ?? ""}
+                        onChange={(event) =>
+                          setResponsibleDraft((cur) => ({ ...cur, userId: event.target.value || null }))
+                        }
+                        className="h-9 min-w-[240px] rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A] outline-none focus:border-[#012352]"
+                      >
+                        <option value="">Select external partner…</option>
+                        {responsibleOptions.externalUsers.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}{u.firmName ? ` — ${u.firmName}` : ""} ({u.email})
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+
+                    {responsibleDraft.type === "email_alias" ? (
+                      <input
+                        type="email"
+                        aria-label="Responsible email alias"
+                        disabled={!canManage || savingResponsible}
+                        value={responsibleDraft.emailAlias ?? ""}
+                        onChange={(event) =>
+                          setResponsibleDraft((cur) => ({ ...cur, emailAlias: event.target.value }))
+                        }
+                        placeholder="compliance-alerts@company.com"
+                        className="h-9 min-w-[240px] rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#012352]"
+                      />
+                    ) : null}
+                  </div>
+                </div>
+                {canManage ? (
+                  <button
+                    type="button"
+                    disabled={savingResponsible}
+                    onClick={() => void saveResponsibleParty()}
+                    className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#012352] hover:bg-[#F1F5F9] disabled:opacity-60"
+                  >
+                    {savingResponsible ? "Saving…" : "Save Routing"}
+                  </button>
+                ) : null}
+              </div>
             </div>
 
             <div className="space-y-3 p-4 sm:p-5">

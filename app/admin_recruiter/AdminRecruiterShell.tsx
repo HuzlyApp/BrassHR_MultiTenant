@@ -44,8 +44,13 @@ function AccessDeniedNotice() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("access") !== "denied") return;
-    toast.error("You don't have access to that page.");
+    const accessParam = params.get("access");
+    if (accessParam !== "denied" && accessParam !== "edition") return;
+    toast.error(
+      accessParam === "edition"
+        ? "This feature is not available in your edition."
+        : "You don't have access to that page."
+    );
     params.delete("access");
     const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}`;
     window.history.replaceState(null, "", next);
@@ -81,9 +86,11 @@ function CandidateDetailFrame({ children }: { children: ReactNode }) {
 export default function AdminRecruiterShell({
   children,
   initialAccess,
+  facilityManager,
 }: {
   children: ReactNode;
   initialAccess?: StaffAccessRecord | null;
+  facilityManager?: { role?: string; branding: import("@/lib/tenant/tenant-branding").TenantBranding; account: import("@/lib/account/types").AccountData };
 }) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
@@ -177,11 +184,11 @@ export default function AdminRecruiterShell({
 
   return (
     <AdminStaffAuthGuard>
-      <AdminTenantBrandingProvider>
+      <AdminTenantBrandingProvider initialBranding={facilityManager?.branding}>
         <StaffAccessSeed initialAccess={initialAccess ?? null}>
-          <AccountDataProvider>
+          <AccountDataProvider initialData={facilityManager?.account}>
             <AccessDeniedNotice />
-            <AnalyticsSessionTracker />
+            {!facilityManager && <AnalyticsSessionTracker />}
             <CloseMobileNavOnNavigate onClose={closeMobileNav} />
             <div
               className="admin-recruiter-shell min-h-screen text-gray-600"
@@ -194,6 +201,8 @@ export default function AdminRecruiterShell({
               }}
             >
               <AdminRecruiterSidebar
+                facilityManager={Boolean(facilityManager)}
+                clientPortal={facilityManager?.role === "client_portal"}
                 collapsed={sidebarCollapsed}
                 isMobileOpen={mobileSidebarOpen}
                 onMobileClose={closeMobileNav}
@@ -210,15 +219,17 @@ export default function AdminRecruiterShell({
                 data-mobile-nav-open={mobileSidebarOpen ? "true" : "false"}
                 data-settings-area={inSettingsArea ? "true" : "false"}
               >
-                <GodAdminImpersonationBanner />
+                {!facilityManager && <GodAdminImpersonationBanner />}
                 <AdminRecruiterHeader
+                  facilityManager={Boolean(facilityManager)}
+                  clientPortal={facilityManager?.role === "client_portal"}
                   onMenuClick={() => setMobileSidebarOpen(true)}
                   mobileNavOpen={mobileSidebarOpen}
                   sidebarCollapsed={sidebarCollapsed}
                   onSidebarToggle={toggleSidebarCollapsed}
                 />
                 <WorkflowDashboardHeaderProvider>
-                  <AdminRecruiterDashboardSubNav />
+                  {!facilityManager && <AdminRecruiterDashboardSubNav />}
                   {inSettingsArea ? (
                     <div className="flex min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-hidden">
                       {showSettingsSecondColumn ? <SettingsSidebar /> : null}

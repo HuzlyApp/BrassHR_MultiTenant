@@ -184,6 +184,19 @@ export function saveColumnOrder(order: CandidateColumnId[]) {
   }
 }
 
+export const SMB_HIDDEN_CANDIDATE_COLUMNS = new Set<CandidateColumnId>([
+  "clientName",
+  "sourceJobId",
+])
+
+export function filterCandidateColumnsForEdition(
+  columns: CandidateColumnId[],
+  isSmb: boolean
+): CandidateColumnId[] {
+  if (!isSmb) return columns
+  return columns.filter((id) => !SMB_HIDDEN_CANDIDATE_COLUMNS.has(id))
+}
+
 export function columnLabel(id: CandidateColumnId): string {
   return CANDIDATE_COLUMN_OPTIONS.find((c) => c.id === id)?.label ?? id
 }

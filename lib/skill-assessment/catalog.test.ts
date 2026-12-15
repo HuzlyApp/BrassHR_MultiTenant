@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applicantSkillCategories,
   catalogsAreEqual,
   cloneSkillAssessmentCatalog,
   createEmptySkillQuestion,
@@ -18,6 +19,12 @@ import { isCategoryComplete, questionEarnedPoints, scoreSkillAssessment } from "
 import type { TenantOnboardingConfig } from "@/lib/onboarding/types";
 
 describe("skill assessment catalog", () => {
+  it("omits empty drafts, unrelated profession categories, and duplicate tests", () => {
+    const catalog = createDefaultSkillAssessmentCatalog();
+    const first = { ...catalog.categories[0], professionId: "cashier" };
+    catalog.categories = [first, { ...first, id: "duplicate", slug: "duplicate" }, { ...first, id: "empty", questions: [] }, { ...first, id: "nursing", professionId: "nursing" }];
+    expect(applicantSkillCategories(catalog, "cashier").map((row) => row.id)).toEqual([first.id]);
+  });
   it("normalizes default categories and unique slugs", () => {
     const catalog = normalizeSkillAssessmentCatalog(createDefaultSkillAssessmentCatalog());
     expect(catalog.categories).toHaveLength(5);

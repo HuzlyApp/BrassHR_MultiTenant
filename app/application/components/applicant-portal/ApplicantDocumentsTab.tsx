@@ -25,6 +25,7 @@ import {
 const WITHDRAWABLE_STATUSES = new Set(["pending", "under_review", "uploaded"]);
 
 type DocumentItem = {
+  canWithdraw?: boolean;
   id: string;
   source: "portal" | "required";
   title: string;
@@ -282,7 +283,7 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
       sections?: AgreementSection[];
       error?: string;
     };
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(payload.error || "Could not load agreement");
     setAgreementSections(payload.sections ?? []);
   }
 
@@ -412,13 +413,12 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
   }
 
   const teamDocuments = agreementSections.filter(
-    (section) => section.hasFile || section.uploadRequested
+    (section) => section.id === "w2" || section.hasFile || section.uploadRequested
   );
 
   const otherDocuments = [...requiredDocuments, ...portalDocuments]
     .filter((doc) => {
-      const title = doc.title.toLowerCase();
-      return !title.includes("i9") && !title.includes("i-9") && !title.includes("w2") && !title.includes("employee agreement");
+      return !agreementSections.some((section) => section.submittedDocumentId === doc.id);
     })
     .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
 
@@ -622,7 +622,7 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
                   >
                     <Eye className="h-5 w-5" />
                   </button>
-                  {WITHDRAWABLE_STATUSES.has(doc.status) ? (
+                  {doc.canWithdraw ? (
                     <button
                       type="button"
                       disabled={withdrawingId === doc.id}

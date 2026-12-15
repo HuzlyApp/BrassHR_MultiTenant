@@ -8,6 +8,7 @@ import {
   normalizeTemplateEmploymentType,
   type TemplateEmploymentType,
 } from "@/lib/jobs/employment-type";
+import type { Edition } from "@/lib/tenant/edition-features";
 
 export type WorkflowTemplateFolder = "presets" | "saved-templates";
 
@@ -23,6 +24,8 @@ export type WorkflowTemplateRow = {
   is_system_preset?: boolean;
   is_editable?: boolean;
   version?: number;
+  /** System presets are per edition; rows without a value are Staffing presets. */
+  edition?: Edition | null;
   builder_draft: SerializableWorkflowState;
   flow_name: string | null;
   created_by: string | null;
@@ -50,7 +53,7 @@ export type WorkflowTemplateListItem = {
 };
 
 const TEMPLATE_SELECT =
-  "id, tenant_id, name, description, type, status, employment_type, template_type, is_system_preset, is_editable, version, builder_draft, flow_name, created_by, updated_by, created_at, updated_at";
+  "id, tenant_id, name, description, type, status, employment_type, template_type, is_system_preset, is_editable, version, edition, builder_draft, flow_name, created_by, updated_by, created_at, updated_at";
 
 function rowToFolder(type: "preset" | "saved"): WorkflowTemplateFolder {
   return type === "preset" ? "presets" : "saved-templates";
@@ -62,7 +65,14 @@ const PRESET_DISPLAY_ORDER = [
   "RnR Workflow (Healthcare Industry)",
   "W2 Workflow (IT Industry)",
   "RnR Workflow (IT Industry)",
+  "W2 Employee Workflow (SMB)",
+  "1099 Contractor Workflow (SMB)",
 ];
+
+/** Edition a preset row belongs to. Presets created before editions existed are Staffing. */
+export function presetEdition(row: { edition?: string | null }): Edition {
+  return row.edition === "smb" ? "smb" : "staffing";
+}
 
 export function inferEmploymentTypeFromName(name: string): TemplateEmploymentType | null {
   const lower = name.toLowerCase();
@@ -199,9 +209,14 @@ async function syncTemplateSteps(
   if (error) throw error;
 }
 
+/**
+ * Presets are shown only to the edition they were built for: SMB tenants get the SMB
+ * presets (no Submission stage), Staffing tenants keep the Staffing presets.
+ */
 export async function listWorkflowTemplates(
   supabase: OnboardingDbClient,
-  tenantId: string
+  tenantId: string,
+  edition: Edition = "staffing"
 ): Promise<{ presets: WorkflowTemplateListItem[]; savedTemplates: WorkflowTemplateListItem[] }> {
   const { data: presetRows, error: presetError } = await supabase
     .from("onboarding_templates")
@@ -223,7 +238,9 @@ export async function listWorkflowTemplates(
 
   return {
     presets: sortPresetTemplates(
-      (presetRows ?? []).map((row) => toListItem(row as WorkflowTemplateRow))
+      (presetRows ?? [])
+        .filter((row) => presetEdition(row as WorkflowTemplateRow) === edition)
+        .map((row) => toListItem(row as WorkflowTemplateRow))
     ),
     savedTemplates: (savedRows ?? []).map((row) => toListItem(row as WorkflowTemplateRow)),
   };

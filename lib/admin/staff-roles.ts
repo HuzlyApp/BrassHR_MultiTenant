@@ -13,6 +13,8 @@ export type StaffRole = {
 
 /** Seeded catalog used by unit tests. Runtime invite and access checks load staff_roles. */
 export const SEEDED_STAFF_ROLES: StaffRole[] = [
+  { key: "client_portal", label: "Client", storageKey: "client_portal", aliases: [], isAdmin: false, isStaff: true, isAssignable: true, sortOrder: 54 },
+  { key: "facility_manager", label: "Facility Manager", storageKey: "facility_manager", aliases: [], isAdmin: false, isStaff: true, isAssignable: true, sortOrder: 55 },
   { key: "hr", label: "HR", storageKey: "hr", aliases: [], isAdmin: false, isStaff: true, isAssignable: true, sortOrder: 10 },
   { key: "recruiter", label: "Recruiter", storageKey: "client", aliases: [], isAdmin: false, isStaff: true, isAssignable: true, sortOrder: 20 },
   { key: "manager", label: "Manager", storageKey: "manager", aliases: [], isAdmin: false, isStaff: true, isAssignable: true, sortOrder: 30 },
@@ -93,12 +95,14 @@ export async function loadStaffRoles(supabase: SupabaseClient): Promise<StaffRol
 }
 
 export async function loadAssignableStaffRoles(supabase: SupabaseClient, tenantId: string): Promise<StaffRole[]> {
-  const system = await loadStaffRoles(supabase);
-  const { data, error } = await supabase
-    .from("tenant_roles")
-    .select("role_key, label, is_admin")
-    .eq("tenant_id", tenantId)
-    .eq("is_system", false);
+  const [system, { data, error }] = await Promise.all([
+    loadStaffRoles(supabase),
+    supabase
+      .from("tenant_roles")
+      .select("role_key, label, is_admin")
+      .eq("tenant_id", tenantId)
+      .eq("is_system", false),
+  ]);
   if (error) throw error;
   const custom = ((data ?? []) as { role_key: string; label: string; is_admin?: boolean | null }[]).map((row, index) => ({
     key: String(row.role_key),

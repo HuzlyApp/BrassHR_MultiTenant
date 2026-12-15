@@ -1,24 +1,37 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-const state = vi.hoisted(() => ({ found: true, status: "pending", deleted: false, filters: [] as unknown[][] }));
-vi.mock("@/lib/applicant-portal/request", () => ({ requireApprovedApplicant: async () => ({ applicant: { id: "worker-a", tenant_id: "tenant-a" }, supabase: {
-  from: (table: string) => {
-    const query: object = new Proxy({}, { get: (_, key) => key === "maybeSingle" ? async () => ({ data: state.found ? { id: "doc-a", status: state.status, storage_path: "scoped/file" } : null, error: null }) : key === "then" ? (resolve: (value: unknown) => void) => resolve({ error: null }) : (...args: unknown[]) => { if (key === "delete") state.deleted = true; state.filters.push([table, key, ...args]); return query; } });
-    return query;
-  }, storage: { from: () => ({ remove: async () => ({ error: null }) }) },
-} }) }));
+const state = vi.hoisted(() => ({ role: "Worker", status: "under_review", storageError: false, filters: [] as unknown[][], events: [] as string[] }));
+vi.mock("@/lib/applicant-portal/request", () => ({ requireApprovedApplicant: async () => ({
+  applicant: { id: "person", tenant_id: "tenant-a" }, user: { id: "user" }, supabase: {
+    storage: { from: () => ({ remove: async () => { state.events.push("storage"); return { error: state.storageError ? new Error("Storage unavailable") : null }; } }) },
+    from: () => { const query = { select: () => query, delete: () => { state.events.push("database"); return query; },
+      eq: (...args: unknown[]) => { state.filters.push(args); return query; },
+      maybeSingle: async () => ({ data: { file_url: "portal/person/other/file.pdf" }, error: null }),
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve({ error: null }).then(resolve) }; return query; },
+  },
+}) }));
+vi.mock("@/lib/applicant-portal/worker-document-service", () => ({
+  documentUploaderRoleDisplay: (role: string) => role,
+  listWorkerDocumentsForApplicant: async () => [{ id: "doc", source: "portal", uploadedByRoleLabel: state.role, status: state.status }],
+}));
 import { DELETE } from "./route";
-it.each(["portal", "required"])("withdraws an owned pending %s document with tenant and worker scoping", async source => {
-  state.found = true; state.status = "pending"; state.deleted = false; state.filters = [];
-  const response = await DELETE(new NextRequest(`http://localhost/api/documents?source=${source}&id=doc-a`, { method: "DELETE" }));
-  expect(response.status).toBe(200); expect(state.deleted).toBe(true);
-  const table = source === "portal" ? "worker_portal_documents" : "worker_submitted_documents";
-  expect(state.filters).toContainEqual([table, "eq", "worker_id", "worker-a"]);
-  expect(state.filters).toContainEqual([table, "eq", "tenant_id", "tenant-a"]);
-});
-it.each(["reviewed", "missing"])("does not delete a %s document", async condition => {
-  state.found = condition !== "missing"; state.status = "approved"; state.deleted = false;
-  const response = await DELETE(new NextRequest("http://localhost/api/documents?source=portal&id=doc-a", { method: "DELETE" }));
-  expect(response.status).toBe(condition === "missing" ? 404 : 409);
-  expect(state.deleted).toBe(false);
+const request = () => new NextRequest("http://localhost/api/applicant-portal/documents?source=portal&id=doc", { method: "DELETE" });
+describe("withdraw own document", () => {
+  beforeEach(() => { state.role = "Worker"; state.status = "under_review"; state.storageError = false; state.filters = []; state.events = []; });
+  it("revokes the object before deleting the tenant and worker scoped record", async () => {
+    expect((await DELETE(request())).status).toBe(200);
+    expect(state.events).toEqual(["storage", "database"]);
+    expect(state.filters).toContainEqual(["tenant_id", "tenant-a"]);
+    expect(state.filters).toContainEqual(["worker_id", "person"]);
+  });
+  it.each(["Admin", "approved", "signed"])("protects %s documents", async (value) => {
+    if (value === "Admin") state.role = value; else state.status = value;
+    expect((await DELETE(request())).status).toBe(403);
+    expect(state.events).toEqual([]);
+  });
+  it("keeps the record when storage removal fails", async () => {
+    state.storageError = true;
+    expect((await DELETE(request())).status).toBe(500);
+    expect(state.events).toEqual(["storage"]);
+  });
 });

@@ -67,6 +67,7 @@ type JobFormStepSetupProps = {
   selectedReferenceJobId: string | null;
   onSelectReferenceJob: (jobId: string | null) => void;
   fieldErrors: Record<string, string>;
+  isSmb?: boolean;
 };
 
 export function JobFormStepSetup({
@@ -79,9 +80,10 @@ export function JobFormStepSetup({
   selectedReferenceJobId,
   onSelectReferenceJob,
   fieldErrors,
+  isSmb = false,
 }: JobFormStepSetupProps) {
   const sourceTypeFilter: ExistingJobSourceTypeFilter =
-    mspSourcedByClient === true ? "MSP" : "Internal";
+    !isSmb && mspSourcedByClient === true ? "MSP" : "Internal";
 
   function handleSourceTypeFilterChange(value: ExistingJobSourceTypeFilter) {
     onMspSourcedByClientChange(value === "MSP");
@@ -89,29 +91,31 @@ export function JobFormStepSetup({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-6">
-      <div className={JOB_FORM_SETUP_MSP_FIELD_CLASS}>
-        <p className="text-sm font-normal leading-5 text-[#64748B]">
-          Is this job being source by client (MSP)?
-          <JobFormRequiredMark />
-        </p>
-        <div className={JOB_FORM_RADIO_OPTIONS_CLASS}>
-          <BrandedRadio
-            name="msp-sourced"
-            label="Yes"
-            checked={mspSourcedByClient === true}
-            onChange={() => onMspSourcedByClientChange(true)}
-          />
-          <BrandedRadio
-            name="msp-sourced"
-            label="No"
-            checked={mspSourcedByClient === false}
-            onChange={() => onMspSourcedByClientChange(false)}
-          />
+      {!isSmb ? (
+        <div className={JOB_FORM_SETUP_MSP_FIELD_CLASS}>
+          <p className="text-sm font-normal leading-5 text-[#64748B]">
+            Is this job being source by client (MSP)?
+            <JobFormRequiredMark />
+          </p>
+          <div className={JOB_FORM_RADIO_OPTIONS_CLASS}>
+            <BrandedRadio
+              name="msp-sourced"
+              label="Yes"
+              checked={mspSourcedByClient === true}
+              onChange={() => onMspSourcedByClientChange(true)}
+            />
+            <BrandedRadio
+              name="msp-sourced"
+              label="No"
+              checked={mspSourcedByClient === false}
+              onChange={() => onMspSourcedByClientChange(false)}
+            />
+          </div>
+          <FieldError error={fieldErrors.mspSourcedByClient} />
         </div>
-        <FieldError error={fieldErrors.mspSourcedByClient} />
-      </div>
+      ) : null}
 
-      {mspSourcedByClient === true ? (
+      {!isSmb && mspSourcedByClient === true ? (
         <div className={JOB_FORM_SETUP_MSP_FIELD_CLASS}>
           <p className="text-sm font-normal leading-5 text-[#64748B]">
             Are you the Employer of Record (EOR) for this MSP job?
@@ -144,7 +148,8 @@ export function JobFormStepSetup({
           onSelectJob={onSelectReferenceJob}
           sourceTypeFilter={sourceTypeFilter}
           onSourceTypeFilterChange={handleSourceTypeFilterChange}
-          placementTypeFilter={mspSourcedByClient === true ? mspPlacementType : null}
+          placementTypeFilter={!isSmb && mspSourcedByClient === true ? mspPlacementType : null}
+          hideSourceTypeToggle={isSmb}
         />
         <p className="text-sm text-[#64748B]">
           Optional — select an existing job to pre-fill details as a reference for this new posting.

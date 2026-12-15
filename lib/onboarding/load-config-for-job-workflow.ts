@@ -351,7 +351,7 @@ export async function loadApplicantConfigForJobToken(
   }
 
   const validated = await validatePublishedJobForApplication(supabase, tenantSlug, jobToken);
-  const flow = await getOnboardingFlowById(supabase, validated.tenantId, validated.workflowId);
+  const flow = await getOnboardingFlowById(supabase, validated.tenantId, validated.workflowId, { publishedOnly: true });
   if (!flow || flow.status !== "published") {
     throw new JobApplicationGateError(
       "The workflow assigned to this job is unavailable.",

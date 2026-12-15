@@ -61,6 +61,7 @@ type SettingsProfession = {
 
 type SettingsCatalog = {
   canManage: boolean;
+  canEditCandidateDocuments?: boolean;
   workerProfessionId: string | null;
   savedProfessionId: string | null;
   professions: SettingsProfession[];
@@ -267,8 +268,8 @@ export function WorkerProfileFilesPanel({ workerId }: { workerId: string }) {
   }
 
   async function handleAddDocument(values: DocumentFormValues) {
-    if (!settings?.canManage) {
-      setAddModalError("Only an administrator can add documents.");
+    if (!settings?.canEditCandidateDocuments && !settings?.canManage) {
+      setAddModalError("You do not have permission to add documents.");
       return;
     }
     if (!values.file) {

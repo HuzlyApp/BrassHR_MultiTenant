@@ -9,6 +9,7 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { useStaffModuleAccess } from "@/lib/admin/hooks/use-staff-module-access";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 import type { JobRequisitionInput, PlacementType, SourceType } from "@/lib/jobs/types";
+import { employmentTypesForEdition } from "@/lib/jobs/employment-type";
 import type { JobScreeningQuestionInput } from "@/lib/jobs/screening-questions";
 import { isLiveJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
@@ -43,6 +44,7 @@ import {
   defaultJobFormUiState,
   JOB_FORM_CENTER_COLUMN_CLASS,
   JOB_FORM_DESCRIPTION_CARD_CLASS,
+  JOB_FORM_WIDE_FORM_COLUMN_CLASS,
   JOB_FORM_DESCRIPTION_COLUMN_CLASS,
   JOB_FORM_OUTLINE_BUTTON_CLASS,
   JOB_FORM_PAGE_CARD_CLASS,
@@ -99,7 +101,8 @@ const initialJob: JobRequisitionInput = {
 export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const router = useRouter();
   const branding = useTenantBranding();
-  const { canEdit, loading: accessLoading } = useStaffModuleAccess();
+  const { canEdit, loading: accessLoading, edition } = useStaffModuleAccess();
+  const isSmb = edition === "smb";
   const canEditJobs = canEdit("jobs");
   const brandVars = brandingToCssVars(branding) as CSSProperties;
   const brandStyle = primaryButtonStyle(brandVars);
@@ -113,6 +116,23 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const [options, setOptions] = useState<JobFormOptionsPayload | null>(null);
   const [mspSourcedByClient, setMspSourcedByClient] = useState<boolean | null>(null);
   const [mspPlacementType, setMspPlacementType] = useState<PlacementType | null>(null);
+
+  useEffect(() => {
+    if (!isSmb) return;
+    setMspSourcedByClient(false);
+    setMspPlacementType(null);
+    setJob((current) => ({
+      ...current,
+      sourceType: "Internal",
+      placementType: "Internal",
+      eorType: null,
+      // SMB Edition FSD J10: W2 is the default payroll type; 1099 stays selectable.
+      employmentType: current.employmentType || "W2",
+    }));
+    if (step === "msp-details") {
+      setStep("requisition");
+    }
+  }, [isSmb, setStep, step]);
   const [referenceJobId, setReferenceJobId] = useState<string | null>(null);
   const [referenceJobOptions, setReferenceJobOptions] = useState<ExistingJobPickerOption[]>([]);
   const [referenceJobsLoading, setReferenceJobsLoading] = useState(false);
@@ -182,6 +202,9 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
 
   useLayoutEffect(() => {
     if (!draftHydrated || jobId) return;
+    // SMB: after a successful save the form resets and navigates to the Jobs list. Rewriting the
+    // URL to ?step=setup here would cancel that navigation and reopen the wizard's first page.
+    if (isSmb && draftClearedRef.current) return;
     const urlStep = jobFormStepFromUrl();
     if (!urlStep || urlStep === "setup" || urlStep === "requisition" || urlStep === "msp-details") return;
     if (hasMeaningfulJobDraft(job)) return;
@@ -190,7 +213,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     url.searchParams.set("step", "setup");
     window.history.replaceState(null, "", url);
     setMessage("Continue the job wizard from Setup — unsaved progress was not found for this review link.");
-  }, [draftHydrated, job, jobId, restoreStep]);
+  }, [draftHydrated, isSmb, job, jobId, restoreStep]);
 
   useLayoutEffect(() => {
     if (jobId || !draftHydrated || saving || draftClearedRef.current) return;
@@ -351,6 +374,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       document.body.scrollTop = 0;
       const wrap = document.querySelector(".admin-recruiter-main-wrap");
       if (wrap instanceof HTMLElement) wrap.scrollTop = 0;
+      // Fields scroll inside the card; start each step at its top.
+      document.querySelectorAll(".job-form-scroll").forEach((el) => {
+        if (el instanceof HTMLElement) el.scrollTop = 0;
+      });
     };
     scrollToTop();
     const frame = window.requestAnimationFrame(scrollToTop);
@@ -412,6 +439,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     if (preview.professionId) params.set("professionId", preview.professionId);
     if (preview.specialtyId) params.set("specialtyId", preview.specialtyId);
     if (preview.location) params.set("location", preview.location);
+    // SMB: the server derives the worksite location from the work site (or company address).
+    if (isSmb && preview.facilityId) params.set("facilityId", preview.facilityId);
     if (preview.jobLocationType) params.set("locationType", preview.jobLocationType);
     if (preview.yearsOfExperience) params.set("yearsOfExperience", preview.yearsOfExperience);
 
@@ -464,6 +493,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     job.specialtyId,
     job.employmentType,
     job.location,
+    job.facilityId,
+    isSmb,
     job.jobLocationType,
     job.yearsOfExperience,
     ui.jobLocationType,
@@ -557,7 +588,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         errors.remoteAllowedStates =
           "Select at least one state, or switch back to All States.";
       }
-    } else if (!locationFromFreeText(location, current.postalCode).state) {
+    } else if (!isSmb && !locationFromFreeText(location, current.postalCode).state) {
+      // SMB hides Job Location; the server sets it from the work site or company address.
       errors.location = "Choose a worksite city and state from the suggestions.";
     }
 
@@ -867,11 +899,13 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   }
 
   async function handleSetupContinue() {
-    if (mspSourcedByClient == null) {
+    const effectiveMspSourced = isSmb ? false : mspSourcedByClient;
+    const effectiveMspPlacement = isSmb ? null : mspPlacementType;
+    if (effectiveMspSourced == null) {
       setFieldErrors({ mspSourcedByClient: "Please select Yes or No." });
       return;
     }
-    if (mspSourcedByClient && !mspPlacementType) {
+    if (effectiveMspSourced && !effectiveMspPlacement) {
       setFieldErrors({ mspPlacementType: "Select Recruit & Release or Recruit & EOR." });
       return;
     }
@@ -879,10 +913,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     setSetupBusy(true);
     setMessage("");
 
-    const nextSourceType: SourceType = mspSourcedByClient ? "MSP" : "Internal";
+    const nextSourceType: SourceType = effectiveMspSourced ? "MSP" : "Internal";
     const nextPlacementType = resolvePlacementTypeForSource(
       nextSourceType,
-      mspPlacementType
+      effectiveMspPlacement
     );
 
     try {
@@ -935,6 +969,15 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
     }
   }
 
+  /** Errors can sit below the fold (e.g. the workflow banner); bring the first one into view. */
+  function scrollToFirstFieldError() {
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(".job-form-scroll .text-rose-600")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
   function handleNext() {
     setMessage("");
     setFieldErrors({});
@@ -945,6 +988,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       };
       if (Object.keys(errors).length > 0) {
         setFieldErrors((current) => ({ ...current, ...errors }));
+        scrollToFirstFieldError();
         return;
       }
       // Restricted locations can continue as draft; publish stays blocked on review.
@@ -1041,23 +1085,23 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   return (
     <main className="w-full min-w-0 overflow-x-hidden px-2 py-3 min-[700px]:px-4 min-[700px]:py-4 lg:px-5">
       <div
-        className={
-          isWideViewportStep ? JOB_FORM_DESCRIPTION_CARD_CLASS : JOB_FORM_PAGE_CARD_CLASS
-        }
+        // Every step fits the viewport: fields scroll inside the card and the Back/Continue
+        // buttons stay visible at the bottom.
+        className={JOB_FORM_DESCRIPTION_CARD_CLASS}
         style={brandVars}
       >
         <div
           className={
             isWideViewportStep
               ? JOB_FORM_DESCRIPTION_COLUMN_CLASS
-              : JOB_FORM_CENTER_COLUMN_CLASS
+              : JOB_FORM_WIDE_FORM_COLUMN_CLASS
           }
         >
           <div
             className={
               isWideViewportStep
                 ? "mb-3 flex shrink-0 flex-col gap-1.5 min-[700px]:mb-4 min-[700px]:gap-1"
-                : "mb-5 flex flex-col gap-2 min-[700px]:mb-6 min-[700px]:gap-1"
+                : "mb-5 flex shrink-0 flex-col gap-2 min-[700px]:mb-6 min-[700px]:gap-1"
             }
           >
             <div className="flex items-start justify-between gap-3 min-[700px]:gap-4">
@@ -1102,15 +1146,16 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
 
           <div
             className={
-              step === "requisition" || step === "setup"
-                ? "flex min-h-0 flex-1 flex-col gap-5"
+              step === "setup"
+                ? "job-form-scroll flex min-h-0 flex-1 flex-col gap-5 min-[700px]:overflow-y-auto min-[700px]:pr-1"
                 : isWideViewportStep
                   ? "job-form-scroll min-h-0 flex-1 space-y-3 min-[700px]:overflow-y-auto min-[700px]:pr-1"
-                  : "flex-1 space-y-5"
+                  : "job-form-scroll min-h-0 flex-1 space-y-5 min-[700px]:overflow-y-auto min-[700px]:pr-1"
             }
           >
             {step === "setup" ? (
               <JobFormStepSetup
+                isSmb={isSmb}
                 mspSourcedByClient={mspSourcedByClient}
                 onMspSourcedByClientChange={(value) => {
                   setMspSourcedByClient(value);
@@ -1181,10 +1226,16 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   ui={ui}
                   fieldErrors={fieldErrors}
                   professions={professionChoices}
-                  employmentTypes={options?.employmentTypes ?? ["W2", "1099", "Contract"]}
+                  employmentTypes={employmentTypesForEdition(
+                    options?.employmentTypes ?? ["W2", "1099", "Contract"],
+                    edition
+                  )}
                   onJobChange={updateJob}
                   onUiChange={updateUi}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
+                  isSmb={isSmb}
+                  departments={options?.departments ?? []}
+                  locations={options?.locations ?? []}
                 />
                 <JobFormWorkflowBanner
                   workflowName={workflow?.workflowName}
@@ -1262,6 +1313,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                 fieldErrors={fieldErrors}
                 onJobChange={updateJob}
                 onUiChange={updateUi}
+                isSmb={isSmb}
               />
             ) : null}
 
@@ -1291,6 +1343,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
                   fieldErrors={fieldErrors}
                   onServiceAreaBlockedChange={onServiceAreaBlockedChange}
                   screeningQuestions={screeningQuestions}
+                  isSmb={isSmb}
                 />
                 <JobFormWorkflowBanner
                   workflowName={workflow?.workflowName}
@@ -1307,7 +1360,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           </div>
 
           {step === "setup" ? (
-            <div className="mt-8 flex flex-col-reverse gap-2 border-t border-[#E5E7EB] pt-5 min-[350px]:flex-row min-[350px]:items-center min-[700px]:justify-between">
+            <div className="mt-4 flex shrink-0 flex-col-reverse gap-2 border-t border-[#E5E7EB] pt-4 min-[350px]:flex-row min-[350px]:items-center min-[700px]:justify-between">
               <Link
                 href="/admin_recruiter/jobs"
                 className={`${JOB_FORM_OUTLINE_BUTTON_CLASS} w-full min-[350px]:w-auto min-[350px]:flex-1 min-[700px]:flex-none text-center no-underline`}
@@ -1384,7 +1437,12 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         brandStyle={brandStyle}
         brandVars={brandVars}
         professions={professionChoices}
-        employmentTypes={options?.employmentTypes ?? ["W2", "1099", "Contract"]}
+        departments={options?.departments ?? []}
+        locations={options?.locations ?? []}
+        employmentTypes={employmentTypesForEdition(
+          options?.employmentTypes ?? ["W2", "1099", "Contract"],
+          edition
+        )}
         sourceTypes={options?.sourceTypes ?? ["Internal", "MSP"]}
         employerOfRecordOptions={options?.employerOfRecordOptions ?? []}
         onOpenChange={(open) => {

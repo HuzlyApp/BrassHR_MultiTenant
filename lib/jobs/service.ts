@@ -7,6 +7,7 @@ import {
   PUBLIC_ACCEPTING_JOB_STATUS_QUERY,
   JobValidationError,
   type EmploymentType,
+  type FieldErrors,
   type JobRequisitionInput,
   type JobStatus,
   type JobWorkflowAssignmentOptions,
@@ -20,6 +21,7 @@ import {
   workflowNoMatchMessage,
 } from "@/lib/jobs/validation";
 import { parseIndustryKey, InvalidIndustryKeyError, industryKeyFromLegacyLabel } from "@/lib/ai-catalog/industry-catalog";
+import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import {
   formatDateOnlyUtc,
   isJobRequisitionOpen,
@@ -49,6 +51,7 @@ import {
 import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
 import { evaluateJobServiceArea, requireApplyWorkLocation } from "@/lib/service-area/jobs";
 import { locationFromFreeText } from "@/lib/service-area/normalize";
+import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
 import {
   assertTenantCanOperate,
   evaluateServiceAreaWithDb,
@@ -173,6 +176,7 @@ function toJobRow(input: JobRequisitionInput) {
     employment_type: input.employmentType,
     employer_of_record: clean(input.employerOfRecord),
     department: clean(input.department),
+    ...(input.departmentId !== undefined ? { department_id: clean(input.departmentId) } : {}),
     facility,
     bill_rate: input.billRate ?? null,
     pay_rate_min: input.payRateMin ?? null,
@@ -248,6 +252,7 @@ function toJobRow(input: JobRequisitionInput) {
     eor_type: deriveEorType(input),
     external_req_id: externalRequisitionId,
     facility_name: facility,
+    ...(input.facilityId !== undefined ? { facility_id: clean(input.facilityId) } : {}),
     job_duration: duration,
     benefits_summary: benefits,
     pay_rate: suggestedPayRate,
@@ -455,7 +460,7 @@ export async function resolvePublishedFlowForJobWorkflow(
   tenantId: string,
   workflowId: string
 ) {
-  const flow = await getOnboardingFlowById(supabase, tenantId, workflowId);
+  const flow = await getOnboardingFlowById(supabase, tenantId, workflowId, { publishedOnly: true });
   if (!flow) {
     throw new JobValidationError(
       "The workflow assigned to this job is unavailable.",
@@ -519,6 +524,115 @@ async function professionName(
   return data?.name ? String(data.name) : professionId;
 }
 
+export async function applySmbDepartmentAndLocation(
+  supabase: DbClient,
+  tenantId: string,
+  input: JobRequisitionInput,
+  publish: boolean
+): Promise<JobRequisitionInput> {
+  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+  if (!smb) return input;
+
+  // SMB: Department and Location (work site) are optional, so a new tenant can post a job
+  // before setting either up. The Job Location field is hidden; the job's city/state comes
+  // from the work site, else the job's existing location, else the company address.
+  const departmentId = clean(input.departmentId);
+  const facilityId = clean(input.facilityId);
+  const errors: FieldErrors = {};
+  let department = input.department ?? null;
+  let facility = input.facility ?? null;
+  let facilityAddress: string | null = null;
+
+  if (departmentId) {
+    const { data, error } = await supabase
+      .from("departments")
+      .select("id, name")
+      .eq("tenant_id", tenantId)
+      .eq("id", departmentId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data?.name) errors.departmentId = "Select a department from your organization.";
+    else department = String(data.name).trim();
+  }
+
+  if (facilityId) {
+    // Same source as the job-options Location picker: the canonical `facility` table,
+    // tenant-scoped and not archived (BUG-567).
+    const { data, error } = await supabase
+      .from("facility")
+      .select("id, name, address")
+      .eq("tenant_id", tenantId)
+      .eq("id", facilityId)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (error) throw error;
+    const name = String(data?.name ?? "").trim();
+    if (!name) errors.facilityId = "Select a location from your organization.";
+    else {
+      facility = name;
+      facilityAddress = data?.address ? String(data.address) : null;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    throw new JobValidationError("Complete the required fields before publishing.", errors);
+  }
+
+  const jobLocation = await resolveSmbJobLocation(supabase, tenantId, input, facilityAddress);
+  const isRemote = isRemoteJobLocationType(input.jobLocationType ?? input.schedule);
+  if (publish && !isRemote && !jobLocation) {
+    throw new JobValidationError("Complete the required fields before publishing.", {
+      facilityId:
+        "This job needs a city and state. Choose a location from Work Sites, or add your company address in Settings > Company Profile.",
+    });
+  }
+
+  return {
+    ...input,
+    ...(jobLocation ? { location: jobLocation.location, postalCode: jobLocation.postalCode } : {}),
+    ...(input.departmentId !== undefined || departmentId ? { departmentId, department } : {}),
+    ...(input.facilityId !== undefined || facilityId ? { facilityId, facility } : {}),
+  };
+}
+
+/** "City, ST" plus ZIP when the text names a city and state; null otherwise. */
+function smbCityStateLocation(
+  raw: string | null | undefined,
+  postalCode?: string | null
+): { location: string; postalCode: string | null } | null {
+  const parsed = locationFromFreeText(raw, postalCode);
+  if (!parsed.city || !parsed.state) return null;
+  return { location: `${parsed.city}, ${parsed.state}`, postalCode: parsed.postalCode || null };
+}
+
+/**
+ * SMB job worksite (the Job Location field is hidden for SMB): the chosen work site's
+ * address, else the job's existing location (older jobs keep theirs), else the company
+ * address from signup / Company Profile.
+ */
+async function resolveSmbJobLocation(
+  supabase: DbClient,
+  tenantId: string,
+  input: JobRequisitionInput,
+  facilityAddress: string | null
+): Promise<{ location: string; postalCode: string | null } | null> {
+  const fromWorkSite = smbCityStateLocation(facilityAddress);
+  if (fromWorkSite) return fromWorkSite;
+  const existing = smbCityStateLocation(input.location, input.postalCode);
+  if (existing) return existing;
+  const { data, error } = await supabase
+    .from("tenants")
+    .select("city, state, postal_code, primary_city, primary_state, primary_postal_code")
+    .eq("id", tenantId)
+    .maybeSingle();
+  if (error) throw error;
+  const row = (data ?? {}) as Record<string, string | null | undefined>;
+  const city = row.city?.trim() || row.primary_city?.trim() || "";
+  const state = row.state?.trim() || row.primary_state?.trim() || "";
+  if (!city || !state) return null;
+  return smbCityStateLocation(`${city}, ${state}`, row.postal_code || row.primary_postal_code || null);
+}
+
 async function requirePublishable(
   supabase: DbClient,
   tenantId: string,
@@ -571,15 +685,27 @@ export async function saveJobRequisition(
     /** API imports must reject held locations even when creating drafts. */
     enforceServiceArea?: boolean;
     expectedUpdatedAt?: string;
+    idempotencyKey?: string;
     /** @deprecated Prefer confirmWorkflowChange — kept for older clients. */
     confirmRoutingChange?: boolean;
     screeningQuestions?: JobScreeningQuestionInput[];
   } & JobWorkflowAssignmentOptions
 ) {
+  const existingImport = async () => {
+    const { data, error } = await supabase.from("job_requisitions").select("*")
+      .eq("tenant_id", tenantId).eq("idempotency_key", options.idempotencyKey!).maybeSingle();
+    if (error) throw error;
+    return data ? { job: data, workflow: null, screeningQuestions: [], serviceAreaWarning: null } : null;
+  };
+  if (!options.jobId && options.idempotencyKey) {
+    const existing = await existingImport();
+    if (existing) return existing;
+  }
   // Form / mappings use tenant_professions ids; job_requisitions.profession_id
   // stores professions ids. Keep the form id for workflow matching so save does
   // not rematch against a different id space and drop a specific mapping.
   const routingProfessionId = input.professionId?.trim() || null;
+  input = await applySmbDepartmentAndLocation(supabase, tenantId, input, options.publish);
   input.professionId = await resolveProfessionIdForSave(supabase, tenantId, input);
 
   let existingJobForMatchInvalidation: Record<string, unknown> | null = null;
@@ -825,6 +951,7 @@ export async function saveJobRequisition(
       ...patch,
       tenant_id: tenantId,
       created_by: actorUserId,
+      ...(options.idempotencyKey ? { idempotency_key: options.idempotencyKey } : {}),
     })
     .select(selectCols)
     .single();
@@ -852,12 +979,17 @@ export async function saveJobRequisition(
           ...legacyPatch,
           tenant_id: tenantId,
           created_by: actorUserId,
+          ...(options.idempotencyKey ? { idempotency_key: options.idempotencyKey } : {}),
         })
         .select(selectCols)
         .single();
       data = retry.data;
       error = retry.error;
     }
+  }
+  if (error && options.idempotencyKey && error.code === "23505") {
+    const existing = await existingImport();
+    if (existing) return existing;
   }
   if (error) throwJobWriteError(error);
   const savedJobId = String(data.id);
@@ -1130,7 +1262,9 @@ function jobRowToInput(row: Record<string, unknown>): JobRequisitionInput {
     employmentType: (row.employment_type as EmploymentType) || "W2",
     employerOfRecord: row.employer_of_record ? String(row.employer_of_record) : null,
     department: row.department ? String(row.department) : null,
+    departmentId: row.department_id ? String(row.department_id) : null,
     facility: row.facility ? String(row.facility) : null,
+    facilityId: row.facility_id ? String(row.facility_id) : null,
     billRate: row.bill_rate == null ? null : Number(row.bill_rate),
     commissionPercent:
       row.commission_percent == null ? null : Number(row.commission_percent),
@@ -1490,7 +1624,7 @@ export async function listInternalJobs(
   let query = supabase
     .from("job_requisitions")
     .select(
-      "id, internal_requisition_number, external_requisition_id, public_title, public_job_token, profession_id, specialty_id, employment_type, source_type, placement_type, msp_name, msp_client, source_job_title, status, is_hot, tags, assigned_recruiter_user_id, workflow_id, created_by, created_at, published_at, location, facility, facility_name, application_deadline, location_type, schedule, shift_type, pay_rate_min, pay_rate_max, pay_rate_period, rate_unit, pay_rate, show_pay_by, commission_percent, commission_fixed_amount, qualifications, public_description, responsibilities, special_requirements, required_credentials, industry_key, professions(name), specialties(name), onboarding_flows!workflow_id(name)"
+      "id, internal_requisition_number, external_requisition_id, public_title, public_job_token, profession_id, specialty_id, employment_type, source_type, placement_type, msp_name, msp_client, source_job_title, status, is_hot, tags, assigned_recruiter_user_id, workflow_id, created_by, created_at, published_at, location, facility, facility_name, department, application_deadline, location_type, schedule, shift_type, pay_rate_min, pay_rate_max, pay_rate_period, rate_unit, pay_rate, show_pay_by, commission_percent, commission_fixed_amount, qualifications, public_description, responsibilities, special_requirements, required_credentials, industry_key, professions(name), specialties(name), onboarding_flows!workflow_id(name)"
     )
     .eq("tenant_id", tenantId)
     .order("created_at", { ascending: false });

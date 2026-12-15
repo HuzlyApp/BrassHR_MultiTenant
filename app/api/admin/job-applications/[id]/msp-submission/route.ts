@@ -5,6 +5,7 @@ import { getMspSubmissionView, submitCandidateToMsp } from "@/lib/jobs/msp-submi
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { resolveApplicantEmailAppOrigin } from "@/lib/resolve-app-origin";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { requireStaffingEdition } from "@/lib/tenant/smb-gating";
 
 /**
  * GET /api/admin/job-applications/[id]/msp-submission
@@ -17,6 +18,8 @@ async function authorize(applicationId: string) {
   if (!supabase) return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
   const tenantId = await resolveStaffTenantId(supabase, auth);
   if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
+  const editionDenied = await requireStaffingEdition(supabase, tenantId);
+  if (editionDenied) return editionDenied;
   if (!applicationId) return NextResponse.json({ error: "Application id is required" }, { status: 400 });
   return { auth, supabase, tenantId, applicationId };
 }

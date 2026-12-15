@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { CalendarClock, Eye, X } from "lucide-react";
 import type { AdminInterviewItem } from "@/app/api/admin/applicant-appointments/route";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
@@ -11,13 +11,68 @@ const MEETING_TYPE_LABEL: Record<AdminInterviewItem["meetingType"], string> = {
   in_person: "In-person interview",
 };
 
-function DetailRow({ label, value }: { label: string; value: string | null | undefined }) {
+const INTERVIEW_ROUND_LABEL: Record<AdminInterviewItem["interviewRound"], string> = {
+  interview: "Interview",
+  follow_up: "Follow-up interview",
+};
+
+const STATUS_LABEL: Record<AdminInterviewItem["status"], string> = {
+  upcoming: "Upcoming",
+  rescheduled: "Rescheduled",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+const STATUS_CLASS: Record<AdminInterviewItem["status"], string> = {
+  upcoming: "bg-blue-50 text-blue-700 ring-blue-200",
+  rescheduled: "bg-amber-50 text-amber-800 ring-amber-200",
+  completed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  cancelled: "bg-slate-100 text-slate-700 ring-slate-200",
+};
+
+const LINK_CLASS = "text-[color:var(--brand-primary,#bc8b41)] underline underline-offset-2 break-all";
+
+function DetailRow({
+  label,
+  value,
+  children,
+  wide = false,
+}: {
+  label: string;
+  value?: string | null;
+  children?: ReactNode;
+  /** Spans both columns on wider panels. */
+  wide?: boolean;
+}) {
   const display = value?.trim() || "—";
   return (
-    <div className="border-b border-[#F1F5F9] py-3 last:border-b-0">
+    <div className={`border-b border-[#F1F5F9] py-3 ${wide ? "sm:col-span-2" : ""}`}>
       <dt className="text-xs font-medium uppercase tracking-wide text-[#64748B]">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-medium text-[#0F172A]">{display}</dd>
+      <dd className="mt-1 whitespace-pre-line break-words text-sm font-medium text-[#0F172A]">
+        {children ?? display}
+      </dd>
     </div>
+  );
+}
+
+function safeHttpUrl(value: string | null | undefined): string | null {
+  const text = value?.trim();
+  if (!text) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function PersonLine({ name, email }: { name: string; email: string }) {
+  const showEmail = email && email.toLowerCase() !== name.trim().toLowerCase();
+  return (
+    <span className="block">
+      {name}
+      {showEmail ? <span className="font-normal text-[#64748B]"> · {email}</span> : null}
+    </span>
   );
 }
 
@@ -52,10 +107,8 @@ export function InterviewDetailSidebar({
   const canReschedule = interview.status !== "cancelled" && interview.status !== "completed";
   const timeLabel = formatInterviewTimeRange(interview.startsAt, interview.endsAt);
   const dateLabel = formatInterviewDate(interview.startsAt);
-  const interviewerNames =
-    interview.interviewers.length > 0
-      ? interview.interviewers.map((item) => item.name).join(", ")
-      : null;
+  const meetingUrl = safeHttpUrl(interview.meetingLink);
+  const scheduledBy = interview.scheduledBy;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
@@ -69,7 +122,7 @@ export function InterviewDetailSidebar({
         role="dialog"
         aria-modal="true"
         aria-labelledby="interview-detail-title"
-        className="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl"
+        className="relative flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-5 py-4">
           <div className="min-w-0">
@@ -92,24 +145,58 @@ export function InterviewDetailSidebar({
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-2">
-          <dl>
+          <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
             <DetailRow label="Applicant" value={interview.applicantName} />
-            <DetailRow label="Email" value={interview.applicantEmail} />
-            <DetailRow label="Job" value={interview.jobTitle} />
+            <DetailRow label="Email">
+              {interview.applicantEmail ? (
+                <a href={`mailto:${interview.applicantEmail}`} className={LINK_CLASS}>
+                  {interview.applicantEmail}
+                </a>
+              ) : (
+                "—"
+              )}
+            </DetailRow>
+            <DetailRow label="Job" value={interview.jobTitle} wide />
+            <DetailRow label="Interview type" value={INTERVIEW_ROUND_LABEL[interview.interviewRound ?? "interview"]} />
+            <DetailRow label="Status">
+              <span
+                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${STATUS_CLASS[interview.status]}`}
+              >
+                {STATUS_LABEL[interview.status] ?? interview.status}
+              </span>
+            </DetailRow>
             <DetailRow label="Date" value={dateLabel} />
             <DetailRow label="Time" value={timeLabel} />
             <DetailRow label="Timezone" value="Eastern Time" />
-            <DetailRow label="Status" value={interview.status} />
-            <DetailRow label="Meeting type" value={MEETING_TYPE_LABEL[interview.meetingType]} />
-            <DetailRow
-              label={interview.meetingType === "in_person" ? "Location" : "Meeting link"}
-              value={
-                interview.meetingType === "in_person" ? interview.location : interview.meetingLink
-              }
-            />
-            <DetailRow label="Interviewers" value={interviewerNames} />
-            <DetailRow label="Description" value={interview.description} />
-            <DetailRow label="Internal notes" value={interview.notes} />
+            <DetailRow label="Meeting format" value={MEETING_TYPE_LABEL[interview.meetingType]} />
+            {interview.meetingType === "in_person" ? (
+              <DetailRow label="Location" value={interview.location} wide />
+            ) : interview.meetingType === "online" ? (
+              <DetailRow label="Meeting link" wide>
+                {meetingUrl ? (
+                  <a href={meetingUrl} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+                    {interview.meetingLink}
+                  </a>
+                ) : (
+                  interview.meetingLink?.trim() || "Not added"
+                )}
+              </DetailRow>
+            ) : null}
+            <DetailRow label="Interviewers" wide>
+              {interview.interviewers.length > 0
+                ? interview.interviewers.map((item) => (
+                    <PersonLine key={item.email || item.name} name={item.name} email={item.email} />
+                  ))
+                : "No interviewers assigned"}
+            </DetailRow>
+            {scheduledBy ? (
+              <DetailRow label="Scheduled by" wide>
+                <PersonLine name={scheduledBy.name} email={scheduledBy.email} />
+              </DetailRow>
+            ) : null}
+            <DetailRow label="Description" value={interview.description} wide />
+            <DetailRow label="Internal notes" value={interview.notes} wide />
+            <DetailRow label="Candidate message" value={interview.candidateNotes} wide />
           </dl>
         </div>
 

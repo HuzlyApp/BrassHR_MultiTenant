@@ -14,6 +14,7 @@ import {
 import {
   DEFAULT_WORKER_COLUMNS,
   WORKER_COLUMN_OPTIONS,
+  filterWorkerColumnsForEdition,
   loadWorkerColumnOrder,
   saveWorkerColumnOrder,
   workerColumnLabel,
@@ -29,7 +30,7 @@ import {
 } from "@/lib/admin/employment-workers";
 import { exportWorkersCsv, exportWorkersXls } from "./export-workers";
 import { type WorkerListRow } from "./figma-demo-data";
-import { WorkersMetricsCards } from "./WorkersMetricsCards";
+import { summarizeWorkersByDepartment, WorkersMetricsCards } from "./WorkersMetricsCards";
 import { WorkersFilterBar } from "./WorkersFilterBar";
 import { WorkerGridCard } from "./WorkerGridCard";
 import { WorkersBulkSelectionSnackbar } from "./WorkersBulkSelectionSnackbar";
@@ -54,6 +55,7 @@ import {
 } from "./components/EditWorkersFiltersModal";
 import AdvancedSearchModal from "@/app/admin_recruiter/components/AdvancedSearchModal";
 import type { JobsListingView } from "@/app/admin_recruiter/jobs/JobsViewToggle";
+import { editionTerms } from "@/lib/tenant/edition-terminology";
 
 const WORKERS_VIEW_STORAGE_KEY = "adminRecruiterWorkersView";
 
@@ -176,7 +178,20 @@ export default function WorkersPage() {
   const secondaryColor = branding.secondaryHex || BRAAS_SECONDARY || "#012352";
 
   const [workers, setWorkers] = useState<WorkerListRow[]>([]);
-  const { canEdit } = useModulePermission("people");
+  const { canEdit, edition } = useModulePermission("people");
+  const isSmb = edition === "smb";
+  const terms = editionTerms(edition);
+  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
+  useEffect(() => {
+    if (!isSmb) return;
+    let current = true;
+    void fetch("/api/admin/departments", { cache: "no-store" }).then(async (response) => {
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (current) setDepartments(payload.departments ?? []);
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [isSmb]);
   const [showArchived, setShowArchived] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
@@ -192,6 +207,10 @@ export default function WorkersPage() {
   // Selection & Columns
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [listColumnOrder, setListColumnOrder] = useState<WorkerColumnId[]>(DEFAULT_WORKER_COLUMNS);
+  const visibleColumnOrder = useMemo(
+    () => filterWorkerColumnsForEdition(listColumnOrder, isSmb),
+    [isSmb, listColumnOrder]
+  );
   const [editColumnsOpen, setEditColumnsOpen] = useState(false);
   const [viewMode, setViewMode] = useState<JobsListingView>("list");
 
@@ -294,14 +313,18 @@ export default function WorkersPage() {
     const inactive = workers.filter((w) => (w.status || "").toLowerCase() === "inactive").length;
     const assigned = workers.filter((w) => Boolean(w.client && w.client !== "—")).length;
     const newlyOnboarded = workers.filter(w => employmentWorkerStatusLabel(w.status) === "Onboarding").length;
+    // SMB Edition FSD W2: "By department" replaces "Assigned to Client".
+    const byDepartment = summarizeWorkersByDepartment(workers);
 
     return {
       active,
       inactive,
       assigned,
       newlyOnboarded,
+      departments: isSmb ? departments.length : byDepartment.departments,
+      topDepartment: byDepartment.top,
     };
-  }, [workers]);
+  }, [workers, departments, isSmb]);
 
   // Unique options for filters
   const roleOptions = useMemo(() => {
@@ -361,7 +384,7 @@ export default function WorkersPage() {
   }, [workers]);
 
   const departmentOptions = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(departments.map((department) => department.name));
     if (extendedFilters.department && extendedFilters.department !== "All") {
       set.add(extendedFilters.department);
     }
@@ -369,7 +392,7 @@ export default function WorkersPage() {
       if (w.department && w.department !== "—") set.add(w.department);
     }
     return ["All", ...Array.from(set).sort()];
-  }, [workers, extendedFilters.department]);
+  }, [workers, departments, extendedFilters.department]);
 
   const shiftTypeOptions = useMemo(() => {
     const set = new Set<string>(["Day", "Night", "Rotating"]);
@@ -784,9 +807,9 @@ export default function WorkersPage() {
     <div className="box-border flex w-full min-w-0 max-w-full flex-col gap-5 overflow-x-hidden px-4 pb-8 pt-[30px] sm:px-5 lg:px-8">
       {/* Page Title & Subtitle */}
       <div className="min-w-0">
-        <h1 className="text-[20px] font-semibold leading-7 text-black">Workers</h1>
+        <h1 className="text-[20px] font-semibold leading-7 text-black">{terms.workers}</h1>
         <p className="text-xs leading-4 text-[#374151]">
-          Employment workers directory. Promote someone to Manager to move them to the Managers list.
+          {terms.workersDirectorySubtitle}
         </p>
       </div>
 
@@ -805,7 +828,7 @@ export default function WorkersPage() {
           type="button"
           disabled={loading || filteredWorkers.length === 0}
           className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm disabled:opacity-50 sm:flex-none"
-          onClick={() => exportWorkersCsv(filteredWorkers)}
+          onClick={() => exportWorkersCsv(filteredWorkers, undefined, isSmb)}
         >
           Export CSV
         </button>
@@ -820,14 +843,21 @@ export default function WorkersPage() {
             setCurrentPage(1);
           }}
         >
-          {showArchived ? "Show current workers" : "Show archived workers"}
+          {showArchived
+            ? isSmb
+              ? "Show current employees"
+              : "Show current workers"
+            : isSmb
+              ? "Show archived employees"
+              : "Show archived workers"}
         </button>
         {archiveError ? <p role="alert" className="w-full text-sm text-red-700">{archiveError}</p> : null}
       </div>
-      <WorkersMetricsCards counts={dynamicMetricsCounts} loading={loading} />
+      <WorkersMetricsCards counts={dynamicMetricsCounts} loading={loading} isSmb={isSmb} />
 
       {/* Search & Filter Bar */}
       <WorkersFilterBar
+        isSmb={isSmb}
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
         onSearch={() => setCurrentPage(1)}
@@ -857,8 +887,8 @@ export default function WorkersPage() {
           archiveBusy={archiveBusy}
           canEdit={canEdit}
           onArchive={() => void bulkArchiveSelected()}
-          onExportCsv={() => exportWorkersCsv(selectedWorkersList())}
-          onExportXls={() => exportWorkersXls(selectedWorkersList())}
+          onExportCsv={() => exportWorkersCsv(selectedWorkersList(), undefined, isSmb)}
+          onExportXls={() => exportWorkersXls(selectedWorkersList(), undefined, isSmb)}
           onClear={() => setSelectedIds(new Set())}
         />
         {viewMode === "grid" ? (
@@ -938,7 +968,7 @@ export default function WorkersPage() {
                       aria-label="Select all workers on this page"
                     />
                   </th>
-                  {listColumnOrder.map((colId) => {
+                  {visibleColumnOrder.map((colId) => {
                     const label = workerColumnLabel(colId);
                     const isSortable = colId !== "profile";
                     const isSorted = sortColumn === colId;
@@ -1016,7 +1046,7 @@ export default function WorkersPage() {
                           />
                         </td>
 
-                        {listColumnOrder.map((colId) => (
+                        {visibleColumnOrder.map((colId) => (
                           <td
                             key={colId}
                             className={`px-3.5 py-3.5 align-middle whitespace-nowrap ${
@@ -1139,7 +1169,8 @@ export default function WorkersPage() {
       <WorkersEditColumnsModal
         open={editColumnsOpen}
         onOpenChange={setEditColumnsOpen}
-        value={listColumnOrder}
+        isSmb={isSmb}
+        value={visibleColumnOrder}
         onSave={(order) => {
           setListColumnOrder(order);
           saveWorkerColumnOrder(order);
@@ -1150,6 +1181,7 @@ export default function WorkersPage() {
       <EditWorkersFiltersModal
         open={editFiltersOpen}
         onOpenChange={setEditFiltersOpen}
+        isSmb={isSmb}
         value={extendedFilters}
         onSave={handleSaveExtendedFilters}
         roleOptions={roleOptions}

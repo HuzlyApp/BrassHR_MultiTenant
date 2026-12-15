@@ -34,6 +34,7 @@ import {
   LAUNCH_PAD_PROGRESS_EVENT,
   syncLaunchPadProgress,
 } from "@/app/admin_recruiter/launch-pad/progress";
+import { CLIENT_PORTAL_SIDEBAR_SECTIONS } from "@/lib/facilities/client-portal-nav";
 import { visibleSidebarSections } from "@/lib/auth/sidebar-access";
 import SidebarNavIcon from "@/app/admin_recruiter/components/SidebarNavIcon";
 import { StaffProfileAvatar } from "@/app/admin_recruiter/components/StaffProfileAvatar";
@@ -77,6 +78,8 @@ const SIDEBAR_COLLAPSED_WIDTH_NARROW = Math.round(SIDEBAR_COLLAPSED_WIDTH * 0.8)
 const SIDEBAR_COLLAPSED_WIDTH_MOBILE = Math.round(SIDEBAR_COLLAPSED_WIDTH_NARROW * 0.75);
 
 type AdminRecruiterSidebarProps = {
+  facilityManager?: boolean;
+  clientPortal?: boolean;
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
   collapsed?: boolean;
@@ -147,6 +150,8 @@ function NavPendingCue() {
 }
 
 export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
+  facilityManager = false,
+  clientPortal = false,
   isMobileOpen = false,
   onMobileClose,
   collapsed = false,
@@ -167,10 +172,10 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-  const { viewer } = useEffectiveBranding();
-  const isGodAdmin = viewer?.godAdmin === true;
+  const { viewer } = useEffectiveBranding(!facilityManager);
+  const isGodAdmin = !facilityManager && viewer?.godAdmin === true;
   const { viewKeySet, godAdmin: accessGodAdmin, edition } = useStaffModuleAccess();
-  const headerData = useAdminHeaderData();
+  const headerData = useAdminHeaderData(!facilityManager);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [settingsMiniOpen, setSettingsMiniOpen] = useState(false);
   const [launchPadComplete, setLaunchPadComplete] = useState(false);
@@ -178,7 +183,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   const unrestrictedAccess = isGodAdmin || accessGodAdmin || viewKeySet.has("*");
   // Launch Pad APIs require tenant admin (or god admin) — hide the nav for other roles.
   const canAccessLaunchPad =
-    isGodAdmin || accessGodAdmin || headerData.role === "admin";
+    !facilityManager && (isGodAdmin || accessGodAdmin || headerData.role === "admin");
 
   useEffect(() => {
     if (!settingsRailActive) setSettingsMiniOpen(false);
@@ -221,16 +226,22 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   }, [canAccessLaunchPad, organization?.id]);
 
   const sidebarSections = useMemo(() => {
+    if (facilityManager && clientPortal) return CLIENT_PORTAL_SIDEBAR_SECTIONS;
+    if (facilityManager) return [{ label: "Facilities", href: "/admin_recruiter/facilities", iconType: "Clients", matchPrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/my-facilities"] }] satisfies SidebarSection[];
     const clientSections = clientSidebarSectionsForEdition(edition);
     const base = unrestrictedAccess
       ? isGodAdmin || accessGodAdmin
-        ? GOD_ADMIN_SIDEBAR_SECTIONS
+        ? edition === "smb"
+          ? clientSections
+          : GOD_ADMIN_SIDEBAR_SECTIONS
         : clientSections
       : visibleSidebarSections(clientSections, viewKeySet, false);
     // Launch Pad is tenant-admin only; also hide after onboarding is complete.
     if (canAccessLaunchPad && !launchPadComplete) return base;
     return base.filter((section) => section.label !== "Launch Pad");
   }, [
+    clientPortal,
+    facilityManager,
     accessGodAdmin,
     canAccessLaunchPad,
     edition,
@@ -280,8 +291,10 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
     );
   };
 
+  const profileHref = facilityManager ? (clientPortal ? "/admin_recruiter/clients" : "/admin_recruiter/facilities") : "/admin_recruiter/account/personal";
   const profileName = getAccountDisplayName(profile, user);
   const profileRole = (() => {
+    if (facilityManager) return clientPortal ? "Client" : "Facility Manager";
     const fromHeader = headerData.roleLabel?.trim() || null;
     const fromProfile = profile?.role_label?.trim() || null;
   const trustedHeader = Boolean(user?.id && headerData.userId === user.id);
@@ -292,7 +305,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
     return "Role unavailable";
   })();
 
-  const sidebarCompanyName = getOrganizationDisplayName(organization, profile, user);
+  const sidebarCompanyName = facilityManager ? branding.companyName : getOrganizationDisplayName(organization, profile, user);
   const profilePhoto = profile?.avatar_url ?? null;
 
   const isLinkActive = (link: Pick<SidebarLink, "href" | "matchPrefixes" | "matchExact" | "matchExcludePrefixes">) =>
@@ -306,7 +319,9 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
       sidebarSections.map((section) => {
         const childActive =
           section.children?.some((child) => linkOrNestedIsActive(child, isLinkActive)) ?? false;
-        const sectionPathActive = isPathActive(section.matchPrefixes);
+        const sectionPathActive = clientPortal
+          ? sidebarLinkIsActive({ ...section, matchExact: true }, pathname, pendingHref)
+          : isPathActive(section.matchPrefixes);
         const sectionActive =
           section.controlsActiveState === false
             ? false
@@ -319,7 +334,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
           children: section.children?.map((child) => decorateSidebarLink(child, isLinkActive)) ?? [],
         };
       }),
-    [pathname, pendingHref, sidebarSections]
+    [pathname, pendingHref, sidebarSections, clientPortal]
   );
 
   useEffect(() => {
@@ -361,7 +376,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
       if (labels.every((label) => prev.includes(label))) return prev;
       return Array.from(new Set([...prev, ...labels]));
     });
-  }, [pathname, pendingHref, sidebarSections]);
+  }, [pathname, pendingHref, sidebarSections, clientPortal]);
 
   /** Leaving Settings routes closes the Settings accordion in the main sidebar. */
   useEffect(() => {
@@ -489,7 +504,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                   {sidebarCompanyName || branding.companyName}
                 </p>
                 <p className="text-[10px] leading-[12px] font-light uppercase tracking-normal text-[color:var(--brand-primary)]">
-                  Dashboard
+                  {clientPortal ? "Client Portal" : "Dashboard"}
                 </p>
               </div>
             ) : null}
@@ -799,6 +814,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
             ) : (
               <Link
                 href={section.href}
+                prefetch={clientPortal ? false : undefined}
                 onClick={() => handleNavClick(section.href)}
                 aria-current={section.active ? "page" : undefined}
                 title={isCollapsed ? section.label : undefined}
@@ -844,8 +860,8 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
         >
           {!isCollapsed || isMobileRail ? (
             <Link
-              href="/admin_recruiter/account/personal"
-              onClick={() => handleNavClick("/admin_recruiter/account/personal")}
+              href={profileHref}
+              onClick={() => handleNavClick(profileHref)}
               title="Profile"
               aria-label="Open profile"
               className="shrink-0 rounded-full transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--brand-primary)]"

@@ -101,3 +101,10 @@ it("opens Hiring Journey from its direct URL", async () => {
   expect(await screen.findByText("Hiring journey settings")).toBeInTheDocument();
   expect(screen.queryByLabelText("Upload Company logo")).not.toBeInTheDocument();
 });
+
+it("defaults Base font size to Medium (16px) in Typography settings", async () => {
+  mocks.section = "typography";
+  mount();
+  expect(await screen.findByText("Base font size")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Medium (16px)" })).toBeInTheDocument();
+});

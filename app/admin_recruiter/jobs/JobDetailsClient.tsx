@@ -1,4 +1,5 @@
 "use client";
+import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
 
 import Link from "next/link";
 import { detailLoadError } from "@/lib/ui/not-found-message";
@@ -193,7 +194,8 @@ function CandidateCard({
 export default function JobDetailsClient({ jobId }: Props) {
   const router = useRouter();
   const branding = useTenantBranding();
-  const { canEdit } = useStaffModuleAccess();
+  const { canEdit, edition } = useStaffModuleAccess();
+  const isSmb = edition === "smb";
   const canEditJobs = canEdit("jobs");
   const brandVars = brandingToCssVars(branding) as CSSProperties;
   const primaryColor = branding.primaryHex || "#BC8B41";
@@ -405,15 +407,15 @@ export default function JobDetailsClient({ jobId }: Props) {
   }
 
   async function cancelJob() {
-    if (!job || statusBusy || !window.confirm("Cancel this job? It will stop accepting applications.")) return;
+    if (!job || statusBusy || !window.confirm("Close this job? It will stop accepting applications.")) return;
     setStatusBusy(true); setActionsOpen(false);
     try {
       const response = await fetch("/api/admin/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", jobId: job.id }) });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Could not cancel job");
+      if (!response.ok) throw new Error(payload.error || "Could not close job");
       invalidateStaffDetailCache(`/api/admin/jobs/${encodeURIComponent(job.id)}`);
-      invalidateJobsListCache(); await load({ silent: true }); toast.success("Job canceled");
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not cancel job"); }
+      invalidateJobsListCache(); await load({ silent: true }); toast.success("Job closed");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not close job"); }
     finally { setStatusBusy(false); }
   }
 
@@ -486,9 +488,13 @@ export default function JobDetailsClient({ jobId }: Props) {
     });
   }, [job?.id, title]);
   const location = job ? formatJobDetailsLocation(job) : "—";
-  const mspName = job ? formatJobDetailsMspName(job) : "";
-  const clientName = job ? formatJobDetailsClientName(job) : "";
-  const sourceJobId = job ? formatJobDetailsSourceJobId(job) : "";
+  const mspName = !isSmb && job ? formatJobDetailsMspName(job) : "";
+  const clientName = !isSmb && job ? formatJobDetailsClientName(job) : "";
+  const sourceJobId = !isSmb && job ? formatJobDetailsSourceJobId(job) : "";
+  // SMB Edition FSD J17: Requisition # and Department take the place of the hidden MSP fields.
+  const smbRequisitionNumber = isSmb ? job?.internal_requisition_number?.trim() || "" : "";
+  const smbDepartment = isSmb ? job?.department?.trim() || "" : "";
+  const smbLocation = isSmb ? job?.facility_name?.trim() || job?.facility?.trim() || "" : "";
   const createdByLabel = job ? formatJobDetailsCreatedBy(job) : "";
   const pay = job ? formatJobDetailsPay(job) : "—";
   const posted = job ? formatJobDetailsPostedDate(job) : "—";
@@ -521,9 +527,9 @@ export default function JobDetailsClient({ jobId }: Props) {
     });
   }, [job?.public_description, benefits.length]);
 
-  const isMspJob = String(job?.source_type ?? "").trim().toLowerCase() === "msp";
+  const isMspJob = !isSmb && String(job?.source_type ?? "").trim().toLowerCase() === "msp";
   const summary = pipelineSummary ?? emptyJobPipelineSummary(isMspJob);
-  const showSubmissionCard = Boolean(summary.show_submission || isMspJob);
+  const showSubmissionCard = !isSmb && Boolean(summary.show_submission || isMspJob);
   const pipelineCards = useMemo(() => {
     const base = [
       {
@@ -755,7 +761,7 @@ export default function JobDetailsClient({ jobId }: Props) {
                 />
               ) : null}
               {canEditJobs && !["closed", "archived", "filled"].includes(normalizeJobRequisitionStatus(String(job.status))) ? (
-                <ActionMenuItem iconSrc="/icons/delete-icon.svg" label="Cancel job" disabled={statusBusy} onClick={() => void cancelJob()} />
+                <ActionMenuItem iconSrc="/icons/delete-icon.svg" label="Close job" disabled={statusBusy} onClick={() => void cancelJob()} />
               ) : null}
               {canEditJobs ? (
                 <ActionMenuItem iconSrc="/icons/delete-icon.svg" label="Delete job" disabled={deleteBusy}
@@ -786,6 +792,8 @@ export default function JobDetailsClient({ jobId }: Props) {
         <div className={`${JOB_FORM_PAGE_CARD_CLASS} p-4 sm:p-6 lg:p-8`}>
           <p className="mt-8 text-sm text-[#64748B]">Loading job details…</p>
         </div>
+      ) : error && !job && /not found|invalid.*id/i.test(error) ? (
+        <ResourceNotFound resource="Job" href="/admin_recruiter/jobs" listLabel="Jobs" />
       ) : error && !job ? (
         <div className={`${JOB_FORM_PAGE_CARD_CLASS} p-4 sm:p-6 lg:p-8`}>
           <p className="mt-8 text-sm text-red-600">{error}</p>
@@ -862,6 +870,27 @@ export default function JobDetailsClient({ jobId }: Props) {
                       <span className="mx-1.5 font-semibold text-[#1D2739]">•</span>
                       <span className="font-semibold text-[#1D2739]">Source Job-ID:</span>{" "}
                       {sourceJobId}
+                    </>
+                  ) : null}
+                  {smbRequisitionNumber ? (
+                    <>
+                      <span className="mx-1.5 font-semibold text-[#1D2739]">•</span>
+                      <span className="font-semibold text-[#1D2739]">Requisition #:</span>{" "}
+                      {smbRequisitionNumber}
+                    </>
+                  ) : null}
+                  {smbDepartment ? (
+                    <>
+                      <span className="mx-1.5 font-semibold text-[#1D2739]">•</span>
+                      <span className="font-semibold text-[#1D2739]">Department:</span>{" "}
+                      {smbDepartment}
+                    </>
+                  ) : null}
+                  {smbLocation ? (
+                    <>
+                      <span className="mx-1.5 font-semibold text-[#1D2739]">•</span>
+                      <span className="font-semibold text-[#1D2739]">Location:</span>{" "}
+                      {smbLocation}
                     </>
                   ) : null}
                 </p>

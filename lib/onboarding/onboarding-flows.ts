@@ -3,7 +3,11 @@ import {
   isSerializableWorkflowState,
   type SerializableWorkflowState,
 } from "@/lib/onboarding/workflow-builder-serialization";
-import { workflowTemplateDraft, getWorkflowTemplateById } from "@/lib/onboarding/workflow-templates";
+import {
+  workflowTemplateDraft,
+  getWorkflowTemplateById,
+  presetEdition,
+} from "@/lib/onboarding/workflow-templates";
 import {
   loadFlowBuilderDraft,
   replaceFlowStepsFromDraft,
@@ -13,6 +17,8 @@ import { resolveOnboardingLibraryForFlows } from "@/lib/onboarding/onboarding-li
 import type { WorkflowTemplateRow } from "@/lib/onboarding/workflow-templates";
 import { createDefaultWorkflowState } from "@/lib/onboarding/default-workflow";
 import { requireProfessionForEmploymentFlow } from "@/lib/professions/service";
+import type { Edition } from "@/lib/tenant/edition-features";
+import { getTenantEdition } from "@/lib/tenant/smb-gating";
 
 export type OnboardingFlowStatus = "draft" | "published" | "unpublished";
 
@@ -25,6 +31,7 @@ export type OnboardingFlowRow = {
   status: OnboardingFlowStatus;
   created_as_blank: boolean;
   builder_draft: SerializableWorkflowState;
+  published_builder_draft?: SerializableWorkflowState | null;
   created_by: string | null;
   updated_by: string | null;
   created_at: string;
@@ -59,7 +66,7 @@ type OnboardingFlowRowWithProfession = OnboardingFlowRow & {
 };
 
 const FLOW_DETAIL_SELECT =
-  "id, tenant_id, library_id, template_id, name, status, created_as_blank, builder_draft, created_by, updated_by, created_at, updated_at, profession_id, employment_type, tenant_professions(name)";
+  "id, tenant_id, library_id, template_id, name, status, created_as_blank, builder_draft, published_builder_draft, created_by, updated_by, created_at, updated_at, profession_id, employment_type, tenant_professions(name)";
 
 function parseDraft(raw: unknown): SerializableWorkflowState {
   if (isSerializableWorkflowState(raw)) return raw;
@@ -254,6 +261,7 @@ export async function ensureWorkerOnboardingFlow(
       status: "published",
       created_as_blank: false,
       builder_draft: builderDraft,
+      published_builder_draft: builderDraft,
       sort_order: 1,
       created_by: createdBy ?? null,
       updated_by: createdBy ?? null,
@@ -285,7 +293,9 @@ export async function resolvePublishedWorkerOnboardingFlow(
   tenantId: string,
   createdBy?: string | null
 ): Promise<OnboardingFlowDetail> {
-  const flow = await ensureWorkerOnboardingFlow(supabase, tenantId, createdBy);
+  const ensured = await ensureWorkerOnboardingFlow(supabase, tenantId, createdBy);
+  const flow = await getOnboardingFlowById(supabase, tenantId, ensured.id, { publishedOnly: true });
+  if (!flow) throw new Error("Worker Onboarding is not published for this organization.");
   if (flow.status !== "published") {
     throw new Error("Worker Onboarding is not published for this organization.");
   }
@@ -328,7 +338,8 @@ async function loadPublishedPresetForSeed(
 async function loadIndustryPresetForEmployment(
   supabase: OnboardingDbClient,
   tenantId: string,
-  employmentType: "W2" | "1099" | "RNR"
+  employmentType: "W2" | "1099" | "RNR",
+  edition: Edition = "staffing"
 ): Promise<WorkflowTemplateRow | null> {
   const { data: tenant, error: tenantError } = await supabase
     .from("tenants")
@@ -346,7 +357,7 @@ async function loadIndustryPresetForEmployment(
   const { data, error } = await supabase
     .from("onboarding_templates")
     .select(
-      "id, tenant_id, name, description, type, status, employment_type, industry_key, template_type, is_system_preset, is_editable, version, builder_draft, flow_name, created_by, updated_by, created_at, updated_at"
+      "id, tenant_id, name, description, type, status, employment_type, industry_key, template_type, is_system_preset, is_editable, version, edition, builder_draft, flow_name, created_by, updated_by, created_at, updated_at"
     )
     .eq("type", "preset")
     .eq("status", "published")
@@ -354,7 +365,10 @@ async function loadIndustryPresetForEmployment(
     .eq("employment_type", employmentType);
   if (error) throw error;
 
-  const rows = (data ?? []) as Array<WorkflowTemplateRow & { industry_key?: string | null }>;
+  // SMB tenants seed from the SMB presets only; Staffing tenants never get an SMB preset.
+  const rows = ((data ?? []) as Array<WorkflowTemplateRow & { industry_key?: string | null }>).filter(
+    (row) => presetEdition(row) === edition
+  );
   return (
     rows.find((row) => row.industry_key === preferred) ??
     rows.find((row) => row.industry_key === "healthcare") ??
@@ -380,11 +394,14 @@ async function insertEmploymentTypedFlow(
   tenantId: string,
   libraryId: string,
   seed: EmploymentFlowSeed,
-  createdBy?: string | null
+  createdBy?: string | null,
+  edition: Edition = "staffing"
 ): Promise<void> {
   const preset =
-    (await loadPublishedPresetForSeed(supabase, seed)) ??
-    (await loadIndustryPresetForEmployment(supabase, tenantId, seed.employmentType));
+    edition === "smb"
+      ? await loadIndustryPresetForEmployment(supabase, tenantId, seed.employmentType, "smb")
+      : ((await loadPublishedPresetForSeed(supabase, seed)) ??
+        (await loadIndustryPresetForEmployment(supabase, tenantId, seed.employmentType)));
   if (!preset) {
     if (seed.optional) return;
     throw new Error(
@@ -404,6 +421,7 @@ async function insertEmploymentTypedFlow(
       employment_type: seed.employmentType,
       created_as_blank: false,
       builder_draft: builderDraft,
+      published_builder_draft: builderDraft,
       sort_order: seed.sortOrder,
       created_by: createdBy ?? null,
       updated_by: createdBy ?? null,
@@ -423,9 +441,13 @@ async function ensureMissingEmploymentTypedFlows(
   libraryId: string,
   createdBy?: string | null
 ): Promise<void> {
+  // If the edition cannot be read, seed as Staffing: the existing behaviour.
+  const edition = await getTenantEdition(supabase, tenantId).catch(() => "staffing" as const);
   for (const seed of DEFAULT_EMPLOYMENT_FLOW_SEEDS) {
+    // SMB FSD P12: RnR (and EOR) are Staffing-only worker types.
+    if (edition === "smb" && seed.employmentType === "RNR") continue;
     if (await employmentTypedFlowExists(supabase, tenantId, seed)) continue;
-    await insertEmploymentTypedFlow(supabase, tenantId, libraryId, seed, createdBy);
+    await insertEmploymentTypedFlow(supabase, tenantId, libraryId, seed, createdBy, edition);
   }
 }
 
@@ -460,6 +482,7 @@ export async function ensureDefaultTenantOnboardingFlows(
         status: "published",
         created_as_blank: false,
         builder_draft: workerDraft,
+        published_builder_draft: workerDraft,
         sort_order: 1,
         created_by: createdBy ?? null,
         updated_by: createdBy ?? null,
@@ -565,7 +588,7 @@ export async function getOnboardingFlowById(
   supabase: OnboardingDbClient,
   tenantId: string,
   flowId: string,
-  options?: { includePendingDraft?: boolean }
+  options?: { includePendingDraft?: boolean; publishedOnly?: boolean }
 ): Promise<OnboardingFlowDetail | null> {
   const { data, error } = await supabase
     .from("onboarding_flows")
@@ -578,6 +601,10 @@ export async function getOnboardingFlowById(
   if (!data) return null;
 
   const row = data as OnboardingFlowRowWithProfession;
+  if (options?.publishedOnly) {
+    if (row.status !== "published" || !isSerializableWorkflowState(row.published_builder_draft)) return null;
+    return { ...toDetail(row), builderDraft: row.published_builder_draft };
+  }
   const pendingDraft = pendingFlowDraft(row.builder_draft);
   const builderDraft = options?.includePendingDraft && pendingDraft
     ? pendingDraft
@@ -690,6 +717,7 @@ export async function createOnboardingFlow(
       status,
       created_as_blank: createAsBlank,
       builder_draft: builderDraft,
+      published_builder_draft: status === "published" ? builderDraft : null,
       sort_order: sortOrder,
       employment_type: input.employmentType?.trim() || null,
       profession_id: input.professionId?.trim() || null,
@@ -725,6 +753,7 @@ export async function updateOnboardingFlow(
     libraryId?: string | null;
     employmentType?: "W2" | "1099" | "RNR" | null;
     builderDraft?: SerializableWorkflowState;
+    publish?: boolean;
     updatedBy: string;
     expectedUpdatedAt?: string;
   }
@@ -752,10 +781,11 @@ export async function updateOnboardingFlow(
   if (input.employmentType !== undefined) {
     patch.employment_type = input.employmentType;
   }
-  const publishing = input.status === "published";
+  const publishing = input.publish === true || input.status === "published";
   const nextDraft = input.builderDraft ?? (publishing
     ? (await getOnboardingFlowById(supabase, tenantId, flowId, { includePendingDraft: true }))?.builderDraft
     : undefined);
+  if (publishing) patch.published_builder_draft = nextDraft ?? existing.builderDraft;
   const savePendingOnly = existing.status === "published" && !publishing;
   if (nextDraft !== undefined) {
     if (savePendingOnly) {

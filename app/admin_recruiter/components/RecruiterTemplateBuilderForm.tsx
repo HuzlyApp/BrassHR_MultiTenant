@@ -110,6 +110,7 @@ export default function RecruiterTemplateBuilderForm({
   const [firmaTemplateId, setFirmaTemplateId] = useState<string | null>(null);
   const [currentTemplateId, setCurrentTemplateId] = useState<string | undefined>(templateId);
   const [firmaDocumentUrl, setFirmaDocumentUrl] = useState<string | null>(null);
+  const [flaggedClientMergeFields, setFlaggedClientMergeFields] = useState<string[]>([]);
   const [folders, setFolders] = useState<RecruiterTemplateFolder[]>([]);
   const [folderId, setFolderId] = useState<string>("");
 
@@ -132,6 +133,7 @@ export default function RecruiterTemplateBuilderForm({
       setDocumentFileName(template.document_file_name);
       setDocumentStoragePath(template.document_storage_path);
       setFirmaTemplateId(template.firma_template_id);
+      setFlaggedClientMergeFields(template.flagged_client_merge_fields ?? []);
       const list = readTemplateFolders(folderScope);
       setFolders(list);
       const existing = findFolderForTemplate(list, template.id);
@@ -395,6 +397,18 @@ export default function RecruiterTemplateBuilderForm({
       </div>
 
       <section className="rounded-xl border border-[#EAECF0] bg-white p-4 sm:p-5">
+        {flaggedClientMergeFields.length > 0 ? (
+          <div
+            role="status"
+            className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900"
+          >
+            <p className="font-semibold">Contains client merge fields (not supported in SMB Edition)</p>
+            <p className="mt-0.5 text-xs">
+              Remove or replace these fields before publishing or sending in SMB Edition:{" "}
+              <span className="font-medium">{flaggedClientMergeFields.join(", ")}</span>.
+            </p>
+          </div>
+        ) : null}
         {saveError ? <p role="alert" className="mb-3 text-sm text-red-700">{saveError}</p> : null}
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(220px,260px)] lg:items-start">
           <div className="grid gap-4">

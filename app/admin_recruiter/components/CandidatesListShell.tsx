@@ -113,6 +113,7 @@ export type CandidatesListShellProps = {
   showMultiJobHighlight?: boolean;
   /** Legacy `/admin_recruiter/candidates`: hide Add Candidate in the page header. */
   hideAddCandidate?: boolean;
+  isSmb?: boolean;
   /** Legacy `/admin_recruiter/candidates`: hide Claim Candidates and show Export in the toolbar. */
   hideClaimCandidates?: boolean;
   exportInToolbar?: boolean;
@@ -356,6 +357,7 @@ export function CandidatesListShell({
   onPageChange,
   onPageSizeChange,
   totalFiltered,
+  isSmb = false,
   showMultiJobHighlight = true,
   hideAddCandidate = false,
   hideClaimCandidates = false,
@@ -928,6 +930,7 @@ export function CandidatesListShell({
           stageOptions,
         }}
         simplifiedFilters={simplifiedToolbarFilters}
+        isSmb={isSmb}
         onSave={applyFilterValues}
         onAdvancedSearch={onAdvancedSearch}
       />

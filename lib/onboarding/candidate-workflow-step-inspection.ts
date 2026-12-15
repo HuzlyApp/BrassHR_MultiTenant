@@ -116,6 +116,7 @@ import {
   workflowStepIdFromMetadata,
 } from "@/lib/onboarding/firma-step-settings";
 import { tryGetFirmaSigningRequestDownload } from "@/lib/firma/client";
+import { resolveFirmaSigningDownloadUrl } from "@/lib/firma/document-access";
 import { resolveTenantFirmaWorkspaceId } from "@/lib/firma/resolve-tenant-workspace";
 import { isBackgroundCheckAuthorizationStep } from "@/lib/onboarding/authorizations-documents-step";
 import { isAgreementOrSignatureStep } from "@/lib/onboarding/is-agreement-step";
@@ -124,6 +125,7 @@ import { isAgreementEsignStep, isAuthorizationEsignStep } from "@/lib/onboarding
 import {
   interviewStepStatus,
   isInterviewStep,
+  interviewsForStep,
   summarizeInterviews,
   type CandidateInterview,
 } from "@/lib/onboarding/interview-step";
@@ -204,6 +206,7 @@ export const CANDIDATE_STEP_AWAITING_REVIEW_MESSAGE =
 
 export type WorkflowStepInspection = {
   ok: true;
+  candidateEmail?: string | null;
   kind: WorkflowStepInspectionKind;
   step: MappedAssignedStep;
   /** Job application the workflow instance belongs to, when it is tied to one. */
@@ -661,7 +664,7 @@ export async function loadCandidateWorkflowStepInspection(
 
   const { data: worker, error: workerError } = await supabase
     .from("worker")
-    .select("id, user_id, first_name, last_name, status, converted_at, converted_worker_id, conversion_status")
+    .select("id, user_id, email, first_name, last_name, status, converted_at, converted_worker_id, conversion_status")
     .eq("id", workerId)
     .eq("tenant_id", tenantId)
     .maybeSingle();
@@ -773,6 +776,7 @@ export async function loadCandidateWorkflowStepInspection(
   const staffAction = resolveStaffStepEligibility(tenantStep, mapped.status, {
     stepType: asText(record.step_type),
     settings: recordSettings,
+    title: asText(record.title),
   });
   const recordReview = readRecordStaffReview(record);
   const progressReview = readStaffStepReview(progressData);
@@ -1378,24 +1382,14 @@ export async function loadCandidateWorkflowStepInspection(
         (mapped.displayStatus === "submitted" && mapped.status === "completed");
 
     const completedDoc = documents.find((doc) => doc.verificationStatus === "approved") ?? documents[0] ?? null;
-    let resolvedDownloadUrl =
-      asText(progressData.download_url) ??
-      asText(progressData.signed_document_url) ??
-      completedDoc?.downloadUrl ??
-      null;
-
-    if (!resolvedDownloadUrl && signingRequestId) {
-      try {
-        const wsId =
-          asText(session?.firma_workspace_id) ??
+    const resolvedDownloadUrl = await resolveFirmaSigningDownloadUrl(
+      [asText(progressData.download_url), asText(progressData.signed_document_url), completedDoc?.downloadUrl],
+      signingRequestId ? async () => {
+        const wsId = asText(session?.firma_workspace_id) ??
           (await resolveTenantFirmaWorkspaceId(supabase, tenantId).catch(() => null));
-        if (wsId) {
-          resolvedDownloadUrl = await tryGetFirmaSigningRequestDownload(signingRequestId, wsId);
-        }
-      } catch {
-        /* best effort fetch */
-      }
-    }
+        return wsId ? tryGetFirmaSigningRequestDownload(signingRequestId, wsId) : null;
+      } : null
+    );
 
     const firmaTemplateId =
       asText(recordSettings.firmaRecruiterTemplateId) ??
@@ -1416,8 +1410,8 @@ export async function loadCandidateWorkflowStepInspection(
           ? asText(session?.updated_at) ?? asText(progress?.completed_at) ?? asText(mapped.completedAt)
           : null,
         signerIdentity: candidateName || "Applicant",
-        completedDocumentUrl: resolvedDownloadUrl ?? completedDoc?.previewUrl ?? null,
-        downloadUrl: resolvedDownloadUrl ?? completedDoc?.downloadUrl ?? null,
+        completedDocumentUrl: resolvedDownloadUrl,
+        downloadUrl: resolvedDownloadUrl,
         signingRequestId,
         firmaStatus,
         canResync: Boolean(signingRequestId || session || mappedTenantStepId),
@@ -1494,7 +1488,7 @@ export async function loadCandidateWorkflowStepInspection(
   let interviews: CandidateInterview[] | null = null;
   let step = mapped;
   if (isInterviewStep(mapped)) {
-    interviews = await loadCandidateInterviews(supabase, { tenantId, workerId });
+    interviews = interviewsForStep(mapped, await loadCandidateInterviews(supabase, { tenantId, workerId }));
     step = { ...mapped, interview: summarizeInterviews(interviews) };
   }
   const interviewStatus = interviewStepStatus(step);
@@ -1559,7 +1553,7 @@ export async function loadCandidateWorkflowStepInspection(
   ) {
     emptyState = `Waiting for ${staffAction.ownerLabel ?? "the internal team"} to review the job details below and complete this step. The candidate can't continue past it until then.`;
   } else if (interviewStatus?.key === "not_scheduled") {
-    emptyState = "No interview scheduled yet. Use Schedule Interview to book one with the candidate.";
+    emptyState = "No interview scheduled yet. Use Schedule Interview to book one, or select Mark Completed after interviewing the candidate another way (for example, by phone).";
   } else if (interviewStatus?.key === "scheduled" && step.interview?.latest) {
     const latest = step.interview.latest;
     emptyState = `${latest.title} is scheduled for ${formatInterviewDate(latest.startsAt)}, ${formatInterviewTimeRange(latest.startsAt, latest.endsAt)} ET. After it takes place, add your notes and mark it Completed or Rejected.`;
@@ -1712,6 +1706,7 @@ export async function loadCandidateWorkflowStepInspection(
   return {
     ok: true,
     kind,
+    candidateEmail: asText(worker.email),
     step,
     applicationId: applicationId ?? null,
     workflowName: asText(instance.workflow_name),

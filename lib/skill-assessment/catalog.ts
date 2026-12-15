@@ -366,3 +366,18 @@ export function reorderItems<T extends { id: string }>(items: T[], fromId: strin
   next.splice(to, 0, moved!);
   return next;
 }
+
+/** Applicant lists omit empty drafts and exact duplicate content, retaining distinct tests. */
+export function applicantSkillCategories(catalog: SkillAssessmentCatalog, professionId?: string | null): SkillCategoryDraft[] {
+  const seen = new Set<string>();
+  return activeSkillCategories(catalog).filter((category) => {
+    if (professionId && category.professionId && category.professionId !== professionId) return false;
+    const key = JSON.stringify([category.professionId, category.name.trim().toLowerCase(), category.description, category.instructions, category.questions.map((question) => [
+      question.text.trim(), question.description, question.type, question.required, question.points, question.correctAnswer,
+      question.options.map((option) => [option.label.trim(), option.points, option.isCorrect]),
+    ])]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

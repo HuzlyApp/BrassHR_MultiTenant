@@ -131,6 +131,26 @@ export const JOB_FORM_JOB_TYPES = [
 
 export type JobFormJobType = (typeof JOB_FORM_JOB_TYPES)[number];
 
+/** Staffing contract job types that SMB Edition does not offer (FSD J5 / J16). */
+export const SMB_HIDDEN_JOB_FORM_JOB_TYPES: ReadonlySet<string> = new Set([
+  "Travel Contract",
+  "Local Contract",
+]);
+
+/**
+ * Employment-type chips for the tenant's edition. SMB hides the Staffing contract types,
+ * except one that is already selected on a saved job, so it can still be cleared.
+ */
+export function jobFormJobTypesForEdition(
+  isSmb: boolean,
+  selected: ReadonlySet<string> = new Set()
+): JobFormJobType[] {
+  if (!isSmb) return [...JOB_FORM_JOB_TYPES];
+  return JOB_FORM_JOB_TYPES.filter(
+    (type) => !SMB_HIDDEN_JOB_FORM_JOB_TYPES.has(type) || selected.has(type)
+  );
+}
+
 /** Map older chip labels onto the current catalog (case / wording drift). */
 const JOB_FORM_JOB_TYPE_ALIASES: Record<string, JobFormJobType> = {
   "travel contract": "Travel Contract",
@@ -160,6 +180,25 @@ export function parseJobFormJobTypes(value: string | null | undefined): string[]
     result.push(next);
   }
   return result;
+}
+
+/** Job types with a fixed length (temporary / seasonal / contract), where a Duration applies. */
+const JOB_FORM_TIME_BOUND_JOB_TYPES: ReadonlySet<string> = new Set([
+  "Fixed term",
+  "Travel Contract",
+  "Local Contract",
+]);
+
+/**
+ * SMB Edition FSD J16: Duration is optional and shown only for time-bound job types.
+ * A duration that is already saved stays visible so it can be cleared.
+ */
+export function smbJobShowsDuration(
+  shiftType: string | null | undefined,
+  duration: string | null | undefined
+): boolean {
+  if (duration?.trim()) return true;
+  return parseJobFormJobTypes(shiftType).some((type) => JOB_FORM_TIME_BOUND_JOB_TYPES.has(type));
 }
 
 export function serializeJobFormJobTypes(values: readonly string[]): string {
@@ -217,6 +256,14 @@ export const JOB_FORM_CENTER_COLUMN_CLASS =
 
 /** Wide column for the Job Description and Review steps so content uses the full card width. */
 export const JOB_FORM_DESCRIPTION_COLUMN_CLASS =
+  "mx-auto flex w-full min-h-0 min-w-0 max-w-none flex-1 flex-col px-3 py-4 sm:px-6 sm:py-5 min-[700px]:px-8 min-[700px]:py-5 lg:px-10";
+
+/**
+ * Create/edit job form steps (Setup, Job Requisition, MSP details, Compensation), both editions:
+ * full card width with no empty side space, inside the viewport-fitted card so the fields scroll
+ * and the Back/Continue buttons stay at the bottom.
+ */
+export const JOB_FORM_WIDE_FORM_COLUMN_CLASS =
   "mx-auto flex w-full min-h-0 min-w-0 max-w-none flex-1 flex-col px-3 py-4 sm:px-6 sm:py-5 min-[700px]:px-8 min-[700px]:py-5 lg:px-10";
 
 export const JOB_FORM_PAGE_CARD_CLASS =
@@ -444,7 +491,9 @@ export function jobRequisitionInputFromApiRow(row: Record<string, unknown>): Job
     employmentType,
     employerOfRecord: String(row.employer_of_record ?? ""),
     department: String(row.department ?? ""),
+    ...(row.department_id ? { departmentId: String(row.department_id) } : {}),
     facility: String(row.facility ?? ""),
+    ...(row.facility_id ? { facilityId: String(row.facility_id) } : {}),
     billRate: row.bill_rate == null ? null : Number(row.bill_rate),
     commissionPercent:
       row.commission_percent == null ? null : Number(row.commission_percent),
@@ -771,6 +820,10 @@ export type JobFormOptionsPayload = {
   workflows?: JobFormOption[];
   employmentTypes: EmploymentType[];
   sourceTypes: SourceType[];
+  /** SMB catalog. Empty for Staffing. */
+  departments?: JobFormOption[];
+  /** SMB work sites, labeled Location. Empty for Staffing. */
+  locations?: JobFormOption[];
   employerOfRecordOptions: JobFormOption[];
   canManageWorkflows: boolean;
   primaryIndustryKey?: string | null;

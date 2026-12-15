@@ -6,6 +6,7 @@ import {
 } from "@/lib/jobs/match-analysis/draft-submission-resume";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { requireStaffingEdition } from "@/lib/tenant/smb-gating";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -28,6 +29,9 @@ export async function POST(_req: NextRequest, context: RouteContext) {
   if (!tenantId) {
     return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
   }
+
+  const editionDenied = await requireStaffingEdition(supabase, tenantId);
+  if (editionDenied) return editionDenied;
 
   const { id } = await context.params;
   if (!id?.trim()) {

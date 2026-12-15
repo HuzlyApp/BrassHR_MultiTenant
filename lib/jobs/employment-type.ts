@@ -24,6 +24,18 @@ export function employmentTypesMatch(
   return isRnrEmploymentType(a) && isRnrEmploymentType(b);
 }
 
+/**
+ * SMB Edition FSD P12 / J9: Recruit and Release (RNR, stored as Contract) is Staffing-only.
+ * Staffing tenants get every type unchanged.
+ */
+export function employmentTypesForEdition<T extends string>(
+  types: readonly T[],
+  edition: "smb" | "staffing" | null | undefined
+): T[] {
+  if (edition !== "smb") return [...types];
+  return types.filter((type) => !isRnrEmploymentType(type));
+}
+
 export function employmentTypeDisplayLabel(type: string): string {
   if (isRnrEmploymentType(type)) return "RNR";
   return type;

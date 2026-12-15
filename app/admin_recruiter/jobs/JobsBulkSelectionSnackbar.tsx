@@ -30,6 +30,12 @@ type JobsBulkSelectionSnackbarProps = {
   onUnpublish: () => void;
   onArchive: () => void;
   onDelete: () => void;
+  /** SMB list: close selected jobs, or reopen ones already on the Closed tab. */
+  isSmb?: boolean;
+  closeDisabled?: boolean;
+  reopenDisabled?: boolean;
+  onCloseJobs?: () => void;
+  onReopenJobs?: () => void;
   onExportCsv: () => void;
   onExportXls: () => void;
   onImportFromMsp: () => void;
@@ -66,6 +72,11 @@ export function JobsBulkSelectionSnackbar({
   onUnpublish,
   onArchive,
   onDelete,
+  isSmb = false,
+  closeDisabled = false,
+  reopenDisabled = false,
+  onCloseJobs,
+  onReopenJobs,
   onExportCsv,
   onExportXls,
   onImportFromMsp,
@@ -111,6 +122,26 @@ export function JobsBulkSelectionSnackbar({
           >
             <SnackbarGlyph src={JOBS_ARCHIVE_ICON_SRC} className="size-3.5" />
             Archive
+          </button>
+        ) : null}
+        {isSmb && canEdit && onCloseJobs ? (
+          <button
+            type="button"
+            onClick={onCloseJobs}
+            disabled={busy || closeDisabled}
+            className={BULK_SELECTION_SNACKBAR_ACTION_CLASS}
+          >
+            Close
+          </button>
+        ) : null}
+        {isSmb && canEdit && onReopenJobs ? (
+          <button
+            type="button"
+            onClick={onReopenJobs}
+            disabled={busy || reopenDisabled}
+            className={BULK_SELECTION_SNACKBAR_ACTION_CLASS}
+          >
+            Reopen
           </button>
         ) : null}
         {canDelete ? (

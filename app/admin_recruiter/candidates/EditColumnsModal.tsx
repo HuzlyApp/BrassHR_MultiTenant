@@ -8,6 +8,7 @@ import { brandingToCssVars } from "@/lib/tenant/tenant-branding"
 import {
   CANDIDATE_COLUMN_OPTIONS,
   DEFAULT_CANDIDATE_COLUMNS,
+  filterCandidateColumnsForEdition,
   type CandidateColumnId,
   columnLabel,
 } from "./column-config"
@@ -42,9 +43,10 @@ type Props = {
   /** Current saved column order (visible columns only). */
   value: CandidateColumnId[]
   onSave: (order: CandidateColumnId[]) => void
+  isSmb?: boolean
 }
 
-export function EditColumnsModal({ open, onOpenChange, value, onSave }: Props) {
+export function EditColumnsModal({ open, onOpenChange, value, onSave, isSmb = false }: Props) {
   const branding = useTenantBranding()
   const brandVars = brandingToCssVars(branding) as CSSProperties
   const [fieldSearch, setFieldSearch] = useState("")
@@ -53,11 +55,17 @@ export function EditColumnsModal({ open, onOpenChange, value, onSave }: Props) {
 
   const selectedSet = useMemo(() => new Set(draftOrder), [draftOrder])
 
+  const availableOptions = useMemo(() => {
+    if (!isSmb) return CANDIDATE_COLUMN_OPTIONS
+    const allowed = new Set(filterCandidateColumnsForEdition(CANDIDATE_COLUMN_OPTIONS.map((c) => c.id), true))
+    return CANDIDATE_COLUMN_OPTIONS.filter((c) => allowed.has(c.id))
+  }, [isSmb])
+
   const filteredOptions = useMemo(() => {
     const q = fieldSearch.trim().toLowerCase()
-    if (!q) return CANDIDATE_COLUMN_OPTIONS
-    return CANDIDATE_COLUMN_OPTIONS.filter((c) => c.label.toLowerCase().includes(q))
-  }, [fieldSearch])
+    if (!q) return availableOptions
+    return availableOptions.filter((c) => c.label.toLowerCase().includes(q))
+  }, [availableOptions, fieldSearch])
 
   const toggle = useCallback((id: CandidateColumnId) => {
     setDraftOrder((prev) => {
@@ -73,9 +81,9 @@ export function EditColumnsModal({ open, onOpenChange, value, onSave }: Props) {
   }, [])
 
   const resetToDefault = useCallback(() => {
-    setDraftOrder([...DEFAULT_CANDIDATE_COLUMNS])
+    setDraftOrder(filterCandidateColumnsForEdition([...DEFAULT_CANDIDATE_COLUMNS], isSmb))
     setFieldSearch("")
-  }, [])
+  }, [isSmb])
 
   const removeFromOrder = useCallback((id: CandidateColumnId) => {
     setDraftOrder((prev) => prev.filter((x) => x !== id))

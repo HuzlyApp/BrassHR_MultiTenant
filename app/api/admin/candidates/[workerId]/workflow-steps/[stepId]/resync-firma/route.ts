@@ -67,9 +67,13 @@ export async function POST(req: Request, context: RouteContext) {
     }
 
     // Load session matching this worker and step, or by worker_onboarding_step_progress
-    const progressPayload = await ensureWorkerOnboardingProgress(supabase, workerId, tenantId);
+    const inspection = await loadCandidateWorkflowStepInspection(supabase, { workerId, tenantId, stepId });
+    if (!inspection.ok) return NextResponse.json({ error: inspection.error }, { status: inspection.status });
+    const tenantStepId = inspection.step.tenantStepId;
+    if (!tenantStepId) return NextResponse.json({ error: "The signing step is not linked to this application." }, { status: 404 });
+    const progressPayload = await ensureWorkerOnboardingProgress(supabase, workerId, tenantId, inspection.applicationId);
     const existingProgressStep = progressPayload.steps.find(
-      (s) => String(s.onboarding_step_id) === String(stepId)
+      (s) => String(s.onboarding_step_id) === String(tenantStepId)
     );
     const previousData =
       existingProgressStep?.data &&
@@ -89,12 +93,14 @@ export async function POST(req: Request, context: RouteContext) {
     if (progressSigningRequestId) {
       query = query.eq("signing_request_id", progressSigningRequestId);
     } else {
-      query = query.eq("onboarding_step_id", stepId);
+      query = query.eq("onboarding_step_id", tenantStepId);
     }
+    query = inspection.applicationId ? query.eq("application_id", inspection.applicationId) : query.is("application_id", null);
 
-    const { data: sessionRows } = await query
+    const { data: sessionRows, error: sessionError } = await query
       .order("created_at", { ascending: false })
       .limit(1);
+    if (sessionError) throw sessionError;
 
     const session = sessionRows?.[0] ?? null;
 
@@ -139,13 +145,16 @@ export async function POST(req: Request, context: RouteContext) {
     }
 
     // Update worker_firma_signing_sessions
-    await supabase
+    const { error: sessionUpdateError } = await supabase
       .from("worker_firma_signing_sessions")
       .update({
         firma_status: newFirmaStatus,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", session.id);
+      .eq("id", session.id)
+      .eq("tenant_id", tenantId)
+      .eq("worker_id", workerId);
+    if (sessionUpdateError) throw sessionUpdateError;
 
     // Update worker_onboarding_step_progress
     const nextData: Record<string, unknown> = {
@@ -169,7 +178,7 @@ export async function POST(req: Request, context: RouteContext) {
     }
 
     if (existingProgressStep) {
-      await supabase
+      const { error: progressError } = await supabase
         .from("worker_onboarding_step_progress")
         .update({
           status: isSigned ? "completed" : existingProgressStep.status,
@@ -178,14 +187,32 @@ export async function POST(req: Request, context: RouteContext) {
           updated_at: new Date().toISOString(),
         })
         .eq("worker_onboarding_progress_id", progressPayload.progressId)
-        .eq("onboarding_step_id", stepId);
+        .eq("onboarding_step_id", tenantStepId)
+        .eq("tenant_id", tenantId);
+      if (progressError) throw progressError;
+    } else {
+      const { error: progressError } = await supabase
+        .from("worker_onboarding_step_progress")
+        .insert({
+          worker_onboarding_progress_id: progressPayload.progressId,
+          worker_id: workerId,
+          tenant_id: tenantId,
+          application_id: inspection.applicationId ?? null,
+          onboarding_step_id: tenantStepId,
+          status: isSigned ? "completed" : "in_progress",
+          completed_at: effectiveCompletedAt,
+          data: nextData,
+          updated_at: new Date().toISOString(),
+        });
+      if (progressError) throw progressError;
     }
 
     if (isSigned && !wasAlreadyCompleted) {
       const { data: realStep } = await supabase
         .from("tenant_onboarding_steps")
         .select("id, step_key, title, step_type, phase, metadata")
-        .eq("id", stepId)
+        .eq("id", tenantStepId)
+        .eq("tenant_id", tenantId)
         .maybeSingle();
 
       const stepToNotify = (realStep || {

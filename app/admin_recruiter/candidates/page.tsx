@@ -12,10 +12,12 @@ import {
   CANDIDATE_LIST_TABLE_CLASS,
   CANDIDATE_LIST_TABLE_SCROLL_CLASS,
   DEFAULT_CANDIDATE_COLUMNS,
+  filterCandidateColumnsForEdition,
   loadColumnOrder,
   saveColumnOrder,
   type CandidateColumnId,
 } from "./column-config";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import { renderListCell } from "./render-list-cell";
 import {
   mapWorkerProgressStatusFields,
@@ -313,6 +315,7 @@ function mapWorkerMatchFields(item: WorkerProfile) {
 
 export default function CandidatesPage() {
   const router = useRouter();
+  const isSmb = useSeededTenantEdition() === "smb";
   const [analysisProvider, setAnalysisProvider] = useMatchAnalysisProvider();
   const [candidates, setCandidates] = useState<CandidateRow[]>([]);
   const {
@@ -1119,16 +1122,20 @@ export default function CandidatesPage() {
       toast.error("No candidates to export");
       return;
     }
-    exportCandidatesCsv(exportCandidates, { columnOrder: listColumnOrder });
-  }, [exportCandidates, listColumnOrder]);
+    exportCandidatesCsv(exportCandidates, {
+      columnOrder: filterCandidateColumnsForEdition(listColumnOrder, isSmb),
+    });
+  }, [exportCandidates, isSmb, listColumnOrder]);
 
   const handleExportCandidatesXls = useCallback(() => {
     if (exportCandidates.length === 0) {
       toast.error("No candidates to export");
       return;
     }
-    exportCandidatesXls(exportCandidates, { columnOrder: listColumnOrder });
-  }, [exportCandidates, listColumnOrder]);
+    exportCandidatesXls(exportCandidates, {
+      columnOrder: filterCandidateColumnsForEdition(listColumnOrder, isSmb),
+    });
+  }, [exportCandidates, isSmb, listColumnOrder]);
 
   async function handleBulkArchiveSelected() {
     const applicationIds = selectedCandidates
@@ -1642,6 +1649,7 @@ export default function CandidatesPage() {
   return (
     <>
       <CandidatesListShell
+        isSmb={isSmb}
         query={query}
         onQueryChange={setQuery}
         onRefresh={() => {
@@ -1816,7 +1824,10 @@ export default function CandidatesPage() {
           }
 
           if (view === "list") {
-            const cols = listColumnOrder.length ? listColumnOrder : DEFAULT_CANDIDATE_COLUMNS;
+            const cols = filterCandidateColumnsForEdition(
+              listColumnOrder.length ? listColumnOrder : DEFAULT_CANDIDATE_COLUMNS,
+              isSmb
+            );
             return (
               <div className="w-full">
                 <CandidateBulkSelectionBar
@@ -2026,7 +2037,8 @@ export default function CandidatesPage() {
         key={editColumnsOpen ? "edit-cols-open" : "edit-cols-closed"}
         open={editColumnsOpen}
         onOpenChange={setEditColumnsOpen}
-        value={listColumnOrder}
+        isSmb={isSmb}
+        value={filterCandidateColumnsForEdition(listColumnOrder, isSmb)}
         onSave={(order) => {
           setListColumnOrder(order);
           saveColumnOrder(order);

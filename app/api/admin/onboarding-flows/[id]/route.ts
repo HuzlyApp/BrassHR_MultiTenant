@@ -21,10 +21,25 @@ import {
   type SerializableWorkflowState,
 } from "@/lib/onboarding/workflow-builder-serialization";
 import { requireWorkflowAdmin } from "@/lib/auth/workflow-admin";
+import { isUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
 
 type RouteContext = { params: Promise<{ id: string }> };
+
+function flowNotFound() {
+  return NextResponse.json({ error: "Flow not found" }, { status: 404 });
+}
+
+function isInvalidUuidError(err: unknown): boolean {
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === "object" && err && "message" in err
+        ? String((err as { message: unknown }).message)
+        : "";
+  return /invalid input syntax for type uuid/i.test(message);
+}
 
 async function resolveTenantId(
   supabase: OnboardingDbClient,
@@ -50,6 +65,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
   }
 
   const { id } = await context.params;
+  if (!isUuid(id)) return flowNotFound();
 
   try {
     const tenantId = await resolveTenantId(supabase as OnboardingDbClient, auth);
@@ -69,6 +85,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ flow });
   } catch (err: unknown) {
+    if (isInvalidUuidError(err)) return flowNotFound();
     const msg = err instanceof Error ? err.message : "Failed to load flow";
     return NextResponse.json({ error: msg }, { status: 500 });
   }
@@ -99,6 +116,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   }
 
   const { id } = await context.params;
+  if (!isUuid(id)) return flowNotFound();
 
   let body: PatchBody = {};
   try {
@@ -162,6 +180,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       libraryId: nextLibraryId,
       employmentType,
       builderDraft,
+      publish: body.publish === true,
       updatedBy: auth.userId,
       expectedUpdatedAt: body.expectedUpdatedAt,
     });
@@ -202,6 +221,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ flow, savedTemplate });
   } catch (err: unknown) {
     console.error("[onboarding-flows PATCH]", err);
+    if (isInvalidUuidError(err)) return flowNotFound();
     if (err instanceof OnboardingFlowConflictError) return NextResponse.json({ error: err.message, code: "FLOW_CONFLICT" }, { status: 409 });
     const msg = err instanceof Error ? err.message : "Failed to update flow";
     const status = msg.includes("already exists") ? 409 : msg === "Flow not found" ? 404 : 500;
@@ -221,6 +241,7 @@ export async function DELETE(_req: NextRequest, context: RouteContext) {
   }
 
   const { id } = await context.params;
+  if (!isUuid(id)) return flowNotFound();
 
   try {
     const tenantId = await resolveTenantId(supabase as OnboardingDbClient, auth);

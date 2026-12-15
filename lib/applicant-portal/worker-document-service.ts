@@ -151,6 +151,7 @@ export async function enrichDocumentUploaders<
     const { data: staffRows, error: staffError } = await supabase
       .from("users")
       .select("id, first_name, last_name")
+      .eq("tenant_id", tenantId)
       .in("id", uploaderIds);
     if (staffError) throw staffError;
     for (const staff of staffRows ?? []) {
@@ -173,6 +174,20 @@ export async function enrichDocumentUploaders<
   });
 }
 
+/** Uploaded files stay visible after a job is closed. Only new required requests are hidden. */
+export function applicantDocumentLists<T extends { source: string }>(
+  documents: T[],
+  missingRequired: unknown[],
+  documentsLocked: boolean
+) {
+  return {
+    portalDocuments: documents.filter((doc) => doc.source === "portal"),
+    requiredDocuments: documents.filter((doc) => doc.source === "required"),
+    missingRequired: documentsLocked ? [] : missingRequired,
+    documentsLocked,
+  };
+}
+
 export async function listWorkerDocumentsForApplicant(
   supabase: SupabaseClient,
   workerId: string,
@@ -183,6 +198,7 @@ export async function listWorkerDocumentsForApplicant(
       .from("worker_portal_documents")
       .select("id, title, original_file_name, file_type, status, uploaded_at, storage_path, file_url")
       .eq("worker_id", workerId)
+      .eq("tenant_id", tenantId)
       .order("uploaded_at", { ascending: false }),
     supabase
       .from("worker_submitted_documents")
@@ -190,6 +206,7 @@ export async function listWorkerDocumentsForApplicant(
         "id, required_document_id, original_file_name, file_type, status, uploaded_at, file_url"
       )
       .eq("worker_id", workerId)
+      .eq("tenant_id", tenantId)
       .order("uploaded_at", { ascending: false }),
     supabase
       .from("worker_documents")
@@ -197,6 +214,9 @@ export async function listWorkerDocumentsForApplicant(
         "nursing_license_url, tb_test_url, cpr_certification_url, document_url, drivers_license_url, updated_at, document_name"
       )
       .eq("worker_id", workerId)
+      .eq("tenant_id", tenantId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
       .maybeSingle(),
   ]);
 
@@ -215,6 +235,7 @@ export async function listWorkerDocumentsForApplicant(
     const { data: requiredRows, error: requiredError } = await supabase
       .from("tenant_required_documents")
       .select("id, title")
+      .eq("tenant_id", tenantId)
       .in("id", requiredIds);
     if (requiredError) throw requiredError;
     for (const row of requiredRows ?? []) {

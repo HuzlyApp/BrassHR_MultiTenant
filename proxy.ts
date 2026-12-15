@@ -6,6 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/supabase-env";
 import { clientIpFromHeaders, noteAuthFailure } from "@/lib/auth/auth-failure-guard";
 import { authorizeStaffHttpAccess } from "@/lib/auth/module-access.server";
+import { facilityManagerApiDenial } from "@/lib/facilities/manager-api-boundary.server";
 import { supabaseAuthCookieOptions } from "@/lib/auth/session-cookie";
 import { isGodAdminUser } from "@/lib/auth/god-admin";
 import { isStaffRole, parseAppRole } from "@/lib/auth/app-role";
@@ -21,6 +22,7 @@ import {
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { ADMIN_LAUNCH_PAD_ROUTE, OWNER_WORKSPACE_PREPARATION_ROUTE } from "@/lib/signup/smb-post-signup";
 import { ONBOARDING_TENANT_SLUG_COOKIE } from "@/lib/tenant/constants";
+import { staffPageTenantSlug } from "@/lib/tenant/staff-page-tenant-slug";
 import { hasOwnerTrialPreparationCookie } from "@/lib/auth/owner-trial-preparation-middleware";
 import { lookupTenantSlugBySubdomain } from "@/lib/tenant/lookup-tenant-subdomain";
 import {
@@ -171,13 +173,17 @@ async function moduleApiDenial(request: NextRequest, actor: User): Promise<NextR
   );
 }
 
-async function modulePageDenial(request: NextRequest, actor: User): Promise<NextResponse | null> {
+async function modulePageDenial(
+  request: NextRequest,
+  actor: User,
+  tenantSlug: string | null
+): Promise<NextResponse | null> {
   const pathname = request.nextUrl.pathname;
   const decision = await authorizeStaffHttpAccess({
     user: actor,
     pathname,
     method: "GET",
-    tenantSlug: request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null,
+    tenantSlug,
   });
   if (decision.ok) return null;
   if (decision.code === "unmapped") return new NextResponse("Page not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store" } });
@@ -195,7 +201,7 @@ async function modulePageDenial(request: NextRequest, actor: User): Promise<Next
     return new NextResponse("Forbidden", { status: 403 });
   }
   const home = new URL("/admin_recruiter/home", request.url);
-  home.searchParams.set("access", "denied");
+  home.searchParams.set("access", decision.code === "edition_gated" ? "edition" : "denied");
   return NextResponse.redirect(home);
 }
 
@@ -474,8 +480,18 @@ async function proxyInner(request: NextRequest) {
 
   const platformOn = isPlatformEnforcementEnabled();
   const isApi = pathname.startsWith("/api/");
+  if (isApi) {
+    const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+    // Integration API keys keep their route-level authentication; only JWTs go to Supabase Auth.
+    const apiUser = token && token.split(".").length === 3 ? (await supabase.auth.getUser(token)).data.user ?? user : user;
+    if (apiUser && !isAnonymousAuthUser(apiUser)) {
+      const denied = await facilityManagerApiDenial(apiUser, pathname, request.method);
+      if (denied) return denied;
+    }
+  }
   /** In development, rely on route handlers (incl. dev bypass); in production, gate APIs here so session always matches UI. */
-  const gateApiInMiddleware = process.env.NODE_ENV === "production";
+  const gateApiInMiddleware = process.env.NODE_ENV === "production" &&
+    ["/api/admin", "/api/godadmin", "/api/workers", "/api/search-workers"].some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
   logAuthDebug("middleware", {
     userId: user?.id ?? null,
@@ -727,8 +743,28 @@ async function proxyInner(request: NextRequest) {
       return NextResponse.redirect(login);
     }
 
-    const pageDenied = await modulePageDenial(request, user);
+    // An explicit ?tenant= (e.g. the post-signup Launch Pad link) names the workspace to open.
+    // Authorize against it rather than a stale cookie from another tenant, then make it the
+    // active tenant so server components and /api/admin calls scope to the same one.
+    const cookieTenant = request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null;
+    const pageTenant = staffPageTenantSlug({
+      queryTenant: request.nextUrl.searchParams.get("tenant"),
+      cookieTenant,
+    });
+    const pageDenied = await modulePageDenial(request, user, pageTenant.slug);
     if (pageDenied) return withSessionCookies(response, pageDenied);
+    if (
+      pageTenant.fromQuery &&
+      pageTenant.slug &&
+      pageTenant.slug !== cookieTenant?.trim().toLowerCase() &&
+      !isGodAdminUser(user)
+    ) {
+      response.cookies.set(ONBOARDING_TENANT_SLUG_COOKIE, pageTenant.slug, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: "lax",
+      });
+    }
 
     if (pathname !== ADMIN_LAUNCH_PAD_ROUTE && !isGodAdminUser(user) && !isAppRouterFlightRequest(request.headers, request.nextUrl.searchParams)) {
       const host = forwardedHostFromHeaders(request.headers);
@@ -869,7 +905,7 @@ export async function proxy(request: NextRequest) {
       method: request.method,
       tenantSlug: request.cookies.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null,
     },
-    async () => usesSessionProxy(request.nextUrl.pathname) ? proxyInner(request) : NextResponse.next({ request: { headers: request.headers } }),
+    async () => (usesSessionProxy(request.nextUrl.pathname) || request.nextUrl.pathname.startsWith("/api/")) ? proxyInner(request) : NextResponse.next({ request: { headers: request.headers } }),
   );
   result.headers.set("Content-Security-Policy", policy);
   result.headers.set("Permissions-Policy", APP_PERMISSIONS_POLICY);

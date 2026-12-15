@@ -152,6 +152,7 @@ export function JobsBoardFilters({
           <div className="flex shrink-0 items-center gap-2 pr-0.5">
             <button
               type="submit"
+              onMouseDown={(event) => event.preventDefault()}
               disabled={!searchDirty && !hasDraftSearch && !hasAppliedSearch}
               className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-4 text-sm font-semibold text-white transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-primary)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:px-5"
             >
