@@ -115,6 +115,7 @@ import { isAnalyzedJobApplication } from "@/lib/jobs/job-list-application-metric
 import { isClosedPipelineApplication, isInProcessPipelineApplication } from "@/lib/jobs/pipeline-summary";
 import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client";
 import toast from "react-hot-toast";
+import { isOpenJobRequisitionStatus } from "@/lib/jobs/job-status";
 import {
   BRAAS_PRIMARY,
   brandingToCssVars,
@@ -1375,7 +1376,11 @@ export default function JobApplicationsPage() {
   );
 
   function openAddCandidateModal() {
-    if (!jobId && !jobOptions.some((option) => option.status === "open")) {
+    if (jobId && !isOpenJobRequisitionStatus((job?.id === jobId ? job : jobOptions.find(option => option.id === jobId))?.status)) {
+      toast.error("Open this job before adding candidates.");
+      return;
+    }
+    if (!jobId && !jobOptions.some((option) => isOpenJobRequisitionStatus(option.status))) {
       toast.error("Open a job requisition before adding candidates.");
       return;
     }
@@ -1385,12 +1390,17 @@ export default function JobApplicationsPage() {
 
   function openMatchExistingCandidateModal() {
     if (!jobId) {
-      if (jobOptions.length > 0) {
-        selectJob(jobOptions[0]);
+      const openJob = jobOptions.find(option => isOpenJobRequisitionStatus(option.status));
+      if (openJob) {
+        selectJob(openJob);
         setImportCandidatesOpen(true);
         return;
       }
-      toast.error("Please select a job first or create a job requisition.");
+      toast.error("Open a job requisition before matching candidates.");
+      return;
+    }
+    if (!isOpenJobRequisitionStatus((job?.id === jobId ? job : jobOptions.find(option => option.id === jobId))?.status)) {
+      toast.error("Open this job before matching candidates.");
       return;
     }
     setImportCandidatesOpen(true);

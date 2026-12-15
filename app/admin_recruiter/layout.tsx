@@ -44,8 +44,15 @@ export default async function AdminRecruiterLayout({ children }: { children: Rea
       id: auth.userId, email: auth.email ?? undefined, app_metadata: {}, aud: auth.authUser.aud, created_at: auth.authUser.created_at,
       user_metadata: { full_name: auth.authUser.user_metadata?.full_name, name: auth.authUser.user_metadata?.name },
     };
-    return <AdminRecruiterShell initialAccess={initialAccess} facilityManager={{ role: auth.role, branding, account: { user, profile: null, organization: null, settings: null, checklist: null } }}>{children}</AdminRecruiterShell>;
+    return <AdminRecruiterShell initialAccess={initialAccess} initialAccessUserId={auth.userId} facilityManager={{ role: auth.role, branding, account: { user, profile: null, organization: null, settings: null, checklist: null } }}>{children}</AdminRecruiterShell>;
   }
-  const initialAccess = await getCachedStaffAccessSeed();
-  return <AdminRecruiterShell initialAccess={initialAccess}>{children}</AdminRecruiterShell>;
+  const [initialAccess, initialBranding] = await Promise.all([
+    getCachedStaffAccessSeed(),
+    (async () => {
+      if (auth instanceof NextResponse) return undefined;
+      const scope = await getCachedStaffTenantScope(auth.authUser);
+      return scope.mode === "scoped" ? loadPublicTenantBranding({ tenantId: scope.tenantId }) : undefined;
+    })(),
+  ]);
+  return <AdminRecruiterShell initialAccess={initialAccess} initialAccessUserId={auth instanceof NextResponse ? undefined : auth.userId} initialBranding={initialBranding}>{children}</AdminRecruiterShell>;
 }
