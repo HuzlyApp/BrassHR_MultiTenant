@@ -1,18 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireLaunchPadContext } from "@/lib/launch-pad/server";
-import { SIGNUP_INTEREST_KEYS, type SignupInterests } from "@/lib/signup/signup-interests";
+import { requireLaunchPadContext, loadLaunchPadInterests } from "@/lib/launch-pad/server";
+import { SIGNUP_INTEREST_KEYS } from "@/lib/signup/signup-interests";
 
 export async function GET(request: Request) {
   const ctx = await requireLaunchPadContext(request);
   if (ctx instanceof NextResponse) return ctx;
-  const { data, error } = await ctx.sb.from("tenant_signup_interests")
-    .select("interest_keys, skipped, answered_at").eq("tenant_id", ctx.tenantId).maybeSingle();
-  if (error) return NextResponse.json({ error: "Could not load your signup interests. Please try again." }, { status: 503 });
-  const interests: SignupInterests = data ? {
-    keys: data.interest_keys, skipped: data.skipped, answeredAt: data.answered_at,
-  } : { keys: [], skipped: false, answeredAt: null };
-  return NextResponse.json({ tenantId: ctx.tenantId, interests }, { headers: { "Cache-Control": "no-store" } });
+  try {
+    return NextResponse.json({ tenantId: ctx.tenantId, interests: await loadLaunchPadInterests(ctx) }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ error: "Could not load your signup interests. Please try again." }, { status: 503 });
+  }
 }
 
 const input = z.object({

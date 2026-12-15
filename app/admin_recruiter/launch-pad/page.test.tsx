@@ -16,7 +16,7 @@ vi.mock("./steps/InviteStepPanel", () => ({ InviteStepPanel: () => null }));
 vi.mock("./steps/LogoStepPanel", () => ({ LogoStepPanel: () => null }));
 vi.mock("./steps/OrgDetailsStepPanel", () => ({ OrgDetailsStepPanel: () => null }));
 vi.mock("./steps/PreviewStepPanel", () => ({ PreviewStepPanel: () => null }));
-import LaunchPadPage from "./page";
+import LaunchPadPage from "./LaunchPadClient";
 
 beforeEach(() => {
   cleanup();
@@ -129,4 +129,12 @@ describe("Launch Pad finish handoff", () => {
     expect(nav.push).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+});
+
+it("renders server progress without another startup request or stale browser progress", async () => {
+  nav.search = "";
+  render(<LaunchPadPage initialData={{ tenantId: "tenant-a", progress: { ...server.progress, logo: true }, interests: { keys: [], skipped: true, answeredAt: "2026-12-16" } }} />);
+  expect(screen.getByText((_text, element) => element?.tagName === "P" && element.textContent === "1 of 6 Done")).toBeInTheDocument();
+  await waitFor(() => expect(JSON.parse(localStorage.getItem(`${LAUNCH_PAD_STORAGE_KEY}:tenant-a`)!)).toMatchObject({ logo: true }));
+  expect(fetch).not.toHaveBeenCalled();
 });
