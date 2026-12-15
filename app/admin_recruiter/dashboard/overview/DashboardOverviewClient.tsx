@@ -34,7 +34,7 @@ type JobByClientItem = {
   href: string;
 };
 
-type DashboardOverviewData = {
+export type DashboardOverviewData = {
   greeting: string;
   userName: string;
   selectedDate: string;
@@ -416,17 +416,17 @@ function QuickActionsPanel({ isSmb }: { isSmb: boolean }) {
 }
 
 /** SMB tenants get their own owner dashboard; Staffing keeps the original view below. */
-export default function DashboardOverviewClient() {
+export default function DashboardOverviewClient({initialData}: {initialData?: DashboardOverviewData | null} = {}) {
   const isSmb = useSeededTenantEdition() === "smb";
-  return isSmb ? <SmbDashboardClient /> : <StaffingDashboardOverview />;
+  return isSmb ? <SmbDashboardClient /> : <StaffingDashboardOverview initialData={initialData} />;
 }
 
-function StaffingDashboardOverview() {
+function StaffingDashboardOverview({initialData}: {initialData?: DashboardOverviewData | null}) {
   const isSmb = useSeededTenantEdition() === "smb";
-  const [selectedDate] = useState(todayIsoDate);
-  const [loading, setLoading] = useState(true);
+  const [selectedDate] = useState(() => initialData?.selectedDate ?? todayIsoDate());
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<DashboardOverviewData | null>(null);
+  const [data, setData] = useState<DashboardOverviewData | null>(initialData ?? null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -445,8 +445,8 @@ function StaffingDashboardOverview() {
   }, [selectedDate]);
 
   useEffect(() => {
-    void loadDashboard();
-  }, [loadDashboard]);
+    if (!initialData) void loadDashboard();
+  }, [initialData, loadDashboard]);
 
   return (
     <div className="relative flex w-full min-w-0 flex-col gap-5 admin-recruiter-page-pad pt-[30px]! pb-8!">

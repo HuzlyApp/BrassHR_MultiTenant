@@ -20,3 +20,9 @@ it("shows the dated schedule count without presenting a failed count as zero", a
   await screen.findByText("Hello, Carl!");
   expect(screen.queryByText(/scheduled shifts ·/)).not.toBeInTheDocument();
 });
+
+it("BUG-086 renders the server-scoped dashboard without a duplicate startup request", () => {
+ const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);
+ render(<DashboardOverviewClient initialData={{greeting: "Hello",userName: "Carl",selectedDate: "2026-12-16",selectedDateLabel: "Wednesday, December 16",scheduledShiftCount: 3}} />);
+ expect(screen.getByText("Hello, Carl!")).toBeInTheDocument();expect(screen.getByText("3 scheduled shifts · Wednesday, December 16")).toBeInTheDocument();expect(fetcher).not.toHaveBeenCalled();
+});
