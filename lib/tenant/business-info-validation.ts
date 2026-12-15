@@ -1,3 +1,4 @@
+import { industryKeyFromLegacyLabel } from "@/lib/ai-catalog/industry-catalog";
 import {
   COMPANY_SIZE_OPTIONS,
   INDUSTRY_OPTIONS,
@@ -139,7 +140,7 @@ export function industryValidationMessage(
   const value = industry.trim();
   const required = options?.required !== false;
   if (!value) return required ? "Industry is required." : null;
-  if (!(INDUSTRY_OPTIONS as readonly string[]).includes(value)) {
+  if (!(INDUSTRY_OPTIONS as readonly string[]).includes(value) && !industryKeyFromLegacyLabel(value)) {
     return "Select a valid industry.";
   }
   return null;
