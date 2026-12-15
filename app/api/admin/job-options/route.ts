@@ -53,7 +53,7 @@ export async function GET() {
     let departments: Array<{ id: string; name: string }> = [];
     let locations: Array<{ id: string; name: string }> = [];
     if (smb) {
-      const [departmentRows, locationRows] = await Promise.all([
+      const [departmentRows, locationRows, clientRows] = await Promise.all([
         supabase
           .from("departments")
           .select("id, name")
@@ -61,21 +61,25 @@ export async function GET() {
           .eq("is_active", true)
           .order("name"),
         supabase
-          .from("facilities")
-          .select("id, name, facility_name")
+          .from("facility")
+          .select("id, name, client_id")
           .eq("tenant_id", tenantId)
           .is("archived_at", null)
           .order("name"),
+        supabase.from("clients").select("id").eq("tenant_id", tenantId).is("archived_at", null),
       ]);
       if (departmentRows.error) throw departmentRows.error;
       if (locationRows.error) throw locationRows.error;
+      if (clientRows.error) throw clientRows.error;
+      const activeClientIds = new Set((clientRows.data ?? []).map((row) => String(row.id)));
       departments = (departmentRows.data ?? [])
         .map((row) => ({ id: String(row.id), name: String(row.name ?? "").trim() }))
         .filter((row) => row.id && row.name);
       locations = (locationRows.data ?? [])
+        .filter((row) => !row.client_id || activeClientIds.has(String(row.client_id)))
         .map((row) => ({
           id: String(row.id),
-          name: String(row.name ?? row.facility_name ?? "").trim(),
+          name: String(row.name ?? "").trim(),
         }))
         .filter((row) => row.id && row.name);
     }
