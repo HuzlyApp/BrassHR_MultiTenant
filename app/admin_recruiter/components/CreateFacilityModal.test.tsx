@@ -51,3 +51,20 @@ describe("facility client and ZIP", () => {
     expect(payload.clientId).toBe(clientId);
   });
 });
+
+describe("invalid facility phone input (BUG-577)", () => {
+  it.each(["abc", "abc9195550100", "+"])("preserves and rejects %s rather than silently dropping it", async phone => {
+    const success=vi.fn();
+    render(<CreateFacilityModal open initialClientId={clientId} onClose={vi.fn()} onSuccess={success} />);
+    await screen.findByRole("option",{name:"Client One"});await fill("27601");
+    fireEvent.change(screen.getByLabelText(/Phone Number/),{target:{value:phone}});
+    expect(screen.getByLabelText(/Phone Number/)).toHaveValue(phone);
+    fireEvent.click(screen.getByRole("button",{name:"Create Facility"}));
+    expect(screen.getByText(/Phone number cannot contain letters|Enter a valid 10-digit US phone number/)).toBeInTheDocument();
+    expect(mocks.fetch.mock.calls.filter(([,options])=>options?.method==="POST")).toHaveLength(0);
+    expect(success).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Phone Number/),{target:{value:""}});
+    fireEvent.click(screen.getByRole("button",{name:"Create Facility"}));
+    await waitFor(()=>expect(success).toHaveBeenCalledOnce());
+  });
+});

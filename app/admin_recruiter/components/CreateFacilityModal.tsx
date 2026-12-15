@@ -508,7 +508,10 @@ export default function CreateFacilityModal({
               label="Phone Number"
               type="tel"
               value={form.phone ?? ""}
-              onChange={(value) => updateField("phone", formatPhoneNumber(value))}
+              onChange={(value) => updateField("phone",
+                value.trim() && (!/\d/.test(value) || /[^\d()+ .-]/.test(value))
+                  ? value : formatPhoneNumber(value)
+              )}
               placeholder="(555) 555-5555"
               error={errors.phone}
             />
