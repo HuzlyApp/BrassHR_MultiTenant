@@ -31,6 +31,7 @@ import {
   writeTenantSignupDraft,
 } from "@/lib/signup/tenant-signup-draft";
 import { ADMIN_LAUNCH_PAD_ROUTE } from "@/lib/signup/smb-post-signup";
+import { waitForWorkspaceOriginReady } from "@/lib/signup/wait-for-workspace-url";
 import { formatPhoneNumber } from "@/lib/phone";
 import { phoneValidationMessage } from "@/lib/tenant/business-info-validation";
 
@@ -799,8 +800,10 @@ export default function SignupPage() {
         } catch {
           /* ignore */
         }
+        const targetUrl = provisionPayload.redirectTo ?? ADMIN_LAUNCH_PAD_ROUTE;
+        await waitForWorkspaceOriginReady(targetUrl);
         window.setTimeout(() => {
-          window.location.assign(provisionPayload.redirectTo ?? ADMIN_LAUNCH_PAD_ROUTE);
+          window.location.assign(targetUrl);
         }, 80);
         return;
       } catch {

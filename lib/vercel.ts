@@ -3,9 +3,81 @@ import { usesTenantQueryUrls } from "@/lib/tenant/tenant-vanity-url";
 export type VercelProjectDomain = {
   name: string;
   verified: boolean;
+  httpsReady?: boolean;
   projectId?: string;
   apexName?: string;
 };
+
+export type WaitForDomainHttpsOptions = {
+  timeoutMs?: number;
+  intervalMs?: number;
+  attemptTimeoutMs?: number;
+  probePath?: string;
+};
+
+const DEFAULT_HTTPS_WAIT_MS = 15_000;
+const DEFAULT_HTTPS_POLL_MS = 500;
+const DEFAULT_HTTPS_ATTEMPT_TIMEOUT_MS = 2_500;
+const DEFAULT_HTTPS_PROBE_PATH = "/loader-logo.svg";
+
+/**
+ * Polls the newly registered custom subdomain over HTTPS until Vercel's edge
+ * completes SSL/TLS issuance and responds without a handshake failure.
+ */
+export async function waitForDomainHttpsReady(
+  host: string,
+  options?: WaitForDomainHttpsOptions
+): Promise<boolean> {
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_HTTPS_WAIT_MS;
+  const intervalMs = options?.intervalMs ?? DEFAULT_HTTPS_POLL_MS;
+  const attemptTimeoutMs = options?.attemptTimeoutMs ?? DEFAULT_HTTPS_ATTEMPT_TIMEOUT_MS;
+  const probePath = options?.probePath ?? DEFAULT_HTTPS_PROBE_PATH;
+  const deadline = Date.now() + timeoutMs;
+  const probeUrl = `https://${host}${probePath}`;
+
+  while (true) {
+    const remainingMs = deadline - Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      Math.max(100, Math.min(attemptTimeoutMs, Math.max(remainingMs, 100)))
+    );
+
+    try {
+      const res = await fetch(probeUrl, {
+        method: "HEAD",
+        cache: "no-store",
+        redirect: "manual",
+        signal: controller.signal,
+      });
+      if (res.status < 500) {
+        return true;
+      }
+    } catch {
+      /* TLS handshake or network error while edge cert propagates */
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const leftMs = deadline - Date.now();
+    if (leftMs <= 0) {
+      return false;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, Math.min(intervalMs, leftMs)));
+  }
+}
+
+async function attachHttpsReadiness(
+  domain: VercelProjectDomain,
+  options?: { waitForHttps?: boolean; httpsReadyOptions?: WaitForDomainHttpsOptions }
+): Promise<VercelProjectDomain> {
+  if (!options?.waitForHttps || !domain.verified) {
+    return domain;
+  }
+  const httpsReady = await waitForDomainHttpsReady(domain.name, options.httpsReadyOptions);
+  return { ...domain, httpsReady };
+}
 
 function vercelConfig() {
   const token = process.env.VERCEL_TOKEN?.trim();
@@ -25,7 +97,14 @@ export function isVercelDomainRegistrationConfigured(): boolean {
  * Registers `{slug}.{ROOT_DOMAIN}` on the Vercel project so Let's Encrypt can issue
  * per-subdomain SSL while DNS stays on Cloudflare (wildcard CNAME → Vercel).
  */
-export async function registerTenantDomain(slug: string, options?: { origin?: string }): Promise<
+export async function registerTenantDomain(
+  slug: string,
+  options?: {
+    origin?: string;
+    waitForHttps?: boolean;
+    httpsReadyOptions?: WaitForDomainHttpsOptions;
+  }
+): Promise<
   | { ok: true; skipped: false; domain: VercelProjectDomain }
   | { ok: true; skipped: true; reason: string }
 > {
@@ -62,15 +141,19 @@ export async function registerTenantDomain(slug: string, options?: { origin?: st
   }
 
   if (res.ok) {
-    return {
-      ok: true,
-      skipped: false,
-      domain: {
+    const domain = await attachHttpsReadiness(
+      {
         name: String(payload.name ?? host),
         verified: Boolean(payload.verified),
         projectId: cfg.projectId,
         apexName: cfg.rootDomain,
       },
+      options
+    );
+    return {
+      ok: true,
+      skipped: false,
+      domain,
     };
   }
 
@@ -90,7 +173,13 @@ export async function registerTenantDomain(slug: string, options?: { origin?: st
     });
     if (existing.ok) {
       const domain = await existing.json() as VercelProjectDomain;
-      if (domain.name === host) return { ok: true, skipped: false, domain: { ...domain, verified: domain.verified === true } };
+      if (domain.name === host) {
+        const checkedDomain = await attachHttpsReadiness(
+          { ...domain, verified: domain.verified === true },
+          options
+        );
+        return { ok: true, skipped: false, domain: checkedDomain };
+      }
     }
   }
 

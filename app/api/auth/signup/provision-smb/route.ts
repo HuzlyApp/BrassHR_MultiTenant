@@ -147,9 +147,23 @@ export async function POST(req: Request) {
       }
       const origin = new URL(req.url).origin;
       const queryMode = usesTenantQueryUrls(new URL(origin).hostname);
-      const registration = await registerTenantDomain(tenant.subdomain, { origin });
-      if (!queryMode && (registration.skipped || !registration.domain.verified)) {
-        return NextResponse.json({ error: "Your account is ready, but its workspace address is still being connected. Please try again." }, { status: 503 });
+      const registration = await registerTenantDomain(tenant.subdomain, {
+        origin,
+        waitForHttps: !queryMode,
+      });
+      if (
+        !queryMode &&
+        (registration.skipped ||
+          !registration.domain.verified ||
+          registration.domain.httpsReady === false)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Your account is ready, but its workspace address is still being connected. Please try again.",
+          },
+          { status: 503 }
+        );
       }
       const { data: updated, error: updateError } = await svc.from("tenants")
         .update({ domain: queryMode ? null : `${tenant.subdomain}.${getEffectiveRootDomain()}`, updated_at: new Date().toISOString() })
