@@ -14,15 +14,22 @@ beforeEach(() => {
   vi.stubGlobal("fetch", mocks.fetch);
 });
 describe("schedule form feedback", () => {
-  it("offers day/month views, Today, date range, and collapsed employee filters", async () => {
+  it("offers day/week/2-week/month views, Today, date range, and collapsed employee filters", async () => {
     render(<SchedulePageClient />);
     await screen.findByRole("status");
-    expect(screen.getByRole("combobox", { name: "Filter by worker" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Filter by facility" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Select date range" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /View more/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /View more/i }));
-    for (const filter of ["client", "position", "location", "status", "facility"]) expect(screen.getByRole("combobox", { name: `Filter by ${filter}` })).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Calendar range view" }), { target: { value: "day" } });
+    expect(screen.queryByRole("combobox", { name: "Filter by worker" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
+    for (const filter of ["worker", "client", "position", "location", "status", "facility"]) expect(screen.getByRole("combobox", { name: `Filter by ${filter}` })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "2 Weeks" }));
+    await waitFor(() => {
+      const latest = mocks.fetch.mock.calls.filter(([url]) => String(url).includes("/scheduling/week?")).at(-1);
+      const params = new URL(String(latest?.[0]), "https://brasshr.test").searchParams;
+      expect((Date.parse(params.get("end")!) - Date.parse(params.get("start")!)) / 86_400_000).toBe(13);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Day" }));
     await waitFor(() => {
       const latest = mocks.fetch.mock.calls.filter(([url]) => String(url).includes("/scheduling/week?")).at(-1);
       const params = new URL(String(latest?.[0]), "https://brasshr.test").searchParams;
@@ -33,10 +40,11 @@ describe("schedule form feedback", () => {
       const latest = mocks.fetch.mock.calls.filter(([url]) => String(url).includes("/scheduling/week?")).at(-1);
       expect(new URL(String(latest?.[0]), "https://brasshr.test").searchParams.get("start")).toBe(easternDateString(new Date()));
     });
-    fireEvent.change(screen.getByRole("combobox", { name: "Calendar range view" }), { target: { value: "month" } });
-    expect(screen.getByRole("combobox", { name: "Calendar range view" })).toHaveValue("month");
+    fireEvent.click(screen.getByRole("button", { name: "Month" }));
+    expect(screen.getByRole("button", { name: "Month" })).toHaveAttribute("aria-pressed", "true");
   });
-  it("links scheduled employees to their candidate profile ID", async () => {
+  it("links scheduled employees to their candidate profile ID in the Workers layout", async () => {
+    mocks.params = new URLSearchParams("layout=workers");
     mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("who-is-off") ? { records: [] } : url.includes("/facilities") ? { facilities: [] } : url.includes("/departments") ? { departments: [] } : {
       employees: [{ id: "employment-a", profileId: "candidate-a", name: "Test Worker", jobRole: "Nurse" }],
       shifts: [{ id: "shift-a", workerId: "employment-a", workDate: easternDateString(new Date()), startTime: "08:00", endTime: "17:00", title: "Nurse shift" }], meta: {},
@@ -56,7 +64,7 @@ describe("schedule form feedback", () => {
     render(<SchedulePageClient />);
     expect(await screen.findByText("Open coverage")).toBeInTheDocument();
     expect(screen.queryByText("Assigned coverage")).not.toBeInTheDocument();
-    expect(screen.getByText("Open shifts", { exact: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Open coverage, .*0 of 1 filled/ })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("1 shifts in this range");
     expect(screen.getByRole("status")).toHaveTextContent("9 scheduled hours");
     expect(screen.getByRole("switch", { name: "Open shifts only" })).toHaveAttribute("aria-checked", "true");
@@ -69,7 +77,7 @@ describe("schedule form feedback", () => {
   it("shows schedule totals, one work legend, and inline empty-form validation", async () => {
     render(<SchedulePageClient />);
     expect(await screen.findByRole("status")).toHaveTextContent("0 shifts in this range · 1 employees");
-    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    fireEvent.click(screen.getByRole("button", { name: "List view" }));
     expect(screen.getAllByText("Work Shift")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
     fireEvent.click(screen.getByRole("button", { name: "Create Shift" }));
@@ -182,7 +190,7 @@ it("saves edits to an open unassigned shift without requiring an employee (BUG-5
   });
 
   render(<SchedulePageClient />);
-  fireEvent.click(await screen.findByText("Open coverage"));
+  fireEvent.click(await screen.findByRole("button", { name: /Open coverage, .*0 of 1 filled/ }));
   fireEvent.click(screen.getByRole("button", { name: "Edit Shift" }));
   expect(screen.getByRole("combobox", { name: "Select employee" })).toHaveValue("");
   const titleInput = screen.getByDisplayValue("Open coverage");
@@ -203,4 +211,44 @@ it("saves edits to an open unassigned shift without requiring an employee (BUG-5
     });
   });
   expect(screen.queryByText(/Select an employee for this shift/i)).not.toBeInTheDocument();
+});
+
+describe("coverage grid (Week View)", () => {
+  const today = easternDateString(new Date());
+  beforeEach(() => {
+    mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("who-is-off") ? { records: [] } : url.includes("/departments") ? { departments: [] } : url.includes("/facilities") ? {
+      clients: [{ id: "client-1", name: "Oakridge Regional Health" }],
+      facilities: [{ id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" }],
+    } : {
+      employees: [{ id: "employee-a", name: "Maria Lopez", jobRole: "Registered Nurse" }],
+      shifts: [
+        { id: "rn-1", workerId: "employee-a", workDate: today, startTime: "06:00", endTime: "14:00", title: "Registered Nurse", facilityId: "fac-1", facility: "Raleigh Main Campus", departmentId: null, department: null, ratePerHour: null, notes: null },
+        { id: "rn-2", workerId: "", workDate: today, startTime: "14:00", endTime: "22:00", title: "Registered Nurse", facilityId: "fac-1", facility: "Raleigh Main Campus", departmentId: null, department: null, ratePerHour: null, notes: null },
+      ], meta: {},
+    } }));
+  });
+
+  it("groups client → location → position and shows filled / needed per day", async () => {
+    render(<SchedulePageClient />);
+    expect(await screen.findByText("Oakridge Regional Health")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Raleigh Main Campus.*1\/2 filled/ })).toHaveAttribute("aria-expanded", "true");
+    const cell = screen.getByRole("button", { name: /Registered Nurse, .*1 of 2 filled, 1 open/ });
+    expect(cell).toHaveTextContent("1/2");
+    expect(cell).toHaveTextContent("Maria");
+    expect(cell).toHaveTextContent("1 open · 2p–10p");
+    expect(screen.getByRole("switch", { name: "Open shifts only" })).toHaveTextContent("1open shift");
+    expect(screen.getByLabelText("Schedule summary")).toHaveTextContent("50%");
+  });
+
+  it("lists every shift of a multi-shift cell and prefills Post a Shift from an empty cell", async () => {
+    render(<SchedulePageClient />);
+    fireEvent.click(await screen.findByRole("button", { name: /Registered Nurse, .*1 of 2 filled/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Maria");
+    expect(dialog).toHaveTextContent("Open shift");
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Add Registered Nurse shift on/ })[0]);
+    expect(screen.getByDisplayValue("Registered Nurse")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Select facility" })).toHaveValue("fac-1");
+  });
 });
