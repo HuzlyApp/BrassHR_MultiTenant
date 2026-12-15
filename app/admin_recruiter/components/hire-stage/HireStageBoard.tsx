@@ -11,7 +11,7 @@ import {
   type InterviewRound,
   type ScheduleInterviewPayload,
 } from "@/lib/interviews/schedule-payload";
-import { interviewRoundForStep } from "@/lib/onboarding/interview-step";
+import { interviewRoundForStep, type InterviewQuickAction } from "@/lib/onboarding/interview-step";
 import SuccessModal from "@/app/components/SuccessModal";
 import type {
   CandidateWorkflowAssignmentView,
@@ -95,8 +95,8 @@ export function HireStageBoard({
   const progressMeta = useMemo(() => hireStageProgressMeta(stages), [stages]);
 
   const [openStepId, setOpenStepId] = useState<string | null>(null);
-  const [phoneCallOpen, setPhoneCallOpen] = useState(false);
   const [scheduleRound, setScheduleRound] = useState<InterviewRound>("interview");
+  const [initialInterviewAction, setInitialInterviewAction] = useState<InterviewQuickAction | null>(null);
   const [inspection, setInspection] = useState<WorkflowStepInspection | null>(null);
   const [inspectionLoading, setInspectionLoading] = useState(false);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
@@ -190,9 +190,9 @@ export function HireStageBoard({
     }
   }
 
-  function openStep(step: CandidateWorkflowStepView, phoneCall = false) {
+  function openStep(step: CandidateWorkflowStepView, interviewAction: InterviewQuickAction | null = null) {
     if (lifecycle === "pre_hire" && isStepLockedAfterScreeningRejection(step, steps)) return;
-    setPhoneCallOpen(phoneCall);
+    setInitialInterviewAction(interviewAction);
     setOpenStepId(step.id);
     void fetchInspection(step.id);
   }
@@ -200,7 +200,7 @@ export function HireStageBoard({
   function closeStep() {
     inspectionRequest.current++;
     setInspectionLoading(false);
-    setPhoneCallOpen(false);
+    setInitialInterviewAction(null);
     setOpenStepId(null);
     setInspection(null);
     setInspectionError(null);
@@ -340,9 +340,9 @@ export function HireStageBoard({
                 lifecycle={lifecycle}
                 applicationId={applicationId}
                 knownApplication={knownApplication}
-                onInspectStep={openStep}
+                onInspectStep={(step) => openStep(step)}
                 onScheduleInterview={openSchedule}
-                onPhoneCall={workerId ? (step) => openStep(step, true) : undefined}
+                onInterviewAction={workerId ? (step, action) => openStep(step, action) : undefined}
                 onRefresh={onWorkflowChanged}
                 onStatusChanged={(next) => {
                   if (next && onStatusChanged) onStatusChanged(next);
@@ -388,11 +388,8 @@ export function HireStageBoard({
         workerId={workerId}
         onStepUpdated={handleStepUpdated}
         onScheduleInterview={lifecycle === "pre_hire" && workerId ? () => openSchedule() : undefined}
-        phoneCall={
-          lifecycle === "pre_hire" && workerId
-            ? { phone: profile.phone ?? null, initiallyOpen: phoneCallOpen }
-            : undefined
-        }
+        phoneCall={lifecycle === "pre_hire" && workerId ? { phone: profile.phone ?? null } : undefined}
+        initialInterviewAction={lifecycle === "pre_hire" ? initialInterviewAction : null}
       />
 
       {workerId ? (

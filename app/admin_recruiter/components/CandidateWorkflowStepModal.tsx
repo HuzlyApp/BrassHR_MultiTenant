@@ -55,7 +55,9 @@ import {
   candidateInterviewStatusLabel,
   candidateInterviewStatusTone,
   interviewStepStatus,
+  isFollowUpInterviewStep,
   type CandidateInterview,
+  type InterviewQuickAction,
   type StepPillTone,
 } from "@/lib/onboarding/interview-step";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
@@ -421,6 +423,7 @@ export default function CandidateWorkflowStepModal({
   onStepUpdated,
   onScheduleInterview,
   phoneCall,
+  initialInterviewAction = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -434,15 +437,21 @@ export default function CandidateWorkflowStepModal({
   onScheduleInterview?: () => void;
   /**
    * Enables the Phone call option on open interview steps. `initiallyOpen` shows the call panel
-   * immediately (opened from the hire journey row's Phone call button).
+   * as soon as the step opens.
    */
   phoneCall?: { phone: string | null; initiallyOpen?: boolean };
+  /**
+   * Opens the confirm dialog for this action as soon as the step loads (hire journey row
+   * "Interview Completed" / "Not Required" buttons). Ignored when the action isn't allowed.
+   */
+  initialInterviewAction?: InterviewQuickAction | null;
 }) {
   const branding = useTenantBranding();
   const hireJourneyTheme = useHireJourneyTheme();
   const [activeInspectionOverride, setActiveInspectionOverride] = useState<WorkflowStepInspection | null>(null);
   const [phoneCallActive, setPhoneCallActive] = useState(Boolean(phoneCall?.initiallyOpen));
   const phoneCallSectionRef = useRef<HTMLDivElement>(null);
+  const initialActionConsumedRef = useRef<string | null>(null);
   const inspection = activeInspectionOverride ?? initialInspection;
   const currentInspection = inspection;
   const title = inspection?.step.title ?? "Notes";
@@ -543,6 +552,21 @@ export default function CandidateWorkflowStepModal({
   const staffAction = currentInspection?.staffAction;
   const staffReview = currentInspection?.staffReview ?? null;
   const canAct = Boolean(workerId && staffAction?.allowed && staffAction.actions.length);
+  const followUpInterview = Boolean(currentInspection && isFollowUpInterviewStep(currentInspection.step));
+
+  // Row buttons open the step and go straight to the confirm dialog, once per open.
+  useEffect(() => {
+    if (!open) {
+      initialActionConsumedRef.current = null;
+      return;
+    }
+    if (!initialInterviewAction || !stepId || !canAct) return;
+    const key = `${stepId}:${initialInterviewAction}`;
+    if (initialActionConsumedRef.current === key) return;
+    if (!staffAction?.actions.includes(initialInterviewAction)) return;
+    initialActionConsumedRef.current = key;
+    setPendingAction(initialInterviewAction);
+  }, [open, stepId, canAct, staffAction, initialInterviewAction]);
   const KindIcon = currentInspection ? KIND_ICONS[currentInspection.kind] : Layers;
   const variant = staffAction?.variant ?? "default";
   const capturePayAndStart = Boolean(
@@ -886,7 +910,7 @@ export default function CandidateWorkflowStepModal({
       const noticeWithStatus = statusName
         ? { ...resultNotice, message: `${resultNotice.message} Progress status updated to "${statusName}".` }
         : resultNotice;
-      if (action === "complete") {
+      if (action === "complete" || action === "not_required") {
         if (noticeWithStatus.tone === "warning") {
           toast.error(noticeWithStatus.message);
         } else {
@@ -1076,7 +1100,10 @@ export default function CandidateWorkflowStepModal({
                   <div ref={phoneCallSectionRef} tabIndex={-1} className="outline-none">
                   <Section title="Phone call">
                     <p className="text-sm text-slate-600">
-                      Call the candidate without scheduling a meeting. Add your notes, then select Mark Completed after the interview.
+                      Call the candidate without scheduling a meeting. After the call, select{" "}
+                      {followUpInterview ? "Follow-up Interview Completed" : "Interview Completed"} and add a
+                      summary of the conversation.
+                      {followUpInterview ? " If no follow-up is needed, select Not Required." : ""}
                     </p>
                     {phoneCall.phone?.trim() ? (
                       <a
@@ -1286,7 +1313,9 @@ export default function CandidateWorkflowStepModal({
                       <Meta
                         label="Decision"
                         value={
-                          isDecisionVariant(variant) && staffReview.decision !== "reopen"
+                          staffReview.decision === "not_required"
+                            ? "Not Required"
+                            : isDecisionVariant(variant) && staffReview.decision !== "reopen"
                             ? decisionLabel(variant, staffReview.decision)
                             : staffReview.decision === "complete"
                               ? candidateReview ? "Verified · Completed" : "Completed"
@@ -1781,7 +1810,8 @@ export default function CandidateWorkflowStepModal({
                     onClick={() => {
                       setActionError(null);
                       if (action === "complete") {
-                        if (capturePayAndStart) {
+                        // Interviews confirm in a dialog so the recruiter can record call notes.
+                        if (capturePayAndStart || variant === "interview") {
                           setPendingOnBehalf(false);
                           setPendingVerify(false);
                           setPendingAction("complete");
@@ -1811,7 +1841,9 @@ export default function CandidateWorkflowStepModal({
                             : "border border-slate-300 text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    {submitting && !sendingEmail ? "Saving…" : staffActionLabel(action, variant)}
+                    {submitting && !sendingEmail
+                      ? "Saving…"
+                      : staffActionLabel(action, variant, { followUpInterview })}
                   </button>
                 ))}
               </div>
@@ -1821,9 +1853,15 @@ export default function CandidateWorkflowStepModal({
       </Dialog.Portal>
       {/* Reject, Need to Review, and Reopen. Pay/start complete uses this dialog. */}
       <WorkflowStepStaffActionModal
-        action={!open || (pendingAction === "complete" && !capturePayAndStart) ? null : pendingAction}
+        action={
+          !open || (pendingAction === "complete" && !capturePayAndStart && variant !== "interview")
+            ? null
+            : pendingAction
+        }
         capturePayAndStart={capturePayAndStart && pendingAction === "complete"}
         variant={variant}
+        followUpInterview={followUpInterview}
+        interviewNotesRequired={activeInterviewCount === 0}
         optional={inspection ? !inspection.step.required : false}
         onBehalf={pendingOnBehalf}
         verifySubmission={pendingVerify}
