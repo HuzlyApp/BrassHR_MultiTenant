@@ -2,12 +2,25 @@
 
 /* eslint-disable react-hooks/static-components */
 
-import Link, { useLinkStatus } from "next/link";
+import NextLink, { useLinkStatus } from "next/link";
+import type { ComponentProps } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { PanelLeftClose, X } from "lucide-react";
+
+/** Avoid fetching every protected destination while the current page is loading. */
+function Link(props: ComponentProps<typeof NextLink>) {
+  const router = useRouter();
+  const prefetchDestination = () => {
+    if (props.prefetch !== false && typeof props.href === "string") router.prefetch(props.href);
+  };
+  return <NextLink {...props} prefetch={false}
+    onMouseEnter={(event) => { props.onMouseEnter?.(event); prefetchDestination(); }}
+    onFocus={(event) => { props.onFocus?.(event); prefetchDestination(); }} />;
+}
+
 import { SidebarSubmenuToggleIcon } from "@/app/components/sidebar/SidebarSubmenuToggleIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { adminChromeLogoUrl, BRAAS_PLATFORM_FAVICON } from "@/lib/tenant/tenant-branding";
