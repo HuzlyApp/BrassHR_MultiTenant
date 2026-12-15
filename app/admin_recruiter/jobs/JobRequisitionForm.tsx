@@ -579,7 +579,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         errors.remoteAllowedStates =
           "Select at least one state, or switch back to All States.";
       }
-    } else if (!locationFromFreeText(location, current.postalCode).state) {
+    } else if (!isSmb && !locationFromFreeText(location, current.postalCode).state) {
+      // SMB hides Job Location; the server sets it from the work site or company address.
       errors.location = "Choose a worksite city and state from the suggestions.";
     }
 
@@ -610,10 +611,6 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       }
       if (!current.employmentType) {
         errors.employmentType = "Payroll Employment Type is required.";
-      }
-      if (isSmb) {
-        if (!current.departmentId?.trim()) errors.departmentId = "Department is required.";
-        if (!current.facilityId?.trim()) errors.facilityId = "Location is required.";
       }
     }
 

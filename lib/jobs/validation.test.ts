@@ -20,23 +20,10 @@ const validJob: JobRequisitionInput = {
 };
 
 describe("job requisition validation", () => {
-  it("requires a department and location only for SMB publish", () => {
-    expect(validatePublishableJob(validJob, "workflow-1").departmentId).toBeUndefined();
-    expect(validatePublishableJob(validJob, "workflow-1").facilityId).toBeUndefined();
-    const smbErrors = validatePublishableJob(validJob, "workflow-1", { requireDepartmentAndLocation: true });
-    expect(smbErrors.departmentId).toBe("Department is required.");
-    expect(smbErrors.facilityId).toBe("Location is required.");
-    const ready = validatePublishableJob(
-      {
-        ...validJob,
-        departmentId: "22222222-2222-4222-8222-222222222222",
-        facilityId: "33333333-3333-4333-8333-333333333333",
-      },
-      "workflow-1",
-      { requireDepartmentAndLocation: true }
-    );
-    expect(ready.departmentId).toBeUndefined();
-    expect(ready.facilityId).toBeUndefined();
+  it("never requires a department or location to publish (optional for SMB too)", () => {
+    const errors = validatePublishableJob(validJob, "workflow-1");
+    expect(errors.departmentId).toBeUndefined();
+    expect(errors.facilityId).toBeUndefined();
   });
   it.each([0, 1.5, 1000, 99999999])("rejects invalid position count %s on draft and publish requests", numberOfPositions => {
     for (const action of ["save_draft", "publish"]) {
