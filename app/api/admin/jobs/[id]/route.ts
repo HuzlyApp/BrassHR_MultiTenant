@@ -23,6 +23,8 @@ import { embeddedRelationName } from "@/lib/jobs/profession-text";
 import { resolveTenantProfessionForForm } from "@/lib/jobs/resolve-profession";
 import { isSmbTenant, redactStaffingJobFields } from "@/lib/tenant/smb-gating";
 
+import { isUuid } from "@/lib/validation/uuid";
+
 export const runtime = "nodejs";
 
 const JOB_DETAILS_SELECT = [
@@ -97,6 +99,7 @@ export async function GET(
     const tenantId = await resolveStaffTenantId(supabase, auth);
     if (!tenantId) return NextResponse.json({ error: "No tenant selected" }, { status: 400 });
     const { id } = await context.params;
+    if (!isUuid(id)) return NextResponse.json({ error: "Job not found" }, { status: 404 });
     const detailsView = new URL(req.url).searchParams.get("view") === "details";
     const jobSelect = detailsView
       ? JOB_DETAILS_SELECT

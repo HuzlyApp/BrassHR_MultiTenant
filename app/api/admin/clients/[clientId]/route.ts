@@ -25,7 +25,7 @@ async function clientContext(context: { params: Promise<{ clientId: string }> })
   const editionDenied = await requireStaffingEdition(db, tenantId);
   if (editionDenied) return editionDenied;
   const { clientId } = await context.params;
-  if (!parseRequiredUuid(clientId, "clientId").ok) return NextResponse.json({ error: "Invalid client" }, { status: 400 });
+  if (!parseRequiredUuid(clientId, "clientId").ok) return NextResponse.json({ error: "Client not found" }, { status: 404 });
   return { db, tenantId, clientId };
 }
 

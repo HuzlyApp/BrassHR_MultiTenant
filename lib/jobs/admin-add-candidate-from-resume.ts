@@ -607,6 +607,18 @@ export async function adminAddCandidateFromResume(
     });
   }
 
+  // A recruiter-reviewed name must update the candidate's authoritative identity too.
+  // Existing workers are reused by email, so an application/resume snapshot alone is insufficient.
+  const reviewedIdentity: Record<string, string> = {};
+  if (input.firstName?.trim()) reviewedIdentity.first_name = resolvedFirstName;
+  if (input.lastName?.trim()) reviewedIdentity.last_name = resolvedLastName;
+  if (workerId && Object.keys(reviewedIdentity).length > 0) {
+    const { error: identityError } = await supabase.from("worker")
+      .update({ ...reviewedIdentity, updated_at: new Date().toISOString() })
+      .eq("tenant_id", input.tenantId).eq("id", workerId);
+    if (identityError) throw identityError;
+  }
+
   if (repairedExistingApplication) {
     const { error: profileError } = await supabase
       .from("applicant_profiles")
