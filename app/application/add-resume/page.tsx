@@ -35,7 +35,7 @@ import { readServiceAreaApiMessage } from "@/lib/service-area/copy"
 import { useOnboardingConfigOptional } from "@/app/components/onboarding/OnboardingConfigProvider"
 import {
   findResumeUploadStep,
-  markResumeUploadStepComplete,
+  markResumeUploadStepInProgress,
 } from "@/lib/onboarding/mark-resume-upload-step-complete"
 import { workerSignInHref } from "@/lib/auth/worker-sign-in"
 import { currentOnboardingTenantSlug } from "@/lib/tenant/with-tenant"
@@ -374,7 +374,7 @@ export default function Step1Upload() {
                   (row) => row.onboarding_step_id === resumeStep.id
                 )?.status
               : undefined
-            await markResumeUploadStepComplete({
+            await markResumeUploadStepInProgress({
               updateStepStatus: onboarding?.updateStepStatus,
               config: onboarding?.config,
               currentStatus: resumeStepStatus,
@@ -555,7 +555,7 @@ export default function Step1Upload() {
                 (row) => row.onboarding_step_id === resumeStep.id
               )?.status
             : undefined
-          await markResumeUploadStepComplete({
+          await markResumeUploadStepInProgress({
             updateStepStatus: onboarding?.updateStepStatus,
             config: onboarding?.config,
             resumePath: uploadJson.storagePath ?? null,

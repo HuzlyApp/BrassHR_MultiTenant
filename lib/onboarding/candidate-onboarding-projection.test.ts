@@ -158,6 +158,37 @@ describe("candidate onboarding projection", () => {
     expect(frontier.maxAllowedStepIndex).toBe(1);
   });
 
+  it("keeps profile-review open while resume step is in_progress even if Step 2 is recruiter-owned", () => {
+    const projected = projectCandidateOnboardingConfig(configFor("tenant-a", scenarioASteps));
+    const duringProfileReview = computeCandidateOnboardingFrontier({
+      engineOrder: projected.candidateEngineOrder,
+      candidateSteps: projected.steps,
+      progress: progressFor([
+        { id: "personal", status: "in_progress" },
+        { id: "hr-review", status: "pending" },
+      ]),
+    });
+
+    expect(duringProfileReview).toEqual({
+      maxAllowedStepIndex: 1,
+      waitingOnInternal: false,
+    });
+
+    const afterProfileReviewSave = computeCandidateOnboardingFrontier({
+      engineOrder: projected.candidateEngineOrder,
+      candidateSteps: projected.steps,
+      progress: progressFor([
+        { id: "personal", status: "completed" },
+        { id: "hr-review", status: "pending" },
+      ]),
+    });
+
+    expect(afterProfileReviewSave).toEqual({
+      maxAllowedStepIndex: 1,
+      waitingOnInternal: true,
+    });
+  });
+
   it("matches a re-keyed internal step by id, not by a key an unrelated step owns", () => {
     const resume = "59cf36af-485e-4357-bcfe-1bd106287ae6";
     const screening = "7d8fba7a-c491-4225-969c-85c7b1f20e3b";

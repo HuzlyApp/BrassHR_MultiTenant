@@ -35,6 +35,33 @@ export function hasLocalResumeUpload(): boolean {
   return readLocalResumeUploadPath() != null;
 }
 
+/** Marks the resume upload workflow step in_progress once a resume file is uploaded (before profile-review is saved). */
+export async function markResumeUploadStepInProgress(params: {
+  updateStepStatus?: UpdateStepStatusFn;
+  config?: TenantOnboardingConfig | null;
+  resumePath?: string | null;
+  currentStatus?: OnboardingStepStatus | string | null;
+}): Promise<void> {
+  const { updateStepStatus, config, resumePath, currentStatus } = params;
+  if (!updateStepStatus) return;
+  if (
+    currentStatus === "completed" ||
+    currentStatus === "skipped" ||
+    currentStatus === "in_progress"
+  ) {
+    return;
+  }
+
+  const resumeStep = findResumeUploadStep(config);
+  const stepKey = resumeStep?.step_key ?? "resume_upload";
+  const path = resumePath?.trim() || readLocalResumeUploadPath();
+  if (!path) return;
+
+  await persistStepProgress(updateStepStatus, stepKey, "in_progress", undefined, {
+    resume_path: path,
+  });
+}
+
 /** Marks the resume upload workflow step complete once a resume file is on record. */
 export async function markResumeUploadStepComplete(params: {
   updateStepStatus?: UpdateStepStatusFn;
