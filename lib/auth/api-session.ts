@@ -284,9 +284,18 @@ export async function requireStaffApiSession(request?: Request): Promise<StaffAp
       );
     }
 
-    const role = await resolveAppRoleForUser(user);
-    const godAdmin = isGodAdminUser(user) || (await hasGodAdminDbFlag(user.id));
-    if ((isStaffRole(role) || godAdmin) && !(await hasVerifiedStaffSession(user))) {
+    // These checks depend only on the authenticated user, not each other's results.
+    // Capture verification errors so non-staff retain their original denial path.
+    const [role, godAdmin, verification] = await Promise.all([
+      resolveAppRoleForUser(user),
+      isGodAdminUser(user) ? Promise.resolve(true) : hasGodAdminDbFlag(user.id),
+      hasVerifiedStaffSession(user).then(
+        (value) => ({ value, error: null as unknown }),
+        (error: unknown) => ({ value: false, error })
+      ),
+    ]);
+    if ((isStaffRole(role) || godAdmin) && verification.error) throw verification.error;
+    if ((isStaffRole(role) || godAdmin) && !verification.value) {
       return rejectAuth(403, "verification_required", user.id, "Login verification required", false, "VERIFICATION_REQUIRED");
     }
     const ctx: ApiAuthContext = {

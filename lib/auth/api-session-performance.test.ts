@@ -1,0 +1,22 @@
+import { beforeEach, expect, it, vi } from "vitest";
+const m=vi.hoisted(()=>({role:vi.fn(),verified:vi.fn(),profile:vi.fn()}));
+vi.mock("next/headers",()=>({headers:async()=>new Headers({"x-brass-pathname":"/api/admin/header-data"}),cookies:async()=>({get:()=>undefined})}));
+vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({auth:{getUser:async()=>({data:{user:{id:"staff",app_metadata:{platform:"nexus"}}},error:null})}})}));
+vi.mock("@/lib/auth/resolve-role",()=>({resolveAppRoleForUser:m.role}));
+vi.mock("@/lib/auth/staff-session-verification",()=>({hasVerifiedStaffSession:m.verified}));
+vi.mock("@/lib/auth/staff-user-profile",()=>({loadStaffUserProfileCached:m.profile}));
+vi.mock("@/lib/auth/god-admin",()=>({isGodAdminUser:()=>false}));
+vi.mock("@/lib/auth/platform",()=>({isPlatformEnforcementEnabled:()=>false,isNexusPlatformUser:()=>true,getUserPlatform:()=>"nexus",logAuthDebug:()=>{},jsonUnauthorized:()=>Response.json({error:"Unauthorized"},{status:401})}));
+vi.mock("@/lib/auth/auth-failure-guard",()=>({clientIpFromHeaders:()=>"test",noteAuthFailure:async()=>null}));
+vi.mock("@/lib/auth/module-access.server",()=>({authorizeStaffHttpAccess:async()=>({ok:true})}));
+vi.mock("@/lib/perf/server-timing",()=>({enterHandlerServerTiming:()=>null,recordServerTiming:()=>{},completeHandlerTiming:()=>{},installHandlerResponseTiming:()=>{},timeSpan:(_n:string,fn:()=>unknown)=>fn()}));
+import { requireStaffApiSession } from "./api-session";
+beforeEach(()=>{vi.clearAllMocks();m.role.mockResolvedValue("admin");m.verified.mockResolvedValue(true);m.profile.mockResolvedValue({god_admin:false,is_active:true,must_change_password:false});});
+it("starts OTP/session validation while current role lookup is pending",async()=>{
+ let resolveRole!:(role:string)=>void;m.role.mockImplementationOnce(()=>new Promise(resolve=>{resolveRole=resolve;}));
+ const result=requireStaffApiSession();await vi.waitFor(()=>expect(m.verified).toHaveBeenCalledOnce());
+ resolveRole("admin");expect(await result).toMatchObject({userId:"staff",role:"admin",godAdmin:false});
+});
+it("still rejects missing OTP or revoked session verification",async()=>{m.verified.mockResolvedValue(false);expect(await requireStaffApiSession()).toMatchObject({status:403});});
+it("still rejects non-staff even when verification fails",async()=>{m.role.mockResolvedValue("worker");m.verified.mockRejectedValue(Error("unavailable"));expect(await requireStaffApiSession()).toMatchObject({status:403});});
+it.each([{is_active:false,must_change_password:false},{is_active:true,must_change_password:true}])("keeps account-access restrictions %j",async flags=>{m.profile.mockResolvedValue({god_admin:false,...flags});expect(await requireStaffApiSession()).toMatchObject({status:403});});
