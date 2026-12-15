@@ -1,5 +1,7 @@
 "use client";
 
+import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
+
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -304,8 +306,10 @@ export default function JobCandidateReviewClient() {
   }, [rows, normalizedCandidateSearch]);
 
   const selected = useMemo(
-    () => visibleRows.find((row) => row.id === applicationId) ?? visibleRows[0] ?? null,
-    [visibleRows, applicationId]
+    () => applicationId && !rows.some((row) => row.id === applicationId)
+      ? null
+      : visibleRows.find((row) => row.id === applicationId) ?? visibleRows[0] ?? null,
+    [rows, visibleRows, applicationId]
   );
 
   const selectedIndex = useMemo(() => {
@@ -632,12 +636,6 @@ export default function JobCandidateReviewClient() {
         setRows(applications);
         setError("");
         if (!applicationId && applications[0]) {
-          setApplicationId(applications[0].id);
-        } else if (
-          applicationId &&
-          applications.length > 0 &&
-          !applications.some((row) => row.id === applicationId)
-        ) {
           setApplicationId(applications[0].id);
         }
       } catch (loadError) {
@@ -1267,6 +1265,10 @@ export default function JobCandidateReviewClient() {
     if (selectedIndex < 0) return;
     const next = visibleRows[selectedIndex + delta];
     if (next) setApplicationId(next.id);
+  }
+
+  if (!loading && !error && applicationId && !rows.some((row) => row.id === applicationId)) {
+    return <ResourceNotFound resource="Application" href="/admin_recruiter/applications" listLabel="Applicants" />;
   }
 
   return (
