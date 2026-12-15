@@ -44,6 +44,7 @@ import {
   defaultJobFormUiState,
   JOB_FORM_CENTER_COLUMN_CLASS,
   JOB_FORM_DESCRIPTION_CARD_CLASS,
+  JOB_FORM_WIDE_FORM_COLUMN_CLASS,
   JOB_FORM_DESCRIPTION_COLUMN_CLASS,
   JOB_FORM_OUTLINE_BUTTON_CLASS,
   JOB_FORM_PAGE_CARD_CLASS,
@@ -373,6 +374,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       document.body.scrollTop = 0;
       const wrap = document.querySelector(".admin-recruiter-main-wrap");
       if (wrap instanceof HTMLElement) wrap.scrollTop = 0;
+      // Fields scroll inside the card; start each step at its top.
+      document.querySelectorAll(".job-form-scroll").forEach((el) => {
+        if (el instanceof HTMLElement) el.scrollTop = 0;
+      });
     };
     scrollToTop();
     const frame = window.requestAnimationFrame(scrollToTop);
@@ -1066,23 +1071,23 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   return (
     <main className="w-full min-w-0 overflow-x-hidden px-2 py-3 min-[700px]:px-4 min-[700px]:py-4 lg:px-5">
       <div
-        className={
-          isWideViewportStep ? JOB_FORM_DESCRIPTION_CARD_CLASS : JOB_FORM_PAGE_CARD_CLASS
-        }
+        // Every step fits the viewport: fields scroll inside the card and the Back/Continue
+        // buttons stay visible at the bottom.
+        className={JOB_FORM_DESCRIPTION_CARD_CLASS}
         style={brandVars}
       >
         <div
           className={
             isWideViewportStep
               ? JOB_FORM_DESCRIPTION_COLUMN_CLASS
-              : JOB_FORM_CENTER_COLUMN_CLASS
+              : JOB_FORM_WIDE_FORM_COLUMN_CLASS
           }
         >
           <div
             className={
               isWideViewportStep
                 ? "mb-3 flex shrink-0 flex-col gap-1.5 min-[700px]:mb-4 min-[700px]:gap-1"
-                : "mb-5 flex flex-col gap-2 min-[700px]:mb-6 min-[700px]:gap-1"
+                : "mb-5 flex shrink-0 flex-col gap-2 min-[700px]:mb-6 min-[700px]:gap-1"
             }
           >
             <div className="flex items-start justify-between gap-3 min-[700px]:gap-4">
@@ -1128,10 +1133,10 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           <div
             className={
               step === "requisition" || step === "setup"
-                ? "flex min-h-0 flex-1 flex-col gap-5"
+                ? "job-form-scroll flex min-h-0 flex-1 flex-col gap-5 min-[700px]:overflow-y-auto min-[700px]:pr-1"
                 : isWideViewportStep
                   ? "job-form-scroll min-h-0 flex-1 space-y-3 min-[700px]:overflow-y-auto min-[700px]:pr-1"
-                  : "flex-1 space-y-5"
+                  : "job-form-scroll min-h-0 flex-1 space-y-5 min-[700px]:overflow-y-auto min-[700px]:pr-1"
             }
           >
             {step === "setup" ? (
@@ -1341,7 +1346,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
           </div>
 
           {step === "setup" ? (
-            <div className="mt-8 flex flex-col-reverse gap-2 border-t border-[#E5E7EB] pt-5 min-[350px]:flex-row min-[350px]:items-center min-[700px]:justify-between">
+            <div className="mt-4 flex shrink-0 flex-col-reverse gap-2 border-t border-[#E5E7EB] pt-4 min-[350px]:flex-row min-[350px]:items-center min-[700px]:justify-between">
               <Link
                 href="/admin_recruiter/jobs"
                 className={`${JOB_FORM_OUTLINE_BUTTON_CLASS} w-full min-[350px]:w-auto min-[350px]:flex-1 min-[700px]:flex-none text-center no-underline`}

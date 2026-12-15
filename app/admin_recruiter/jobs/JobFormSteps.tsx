@@ -3136,9 +3136,8 @@ export function JobFormFooter({
   return (
     <div
       className={
-        isDescription || isReview
-          ? "mt-4 shrink-0 border-t border-[#E5E7EB] pt-4"
-          : "mt-8 border-t border-[#E5E7EB] pt-5"
+        // Every step pins its buttons below the scrolling fields.
+        "mt-4 shrink-0 border-t border-[#E5E7EB] pt-4"
       }
     >
       {isReview ? (

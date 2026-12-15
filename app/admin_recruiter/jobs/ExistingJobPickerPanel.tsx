@@ -299,7 +299,7 @@ export function ExistingJobPickerPanel({
         </div>
       </div>
 
-      <div className="min-h-0 max-h-[min(360px,50vh)] overflow-x-hidden overflow-y-auto rounded-b-xl">
+      <div className="min-h-0 max-h-[min(320px,34vh)] overflow-x-hidden overflow-y-auto rounded-b-xl">
         {loading ? (
           <p className="px-4 py-6 text-sm text-[#64748B]">Loading jobs…</p>
         ) : filteredJobs.length === 0 ? (
