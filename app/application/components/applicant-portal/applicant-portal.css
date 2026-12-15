@@ -11,10 +11,15 @@
   padding-top: 20px;
 }
 
+/*
+ * Candidate job detail description: design 12px body / 14px headings, scaled by the
+ * tenant "Base font size" (--brand-font-delta) with the same formula as globals.css
+ * and brandScaledFontSize() in lib/tenant/tenant-branding.ts.
+ */
 .candidate-job-detail .job-description-html,
 .candidate-job-detail .job-description-html * {
-  font-size: 12px !important;
-  line-height: 18px !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta, 0px)) * 12), 12px), 11px, calc(12px + var(--brand-font-delta, 0px))) !important;
+  line-height: max(18px, calc(18px + var(--brand-font-delta, 0px))) !important;
 }
 
 .candidate-job-detail .job-description-html p + p {
@@ -23,8 +28,8 @@
 
 .candidate-job-detail .job-description-html :is(h1, h2, h3, h4, h5, h6) {
   margin: 16px 0 12px;
-  font-size: 14px !important;
-  line-height: 20px !important;
+  font-size: max(clamp(0px, calc((-1px - var(--brand-font-delta, 0px)) * 12), 12px), 11px, calc(14px + var(--brand-font-delta, 0px))) !important;
+  line-height: max(20px, calc(20px + var(--brand-font-delta, 0px))) !important;
   font-weight: 600;
   color: #000;
 }
