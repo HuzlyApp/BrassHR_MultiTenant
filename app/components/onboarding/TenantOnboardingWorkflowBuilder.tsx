@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Edge, Node } from "@xyflow/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
@@ -346,8 +346,10 @@ export default function TenantOnboardingWorkflowBuilder({
     }
   }, [templateIdFromUrl, refetch]);
 
-  dataRef.current = data;
-  stepLibraryRef.current = stepLibrary;
+  useLayoutEffect(() => {
+    dataRef.current = data;
+    stepLibraryRef.current = stepLibrary;
+  }, [data, stepLibrary]);
 
   useEffect(() => {
     if (!flowIdFromUrl) {
@@ -764,9 +766,16 @@ export default function TenantOnboardingWorkflowBuilder({
       }
     ): Promise<boolean> => {
       if (editingTemplate?.isViewOnly || flowViewOnly) return false;
+      if (options.publish) {
+        // Publish owns the latest canvas; an older debounce must not create a draft after it.
+        if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+        autosaveTimer.current = null;
+        ++saveGenerationRef.current;
+      }
 
       const runPersist = async (): Promise<boolean> => {
         const saveGeneration = options.saveGeneration;
+        if (saveGeneration != null && saveGeneration !== saveGenerationRef.current) return true;
         const generationAtStart = saveGenerationRef.current;
         const effectiveFlowName = (options.flowName ?? flowTitleRef.current).trim();
         if (!options.silent) {
@@ -1036,7 +1045,7 @@ export default function TenantOnboardingWorkflowBuilder({
       );
       return queued;
     },
-    [editingTemplate, flowEmploymentType, flowIdFromUrl, flowViewOnly, loadTemplateLists, persistNewTemplate, persistTemplateUpdate, queryClient, data?.payload, data?.stepLibrary, stepLibrary, tenantId]
+    [editingTemplate, flowEmploymentType, flowIdFromUrl, flowViewOnly, loadTemplateLists, persistNewTemplate, persistTemplateUpdate, queryClient, data, stepLibrary, tenantId]
   );
 
   const handlePreview = useCallback(
