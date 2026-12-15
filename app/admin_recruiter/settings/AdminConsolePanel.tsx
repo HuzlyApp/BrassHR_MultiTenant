@@ -361,18 +361,22 @@ function RowActionMenu({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuStyle, setMenuStyle] = useState<CSSProperties | null>(null);
+  const hasMenuPosition = menuStyle !== null;
 
   const placeMenu = useCallback(() => {
     const button = buttonRef.current;
     if (!button) return;
     const rect = button.getBoundingClientRect();
     const width = 208;
-    const estimatedHeight = 148;
-    const openUp = window.innerHeight - rect.bottom < estimatedHeight && rect.top > estimatedHeight;
+    const height = Math.min(menuRef.current?.scrollHeight || 148, Math.max(0, window.innerHeight - 16));
+    const openUp = window.innerHeight - rect.bottom - 8 < height;
+    const top = Math.max(8, openUp ? rect.top - height - 4 : rect.bottom + 4);
     setMenuStyle({
       position: "fixed",
-      top: openUp ? rect.top - estimatedHeight - 4 : rect.bottom + 4,
-      left: Math.max(8, rect.right - width),
+      top,
+      left: Math.min(Math.max(8, rect.right - width), Math.max(8, window.innerWidth - width - 8)),
+      maxHeight: Math.max(0, window.innerHeight - top - 8),
+      overflowY: "auto",
       width,
       zIndex: 40,
     });
@@ -390,7 +394,7 @@ function RowActionMenu({
       window.removeEventListener("resize", placeMenu);
       window.removeEventListener("scroll", placeMenu, true);
     };
-  }, [open, placeMenu]);
+  }, [open, placeMenu, hasMenuPosition]);
 
   useEffect(() => {
     if (!open) return;

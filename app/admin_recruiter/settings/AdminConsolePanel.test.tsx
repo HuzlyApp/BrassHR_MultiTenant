@@ -106,6 +106,19 @@ describe("AdminConsolePanel resend invitation", () => {
     vi.restoreAllMocks();
   });
 
+  it("BUG-576 measures tall action menus and keeps every action reachable inside a small viewport", async () => {
+    vi.stubGlobal("innerHeight", 400); vi.stubGlobal("innerWidth", 320);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({top: 300, bottom: 324, left: 280, right: 304, width: 24, height: 24, x: 280, y: 300, toJSON() { return {}; }});
+    render(<AdminConsolePanel />);
+    fireEvent.click(await screen.findByRole("button", {name: "Actions for Grace Hopper"}));
+    const menu = await screen.findByRole("menu");
+    await waitFor(() => expect(menu.style.top).toBe("8px"));
+    expect(menu.style.maxHeight).toBe("384px"); expect(menu.style.overflowY).toBe("auto");
+    expect(Number.parseFloat(menu.style.left) + Number.parseFloat(menu.style.width)).toBeLessThanOrEqual(312);
+    expect(screen.getByRole("menuitem", {name: "Remove", exact: true})).toBeInTheDocument();
+  });
+
   it.each([["facility_manager", "Facility Manager"], ["client_portal", "Client"]])("requires and submits explicit facility grants when inviting %s", async (roleKey, label) => {
     const clientId = "11111111-1111-4111-8111-111111111111";
     const facilityId = "22222222-2222-4222-8222-222222222222";

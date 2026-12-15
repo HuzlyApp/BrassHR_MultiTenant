@@ -34,3 +34,15 @@ describe("application work location", () => {
     expect(screen.getByRole("button", { name: /Submit location and continue/ })).toBeDisabled();
   });
 });
+
+it.each(["12", "7870", "00000"])("BUG-572 explains invalid ZIP %s and prevents continuing", zip => {
+ render(<ApplyWorkLocationClient {...props} jobLocationType="Remote" />);
+ fireEvent.change(screen.getByLabelText("Work state"), {target: {value: "Texas"}});
+ fireEvent.change(screen.getByLabelText("Work city"), {target: {value: "Austin"}});
+ fireEvent.change(screen.getByLabelText("ZIP (optional)"), {target: {value: zip}});
+ expect(screen.getByRole("alert")).toHaveTextContent(/ZIP code/);
+ expect(screen.getByRole("button", {name: /Submit location and continue/})).toBeDisabled();
+ expect(mocks.store).not.toHaveBeenCalled(); expect(mocks.push).not.toHaveBeenCalled();
+ fireEvent.change(screen.getByLabelText("ZIP (optional)"), {target: {value: "78701"}});
+ expect(screen.queryByRole("alert")).toBeNull(); expect(screen.getByRole("button", {name: /Submit location and continue/})).toBeEnabled();
+});

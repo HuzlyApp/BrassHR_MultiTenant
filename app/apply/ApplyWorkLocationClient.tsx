@@ -9,6 +9,7 @@ import { writeStoredApplyLocation } from "@/lib/service-area/apply-location-clie
 import { useServiceAreaPreview } from "@/lib/service-area/use-service-area-preview";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 
+import { step1ZipInlineMessage } from "@/lib/onboardingStep1Validation";
 import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
 
 type RelocateChoice = "onsite" | "relocate" | "remote";
@@ -72,9 +73,11 @@ export default function ApplyWorkLocationClient({
     if (match) setCity(match);
   }, [city, cityOptions]);
 
+  const zipError = step1ZipInlineMessage(postalCode, stateLabel);
+
   const location = useMemo(
     () =>
-      city.trim() && selectedStateCode && relocate
+      city.trim() && selectedStateCode && relocate && !zipError
         ? {
             city: city.trim(),
             state: selectedStateCode,
@@ -83,7 +86,7 @@ export default function ApplyWorkLocationClient({
             relocateToJobSite: relocate === "relocate" || relocate === "onsite",
           }
         : null,
-    [city, selectedStateCode, postalCode, relocate]
+    [city, selectedStateCode, postalCode, relocate, zipError]
   );
 
   const preview = useServiceAreaPreview(location, "apply", {
@@ -93,7 +96,7 @@ export default function ApplyWorkLocationClient({
   });
 
   const submitDisabled =
-    continuing || !city.trim() || !selectedStateCode || !relocate || preview.loading || !preview.allowed;
+    continuing || Boolean(zipError) || !city.trim() || !selectedStateCode || !relocate || preview.loading || !preview.allowed;
 
   const shellStyle = useMemo(
     () =>
@@ -199,6 +202,8 @@ export default function ApplyWorkLocationClient({
             </label>
             <input
               id="work-zip"
+              aria-invalid={Boolean(zipError)}
+              aria-describedby={zipError ? "work-zip-error" : undefined}
               inputMode="numeric"
               autoComplete="postal-code"
               className={inputClass}
@@ -206,6 +211,7 @@ export default function ApplyWorkLocationClient({
               onChange={(event) => setPostalCode(event.target.value.replace(/\D/g, "").slice(0, 5))}
               placeholder="Code"
             />
+            {zipError ? <p id="work-zip-error" role="alert" className="mt-1 text-sm text-red-700">{zipError}</p> : null}
           </div>
 
           {remoteJob ? <p className="text-sm text-slate-600">This is a remote position. Enter the location where you will work remotely.</p> : <fieldset>

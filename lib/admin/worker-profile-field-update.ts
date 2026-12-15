@@ -170,6 +170,7 @@ export function normalizeWorkerFieldValue(
 
     case "about_me": {
       if (!value) return { ok: true, dbValue: null }
+      if (/<[/]?[a-z][^>]*>/i.test(value)) return { ok: false, error: "About Me must be plain text without HTML tags." }
       if (value.length > 1000) {
         return { ok: false, error: "About Me must be 1000 characters or fewer." }
       }
