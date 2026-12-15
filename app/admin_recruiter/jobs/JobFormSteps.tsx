@@ -363,6 +363,73 @@ export function JobFormStepRequisition({
   const employmentLabels = requisitionEmploymentTypes.map((type) => employmentTypeLabel(type));
   const deadlineBounds = applicationDeadlineBounds();
 
+  const professionField = (
+    <div>
+      {/* Job Industry — hidden on create/edit form (keep tenant primary industry_key for AI prompts).
+      <div>
+        <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-industry">
+          Job Industry
+        </label>
+        <select
+          id="job-industry"
+          className={JOB_FORM_SELECT_CLASS}
+          style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+          value={job.industryKey ?? ""}
+          onChange={(event) => onJobChange("industryKey", event.target.value || null)}
+        >
+          <option value="">Select industry</option>
+          {activeUserFacingIndustries().map((item) => (
+            <option key={item.key} value={item.key}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+        <FieldError error={fieldErrors.industryKey} />
+      </div>
+      */}
+      <label className={JOB_FORM_LABEL_CLASS} htmlFor="profession">
+        Profession
+        <JobFormRequiredMark />
+      </label>
+      <select
+        id="profession"
+        className={JOB_FORM_SELECT_CLASS}
+        style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+        value={job.professionId ?? ""}
+        onChange={(event) => {
+          const nextId = event.target.value || null;
+          const selected = professions.find((item) => item.id === nextId);
+          onJobChange("professionId", nextId);
+          onJobChange("profession", selected?.name ?? null);
+          if ((job.professionId || null) !== nextId) {
+            onJobChange("specialtyId", null);
+          }
+        }}
+      >
+        <option value="">Select Profession</option>
+        {professions.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+      <FieldError error={fieldErrors.professionId} />
+    </div>
+  );
+
+  const payrollEmploymentRadios = employmentLabels.map((label) => (
+    <BrandedRadio
+      key={label}
+      name="employment-type"
+      label={label}
+      checked={Boolean(job.employmentType) && employmentTypeLabel(job.employmentType) === label}
+      onChange={() => {
+        const nextType = employmentTypeFromLabel(label);
+        onJobChange("employmentType", nextType);
+      }}
+    />
+  ));
+
   return (
     <div className="flex flex-1 flex-col">
       <div className={`${JOB_FORM_FIELDS_CLASS} flex-1`}>
@@ -382,7 +449,7 @@ export function JobFormStepRequisition({
             <FieldError error={fieldErrors.internalRequisitionNumber} />
           </div>
           */}
-          <div className="min-[700px]:col-span-2">
+          <div>
             <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-title">
               Job Title
               <JobFormRequiredMark />
@@ -412,7 +479,9 @@ export function JobFormStepRequisition({
               />
               <FieldError error={fieldErrors.internalRequisitionNumber} />
             </div>
-          ) : null}
+          ) : (
+            professionField
+          )}
         </div>
 
         {isSmb ? (
@@ -492,81 +561,32 @@ export function JobFormStepRequisition({
           </div>
         ) : null}
 
-        <div>
-          {/* Job Industry — hidden on create/edit form (keep tenant primary industry_key for AI prompts).
-          <div>
-            <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-industry">
-              Job Industry
-            </label>
-            <select
-              id="job-industry"
-              className={JOB_FORM_SELECT_CLASS}
-              style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
-              value={job.industryKey ?? ""}
-              onChange={(event) => onJobChange("industryKey", event.target.value || null)}
-            >
-              <option value="">Select industry</option>
-              {activeUserFacingIndustries().map((item) => (
-                <option key={item.key} value={item.key}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <FieldError error={fieldErrors.industryKey} />
-          </div>
-          */}
-          <label className={JOB_FORM_LABEL_CLASS} htmlFor="profession">
-            Profession
-            <JobFormRequiredMark />
-          </label>
-          <select
-            id="profession"
-            className={JOB_FORM_SELECT_CLASS}
-            style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
-            value={job.professionId ?? ""}
-            onChange={(event) => {
-              const nextId = event.target.value || null;
-              const selected = professions.find((item) => item.id === nextId);
-              onJobChange("professionId", nextId);
-              onJobChange("profession", selected?.name ?? null);
-              if ((job.professionId || null) !== nextId) {
-                onJobChange("specialtyId", null);
-              }
-            }}
-          >
-            <option value="">Select Profession</option>
-            {professions.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-          <FieldError error={fieldErrors.professionId} />
-        </div>
-
-        <div>
-          <div className="flex flex-col gap-3 min-[700px]:flex-row min-[700px]:flex-wrap min-[700px]:items-center min-[700px]:gap-x-10 min-[700px]:gap-y-3">
-            <span className={`${JOB_FORM_LABEL_CLASS} mb-0 shrink-0`}>
-              Payroll Employment Type
-              <JobFormRequiredMark />
-            </span>
-            <div className={JOB_FORM_RADIO_OPTIONS_CLASS}>
-              {employmentLabels.map((label) => (
-                <BrandedRadio
-                  key={label}
-                  name="employment-type"
-                  label={label}
-                  checked={Boolean(job.employmentType) && employmentTypeLabel(job.employmentType) === label}
-                  onChange={() => {
-                    const nextType = employmentTypeFromLabel(label);
-                    onJobChange("employmentType", nextType);
-                  }}
-                />
-              ))}
+        {isSmb ? (
+          <div className="grid gap-4 min-[700px]:grid-cols-2">
+            {professionField}
+            <div>
+              <span className={JOB_FORM_LABEL_CLASS}>
+                Payroll Employment Type
+                <JobFormRequiredMark />
+              </span>
+              <div className={`${JOB_FORM_RADIO_OPTIONS_CLASS} min-h-10 items-center`}>
+                {payrollEmploymentRadios}
+              </div>
+              <FieldError error={fieldErrors.employmentType} />
             </div>
           </div>
-          <FieldError error={fieldErrors.employmentType} />
-        </div>
+        ) : (
+          <div>
+            <div className="flex flex-col gap-3 min-[700px]:flex-row min-[700px]:flex-wrap min-[700px]:items-center min-[700px]:gap-x-10 min-[700px]:gap-y-3">
+              <span className={`${JOB_FORM_LABEL_CLASS} mb-0 shrink-0`}>
+                Payroll Employment Type
+                <JobFormRequiredMark />
+              </span>
+              <div className={JOB_FORM_RADIO_OPTIONS_CLASS}>{payrollEmploymentRadios}</div>
+            </div>
+            <FieldError error={fieldErrors.employmentType} />
+          </div>
+        )}
 
         {/* Figma: 12px between Job Location and Add Additional Location row */}
         {/* SMB: Job Location is hidden; the server sets it from the work site or company address. */}
@@ -770,7 +790,7 @@ export function JobFormStepRequisition({
           </div>
         </div>
 
-        <div className="grid gap-4 min-[700px]:grid-cols-1">
+        <div className="grid gap-4 min-[700px]:grid-cols-2">
           <PublicField label="Application Deadline">
             <div className="relative">
               <input
@@ -2947,7 +2967,7 @@ export function JobFormWorkflowBanner({
 
   return (
     <div
-      className={`mt-6 overflow-hidden rounded-xl border ${
+      className={`mt-6 shrink-0 overflow-hidden rounded-xl border ${
         hasWorkflow
           ? "border-[color:color-mix(in_srgb,var(--brand-primary)_22%,#E5E7EB)] bg-[color:color-mix(in_srgb,var(--brand-primary)_7%,white)]"
           : "border-amber-200/90 bg-gradient-to-br from-amber-50 to-[#FFFBF5]"

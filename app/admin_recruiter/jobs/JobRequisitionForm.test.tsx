@@ -88,7 +88,10 @@ it("uses the full-width viewport-fitted layout on every step, with no centered c
   expect(container2).toBeTruthy();
   expect(document.querySelector(".min-\\[700px\\]\\:max-w-\\[760px\\]")).toBeNull();
   // Fields scroll inside the card; Back/Continue stay pinned below them.
-  expect(document.querySelector(".job-form-scroll.min-\\[700px\\]\\:overflow-y-auto")).toBeTruthy();
+  const scrollArea = document.querySelector(".job-form-scroll.min-\\[700px\\]\\:overflow-y-auto");
+  expect(scrollArea).toBeTruthy();
+  expect(scrollArea).toHaveClass("space-y-5");
+  expect(scrollArea).not.toHaveClass("flex-col");
   expect(document.querySelector(".min-\\[700px\\]\\:overflow-hidden")).toBeTruthy();
 });
 
