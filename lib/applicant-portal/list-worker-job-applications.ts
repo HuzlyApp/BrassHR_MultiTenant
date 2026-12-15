@@ -5,7 +5,7 @@ import {
   type ApplicationReferenceSource,
 } from "@/lib/jobs/application-reference-source";
 import { applicationStatusLabel } from "@/lib/jobs/application-status";
-import { publicJobDisplayTitle } from "@/lib/jobs/public-application-routing";
+import { jobApplicationUnavailableReason, publicJobDisplayTitle } from "@/lib/jobs/public-application-routing";
 import { buildWorkerResumeFileName } from "@/lib/resume/worker-resume-file-name";
 
 export type WorkerJobApplicationResume = {
@@ -30,6 +30,7 @@ export type WorkerJobApplicationListItem = {
   billRate: string | null;
   agreedPayRate: string | null;
   jobStatus: string | null;
+  requiredTasksUnavailableReason?: string | null;
   appliedAt: string;
   /** How the application was created: applicant (onboarding) or admin (manual upload). */
   referenceSource: ApplicationReferenceSource | null;
@@ -50,6 +51,7 @@ export type WorkerJobApplicationListItem = {
 };
 
 type JobRequisitionJoin = {
+  application_deadline?: string | null;
   public_job_token?: string | null;
   public_title?: string | null;
   source_job_title?: string | null;
@@ -209,7 +211,7 @@ export async function listWorkerJobApplications(
           "ai_match_display_category",
           "ai_analysis",
           "application_statuses(name, system_key, color, application_status_groups(name, description, sort_order))",
-          "job_requisitions(public_job_token, public_title, source_job_title, source_type, employment_type, facility, facility_name, location, status, msp_client, msp_client_name, bill_rate, pay_rate_min, pay_rate_max)",
+          "job_requisitions(application_deadline, public_job_token, public_title, source_job_title, source_type, employment_type, facility, facility_name, location, status, msp_client, msp_client_name, bill_rate, pay_rate_min, pay_rate_max)",
           "tenants:tenant_id(name)",
         ].join(", ")
       )
@@ -337,6 +339,7 @@ export async function listWorkerJobApplications(
       jobPostingPayRate: formatJobPostingPayRange(job),
       agreedPayRate: formatAgreedPayRate(workerResult.data as { hourly_rate?: number | string | null; pay_rate_period?: string | null } | null, job),
       jobStatus: job?.status?.trim() || null,
+      requiredTasksUnavailableReason: jobApplicationUnavailableReason(job),
       appliedAt: String(row.submitted_at || row.created_at || ""),
       referenceSource: normalizeApplicationReferenceSource(row.source),
       status,
