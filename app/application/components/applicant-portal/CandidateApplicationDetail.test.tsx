@@ -10,12 +10,12 @@ import { CandidateApplicationDetail } from "./CandidateApplicationDetail";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function setup() {
+function setup(unavailableReason?: string) {
   const fetchMock = vi.fn(async (_url: string, options?: RequestInit) => ({
     ok: true,
     json: async () => options?.method === "POST" ? { resumeId: "new-resume" } : {
       summary: { fields: [{ label: "Name", value: "QA Candidate" }], references: [{ id: "ref-a", name: "QA Reference", email: "qa@example.invalid", phone: null }], answers: [{ id: "step-a", title: "Availability", fields: [{ label: "can relocate", value: "Yes" }] }] },
-      applications: [{ id: "app-1", jobTitle: "Registered Nurse", companyName: "Clinic", status: "interviewing", statusName: "Interview Scheduled", statusNote: "Interview booked", resume: { id: "old-resume", fileName: "old.pdf" } }],
+      applications: [{ requiredTasksUnavailableReason: unavailableReason, id: "app-1", jobTitle: "Registered Nurse", companyName: "Clinic", status: "interviewing", statusName: "Interview Scheduled", statusNote: "Interview booked", resume: { id: "old-resume", fileName: "old.pdf" } }],
       resumes: [{ id: "saved-1", originalFileName: "saved.pdf", parsingStatus: "completed" }],
     },
   }));
@@ -70,4 +70,12 @@ it("uploads the replacement to the selected job and resets the file control afte
   expect((options?.body as FormData).has("resumeId")).toBe(false);
   expect(screen.getByRole("button", { name: "Update job resume" })).toBeDisabled();
   expect(input.value).toBe("");
+});
+
+it("BUG-569/582 explains unavailable tasks and offers open jobs without entering a dead-end wizard", async () => {
+ const {fetchMock} = setup("This job is no longer accepting applications. Contact the hiring team for help.");
+ await screen.findByText("Registered Nurse"); expect(screen.getByRole("button", {name: "Open required tasks"})).toBeDisabled();
+ expect(screen.getByRole("link", {name: "Browse open jobs"})).toHaveAttribute("href", "/jobs?tenant=clinic");
+ expect(screen.getByText(/Contact the hiring team/)).toBeInTheDocument();
+ fireEvent.click(screen.getByRole("button", {name: "Open required tasks"})); expect(fetchMock.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
 });

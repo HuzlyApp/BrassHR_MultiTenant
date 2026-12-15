@@ -1,12 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "./route";
-const mocks = vi.hoisted(() => ({auth: vi.fn(), link: vi.fn(), row: {data: null as null | {id: string; status: string}, error: null}, eq: vi.fn()}));
+const mocks = vi.hoisted(() => ({auth: vi.fn(), link: vi.fn(), row: {data: null as null | {id: string; status: string; job_requisitions?: {status: string; public_job_token: string}}, error: null}, eq: vi.fn()}));
 vi.mock("@/lib/applicant-portal/request", () => ({requireApprovedApplicant: mocks.auth, readApplicantPortalTenantSlugFromRequest: () => "zippy"}));
 vi.mock("@/lib/onboarding/applicant-continuation-link", () => ({createApplicantContinuationLink: mocks.link}));
 const id = "11111111-1111-4111-8111-111111111111";
 beforeEach(() => {
-  vi.resetAllMocks(); mocks.row.data = {id, status: "new"};
+  vi.resetAllMocks(); mocks.row.data = {id, status: "new", job_requisitions: {status: "open", public_job_token: "job-token"}};
   const query = {select: () => query, eq: mocks.eq, maybeSingle: async () => mocks.row}; mocks.eq.mockReturnValue(query);
   mocks.auth.mockResolvedValue({supabase: {from: () => query}, applicant: {id: "worker-a", tenant_id: "tenant-a"}});
   mocks.link.mockResolvedValue({url: "https://qa.invalid/application/continue?token=mock"});
@@ -38,4 +38,9 @@ it("does not generate a continuation link for another candidate's application", 
 });
 it.each(["archived", "rejected", "withdrawn", "closed"])("does not resume a %s application", async status => {
   mocks.row.data = {id, status}; expect((await request()).status).toBe(409); expect(mocks.link).not.toHaveBeenCalled();
+});
+
+it.each(["closed", "draft", "archived", "paused"])("BUG-569/582 blocks tasks for a %s job before generating any continuation link", async status => {
+ mocks.row.data = {id, status: "new", job_requisitions: {status, public_job_token: "job-token"}};
+ const response = await request(); expect(response.status).toBe(409); expect((await response.json()).error).toContain("Contact the hiring team"); expect(mocks.link).not.toHaveBeenCalled();
 });

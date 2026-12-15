@@ -314,7 +314,7 @@ export function CandidateApplicationsTab({
             <tbody>
               {filtered.map((row) => {
                 const status = applicationStatusBadge(row);
-                const isDraft = row.status === "draft";
+                const isDraft = row.status === "draft" && !row.requiredTasksUnavailableReason;
                 const viewHref = isDraft
                   ? applicantApplicationStatusHref(row.id, tenantSlug)
                   : applicationPath(`/application/candidate/applications?application=${encodeURIComponent(row.id)}`, tenantSlug);
@@ -324,7 +324,7 @@ export function CandidateApplicationsTab({
                     className="cursor-pointer border-b border-[#F3F4F6] last:border-b-0 hover:bg-[#F9FAFB]"
                     onClick={() => router.push(viewHref)}
                   >
-                    <td className="px-4 py-4 text-sm font-medium text-[#111827]">{row.jobTitle}</td>
+                    <td className="px-4 py-4 text-sm font-medium text-[#111827]">{row.jobTitle}{row.requiredTasksUnavailableReason ? <p className="mt-2 max-w-xs text-xs font-normal text-[#64748B]">{row.requiredTasksUnavailableReason}</p> : null}</td>
                     <td className="px-4 py-4">
                       {row.workType ? (
                         <span
