@@ -363,6 +363,84 @@ export function JobFormStepRequisition({
   const employmentLabels = requisitionEmploymentTypes.map((type) => employmentTypeLabel(type));
   const deadlineBounds = applicationDeadlineBounds();
 
+  const professionField = (
+    <div>
+      {/* Job Industry — hidden on create/edit form (keep tenant primary industry_key for AI prompts).
+      <div>
+        <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-industry">
+          Job Industry
+        </label>
+        <select
+          id="job-industry"
+          className={JOB_FORM_SELECT_CLASS}
+          style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+          value={job.industryKey ?? ""}
+          onChange={(event) => onJobChange("industryKey", event.target.value || null)}
+        >
+          <option value="">Select industry</option>
+          {activeUserFacingIndustries().map((item) => (
+            <option key={item.key} value={item.key}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+        <FieldError error={fieldErrors.industryKey} />
+      </div>
+      */}
+      <label className={JOB_FORM_LABEL_CLASS} htmlFor="profession">
+        Profession
+        <JobFormRequiredMark />
+      </label>
+      <select
+        id="profession"
+        className={JOB_FORM_SELECT_CLASS}
+        style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
+        value={job.professionId ?? ""}
+        onChange={(event) => {
+          const nextId = event.target.value || null;
+          const selected = professions.find((item) => item.id === nextId);
+          onJobChange("professionId", nextId);
+          onJobChange("profession", selected?.name ?? null);
+          if ((job.professionId || null) !== nextId) {
+            onJobChange("specialtyId", null);
+          }
+        }}
+      >
+        <option value="">Select Profession</option>
+        {professions.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+      <FieldError error={fieldErrors.professionId} />
+    </div>
+  );
+
+  const applicationDeadlineField = (
+    <PublicField label="Application Deadline">
+      <div className="relative">
+        <input
+          id="application-deadline"
+          type="date"
+          min={deadlineBounds.min}
+          max={deadlineBounds.max}
+          className={`${JOB_FORM_INPUT_CLASS} pr-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:h-10 [&::-webkit-calendar-picker-indicator]:w-10 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
+          value={job.applicationDeadline ?? ""}
+          onChange={(event) => {
+            const next = event.target.value || null;
+            onJobChange("applicationDeadline", next);
+          }}
+        />
+        <Calendar
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
+          aria-hidden
+        />
+      </div>
+      <FieldError error={fieldErrors.applicationDeadline} />
+    </PublicField>
+  );
+
   return (
     <div className="flex flex-1 flex-col">
       <div className={`${JOB_FORM_FIELDS_CLASS} flex-1`}>
@@ -382,7 +460,7 @@ export function JobFormStepRequisition({
             <FieldError error={fieldErrors.internalRequisitionNumber} />
           </div>
           */}
-          <div className="min-[700px]:col-span-2">
+          <div>
             <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-title">
               Job Title
               <JobFormRequiredMark />
@@ -412,7 +490,9 @@ export function JobFormStepRequisition({
               />
               <FieldError error={fieldErrors.internalRequisitionNumber} />
             </div>
-          ) : null}
+          ) : (
+            professionField
+          )}
         </div>
 
         {isSmb ? (
@@ -492,57 +572,12 @@ export function JobFormStepRequisition({
           </div>
         ) : null}
 
-        <div>
-          {/* Job Industry — hidden on create/edit form (keep tenant primary industry_key for AI prompts).
-          <div>
-            <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-industry">
-              Job Industry
-            </label>
-            <select
-              id="job-industry"
-              className={JOB_FORM_SELECT_CLASS}
-              style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
-              value={job.industryKey ?? ""}
-              onChange={(event) => onJobChange("industryKey", event.target.value || null)}
-            >
-              <option value="">Select industry</option>
-              {activeUserFacingIndustries().map((item) => (
-                <option key={item.key} value={item.key}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <FieldError error={fieldErrors.industryKey} />
+        {isSmb ? (
+          <div className="grid gap-4 min-[700px]:grid-cols-2">
+            {professionField}
+            {applicationDeadlineField}
           </div>
-          */}
-          <label className={JOB_FORM_LABEL_CLASS} htmlFor="profession">
-            Profession
-            <JobFormRequiredMark />
-          </label>
-          <select
-            id="profession"
-            className={JOB_FORM_SELECT_CLASS}
-            style={{ backgroundImage: JOB_FORM_SELECT_CHEVRON }}
-            value={job.professionId ?? ""}
-            onChange={(event) => {
-              const nextId = event.target.value || null;
-              const selected = professions.find((item) => item.id === nextId);
-              onJobChange("professionId", nextId);
-              onJobChange("profession", selected?.name ?? null);
-              if ((job.professionId || null) !== nextId) {
-                onJobChange("specialtyId", null);
-              }
-            }}
-          >
-            <option value="">Select Profession</option>
-            {professions.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-          <FieldError error={fieldErrors.professionId} />
-        </div>
+        ) : null}
 
         <div>
           <div className="flex flex-col gap-3 min-[700px]:flex-row min-[700px]:flex-wrap min-[700px]:items-center min-[700px]:gap-x-10 min-[700px]:gap-y-3">
@@ -770,29 +805,11 @@ export function JobFormStepRequisition({
           </div>
         </div>
 
-        <div className="grid gap-4 min-[700px]:grid-cols-1">
-          <PublicField label="Application Deadline">
-            <div className="relative">
-              <input
-                id="application-deadline"
-                type="date"
-                min={deadlineBounds.min}
-                max={deadlineBounds.max}
-                className={`${JOB_FORM_INPUT_CLASS} pr-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-0 [&::-webkit-calendar-picker-indicator]:h-10 [&::-webkit-calendar-picker-indicator]:w-10 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0`}
-                value={job.applicationDeadline ?? ""}
-                onChange={(event) => {
-                  const next = event.target.value || null;
-                  onJobChange("applicationDeadline", next);
-                }}
-              />
-              <Calendar
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
-                aria-hidden
-              />
-            </div>
-            <FieldError error={fieldErrors.applicationDeadline} />
-          </PublicField>
-        </div>
+        {isSmb ? null : (
+          <div className="grid gap-4 min-[700px]:grid-cols-2">
+            {applicationDeadlineField}
+          </div>
+        )}
       </div>
 
       <div className={`${JOB_FORM_FIELDS_CLASS} mt-auto pt-[30px]`}>
@@ -2947,7 +2964,7 @@ export function JobFormWorkflowBanner({
 
   return (
     <div
-      className={`mt-6 overflow-hidden rounded-xl border ${
+      className={`mt-6 shrink-0 overflow-hidden rounded-xl border ${
         hasWorkflow
           ? "border-[color:color-mix(in_srgb,var(--brand-primary)_22%,#E5E7EB)] bg-[color:color-mix(in_srgb,var(--brand-primary)_7%,white)]"
           : "border-amber-200/90 bg-gradient-to-br from-amber-50 to-[#FFFBF5]"

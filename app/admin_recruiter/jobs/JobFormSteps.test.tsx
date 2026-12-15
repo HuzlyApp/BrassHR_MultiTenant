@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { JobFormStepCompensation, JobFormStepRequisition, JobFormStepReview } from "./JobFormSteps";
+import { JobFormStepCompensation, JobFormStepRequisition, JobFormStepReview, JobFormWorkflowBanner } from "./JobFormSteps";
 import { JobDescriptionEditor } from "./JobDescriptionEditor";
 import { JobScreeningQuestionsEditor } from "./JobScreeningQuestionsEditor";
 import { JobReviewEditModal } from "./JobReviewEditModal";
@@ -23,9 +23,22 @@ it("shows Department and Location on the SMB requisition step only", () => {
   const staffing = render(<JobFormStepRequisition {...props} />);
   expect(screen.queryByLabelText(/^Department/)).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/^Location/)).not.toBeInTheDocument();
+  const jobTitle = screen.getByLabelText(/^Job Title/);
+  const profession = screen.getByLabelText(/^Profession/);
+  expect(jobTitle.closest(".grid")).toBe(profession.closest(".grid"));
+  expect(jobTitle.closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
+  expect(screen.getByLabelText("Application Deadline").closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
+
   staffing.rerender(<JobFormStepRequisition {...props} isSmb />);
   expect(screen.getByLabelText(/^Department/)).toBeInTheDocument();
   expect(screen.getByLabelText(/^Location/)).toBeInTheDocument();
+  const smbJobTitle = screen.getByLabelText(/^Job Title/);
+  const smbRequisitionNumber = screen.getByLabelText("Requisition #");
+  const smbProfession = screen.getByLabelText(/^Profession/);
+  expect(smbJobTitle.closest(".grid")).toBe(smbRequisitionNumber.closest(".grid"));
+  expect(smbJobTitle.closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
+  expect(smbProfession.closest(".grid")).toBe(screen.getByLabelText("Application Deadline").closest(".grid"));
+  expect(smbProfession.closest(".grid")).toHaveClass("min-[700px]:grid-cols-2");
 });
 
 it("explains position limits, selects the old value, and bounds typed values", () => {
@@ -225,5 +238,22 @@ describe("review screening questions modal", () => {
         ],
       })
     );
+  });
+});
+
+describe("workflow banner layout", () => {
+  it("prevents flex-column collapse and renders the workflow selection dropdown", () => {
+    const { container } = render(
+      <JobFormWorkflowBanner
+        workflowWarning=""
+        mappingLink="/admin_recruiter/dashboard/onboarding-flows?tab=mappings"
+        canManageWorkflows
+        publishedWorkflows={[{ id: "flow-1", name: "RN Onboarding" }]}
+        onOverrideWorkflow={vi.fn()}
+      />
+    );
+    const banner = container.firstElementChild;
+    expect(banner).toHaveClass("shrink-0", "overflow-hidden");
+    expect(screen.getByLabelText("Override assigned workflow")).toBeInTheDocument();
   });
 });

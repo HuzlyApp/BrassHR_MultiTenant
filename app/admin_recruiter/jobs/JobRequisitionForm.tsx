@@ -1146,7 +1146,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
 
           <div
             className={
-              step === "requisition" || step === "setup"
+              step === "setup"
                 ? "job-form-scroll flex min-h-0 flex-1 flex-col gap-5 min-[700px]:overflow-y-auto min-[700px]:pr-1"
                 : isWideViewportStep
                   ? "job-form-scroll min-h-0 flex-1 space-y-3 min-[700px]:overflow-y-auto min-[700px]:pr-1"
