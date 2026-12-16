@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 
 type Grant = { resourceKey: string; canView: boolean; canEdit: boolean; canDelete: boolean };
 
-type RoleRow = {
+export type RoleRow = {
   roleKey: string;
   label: string;
   description: string;
@@ -89,10 +89,10 @@ function pageNumbers(current: number, total: number): number[] {
   return Array.from({ length: 5 }, (_, index) => start + index);
 }
 
-export default function RolePermissionsPanel({ canEdit }: { canEdit: boolean; canDelete: boolean }) {
+export default function RolePermissionsPanel({ canEdit, initialRoles = null }: { canEdit: boolean; canDelete: boolean; initialRoles?: RoleRow[] | null }) {
   const router = useRouter();
-  const [roles, setRoles] = useState<RoleRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [roles, setRoles] = useState<RoleRow[]>(initialRoles ?? []);
+  const [loading, setLoading] = useState(!initialRoles);
   const [hidden, setHidden] = useState(false);
   const [query, setQuery] = useState("");
   const [roleTypeFilter, setRoleTypeFilter] = useState("all");
@@ -120,8 +120,8 @@ export default function RolePermissionsPanel({ canEdit }: { canEdit: boolean; ca
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!initialRoles) void load();
+  }, [load, initialRoles]);
 
   const filteredRoles = useMemo(() => {
     const needle = query.trim().toLowerCase();

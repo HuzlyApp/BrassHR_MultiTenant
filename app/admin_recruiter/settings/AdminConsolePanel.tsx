@@ -42,7 +42,7 @@ import {
   type ExternalScopeEntry,
   type ExternalScopeType,
 } from "@/lib/auth/external-users";
-import RolePermissionsPanel from "@/app/admin_recruiter/settings/RolePermissionsPanel";
+import RolePermissionsPanel, { type RoleRow } from "@/app/admin_recruiter/settings/RolePermissionsPanel";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import FacilityAccessEditor, { type FacilityAccessValue } from "./FacilityAccessEditor";
 
@@ -450,11 +450,13 @@ export default function AdminConsolePanel({
   canEdit = true,
   canDelete = true,
   initialTab = "admins",
+  initialRoles = null,
 }: {
   embedInSettingsPage?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
   initialTab?: ConsoleTab;
+  initialRoles?: RoleRow[] | null;
 } = {}) {
   // SMB Edition FSD S4: small hiring teams; the Recruiters tab reads "Hiring team".
   const tenantEdition = useSeededTenantEdition();
@@ -871,7 +873,7 @@ export default function AdminConsolePanel({
       </div>
 
       {tab === "roles" ? (
-        <RolePermissionsPanel canEdit={canEdit} canDelete={canDelete} />
+        <RolePermissionsPanel canEdit={canEdit} canDelete={canDelete} initialRoles={initialRoles} />
       ) : (
       <div className="overflow-hidden rounded-lg bg-white">
         {loading ? (
