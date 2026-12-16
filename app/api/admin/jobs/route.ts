@@ -5,7 +5,6 @@ import { JobValidationError, jobValidationHttpStatus, JOB_STATUSES, type JobStat
 import { formatJobMutationFailure, jobMutationSchema } from "@/lib/jobs/validation";
 import {
   bulkDeleteJobRequisitions,
-  listInternalJobs,
   listJobPickerOptions,
   listJobReferenceOptions,
   openJobRequisition,
@@ -19,7 +18,7 @@ import { normalizeJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { parseScreeningQuestionsFromBody } from "@/lib/jobs/screening-questions";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { countApplicantListProfiles } from "@/lib/workers/count-unique-active-candidate-profiles";
+import { loadJobsListData } from "@/lib/admin/load-jobs-list-data";
 import { TenantWaitlistedError } from "@/lib/service-area/errors";
 import { isServiceAreaValidationCode } from "@/lib/service-area/http";
 import { serviceAreaMessage } from "@/lib/service-area/copy";
@@ -106,20 +105,12 @@ export async function GET(req: NextRequest) {
     }
 
     const status = parseJobStatusFilter(req.nextUrl.searchParams.get("status"));
-    const [jobs, tenantResult, totalCandidateCount] = await Promise.all([
-      listInternalJobs(supabase, tenantId, {
-        status,
-        professionId: req.nextUrl.searchParams.get("professionId") || undefined,
-        employmentType: req.nextUrl.searchParams.get("employmentType") || undefined,
-        createdBy: req.nextUrl.searchParams.get("createdBy") || undefined,
-      }),
-      supabase.from("tenants").select("slug, subdomain").eq("id", tenantId).maybeSingle(),
-      countApplicantListProfiles(supabase, tenantId),
-    ]);
-    if (tenantResult.error) throw tenantResult.error;
-    const tenantSlug = String(tenantResult.data?.slug ?? tenantResult.data?.subdomain ?? "")
-      .trim()
-      .toLowerCase();
+    const { jobs, tenantSlug, totalCandidateCount } = await loadJobsListData(supabase, tenantId, {
+      status,
+      professionId: req.nextUrl.searchParams.get("professionId") || undefined,
+      employmentType: req.nextUrl.searchParams.get("employmentType") || undefined,
+      createdBy: req.nextUrl.searchParams.get("createdBy") || undefined,
+    });
     const scopedJobs = externalAccess.isExternal
       ? jobs.filter((job) => matchesExternalJobScope(externalAccess, job as unknown as Record<string, unknown>))
       : jobs;
