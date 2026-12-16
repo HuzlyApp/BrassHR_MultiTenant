@@ -470,7 +470,7 @@ async function loadSyncContext(
       ? current
       : {
           id: asText(application.status_id) ?? "",
-          name: asText(application.status),
+          name: asText(application.status) ?? "",
           systemKey: asText(application.status),
         },
     steps,

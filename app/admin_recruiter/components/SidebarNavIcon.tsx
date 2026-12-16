@@ -21,7 +21,7 @@ type SidebarNavIconProps = {
   sizeClass?: string;
 };
 
-function SidebarIconPlaceholder() {
+function SidebarIconPlaceholder({ sizeClass }: { sizeClass: string }) {
   return (
     <span
       className={`${sizeClass} inline-block shrink-0 rounded-sm bg-[#E2E8F0]`}
@@ -69,7 +69,7 @@ export default function SidebarNavIcon({
   }, [src, tintHex]);
 
   if (!markup) {
-    return <SidebarIconPlaceholder />;
+    return <SidebarIconPlaceholder sizeClass={sizeClass} />;
   }
 
   return (
