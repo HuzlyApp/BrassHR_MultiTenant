@@ -70,7 +70,7 @@ describe("unavailable candidate", () => {
   it.each([403,404])("hides the profile and actions for a %s response", async (status) => {
     mocks.load.mockResolvedValueOnce({ok:false,status,payload:{error:"unavailable"}});
     render(<CandidateDetailChrome><button>Download private document</button></CandidateDetailChrome>);
-    await screen.findByText("Record not found");
+    await screen.findByRole("heading", { name: "Candidate not found" });
     expect(screen.queryByText("Download private document")).not.toBeInTheDocument();
     expect(screen.queryByTestId("job-id")).not.toBeInTheDocument();
   });
@@ -81,4 +81,12 @@ it("does not mount candidate actions while record access is unresolved", () => {
   render(<CandidateDetailChrome><button>Download private document</button></CandidateDetailChrome>);
   expect(screen.getByRole("status")).toHaveTextContent("Loading candidate");
   expect(screen.queryByText("Download private document")).not.toBeInTheDocument();
+});
+
+it("uses the shared missing-record screen for an unavailable candidate", async () => {
+  mocks.load.mockResolvedValueOnce({ ok: false, payload: { error: "Candidate not found" } });
+  render(<CandidateDetailChrome>Private profile content</CandidateDetailChrome>);
+  expect(await screen.findByRole("heading", { name: "Candidate not found" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Back to Applicants" })).toHaveAttribute("href", "/admin_recruiter/applications");
+  expect(screen.queryByText("Private profile content")).not.toBeInTheDocument();
 });
