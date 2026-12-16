@@ -186,3 +186,12 @@ describe("matchesApplicationListSearch", () => {
     expect(matchesApplicationListSearch(gontiRow, "512373")).toBe(true);
   });
 });
+
+describe("literal expression-shaped searches", () => {
+  it("does not normalize braces/operators into an unrelated numeric match", () => {
+    expect(matchesCandidateListSearch({ name: "QA 7 7", email: "qa@example.invalid", phone: "7777777" }, "{{7*7}}")).toBe(false);
+  });
+  it("can find the exact literal expression when it is actually stored", () => {
+    expect(matchesCandidateListSearch({ name: "QA {{7*7}}", email: "qa@example.invalid", phone: "" }, "{{7*7}}")).toBe(true);
+  });
+});

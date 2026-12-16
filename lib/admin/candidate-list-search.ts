@@ -46,6 +46,8 @@ function normalizeSearchComparable(value: string): string {
 
 function includesText(value: string, text: string): boolean {
   if (!text) return false;
+  // Template/expression-looking input is literal text, never a punctuation-stripped numeric search.
+  if (/[{}]/.test(text)) return value.toLowerCase().includes(text.trim().toLowerCase());
   const hay = normalizeSearchComparable(value);
   const needle = normalizeSearchComparable(text);
   if (!needle) return false;
