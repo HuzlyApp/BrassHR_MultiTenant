@@ -52,6 +52,7 @@ describe("validateOwnerSignupDetails", () => {
     zipCode: "90012",
     address1: "123 Main Street",
     address2: "",
+    companySize: "1-10",
   };
 
   it("rejects a partial ZIP when one is provided", () => {
@@ -62,15 +63,51 @@ describe("validateOwnerSignupDetails", () => {
     expect(error).toMatch(/5-digit/i);
   });
 
-  it("allows signup without ZIP or street address", () => {
+  it("allows staffing signup without ZIP, street address, or company size", () => {
     expect(
       validateOwnerSignupDetails({
         ...validBase,
+        isStaffingCompany: true,
+        companySize: "",
         jobTitle: "",
         zipCode: "",
         address1: "",
+        phone: "",
       })
     ).toBeNull();
+  });
+
+  it("requires company size, address, ZIP, and phone for SMB signup", () => {
+    expect(
+      validateOwnerSignupDetails({
+        ...validBase,
+        isStaffingCompany: false,
+        companySize: "",
+        address1: "",
+        zipCode: "",
+        phone: "",
+      })
+    ).toMatch(/company size|employees/i);
+    expect(
+      validateOwnerSignupDetails({
+        ...validBase,
+        isStaffingCompany: false,
+        companySize: "1-10",
+        address1: "",
+        zipCode: "90012",
+        phone: "2135550198",
+      })
+    ).toMatch(/address/i);
+    expect(
+      validateOwnerSignupDetails({
+        ...validBase,
+        isStaffingCompany: false,
+        companySize: "1-10",
+        address1: "123 Main Street",
+        zipCode: "",
+        phone: "2135550198",
+      })
+    ).toMatch(/ZIP/i);
   });
 
   it("requires company name, industry, and staffing answer", () => {
