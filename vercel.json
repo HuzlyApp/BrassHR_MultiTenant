@@ -22,12 +22,5 @@
       "path": "/api/cron/notify-expired-profession-documents",
       "schedule": "15 * * * *"
     }
-  ],
-  "functions": {
-    "**": {
-      "regions": [
-        "iad1"
-      ]
-    }
-  }
+  ]
 }
