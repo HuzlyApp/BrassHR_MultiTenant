@@ -17,6 +17,7 @@ import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client";
 import { applicationCurrentStageMeta } from "@/lib/jobs/application-status";
 import { profileMatchRingColor } from "@/lib/jobs/match-analysis/display";
 import { workTypeLabel } from "@/lib/admin/candidate-profile-view";
+import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
 import { detailLoadError, notFoundMessage } from "@/lib/ui/not-found-message";
 import { GroupedFilterOptions } from "@/app/admin_recruiter/components/GroupedStatusMenu";
 import type {
@@ -540,7 +541,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [workerId]);
+  }, [workerId, setError, setLoading, setProfile]);
 
   useEffect(() => {
     void load();
@@ -629,6 +630,10 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
         </div>
       </div>
     );
+  }
+
+  if (error === notFoundMessage("Candidate") || (!profile && !error)) {
+    return <ResourceNotFound resource="Candidate" href="/admin_recruiter/applications" listLabel="Applicants" />;
   }
 
   if (error || !profile) {
