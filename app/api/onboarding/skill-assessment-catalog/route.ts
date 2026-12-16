@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseUrl } from "@/lib/supabase-env";
 import { resolveTenantIdBySlug } from "@/lib/onboarding/resolve-worker-context";
+import { getTenantEdition } from "@/lib/tenant/smb-gating";
 import { applicantSkillCategories, stripSkillAssessmentCorrectAnswers } from "@/lib/skill-assessment/catalog";
 import { loadSkillAssessmentIntro } from "@/lib/skill-assessment/intro";
 import {
@@ -31,8 +32,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Missing tenant slug or tenantId" }, { status: 400 });
     }
 
-    const record = await loadTenantSkillAssessmentSettings(supabase, tenantId);
-    const published = publishedCatalogForApplicants(record);
+    const [record, edition] = await Promise.all([
+      loadTenantSkillAssessmentSettings(supabase, tenantId),
+      getTenantEdition(supabase, tenantId),
+    ]);
+    const published = publishedCatalogForApplicants(record, edition);
     const catalog = published.scoring.showResultsToApplicant
       ? published
       : stripSkillAssessmentCorrectAnswers(published);
@@ -61,7 +65,7 @@ export async function GET(req: NextRequest) {
         professionId = linked.data?.id ?? professionId;
       }
     }
-    catalog.categories = applicantSkillCategories(catalog, professionId);
+    catalog.categories = applicantSkillCategories(catalog, professionId, { edition });
 
     return NextResponse.json({
       catalog,

@@ -12,7 +12,10 @@ import {
   DEFAULT_SKILL_ASSESSMENT_SCORING,
   SKILL_QUESTION_TYPES,
 } from "@/lib/skill-assessment/types";
-import { createDefaultSkillAssessmentCatalog } from "@/lib/skill-assessment/defaults";
+import {
+  createDefaultSkillAssessmentCatalog,
+  DEFAULT_CLINICAL_SKILL_CATEGORY_IDS,
+} from "@/lib/skill-assessment/defaults";
 
 export const EMPTY_PROFESSION_ASSESSMENT_PROFILE: ProfessionAssessmentProfile = {
   description: null,
@@ -368,10 +371,23 @@ export function reorderItems<T extends { id: string }>(items: T[], fromId: strin
 }
 
 /** Applicant lists omit empty drafts and exact duplicate content, retaining distinct tests. */
-export function applicantSkillCategories(catalog: SkillAssessmentCatalog, professionId?: string | null): SkillCategoryDraft[] {
+export function applicantSkillCategories(
+  catalog: SkillAssessmentCatalog,
+  professionId?: string | null,
+  options?: { edition?: "smb" | "staffing" | null }
+): SkillCategoryDraft[] {
   const seen = new Set<string>();
   return activeSkillCategories(catalog).filter((category) => {
     if (professionId && category.professionId && category.professionId !== professionId) return false;
+    // BUG-553: SMB never shows the built-in clinical seed categories unless an admin linked one
+    // to a profession. Otherwise every SMB job (e.g. Cashier) got nursing questions.
+    if (
+      options?.edition === "smb" &&
+      !category.professionId &&
+      DEFAULT_CLINICAL_SKILL_CATEGORY_IDS.has(category.id)
+    ) {
+      return false;
+    }
     const key = JSON.stringify([category.professionId, category.name.trim().toLowerCase(), category.description, category.instructions, category.questions.map((question) => [
       question.text.trim(), question.description, question.type, question.required, question.points, question.correctAnswer,
       question.options.map((option) => [option.label.trim(), option.points, option.isCorrect]),

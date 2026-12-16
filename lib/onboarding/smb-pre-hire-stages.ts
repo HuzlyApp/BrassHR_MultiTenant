@@ -6,8 +6,9 @@
  * Staffing tenants always get the stage key unchanged.
  *
  * Steps keep their current order (Compliance runs before the offer), so SMB shows six
- * stages in that order. The FSD's five-stage "Offer before Checks & Hire" order waits on
- * product-owner question Q4.
+ * stages in that order. Product-owner decision (Q4, BUG-537, Dec 2026): these six stages are
+ * the SMB default and Checks (compliance) stays before Offer, instead of the FSD's five-stage
+ * "Offer before Checks & Hire" order.
  */
 import type { Edition } from "@/lib/tenant/edition-features";
 

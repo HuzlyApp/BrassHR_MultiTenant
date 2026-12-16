@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { applicantDisplayName } from "@/lib/interviews/format";
 import { PUBLIC_ACCEPTING_JOB_STATUS_QUERY } from "@/lib/jobs/types";
+import { countWorkersCreatedBetween } from "@/lib/dashboard/analytics-counts";
+import { emptyWorkerStatusMetrics, fetchWorkerStatusMetrics } from "@/lib/dashboard/worker-status-metrics";
 import {
   addEasternDays,
   easternDateString,
@@ -86,6 +88,10 @@ export type SmbDashboardPayload = {
     onScheduleToday: { value: number; attendanceRatePct: number | null };
     pendingTimeOff: { value: number };
     openTasks: SmbTrendMetric;
+    /** FSD H2 default KPI set (BUG-534): Active Workers, New Candidates, Newly Onboarded, Hired. */
+    newCandidates: SmbTrendMetric;
+    newlyOnboarded: SmbTrendMetric;
+    hired: { value: number };
   };
   workforce: SmbWorkforceDay[];
   snapshot: {
@@ -347,6 +353,10 @@ export async function buildSmbDashboardPayload(
     upcomingInterviewsRes,
     upcomingTimeOffRes,
     openJobsRes,
+    newCandidatesCurrent,
+    newCandidatesPrevious,
+    convertedPreviousWeekRes,
+    workerStatusMetrics,
   ] = await Promise.all([
     supabase.from("users").select("first_name, last_name").eq("id", userId).maybeSingle(),
     countVisibleDirectoryWorkers(supabase, tenantId),
@@ -447,6 +457,17 @@ export async function buildSmbDashboardPayload(
       .eq("tenant_id", tenantId)
       .in("status", [...PUBLIC_ACCEPTING_JOB_STATUS_QUERY])
       .limit(ROW_LIMIT),
+    // Same definitions as the Staffing overview KPIs, so both editions count alike.
+    countWorkersCreatedBetween(supabase, tenantId, currentStartIso, nowIso).catch(() => 0),
+    countWorkersCreatedBetween(supabase, tenantId, previousStartIso, previousEndIso).catch(() => 0),
+    supabase
+      .from("workers")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .is("archived_at", null)
+      .gte("converted_at", previousStartIso)
+      .lte("converted_at", previousEndIso),
+    fetchWorkerStatusMetrics(supabase, tenantId).catch(() => emptyWorkerStatusMetrics),
   ]);
 
   if (profileRes.error) throw profileRes.error;
@@ -677,6 +698,18 @@ export async function buildSmbDashboardPayload(
           countInWindow(openTaskRows, previousStartIso, previousEndIso)
         ),
       },
+      newCandidates: {
+        value: newCandidatesCurrent,
+        changePct: pctChange(newCandidatesCurrent, newCandidatesPrevious),
+      },
+      newlyOnboarded: {
+        value: joinedThisWeek,
+        changePct: pctChange(
+          joinedThisWeek,
+          convertedPreviousWeekRes.error ? 0 : convertedPreviousWeekRes.count ?? 0
+        ),
+      },
+      hired: { value: workerStatusMetrics.hires },
     },
     workforce,
     snapshot: {
