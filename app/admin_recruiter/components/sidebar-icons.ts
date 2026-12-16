@@ -58,3 +58,9 @@ export function getSidebarIconSrc(type: SidebarIconType, active: boolean): strin
 }
 
 export const SIDEBAR_ICON_SIZE_CLASS = "h-5 w-5";
+/** Icon-only main rail (collapsed / mobile): +2px so icons balance with larger tenant base font. */
+export const SIDEBAR_ICON_COLLAPSED_SIZE_CLASS = "h-[22px] w-[22px]";
+
+export function sidebarIconSizeClass(collapsedRail: boolean): string {
+  return collapsedRail ? SIDEBAR_ICON_COLLAPSED_SIZE_CLASS : SIDEBAR_ICON_SIZE_CLASS;
+}
