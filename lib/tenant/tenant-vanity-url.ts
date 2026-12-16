@@ -1,5 +1,10 @@
 import { ADMIN_RECRUITER_HOME_ROUTE } from "@/app/admin_recruiter/components/sidebar-config";
-import { getEffectiveRootDomain, isRootDomainHost } from "@/lib/tenant/tenant-host-resolution";
+import {
+  extractTenantSubdomainLabel,
+  getEffectiveRootDomain,
+  isRootDomainHost,
+  normalizeHostHeader,
+} from "@/lib/tenant/tenant-host-resolution";
 
 export function pickTenantVanityLabel(tenant: {
   subdomain?: string | null;
@@ -57,16 +62,36 @@ function isUnsupportedVanityHost(hostname: string | null | undefined): boolean {
   );
 }
 
-/** Local and Vercel deployment hosts resolve tenants by query, without custom DNS. */
-export function usesTenantQueryUrls(hostname: string): boolean {
-  return isLocalDevHostname(hostname) || isUnsupportedVanityHost(hostname);
+/**
+ * A deployment served from a host that is neither the root domain (`brasshr.com`,
+ * `www.brasshr.com`) nor a `{tenant}.{root}` vanity host — e.g. `www.testing.brasshr.com`
+ * while ROOT_DOMAIN is `brasshr.com` — cannot hand owners off to `{tenant}.{root}`:
+ * those hosts belong to another deployment, and the session cookies stay behind.
+ */
+function isOutsideRootDomainHost(hostname: string | null | undefined, rootDomain?: string): boolean {
+  const host = normalizeHostHeader(hostname ?? null);
+  const root = rootDomain?.trim().toLowerCase() || getEffectiveRootDomain();
+  if (!host || !root) return false;
+  return !isRootDomainHost(host, root) && !extractTenantSubdomainLabel(host, root);
+}
+
+/**
+ * Local, Vercel deployment, and other non-root hosts resolve tenants by query,
+ * without custom DNS, keeping the owner on the origin where they signed in.
+ */
+export function usesTenantQueryUrls(hostname: string, rootDomain?: string): boolean {
+  return (
+    isLocalDevHostname(hostname) ||
+    isUnsupportedVanityHost(hostname) ||
+    isOutsideRootDomainHost(hostname, rootDomain)
+  );
 }
 
 export function buildTenantWorkspaceUrl(tenant: { slug: string; subdomain: string }, path: string, options: {
   origin?: string;
   rootDomain?: string;
 } = {}): string {
-  if (options.origin && usesTenantQueryUrls(new URL(options.origin).hostname)) {
+  if (options.origin && usesTenantQueryUrls(new URL(options.origin).hostname, options.rootDomain)) {
     const url = new URL(path, options.origin);
     // Slugs stay stable even when the production subdomain is edited.
     url.searchParams.set("tenant", tenant.slug);
@@ -92,7 +117,7 @@ export function buildLaunchPadDomainDisplayUrl(params: {
   if (origin) {
     try {
       const parsed = new URL(origin);
-      if (usesTenantQueryUrls(parsed.hostname)) {
+      if (usesTenantQueryUrls(parsed.hostname, rootDomain)) {
         const url = new URL("/", parsed.origin);
         url.searchParams.set("tenant", subdomain);
         return url.href;
@@ -130,6 +155,8 @@ export function resolveRecruiterDashboardUrl(params: {
 
   if (isLocalDevHostname(host)) return path;
   if (isUnsupportedVanityHost(host) || isUnsupportedVanityHost(root)) return path;
+  // Non-root deployments (e.g. www.testing.{root}) keep the dashboard on the current origin.
+  if (isOutsideRootDomainHost(host, root)) return path;
 
   const vanityHost = `${tenantSubdomain}.${root}`;
   if (host === vanityHost) return path;
