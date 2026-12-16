@@ -395,10 +395,12 @@ export async function loadSessionGrants(input: {
   const supabase = createServiceRoleClient();
   if (!supabase) return forbidden("Permission data unavailable", "unavailable");
 
-  const [godAdmin, resources, opened] = await Promise.all([
+  const [godAdmin, resources, opened, { data: profile, error: profileError }, requestedTenantId] = await Promise.all([
     userIsGodAdmin(supabase, input.user),
     loadResources(supabase),
     authorizeStaffHttpAccess({ user: input.user, pathname: "/api/admin/access", method: "GET", tenantSlug: input.tenantSlug }),
+    timeSpan("db-users-profile", () => supabase.from("users").select("tenant_id, role").eq("id", input.user.id).maybeSingle()),
+    input.tenantSlug?.trim() ? loadRequestedTenantId(supabase, input.tenantSlug).catch(() => null) : Promise.resolve(undefined),
   ]);
   if (godAdmin === "error") return forbidden("Permission data unavailable", "unavailable");
   if (!resources) return forbidden("Permission data unavailable", "unavailable");
@@ -417,20 +419,18 @@ export async function loadSessionGrants(input: {
 
   if (!opened.ok) return opened;
 
-  const { data: profile, error: profileError } = await timeSpan("db-users-profile", () =>
-    supabase.from("users").select("tenant_id, role").eq("id", input.user.id).maybeSingle(),
-  );
   if (profileError) return forbidden("Permission data unavailable", "unavailable");
   const profileRow = profile as { tenant_id?: string | null; role?: string | null } | null;
   const tenantId = await resolveTenantId(
     supabase,
     input.user,
     input.tenantSlug ?? null,
-    normalizeId(profileRow?.tenant_id ?? null)
+    normalizeId(profileRow?.tenant_id ?? null),
+    requestedTenantId
   );
   if (!tenantId) return forbidden("Insufficient permission");
 
-  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }] =
+  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }, edition] =
     await Promise.all([
       timeSpan("db-staff-roles", () =>
         supabase.from("staff_roles").select("key, storage_key, aliases").eq("is_active", true),
@@ -444,6 +444,7 @@ export async function loadSessionGrants(input: {
           .eq("tenant_id", tenantId)
           .maybeSingle(),
       ),
+      getTenantEdition(supabase, tenantId).catch(() => null),
     ]);
   if (aliasError || roleError || membershipError) return forbidden("Permission data unavailable", "unavailable");
 
@@ -477,7 +478,6 @@ export async function loadSessionGrants(input: {
     )
   );
 
-  const edition = await getTenantEdition(supabase, tenantId).catch(() => null);
   return {
     ok: true,
     godAdmin: false,

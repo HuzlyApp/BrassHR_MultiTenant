@@ -3,7 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { authorizeStaffHttpAccess, loadSessionGrants } from "./module-access.server";
 
 const state = vi.hoisted(() => ({
-  tenantRead: false, truncated: false, grantRead: false, grantError: false, foreignGrantOnly: false, rolesPending: null as Promise<unknown> | null,
+  profileReads: 0, tenantRead: false, truncated: false, grantRead: false, grantError: false, foreignGrantOnly: false, rolesPending: null as Promise<unknown> | null,
   active: true, edit: true, resourceRead: false, godRead: null as Promise<unknown> | null,
   profile: null as Promise<unknown> | null,
   filters: [] as Array<[string, string, unknown]>,
@@ -20,7 +20,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
     let resourceKeys: string[] = [];
     const execute = () => {
       if (table === "users" && columns === "god_admin") return state.godRead ?? { data: { god_admin: false }, error: null };
-      if (table === "users") return state.profile ?? { data: { tenant_id: tenantId, role: "admin", is_active: state.active }, error: null };
+      if (table === "users") { state.profileReads++; return state.profile ?? { data: { tenant_id: tenantId, role: "admin", is_active: state.active }, error: null }; }
       if (table === "permission_resources") {
         state.resourceRead = true;
         return { data: [
@@ -72,7 +72,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
 }) }));
 const input = { user: { id: "staff-a", app_metadata: {}, user_metadata: {} } as User, pathname: "/api/admin/jobs", method: "POST" };
 
-beforeEach(() => { state.tenantRead = false; state.truncated = false; state.grantRead = false; state.grantError = false; state.foreignGrantOnly = false; state.rolesPending = null; state.godRead = null; state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; state.editionRead = null; state.staffRolesRead = false; state.grants = null; });
+beforeEach(() => { state.profileReads = 0; state.tenantRead = false; state.truncated = false; state.grantRead = false; state.grantError = false; state.foreignGrantOnly = false; state.rolesPending = null; state.godRead = null; state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; state.editionRead = null; state.staffRolesRead = false; state.grants = null; });
 
 describe("fresh staff authorization reads", () => {
   it("authorizes the bare recruiter landing URL using dashboard grants while rejecting disabled staff", async () => {
@@ -165,6 +165,7 @@ it("BUG-086 begins access catalog loading while session-grant God Admin reads ar
  let release!: (value: unknown) => void; state.godRead = new Promise(resolve => {release = resolve;});
  const pending = loadSessionGrants({user: input.user});
  await vi.waitFor(() => expect(state.resourceRead).toBe(true));
+ expect(state.profileReads).toBe(2);
  release({data: null, error: {message: "read unavailable"}});
  expect(await pending).toMatchObject({ok: false, code: "unavailable"});
 });
