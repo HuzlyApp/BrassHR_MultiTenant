@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import WorkersPage from "./page";
+import WorkersPage from "./WorkersPageClient";
 import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), edition: "staffing", params: new URLSearchParams(), router: { push: vi.fn(), replace: vi.fn() } }));
 const exports = vi.hoisted(() => ({ csv: vi.fn(), xls: vi.fn() }));
@@ -78,4 +78,15 @@ describe("worker directory states", () => {
     expect(screen.getAllByText("Onboarding Person")[0]).toBeInTheDocument();
     expect(screen.queryByText("Active Person")).toBeNull();
   });
+});
+
+it("keeps server workers visible on mount without repeating the directory request", async () => {
+  render(<WorkersPage initialWorkers={[{ id: "seed-worker", candidate_id: "candidate-a", first_name: "Seeded", last_name: "Worker", status: "active" }] as never} />);
+  expect((await screen.findAllByText("Seeded Worker")).length).toBeGreaterThan(0);
+  expect(mocks.fetch.mock.calls.filter(([url]) => String(url).startsWith("/api/admin/employment-workers"))).toHaveLength(0);
+});
+it("loads archived rows through the API after starting with server workers", async () => {
+  render(<WorkersPage initialWorkers={[]} />);
+  fireEvent.click(screen.getByRole("button", { name: "Show archived workers" }));
+  await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/employment-workers?directoryRole=worker&tab=all&archived=1", { cache: "no-store" }));
 });
