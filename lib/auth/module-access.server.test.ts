@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { authorizeStaffHttpAccess, loadSessionGrants } from "./module-access.server";
 
 const state = vi.hoisted(() => ({
+  tenantRead: false, truncated: false, grantRead: false, grantError: false, foreignGrantOnly: false, rolesPending: null as Promise<unknown> | null,
   active: true, edit: true, resourceRead: false, godRead: null as Promise<unknown> | null,
   profile: null as Promise<unknown> | null,
   filters: [] as Array<[string, string, unknown]>,
@@ -16,6 +17,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
   from(table: string) {
     let columns = "";
     let resourceKey = "";
+    let resourceKeys: string[] = [];
     const execute = () => {
       if (table === "users" && columns === "god_admin") return state.godRead ?? { data: { god_admin: false }, error: null };
       if (table === "users") return state.profile ?? { data: { tenant_id: tenantId, role: "admin", is_active: state.active }, error: null };
@@ -29,10 +31,19 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
           { key: "dashboard", page_prefixes: ["/admin_recruiter/home"], api_prefixes: [], always_granted: true },
         ], error: null };
       }
+      if (table === "tenants") { state.tenantRead = true; return { data: { id: tenantId }, error: null }; }
       if (table === "tenant_categories") return state.editionRead ?? { data: { category: state.editionCategory }, error: null };
-      if (table === "staff_roles") { state.staffRolesRead = true; return { data: [{ key: state.role, storage_key: state.role, aliases: [] }], error: null }; }
+      if (table === "staff_roles") { state.staffRolesRead = true; if (state.rolesPending) return state.rolesPending; return { data: [{ key: state.role, storage_key: state.role, aliases: [] }], error: null }; }
       if (table === "tenant_roles") return { data: [{ role_key: state.role }], error: null };
       if (table === "user_roles") return { data: { role: state.role, is_active: true }, error: null };
+      if (table === "tenant_role_permissions" && columns === "role_key, resource_key, can_view, can_edit, can_delete") {
+        state.grantRead = true;
+        const data = resourceKeys.flatMap(key => {
+          const grant = state.grants ? state.grants[key] : { canView: true, canEdit: state.edit, canDelete: false };
+          return grant ? [{ role_key: state.foreignGrantOnly ? "another-role" : state.role, resource_key: key, can_view: grant.canView, can_edit: grant.canEdit, can_delete: grant.canDelete }] : [];
+        });
+        return { data, count: data.length + (state.truncated ? 10 : 0), error: state.grantError ? { message: "Unavailable" } : null };
+      }
       if (table === "tenant_role_permissions") {
         if (state.grants) {
           const grant = state.grants[resourceKey];
@@ -50,6 +61,8 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
         if (key === "resource_key") resourceKey = String(value);
         return query;
       },
+      in(key: string, values: string[]) { if (key === "resource_key") resourceKeys = values; return query; },
+      or() { return query; },
       order() { return query; },
       maybeSingle: async () => execute(),
       then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) { return Promise.resolve(execute()).then(resolve, reject); },
@@ -59,7 +72,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
 }) }));
 const input = { user: { id: "staff-a", app_metadata: {}, user_metadata: {} } as User, pathname: "/api/admin/jobs", method: "POST" };
 
-beforeEach(() => { state.godRead = null; state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; state.editionRead = null; state.staffRolesRead = false; state.grants = null; });
+beforeEach(() => { state.tenantRead = false; state.truncated = false; state.grantRead = false; state.grantError = false; state.foreignGrantOnly = false; state.rolesPending = null; state.godRead = null; state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; state.editionRead = null; state.staffRolesRead = false; state.grants = null; });
 
 describe("fresh staff authorization reads", () => {
   it("authorizes the bare recruiter landing URL using dashboard grants while rejecting disabled staff", async () => {
@@ -154,4 +167,43 @@ it("BUG-086 begins access catalog loading while session-grant God Admin reads ar
  await vi.waitFor(() => expect(state.resourceRead).toBe(true));
  release({data: null, error: {message: "read unavailable"}});
  expect(await pending).toMatchObject({ok: false, code: "unavailable"});
+});
+
+it("starts tenant/resource grant reads while role resolution is pending", async () => {
+  let release!: (value: unknown) => void;
+  state.rolesPending = new Promise(resolve => { release = resolve; });
+  const pending = authorizeStaffHttpAccess(input);
+  await vi.waitFor(() => expect(state.grantRead).toBe(true));
+  expect(state.filters).toContainEqual(["tenant_role_permissions", "tenant_id", tenantId]);
+  release({ data: [{ key: "admin", storage_key: "admin", aliases: [] }], error: null });
+  expect(await pending).toEqual({ ok: true });
+});
+it("does not use a different role's grant from the overlapping batch", async () => {
+  state.foreignGrantOnly = true;
+  expect(await authorizeStaffHttpAccess(input)).toMatchObject({ ok: false, status: 403 });
+});
+it("fails closed if the overlapping grant read fails", async () => {
+  state.grantError = true;
+  expect(await authorizeStaffHttpAccess(input)).toMatchObject({ ok: false, code: "unavailable" });
+});
+
+it("keeps a legitimate role authorized when a large grant batch is truncated", async () => {
+  state.truncated = true; state.foreignGrantOnly = true;
+  expect(await authorizeStaffHttpAccess(input)).toEqual({ ok: true });
+  expect(state.filters).toContainEqual(["tenant_role_permissions", "role_key", "admin"]);
+  expect(state.filters).toContainEqual(["tenant_role_permissions", "resource_key", "hiring"]);
+});
+
+it("starts a safe requested-tenant lookup while the independent profile read is pending", async () => {
+  let release!: (value: unknown) => void;
+  state.profile = new Promise(resolve => { release = resolve; });
+  const pending = authorizeStaffHttpAccess({ ...input, tenantSlug: "tenant-a" });
+  await vi.waitFor(() => expect(state.tenantRead).toBe(true));
+  release({ data: { tenant_id: tenantId, role: "admin", is_active: true }, error: null });
+  expect(await pending).toEqual({ ok: true });
+  expect(state.filters).toContainEqual(["tenants", "is_active", true]);
+});
+it("rejects unsafe tenant slugs without querying the tenant catalog", async () => {
+  expect(await authorizeStaffHttpAccess({ ...input, tenantSlug: "bad.slug" })).toMatchObject({ ok: false, status: 403 });
+  expect(state.tenantRead).toBe(false);
 });
