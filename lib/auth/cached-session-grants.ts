@@ -31,14 +31,16 @@ async function loadViewerStaffAccess(): Promise<StaffAccessRecord | null> {
   if (auth instanceof NextResponse) return null;
 
   const jar = await cookies();
-  const [result, scope] = await Promise.all([
+  const scopePromise = getCachedStaffTenantScope(auth.authUser);
+  const editionPromise = scopePromise.then(scope => scope.mode === "scoped" ? resolveViewerEdition(scope.tenantId) : null);
+  const [result, scope, edition] = await Promise.all([
     loadSessionGrants({ user: auth.authUser, tenantSlug: jar.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null }),
-    getCachedStaffTenantScope(auth.authUser),
+    scopePromise,
+    editionPromise,
   ]);
   if (!result.ok) return null;
   const tenantId = scope.mode === "scoped" ? scope.tenantId : "all";
-  const [edition, externalMfaRequired] = await Promise.all([
-    scope.mode === "scoped" ? resolveViewerEdition(scope.tenantId) : Promise.resolve(null),
+  const [externalMfaRequired] = await Promise.all([
     (async () => {
       if (scope.mode !== "scoped" || result.godAdmin) return false;
       const supabase = createServiceRoleClient();
