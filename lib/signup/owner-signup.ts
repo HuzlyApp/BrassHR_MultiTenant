@@ -2,6 +2,7 @@ import { industryKeyFromLegacyLabel } from "@/lib/ai-catalog/industry-catalog";
 import { isPersonNameTooLong, personNameTooLongMessage } from "@/lib/person-name";
 import { normalizePhoneInput } from "@/lib/phone";
 import {
+  companySizeValidationMessage,
   phoneValidationMessage,
   zipCodeValidationMessage,
 } from "@/lib/tenant/business-info-validation";
@@ -184,6 +185,18 @@ export function validateOwnerSignupDetails(
   if (address1) {
     const address1Error = signupAddress1ValidationMessage(address1);
     if (address1Error) return address1Error;
+  }
+  // NEW-SMB-2: SMB tenants need company profile fields prefilled from signup.
+  if (payload.isStaffingCompany === false) {
+    const companySizeError = companySizeValidationMessage(payload.companySize ?? "", {
+      required: true,
+    });
+    if (companySizeError) return companySizeError;
+    if (!address1) return signupAddress1ValidationMessage("");
+    const smbPhoneError = phoneValidationMessage(payload.phone ?? "", { required: true });
+    if (smbPhoneError) return smbPhoneError;
+    if (!zip) return "ZIP code is required.";
+    if (zip.length < 5) return "Enter a valid 5-digit ZIP code.";
   }
   const address2 = (payload.address2 ?? "").trim();
   if (address2 && address2 !== address1) {
