@@ -17,7 +17,7 @@ describe("worker directory states", () => {
     mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("/departments") ? { departments: [{ id: "department-a", name: "Bakery" }] } : { workers: [] } }));
     render(<WorkersPage />);
     await waitFor(() => expect(screen.getByText("By Department").parentElement).toHaveTextContent("1"));
-    expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/departments", { cache: "no-store" });
+    expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/employment-workers/departments", { cache: "no-store" });
     mocks.edition = "staffing";
   });
   it("offers the onboarding-gated applicant path and exports the filtered directory without selecting rows", async () => {
