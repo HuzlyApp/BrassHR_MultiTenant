@@ -62,36 +62,32 @@ function isUnsupportedVanityHost(hostname: string | null | undefined): boolean {
   );
 }
 
+/** Local and Vercel deployment hosts resolve tenants by query, without custom DNS. */
+export function usesTenantQueryUrls(hostname: string): boolean {
+  return isLocalDevHostname(hostname) || isUnsupportedVanityHost(hostname);
+}
+
 /**
- * A deployment served from a host that is neither the root domain (`brasshr.com`,
- * `www.brasshr.com`) nor a `{tenant}.{root}` vanity host — e.g. `www.testing.brasshr.com`
- * while ROOT_DOMAIN is `brasshr.com` — cannot hand owners off to `{tenant}.{root}`:
- * those hosts belong to another deployment, and the session cookies stay behind.
+ * Owner signup handoff: a deployment served from a host that is neither the root domain
+ * (`brasshr.com`, `www.brasshr.com`) nor a `{tenant}.{root}` vanity host — e.g.
+ * `www.testing.brasshr.com` while ROOT_DOMAIN is `brasshr.com` — must keep the new owner on
+ * its own origin. Sending them to `{workspace}.{root}` leaves the session cookies behind.
  */
-function isOutsideRootDomainHost(hostname: string | null | undefined, rootDomain?: string): boolean {
-  const host = normalizeHostHeader(hostname ?? null);
+export function usesSignupTenantQueryUrls(hostname: string, rootDomain?: string): boolean {
+  if (usesTenantQueryUrls(hostname)) return true;
+  const host = normalizeHostHeader(hostname);
   const root = rootDomain?.trim().toLowerCase() || getEffectiveRootDomain();
   if (!host || !root) return false;
   return !isRootDomainHost(host, root) && !extractTenantSubdomainLabel(host, root);
 }
 
-/**
- * Local, Vercel deployment, and other non-root hosts resolve tenants by query,
- * without custom DNS, keeping the owner on the origin where they signed in.
- */
-export function usesTenantQueryUrls(hostname: string, rootDomain?: string): boolean {
-  return (
-    isLocalDevHostname(hostname) ||
-    isUnsupportedVanityHost(hostname) ||
-    isOutsideRootDomainHost(hostname, rootDomain)
-  );
-}
-
 export function buildTenantWorkspaceUrl(tenant: { slug: string; subdomain: string }, path: string, options: {
   origin?: string;
   rootDomain?: string;
+  /** Keep the tenant on `origin` with `?tenant=` even on a host that normally uses vanity URLs. */
+  queryMode?: boolean;
 } = {}): string {
-  if (options.origin && usesTenantQueryUrls(new URL(options.origin).hostname, options.rootDomain)) {
+  if (options.origin && (options.queryMode || usesTenantQueryUrls(new URL(options.origin).hostname))) {
     const url = new URL(path, options.origin);
     // Slugs stay stable even when the production subdomain is edited.
     url.searchParams.set("tenant", tenant.slug);
@@ -117,7 +113,7 @@ export function buildLaunchPadDomainDisplayUrl(params: {
   if (origin) {
     try {
       const parsed = new URL(origin);
-      if (usesTenantQueryUrls(parsed.hostname, rootDomain)) {
+      if (usesTenantQueryUrls(parsed.hostname)) {
         const url = new URL("/", parsed.origin);
         url.searchParams.set("tenant", subdomain);
         return url.href;
@@ -155,8 +151,6 @@ export function resolveRecruiterDashboardUrl(params: {
 
   if (isLocalDevHostname(host)) return path;
   if (isUnsupportedVanityHost(host) || isUnsupportedVanityHost(root)) return path;
-  // Non-root deployments (e.g. www.testing.{root}) keep the dashboard on the current origin.
-  if (isOutsideRootDomainHost(host, root)) return path;
 
   const vanityHost = `${tenantSubdomain}.${root}`;
   if (host === vanityHost) return path;
