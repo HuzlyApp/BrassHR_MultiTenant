@@ -1,4 +1,4 @@
-import type { ApplicationRow } from "./page";
+import type { ApplicationRow } from "./JobApplicationsClient";
 
 export const FIGMA_DEMO_APPLICANTS: ApplicationRow[] = [
   {
