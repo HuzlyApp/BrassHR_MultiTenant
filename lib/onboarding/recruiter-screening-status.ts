@@ -21,6 +21,9 @@ export function shouldAdvanceToScreeningComplete(
 ): boolean {
   if (!current) return true;
   if (current.systemKey === SCREENING_COMPLETE_SYSTEM_KEY) return false;
+  if (current.systemKey === "new" || PRE_SCREENING_LEGACY_STATUSES.has((current.legacyStatus ?? "").trim().toLowerCase())) {
+    return true;
+  }
   if (current.sortOrder === null) {
     return PRE_SCREENING_LEGACY_STATUSES.has((current.legacyStatus ?? "").trim().toLowerCase());
   }
@@ -70,7 +73,24 @@ export async function advanceApplicationToScreeningComplete(
   const applicationId = params.applicationId?.trim();
   if (!applicationId) return null;
 
-  const target = await getStatusBySystemKey(supabase, params.tenantId, SCREENING_COMPLETE_SYSTEM_KEY);
+  const named = await supabase
+    .from("application_statuses")
+    .select("id, name, sort_order, is_active, system_key")
+    .eq("tenant_id", params.tenantId)
+    .eq("is_active", true);
+  if (named.error) throw named.error;
+  const namedTarget = (named.data ?? []).find((status) => {
+    const name = String(status.name ?? "").trim().toLowerCase();
+    return name === "screening complete" || name === "initial screening complete";
+  });
+  const keyed = await getStatusBySystemKey(supabase, params.tenantId, SCREENING_COMPLETE_SYSTEM_KEY);
+  const target = namedTarget
+    ? {
+        id: String(namedTarget.id),
+        isActive: namedTarget.is_active !== false,
+        sortOrder: typeof namedTarget.sort_order === "number" ? namedTarget.sort_order : 4,
+      }
+    : keyed;
   if (!target?.isActive) return null;
 
   const current = await loadCurrentStatus(supabase, { tenantId: params.tenantId, applicationId });

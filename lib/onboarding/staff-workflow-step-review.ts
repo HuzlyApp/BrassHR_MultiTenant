@@ -48,6 +48,7 @@ import { advanceApplicationToScreeningComplete } from "@/lib/onboarding/recruite
 import { isFollowUpInterviewStep, isInterviewStep } from "@/lib/onboarding/interview-step";
 import { advanceApplicationToInterviewComplete } from "@/lib/onboarding/interview-completion-status";
 import { advanceApplicationToSelected } from "@/lib/onboarding/selected-status";
+import { syncApplicationStatusFromWorkflowProgress } from "@/lib/onboarding/workflow-step-status-sync";
 import {
   allowedStaffActions,
   completionOwnerLabel,
@@ -1164,46 +1165,59 @@ export async function applyStaffWorkflowStepAction(
   });
 
   let applicationStatus: { statusName: string } | null = null;
-  if (action === "complete") {
-    if (ctx.mapped.stepType === RECRUITER_SCREENING_STEP_TYPE) {
-      try {
-        applicationStatus = await advanceApplicationToScreeningComplete(supabase, {
-          tenantId,
-          applicationId: ctx.applicationId,
-          actorUserId: params.actor.userId,
-          origin: params.origin,
-        });
-      } catch (statusError) {
-        console.error("[staff-workflow-step-review] screening status update failed", statusError);
-      }
-    } else if (
-      isInterviewStep({
-        stepKey: ctx.mapped.stepKey,
-        stepType: ctx.mapped.stepType,
-        onboardingType: ctx.mapped.onboardingType,
-        title: ctx.mapped.title,
-      })
-    ) {
-      try {
-        applicationStatus = await advanceApplicationToInterviewComplete(supabase, {
-          tenantId,
-          applicationId: ctx.applicationId,
-          actorUserId: params.actor.userId,
-          origin: params.origin,
-        });
-      } catch (statusError) {
-        console.error("[staff-workflow-step-review] interview status update failed", statusError);
-      }
-    } else if (initial.variant === "selection") {
-      try {
-        applicationStatus = await advanceApplicationToSelected(supabase, {
-          tenantId,
-          applicationId: ctx.applicationId,
-          actorUserId: params.actor.userId,
-          origin: params.origin,
-        });
-      } catch (statusError) {
-        console.error("[staff-workflow-step-review] selected status update failed", statusError);
+  if (action === "complete" || action === "not_required") {
+    try {
+      applicationStatus = await syncApplicationStatusFromWorkflowProgress(supabase, {
+        tenantId,
+        applicationId: ctx.applicationId,
+        actorUserId: params.actor.userId,
+        origin: params.origin,
+        note: `${ctx.mapped.title} marked ${action === "not_required" ? "not required" : "completed"}`,
+      });
+    } catch (statusError) {
+      console.error("[staff-workflow-step-review] workflow status sync failed", statusError);
+    }
+    if (!applicationStatus && action === "complete") {
+      if (ctx.mapped.stepType === RECRUITER_SCREENING_STEP_TYPE) {
+        try {
+          applicationStatus = await advanceApplicationToScreeningComplete(supabase, {
+            tenantId,
+            applicationId: ctx.applicationId,
+            actorUserId: params.actor.userId,
+            origin: params.origin,
+          });
+        } catch (statusError) {
+          console.error("[staff-workflow-step-review] screening status update failed", statusError);
+        }
+      } else if (
+        isInterviewStep({
+          stepKey: ctx.mapped.stepKey,
+          stepType: ctx.mapped.stepType,
+          onboardingType: ctx.mapped.onboardingType,
+          title: ctx.mapped.title,
+        })
+      ) {
+        try {
+          applicationStatus = await advanceApplicationToInterviewComplete(supabase, {
+            tenantId,
+            applicationId: ctx.applicationId,
+            actorUserId: params.actor.userId,
+            origin: params.origin,
+          });
+        } catch (statusError) {
+          console.error("[staff-workflow-step-review] interview status update failed", statusError);
+        }
+      } else if (initial.variant === "selection") {
+        try {
+          applicationStatus = await advanceApplicationToSelected(supabase, {
+            tenantId,
+            applicationId: ctx.applicationId,
+            actorUserId: params.actor.userId,
+            origin: params.origin,
+          });
+        } catch (statusError) {
+          console.error("[staff-workflow-step-review] selected status update failed", statusError);
+        }
       }
     }
   }

@@ -20,6 +20,12 @@ describe("shouldAdvanceToScreeningComplete", () => {
         SCREENING_SORT
       )
     ).toBe(true);
+    expect(
+      shouldAdvanceToScreeningComplete(
+        { systemKey: "new", sortOrder: 10, legacyStatus: "new" },
+        0
+      )
+    ).toBe(true);
   });
 
   it("never moves a candidate backwards or re-applies the same status", () => {
