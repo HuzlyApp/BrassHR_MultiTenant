@@ -66,7 +66,7 @@ export default function FirmaIntegrationPanel() {
         // The stored error is the provider's raw diagnostic (workspace ids, endpoints). It is for
         // logs only; admins get a plain message.
         setProvisioningError(
-          payload.firma_workspace_provisioning_error ? E_SIGNATURE_USER_ERRORS.workspaceUnavailable : null
+          !payload.effective_workspace_id && payload.firma_workspace_provisioning_error ? E_SIGNATURE_USER_ERRORS.workspaceUnavailable : null
         );
       } catch (err) {
         if (!cancelled) {
@@ -148,7 +148,7 @@ export default function FirmaIntegrationPanel() {
   };
 
   const showProvisionButton =
-    !firmaWorkspaceId.trim() &&
+    !effectiveWorkspaceId && !firmaWorkspaceId.trim() &&
     (provisioningStatus === "failed" || provisioningStatus === "not_configured" || !effectiveWorkspaceId);
 
   if (loading || settingsLoading) {
