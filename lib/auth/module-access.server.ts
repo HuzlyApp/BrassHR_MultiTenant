@@ -110,16 +110,9 @@ function classifyLoaded(pathname: string, resources: ResourceRow[]): {
   };
 }
 
-async function resolveTenantId(
-  supabase: SupabaseClient,
-  user: User,
-  tenantSlug: string | null,
-  profileTenantId: string | null
-): Promise<string | null> {
-  const slug = tenantSlug?.trim().toLowerCase() ?? "";
-  const safeSlug = /^[a-z0-9-]{2,63}$/.test(slug) ? slug : "";
-  if (slug && !safeSlug) return null;
-  if (safeSlug) {
+async function loadRequestedTenantId(supabase: SupabaseClient, slug: string): Promise<string | null> {
+  const safeSlug = slug.trim().toLowerCase();
+  if (!/^[a-z0-9-]{2,63}$/.test(safeSlug)) return null;
     const { data, error } = await timeSpan("db-tenants", () =>
       supabase
         .from("tenants")
@@ -129,7 +122,23 @@ async function resolveTenantId(
         .maybeSingle(),
     );
     if (error) return null;
-    const fromSlug = normalizeId((data as { id?: string } | null)?.id ?? null);
+    return normalizeId((data as { id?: string } | null)?.id ?? null);
+}
+
+async function resolveTenantId(
+  supabase: SupabaseClient,
+  user: User,
+  tenantSlug: string | null,
+  profileTenantId: string | null,
+  preloadedTenantId?: string | null
+): Promise<string | null> {
+  const slug = tenantSlug?.trim().toLowerCase() ?? "";
+  const safeSlug = /^[a-z0-9-]{2,63}$/.test(slug) ? slug : "";
+  if (slug && !safeSlug) return null;
+  if (safeSlug) {
+    const fromSlug = preloadedTenantId === undefined
+      ? await loadRequestedTenantId(supabase, safeSlug)
+      : preloadedTenantId;
     if (fromSlug && (sameId(profileTenantId, fromSlug))) {
       noteServerTimingTenant(fromSlug);
       return fromSlug;
@@ -175,14 +184,25 @@ function canonicalRoleKey(raw: string | null | undefined, aliases: AliasRow[], t
 type ResourceGrantRow = { role_key: string; resource_key: string; can_view?: boolean; can_edit?: boolean; can_delete?: boolean };
 
 /** Fetch only this tenant's classified resources while its role is being resolved. */
-async function loadResourceGrants(supabase: SupabaseClient, tenantId: string, resourceKeys: string[]): Promise<ResourceGrantRow[] | "error"> {
-  if (!resourceKeys.length) return [];
-  const { data, error } = await timeSpan("db-grant", () => supabase
+async function loadResourceGrants(supabase: SupabaseClient, tenantId: string, resourceKeys: string[]): Promise<{ rows: ResourceGrantRow[]; truncated: boolean } | "error"> {
+  if (!resourceKeys.length) return { rows: [], truncated: false };
+  const { data, error, count } = await timeSpan("db-grant", () => supabase
     .from("tenant_role_permissions")
-    .select("role_key, resource_key, can_view, can_edit, can_delete")
+    .select("role_key, resource_key, can_view, can_edit, can_delete", { count: "exact" })
     .eq("tenant_id", tenantId)
     .in("resource_key", resourceKeys));
-  return error ? "error" : (data ?? []) as ResourceGrantRow[];
+  const rows = (data ?? []) as ResourceGrantRow[];
+  return error ? "error" : { rows, truncated: count == null || count > rows.length };
+}
+
+/** Large catalogs may exceed the Data API row limit; preserve the precise role/resource lookup. */
+async function loadGrant(supabase: SupabaseClient, tenantId: string, roleKey: string, resourceKey: string): Promise<StoredGrant | null | "error"> {
+  const { data, error } = await timeSpan("db-grant", () => supabase.from("tenant_role_permissions")
+    .select("can_view, can_edit, can_delete").eq("tenant_id", tenantId)
+    .eq("role_key", roleKey).eq("resource_key", resourceKey).maybeSingle());
+  if (error) return "error";
+  if (!data) return null;
+  return { canView: data.can_view === true, canEdit: data.can_edit === true, canDelete: data.can_delete === true };
 }
 
 export async function authorizeStaffHttpAccess(input: {
@@ -205,12 +225,13 @@ async function authorizeStaffHttpAccessUncached(input: {
   const supabase = createServiceRoleClient();
   if (!supabase) return forbidden("Permission data unavailable", "unavailable");
 
-  const [godAdmin, { data: profile, error: profileError }, resources] = await Promise.all([
+  const [godAdmin, { data: profile, error: profileError }, resources, requestedTenantId] = await Promise.all([
     userIsGodAdmin(supabase, input.user),
     timeSpan("db-users-profile", () =>
       supabase.from("users").select("tenant_id, role, is_active").eq("id", input.user.id).maybeSingle(),
     ),
     loadResources(supabase),
+    input.tenantSlug?.trim() ? loadRequestedTenantId(supabase, input.tenantSlug).catch(() => null) : Promise.resolve(undefined),
   ]);
   if (godAdmin === "error") return forbidden("Permission data unavailable", "unavailable");
   if (godAdmin) return { ok: true };
@@ -227,7 +248,8 @@ async function authorizeStaffHttpAccessUncached(input: {
     supabase,
     input.user,
     input.tenantSlug ?? null,
-    normalizeId(profileRow?.tenant_id ?? null)
+    normalizeId(profileRow?.tenant_id ?? null),
+    requestedTenantId
   );
   if (!tenantId) return forbidden("Insufficient permission");
 
@@ -254,7 +276,7 @@ async function authorizeStaffHttpAccessUncached(input: {
       resolveExternalUserAccess(supabase, tenantId, input.user.id).catch(() => ({ isExternal: false as const })),
       classified.kind === "resource" && !classified.alwaysGranted
         ? loadResourceGrants(supabase, tenantId, matchedResourceKeys.map((key) => key ?? "").filter(Boolean))
-        : Promise.resolve([] as ResourceGrantRow[]),
+        : Promise.resolve({ rows: [] as ResourceGrantRow[], truncated: false }),
     ]);
   if (isStaffingOnlyPath(input.pathname)) {
     if (edition === "smb") {
@@ -344,15 +366,16 @@ async function authorizeStaffHttpAccessUncached(input: {
       ? matchedResourceKeys.filter((key) => key && !SMB_GATED_PERMISSION_RESOURCES.has(key))
       : matchedResourceKeys;
   if (resourceGrants === "error") return forbidden("Permission data unavailable", "unavailable");
-  const grants = grantKeys.map((key) => {
+  const grants = await Promise.all(grantKeys.map(async (key) => {
+    if (resourceGrants.truncated) return { key: key ?? "", grant: await loadGrant(supabase, tenantId, roleKey, key ?? "") };
     // The batch includes other roles: only the verified, active membership's canonical role can authorize.
-    const matches = resourceGrants.filter((row) => row.role_key === roleKey && row.resource_key === key);
+    const matches = resourceGrants.rows.filter((row) => row.role_key === roleKey && row.resource_key === key);
     const row = matches[0];
     const grant = matches.length > 1 ? "error" as const : row ? {
       canView: row.can_view === true, canEdit: row.can_edit === true, canDelete: row.can_delete === true,
     } : null;
     return { key: key ?? "", grant };
-  });
+  }));
   if (grants.some((row) => row.grant === "error")) return forbidden("Permission data unavailable", "unavailable");
   const allowed = grants.find((row) => row.grant !== "error" && grantAllows(row.grant, action));
   if (!allowed) return forbidden("Insufficient permission");
