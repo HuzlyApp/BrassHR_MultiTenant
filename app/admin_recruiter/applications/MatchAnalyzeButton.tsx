@@ -141,12 +141,12 @@ export function DeepMatchConfirmDialog({
         <p className="mt-2 text-sm text-[#64748B]">
           This uses a paid model ({modelLabel}) and writes match % and confidence. Continue?
         </p>
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="h-10 rounded-lg border-2 bg-white px-4 text-sm font-semibold transition hover:bg-[color:color-mix(in_srgb,var(--brand-secondary)_6%,white)] disabled:opacity-60"
+            className="inline-flex min-h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border-2 bg-white px-4 py-2.5 text-sm font-semibold leading-6 transition hover:bg-[color:color-mix(in_srgb,var(--brand-secondary)_6%,white)] disabled:opacity-60"
             style={{ borderColor: secondaryColor, color: secondaryColor }}
           >
             Cancel
@@ -155,7 +155,7 @@ export function DeepMatchConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="h-10 rounded-lg px-4 text-sm font-semibold text-white transition hover:brightness-95 disabled:opacity-60"
+            className="inline-flex min-h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-semibold leading-6 text-white transition hover:brightness-95 disabled:opacity-60"
             style={{ backgroundColor: primaryColor, backgroundImage: "none" }}
           >
             Run Deep Match
@@ -196,7 +196,7 @@ export function FollowUpConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="follow-up-confirm-title"
-        className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xl"
+        className="w-full max-w-lg rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xl"
       >
         <h2 id="follow-up-confirm-title" className="text-lg font-semibold text-[#0F172A]">
           Continue to Follow-up?
@@ -205,12 +205,12 @@ export function FollowUpConfirmDialog({
           The Qualification Checklist still has {verifyCount} {itemLabel} that need verification.
           Continue to Follow-up with your screening answers and call context anyway?
         </p>
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="h-10 rounded-lg border-2 bg-white px-4 text-sm font-semibold transition hover:bg-[color:color-mix(in_srgb,var(--brand-secondary)_6%,white)] disabled:opacity-60"
+            className="inline-flex min-h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border-2 bg-white px-4 py-2.5 text-sm font-semibold leading-6 transition hover:bg-[color:color-mix(in_srgb,var(--brand-secondary)_6%,white)] disabled:opacity-60"
             style={{ borderColor: secondaryColor, color: secondaryColor }}
           >
             Stay on checklist
@@ -219,7 +219,7 @@ export function FollowUpConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white transition hover:brightness-95 disabled:opacity-60"
+            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-semibold leading-6 text-white transition hover:brightness-95 disabled:opacity-60"
             style={{ backgroundColor: primaryColor, backgroundImage: "none" }}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}

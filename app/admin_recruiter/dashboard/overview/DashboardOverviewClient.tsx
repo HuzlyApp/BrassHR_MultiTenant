@@ -303,9 +303,9 @@ function NeedsAttentionPanel({ loading, items }: { loading: boolean; items: Atte
                     <p className="truncate text-[10px] leading-[15px] text-[#6B7280]">{item.subtitle}</p>
                   </div>
                 </div>
-                <div className="flex w-[150px] shrink-0 items-center gap-[30px]">
+                <div className="flex shrink-0 items-center gap-4">
                   <span
-                    className={`inline-flex min-w-[77px] items-center justify-center rounded px-2.5 py-1 text-[10px] font-semibold leading-[15px] ${ATTENTION_TONE_CLASS[item.tone]}`}
+                    className={`inline-flex min-h-8 w-max min-w-[77px] shrink-0 items-center justify-center whitespace-nowrap rounded px-3 py-1.5 text-[10px] font-semibold leading-[15px] ${ATTENTION_TONE_CLASS[item.tone]}`}
                   >
                     {item.tag}
                   </span>
