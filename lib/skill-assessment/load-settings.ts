@@ -5,7 +5,8 @@ import {
   normalizeSkillAssessmentCatalog,
   scrubPlaceholderSkillCategories,
 } from "@/lib/skill-assessment/catalog";
-import { createDefaultSkillAssessmentCatalog } from "@/lib/skill-assessment/defaults";
+import { defaultSkillAssessmentCatalogForEdition } from "@/lib/skill-assessment/defaults";
+import { getTenantCategory } from "@/lib/tenant/tenant-category";
 import type { SkillAssessmentApplicantSettings, SkillAssessmentCatalog } from "@/lib/skill-assessment/types";
 import type { TenantOnboardingConfig } from "@/lib/onboarding/types";
 
@@ -70,7 +71,11 @@ export async function loadTenantSkillAssessmentSettings(
   if (error) throw error;
   if (data) return fromRow(data as SettingsRow);
 
-  const draft = createDefaultSkillAssessmentCatalog();
+  // BUG-553: seed SMB tenants with an empty draft instead of the clinical (nursing) catalog.
+  const edition = await getTenantCategory(supabase, tenantId)
+    .then((category) => (category === "SMB" ? "smb" : "staffing"))
+    .catch(() => "staffing" as const);
+  const draft = defaultSkillAssessmentCatalogForEdition(edition);
   const now = new Date().toISOString();
   const insert = {
     tenant_id: tenantId,
@@ -176,9 +181,10 @@ export async function publishTenantSkillAssessment(
 }
 
 export function publishedCatalogForApplicants(
-  record: TenantSkillAssessmentSettingsRecord
+  record: TenantSkillAssessmentSettingsRecord,
+  edition?: "smb" | "staffing" | null
 ): SkillAssessmentCatalog {
-  return record.published ?? createDefaultSkillAssessmentCatalog();
+  return record.published ?? defaultSkillAssessmentCatalogForEdition(edition);
 }
 
 export function publishedApplicantSkillAssessmentSettings(

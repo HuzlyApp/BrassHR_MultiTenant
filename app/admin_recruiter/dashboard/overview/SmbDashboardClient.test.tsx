@@ -30,6 +30,9 @@ const payload: SmbDashboardPayload = {
     onScheduleToday: { value: 22, attendanceRatePct: 92 },
     pendingTimeOff: { value: 2 },
     openTasks: { value: 5, changePct: 21 },
+    newCandidates: { value: 7, changePct: 40 },
+    newlyOnboarded: { value: 3, changePct: null },
+    hired: { value: 11 },
   },
   workforce: [
     { date: "2026-12-07", label: "Mon", scheduled: 12, clockedIn: 10 },
@@ -87,9 +90,14 @@ it("renders the SMB dashboard from /api/admin/smb-dashboard", async () => {
 
   expect(await screen.findByText("Carlos Joe!")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith("/api/admin/smb-dashboard", { cache: "no-store" });
-  expect(screen.getByText("Total Workers")).toBeInTheDocument();
-  expect(screen.getByText("92% attendance rate")).toBeInTheDocument();
-  expect(screen.getByText("Review requests")).toBeInTheDocument();
+  // FSD H2 default KPI set (BUG-534).
+  for (const label of ["Active Workers", "New Candidates", "Newly Onboarded", "Hired"]) {
+    expect(screen.getByText(label)).toBeInTheDocument();
+  }
+  expect(screen.getByText("11")).toBeInTheDocument();
+  expect(screen.getByText("+40%")).toBeInTheDocument();
+  expect(screen.queryByText("Total Workers")).not.toBeInTheDocument();
+  expect(screen.queryByText("Pending Time Off")).not.toBeInTheDocument();
   expect(screen.getAllByText("+12%")).toHaveLength(2);
   expect(screen.getByText("On Track")).toBeInTheDocument();
   expect(screen.getByText("Jessica Williams clocked in")).toBeInTheDocument();

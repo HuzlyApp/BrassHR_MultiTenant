@@ -55,10 +55,11 @@ function buildSidebarProfile(
   const workTypeRaw = primaryApp?.workType || profile?.workTypeSummary?.[0]?.key || null;
 
   // Prefer the specific application status, then overall dynamic status, then candidate fallback
-  const statusLabel = primaryApp?.statusName 
-    || profile?.stats?.overallStatus 
-    || candidate?.statusLabel 
-    || candidate?.status 
+  const statusLabel = view?.primaryApplication?.statusName
+    || primaryApp?.statusName
+    || profile?.stats?.overallStatus
+    || candidate?.statusLabel
+    || candidate?.status
     || null;
 
   const jobName = primaryApp?.jobTitle?.trim() || null;
@@ -269,6 +270,7 @@ export default function HireJourneyClient({
             ...current.primaryApplication,
             statusId: next.statusId,
             status: next.statusName,
+            statusName: next.statusName,
           },
         };
       });

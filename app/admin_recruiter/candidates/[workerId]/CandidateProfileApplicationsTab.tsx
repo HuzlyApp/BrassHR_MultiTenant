@@ -47,9 +47,11 @@ type CandidateProfileApplicationsTabProps = {
 function ApplicationMobileCard({
   row,
   showBillRate,
+  showClientFacility,
 }: {
   row: CandidateProfileApplication;
   showBillRate: boolean;
+  showClientFacility: boolean;
 }) {
   const { matchStatus, matchScore } = applicationMatchFields(row);
   const frozen = isFrozenApplication(row);
@@ -64,16 +66,20 @@ function ApplicationMobileCard({
         {row.jobTitle}
       </Link>
       <dl className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-        <div className="min-w-0">
-          <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">Client</dt>
-          <dd className="mt-0.5 break-words text-[#0F172A]">{displayValue(row.clientName)}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">Facility</dt>
-          <dd className="mt-0.5 break-words text-[#0F172A]">
-            {displayValue(row.facilityName || row.companyName)}
-          </dd>
-        </div>
+        {showClientFacility ? (
+          <>
+            <div className="min-w-0">
+              <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">Client</dt>
+              <dd className="mt-0.5 break-words text-[#0F172A]">{displayValue(row.clientName)}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">Facility</dt>
+              <dd className="mt-0.5 break-words text-[#0F172A]">
+                {displayValue(row.facilityName || row.companyName)}
+              </dd>
+            </div>
+          </>
+        ) : null}
         <div className="min-w-0">
           <dt className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">Location</dt>
           <dd className="mt-0.5 break-words text-[#0F172A]">{displayValue(row.location)}</dd>
@@ -117,8 +123,11 @@ export function CandidateProfileApplicationsTab({
   onScheduleInterview,
 }: CandidateProfileApplicationsTabProps) {
   const canScheduleInterview = applications.some((row) => !isFrozenApplication(row));
+  const isSmb = useSeededTenantEdition() === "smb";
   // SMB FSD A11: bill rate is Staffing-only (the API also strips it for SMB tenants).
-  const showBillRate = useSeededTenantEdition() !== "smb";
+  const showBillRate = !isSmb;
+  // BUG-546: Client / Facility are Staffing (client placement) concepts; SMB jobs have neither.
+  const showClientFacility = !isSmb;
 
   return (
     <section className={`${CARD_CLASS} mt-5 overflow-hidden`}>
@@ -154,7 +163,12 @@ export function CandidateProfileApplicationsTab({
           {/* BUG-148: stacked cards below 768px; desktop/web table unchanged at md+ */}
           <div className="flex flex-col gap-3 p-4 md:hidden">
             {applications.map((row) => (
-              <ApplicationMobileCard key={row.id} row={row} showBillRate={showBillRate} />
+              <ApplicationMobileCard
+                key={row.id}
+                row={row}
+                showBillRate={showBillRate}
+                showClientFacility={showClientFacility}
+              />
             ))}
           </div>
           <div className="hidden overflow-x-auto overscroll-x-contain md:block">
@@ -162,8 +176,12 @@ export function CandidateProfileApplicationsTab({
               <thead>
                 <tr className="border-b border-[#E5E7EB]">
                   <th className={TABLE_HEADER_CLASS}>Job Title</th>
-                  <th className={TABLE_HEADER_CLASS}>Client</th>
-                  <th className={TABLE_HEADER_CLASS}>Facility</th>
+                  {showClientFacility ? (
+                    <>
+                      <th className={TABLE_HEADER_CLASS}>Client</th>
+                      <th className={TABLE_HEADER_CLASS}>Facility</th>
+                    </>
+                  ) : null}
                   <th className={TABLE_HEADER_CLASS}>Location/Rem</th>
                   {showBillRate ? <th className={TABLE_HEADER_CLASS}>Bill Rate</th> : null}
                   <th className={TABLE_HEADER_CLASS}>Agreed Pay Rate</th>
@@ -187,16 +205,20 @@ export function CandidateProfileApplicationsTab({
                           {row.jobTitle}
                         </Link>
                       </td>
-                      <td className={TABLE_CELL_CLASS}>
-                        <span className="block max-w-[140px] truncate">
-                          {displayValue(row.clientName)}
-                        </span>
-                      </td>
-                      <td className={TABLE_CELL_CLASS}>
-                        <span className="block max-w-[160px] truncate">
-                          {displayValue(row.facilityName || row.companyName)}
-                        </span>
-                      </td>
+                      {showClientFacility ? (
+                        <>
+                          <td className={TABLE_CELL_CLASS}>
+                            <span className="block max-w-[140px] truncate">
+                              {displayValue(row.clientName)}
+                            </span>
+                          </td>
+                          <td className={TABLE_CELL_CLASS}>
+                            <span className="block max-w-[160px] truncate">
+                              {displayValue(row.facilityName || row.companyName)}
+                            </span>
+                          </td>
+                        </>
+                      ) : null}
                       <td className={TABLE_CELL_CLASS}>
                         <span className="block max-w-[140px] truncate">
                           {displayValue(row.location)}

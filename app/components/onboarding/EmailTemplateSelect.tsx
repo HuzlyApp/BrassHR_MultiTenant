@@ -5,8 +5,10 @@ import { CARD_BORDER, TEXT_PRIMARY, TEXT_SECONDARY } from "@/app/components/work
 import {
   EMAIL_TEMPLATE_TYPE,
   EMAIL_TEMPLATE_TYPE_LABELS,
+  emailTemplateDisplayLabel,
   isOnboardingEmailTemplateKey,
 } from "@/lib/email-templates/template-keys";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 
 export type EmailTemplateOption = {
   template_key: string;
@@ -32,6 +34,7 @@ export function EmailTemplateSelect({
   onChange,
   disabled = false,
 }: EmailTemplateSelectProps) {
+  const edition = useSeededTenantEdition();
   const [options, setOptions] = useState<EmailTemplateOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +77,7 @@ export function EmailTemplateSelect({
   }, []);
 
   const savedLabel =
-    (value && isOnboardingEmailTemplateKey(value) ? EMAIL_TEMPLATE_TYPE_LABELS[value] : "") ||
+    (value && isOnboardingEmailTemplateKey(value) ? emailTemplateDisplayLabel(value, edition) : "") ||
     templateName ||
     value;
 
@@ -108,10 +111,12 @@ export function EmailTemplateSelect({
         ) : null}
         {options.map((option) => (
           <option key={option.template_key} value={option.template_key}>
-            {option.name ||
-              (isOnboardingEmailTemplateKey(option.template_key)
-                ? EMAIL_TEMPLATE_TYPE_LABELS[option.template_key]
-                : option.template_key)}
+            {edition === "smb" && isOnboardingEmailTemplateKey(option.template_key)
+              ? emailTemplateDisplayLabel(option.template_key, edition)
+              : option.name ||
+                (isOnboardingEmailTemplateKey(option.template_key)
+                  ? EMAIL_TEMPLATE_TYPE_LABELS[option.template_key]
+                  : option.template_key)}
           </option>
         ))}
       </select>

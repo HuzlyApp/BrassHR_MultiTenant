@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { History, Loader2, Pencil, Redo2, Save } from "lucide-react";
 import { useOptionalWorkflowDashboardHeader } from "@/app/admin_recruiter/components/WorkflowDashboardHeaderContext";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 
 const TEXT_PRIMARY = "#101828";
 const CARD_BORDER = "#D0D5DD";
@@ -116,6 +117,7 @@ export function DraftPublishToggle({
 export function useWorkflowBuilderHeaderChrome() {
   const ctx = useOptionalWorkflowDashboardHeader();
   const config = ctx?.headerConfig;
+  const isSmbEdition = useSeededTenantEdition() === "smb";
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(config?.title ?? "");
 
@@ -200,12 +202,15 @@ export function useWorkflowBuilderHeaderChrome() {
               </option>
               <option value="W2">W2</option>
               <option value="1099">1099</option>
-              <option value="RNR">RNR</option>
+              {/* FSD J9 / BUG-536: Recruit and Release is Staffing-only. Keep a legacy RNR value visible so it is not silently blanked. */}
+              {!isSmbEdition || config.employmentType === "RNR" ? <option value="RNR">RNR</option> : null}
             </select>
             <details className="relative">
               <summary aria-label="Employment type help" className="cursor-pointer rounded-full px-1.5 text-xs text-[#475467]">?</summary>
               <p role="note" className="absolute right-0 top-full z-50 mt-2 w-64 max-w-[70vw] rounded-lg border border-[#D0D5DD] bg-white p-3 text-xs font-normal text-[#344054] shadow-lg">
-                For EOR placements, choose the worker&apos;s W2 or 1099 payroll type here and use that same type in the workflow mapping. EOR is selected as the job&apos;s placement model. Choose RNR for Recruit and Release jobs.
+                {isSmbEdition
+                  ? "Choose W2 for employees or 1099 for contractors, and use that same type in the workflow mapping."
+                  : <>For EOR placements, choose the worker&apos;s W2 or 1099 payroll type here and use that same type in the workflow mapping. EOR is selected as the job&apos;s placement model. Choose RNR for Recruit and Release jobs.</>}
               </p>
             </details>
           </div>
@@ -290,6 +295,7 @@ export function useWorkflowBuilderHeaderChrome() {
     return { center, right };
   }, [
     config,
+    isSmbEdition,
     ctx?.canUndo,
     ctx?.canRedo,
     ctx?.onPreview,

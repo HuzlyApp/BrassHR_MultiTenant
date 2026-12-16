@@ -102,6 +102,20 @@ export const NOTIFICATION_CATEGORIES: NotificationCategoryDef[] = [
   },
 ];
 
+/** Staffing-only categories: clients, facilities and job orders do not exist in SMB Edition. */
+const STAFFING_ONLY_CATEGORY_IDS: ReadonlySet<NotificationCategoryId> = new Set(["client_orders"]);
+
+/**
+ * Categories shown in Notification Settings for the tenant's edition (BUG-536 / NEW-SMB-3).
+ * Display only: stored preferences keep every category so nothing is lost if the edition changes.
+ */
+export function notificationCategoriesForEdition(
+  edition: "smb" | "staffing" | null | undefined
+): NotificationCategoryDef[] {
+  if (edition !== "smb") return NOTIFICATION_CATEGORIES;
+  return NOTIFICATION_CATEGORIES.filter((category) => !STAFFING_ONLY_CATEGORY_IDS.has(category.id));
+}
+
 export type ChannelEventPrefs = Record<NotificationEventId, boolean>;
 export type ChannelCategoryEnabled = Record<NotificationCategoryId, boolean>;
 

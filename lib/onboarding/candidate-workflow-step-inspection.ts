@@ -652,6 +652,34 @@ async function identityDocuments(
   return { documents, complete: hasRequiredIdentityDocuments(row) };
 }
 
+
+/**
+ * True when the latest staff "complete" on a candidate step moved it from an open status.
+ * A recruiter verification keeps an already-submitted step completed -> completed; completing it
+ * on the candidate's behalf moves pending / in progress -> completed (BUG-444).
+ */
+export async function stepRecordCompletedOnBehalf(
+  supabase: SupabaseClient,
+  tenantId: string,
+  recordId: string
+): Promise<boolean> {
+  try {
+    const { data, error } = await supabase
+      .from("applicant_workflow_step_events")
+      .select("from_status, to_status")
+      .eq("tenant_id", tenantId)
+      .eq("step_record_id", recordId)
+      .eq("action", "complete")
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (error || !Array.isArray(data) || data.length === 0) return false;
+    const event = data[0] as { from_status?: unknown; to_status?: unknown };
+    return asText(event.to_status) === "completed" && asText(event.from_status) !== "completed";
+  } catch {
+    return false;
+  }
+}
+
 export async function loadCandidateWorkflowStepInspection(
   supabase: SupabaseClient,
   params: {
@@ -780,7 +808,7 @@ export async function loadCandidateWorkflowStepInspection(
   });
   const recordReview = readRecordStaffReview(record);
   const progressReview = readStaffStepReview(progressData);
-  const completedOnBehalf = !staffAction.allowed && progressReview?.decision === "complete";
+  let completedOnBehalf = !staffAction.allowed && progressReview?.decision === "complete";
   const staffReview =
     recordReview && progressReview
       ? Date.parse(progressReview.reviewedAt) > Date.parse(recordReview.reviewedAt)
@@ -1622,6 +1650,16 @@ export async function loadCandidateWorkflowStepInspection(
   }
 
   const candidateStep = !staffAction.allowed && mapped.candidateOwned === true;
+  // BUG-444: an on-behalf completion that only reached the step record (no linked progress row)
+  // otherwise reads as "Submitted by the candidate and verified by a recruiter".
+  if (
+    candidateStep &&
+    !completedOnBehalf &&
+    recordReview?.decision === "complete" &&
+    mapped.status === "completed"
+  ) {
+    completedOnBehalf = await stepRecordCompletedOnBehalf(supabase, tenantId, String(record.id));
+  }
   const authorizationEsign =
     phase !== "post_hire" &&
     isAgreementEsignStep({
