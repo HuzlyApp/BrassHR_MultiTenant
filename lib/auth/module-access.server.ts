@@ -172,29 +172,17 @@ function canonicalRoleKey(raw: string | null | undefined, aliases: AliasRow[], t
   return match?.key ?? null;
 }
 
-async function loadGrant(
-  supabase: SupabaseClient,
-  tenantId: string,
-  roleKey: string,
-  resourceKey: string
-): Promise<StoredGrant | null | "error"> {
-  const { data, error } = await timeSpan("db-grant", () =>
-    supabase
-      .from("tenant_role_permissions")
-      .select("can_view, can_edit, can_delete")
-      .eq("tenant_id", tenantId)
-      .eq("role_key", roleKey)
-      .eq("resource_key", resourceKey)
-      .maybeSingle(),
-  );
-  if (error) return "error";
-  if (!data) return null;
-  const row = data as { can_view?: boolean; can_edit?: boolean; can_delete?: boolean };
-  return {
-    canView: row.can_view === true,
-    canEdit: row.can_edit === true,
-    canDelete: row.can_delete === true,
-  };
+type ResourceGrantRow = { role_key: string; resource_key: string; can_view?: boolean; can_edit?: boolean; can_delete?: boolean };
+
+/** Fetch only this tenant's classified resources while its role is being resolved. */
+async function loadResourceGrants(supabase: SupabaseClient, tenantId: string, resourceKeys: string[]): Promise<ResourceGrantRow[] | "error"> {
+  if (!resourceKeys.length) return [];
+  const { data, error } = await timeSpan("db-grant", () => supabase
+    .from("tenant_role_permissions")
+    .select("role_key, resource_key, can_view, can_edit, can_delete")
+    .eq("tenant_id", tenantId)
+    .in("resource_key", resourceKeys));
+  return error ? "error" : (data ?? []) as ResourceGrantRow[];
 }
 
 export async function authorizeStaffHttpAccess(input: {
@@ -243,7 +231,12 @@ async function authorizeStaffHttpAccessUncached(input: {
   );
   if (!tenantId) return forbidden("Insufficient permission");
 
-  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }, edition, externalAccess] =
+  const matchedResourceKeys =
+    classified.kind === "resource"
+      ? (classified.resourceKeys?.length ? classified.resourceKeys : [classified.resourceKey].filter(Boolean))
+      : [];
+
+  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }, edition, externalAccess, resourceGrants] =
     await Promise.all([
       timeSpan("db-staff-roles", () =>
         supabase.from("staff_roles").select("key, storage_key, aliases").eq("is_active", true),
@@ -259,16 +252,15 @@ async function authorizeStaffHttpAccessUncached(input: {
       ),
       getTenantEdition(supabase, tenantId).catch(() => null),
       resolveExternalUserAccess(supabase, tenantId, input.user.id).catch(() => ({ isExternal: false as const })),
+      classified.kind === "resource" && !classified.alwaysGranted
+        ? loadResourceGrants(supabase, tenantId, matchedResourceKeys.map((key) => key ?? "").filter(Boolean))
+        : Promise.resolve([] as ResourceGrantRow[]),
     ]);
   if (isStaffingOnlyPath(input.pathname)) {
     if (edition === "smb") {
       return forbidden(EDITION_GATED_DETAIL, "edition_gated");
     }
   }
-  const matchedResourceKeys =
-    classified.kind === "resource"
-      ? (classified.resourceKeys?.length ? classified.resourceKeys : [classified.resourceKey].filter(Boolean))
-      : [];
   if (
     edition === "smb" &&
     classified.kind === "resource" &&
@@ -351,9 +343,16 @@ async function authorizeStaffHttpAccessUncached(input: {
     edition === "smb"
       ? matchedResourceKeys.filter((key) => key && !SMB_GATED_PERMISSION_RESOURCES.has(key))
       : matchedResourceKeys;
-  const grants = await Promise.all(
-    grantKeys.map(async (key) => ({ key: key ?? "", grant: await loadGrant(supabase, tenantId, roleKey, key ?? "") }))
-  );
+  if (resourceGrants === "error") return forbidden("Permission data unavailable", "unavailable");
+  const grants = grantKeys.map((key) => {
+    // The batch includes other roles: only the verified, active membership's canonical role can authorize.
+    const matches = resourceGrants.filter((row) => row.role_key === roleKey && row.resource_key === key);
+    const row = matches[0];
+    const grant = matches.length > 1 ? "error" as const : row ? {
+      canView: row.can_view === true, canEdit: row.can_edit === true, canDelete: row.can_delete === true,
+    } : null;
+    return { key: key ?? "", grant };
+  });
   if (grants.some((row) => row.grant === "error")) return forbidden("Permission data unavailable", "unavailable");
   const allowed = grants.find((row) => row.grant !== "error" && grantAllows(row.grant, action));
   if (!allowed) return forbidden("Insufficient permission");
