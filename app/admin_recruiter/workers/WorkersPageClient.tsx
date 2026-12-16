@@ -187,7 +187,7 @@ export default function WorkersPageClient({ initialWorkers = null }: { initialWo
   useEffect(() => {
     if (!isSmb) return;
     let current = true;
-    void fetch("/api/admin/departments", { cache: "no-store" }).then(async (response) => {
+    void fetch("/api/admin/employment-workers/departments", { cache: "no-store" }).then(async (response) => {
       if (!response.ok) return;
       const payload = await response.json();
       if (current) setDepartments(payload.departments ?? []);
