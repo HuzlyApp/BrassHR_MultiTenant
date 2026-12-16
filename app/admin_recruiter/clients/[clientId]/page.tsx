@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
 import toast from "react-hot-toast";
 import { ArrowLeft, Building2, MapPin, Phone, Pencil, Archive, RotateCcw, UserRound } from "lucide-react";
 import { validateClientCompanyName } from "@/lib/clients/validation";
@@ -119,6 +120,10 @@ export default function ClientDetailPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!loading && !client && error === notFoundMessage("Client")) {
+    return <ResourceNotFound resource="Client" href="/admin_recruiter/clients" listLabel="Clients" />;
   }
 
   return (
