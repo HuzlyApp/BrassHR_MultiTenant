@@ -77,7 +77,7 @@ export default function DetailedCandidateHeader({
   location,
   statusLabel,
   applicationDate,
-  jobId,
+  jobId: _jobId,
   source,
   progressPercent,
   progressInProgress,
@@ -285,7 +285,9 @@ export default function DetailedCandidateHeader({
 
             <div className="w-full min-w-0 max-w-full shrink-0 space-y-2.5 overflow-hidden border-t border-[#E5E7EB] pt-4 text-sm max-[599px]:text-xs lg:w-[280px] lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
               <MetaRow label="Application Date" value={applicationDate?.trim() || "—"} />
+              {/* Internal job ID is not shown on the applicant details screen.
               {jobId?.trim() ? <MetaRow label="Job ID" value={jobId.trim()} breakAll /> : null}
+              */}
               <MetaRow label="Source" value={source?.trim() && source.trim() !== "—" ? source.trim() : "—"} />
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <span className="shrink-0 text-[#6B7280]">Current Status</span>
