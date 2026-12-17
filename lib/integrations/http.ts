@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { JobValidationError } from "@/lib/jobs/types";
 
+/** SQL-like tautology text that the upstream firewall rejects as an HTML error. */
+export function hasUnsupportedInboundSearchSyntax(value: string): boolean {
+  return /\b(?:or|and)\s+\d+\s*=\s*\d+\s*--/i.test(value);
+}
+
 /** Reject unsupported query syntax before the upstream firewall turns it into an HTML error. */
 export function validateInboundSearchText(value: string, field: string): void {
-  if (/\b(?:or|and)\s+\d+\s*=\s*\d+\s*--/i.test(value)) {
+  if (hasUnsupportedInboundSearchSyntax(value)) {
     throw new JobValidationError(`${field} contains unsupported search syntax`, {}, "VALIDATION_ERROR");
   }
 }

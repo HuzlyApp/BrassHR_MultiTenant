@@ -3,7 +3,7 @@ import { createInboundJob, searchInboundJob } from "./jobs";
 import { saveJobRequisition } from "@/lib/jobs/service";
 import { validatePublishableJob } from "@/lib/jobs/validation";
 
-vi.mock("@/lib/jobs/service", () => ({saveJobRequisition: vi.fn()}));
+vi.mock("@/lib/jobs/service", () => ({saveJobRequisition: vi.fn(), jobRowToInput: vi.fn((row: Record<string, unknown>) => row)}));
 const body = {source_type: "Internal", employment_type: "W2", title: "QA-TEST Nurse"};
 beforeEach(() => vi.resetAllMocks());
 

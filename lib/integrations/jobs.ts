@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeJobDescriptionInput } from "@/lib/jobs/generate-job-description/sanitize-html";
 import { normalizeJobFormLocationForStorage } from "@/lib/location/city-state";
-import { saveJobRequisition } from "@/lib/jobs/service";
+import { jobRowToInput, saveJobRequisition } from "@/lib/jobs/service";
 import {
   EMPLOYMENT_TYPES,
   PLACEMENT_TYPES,
@@ -17,7 +17,7 @@ import {
 import { JobValidationError } from "@/lib/jobs/types";
 import { jobRequisitionInputSchema, jobTitleValidationError } from "@/lib/jobs/validation";
 import { isUuid } from "@/lib/validation/uuid";
-import { validateInboundSearchText } from "@/lib/integrations/http";
+import { hasUnsupportedInboundSearchSyntax, validateInboundSearchText } from "@/lib/integrations/http";
 import { locationFromFreeText } from "@/lib/service-area/normalize";
 import { isRemoteJobLocationType } from "@/lib/service-area/location-type";
 
@@ -275,6 +275,148 @@ function mapBodyToJobInput(body: InboundCreateJobBody): {
   };
 }
 
+function bodyHasValue(body: InboundCreateJobBody, ...keys: string[]): boolean {
+  return keys.some((key) => body[key] !== undefined && body[key] !== null && body[key] !== "");
+}
+
+function inboundExternalReqId(body: InboundCreateJobBody): string | null {
+  return asString(body.external_req_id) ?? asString(body.external_requisition_id);
+}
+
+function overlayProvidedInboundFields(
+  stored: JobRequisitionInput,
+  body: InboundCreateJobBody
+): JobRequisitionInput {
+  const next = { ...stored };
+  const description = asString(body.description) ?? asString(body.public_description);
+  if (description) next.publicDescription = normalizeJobDescriptionInput(description);
+  if (asString(body.shift_type)) next.shiftType = asString(body.shift_type);
+  if (asString(body.compensation_type)) next.compensationType = asString(body.compensation_type);
+  if (asString(body.rate_unit)) next.payRatePeriod = asString(body.rate_unit);
+  if (asString(body.industry_key)) next.industryKey = asString(body.industry_key);
+  if (asString(body.profession)) next.profession = asString(body.profession);
+  if (asString(body.location)) next.location = asString(body.location);
+  if (asString(body.location_type)) next.jobLocationType = asString(body.location_type);
+  if (Array.isArray(body.remote_allowed_states)) {
+    next.remoteAllowedStates = body.remote_allowed_states.map(String);
+  }
+  const payRate = asNumber(body.pay_rate);
+  if (payRate != null) {
+    if (payRate < 0) {
+      throw new JobValidationError("pay_rate must be a finite, non-negative number", {}, "VALIDATION_ERROR");
+    }
+    next.payRateMin = payRate;
+    next.payRateMax = payRate;
+    next.suggestedPayRate = payRate;
+  }
+  return next;
+}
+
+function mergeStoredJobForPublish(
+  stored: JobRequisitionInput,
+  mapped: JobRequisitionInput | null,
+  body: InboundCreateJobBody
+): JobRequisitionInput {
+  if (!mapped) return overlayProvidedInboundFields(stored, body);
+  return {
+    ...stored,
+    ...mapped,
+    publicDescription: bodyHasValue(body, "description", "public_description")
+      ? mapped.publicDescription
+      : stored.publicDescription ?? mapped.publicDescription,
+    sourceJobDetails: bodyHasValue(body, "source_description")
+      ? mapped.sourceJobDetails
+      : stored.sourceJobDetails ?? mapped.sourceJobDetails,
+    shiftType: bodyHasValue(body, "shift_type") ? mapped.shiftType : stored.shiftType ?? mapped.shiftType,
+    compensationType: bodyHasValue(body, "compensation_type")
+      ? mapped.compensationType
+      : stored.compensationType ?? mapped.compensationType,
+    payRatePeriod: bodyHasValue(body, "rate_unit")
+      ? mapped.payRatePeriod
+      : stored.payRatePeriod ?? mapped.payRatePeriod,
+    payRateMin: bodyHasValue(body, "pay_rate") ? mapped.payRateMin : stored.payRateMin ?? mapped.payRateMin,
+    payRateMax: bodyHasValue(body, "pay_rate") ? mapped.payRateMax : stored.payRateMax ?? mapped.payRateMax,
+    suggestedPayRate: bodyHasValue(body, "pay_rate")
+      ? mapped.suggestedPayRate
+      : stored.suggestedPayRate ?? mapped.suggestedPayRate,
+    industryKey: bodyHasValue(body, "industry_key")
+      ? mapped.industryKey
+      : stored.industryKey ?? mapped.industryKey,
+    profession: bodyHasValue(body, "profession") ? mapped.profession : stored.profession ?? mapped.profession,
+    professionId: bodyHasValue(body, "profession")
+      ? mapped.professionId ?? stored.professionId
+      : stored.professionId ?? mapped.professionId,
+    location: bodyHasValue(body, "location") ? mapped.location : stored.location ?? mapped.location,
+    jobLocationType: bodyHasValue(body, "location_type")
+      ? mapped.jobLocationType
+      : stored.jobLocationType ?? mapped.jobLocationType,
+    remoteAllowedStates: bodyHasValue(body, "remote_allowed_states")
+      ? mapped.remoteAllowedStates
+      : stored.remoteAllowedStates ?? mapped.remoteAllowedStates,
+    publicTitle: bodyHasValue(body, "title", "public_title", "source_job_title")
+      ? mapped.publicTitle
+      : stored.publicTitle ?? mapped.publicTitle,
+    sourceJobTitle: bodyHasValue(body, "source_job_title", "title")
+      ? mapped.sourceJobTitle
+      : stored.sourceJobTitle ?? mapped.sourceJobTitle,
+    employmentType: bodyHasValue(body, "employment_type") ? mapped.employmentType : stored.employmentType,
+    sourceType: bodyHasValue(body, "source_type") ? mapped.sourceType : stored.sourceType,
+    placementType: bodyHasValue(body, "placement_type") ? mapped.placementType : stored.placementType,
+    externalRequisitionId: stored.externalRequisitionId ?? mapped.externalRequisitionId,
+  };
+}
+
+function inboundBodyFromStoredJob(
+  stored: JobRequisitionInput,
+  externalReqId: string,
+  body: InboundCreateJobBody
+): InboundCreateJobBody {
+  return {
+    source_type: stored.sourceType,
+    employment_type: stored.employmentType,
+    title: stored.publicTitle,
+    public_title: stored.publicTitle,
+    source_job_title: stored.sourceJobTitle,
+    profession: stored.profession,
+    placement_type: stored.placementType,
+    location: stored.location,
+    external_req_id: externalReqId,
+    description: stored.publicDescription,
+    source_description: stored.sourceJobDetails,
+    shift_type: stored.shiftType,
+    compensation_type: stored.compensationType,
+    pay_rate: stored.suggestedPayRate ?? stored.payRateMin,
+    rate_unit: stored.payRatePeriod,
+    industry_key: stored.industryKey,
+    location_type: stored.jobLocationType,
+    remote_allowed_states: stored.remoteAllowedStates,
+    ...body,
+    status: "open",
+  };
+}
+
+async function loadStoredJobInput(
+  supabase: SupabaseClient,
+  tenantId: string,
+  jobId: string
+): Promise<JobRequisitionInput> {
+  const { data, error } = await supabase
+    .from("job_requisitions")
+    .select("*, professions(name)")
+    .eq("tenant_id", tenantId)
+    .eq("id", jobId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new JobValidationError("Job not found", {}, "NOT_FOUND");
+  const stored = jobRowToInput(data as Record<string, unknown>);
+  stored.externalRequisitionId =
+    (data.external_req_id ? String(data.external_req_id) : null) ??
+    (data.external_requisition_id ? String(data.external_requisition_id) : null) ??
+    stored.externalRequisitionId ??
+    null;
+  return stored;
+}
+
 function toJobSummary(data: Record<string, unknown>): InboundJobSummary {
   return {
     id: String(data.id),
@@ -341,42 +483,62 @@ export async function createInboundJob(
     body: InboundCreateJobBody;
   }
 ): Promise<InboundJobSummary> {
-  const mapped = mapBodyToJobInput(input.body);
+  const status = normalizeStatus(input.body.status);
+  const externalReqId = inboundExternalReqId(input.body);
+  let mapped = status === "open" && externalReqId ? null : mapBodyToJobInput(input.body);
   let existingDraftId: string | undefined;
+  let publishInput = mapped?.input ?? null;
 
-  if (mapped.externalReqId) {
+  if (externalReqId) {
     const existing = await findJobByExternalReqId(
       supabase,
       input.tenantId,
-      mapped.externalReqId
+      externalReqId
     );
     if (existing) {
-      const incomingTitle = mapped.input.sourceType === "MSP"
-        ? mapped.input.sourceJobTitle ?? mapped.input.publicTitle
-        : mapped.input.publicTitle;
+      const inboundSource = asString(input.body.source_type)?.toLowerCase();
+      const incomingTitle = mapped
+        ? mapped.input.sourceType === "MSP"
+          ? mapped.input.sourceJobTitle ?? mapped.input.publicTitle
+          : mapped.input.publicTitle
+        : inboundSource === "internal"
+          ? asString(input.body.title) ?? asString(input.body.public_title)
+          : asString(input.body.source_job_title) ?? asString(input.body.title) ?? asString(input.body.public_title);
+      const incomingLocation = asString(input.body.location) ?? mapped?.input.location ?? null;
       const titleChanged = Boolean(
         incomingTitle &&
           existing.rawTitle &&
           normalizeTitleForCompare(incomingTitle) !== normalizeTitleForCompare(existing.rawTitle)
       );
       const locationChanged = Boolean(
-        mapped.input.location &&
+        incomingLocation &&
           existing.location &&
-          normalizeLocationForCompare(mapped.input.location) !== normalizeLocationForCompare(existing.location)
+          normalizeLocationForCompare(incomingLocation) !== normalizeLocationForCompare(existing.location)
       );
       if (titleChanged || locationChanged) {
         throw new JobValidationError(
-          `Job with external_req_id "${mapped.externalReqId}" already exists with different attributes.`,
-          { externalRequisitionId: `Job with external_req_id "${mapped.externalReqId}" already exists with different attributes` },
+          `Job with external_req_id "${externalReqId}" already exists with different attributes.`,
+          { externalRequisitionId: `Job with external_req_id "${externalReqId}" already exists with different attributes` },
           "CONFLICT"
         );
       }
-      if (existing.status === "draft" && mapped.status === "open") existingDraftId = existing.id;
-      else return { ...existing, created: false };
+      if (existing.status === "draft" && status === "open") {
+        existingDraftId = existing.id;
+        const stored = await loadStoredJobInput(supabase, input.tenantId, existing.id);
+        mapped = mapBodyToJobInput(inboundBodyFromStoredJob(stored, externalReqId, input.body));
+        publishInput = mergeStoredJobForPublish(stored, mapped.input, input.body);
+      } else {
+        return { ...existing, created: false };
+      }
     }
   }
 
-  const jobSourceId = await resolveJobSourceId(supabase, mapped.jobSourceCode);
+  if (!publishInput) {
+    mapped = mapBodyToJobInput(input.body);
+    publishInput = mapped.input;
+  }
+
+  const jobSourceId = await resolveJobSourceId(supabase, mapped?.jobSourceCode ?? asString(input.body.job_source_code));
   const actorUserId = await resolveInboundActorUserId(
     supabase,
     input.tenantId,
@@ -387,9 +549,9 @@ export async function createInboundJob(
     supabase,
     input.tenantId,
     actorUserId,
-    mapped.input,
+    publishInput,
     {
-      publish: mapped.status === "open",
+      publish: status === "open",
       enforceServiceArea: true,
       ...(existingDraftId ? { jobId: existingDraftId } : {}),
     }
@@ -423,11 +585,11 @@ export async function createInboundJob(
   return {
     id: jobId,
     external_req_id:
-      mapped.externalReqId ??
+      externalReqId ??
       (job.external_req_id ? String(job.external_req_id) : null) ??
       (job.external_requisition_id ? String(job.external_requisition_id) : null),
-    title: String(job.public_title ?? job.title ?? mapped.input.publicTitle ?? ""),
-    status: String(job.status ?? mapped.status),
+    title: String(job.public_title ?? job.title ?? publishInput.publicTitle ?? ""),
+    status: String(job.status ?? status),
     created: !existingDraftId,
   };
 }
@@ -458,7 +620,8 @@ export async function searchInboundJob(
   }
 
   const id = paramKey === "id" ? paramVal : null;
-  validateInboundSearchText(paramVal, paramKey);
+  // external_req_id search treats unsupported syntax as a literal miss (404), not a 400.
+  if (paramKey !== "external_req_id") validateInboundSearchText(paramVal, paramKey);
   if (id && !isUuid(id)) throw new JobValidationError("id must be a valid UUID", {}, "VALIDATION_ERROR");
   const externalReqId = paramKey === "external_req_id" ? paramVal : null;
   const title = paramKey === "title" ? paramVal : null;
@@ -478,6 +641,8 @@ export async function searchInboundJob(
   }
 
   if (externalReqId) {
+    // Literal search: injection-style text cannot match a stored requisition id (BUG-499).
+    if (hasUnsupportedInboundSearchSyntax(externalReqId)) return null;
     return findJobByExternalReqId(supabase, tenantId, externalReqId);
   }
 
