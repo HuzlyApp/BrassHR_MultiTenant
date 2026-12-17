@@ -11,18 +11,12 @@ import {
   type CSSProperties,
 } from "react";
 import {
-  AlertTriangle,
+  Calendar,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
-  LayoutGrid,
-  List as ListIcon,
-  MapPin,
   Plane,
-  Plus,
-  SlidersHorizontal,
-  User,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -30,16 +24,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
-import type { ScheduleViewMode } from "@/app/admin_recruiter/scheduling/SchedulingSubNav";
-import ScheduleCoverageGrid, {
-  type AddShiftPrefill,
-} from "@/app/admin_recruiter/scheduling/ScheduleCoverageGrid";
 import {
-  buildCoverageGroups,
-  coverageStats,
-  overtimeHours,
-  scheduledHours as sumScheduledHours,
-} from "@/lib/scheduling/schedule-coverage";
+  SchedulingSubNav,
+  type ScheduleViewMode,
+} from "@/app/admin_recruiter/scheduling/SchedulingSubNav";
 import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import SettingsSelect from "@/app/admin_recruiter/settings/SettingsSelect";
 import { adminWorkerProfileHref } from "@/app/admin_recruiter/workers/worker-profile-links";
@@ -61,6 +49,7 @@ import {
   parseEmployeeScheduleShiftInput,
   calendarViewRange,
   matchesScheduleEmployeeFilters,
+  type CalendarRangeView,
   type ScheduleEmployeeFilters,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
@@ -79,27 +68,6 @@ const SCHEDULE_SITE_TERMS = {
 } as const;
 
 type RangePreset = "this_week" | "next_7" | "next_14" | "next_30" | "custom";
-
-/** Reference toolbar: Day · Week · 2 Weeks · Month (custom = picked from the date-range menu). */
-type ScheduleRangeView = "day" | "week" | "2week" | "month" | "custom";
-
-/** Calendar layout: coverage grid (positions × days) or per-worker rows. */
-type ScheduleLayout = "coverage" | "workers";
-
-const RANGE_VIEW_OPTIONS: Array<{ id: Exclude<ScheduleRangeView, "custom">; label: string }> = [
-  { id: "day", label: "Day" },
-  { id: "week", label: "Week" },
-  { id: "2week", label: "2 Weeks" },
-  { id: "month", label: "Month" },
-];
-
-function scheduleViewRange(view: Exclude<ScheduleRangeView, "custom">, anchor: Date): { start: Date; end: Date } {
-  if (view === "2week") {
-    const start = startOfEasternWeek(startOfEasternDay(anchor));
-    return { start, end: addEasternDays(start, 13) };
-  }
-  return calendarViewRange(view, anchor);
-}
 
 function employeeJobHref(employee: EmployeeScheduleEmployee): string {
   if (employee.jobId) {
@@ -143,22 +111,22 @@ function formatRangeLabel(start: Date, end: Date): string {
   const p2 = getEasternParts(end);
   const m1 = formatEastern(start, { month: "short" });
   const m2 = formatEastern(end, { month: "short" });
-  if (start.getTime() === end.getTime()) {
-    return `${formatEastern(start, { weekday: "short" })}, ${m1} ${p1.day}, ${p1.year}`;
-  }
   if (p1.year === p2.year && p1.month === p2.month) {
-    return `${m1} ${p1.day} – ${p2.day}, ${p1.year}`;
+    return `${m1} ${p1.day} - ${p2.day}, ${p1.year}`;
   }
   if (p1.year === p2.year) {
-    return `${m1} ${p1.day} – ${m2} ${p2.day}, ${p1.year}`;
+    return `${m1} ${p1.day} - ${m2} ${p2.day}, ${p1.year}`;
   }
-  return `${m1} ${p1.day}, ${p1.year} – ${m2} ${p2.day}, ${p2.year}`;
+  return `${m1} ${p1.day}, ${p1.year} - ${m2} ${p2.day}, ${p2.year}`;
 }
 
 function defaultWeekRange(from = new Date()): { start: Date; end: Date } {
   const start = startOfEasternWeek(from);
   return { start, end: addEasternDays(start, 6) };
 }
+
+const controlClassName =
+  "h-[30px] rounded-[8px] border border-[#CBD5E1] bg-white text-[10px] leading-[15px] text-[#0F172A] outline-none transition hover:border-[#94A3B8] focus-visible:border-[color:var(--brand-primary,#012352)] focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--brand-primary,#012352)_16%,transparent)]";
 
 const modalFieldClassName =
   "h-10 w-full rounded-[8px] border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary,#012352)] focus:ring-1 focus:ring-[color:var(--brand-primary,#012352)]";
@@ -253,8 +221,7 @@ export default function SchedulePageClient() {
   const [rangeStart, setRangeStart] = useState<Date>(() => initialRange.start);
   const [rangeEnd, setRangeEnd] = useState<Date>(() => initialRange.end);
   const [rangePreset, setRangePreset] = useState<RangePreset>("this_week");
-  const [calendarRangeView, setCalendarRangeView] = useState<ScheduleRangeView>("week");
-  const urlLayout: ScheduleLayout = searchParams.get("layout") === "workers" ? "workers" : "coverage";
+  const [calendarRangeView, setCalendarRangeView] = useState<CalendarRangeView>("week");
   const [employeeFilters, setEmployeeFilters] = useState<ScheduleEmployeeFilters>({ worker: "all", client: "all", position: "all", location: "all", status: "all" });
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
@@ -270,8 +237,7 @@ export default function SchedulePageClient() {
   const [employees, setEmployees] = useState<EmployeeScheduleEmployee[]>([]);
   const [shifts, setShifts] = useState<EmployeeScheduleShift[]>([]);
   const [offRecords, setOffRecords] = useState<OffRecord[]>([]);
-  const [facilities, setFacilities] = useState<Array<{ id: string; name: string; clientId: string | null }>>([]);
-  const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
+  const [facilities, setFacilities] = useState<Array<{ id: string; name: string }>>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [selectedFacility, setSelectedFacility] = useState<string>("all");
   const [addShiftOpen, setAddShiftOpen] = useState(false);
@@ -329,22 +295,14 @@ export default function SchedulePageClient() {
         : Array.isArray(data)
           ? data
           : [];
-      const list = rawFacilities.map((item) => {
-        const f = item as { id?: string; name?: string; clientId?: string | null };
+      const list: { id: string; name: string }[] = rawFacilities.map((item) => {
+        const f = item as { id?: string; name?: string };
         return {
           id: String(f.id ?? ""),
           name: f.name || "Facility",
-          clientId: f.clientId ? String(f.clientId) : null,
         };
       });
       setFacilities(list);
-      const rawClients: unknown[] = Array.isArray(data?.clients) ? data.clients : [];
-      setClients(
-        rawClients.map((item) => {
-          const c = item as { id?: string; name?: string };
-          return { id: String(c.id ?? ""), name: c.name || "Client" };
-        })
-      );
       if (newShiftFacilityId && !list.some((f) => f.id === newShiftFacilityId)) {
         setNewShiftFacilityId("");
       }
@@ -420,19 +378,16 @@ export default function SchedulePageClient() {
   }, [urlView]);
 
   const handleScheduleViewChange = useCallback(
-    (view: ScheduleViewMode, layout?: ScheduleLayout) => {
+    (view: ScheduleViewMode) => {
       setScheduleView(view);
       const params = new URLSearchParams(searchParams.toString());
       if (view === "list") params.set("view", "list");
       else params.delete("view");
-      if (layout === "workers") params.set("layout", "workers");
-      else if (layout === "coverage") params.delete("layout");
       const query = params.toString();
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     },
     [pathname, router, searchParams]
   );
-  const activeLayout: ScheduleLayout | "list" = scheduleView === "list" ? "list" : urlLayout;
 
   useEffect(() => {
     void loadFacilities();
@@ -537,28 +492,6 @@ export default function SchedulePageClient() {
     return minutes + (interval ? interval.end - interval.start : 0);
   }, 0) / 60, [filteredShifts]);
 
-  /**
-   * Coverage counts filled AND open slots, so "Open shifts only" must not drop assigned shifts
-   * here (that would turn every cell into 0/n). Instead it narrows the grid to rows with gaps.
-   */
-  const coverageShifts = useMemo(() => {
-    const ids = new Set(filteredEmployees.map((employee) => employee.id));
-    const hasEmployeeFilters = Object.values(employeeFilters).some((value) => value !== "all");
-    return shifts.filter((shift) => (shift.workerId ? ids.has(shift.workerId) : !hasEmployeeFilters));
-  }, [filteredEmployees, shifts, employeeFilters]);
-  const coverageGroups = useMemo(
-    () => buildCoverageGroups({ shifts: coverageShifts, facilities, clients, groupByClient: !isSmb }),
-    [coverageShifts, facilities, clients, isSmb]
-  );
-  const coverageSummary = useMemo(
-    () => ({
-      ...coverageStats(coverageShifts),
-      hours: sumScheduledHours(coverageShifts),
-      overtime: overtimeHours(coverageShifts),
-    }),
-    [coverageShifts]
-  );
-
   const shiftGrid = useMemo(() => {
     const grid = new Map<string, EmployeeScheduleShift[]>();
     for (const shift of filteredShifts) {
@@ -639,8 +572,8 @@ export default function SchedulePageClient() {
     return true;
   }, []);
 
-  const applyCalendarView = (view: Exclude<ScheduleRangeView, "custom">, anchor = rangeStart) => {
-    const range = scheduleViewRange(view, anchor);
+  const applyCalendarView = (view: Exclude<CalendarRangeView, "custom">, anchor = rangeStart) => {
+    const range = calendarViewRange(view, anchor);
     applyRange(range.start, range.end, view === "week" ? "this_week" : "custom");
     setCalendarRangeView(view);
   };
@@ -698,34 +631,6 @@ export default function SchedulePageClient() {
     setRangePreset("custom");
     setDraftStart(easternDateString(nextStart));
     setDraftEnd(easternDateString(nextEnd));
-  };
-
-  const openAddShift = (prefill?: Partial<AddShiftPrefill>) => {
-    setNewShiftDate(prefill?.date ?? startDateStr);
-    setNewShiftWorkerId("");
-    setNewShiftFacilityId(prefill?.facilityId ?? "");
-    setNewShiftDepartmentId(prefill?.departmentId ?? "");
-    if (prefill?.title) setNewShiftTitle(prefill.title);
-    setCreateShiftError(null);
-    setAddShiftOpen(true);
-  };
-
-  const clearAllFilters = () => {
-    setEmployeeFilters({ worker: "all", client: "all", position: "all", location: "all", status: "all" });
-    setSelectedFacility("all");
-    if (openOnly) {
-      const params = new URLSearchParams(searchParams.toString());
-      params.delete("open");
-      const query = params.toString();
-      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-    }
-  };
-
-  const toggleOpenOnly = () => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (openOnly) params.delete("open");
-    else params.set("open", "1");
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
 
   const handleExport = () => {
@@ -986,75 +891,131 @@ export default function SchedulePageClient() {
     (selectedFacility !== "all" ? 1 : 0);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] px-3 py-4 md:px-6">
-      <p role="status" className="sr-only">{filteredShifts.length} shifts in this range · {filteredEmployees.length} employees · {scheduledHours.toLocaleString("en-US", { maximumFractionDigits: 2 })} scheduled hours (elapsed Eastern time, including daylight saving changes)</p>
+    <div className="min-h-screen bg-[#F8FAFC] px-4 py-6 md:px-8">
+      <p role="status" className="mb-3 text-center text-xs text-[#64748B] sm:text-left">{filteredShifts.length} shifts in this range · {filteredEmployees.length} employees · {scheduledHours.toLocaleString("en-US", { maximumFractionDigits: 2 })} scheduled hours (elapsed Eastern time, including daylight saving changes)</p>
+      <div className="mb-5 flex flex-col gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold leading-8 tracking-tight text-[#0F172A]">
+            Schedules
+          </h1>
+          <p className="mt-1 text-xs leading-4 text-[#6B7280]">
+            View and manage {isSmb ? "worker" : "employee"} schedules {siteTerms.scope}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setNewShiftDate(startDateStr);
+              setNewShiftWorkerId("");
+              setNewShiftFacilityId("");
+              setCreateShiftError(null);
+              setAddShiftOpen(true);
+            }}
+            className="inline-flex h-9 w-full items-center justify-center rounded-[8px] bg-[color:var(--brand-secondary,#012352)] px-3 text-xs font-semibold text-white transition hover:brightness-95 sm:w-auto"
+          >
+            Post a Shift
+          </button>
+          <button
+            type="button"
+            onClick={handleExport}
+            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[8px] border border-[color:var(--brand-secondary,#012352)] bg-white px-3 text-xs font-semibold text-[color:var(--brand-secondary,#012352)] transition hover:bg-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_6%,white)] sm:w-auto"
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+            Export
+          </button>
+        </div>
+      </div>
 
       <div className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
-        {/* Toolbar — reference: Schedule · location · ‹ Today › · range · Day/Week/2 Weeks/Month · layout · Filters · attention · Add */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E8F0] px-3 py-3 sm:px-4">
-          <div className="mr-1 min-w-0">
-            <h1 className="text-xl font-semibold leading-6 tracking-tight text-[#0F172A]">Schedule</h1>
-            <div className="mt-0.5 flex items-center gap-1 text-xs text-[#64748B]">
-              <MapPin className="h-3 w-3 shrink-0" aria-hidden />
-              <SettingsSelect
-                aria-label={`Filter by ${siteTerms.one.toLowerCase()}`}
-                value={selectedFacility}
-                onChange={setSelectedFacility}
-                className="min-w-0 w-[150px]"
-                size="sm"
-                triggerClassName="h-6 cursor-pointer border-0 bg-transparent px-0 text-xs text-[#64748B] shadow-none"
-                options={[
-                  { value: "all", label: siteTerms.all },
-                  ...facilities.map((f) => ({ value: f.id, label: f.name })),
-                ]}
+        <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-3.5 py-3.5">
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
+            <div className="shrink-0">
+              <SchedulingSubNav
+                activeView={scheduleView}
+                onViewChange={handleScheduleViewChange}
               />
+            </div>
+            <div className="inline-flex min-w-0 shrink-0 items-center gap-1.5 text-[11px] font-medium text-[#334155] sm:gap-2 sm:text-xs">
+              <span id="open-shifts-only-label" className="whitespace-nowrap">
+                Open shifts only
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={openOnly}
+                aria-labelledby="open-shifts-only-label"
+                onClick={() => {
+                  const params = new URLSearchParams(searchParams.toString());
+                  if (openOnly) params.delete("open");
+                  else params.set("open", "1");
+                  router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+                }}
+                className={`relative inline-flex h-[22px] w-10 shrink-0 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_28%,transparent)] focus-visible:ring-offset-1 ${
+                  openOnly
+                    ? "bg-[color:var(--brand-secondary,#012352)]"
+                    : "bg-[#CBD5E1]"
+                }`}
+              >
+                <span
+                  className={`inline-block h-[18px] w-[18px] rounded-full bg-white shadow transition ${
+                    openOnly ? "translate-x-[20px]" : "translate-x-[2px]"
+                  }`}
+                />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handlePrevRange}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E8F0] bg-white text-[#334155] transition hover:bg-[#F8FAFC]"
-              aria-label="Previous date range"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyCalendarView(calendarRangeView === "custom" ? "week" : calendarRangeView, new Date())}
-              className="h-9 cursor-pointer rounded-[8px] border border-[#E2E8F0] bg-white px-3 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={handleNextRange}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E8F0] bg-white text-[#334155] transition hover:bg-[#F8FAFC]"
-              aria-label="Next date range"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="relative">
-            <button
-              ref={rangeTriggerRef}
-              type="button"
-              onClick={() => {
-                setDraftStart(startDateStr);
-                setDraftEnd(endDateStr);
-                setRangeMenuOpen((open) => !open);
+          {/* Always-visible timeframe + date filter */}
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+            <SettingsSelect
+              aria-label="Calendar range view"
+              value={calendarRangeView}
+              onChange={(next) => {
+                if (next !== "custom") applyCalendarView(next as "day" | "week" | "month");
               }}
-              aria-label="Select date range"
-              aria-haspopup="dialog"
-              aria-expanded={rangeMenuOpen}
-              aria-controls={rangeListId}
-              className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-[8px] px-1.5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
-            >
-              <span className="whitespace-nowrap">{rangeLabel}</span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#64748B]" aria-hidden />
-            </button>
+              className="min-w-[110px] flex-1 sm:w-[96px] sm:flex-none"
+              size="sm"
+              triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[10px] leading-[15px] cursor-pointer"
+              options={[
+                { value: "day", label: "Day" },
+                { value: "week", label: "Week" },
+                { value: "month", label: "Month" },
+                { value: "custom", label: "Custom range", disabled: true },
+              ]}
+            />
+            <button type="button" onClick={() => applyCalendarView(calendarRangeView === "custom" ? "week" : calendarRangeView, new Date())} className="h-[30px] min-w-[90px] flex-1 shrink-0 rounded-lg border border-[#CBD5E1] px-3 text-xs font-semibold sm:w-auto sm:flex-none">Today</button>
+
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
+              <button
+                type="button"
+                onClick={handlePrevRange}
+                className="inline-flex h-[30px] w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#CBD5E1] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                aria-label="Previous date range"
+              >
+                <ChevronLeft className="h-3 w-3" />
+              </button>
+
+              <div className="relative min-w-0 flex-1 sm:flex-none">
+                <button
+                  ref={rangeTriggerRef}
+                  type="button"
+                  onClick={() => {
+                    setDraftStart(startDateStr);
+                    setDraftEnd(endDateStr);
+                    setRangeMenuOpen((open) => !open);
+                  }}
+                  aria-label="Select date range"
+                  aria-haspopup="dialog"
+                  aria-expanded={rangeMenuOpen}
+                  aria-controls={rangeListId}
+                  className={`${controlClassName} inline-flex w-full min-w-0 cursor-pointer items-center gap-2 px-2.5 sm:min-w-[180px]`}
+                >
+                  <Calendar className="h-3 w-3 shrink-0 text-[#94A3B8]" aria-hidden />
+                  <span className="truncate font-normal text-[#0F172A]">{rangeLabel}</span>
+                  <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-[#64748B]" aria-hidden />
+                </button>
 
                 {rangeMenuOpen && typeof document !== "undefined"
                   ? createPortal(
@@ -1147,151 +1108,98 @@ export default function SchedulePageClient() {
                       document.body
                     )
                   : null}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleNextRange}
+                className="inline-flex h-[30px] w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#CBD5E1] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                aria-label="Next date range"
+              >
+                <ChevronRight className="h-3 w-3" />
+              </button>
+            </div>
           </div>
 
-          <div role="group" aria-label="Calendar range view" className="inline-flex items-center rounded-[10px] bg-[#F1F5F9] p-0.5">
-            {RANGE_VIEW_OPTIONS.map((option) => {
-              const active = calendarRangeView === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => applyCalendarView(option.id)}
-                  className={`h-8 cursor-pointer rounded-[8px] px-2.5 text-[13px] transition ${
-                    active ? "bg-white font-semibold text-[#0F172A] shadow-sm" : "font-medium text-[#64748B] hover:text-[#0F172A]"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
+          {/* One primary filter always; remaining filters behind View more on mobile/tablet */}
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+            <SettingsSelect
+              aria-label="Filter by worker"
+              value={employeeFilters.worker}
+              onChange={(next) =>
+                setEmployeeFilters((current) => ({ ...current, worker: next }))
+              }
+              className="min-w-0 flex-1 sm:w-[160px] sm:flex-none"
+              size="sm"
+              triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[10px] leading-[15px] cursor-pointer"
+              options={[
+                { value: "all", label: "All workers" },
+                ...employees.map((employee) => ({
+                  value: employee.id,
+                  label: employee.name,
+                })),
+              ]}
+            />
 
-          <div role="group" aria-label="Schedule layout" className="inline-flex items-center rounded-[10px] bg-[#F1F5F9] p-0.5">
-            {(
-              [
-                { id: "coverage", label: "Coverage view", icon: LayoutGrid },
-                { id: "workers", label: "Workers view", icon: User },
-                { id: "list", label: "List view", icon: ListIcon },
-              ] as const
-            ).map((option) => {
-              const active = activeLayout === option.id;
-              const Icon = option.icon;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  aria-label={option.label}
-                  title={option.label}
-                  aria-pressed={active}
-                  onClick={() =>
-                    option.id === "list"
-                      ? handleScheduleViewChange("list")
-                      : handleScheduleViewChange("calendar", option.id)
-                  }
-                  className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] transition ${
-                    active ? "bg-white shadow-sm" : "text-[#64748B] hover:text-[#0F172A]"
-                  }`}
-                  style={active ? { color: "var(--brand-secondary,#012352)" } : undefined}
-                >
-                  <Icon className="h-4 w-4" aria-hidden />
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
             <button
               type="button"
               onClick={() => setFiltersExpanded((open) => !open)}
               aria-expanded={filtersExpanded}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+              className="inline-flex h-[30px] items-center gap-1 rounded-[8px] border border-[#CBD5E1] bg-white px-2.5 text-[10px] font-semibold text-[#334155] transition hover:bg-[#F8FAFC] lg:hidden"
             >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden />
-              Filters
-              {activeSecondaryFilterCount + (employeeFilters.worker !== "all" ? 1 : 0) > 0 ? (
-                <span className="rounded-full bg-[color:var(--brand-secondary,#012352)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
-                  {activeSecondaryFilterCount + (employeeFilters.worker !== "all" ? 1 : 0)}
+              {filtersExpanded ? "View less" : "View more"}
+              {activeSecondaryFilterCount > 0 ? (
+                <span className="rounded-full bg-[color:var(--brand-secondary,#012352)] px-1.5 py-0.5 text-[9px] font-semibold leading-none text-white">
+                  {activeSecondaryFilterCount}
                 </span>
               ) : null}
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition ${filtersExpanded ? "rotate-180" : ""}`}
+                aria-hidden
+              />
             </button>
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={openOnly}
-              aria-label="Open shifts only"
-              title={openOnly ? "Showing only rows with open shifts" : "Show only rows with open shifts"}
-              onClick={toggleOpenOnly}
-              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition ${
-                openOnly
-                  ? "border-[#B91C1C] bg-[#B91C1C] text-white"
-                  : coverageSummary.open > 0
-                    ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]"
-                    : "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
+            <div
+              className={`w-full min-w-0 flex-wrap items-center gap-2 lg:flex lg:w-auto ${
+                filtersExpanded ? "flex" : "hidden"
               }`}
             >
-              <AlertTriangle className="h-4 w-4" aria-hidden />
-              <b>{coverageSummary.open}</b>
-              <span className="font-medium">open {coverageSummary.open === 1 ? "shift" : "shifts"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExport}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[color:var(--brand-secondary,#012352)] bg-white px-3 text-sm font-semibold text-[color:var(--brand-secondary,#012352)] transition hover:bg-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_6%,white)]"
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-              Export
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openAddShift()}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-3.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              Post a Shift
-            </button>
+              {secondaryFilters.map((filter) => (
+                <SettingsSelect
+                  key={filter.key}
+                  aria-label={`Filter by ${filter.label.toLowerCase()}`}
+                  value={employeeFilters[filter.key]}
+                  onChange={(next) =>
+                    setEmployeeFilters((current) => ({ ...current, [filter.key]: next }))
+                  }
+                  className="min-w-0 w-[calc(50%-0.25rem)] sm:w-[140px] md:w-[160px]"
+                  size="sm"
+                  triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[10px] leading-[15px] cursor-pointer"
+                  options={[
+                    { value: "all", label: filter.allLabel },
+                    ...filter.options,
+                  ]}
+                />
+              ))}
+              <SettingsSelect
+                aria-label={`Filter by ${siteTerms.one.toLowerCase()}`}
+                value={selectedFacility}
+                onChange={setSelectedFacility}
+                className="min-w-0 w-[calc(50%-0.25rem)] sm:w-[140px] md:w-[160px]"
+                size="sm"
+                triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[10px] leading-[15px] cursor-pointer"
+                options={[
+                  { value: "all", label: siteTerms.all },
+                  ...facilities.map((f) => ({
+                    value: f.id,
+                    label: f.name,
+                  })),
+                ]}
+              />
+            </div>
           </div>
         </div>
 
-        {filtersExpanded ? (
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 sm:px-4">
-            <SettingsSelect
-              aria-label="Filter by worker"
-              value={employeeFilters.worker}
-              onChange={(next) => setEmployeeFilters((current) => ({ ...current, worker: next }))}
-              className="min-w-0 w-[calc(50%-0.25rem)] sm:w-[160px]"
-              size="sm"
-              triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[11px] leading-[15px] cursor-pointer"
-              options={[
-                { value: "all", label: "All workers" },
-                ...employees.map((employee) => ({ value: employee.id, label: employee.name })),
-              ]}
-            />
-            {secondaryFilters.map((filter) => (
-              <SettingsSelect
-                key={filter.key}
-                aria-label={`Filter by ${filter.label.toLowerCase()}`}
-                value={employeeFilters[filter.key]}
-                onChange={(next) => setEmployeeFilters((current) => ({ ...current, [filter.key]: next }))}
-                className="min-w-0 w-[calc(50%-0.25rem)] sm:w-[150px]"
-                size="sm"
-                triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[11px] leading-[15px] cursor-pointer"
-                options={[{ value: "all", label: filter.allLabel }, ...filter.options]}
-              />
-            ))}
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="h-[30px] cursor-pointer rounded-[8px] px-2.5 text-[11px] font-semibold text-[#64748B] transition hover:bg-white hover:text-[#0F172A]"
-            >
-              Clear filters
-            </button>
-          </div>
-        ) : null}
         {scheduleView === "list" ? (
           <div className="px-4 py-4 sm:px-5">
             {loading ? (
@@ -1377,27 +1285,6 @@ export default function SchedulePageClient() {
                   </span>
                 </div>
               </>
-            )}
-          </div>
-        ) : urlLayout === "coverage" ? (
-          <div className="max-h-[calc(100vh-210px)] min-h-[360px] overflow-auto bg-[#F8FAFC] px-3 pb-4 [-webkit-overflow-scrolling:touch] sm:px-4">
-            {loading ? (
-              <div className="py-12">
-                <DashboardPageLoader />
-              </div>
-            ) : (
-              <ScheduleCoverageGrid
-                days={rangeDays}
-                groups={coverageGroups}
-                employees={employees}
-                gapsOnly={openOnly}
-                siteLabel="Location"
-                isSmb={isSmb}
-                onOpenShift={(shift) => openShiftModal(shift, "view")}
-                onAddShift={(prefill) => openAddShift(prefill)}
-                onClearFilters={clearAllFilters}
-                hasActiveFilters={activeSecondaryFilterCount > 0 || employeeFilters.worker !== "all" || openOnly}
-              />
             )}
           </div>
         ) : (
@@ -1541,38 +1428,6 @@ export default function SchedulePageClient() {
             </table>
           </div>
         )}
-        {scheduleView !== "list" ? (
-          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-[#E2E8F0] bg-white px-4 py-2.5 sm:px-5" aria-label="Schedule summary">
-            <span className="inline-flex items-baseline gap-1.5">
-              <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Scheduled hours</small>
-              <b className="text-[15px] text-[#0F172A]">{Math.round(coverageSummary.hours).toLocaleString("en-US")}h</b>
-            </span>
-            <span className="inline-flex items-baseline gap-1.5">
-              <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Fill rate</small>
-              <b
-                className="text-[15px]"
-                style={{ color: !coverageSummary.need ? "#64748B" : coverageSummary.pct >= 95 ? "#047857" : coverageSummary.pct >= 80 ? "#C2410C" : "#B91C1C" }}
-              >
-                {coverageSummary.need ? `${coverageSummary.pct}%` : "–"}
-              </b>
-              <span className="text-xs text-[#64748B]">
-                {coverageSummary.filled} of {coverageSummary.need} shifts
-              </span>
-            </span>
-            <span className="inline-flex items-baseline gap-1.5">
-              <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Overtime</small>
-              <b className="text-[15px]" style={{ color: coverageSummary.overtime > 0 ? "#B91C1C" : "#047857" }}>
-                {coverageSummary.overtime}h
-              </b>
-            </span>
-            <span className="ml-auto inline-flex items-baseline gap-1.5">
-              <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Showing</small>
-              <b className="text-[12.5px] text-[#0F172A]">
-                {calendarRangeView === "day" ? "1 day" : calendarRangeView === "week" ? "1 week" : calendarRangeView === "2week" ? "2 weeks" : calendarRangeView === "month" ? "Month" : `${rangeLength} days`}
-              </b>
-            </span>
-          </div>
-        ) : null}
       </div>
 
       {selectedShift ? (
