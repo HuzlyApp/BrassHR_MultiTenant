@@ -49,6 +49,7 @@ const REUPLOAD_BTN_ICON =
 type WorkerResumeItem = {
   id: string;
   originalFileName: string;
+  mutationUnavailableReason?: string | null;
   fileType: string | null;
   fileSizeLabel: string;
   parsingStatus: "pending" | "processing" | "completed" | "failed";
@@ -186,17 +187,26 @@ function UploadedDateCell({
 }
 
 function ResumeActions({
+  resume,
   busy,
   onView,
   onReupload,
   onDelete,
 }: {
+  resume?: WorkerResumeItem;
   busy: boolean;
   onView: () => void;
   onReupload: (file: File) => void;
   onDelete: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+
+  if (resume?.mutationUnavailableReason) return (
+    <div className="flex flex-col items-center gap-1" title={resume.mutationUnavailableReason}>
+      <button type="button" disabled={busy} onClick={onView} className={VIEW_BTN}>View</button>
+      <span className="text-xs text-slate-500">Read only</span>
+    </div>
+  );
 
   return (
     <div className="inline-flex flex-nowrap items-center justify-center">

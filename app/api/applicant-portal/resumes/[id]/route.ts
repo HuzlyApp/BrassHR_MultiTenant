@@ -75,7 +75,7 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
     console.error("[applicant-portal/resumes:delete]", err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Could not delete resume." },
-      { status: 500 }
+      { status: isResumeUploadValidationError(err) ? 400 : 500 }
     );
   }
 }
