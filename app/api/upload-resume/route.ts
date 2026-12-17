@@ -1,4 +1,4 @@
-import { MAX_RESUME_UPLOAD_BYTES } from "@/lib/resume/validate-resume-upload";
+import { MAX_RESUME_UPLOAD_BYTES, validateResumeUploadBytes } from "@/lib/resume/validate-resume-upload";
 import { authorizeOnboardingRequest } from "@/lib/onboarding/request-access";
 import { randomUUID } from "node:crypto"
 import { after, NextResponse } from "next/server"
@@ -202,6 +202,8 @@ export async function POST(req: Request) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer())
+  const bytesError = validateResumeUploadBytes(file.name, buffer)
+  if (bytesError) return NextResponse.json({ error: bytesError }, { status: 400 })
   const fileHash = hashResumeBytes(buffer)
 
   /**
