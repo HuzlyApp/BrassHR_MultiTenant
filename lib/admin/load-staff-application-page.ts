@@ -19,6 +19,7 @@ import {
   matchScoreBounds,
   type ApplicationListBucket,
 } from "@/lib/admin/staff-application-list-query";
+import { timeSpan } from "@/lib/perf/server-timing";
 import { isAnalyzedJobApplication } from "@/lib/jobs/job-list-application-metrics";
 import {
   isConvertedWorkerApplication,
@@ -349,13 +350,13 @@ export async function loadStaffApplicationPage(
     p_sort_dir: sortDir,
   };
 
-  const { data, error } = await supabase.rpc("staff_application_list_page", {
+  const { data, error } = await timeSpan("applicants-list-query", () => supabase.rpc("staff_application_list_page", {
     ...rpcArgs,
     p_tab: scopeOnly ? null : requestedTab || null,
     p_limit: limit,
     p_offset: offset,
     p_ids_only: idsOnly || exporting,
-  });
+  }));
   if (error) throw error;
 
   const pageJson = (
@@ -456,8 +457,8 @@ export async function loadStaffApplicationPage(
 
   const [smb, rawApplications] = await Promise.all([
     isSmbTenant(supabase, tenantId).catch(() => false),
-    hydrateApplications(supabase, tenantId, pageIdsForHydrate).then((rows) =>
-      decorateApplications(supabase, tenantId, rows, appliedJobsById)
+    timeSpan("applicants-hydrate", () => hydrateApplications(supabase, tenantId, pageIdsForHydrate)).then((rows) =>
+      timeSpan("applicants-details", () => decorateApplications(supabase, tenantId, rows, appliedJobsById))
     ),
   ]);
   const applications = smb

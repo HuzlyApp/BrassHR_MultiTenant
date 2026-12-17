@@ -10,7 +10,7 @@ import {
   smbCategoryLabel,
 } from "@/lib/signup/smb-post-signup";
 import { ADMIN_LAUNCH_PAD_ROUTE } from "@/lib/signup/smb-post-signup";
-import { buildTenantWorkspaceUrl, usesTenantQueryUrls } from "@/lib/tenant/tenant-vanity-url";
+import { buildTenantWorkspaceUrl, usesSignupTenantQueryUrls } from "@/lib/tenant/tenant-vanity-url";
 import { getEffectiveRootDomain } from "@/lib/tenant/tenant-host-resolution";
 import { registerTenantDomain } from "@/lib/vercel";
 import { invalidateTenantBrandingCache } from "@/lib/tenant/invalidate-tenant-branding-cache";
@@ -146,13 +146,14 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Could not load your workspace." }, { status: 503 });
       }
       const origin = new URL(req.url).origin;
-      const queryMode = usesTenantQueryUrls(new URL(origin).hostname);
-      const registration = await registerTenantDomain(tenant.subdomain, {
-        origin,
-        waitForHttps: !queryMode,
-      });
+      // Non-root deployments (e.g. www.testing.{root}) open Launch Pad on their own origin;
+      // the tenant's vanity domain is connected later from the Launch Pad domain step.
+      const queryMode = usesSignupTenantQueryUrls(new URL(origin).hostname);
+      const registration = queryMode
+        ? null
+        : await registerTenantDomain(tenant.subdomain, { origin, waitForHttps: true });
       if (
-        !queryMode &&
+        registration &&
         (registration.skipped ||
           !registration.domain.verified ||
           registration.domain.httpsReady === false)
@@ -172,7 +173,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Could not save your workspace address. Please try again." }, { status: 503 });
       }
       await invalidateTenantBrandingCache({ tenantId, slug: tenant.slug, subdomain: tenant.subdomain });
-      const workspaceUrl = buildTenantWorkspaceUrl(tenant, ADMIN_LAUNCH_PAD_ROUTE, { origin });
+      const workspaceUrl = buildTenantWorkspaceUrl(tenant, ADMIN_LAUNCH_PAD_ROUTE, { origin, queryMode });
       let redirectTo = workspaceUrl;
       let staffProof: string | null = null;
       if (new URL(workspaceUrl).origin !== origin) {

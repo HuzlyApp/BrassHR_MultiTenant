@@ -389,7 +389,7 @@ function LoginPageContent() {
       });
     } else if (q === "idle") {
       setAuthError({
-        error: "You were signed out after 2 hours of inactivity. Please sign in again.",
+        error: "You were signed out after 10 hours of inactivity. Please sign in again.",
         code: "UNKNOWN",
         field: null,
       });

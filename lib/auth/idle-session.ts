@@ -2,10 +2,10 @@
 export const IDLE_SESSION_COOKIE = "brasshr_last_activity";
 
 /** Sign out after this much time with no user interaction. */
-export const IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+export const IDLE_TIMEOUT_MS = 10 * 60 * 60 * 1000;
 
-/** Absolute maximum session duration ceiling (12 hours). */
-export const ABSOLUTE_SESSION_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+/** Absolute maximum session duration ceiling (10 hours). */
+export const ABSOLUTE_SESSION_TIMEOUT_MS = 10 * 60 * 60 * 1000;
 
 /** How often the client may rewrite the activity cookie while the user is active. */
 export const IDLE_ACTIVITY_THROTTLE_MS = 30_000;
@@ -22,7 +22,7 @@ export function parseLastActivityMs(value: string | null | undefined): number | 
 
 /**
  * Returns true when a recorded activity timestamp is older than the idle window,
- * or when the session exceeds the absolute 12-hour ceiling.
+ * or when the session exceeds the absolute 10-hour ceiling.
  * If activity cookie is absent but session start is known, checks whether idle window has passed.
  */
 export function isIdleSessionExpired(

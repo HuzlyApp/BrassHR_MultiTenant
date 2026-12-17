@@ -29,6 +29,12 @@ describe("login OTP proof", () => {
     const proof = createLoginOtpProof(email, now);
     expect(verifyLoginOtpProof(email, proof, now + 601_000)).toBe(false);
   });
+  it("keeps staff proof valid for ten hours and expires it at the limit", () => {
+    const proof = createStaffSessionProof("user-a", "session-a", now);
+    expect(verifyStaffSessionProof("user-a", "session-a", proof, now + 9 * 3600_000)).toBe(true);
+    expect(verifyStaffSessionProof("user-a", "session-a", proof, now + 10 * 3600_000)).toBe(false);
+  });
+
   it("binds staff verification to a single user and Supabase session", () => {
     const proof = createStaffSessionProof("user-a", "session-a", now);
     expect(verifyStaffSessionProof("user-a", "session-a", proof, now + 1000)).toBe(true);

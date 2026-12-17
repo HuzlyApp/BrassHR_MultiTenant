@@ -1,5 +1,10 @@
 import { ADMIN_RECRUITER_HOME_ROUTE } from "@/app/admin_recruiter/components/sidebar-config";
-import { getEffectiveRootDomain, isRootDomainHost } from "@/lib/tenant/tenant-host-resolution";
+import {
+  extractTenantSubdomainLabel,
+  getEffectiveRootDomain,
+  isRootDomainHost,
+  normalizeHostHeader,
+} from "@/lib/tenant/tenant-host-resolution";
 
 export function pickTenantVanityLabel(tenant: {
   subdomain?: string | null;
@@ -62,11 +67,27 @@ export function usesTenantQueryUrls(hostname: string): boolean {
   return isLocalDevHostname(hostname) || isUnsupportedVanityHost(hostname);
 }
 
+/**
+ * Owner signup handoff: a deployment served from a host that is neither the root domain
+ * (`brasshr.com`, `www.brasshr.com`) nor a `{tenant}.{root}` vanity host — e.g.
+ * `www.testing.brasshr.com` while ROOT_DOMAIN is `brasshr.com` — must keep the new owner on
+ * its own origin. Sending them to `{workspace}.{root}` leaves the session cookies behind.
+ */
+export function usesSignupTenantQueryUrls(hostname: string, rootDomain?: string): boolean {
+  if (usesTenantQueryUrls(hostname)) return true;
+  const host = normalizeHostHeader(hostname);
+  const root = rootDomain?.trim().toLowerCase() || getEffectiveRootDomain();
+  if (!host || !root) return false;
+  return !isRootDomainHost(host, root) && !extractTenantSubdomainLabel(host, root);
+}
+
 export function buildTenantWorkspaceUrl(tenant: { slug: string; subdomain: string }, path: string, options: {
   origin?: string;
   rootDomain?: string;
+  /** Keep the tenant on `origin` with `?tenant=` even on a host that normally uses vanity URLs. */
+  queryMode?: boolean;
 } = {}): string {
-  if (options.origin && usesTenantQueryUrls(new URL(options.origin).hostname)) {
+  if (options.origin && (options.queryMode || usesTenantQueryUrls(new URL(options.origin).hostname))) {
     const url = new URL(path, options.origin);
     // Slugs stay stable even when the production subdomain is edited.
     url.searchParams.set("tenant", tenant.slug);
