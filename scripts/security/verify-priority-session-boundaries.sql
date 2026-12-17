@@ -11,12 +11,19 @@ begin
   assert (select last_activity_at=v_before from public.staff_session_activity where session_id=v_session), 'background reads must not extend idle';
   assert not public.check_staff_session_activity(gen_random_uuid(),v_session,'touch'), 'another user must not renew the session';
   update public.staff_session_activity set last_activity_at=now()-interval '31 minutes' where session_id=v_session;
-  assert not public.check_staff_session_activity(v_staff,v_session,'touch'), 'an expired session must not revive on interaction';
-  assert (select revoked_at is not null from public.staff_session_activity where session_id=v_session), 'expiry must persist';
+  assert public.check_staff_session_activity(v_staff,v_session,'touch'), 'idle sessions must remain active';
+  update public.staff_session_activity set revoked_at=now() where session_id=v_session;
+  assert (select revoked_at is not null from public.staff_session_activity where session_id=v_session), 'explicit revocation must persist';
   assert not public.check_staff_session_activity(v_staff,v_session,'start'), 'replayed binding must not restart revoked sessions';
   assert public.check_staff_session_activity(v_staff,v_second,'start'), 'independent sessions must remain valid';
   update public.staff_session_activity set started_at=now()-interval '12 hours' where session_id=v_second;
   assert not public.check_staff_session_activity(v_staff,v_second,'check'), 'absolute lifetime must expire an active session';
+  update public.staff_session_activity set revoked_at=null where session_id=v_second;
+  update public.staff_session_activity set last_activity_at=now()-interval '7 days', started_at=now()-interval '3 hours' where session_id=v_second;
+  perform set_config('request.jwt.claims',json_build_object('sub',v_staff,'session_id',v_second,'is_anonymous',false)::text,true);
+  assert brass_private.initial_application_access_allowed(v_tenant), 'direct API must allow an old non-revoked staff session';
+  update public.staff_session_activity set revoked_at=now() where session_id=v_second;
+  assert not brass_private.initial_application_access_allowed(v_tenant), 'direct API must reject explicitly revoked staff sessions';
 
   select u.id into strict v_anon from auth.users u where u.is_anonymous and not exists(select 1 from public.worker w where w.user_id=u.id) limit 1;
   insert into auth.sessions(id,user_id,created_at,updated_at,aal) values(v_anon_session,v_anon,now(),now(),'aal1');

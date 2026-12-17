@@ -37,28 +37,19 @@ describe("isIdleSessionExpired", () => {
     expect(isIdleSessionExpired(now - IDLE_TIMEOUT_MS + 1, now)).toBe(false);
   });
 
-  it("keeps sessions valid past the former two-hour limit until ten hours", () => {
-    const sessionStart = now - 9 * 60 * 60 * 1000;
-    expect(isIdleSessionExpired(sessionStart, now, sessionStart)).toBe(false);
-    expect(isIdleSessionExpired(null, now, sessionStart)).toBe(false);
-    expect(isIdleSessionExpired(now, now, now - 10 * 60 * 60 * 1000)).toBe(false);
-    expect(isIdleSessionExpired(now, now, now - 10 * 60 * 60 * 1000 - 1)).toBe(true);
-    expect(isIdleSessionExpired(now - 10 * 60 * 60 * 1000 - 1, now)).toBe(true);
+  it("keeps sessions active after the former idle window", () => {
+    expect(isIdleSessionExpired(now - IDLE_TIMEOUT_MS - 1, now)).toBe(false);
   });
 
-  it("is true after the idle window", () => {
-    expect(isIdleSessionExpired(now - IDLE_TIMEOUT_MS - 1, now)).toBe(true);
-  });
-
-  it("is true when session exceeds the 10-hour absolute ceiling (BUG-380)", () => {
+  it("still enforces the absolute session ceiling", () => {
     const sessionStart = now - ABSOLUTE_SESSION_TIMEOUT_MS - 1000;
     // Even with recent activity, absolute 10-hour ceiling expires session
     expect(isIdleSessionExpired(now - 10_000, now, sessionStart)).toBe(true);
   });
 
-  it("is true when activity cookie is absent and session start is older than idle window (BUG-380)", () => {
-    const sessionStart = now - IDLE_TIMEOUT_MS - 5000;
-    expect(isIdleSessionExpired(null, now, sessionStart)).toBe(true);
+  it("keeps sessions active with a missing activity cookie and an old sign-in", () => {
+    const sessionStart = now - 3 * 60 * 60 * 1000;
+    expect(isIdleSessionExpired(null, now, sessionStart)).toBe(false);
   });
 
   it("is false when activity cookie is absent but session is brand new (BUG-380)", () => {

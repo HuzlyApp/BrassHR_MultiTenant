@@ -24,7 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); document.cookie = `${IDLE_SESSION_COOKIE}=; Path=/; Max-Age=0`; vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe("BUG-380 idle admin sessions", () => {
-  it("does not reset idle time when mounting or receiving a refreshed SIGNED_IN event", async () => {
+  it("keeps an idle session signed in when mounting, refreshing and returning after days", async () => {
     const previous = Date.now() - IDLE_TIMEOUT_MS + 1000;
     document.cookie = `${IDLE_SESSION_COOKIE}=${previous}; Path=/`;
     const fetcher = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
@@ -32,10 +32,12 @@ describe("BUG-380 idle admin sessions", () => {
     await act(async () => { render(<IdleSessionGuard />); });
     await act(async () => { mocks.listener?.("SIGNED_IN", { user: { id: "staff" } }); });
     expect(document.cookie).toContain(String(previous));
-    fetcher.mockResolvedValue(new Response("{}", { status: 401 }));
+
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
-    expect(mocks.signOut).toHaveBeenCalledOnce();
-    expect(mocks.replace).toHaveBeenCalledWith("/admin?error=idle");
+    vi.setSystemTime(new Date("2026-12-08T00:00:00Z"));
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await vi.advanceTimersByTimeAsync(30_000); });
+    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 
   it("redirects with session_replaced without destroying a candidate cookie session (BUG-330)", async () => {
