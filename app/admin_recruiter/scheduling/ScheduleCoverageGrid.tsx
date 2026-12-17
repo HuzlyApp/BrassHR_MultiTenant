@@ -321,7 +321,7 @@ export default function ScheduleCoverageGrid({
               return (
                 <div key={dayKeys[index]} className={`sticky ${headerStickyTop} z-10 bg-[#F8FAFC] px-1.5 pb-2 pt-1.5`}>
                   <div
-                    className="flex h-[30px] flex-col justify-center rounded-[7px] px-2 text-[11px] font-bold leading-tight"
+                    className={`flex flex-col justify-center gap-0.5 rounded-[7px] px-2 py-1.5 text-[11px] font-bold leading-snug ${compact ? "min-h-[32px]" : "min-h-[48px]"}`}
                     style={{ backgroundColor: theme.bg, color: theme.text, boxShadow: `inset 0 -3px 0 ${theme.edge}` }}
                     title={stats.need ? `${stats.filled} of ${stats.need} shifts filled` : "No shifts"}
                   >

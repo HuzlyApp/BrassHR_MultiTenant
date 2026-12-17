@@ -129,7 +129,7 @@ export default function ScheduleWorkersGrid({
               return (
                 <div key={`${easternDateString(days[index])}-cov`} className="bg-[#F8FAFC] px-1.5 py-1.5">
                   <div
-                    className="flex h-[30px] flex-col justify-center rounded-[7px] px-2 text-[11px] font-bold leading-tight"
+                    className={`flex flex-col justify-center gap-0.5 rounded-[7px] px-2 py-1.5 text-[11px] font-bold leading-snug ${compact ? "min-h-[32px]" : "min-h-[48px]"}`}
                     style={{ backgroundColor: theme.bg, color: theme.text, boxShadow: `inset 0 -3px 0 ${theme.edge}` }}
                   >
                     <span className="truncate">{stats.need ? `${stats.pct}%${compact ? "" : " filled"}` : "–"}</span>
