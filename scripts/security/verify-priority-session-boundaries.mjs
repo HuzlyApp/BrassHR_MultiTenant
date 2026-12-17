@@ -45,9 +45,10 @@ try {
     end $$;`);
   const migration = await readFile(new URL("../../supabase/migrations/20261127174154_candidate_document_scope_and_staff_session_activity.sql",import.meta.url),"utf8");
   await db.exec(migration);
+  await db.exec(await readFile(new URL("../../supabase/migrations/20261217163803_disable_automatic_session_timeouts.sql",import.meta.url),"utf8"));
   console.log("PASS: migration parses and applies on isolated PostgreSQL fixtures");
   await db.exec(await readFile(new URL("./verify-priority-session-boundaries.sql",import.meta.url),"utf8"));
-  console.log("PASS: staff idle/absolute expiry, replay, anonymous tenant/job/session/expiry/submission and grants assertions");
+  console.log("PASS: disabled idle expiry, preserved absolute expiry, explicit revocation, replay, anonymous tenant/job/session/expiry/submission and grants assertions");
   const repair = await readFile(new URL("./repair-qa-candidate-document-scopes.sql",import.meta.url),"utf8");
   await db.exec(repair);
   const before = await db.query("select count(*)::int as total from public.tenant_profession_documents where worker_id is null");
