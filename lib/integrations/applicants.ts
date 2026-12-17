@@ -116,7 +116,7 @@ async function loadPhoneLookupRows<T extends { phone?: string | null }>(
       .order("id", { ascending: true })
       .range(offset, offset + PHONE_LOOKUP_PAGE_SIZE - 1);
     if (error) throw error;
-    const page = (data ?? []) as T[];
+    const page = (data ?? []) as unknown as T[];
     rows.push(...page);
     if (page.length < PHONE_LOOKUP_PAGE_SIZE) break;
     if (offset + PHONE_LOOKUP_PAGE_SIZE >= PHONE_LOOKUP_MAX_ROWS) {
