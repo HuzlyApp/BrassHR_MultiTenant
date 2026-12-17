@@ -20,6 +20,7 @@ import {
   resolveResumeFileType,
   ResumeUploadValidationError,
   validateExtractedResumeText,
+  validateResumeUploadBytes,
   validateResumeUploadFile,
 } from "@/lib/resume/validate-resume-upload";
 import { resolveStorageAccessibleUrl } from "@/lib/supabase/resolve-storage-accessible-url";
@@ -240,6 +241,8 @@ async function storeResumeFromFile(
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
+  const bytesError = validateResumeUploadBytes(file.name, buffer);
+  if (bytesError) throw new ResumeUploadValidationError(bytesError);
   const fileHash = hashResumeBytes(buffer);
   if (mode === "update" && options?.resumeId) {
     const { data: existing } = await supabase

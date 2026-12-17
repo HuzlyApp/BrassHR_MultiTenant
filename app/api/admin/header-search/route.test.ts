@@ -37,6 +37,7 @@ function mockDb(tables: Record<string, unknown[]>) {
           return chain;
         },
         not: () => chain,
+        is: () => chain,
         or: () => chain,
         in: () => chain,
         order: () => chain,

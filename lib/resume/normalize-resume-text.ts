@@ -195,7 +195,7 @@ export function parseNameAndTitle(line: string): {
   last_name: string
   job_role: string
 } {
-  const cleaned = stripContactFromPersonName(line)
+  const cleaned = stripContactFromPersonName(line).replace(/^(?:full\s+)?name\s*[:\-]\s*/i, "")
   if (PAGE_MARKER_RE.test(cleaned)) {
     return { first_name: "", last_name: "", job_role: "" }
   }

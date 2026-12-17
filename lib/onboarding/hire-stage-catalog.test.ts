@@ -42,6 +42,14 @@ describe("canvasStepPhaseStageLabel", () => {
         edition: "smb",
       })
     ).toBe("Pre-Hire - Hire");
+    expect(
+      canvasStepPhaseStageLabel({
+        phase: "pre_hire",
+        stepKey: "manager-approval",
+        stageName: "Offer and agreement",
+        edition: "smb",
+      })
+    ).toBe("Pre-Hire - Offer");
   });
 
   it("keeps always-optional compliance steps optional in workflow builder patches", () => {

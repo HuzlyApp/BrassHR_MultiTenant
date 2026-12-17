@@ -14,7 +14,7 @@ import {
   jobDetailsStatusDotClass,
   jobDetailsStatusLabel,
 } from "./job-details-helpers";
- 
+
 type Props = {
   status: string;
   busy?: boolean;

@@ -43,6 +43,7 @@ describe("compact resume profile projection", () => {
     expect(payload.worker.first_name).toBe("QA");
     expect(payload.requirements.resume_url).toBe("https://qa.test/resume.pdf");
     expect(payload.worker.ssn).toBeUndefined();
+    expect(payload.worker.status_label).toBe("Process Application");
     expect(mocks.from.mock.calls.map(([table]) => table)).toEqual(["worker", "worker_requirements"]);
     expect(mocks.filters).toContainEqual(["worker", "tenant_id", "tenant-a"]);
     expect(mocks.filters).toContainEqual(["worker_requirements", "tenant_id", "tenant-a"]);

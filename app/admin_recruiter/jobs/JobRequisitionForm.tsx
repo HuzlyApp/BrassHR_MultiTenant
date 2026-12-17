@@ -604,6 +604,15 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       errors.shiftType = "Employment Type is required.";
     }
 
+    if (isSmb) {
+      if (!current.departmentId?.trim()) {
+        errors.departmentId = "Department is required.";
+      }
+      if (!current.facilityId?.trim()) {
+        errors.facilityId = "Location is required.";
+      }
+    }
+
     if (isMsp) {
       if (!current.sourceJobTitle?.trim()) {
         errors.sourceJobTitle = "Source Job Title is required.";
@@ -726,6 +735,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             stepErrors.publicTitle ||
             stepErrors.professionId ||
             stepErrors.employmentType ||
+            stepErrors.departmentId ||
+            stepErrors.facilityId ||
             stepErrors.workflowId)
         ) {
           setStep(payloadJob.sourceType === "MSP" ? "msp-details" : "requisition");
@@ -933,7 +944,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Failed to load reference job");
-        const loaded = jobRequisitionInputFromApiRow(payload.job as Record<string, unknown>);
+        const row = payload.job as Record<string, unknown>;
+        const loaded = jobRequisitionInputFromApiRow(row);
         const nextJob = jobRequisitionInputForNewFromReference(
           loaded,
           nextSourceType,
@@ -941,6 +953,21 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         );
         setJob(nextJob);
         setUi(jobFormUiFromJob(nextJob));
+        const mode = row.workflow_assignment_mode === "manual" ? "manual" : "automatic";
+        setAssignmentMode(mode);
+        if (mode === "manual" && row.workflow_id) {
+          const flow = row.onboarding_flows as { name?: string } | { name?: string }[] | null;
+          const flowName = Array.isArray(flow) ? flow[0]?.name : flow?.name;
+          setOverrideWorkflowId(String(row.workflow_id));
+          setWorkflow({
+            workflowId: String(row.workflow_id),
+            workflowName: flowName ? String(flowName) : "Manually assigned workflow",
+            mappingCriteria: "Manual override",
+            source: "manual",
+          });
+        } else {
+          setOverrideWorkflowId(null);
+        }
       } else {
         // No reference: always start blank. Do not keep a prior session/reference title
         // that may still be sitting in draft state after leaving create and returning.

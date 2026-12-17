@@ -1,4 +1,4 @@
-Developer: Reload Window"use client";
+"use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { TenantBrandingProvider } from "@/app/components/tenant/TenantBrandingContext";

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import TimesheetsPage from "./page";
 const mocks = vi.hoisted(() => ({ canEdit: true, success: vi.fn(), error: vi.fn() }));
-vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useModulePermission: () => ({ canEdit: mocks.canEdit }) }));
+vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useModulePermission: () => ({ canEdit: mocks.canEdit }), useSeededTenantEdition: () => "staffing" }));
 vi.mock("@/lib/staff-auth-headers", () => ({ staffFetchInit: async (headers = {}) => ({ credentials: "include", headers }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: mocks.success, error: mocks.error } }));
 vi.mock("@/app/admin_recruiter/components/DashboardPageLoader", () => ({ default: () => <div>Loading timesheets</div> }));

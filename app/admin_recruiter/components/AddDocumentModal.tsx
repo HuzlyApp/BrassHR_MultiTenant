@@ -17,7 +17,7 @@ import {
   maxRequiredFileUploadLabel,
 } from "@/lib/document-upload-helpers";
 import { unifiedDocumentTypeLabel } from "@/lib/professions/profession-documents";
-import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { validateResumeUploadFileContents } from "@/lib/resume/validate-resume-upload";
 
 export {
   isSensitiveDocumentFormKind,
@@ -44,8 +44,8 @@ const DOCUMENT_FORM_KINDS: readonly DocumentFormKind[] = [
   "other",
 ];
 
-function documentFileError(file: File, kind: DocumentFormKind): string | null {
-  if (kind === "resume") return validateResumeUploadFile(file);
+async function documentFileError(file: File, kind: DocumentFormKind): Promise<string | null> {
+  if (kind === "resume") return validateResumeUploadFileContents(file);
   if (file.size === 0) return "File is empty.";
   if (file.size > DEFAULT_MAX_REQUIRED_FILE_UPLOAD_BYTES) {
     return `File is too large (max ${maxRequiredFileUploadLabel()}).`;
@@ -173,8 +173,8 @@ export default function AddDocumentModal({
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  function setFile(file: File | null) {
-    const error = file ? documentFileError(file, values.documentKind) : null;
+  async function setFile(file: File | null) {
+    const error = file ? await documentFileError(file, values.documentKind) : null;
     if (error) {
       setFieldError(error);
       patch({ file: null });
@@ -206,7 +206,7 @@ export default function AddDocumentModal({
     setFile(event.dataTransfer.files?.[0] ?? null);
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
     const needsProfession =
       values.documentKind !== "resume" && !isSensitiveDocumentFormKind(values.documentKind);
     if (needsProfession && !professionValue.trim()) {
@@ -222,7 +222,7 @@ export default function AddDocumentModal({
       setFieldError("Choose a file to upload.");
       return;
     }
-    const uploadError = documentFileError(values.file, values.documentKind);
+    const uploadError = await documentFileError(values.file, values.documentKind);
     if (uploadError) {
       setFieldError(uploadError);
       return;

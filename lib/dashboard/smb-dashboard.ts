@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { applicantDisplayName } from "@/lib/interviews/format";
 import { PUBLIC_ACCEPTING_JOB_STATUS_QUERY } from "@/lib/jobs/types";
-import { countWorkersCreatedBetween } from "@/lib/dashboard/analytics-counts";
 import { emptyWorkerStatusMetrics, fetchWorkerStatusMetrics } from "@/lib/dashboard/worker-status-metrics";
 import {
   addEasternDays,
@@ -35,6 +34,36 @@ export function groupOpenJobsByDepartmentLocation(
   return Array.from(groups.values())
     .sort((a, b) => b.count - a.count || a.department.localeCompare(b.department) || a.location.localeCompare(b.location))
     .slice(0, OPEN_JOBS_GROUP_LIMIT);
+}
+
+/** New Candidates KPI: recent applicant profiles that have not converted to Workers. */
+export async function countSmbNewCandidatesCreatedBetween(
+  supabase: SupabaseClient,
+  tenantId: string,
+  startIso: string,
+  endIso: string
+): Promise<number> {
+  const [{ data: rows, error }, { data: converted, error: convertedError }] = await Promise.all([
+    supabase
+      .from("worker")
+      .select("id, status")
+      .eq("tenant_id", tenantId)
+      .gte("created_at", startIso)
+      .lte("created_at", endIso),
+    supabase.from("workers").select("candidate_id").eq("tenant_id", tenantId),
+  ]);
+  if (error) throw error;
+  if (convertedError) throw convertedError;
+  const convertedIds = new Set(
+    (converted ?? [])
+      .map((row) => String(row.candidate_id ?? "").trim())
+      .filter(Boolean)
+  );
+  return (rows ?? []).filter((row) => {
+    const id = String(row.id ?? "").trim();
+    const status = String(row.status ?? "").trim().toLowerCase();
+    return Boolean(id) && status !== "converted" && !convertedIds.has(id);
+  }).length;
 }
 
 export type SmbActivityKind = "attendance" | "recruitment" | "announcement" | "schedule" | "time_off";
@@ -457,9 +486,9 @@ export async function buildSmbDashboardPayload(
       .eq("tenant_id", tenantId)
       .in("status", [...PUBLIC_ACCEPTING_JOB_STATUS_QUERY])
       .limit(ROW_LIMIT),
-    // Same definitions as the Staffing overview KPIs, so both editions count alike.
-    countWorkersCreatedBetween(supabase, tenantId, currentStartIso, nowIso).catch(() => 0),
-    countWorkersCreatedBetween(supabase, tenantId, previousStartIso, previousEndIso).catch(() => 0),
+    // Applicants list excludes converted workers; count the same open candidate set.
+    countSmbNewCandidatesCreatedBetween(supabase, tenantId, currentStartIso, nowIso).catch(() => 0),
+    countSmbNewCandidatesCreatedBetween(supabase, tenantId, previousStartIso, previousEndIso).catch(() => 0),
     supabase
       .from("workers")
       .select("id", { count: "exact", head: true })

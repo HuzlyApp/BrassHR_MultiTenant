@@ -14,7 +14,7 @@ import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import ErrorModal from "@/app/components/ErrorModal";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
-import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { validateResumeUploadFileContents } from "@/lib/resume/validate-resume-upload";
 import { uploadAdminJobResume } from "@/lib/resume/direct-resume-upload-client";
 import { PERSON_NAME_MAX_LENGTH, validatePersonName } from "@/lib/person-name";
 import type { ResumeHistoryItem } from "./ResumeHistoryModal";
@@ -215,18 +215,14 @@ export default function UpdateResumeModal({
     onClose();
   }
 
-  function selectFile(file: File | null) {
+  async function selectFile(file: File | null) {
     if (!file) {
       setResumeFile(null);
       setFileError(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
-    const validationError = validateResumeUploadFile({
-      name: file.name,
-      type: file.type,
-      size: file.size,
-    });
+    const validationError = await validateResumeUploadFileContents(file);
     if (validationError) {
       setResumeFile(null);
       setFileError(validationError);

@@ -162,6 +162,14 @@ describe("parseNameAndTitle", () => {
       job_role: "Sr SAP Consultant",
     })
   })
+
+  it("reads a labelled Name: line", () => {
+    expect(parseNameAndTitle("Name: Jane Doe")).toEqual({
+      first_name: "Jane",
+      last_name: "Doe",
+      job_role: "",
+    })
+  })
 })
 
 describe("sanitizeParsedIdentityFields", () => {
@@ -239,6 +247,13 @@ describe("buildGrokResumeSnippet", () => {
     expect(snippet).toContain("john@example.com")
   })
 })
+
+it("parses a labelled Name: First Last line (BUG-482)", () => {
+  expect(parseNameAndTitle("Name: Jordan Lee")).toMatchObject({
+    first_name: "Jordan",
+    last_name: "Lee",
+  });
+});
 
 describe("resume filename identity guards", () => {
   it("ignores a filename banner and does not turn a document title into a surname", () => {

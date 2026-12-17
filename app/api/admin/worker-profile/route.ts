@@ -268,7 +268,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (resumeOnly) {
-      const summary = compactHeader ? await (await import("@/lib/jobs/application-statuses/attach-worker-application-status")).getApplicationStatusSummaryForWorker(supabase, { tenantId: selectedTenantId, workerId }) : null
+      const summary = await (await import("@/lib/jobs/application-statuses/attach-worker-application-status")).getApplicationStatusSummaryForWorker(supabase, { tenantId: selectedTenantId, workerId })
       const summarySourceType = asTrimmedString(summary?.sourceType)?.toLowerCase() || null
       const compactJobId = summarySourceType && summarySourceType !== "msp" ? null : (summary?.sourceJobId ?? null)
       const compactStatusLabel =

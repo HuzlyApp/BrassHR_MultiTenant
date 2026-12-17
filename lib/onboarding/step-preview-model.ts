@@ -15,6 +15,7 @@ import {
   type ParsedWorkflowSettings,
 } from "@/lib/onboarding/workflow-settings";
 import { serializeWorkflowState } from "@/lib/onboarding/workflow-builder-serialization";
+import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 import { workflowStateToStepDrafts } from "@/lib/onboarding/workflow-to-drafts";
 import type { OnboardingStepDraft } from "@/lib/onboarding/default-onboarding-steps";
 import type { TenantOnboardingStep } from "@/lib/onboarding/types";
@@ -380,7 +381,14 @@ export function buildStepPreviewModel(
       step.step_key === selectedStep.step_key ||
       step.metadata?.workflow_node_id === selectedNodeId,
     phase: readStepLifecyclePhase(step),
-    required: step.is_required !== false,
+    required:
+      step.is_required !== false &&
+      !isAlwaysOptionalStep({
+        stepType:
+          typeof step.metadata?.workflow_step_id === "string"
+            ? step.metadata.workflow_step_id
+            : step.step_type,
+      }),
     stepType: step.step_type,
   }));
   const grouped = groupTenantStepsByPhase(stepperSource);

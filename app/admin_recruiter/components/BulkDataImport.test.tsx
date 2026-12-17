@@ -37,7 +37,7 @@ it("accepts multiple resumes and stages each through signed storage before addin
   const fetchMock = vi.fn(async (url) => ({ ok: true, json: async () => url.endsWith("/upload") ? { uploadUrl: "https://storage.example/upload", objectPath: "scoped/path" } : { applicationId: "created" } }));
   vi.stubGlobal("fetch", fetchMock);
   render(<BulkDataImport kind="candidates" jobId="job-a" />);
-  fireEvent.change(screen.getByLabelText("Choose resumes or CSV"), { target: { files: [new File(["resume"], "a.pdf", { type: "application/pdf" }), new File(["resume"], "b.pdf", { type: "application/pdf" })] } });
+  fireEvent.change(screen.getByLabelText("Choose resumes or CSV"), { target: { files: [new File(["%PDF-1.7 resume"], "a.pdf", { type: "application/pdf" }), new File(["%PDF-1.7 resume"], "b.pdf", { type: "application/pdf" })] } });
   await screen.findByText("a.pdf — Ready");
   fireEvent.click(screen.getByRole("button", { name: "Import ready items" }));
   await screen.findByText("a.pdf — Candidate added");

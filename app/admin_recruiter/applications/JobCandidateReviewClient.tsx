@@ -55,7 +55,7 @@ import {
 } from "@/lib/jobs/application-status";
 import { filterApplicationStatusesForSource } from "@/lib/jobs/msp-submission";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
-import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { validateResumeUploadFileContents } from "@/lib/resume/validate-resume-upload";
 import { adminWorkerResumePreviewHref } from "@/lib/resume/worker-resume-file-name";
 import {
   MAX_RESUME_UPLOADS_PER_ROLE,
@@ -71,6 +71,7 @@ import { JobPublicViewLink } from "@/app/admin_recruiter/jobs/JobPublicViewLink"
 import { applicationAiAnalysisHref } from "./CandidateAiAnalysisButton";
 import { JobsBreadcrumb, jobCandidatesHrefForJob } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
 import { recordRecentBreadcrumb, rememberJobTitle } from "@/lib/admin/recruiter-navigation-context";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 // Overview match/screening/candidate form lives on AI Analysis Overview.
 // import { CandidateAnalysisWorkspace } from "./CandidateAnalysisWorkspace";
 import { CandidateActivityTimeline } from "./CandidateActivityTimeline";
@@ -222,6 +223,7 @@ function formatActivityDate(iso: string | null | undefined): string {
 }
 
 export default function JobCandidateReviewClient() {
+  const edition = useSeededTenantEdition();
   const branding = useTenantBranding();
   const brandStyle = brandingToCssVars(branding) as CSSProperties;
   const router = useRouter();
@@ -856,15 +858,11 @@ export default function JobCandidateReviewClient() {
     }
   }
 
-  function handleResumeFilePicked(file: File | undefined) {
+  async function handleResumeFilePicked(file: File | undefined) {
     if (resumeInputRef.current) resumeInputRef.current.value = "";
     if (!file) return;
 
-    const validationError = validateResumeUploadFile({
-      name: file.name,
-      type: file.type,
-      size: file.size,
-    });
+    const validationError = await validateResumeUploadFileContents(file);
     if (validationError) {
       toast.error(validationError);
       return;
@@ -1284,6 +1282,7 @@ export default function JobCandidateReviewClient() {
           jobCandidatesHref={jobCandidatesHrefForJob(jobId || null)}
           applicantName={breadcrumbApplicantName}
           currentKey={reviewBreadcrumbKey}
+          edition={edition}
           className="mb-0 min-w-0"
         />
         <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>

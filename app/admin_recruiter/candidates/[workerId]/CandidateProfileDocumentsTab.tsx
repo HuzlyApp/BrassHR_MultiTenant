@@ -18,7 +18,7 @@ import {
   MAX_RESUME_UPLOADS_PER_ROLE,
   resumeUploadLimitMessage,
 } from "@/lib/resume/resume-upload-limit";
-import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { validateResumeUploadFileContents } from "@/lib/resume/validate-resume-upload";
 import { uploadAdminJobResume } from "@/lib/resume/direct-resume-upload-client";
 import { isTerminalApplicationStatus } from "@/lib/onboarding/workflow-phase";
 import { resumeIconType } from "./candidate-profile-ui";
@@ -118,17 +118,13 @@ function UploadResumeModal({
   const uploadCount = adminUploadCount(resumes);
   const atLimit = uploadCount >= MAX_RESUME_UPLOADS_PER_ROLE;
 
-  function validateAndSetFile(file: File | null) {
+  async function validateAndSetFile(file: File | null) {
     if (!file) {
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
-    const validationError = validateResumeUploadFile({
-      name: file.name,
-      type: file.type,
-      size: file.size,
-    });
+    const validationError = await validateResumeUploadFileContents(file);
     if (validationError) {
       setSelectedFile(null);
       setFieldErrors((current) => ({ ...current, file: validationError }));
@@ -159,15 +155,11 @@ function UploadResumeModal({
     validateAndSetFile(event.dataTransfer.files?.[0] ?? null);
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
     const nextErrors: { job?: string; file?: string } = {};
     if (!selectedFile) nextErrors.file = "Choose a resume file.";
     else {
-      const validationError = validateResumeUploadFile({
-        name: selectedFile.name,
-        type: selectedFile.type,
-        size: selectedFile.size,
-      });
+      const validationError = await validateResumeUploadFileContents(selectedFile);
       if (validationError) nextErrors.file = validationError;
     }
     if (!selectedJobId) nextErrors.job = "Select a job.";
@@ -750,16 +742,12 @@ export function CandidateProfileDocumentsTab({
     window.requestAnimationFrame(() => reuploadInputRef.current?.click());
   }
 
-  function handleReuploadFile(file: File | undefined) {
+  async function handleReuploadFile(file: File | undefined) {
     const applicationId = reuploadInputRef.current?.getAttribute("data-application-id") || "";
     const resumeId = reuploadInputRef.current?.getAttribute("data-resume-id") || "";
     if (reuploadInputRef.current) reuploadInputRef.current.value = "";
     if (!file || !applicationId || !resumeId) return;
-    const validationError = validateResumeUploadFile({
-      name: file.name,
-      type: file.type,
-      size: file.size,
-    });
+    const validationError = await validateResumeUploadFileContents(file);
     if (validationError) {
       toast.error(validationError);
       return;

@@ -535,6 +535,7 @@ export function WorkerUserSettingsProfilePanel() {
                     value={form.address2}
                     autoComplete="address-line2"
                     placeholder="Apt, suite, unit (optional)"
+                    maxLength={200}
                     onChange={(event) => updateField("address2", event.target.value)}
                   />
                   {fieldErrors.address2 ? (

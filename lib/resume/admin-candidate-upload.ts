@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { JobValidationError } from "@/lib/jobs/types";
 import { assertResumeObjectPath, sanitizeResumeStorageFileName } from "./resume-object-path";
 import { createResumeSignedUpload, readResumeObjectSize } from "./signed-resume-upload";
-import { MAX_RESUME_UPLOAD_BYTES, validateResumeUploadFile } from "./validate-resume-upload";
+import { MAX_RESUME_UPLOAD_BYTES, validateResumeUploadBytes, validateResumeUploadFile } from "./validate-resume-upload";
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
 
 export const CANDIDATE_RESUME_MAX_BYTES = MAX_RESUME_UPLOAD_BYTES;
@@ -45,5 +45,8 @@ export async function readAdminCandidateUpload(
   const { data, error } = await supabase.storage.from(WORKER_RESUMES_BUCKET).download(path);
   if (error || !data) throw new JobValidationError("Could not read the uploaded resume. Please retry.", {}, "STORAGE_UNAVAILABLE");
   validate({ name, type, size: data.size });
-  return new File([data], name, { type });
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  const bytesError = validateResumeUploadBytes(name, bytes);
+  if (bytesError) throw new JobValidationError(bytesError, {}, "INVALID_RESUME_FORMAT");
+  return new File([bytes], name, { type });
 }

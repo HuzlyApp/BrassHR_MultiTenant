@@ -107,6 +107,10 @@ describe("library-category-theme", () => {
 
   it("uses the category label stored with the library row", () => {
     expect(resolveCategoryDisplayLabel("application-profile", "Intake")).toBe("Intake");
+    expect(resolveCategoryDisplayLabel("application-profile", "Intake", "smb")).toBe("Applied");
+    expect(resolveCategoryDisplayLabel("screening-compliance", "Compliance", "smb")).toBe("Checks");
+    expect(resolveCategoryDisplayLabel("offer-agreement", "Offer and agreement", "smb")).toBe("Offer");
+    expect(resolveCategoryDisplayLabel("approval-decision", "Approvals", "smb")).toBe("Hire");
     expect(resolveCategoryDisplayLabel("communication-notification", "Welcome")).toBe("Welcome");
     expect(resolveStepThemeColor({ id: "resume-basic-profile" }, "application-profile", "Intake")).toBe(
       "#2563EB"

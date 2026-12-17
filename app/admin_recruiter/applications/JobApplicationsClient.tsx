@@ -1725,9 +1725,13 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
   const jobType = jobTypeLabel(activeJob);
 
   const jobScopedStatusOptions = useMemo(() => {
-    if (!jobId) return statusOptions;
+    if (!jobId) {
+      return isSmb
+        ? filterApplicationStatusesForSource(statusOptions, "Internal")
+        : statusOptions;
+    }
     return filterApplicationStatusesForSource(statusOptions, job?.source_type);
-  }, [job?.source_type, jobId, statusOptions]);
+  }, [isSmb, job?.source_type, jobId, statusOptions]);
 
   const listingStatusOptions = useMemo(
     () =>

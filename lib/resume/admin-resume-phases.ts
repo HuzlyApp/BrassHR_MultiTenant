@@ -18,6 +18,7 @@ import { createResumeSignedUpload, readResumeObjectSize } from "@/lib/resume/sig
 import {
   resolveResumeFileType,
   validateExtractedResumeText,
+  validateResumeUploadBytes,
   validateResumeUploadFile,
 } from "@/lib/resume/validate-resume-upload";
 import { buildWorkerResumeFileName } from "@/lib/resume/worker-resume-file-name";
@@ -153,6 +154,19 @@ async function finalize(args: {
   }
 
   const fileName = textField(body, "fileName") || "resume.pdf";
+  const { data: uploadedResume, error: uploadedResumeError } = await supabase.storage
+    .from(WORKER_RESUMES_BUCKET)
+    .download(objectPath);
+  if (uploadedResumeError || !uploadedResume) {
+    return NextResponse.json({ error: "Could not read the uploaded resume. Please try again." }, { status: 400 });
+  }
+  const uploadedBytesError = validateResumeUploadBytes(
+    fileName,
+    new Uint8Array(await uploadedResume.arrayBuffer())
+  );
+  if (uploadedBytesError) {
+    return NextResponse.json({ error: uploadedBytesError }, { status: 400 });
+  }
   const fileType = resolveResumeFileType({ name: fileName, type: textField(body, "contentType") });
   const analysisProvider = parseAnalysisProvider(body.analysisProvider);
 
@@ -218,6 +232,16 @@ async function finalize(args: {
       return;
     }
     const buffer = Buffer.from(await data.arrayBuffer());
+    const bytesError = validateResumeUploadBytes(fileName, buffer);
+    if (bytesError) {
+      if (capturedResumeId) {
+        await supabase
+          .from("worker_resumes")
+          .update({ parsing_status: "failed", parse_status: "failed", parse_error: bytesError })
+          .eq("id", capturedResumeId);
+      }
+      return;
+    }
     const fileHash = hashResumeBytes(buffer);
     let text = "";
     try {

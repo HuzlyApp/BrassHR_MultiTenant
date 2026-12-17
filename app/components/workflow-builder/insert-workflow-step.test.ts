@@ -234,6 +234,27 @@ describe("insertWorkflowStep", () => {
     ).toBe("policy-acknowledgment");
   });
 
+  it("inserts license, identity, and adverse-action steps as optional", () => {
+    const references = stepNode("node-ref", "references-collection", "References Collection", 40);
+    const drop = buildDropZoneNode("drop-1", { x: 120, y: 170 });
+    for (const stepId of [
+      "credential-license-verification",
+      "ssn-identity-verification",
+      "adverse-action-process",
+    ]) {
+      const result = insertWorkflowStep({
+        nodes: [references, drop],
+        edges: [createWorkflowEdge("node-ref", "drop-1")],
+        stepDefinition: def(stepId, stepId),
+        insertionPoint: { previousNodeId: "node-ref", nextNodeId: "drop-1" },
+        createNodeId: () => `node-${stepId}`,
+        createDropId: () => "drop-2",
+      });
+      const inserted = result.nodes.find((n) => n.id === `node-${stepId}`) as Node<WorkflowNodeData>;
+      expect(inserted.data.required).toBe(false);
+    }
+  });
+
   it("generates unique node IDs that are not the step definition id", () => {
     const id = createWorkflowNodeId();
     expect(id.startsWith("node-")).toBe(true);

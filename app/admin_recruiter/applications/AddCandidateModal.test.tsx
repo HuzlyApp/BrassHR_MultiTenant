@@ -20,7 +20,7 @@ beforeEach(() => {
   mocks.fetch.mockReset().mockResolvedValue({ ok: true, json: async () => ({ parsed: null }) });
   vi.stubGlobal("fetch", mocks.fetch);
 });
-const files = () => [new File(["resume"], "one.pdf", { type: "application/pdf" }), new File(["resume"], "two.pdf", { type: "application/pdf" })];
+const files = () => [new File(["%PDF-1.7 resume"], "one.pdf", { type: "application/pdf" }), new File(["%PDF-1.7 resume"], "two.pdf", { type: "application/pdf" })];
 afterEach(() => vi.restoreAllMocks());
 
 it.each(["headers", "body"])("ends a job-location stall at %s and enables upload with the confirmed fallback worksite", async stage => {
@@ -89,7 +89,9 @@ describe("single-resume import", () => {
       ? { uploadUrl: "https://storage.example/signed", objectPath: "admin-candidate-uploads/tenant/staff/one.pdf" }
       : { parsed: { firstName: "Jane", lastName: "Doe", email: "jane@example.com" } } }));
     const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
-    const file = new File([new Uint8Array(5 * 1024 * 1024)], "one.pdf", { type: "application/pdf" });
+    const exact = new Uint8Array(5 * 1024 * 1024);
+    exact.set(new TextEncoder().encode("%PDF-1.7"));
+    const file = new File([exact], "one.pdf", { type: "application/pdf" });
     fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [file] } });
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/add-candidate-from-resume/parse", expect.anything()));
     const call = mocks.fetch.mock.calls.find(([url]) => url.endsWith("/parse"));
@@ -97,11 +99,11 @@ describe("single-resume import", () => {
     expect(form.get("resume")).toBeNull();
     expect(form.get("resumeObjectPath")).toBe("admin-candidate-uploads/tenant/staff/one.pdf");
   });
-  it("rejects a resume over 5 MB without a network request", () => {
+  it("rejects a resume over 5 MB without a network request", async () => {
     const { container } = render(<AddCandidateModal open jobId="job-a" onClose={vi.fn()} />);
     const file = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "one.pdf", { type: "application/pdf" });
     fireEvent.change(screen.getByLabelText("Upload a single resume"), { target: { files: [file] } });
-    expect(screen.getByText("Max file size is 5 MB.")).toBeInTheDocument();
+    expect(await screen.findByText("Max file size is 5 MB.")).toBeInTheDocument();
     expect(mocks.fetch.mock.calls.some(([url]) => url.startsWith("/api/admin/add-candidate-from-resume"))).toBe(false);
   });
   it("keeps Upload disabled when the parser supplies no required identity", async () => {
@@ -141,9 +143,10 @@ describe("single-resume import", () => {
     expect(screen.getByRole("button", { name: "Upload", exact: true })).toBeDisabled();
   });
   it("rejects multi-file drops without parsing the first resume", async () => {
-    const { container } = render(<AddCandidateModal open onClose={vi.fn()} />);
-    fireEvent.drop(container.querySelector(".border-dashed")!, { dataTransfer: { files: files() } });
-    expect(screen.getByText(/Upload one resume at a time/)).toBeInTheDocument();
+    render(<AddCandidateModal open onClose={vi.fn()} />);
+    const dropzone = screen.getByLabelText("Upload a single resume").closest(".border-dashed");
+    fireEvent.drop(dropzone!, { dataTransfer: { files: files() } });
+    expect(await screen.findByText(/Upload one resume at a time/)).toBeInTheDocument();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
   it("accepts a single file and prevents multi-file picker selection", async () => {

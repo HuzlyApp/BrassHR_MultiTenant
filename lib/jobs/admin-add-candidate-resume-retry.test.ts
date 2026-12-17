@@ -49,7 +49,7 @@ const PARSED = {
 const TIMEOUT = { code: "57014", message: "canceling statement due to statement timeout" };
 
 function resumeFile() {
-  return new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], "Jordan_Lee_resume.pdf", {
+  return new File(["%PDF-1.7 Jordan Lee resume"], "Jordan_Lee_resume.pdf", {
     type: "application/pdf",
   });
 }

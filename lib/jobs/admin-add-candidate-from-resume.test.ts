@@ -79,7 +79,7 @@ describe("prepareResumeCandidate", () => {
     else grokParseResumeCachedMock.mockResolvedValue({});
     extractResumeTextFromUploadMock.mockResolvedValue(`Page 1\n${READABLE_RESUME}`);
     const result = await prepareResumeCandidate({
-      resumeFile: new File(["pdf fixture"], "resume.pdf", { type: "application/pdf" }),
+      resumeFile: new File(["%PDF-1.7 resume"], "resume.pdf", { type: "application/pdf" }),
       preferLocalIdentity: mode === "local",
     });
     expect(result.parsed).toMatchObject({ first_name: "Jordan", last_name: "Lee", email: "jordan.lee@clinic.org" });
@@ -201,7 +201,7 @@ Senior SAP Consultant — Healthcare enterprise — 2020–Present
 
   it("does not throw when extracted file text is unreadable — recruiter can fill details", async () => {
     extractResumeTextFromUploadMock.mockResolvedValue("abc");
-    const file = new File([new Uint8Array([1, 2, 3])], "Resume.pdf", {
+    const file = new File(["%PDF-1.7 unreadable"], "Resume.pdf", {
       type: "application/pdf",
     });
 
