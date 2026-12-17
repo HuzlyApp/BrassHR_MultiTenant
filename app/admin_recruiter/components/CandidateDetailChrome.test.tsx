@@ -64,6 +64,22 @@ describe("persistent candidate header", () => {
     expect(screen.getByText("(919) 555-0199")).toBeInTheDocument();
     await waitFor(() => expect(mocks.load).toHaveBeenLastCalledWith(`/api/admin/worker-profile?workerId=${workerId}`, { bust: true }));
   });
+
+  it("loads full profile status and progress on the Resume tab instead of view=header", async () => {
+    mocks.pathname = `/admin_recruiter/new/profile/resume/${workerId}`;
+    mocks.load.mockResolvedValueOnce({
+      ok: true,
+      payload: {
+        worker: { first_name: "Ana", status_label: "Process Application" },
+        onboardingSteps: [{ id: "s1", phase: "pre_hire", state: "pending" }],
+      },
+    });
+    render(<CandidateDetailChrome>Resume body</CandidateDetailChrome>);
+    await screen.findByText("Process Application");
+    expect(screen.getByTestId("upcoming")).toHaveTextContent("1");
+    expect(mocks.load).toHaveBeenCalledWith(`/api/admin/worker-profile?workerId=${workerId}`, undefined);
+    mocks.pathname = `/admin_recruiter/new/profile/${workerId}`;
+  });
 });
 
 describe("unavailable candidate", () => {

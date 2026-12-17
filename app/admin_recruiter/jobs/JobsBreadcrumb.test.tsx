@@ -82,15 +82,29 @@ describe("JobsBreadcrumb across recruiter screens", () => {
     }
 
     render(<JobsBreadcrumb page="dashboard" currentKey="applicant:6" />);
-    const recentNav = screen.getByRole("navigation", { name: "Recent pages" });
+    const recentNav = screen.getByRole("navigation", { name: "Breadcrumb" });
     const recentLinks = recentNav.querySelectorAll("a");
     expect(recentLinks).toHaveLength(5);
-    expect(recentNav.querySelectorAll("svg")).toHaveLength(4);
+    expect(recentNav.querySelectorAll("svg")).toHaveLength(5);
     for (const link of recentLinks) {
       expect(link).not.toHaveClass("border");
     }
     expect(screen.queryByRole("link", { name: /Candidate 6/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Candidate 5/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Candidate 1/ })).toBeInTheDocument();
+  });
+
+  it("strips staffing-only Applicants filters from SMB breadcrumb links", () => {
+    recordRecentBreadcrumb({
+      key: "applicants:all",
+      label: "Applicants",
+      href: "/admin_recruiter/applications?activity=at_msp_submission",
+      kind: "applicants",
+    });
+    render(<JobsBreadcrumb page="jobs" currentKey="jobs" edition="smb" />);
+    expect(screen.getByRole("link", { name: "Applicants" })).toHaveAttribute(
+      "href",
+      "/admin_recruiter/applications"
+    );
   });
 });

@@ -1,3 +1,6 @@
+import { preHireStageDisplayName } from "@/lib/onboarding/smb-pre-hire-stages";
+import type { Edition } from "@/lib/tenant/edition-features";
+
 /**
  * Hire-journey stage for each library step key.
  * Source: supabase/migrations/20260915163426_map_prehire_posthire_ui_step_library.sql
@@ -245,11 +248,12 @@ function normalizeStepKey(stepKey: string | null | undefined): string[] {
   return bare === key ? [key] : [key, bare];
 }
 
-/** Canvas chip: "Pre-Hire - Offer & Agreement". Phase only when the stage is unknown. */
+/** Canvas chip: "Pre-Hire - Offer & Agreement" (or SMB label when edition === "smb"). */
 export function canvasStepPhaseStageLabel(input: {
   phase: unknown;
   stepKey: string | null | undefined;
   stageName?: string | null;
+  edition?: Edition | null;
 }): string {
   const lifecycle = hireLifecycleForPhase(input.phase);
   const phaseLabel = lifecycle === "post_hire" ? "Post-Hire" : "Pre-Hire";
@@ -259,7 +263,9 @@ export function canvasStepPhaseStageLabel(input: {
       ? explicit
       : hireStageForStepKey(input.stepKey, lifecycle);
   if (!stage) return phaseLabel;
-  return `${phaseLabel} - ${stage}`;
+  const displayStage =
+    lifecycle === "pre_hire" ? preHireStageDisplayName(stage, input.edition) : stage;
+  return `${phaseLabel} - ${displayStage}`;
 }
 
 /**

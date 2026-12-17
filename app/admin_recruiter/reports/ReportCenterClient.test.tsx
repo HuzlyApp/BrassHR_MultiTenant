@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import ReportCenterClient from "./ReportCenterClient";
+import { getReportsForCategory } from "./reports-config";
 
 describe("ReportCenterClient", () => {
   it("shows only live reports until planned reports are explicitly requested", () => {
@@ -17,6 +18,12 @@ describe("ReportCenterClient", () => {
     expect(screen.getByText("Report Center")).toBeTruthy();
     expect(screen.getByText("All Reports")).toBeTruthy();
     expect(screen.getByText("Team Productivity KPI")).toBeTruthy();
+  });
+  it("replaces facility wording with work site in SMB report descriptions", () => {
+    const smbReports = getReportsForCategory("all", "", false, "smb");
+    expect(smbReports.some((r) => /\bfacility\b/i.test(r.description))).toBe(false);
+    const payroll = smbReports.find((r) => r.id === "payroll-summary");
+    expect(payroll?.description).toContain("work site");
   });
 });
 

@@ -11,6 +11,7 @@ import type { OnboardingStepType } from "@/lib/onboarding/types";
 import { workflowStepIdToOnboardingType } from "@/lib/onboarding/workflow-step-mapping";
 import { enforceUploadResumeFirstInDrafts } from "@/lib/onboarding/enforce-upload-resume-first";
 import { isAgreementOrSignatureStep } from "@/lib/onboarding/is-agreement-step";
+import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 
 function uniqueStepKey(stepType: string, existingKeys: Set<string>, preferred: string): string {
   if (!existingKeys.has(preferred)) return preferred;
@@ -95,7 +96,7 @@ export function workflowStateToStepDrafts(
       step_key: stepKey,
       step_type: stepType,
       title: node.label.trim() || base.title,
-      is_required: node.required,
+      is_required: isAlwaysOptionalStep({ stepType: node.stepId }) ? false : node.required,
       metadata: draftMetadata,
     };
     if (
@@ -115,7 +116,7 @@ export function workflowStateToStepDrafts(
           : base.description,
       step_type: stepType,
       sort_order: (index + 1) * 10,
-      is_required: node.required,
+      is_required: isAlwaysOptionalStep({ stepType: node.stepId }) ? false : node.required,
       is_enabled: true,
       metadata: draftMetadata,
     });

@@ -58,6 +58,7 @@ type DetailedCandidateHeaderProps = {
   contextJobId?: string | null;
   contextJobTitle?: string | null;
   currentBreadcrumbKey?: string;
+  edition?: "smb" | "staffing" | null;
 };
 
 const outlineBtn =
@@ -92,6 +93,7 @@ export default function DetailedCandidateHeader({
   contextJobId = null,
   contextJobTitle = null,
   currentBreadcrumbKey,
+  edition = null,
   // onResendStatusClick,
   // resendStatusDisabled,
   // resendingStatus,
@@ -158,6 +160,7 @@ export default function DetailedCandidateHeader({
             applicantName={displayName}
             applicantHref={applicantProfileBreadcrumbHref}
             currentKey={currentBreadcrumbKey}
+            edition={edition}
             className="mb-0 min-w-0"
           />
         ) : (

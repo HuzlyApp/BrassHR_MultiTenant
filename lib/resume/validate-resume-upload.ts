@@ -103,6 +103,33 @@ export function validateResumeUploadFile(input: {
   return null;
 }
 
+/** Client helper: format gate plus PDF/DOCX magic-byte check. */
+export async function validateResumeUploadFileContents(file: File): Promise<string | null> {
+  const formatError = validateResumeUploadFile(file);
+  if (formatError) return formatError;
+  return validateResumeUploadBytes(file.name, new Uint8Array(await file.arrayBuffer()));
+}
+
+/** Reject renamed files whose bytes are not a real PDF or DOCX. */
+export function validateResumeUploadBytes(name: string, bytes: Uint8Array): string | null {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".pdf")) {
+    const pdf =
+      bytes.length >= 5 &&
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46 &&
+      bytes[4] === 0x2d;
+    return pdf ? null : "This file is not a valid PDF. Please upload a real PDF or DOCX resume.";
+  }
+  if (lower.endsWith(".docx")) {
+    const zip = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+    return zip ? null : "This file is not a valid DOCX. Please upload a real PDF or DOCX resume.";
+  }
+  return "Please upload a resume in PDF or DOCX format.";
+}
+
 /**
  * Content gate after text extraction.
  * Rejects empty / unreadable files and obvious non-resume documents.

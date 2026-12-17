@@ -27,7 +27,7 @@ import { assertResumeUploadWithinLimit } from "@/lib/resume/assert-resume-upload
 import { scheduleUploadedResumeProcessing } from "@/lib/resume/schedule-uploaded-resume-processing";
 
 const applicant = { id: "worker-1", user_id: "user-1", tenant_id: "tenant-1" } as ApplicantWorkerRow;
-const file = () => new File(["resume contents"], "resume.pdf", { type: "application/pdf" });
+const file = () => new File(["%PDF-1.7 resume contents"], "resume.pdf", { type: "application/pdf" });
 
 function resumeQuery(rows: Array<{ id: string; original_file_name: string }>) {
   return {

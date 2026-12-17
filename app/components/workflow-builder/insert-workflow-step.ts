@@ -2,6 +2,7 @@ import type { Edge, Node } from "@xyflow/react";
 
 import { createWorkflowEdge, NODE_VERTICAL_SPACING } from "./constants";
 import { normalizeWorkflowNodeSettings } from "@/lib/onboarding/normalize-workflow-settings";
+import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 import { resolveCompletionOwner } from "@/lib/onboarding/workflow-settings";
 import type {
   StepDefinition,
@@ -20,7 +21,7 @@ import {
 const EMPTY_CANVAS_POSITION = { x: 120, y: 40 };
 
 function defaultRequiredForLibraryStep(stepId: string): boolean {
-  return stepId !== "adverse-action-process";
+  return !isAlwaysOptionalStep({ stepType: stepId });
 }
 
 export function createWorkflowNodeId(): string {

@@ -64,7 +64,11 @@ export async function GET(req: NextRequest) {
 
     const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
     if (q.length < 2) {
-      return NextResponse.json({ people: [], jobs: [] satisfies AdminHeaderSearchItem[] });
+      return NextResponse.json({
+        people: [],
+        jobs: [] satisfies AdminHeaderSearchItem[],
+        locations: [] satisfies AdminHeaderSearchItem[],
+      });
     }
 
     const supabase = createServiceRoleClient();
@@ -73,7 +77,7 @@ export async function GET(req: NextRequest) {
     }
 
     const safe = q.slice(0, 200).replace(/[%_,]/g, " ").replace(/["\\]/g, "").trim();
-    if (!safe) return NextResponse.json({ people: [], jobs: [] });
+    if (!safe) return NextResponse.json({ people: [], jobs: [], locations: [] });
     const quoted = `"%${safe}%"`;
     const tenantId = scope.tenantId;
     const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
@@ -97,7 +101,7 @@ export async function GET(req: NextRequest) {
           `location.ilike.${quoted}`,
         ].join(",");
 
-    const [candidatesRes, workersRes, jobsRes] = await Promise.all([
+    const [candidatesRes, workersRes, jobsRes, locationsRes] = await Promise.all([
       supabase
         .from("worker")
         .select("id, first_name, last_name, email, job_role, status")
@@ -124,11 +128,22 @@ export async function GET(req: NextRequest) {
         .or(jobOrFilter)
         .order("created_at", { ascending: false })
         .limit(smb ? 10 : 5),
+      supabase
+        .from("facility")
+        .select("id, name, address")
+        .eq("tenant_id", tenantId)
+        .is("archived_at", null)
+        .or(`name.ilike.${quoted},address.ilike.${quoted}`)
+        .order("name", { ascending: true })
+        .limit(5),
     ]);
 
     if (candidatesRes.error) throw candidatesRes.error;
     if (workersRes.error) throw workersRes.error;
     if (jobsRes.error) throw jobsRes.error;
+    if (locationsRes.error) {
+      console.error("[admin/header-search GET] locations", locationsRes.error);
+    }
 
     const candidateRows = (candidatesRes.data ?? []) as unknown as WorkerRow[];
     const employmentRows = ((workersRes.data ?? []) as unknown as WorkerRow[]).filter(
@@ -237,7 +252,21 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({ people, jobs });
+    const locations: AdminHeaderSearchItem[] = locationsRes.error
+      ? []
+      : ((locationsRes.data ?? []) as Array<{
+          id: string;
+          name: string | null;
+          address: string | null;
+        }>).map((row) => ({
+          id: `location:${row.id}`,
+          label: row.name?.trim() || (smb ? "Work site" : "Facility"),
+          description: row.address?.trim() || (smb ? "Work site" : "Facility"),
+          href: `/admin_recruiter/facilities`,
+          kind: "location" as const,
+        }));
+
+    return NextResponse.json({ people, jobs, locations });
   } catch (err) {
     console.error("[admin/header-search GET]", err);
     return NextResponse.json(

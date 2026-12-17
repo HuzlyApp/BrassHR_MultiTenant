@@ -392,7 +392,7 @@ export function JobsDashboard({
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
       <div>
-        <JobsBreadcrumb page="dashboard" currentKey="dashboard" className="mb-2" />
+        <JobsBreadcrumb page="dashboard" currentKey="dashboard" edition={isSmb ? "smb" : "staffing"} className="mb-2" />
         <h1 className={`${CANDIDATES_PAGE_TITLE_CLASS} shrink-0`} style={CANDIDATES_PAGE_TITLE_STYLE}>
           Jobs Dashboard
         </h1>

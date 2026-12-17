@@ -292,17 +292,31 @@ export default function RecruiterTemplateBuilderForm({
   const templateDocMaxMb = Math.round(RECRUITER_TEMPLATE_DOCUMENT_MAX_BYTES / (1024 * 1024));
 
   const uploadDocument = async (file: File) => {
+    if (file.size > RECRUITER_TEMPLATE_DOCUMENT_MAX_BYTES) {
+      toast.error(`Document must be ${templateDocMaxMb}MB or smaller.`);
+      return;
+    }
+    const header = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    const lower = file.name.toLowerCase();
+    const pdfOk =
+      header.length >= 5 &&
+      header[0] === 0x25 &&
+      header[1] === 0x50 &&
+      header[2] === 0x44 &&
+      header[3] === 0x46 &&
+      header[4] === 0x2d;
+    const docxOk = header.length >= 2 && header[0] === 0x50 && header[1] === 0x4b;
+    if ((lower.endsWith(".pdf") && !pdfOk) || (lower.endsWith(".docx") && !docxOk) || (!lower.endsWith(".pdf") && !lower.endsWith(".docx"))) {
+      toast.error("File contents do not match an allowed document type.");
+      return;
+    }
+
     let id = currentTemplateId;
     if (!id) {
       const saved = await saveDraft();
       id = saved?.id;
     }
     if (!id) return;
-
-    if (file.size > RECRUITER_TEMPLATE_DOCUMENT_MAX_BYTES) {
-      toast.error(`Document must be ${templateDocMaxMb}MB or smaller.`);
-      return;
-    }
 
     setUploading(true);
     try {

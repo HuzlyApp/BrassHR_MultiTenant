@@ -80,48 +80,45 @@ describe("applySmbDepartmentAndLocation", () => {
     expect(from).not.toHaveBeenCalledWith("tenants");
   });
 
-  it("publishes without Department or Location, using the company address", async () => {
-    const { db, calls } = database({ tenants: company });
+  it("requires Department and Location to publish", async () => {
+    const { db } = database({ tenants: company });
 
-    const result = await applySmbDepartmentAndLocation(
-      db,
-      "tenant-a",
-      input({ departmentId: null, facilityId: null }),
-      true
-    );
-
-    expect(result).toMatchObject({ departmentId: null, facilityId: null, location: "Austin, TX", postalCode: "78701" });
-    expect(calls.find((call) => call.table === "tenants")?.filters).toEqual([["eq", "id", "tenant-a"]]);
+    await expect(
+      applySmbDepartmentAndLocation(
+        db,
+        "tenant-a",
+        input({ departmentId: null, facilityId: null }),
+        true
+      )
+    ).rejects.toMatchObject({
+      fieldErrors: {
+        departmentId: "Department is required.",
+        facilityId: "Location is required.",
+      },
+    });
   });
 
-  it("keeps an existing job's city when no work site is chosen", async () => {
+  it("keeps an existing job's city when no work site is chosen on a draft", async () => {
     const { db, from } = database({ tenants: company });
 
     const result = await applySmbDepartmentAndLocation(
       db,
       "tenant-a",
       input({ departmentId: null, facilityId: null, location: "Denver, CO" }),
-      true
+      false
     );
 
     expect(result).toMatchObject({ location: "Denver, CO" });
     expect(from).not.toHaveBeenCalledWith("tenants");
   });
 
-  it("asks for a work site or company address when no city can be found", async () => {
-    const { db } = database({ tenants: { city: null, state: null } });
-
-    await expect(
-      applySmbDepartmentAndLocation(db, "tenant-a", input({ departmentId: null, facilityId: null }), true)
-    ).rejects.toMatchObject({ fieldErrors: { facilityId: expect.stringContaining("Work Sites") } });
-  });
-
-  it("does not need a city for remote jobs or drafts", async () => {
+  it("does not need a city for remote drafts", async () => {
     const { db } = database({ tenants: null });
     const bare = input({ departmentId: null, facilityId: null });
 
-    await expect(applySmbDepartmentAndLocation(db, "tenant-a", { ...bare, jobLocationType: "Remote" }, true)).resolves.toBeDefined();
-    await expect(applySmbDepartmentAndLocation(db, "tenant-a", bare, false)).resolves.toMatchObject({ facilityId: null });
+    await expect(applySmbDepartmentAndLocation(db, "tenant-a", bare, false)).resolves.toMatchObject({
+      facilityId: null,
+    });
   });
 
   it("rejects a Location that is not an active location of this tenant", async () => {

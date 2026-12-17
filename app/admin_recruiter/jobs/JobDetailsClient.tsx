@@ -784,6 +784,7 @@ export default function JobDetailsClient({ jobId }: Props) {
           jobId={job?.id ?? jobId}
           jobTitle={job ? title : undefined}
           currentKey={`job:${job?.id ?? jobId}`}
+          edition={isSmb ? "smb" : "staffing"}
           className="mb-0 min-w-0"
         />
         {statusAndActions}

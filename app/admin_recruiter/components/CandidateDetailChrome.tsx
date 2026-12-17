@@ -28,8 +28,10 @@ import {
   readClientNavContext,
   recordRecentBreadcrumb,
   rememberJobTitle,
+  sanitizeRecruiterHrefForEdition,
   type RecruiterNavContext,
 } from "@/lib/admin/recruiter-navigation-context";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import {
   candidateApplicantProfileHref,
   candidateDetailAiAnalysisHref,
@@ -130,12 +132,12 @@ function CandidateDetailChromeInner({
   pathname: string;
   children: ReactNode;
 }) {
+  const edition = useSeededTenantEdition();
   const [profile, setProfile] = useState<ChromeProfilePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
   const [commOpen, setCommOpen] = useState(false);
   const [navContext, setNavContext] = useState<RecruiterNavContext>({});
-  const headerView = activeTab === "Resume" ? "header" : undefined;
 
   useEffect(() => {
     const sync = () => setNavContext(readClientNavContext());
@@ -170,7 +172,7 @@ function CandidateDetailChromeInner({
     async function load() {
       try {
         const result = await fetchStaffDetailJson<ChromeProfilePayload>(
-          workerProfileApiUrl(applicantId, null, headerView),
+          workerProfileApiUrl(applicantId),
           // After Mark as complete / pipeline refresh, skip the 30s TTL cache.
           refreshToken > 0 ? { bust: true } : undefined
         );
@@ -191,7 +193,7 @@ function CandidateDetailChromeInner({
     return () => {
       cancelled = true;
     };
-  }, [applicantId, refreshToken, headerView]);
+  }, [applicantId, refreshToken]);
 
   const worker = profile?.worker;
   const name = `${worker?.first_name ?? ""} ${worker?.last_name ?? ""}`.trim() || "Applicant";
@@ -227,13 +229,13 @@ function CandidateDetailChromeInner({
       return `/admin_recruiter/jobs/${encodeURIComponent(contextJobId)}`;
     }
     if (contextJobId) {
-      return getRememberedApplicantsListUrl(contextJobId);
+      return sanitizeRecruiterHrefForEdition(getRememberedApplicantsListUrl(contextJobId), edition);
     }
     if (navContext.from === "messages") {
       return `/admin_recruiter/messages/${encodeURIComponent(applicantId)}`;
     }
-    return getRememberedApplicantsListUrl(null);
-  }, [applicantId, contextJobId, navContext.from]);
+    return sanitizeRecruiterHrefForEdition(getRememberedApplicantsListUrl(null), edition);
+  }, [applicantId, contextJobId, edition, navContext.from]);
 
   const breadcrumbPage =
     activeTab === "Pre-Hire" || activeTab === "Post-Hire"
@@ -381,6 +383,7 @@ function CandidateDetailChromeInner({
             contextJobId={contextJobId}
             contextJobTitle={contextJobTitle}
             currentBreadcrumbKey={currentBreadcrumbKey}
+            edition={edition}
           />
           <DetailedTabs
             persistent

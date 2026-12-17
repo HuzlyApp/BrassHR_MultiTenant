@@ -54,7 +54,10 @@ import {
   type ApplicationsExtendedFilterValues,
 } from "@/app/admin_recruiter/applications/EditApplicationsFiltersModal";
 import { JobsBreadcrumb } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
-import { recordRecentBreadcrumb } from "@/lib/admin/recruiter-navigation-context";
+import {
+  recordRecentBreadcrumb,
+  sanitizeRecruiterHrefForEdition,
+} from "@/lib/admin/recruiter-navigation-context";
 import { CandidateListAvatar } from "@/app/admin_recruiter/components/CandidateListAvatar";
 import { ColumnsEditorModal } from "@/app/admin_recruiter/components/ColumnsEditorModal";
 import { BulkDeleteConfirmModal } from "@/app/admin_recruiter/components/BulkDeleteConfirmModal";
@@ -1691,10 +1694,19 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
   const activeJob = job ?? selectedJobOption;
   const applicantsBreadcrumbKey = `applicants:${jobId || "all"}`;
   const resolvedListJobTitle = jobId && jobTitle !== "Job" ? jobTitle : null;
-  const applicantsListHref = (() => {
+  const rawApplicantsListHref = (() => {
     const query = searchParams.toString();
     return query ? `${pathname}?${query}` : pathname;
   })();
+  const applicantsListHref = sanitizeRecruiterHrefForEdition(
+    rawApplicantsListHref,
+    isSmb ? "smb" : "staffing"
+  );
+
+  useEffect(() => {
+    if (!isSmb || applicantsListHref === rawApplicantsListHref) return;
+    router.replace(applicantsListHref, { scroll: false });
+  }, [applicantsListHref, isSmb, rawApplicantsListHref, router]);
 
   useEffect(() => {
     if (jobId && !resolvedListJobTitle) return;
@@ -1713,9 +1725,13 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
   const jobType = jobTypeLabel(activeJob);
 
   const jobScopedStatusOptions = useMemo(() => {
-    if (!jobId) return statusOptions;
+    if (!jobId) {
+      return isSmb
+        ? filterApplicationStatusesForSource(statusOptions, "Internal")
+        : statusOptions;
+    }
     return filterApplicationStatusesForSource(statusOptions, job?.source_type);
-  }, [job?.source_type, jobId, statusOptions]);
+  }, [isSmb, job?.source_type, jobId, statusOptions]);
 
   const listingStatusOptions = useMemo(
     () =>
@@ -3936,7 +3952,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     >
       <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
         <div className="min-w-0">
-          <JobsBreadcrumb page="applicants" currentKey={applicantsBreadcrumbKey} className="mb-2" />
+          <JobsBreadcrumb page="applicants" currentKey={applicantsBreadcrumbKey} edition={isSmb ? "smb" : "staffing"} className="mb-2" />
           <h1 className="text-[20px] font-semibold leading-7 text-black">
             Applicants
           </h1>

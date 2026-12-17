@@ -49,6 +49,7 @@ export function signupAddress2ValidationMessage(
   const trimmed = address2.trim();
   if (!trimmed) return null;
   if (trimmed.length < 2) return "Enter apartment or suite.";
+  if (trimmed.length > 200) return "Address line 2 must be 200 characters or fewer.";
   if (isGarbageAddressText(trimmed)) return "Enter valid details.";
   return null;
 }

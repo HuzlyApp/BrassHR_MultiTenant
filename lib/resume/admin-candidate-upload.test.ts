@@ -28,7 +28,9 @@ describe("candidate resume direct upload", () => {
   });
   it("reads an exactly 5 MB stored file for the existing parser", async () => {
     mocks.size.mockResolvedValue(CANDIDATE_RESUME_MAX_BYTES);
-    const data = new Blob([new Uint8Array(CANDIDATE_RESUME_MAX_BYTES)]);
+    const stored = new Uint8Array(CANDIDATE_RESUME_MAX_BYTES);
+    stored.set(new TextEncoder().encode("%PDF-1.7"));
+    const data = new Blob([stored]);
     const download = vi.fn().mockResolvedValue({ data, error: null });
     const db = { storage: { from: vi.fn(() => ({ download })) } };
     const result = await readAdminCandidateUpload(db as never, "tenant-a", "staff-a", "admin-candidate-uploads/tenant-a/staff-a/file.pdf");

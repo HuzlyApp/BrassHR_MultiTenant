@@ -81,6 +81,11 @@ const legacyOnboardingRedirects = [
     permanent: false,
   },
   {
+    source: "/admin_recruiter/new/applicants/add-candidate",
+    destination: "/admin_recruiter/applications",
+    permanent: false,
+  },
+  {
     // Old candidates list — Applicants is the canonical hiring list now.
     source: "/admin_recruiter/candidates",
     destination: "/admin_recruiter/applications",

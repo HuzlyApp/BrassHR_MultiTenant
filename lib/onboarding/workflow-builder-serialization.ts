@@ -5,6 +5,7 @@ import type {
   WorkflowNodeData,
 } from "@/app/components/workflow-builder/types";
 import { normalizeWorkflowNodeSettings } from "@/lib/onboarding/normalize-workflow-settings";
+import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 
 export type SerializableWorkflowNode = {
   id: string;
@@ -44,8 +45,10 @@ export function serializeWorkflowState(
       description: typeof n.data.description === "string" ? n.data.description : null,
       position: { x: n.position.x, y: n.position.y },
       day: n.data.day,
-      required: n.data.required,
-      settings: n.data.settings,
+      required: isAlwaysOptionalStep({ stepType: n.data.stepId }) ? false : n.data.required,
+      settings: isAlwaysOptionalStep({ stepType: n.data.stepId })
+        ? { ...n.data.settings, required: false }
+        : n.data.settings,
     })),
     edges: stepEdges.map((e) => ({
       id: e.id,

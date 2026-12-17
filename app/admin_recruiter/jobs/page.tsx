@@ -22,7 +22,7 @@ export default async function AdminRecruiterJobsPage() {
         if (!external.isExternal) {
           const data = await loadJobsListData(db, scope.tenantId);
           const jobs = smb ? data.jobs.map(job => redactStaffingJobFields(job as unknown as Record<string, unknown>)) : data.jobs;
-          initialData = { ...data, jobs: jobs as unknown as JobListRow[] };
+          initialData = { ...data, jobs: jobs as unknown as JobListRow[], edition: smb ? "smb" : "staffing" };
         }
       }
     }

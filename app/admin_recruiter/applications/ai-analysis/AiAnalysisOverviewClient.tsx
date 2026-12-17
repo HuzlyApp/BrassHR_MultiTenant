@@ -1522,6 +1522,7 @@ export function AiAnalysisOverviewClient({
             }
             jobCandidatesHref={effectiveBackHref}
             currentKey={`ai-analysis:${workerId || applicationId}`}
+            edition={isSmb ? "smb" : "staffing"}
           />
         ) : (
           <CandidatesBreadcrumb currentLabel="AI Analysis" backHref={effectiveBackHref} />

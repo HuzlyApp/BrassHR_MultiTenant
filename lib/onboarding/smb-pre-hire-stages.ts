@@ -46,7 +46,8 @@ export function preHireStageDisplayName(
   edition: Edition | null | undefined
 ): string {
   if (edition !== "smb") return stageName;
-  const key = stageName.trim().toLowerCase();
+  const rawKey = stageName.trim().toLowerCase();
+  const key = rawKey === "offer and agreement" ? "offer & agreement" : rawKey;
   if (key === "submission") return SMB_LEGACY_SUBMISSION_LABEL;
   return SMB_STAGE_BY_KEY.get(key)?.label ?? stageName;
 }

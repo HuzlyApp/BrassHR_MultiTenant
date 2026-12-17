@@ -59,6 +59,7 @@ import {
   jobCandidatesHrefForJob,
 } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
 import { recordRecentBreadcrumb } from "@/lib/admin/recruiter-navigation-context";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 
 const CARD_CLASS = "rounded-xl border border-[#E5E7EB] bg-white";
 const PAGE_SHELL_CLASS = "box-border w-full min-w-0 max-w-full overflow-x-hidden px-3 pb-10 pt-4 sm:px-5 sm:pt-5 lg:px-8";
@@ -471,6 +472,7 @@ function SummaryDonut({
 export function CandidateProfileClient({ workerId }: { workerId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const edition = useSeededTenantEdition();
   const from = searchParams.get("from");
   const jobId = searchParams.get("jobId");
   const tabParam = searchParams.get("tab");
@@ -499,6 +501,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
         jobCandidatesHref={fromJobCandidates ? jobCandidatesHrefForJob(jobId) : undefined}
         applicantName={candidateName}
         currentKey={currentBreadcrumbKey}
+        edition={edition}
       />
     );
 

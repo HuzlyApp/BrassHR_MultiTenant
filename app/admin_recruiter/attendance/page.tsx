@@ -325,7 +325,7 @@ export default function ClockInsAttendancePage() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
             <input
               type="text"
-              placeholder="Search by employee name, job title, or facility"
+              placeholder={`Search by worker name, job title, or ${terms.facility.toLowerCase()}`}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white pl-9 pr-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary,#BC8B41)]"

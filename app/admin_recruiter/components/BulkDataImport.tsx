@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import toast from "react-hot-toast";
 import { parseImportCsv } from "@/lib/import/csv";
 import { putResumeToSignedUrl } from "@/lib/resume/put-signed-resume";
-import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { validateResumeUploadFileContents } from "@/lib/resume/validate-resume-upload";
 import { staffAuthHeaders } from "@/lib/staff-auth-headers";
 
 type ImportItem = {
@@ -219,11 +219,7 @@ export function BulkDataImport({
         if (kind !== "candidates") throw new Error("Job imports require a CSV file.");
         if (!jobId) throw new Error("Choose a job before importing resumes.");
         for (const file of selected) {
-          const invalid = validateResumeUploadFile({
-            name: file.name,
-            type: file.type,
-            size: file.size,
-          });
+          const invalid = await validateResumeUploadFileContents(file);
           if (invalid) throw new Error(`${file.name}: ${invalid}`);
         }
         setItems(selected.map((file) => ({ file, label: file.name, status: "Ready" })));

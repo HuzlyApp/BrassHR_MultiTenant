@@ -9,6 +9,7 @@ import {
   recordRecentBreadcrumb,
   rememberApplicantsListUrl,
   rememberJobTitle,
+  sanitizeRecruiterHrefForEdition,
 } from "./recruiter-navigation-context";
 
 beforeEach(() => {
@@ -71,5 +72,26 @@ describe("recruiter navigation context", () => {
     ).toBe(
       "/admin_recruiter/new/pre-hire/w1?tab=pre_hire&from=applications&jobId=job-barista&jobTitle=Barista"
     );
+  });
+
+  it("strips staffing-only activity and tab params from SMB breadcrumbs", () => {
+    expect(
+      sanitizeRecruiterHrefForEdition(
+        "/admin_recruiter/applications?jobId=job-1&activity=at_msp_submission",
+        "smb"
+      )
+    ).toBe("/admin_recruiter/applications?jobId=job-1");
+    expect(
+      sanitizeRecruiterHrefForEdition(
+        "/admin_recruiter/applications?activity=at_msp_submission",
+        "smb"
+      )
+    ).toBe("/admin_recruiter/applications");
+    expect(
+      sanitizeRecruiterHrefForEdition(
+        "/admin_recruiter/applications?jobId=job-1&activity=at_msp_submission",
+        "staffing"
+      )
+    ).toBe("/admin_recruiter/applications?jobId=job-1&activity=at_msp_submission");
   });
 });

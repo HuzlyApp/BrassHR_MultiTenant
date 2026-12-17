@@ -533,15 +533,22 @@ export async function applySmbDepartmentAndLocation(
   const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
   if (!smb) return input;
 
-  // SMB: Department and Location (work site) are optional, so a new tenant can post a job
-  // before setting either up. The Job Location field is hidden; the job's city/state comes
-  // from the work site, else the job's existing location, else the company address.
+  // SMB: publishing requires Department and Location (work site). Drafts may omit either.
+  // The Job Location field is hidden; the job's city/state comes from the work site,
+  // else the job's existing location, else the company address.
   const departmentId = clean(input.departmentId);
   const facilityId = clean(input.facilityId);
   const errors: FieldErrors = {};
   let department = input.department ?? null;
   let facility = input.facility ?? null;
   let facilityAddress: string | null = null;
+
+  if (publish && !departmentId) {
+    errors.departmentId = "Department is required.";
+  }
+  if (publish && !facilityId) {
+    errors.facilityId = "Location is required.";
+  }
 
   if (departmentId) {
     const { data, error } = await supabase
