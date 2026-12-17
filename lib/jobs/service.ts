@@ -1215,7 +1215,7 @@ function jobPickerTitle(row: {
 /** Id, display title, status, and MSP client name. No descriptions or list metrics. */
 export async function listJobReferenceOptions(supabase: DbClient, tenantId: string) {
   const { data, error } = await supabase.from("job_requisitions")
-    .select("id, public_title, source_job_title, location, facility, facility_name, status, source_type, placement_type, employment_type, internal_requisition_number, created_at, published_at")
+    .select("id, public_title, source_job_title, location, facility, facility_name, msp_name, status, source_type, placement_type, employment_type, internal_requisition_number, created_at, published_at, shift_type, schedule")
     .eq("tenant_id", tenantId).order("created_at", { ascending: false });
   if (error) throw error;
   return data ?? [];
