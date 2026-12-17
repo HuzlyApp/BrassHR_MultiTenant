@@ -101,14 +101,9 @@ export default function CollectExtraFilesPage() {
     [searchParams]
   );
 
-  const currentStep = useMemo(() => {
-    if (!onboarding?.config?.steps) return null;
-    return (
-      onboarding.config.steps.find(
-        (s) => s.step_key === stepKey || s.metadata?.workflow_step_id === "collect-extra-files"
-      ) ?? null
-    );
-  }, [onboarding?.config?.steps, stepKey]);
+  const currentStep = onboarding?.config?.steps?.find(
+    (s) => s.step_key === stepKey || s.metadata?.workflow_step_id === "collect-extra-files"
+  ) ?? null;
 
   const hasUploads = uploadedFiles.length > 0 || checklist.items.some((item) => item.collected);
   const anyUploading = uploadedFiles.some((f) => f.uploading) || Boolean(uploadingDocumentId);
@@ -123,6 +118,7 @@ export default function CollectExtraFilesPage() {
   }, [uploadedFiles, hasUploads]);
 
   const hydrateFromServer = useCallback(async () => {
+    setChecklistLoaded(false);
     const applicantId = await resolveApplicantId();
     if (!applicantId) return;
 
@@ -147,7 +143,11 @@ export default function CollectExtraFilesPage() {
         checklist?: Checklist;
       };
 
-      if (payload.checklist) setChecklist(payload.checklist);
+      if (!payload.checklist) {
+        setError("Could not load the document list.");
+        return;
+      }
+      setChecklist(payload.checklist);
       setChecklistLoaded(true);
       if (payload.files && payload.files.length > 0) {
         setUploadedFiles(
@@ -162,6 +162,7 @@ export default function CollectExtraFilesPage() {
       }
     } catch (loadError) {
       console.error("Failed to load extra files:", loadError);
+      setError("Could not load the document list.");
     }
   }, [tenantSlug]);
 
@@ -177,6 +178,7 @@ export default function CollectExtraFilesPage() {
   });
 
   const skipStep = () => {
+    if (!checklistLoaded || onboarding?.loading || anyUploading || saving) return;
     if (missingRequired.length) {
       setError(`Upload the required documents before continuing: ${missingRequired.join(", ")}.`);
       return;
@@ -360,7 +362,8 @@ export default function CollectExtraFilesPage() {
   };
 
   const professionLabel = checklist.professionName?.trim();
-  const canSkip = missingRequired.length === 0 && checklist.items.every((item) => !item.isRequired);
+  const canSkip = checklistLoaded && !onboarding?.loading && !anyUploading && !saving &&
+    missingRequired.length === 0 && checklist.items.every((item) => !item.isRequired);
 
   return (
     <OnboardingLayout
