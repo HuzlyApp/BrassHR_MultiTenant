@@ -116,6 +116,7 @@ async function loadPhoneLookupRows<T extends { phone?: string | null }>(
       .order("id", { ascending: true })
       .range(offset, offset + PHONE_LOOKUP_PAGE_SIZE - 1);
     if (error) throw error;
+    // Dynamic column projections cannot be inferred by the Supabase select parser.
     const page = (data ?? []) as unknown as T[];
     rows.push(...page);
     if (page.length < PHONE_LOOKUP_PAGE_SIZE) break;
