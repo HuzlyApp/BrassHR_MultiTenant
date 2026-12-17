@@ -477,7 +477,7 @@ export default function BusinessInfoTab() {
                   emptyMessage="No industries found. Try another search."
                 />
                 <SearchableSelectField
-                  label="Number of Employees"
+                  label={isSmb ? "Company size" : "Number of Employees"}
                   required
                   value={companySize}
                   onChange={(value) => updateField("companySize", value, setCompanySize)}
@@ -490,10 +490,13 @@ export default function BusinessInfoTab() {
               </div>
 
               <div className="rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-4 py-4">
-                <p className="text-sm font-semibold text-[#0F172A]">Industries you serve</p>
+                <p className="text-sm font-semibold text-[#0F172A]">
+                  {isSmb ? "Industries you hire for" : "Industries you serve"}
+                </p>
                 <p className="mt-1 text-sm text-[#64748B]">
-                  Select every industry this company supports. New jobs default to your primary
-                  industry and can be overridden per job.
+                  {isSmb
+                    ? "Select every industry this company hires for. New jobs default to your primary industry and can be overridden per job."
+                    : "Select every industry this company supports. New jobs default to your primary industry and can be overridden per job."}
                 </p>
                 <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
                   {activeUserFacingIndustries().map((item) => {

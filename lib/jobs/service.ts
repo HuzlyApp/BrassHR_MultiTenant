@@ -533,15 +533,22 @@ export async function applySmbDepartmentAndLocation(
   const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
   if (!smb) return input;
 
-  // SMB: Department and Location (work site) are optional, so a new tenant can post a job
-  // before setting either up. The Job Location field is hidden; the job's city/state comes
-  // from the work site, else the job's existing location, else the company address.
+  // SMB: publishing requires Department and Location (work site). Drafts may omit either.
+  // The Job Location field is hidden; the job's city/state comes from the work site,
+  // else the job's existing location, else the company address.
   const departmentId = clean(input.departmentId);
   const facilityId = clean(input.facilityId);
   const errors: FieldErrors = {};
   let department = input.department ?? null;
   let facility = input.facility ?? null;
   let facilityAddress: string | null = null;
+
+  if (publish && !departmentId) {
+    errors.departmentId = "Department is required.";
+  }
+  if (publish && !facilityId) {
+    errors.facilityId = "Location is required.";
+  }
 
   if (departmentId) {
     const { data, error } = await supabase
@@ -1236,7 +1243,7 @@ export async function listJobPickerOptions(
   });
 }
 
-function jobRowToInput(row: Record<string, unknown>): JobRequisitionInput {
+export function jobRowToInput(row: Record<string, unknown>): JobRequisitionInput {
   const additionalRaw = row.additional_locations;
   const additionalLocations = Array.isArray(additionalRaw)
     ? additionalRaw.map((item) => String(item ?? "").trim()).filter(Boolean)
@@ -2352,7 +2359,7 @@ async function assertNoActiveApplicationForJob(
 export async function validateAdminJobApplication(
   supabase: DbClient,
   input: Pick<CreateAdminCandidateInput, "tenantId" | "jobRequisitionId" | "workLocation" | "createdByStaffUserId">,
-  options: { preflight?: boolean } = {}
+  options: { preflight?: boolean; allowDraft?: boolean } = {}
 ) {
   const { data: job, error: jobError } = await supabase
     .from("job_requisitions")
@@ -2368,7 +2375,9 @@ export async function validateAdminJobApplication(
       "JOB_UNAVAILABLE"
     );
   }
-  if (!isOpenJobRequisitionStatus(String(job.status))) {
+  const status = String(job.status ?? "").trim().toLowerCase();
+  const draftAllowed = options.allowDraft === true && status === "draft";
+  if (!isOpenJobRequisitionStatus(status) && !draftAllowed) {
     throw new JobValidationError(
       "Only open jobs can accept candidates. Open the job first.",
       {},
@@ -2444,7 +2453,9 @@ export async function createAdminJobApplication(
   if (!normalizedEmail) {
     throw new JobValidationError("Email is required.", { email: "Email is required." }, "EMAIL_REQUIRED");
   }
-  const { job, assignedFlow } = await validateAdminJobApplication(supabase, input);
+  const { job, assignedFlow } = await validateAdminJobApplication(supabase, input, {
+    allowDraft: input.source === "api",
+  });
   const workflowId = assignedFlow.id;
 
   const { firstName, lastName } = splitCandidateFullName(fullName);

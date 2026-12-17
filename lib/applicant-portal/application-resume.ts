@@ -5,16 +5,39 @@ import type { ApplicantWorkerRow } from "@/lib/applicant-portal";
 import { ResumeUploadValidationError } from "@/lib/resume/validate-resume-upload";
 import { scheduleUploadedResumeProcessing } from "@/lib/resume/schedule-uploaded-resume-processing";
 
+type ResumeApplicationState = {
+  frozen_by_application_id?: string | null;
+  job_requisitions?: { status?: string | null } | Array<{ status?: string | null }> | null;
+};
+
+export function applicantResumeMutationUnavailableReason(application: ResumeApplicationState | null | undefined): string | null {
+  if (application?.frozen_by_application_id) return "This application's resume is read-only because the application is frozen.";
+  const job = Array.isArray(application?.job_requisitions) ? application.job_requisitions[0] : application?.job_requisitions;
+  if (["closed", "archived"].includes(job?.status?.trim().toLowerCase() || "")) return "This application's resume is read-only because the position is closed.";
+  return null;
+}
+
+export async function assertApplicantResumeEditable(supabase: SupabaseClient, applicant: ApplicantWorkerRow, resumeId: string) {
+  const { data, error } = await supabase.from("worker_resumes").select("id, job_application_id")
+    .eq("id", resumeId).eq("worker_id", applicant.id).eq("tenant_id", applicant.tenant_id)
+    .is("deleted_at", null).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new ResumeUploadValidationError("Resume not found.");
+  if (data.job_application_id) await assertApplicantApplication(supabase, applicant, data.job_application_id);
+}
+
 export async function assertApplicantApplication(
   supabase: SupabaseClient,
   applicant: ApplicantWorkerRow,
   applicationId: string
 ) {
-  const { data, error } = await supabase.from("job_applications").select("id")
+  const { data, error } = await supabase.from("job_applications").select("id, frozen_by_application_id, job_requisitions(status)")
     .eq("id", applicationId).eq("worker_id", applicant.id)
     .eq("tenant_id", applicant.tenant_id).maybeSingle();
   if (error) throw error;
   if (!data) throw new ResumeUploadValidationError("Application not found.");
+  const unavailable = applicantResumeMutationUnavailableReason(data);
+  if (unavailable) throw new ResumeUploadValidationError(unavailable);
 }
 
 /** Snapshot a saved resume so replacing it later cannot change another application. */

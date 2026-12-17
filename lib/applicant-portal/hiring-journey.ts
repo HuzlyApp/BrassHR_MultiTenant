@@ -41,7 +41,8 @@ export function candidateHiringJourney(view: CandidateWorkflowPhaseView, context
     workflowProgress: (() => {
       const progress = mapAssignedStepsToDynamicProgress([
         ...view.preHire.steps,
-        ...(view.postHireVisible && view.postHire ? view.postHire.steps : []),
+        // Match Profile/admin totals, including assigned post-hire steps that are still locked.
+        ...(view.postHire?.steps ?? []),
       ]);
       return { complete: progress.completedSteps, total: progress.totalSteps, percent: progress.completionPercent };
     })(),

@@ -180,6 +180,16 @@ describe("Applicant Overview entrypoint & review screen", () => {
     expect(screen.getByRole("button", { name: /Archived Applicants/i })).toBeInTheDocument();
   });
 
+  it.each(["foreign-application", "00000000-0000-0000-0000-000000000000"])("preserves an unavailable requested application %s without opening another applicant", async (id) => {
+    mocks.searchParams = new URLSearchParams({ jobId: "all", applicationId: id });
+    render(<JobCandidateReviewClient />);
+    await screen.findByRole("heading", { name: "Application not found" });
+    expect(screen.getByRole("link", { name: "Back to Applicants" })).toHaveAttribute("href", "/admin_recruiter/applications");
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Alice Jones" })).not.toBeInTheDocument();
+    expect(mocks.fetch.mock.calls.some(([url]) => String(url).startsWith("/api/admin/worker-profile"))).toBe(false);
+  });
+
   it("loads all applicants across jobs in All Jobs mode and provides job search + All Jobs in dropdown", async () => {
     render(<JobCandidateReviewClient />);
 
@@ -234,7 +244,7 @@ describe("Applicant Overview entrypoint & review screen", () => {
       expect(screen.getByRole("heading", { name: "Bob Smith" })).toBeInTheDocument();
     });
     expect(screen.queryByRole("link", { name: "All Candidates" })).not.toBeInTheDocument();
-    expect(screen.getByText("Jacksonville, Florida")).toBeInTheDocument();
+    expect(screen.getAllByText("Jacksonville, Florida").length).toBeGreaterThan(0);
 
     const moreButton = screen.getByRole("button", { name: "More" });
     fireEvent.click(moreButton);

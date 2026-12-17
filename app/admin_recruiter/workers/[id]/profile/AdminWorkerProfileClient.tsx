@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
 import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import HireJourneyClient from "@/app/admin_recruiter/candidates/[workerId]/hire-journey/HireJourneyClient";
@@ -559,6 +560,10 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
         </div>
       </div>
     );
+  }
+
+  if (error === notFoundMessage("Worker") || (!worker && !error)) {
+    return <ResourceNotFound resource="Worker" href="/admin_recruiter/workers" listLabel="Workers" />;
   }
 
   if (error || !worker) {

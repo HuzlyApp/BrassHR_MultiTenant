@@ -420,6 +420,7 @@ export function JobReviewEditModal({
                 label={
                   <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-department">
                     Department
+                    <JobFormRequiredMark />
                   </label>
                 }
               >
@@ -459,6 +460,7 @@ export function JobReviewEditModal({
                 label={
                   <label className={JOB_FORM_LABEL_CLASS} htmlFor="review-edit-smb-location">
                     Location
+                    <JobFormRequiredMark />
                   </label>
                 }
               >

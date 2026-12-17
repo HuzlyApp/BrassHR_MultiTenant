@@ -2,12 +2,26 @@
 
 /* eslint-disable react-hooks/static-components */
 
-import Link, { useLinkStatus } from "next/link";
+import NextLink, { useLinkStatus } from "next/link";
+import type { ComponentProps } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { PanelLeftClose, X } from "lucide-react";
+
+/** Avoid fetching every protected destination while the current page is loading. */
+function Link(props: ComponentProps<typeof NextLink>) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const prefetchDestination = () => {
+    if (props.prefetch !== false && typeof props.href === "string" && props.href.split("?")[0] !== pathname) router.prefetch(props.href);
+  };
+  return <NextLink {...props} prefetch={false}
+    onMouseEnter={(event) => { props.onMouseEnter?.(event); prefetchDestination(); }}
+    onFocus={(event) => { props.onFocus?.(event); prefetchDestination(); }} />;
+}
+
 import { SidebarSubmenuToggleIcon } from "@/app/components/sidebar/SidebarSubmenuToggleIcon";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { adminChromeLogoUrl, BRAAS_PLATFORM_FAVICON } from "@/lib/tenant/tenant-branding";
@@ -21,7 +35,10 @@ import {
   type SidebarLink,
   type SidebarSection,
 } from "@/app/admin_recruiter/components/sidebar-config";
-import { SIDEBAR_ICON_SIZE_CLASS } from "@/app/admin_recruiter/components/sidebar-icons";
+import {
+  SIDEBAR_ICON_SIZE_CLASS,
+  sidebarIconSizeClass,
+} from "@/app/admin_recruiter/components/sidebar-icons";
 import {
   SETTINGS_NAV_GROUPS,
   isSettingsMiniSidebarPath,
@@ -451,6 +468,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   ) => {
     const isMobileRail = options?.isMobileRail ?? false;
     const showMobileClose = options?.showMobileClose ?? false;
+    const railIconSizeClass = sidebarIconSizeClass(isCollapsed || isMobileRail);
 
     return (
     <div className={`flex h-full min-h-0 flex-col bg-white ${showMobileClose ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"}`}>
@@ -549,7 +567,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                 )} text-[#94A3B8] hover:text-[#64748B]`}
               >
                 <PanelLeftClose
-                  className={`${SIDEBAR_ICON_SIZE_CLASS} shrink-0`}
+                  className={`${railIconSizeClass} shrink-0`}
                   strokeWidth={1.5}
                   aria-hidden
                 />
@@ -574,7 +592,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                     )} ${navTextClass(active)}`}
                   >
                     <Icon
-                      className={`${SIDEBAR_ICON_SIZE_CLASS} shrink-0`}
+                      className={`${railIconSizeClass} shrink-0`}
                       strokeWidth={1.5}
                       aria-hidden
                       style={{ color: "var(--brand-primary)" }}
@@ -629,6 +647,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                     iconType={section.iconType}
                     active={inSettingsArea || section.childActive || section.active}
                     colorHex={iconTintHex}
+                    sizeClass={railIconSizeClass}
                   />
                   {inSettingsArea || section.childActive || section.active ? (
                     <span aria-hidden className="admin-recruiter-sidebar-active-indicator" />
@@ -650,6 +669,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                     iconType={section.iconType}
                     active={section.childActive}
                     colorHex={iconTintHex}
+                    sizeClass={railIconSizeClass}
                   />
                   {section.childActive ? (
                     <span aria-hidden className="admin-recruiter-sidebar-active-indicator" />
@@ -696,6 +716,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                       iconType={section.iconType}
                       active={parentHighlighted}
                       colorHex={iconTintHex}
+                      sizeClass={railIconSizeClass}
                     />
                     {!isCollapsed && !isMobileRail ? (
                       <span className={`truncate font-normal ${SIDEBAR_NAV_LABEL_CLASS}`}>
@@ -806,6 +827,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                   iconType={section.iconType}
                   active={!section.disabled && section.active}
                   colorHex={iconTintHex}
+                  sizeClass={railIconSizeClass}
                 />
                 {!isCollapsed ? (
                   <span className={`font-normal ${SIDEBAR_NAV_LABEL_CLASS} transition-colors`}>{section.label}</span>
@@ -827,6 +849,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
                   iconType={section.iconType}
                   active={!section.disabled && section.active}
                   colorHex={iconTintHex}
+                  sizeClass={railIconSizeClass}
                 />
                 {!isCollapsed ? (
                   <span className={`font-normal ${SIDEBAR_NAV_LABEL_CLASS} transition-colors`}>
@@ -892,7 +915,12 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
               isCollapsed || isMobileRail ? "" : "-mr-1 ml-auto"
             }`}
           >
-            <SidebarNavIcon iconType={SIDEBAR_ICON_TYPES.logout} active colorHex={iconTintHex} />
+            <SidebarNavIcon
+              iconType={SIDEBAR_ICON_TYPES.logout}
+              active
+              colorHex={iconTintHex}
+              sizeClass={railIconSizeClass}
+            />
           </button>
         </div>
       </div>

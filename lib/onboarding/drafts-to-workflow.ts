@@ -18,6 +18,7 @@ import {
   isUploadResumeStep,
   isUploadResumeWorkflowStepId,
 } from "@/lib/onboarding/enforce-upload-resume-first";
+import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 import { enforceUploadResumeFirstInWorkflowState } from "@/lib/onboarding/normalize-builder-workflow";
 
 const NODE_VERTICAL_SPACING = 130;
@@ -54,9 +55,11 @@ export function draftsToWorkflowNodes(
         icon: null,
       } as StepDefinition);
 
+    const required =
+      step.is_required !== false && !isAlwaysOptionalStep({ stepType: workflowStepId });
     const settings = normalizeWorkflowNodeSettings(
       step.metadata?.workflow_settings as WorkflowNodeData["settings"] | undefined,
-      { required: step.is_required, day: schedulingDayFromStepMetadata(step.metadata ?? {}) }
+      { required, day: schedulingDayFromStepMetadata(step.metadata ?? {}) }
     );
     const day = schedulingDayFromStepMetadata(step.metadata ?? {}) || index + 1;
 
@@ -70,7 +73,7 @@ export function draftsToWorkflowNodes(
         description: step.description,
         icon: def.icon,
         day,
-        required: step.is_required,
+        required,
         settings,
         lockedFirstStep: isUploadResumeStep(step),
       },
@@ -97,8 +100,9 @@ export function hydrateWorkflowFromStorage(
         : enforceUploadResumeFirstInWorkflowState(builderDraft, drafts);
     const nodes: Node<WorkflowNodeData>[] = enforced.nodes.map((n) => {
       const def = resolveStepDefinition(n.stepId, stepById);
+      const required = n.required !== false && !isAlwaysOptionalStep({ stepType: n.stepId });
       const settings = normalizeWorkflowNodeSettings(n.settings, {
-        required: n.required,
+        required,
         day: n.day,
       });
       const day = n.day ?? dayFromDatePriority(settings.datePriority);

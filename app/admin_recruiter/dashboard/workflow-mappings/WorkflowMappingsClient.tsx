@@ -143,6 +143,8 @@ export default function WorkflowMappingsClient({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const lastCreateSignalRef = useRef(0);
+  const optionsRequestRef = useRef(0);
+  const [optionsLoading, setOptionsLoading] = useState(false);
 
   const loadMappings = useCallback(async () => {
     const params = new URLSearchParams();
@@ -155,13 +157,18 @@ export default function WorkflowMappingsClient({
   }, [filterProfession, filterEmployment]);
 
   const loadOptions = useCallback(async (employmentType?: string) => {
-    const params = employmentType ? `?employmentType=${encodeURIComponent(employmentType)}` : "";
-    const response = await fetch(`/api/admin/workflow-mappings/options${params}`, {
-      cache: "no-store",
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Failed to load options");
-    setOptions(payload);
+    const requestId = ++optionsRequestRef.current;
+    setOptionsLoading(true);
+    try {
+      const params = employmentType ? "?employmentType=" + encodeURIComponent(employmentType) : "";
+      const response = await fetch("/api/admin/workflow-mappings/options" + params, { cache: "no-store" });
+      const payload = await response.json();
+      if (requestId !== optionsRequestRef.current) return;
+      if (!response.ok) throw new Error(payload.error || "Failed to load options");
+      setOptions(payload);
+    } finally {
+      if (requestId === optionsRequestRef.current) setOptionsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -199,7 +206,7 @@ export default function WorkflowMappingsClient({
 
   useEffect(() => {
     if (!formOpen) return;
-    void loadOptions(form.employmentType).catch(() => undefined);
+    void loadOptions(form.employmentType).catch(error => toast.error(error instanceof Error ? error.message : "Failed to load workflow options"));
   }, [form.employmentType, formOpen, loadOptions]);
 
   function openEdit(mapping: MappingItem) {
@@ -217,6 +224,10 @@ export default function WorkflowMappingsClient({
   }
 
   async function saveMapping() {
+    if (optionsLoading || !options?.workflows.some(workflow => workflow.id === form.workflowId)) {
+      toast.error("Select an available published workflow before saving.");
+      return;
+    }
     setSaving(true);
     try {
       const body = {
@@ -499,7 +510,8 @@ export default function WorkflowMappingsClient({
             </span>
             <select
               className={modalSelectClass}
-              value={form.workflowId}
+              value={options?.workflows.some(workflow => workflow.id === form.workflowId) ? form.workflowId : ""}
+              disabled={optionsLoading}
               onChange={(e) => setForm((c) => ({ ...c, workflowId: e.target.value }))}
             >
               <option value="">Select published workflow</option>
@@ -565,7 +577,7 @@ export default function WorkflowMappingsClient({
           </button>
           <button
             type="button"
-            disabled={saving || !form.workflowId}
+            disabled={saving || optionsLoading || !options?.workflows.some(workflow => workflow.id === form.workflowId)}
             onClick={() => void saveMapping()}
             className="rounded-lg bg-[#101828] px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
           >

@@ -38,10 +38,10 @@ function isFaviconLink(node: Element): node is HTMLLinkElement {
 }
 
 function applyFaviconAttributes(link: HTMLLinkElement, href: string) {
-  link.setAttribute("href", href);
+  if (link.getAttribute("href") !== href) link.setAttribute("href", href);
   const type = faviconType(href);
-  if (type) link.type = type;
-  else link.removeAttribute("type");
+  if (type && link.getAttribute("type") !== type) link.type = type;
+  else if (!type && link.hasAttribute("type")) link.removeAttribute("type");
 }
 
 /** Update existing head links in place — never remove React/Next-managed nodes. */
@@ -78,7 +78,8 @@ export function applyBrandingHead(branding: TenantBranding) {
   if (typeof document === "undefined") return;
 
   syncFaviconLinks(desiredFaviconHref(branding));
-  document.title = desiredDocumentTitle(branding);
+  const title = desiredDocumentTitle(branding);
+  if (document.title !== title) document.title = title;
 }
 
 /** True when the live document head already matches this branding. */

@@ -1,0 +1,20 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { NextResponse } from "next/server";
+const m = vi.hoisted(() => ({ auth: vi.fn(), scope: vi.fn(), grants: vi.fn(), category: vi.fn(), external: vi.fn() }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "verified" }) }) }));
+vi.mock("@/lib/auth/cached-staff-auth", () => ({ getCachedStaffApiSession: m.auth, getCachedStaffTenantScope: m.scope }));
+vi.mock("@/lib/auth/module-access.server", () => ({ loadSessionGrants: m.grants }));
+vi.mock("@/lib/tenant/tenant-category", () => ({ getTenantCategory: m.category }));
+vi.mock("@/lib/auth/external-users", () => ({ resolveExternalUserAccess: m.external }));
+vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({}) }));
+import { loadFreshViewerStaffAccess } from "./cached-session-grants";
+beforeEach(() => { vi.clearAllMocks(); m.auth.mockResolvedValue({ userId: "staff", authUser: { id: "staff" } }); m.scope.mockResolvedValue({ mode: "scoped", tenantId: "verified" }); m.grants.mockResolvedValue({ ok: true, godAdmin: false, grants: [{ key: "hiring", canView: true, canEdit: false, canDelete: false }] }); m.category.mockResolvedValue("Staffing"); m.external.mockResolvedValue({ isExternal: false }); });
+it("starts edition lookup for the verified scope while grants are pending", async () => {
+  let release!: (value: unknown) => void; m.grants.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  const result = loadFreshViewerStaffAccess(); await vi.waitFor(() => expect(m.category).toHaveBeenCalledWith(expect.anything(), "verified"));
+  release({ ok: true, godAdmin: false, grants: [{ key: "hiring", canView: true }] });
+  expect(await result).toMatchObject({ tenantId: "verified", edition: "staffing", viewKeys: ["hiring"] });
+});
+it("does not turn denied grants into a seed after the edition read", async () => { m.grants.mockResolvedValue({ ok: false }); expect(await loadFreshViewerStaffAccess()).toBeNull(); });
+it("does not read tenant metadata for denied sessions", async () => { m.auth.mockResolvedValue(NextResponse.json({}, { status: 403 })); expect(await loadFreshViewerStaffAccess()).toBeNull(); expect(m.category).not.toHaveBeenCalled(); });
+it("retains external MFA state after concurrent edition loading", async () => { m.external.mockResolvedValue({ isExternal: true }); expect(await loadFreshViewerStaffAccess()).toMatchObject({ externalMfaRequired: true }); });

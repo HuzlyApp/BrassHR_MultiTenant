@@ -12,12 +12,21 @@ import { NextResponse } from "next/server";
 import { getCachedStaffAccessSeed } from "@/lib/auth/cached-session-grants";
 import { ONBOARDING_TENANT_SLUG_COOKIE } from "@/lib/tenant/constants";
 import { loadAuthTenantBranding } from "@/lib/tenant/load-public-tenant-branding";
+import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
 import { buildTenantDocumentMetadata } from "@/lib/tenant/tenant-document-metadata";
 
 /** Staff pages read the session cookie, so they cannot be prerendered. */
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const auth = await getCachedStaffApiSession();
+  if (!(auth instanceof NextResponse)) {
+    const scope = await getCachedStaffTenantScope(auth.authUser);
+    const branding = scope.mode === "scoped"
+      ? await loadPublicTenantBranding({ tenantId: scope.tenantId })
+      : defaultTenantBranding();
+    return buildTenantDocumentMetadata(branding);
+  }
   const cookieStore = await cookies();
   const headerList = await headers();
   const branding = await loadAuthTenantBranding({
@@ -44,8 +53,15 @@ export default async function AdminRecruiterLayout({ children }: { children: Rea
       id: auth.userId, email: auth.email ?? undefined, app_metadata: {}, aud: auth.authUser.aud, created_at: auth.authUser.created_at,
       user_metadata: { full_name: auth.authUser.user_metadata?.full_name, name: auth.authUser.user_metadata?.name },
     };
-    return <AdminRecruiterShell initialAccess={initialAccess} facilityManager={{ role: auth.role, branding, account: { user, profile: null, organization: null, settings: null, checklist: null } }}>{children}</AdminRecruiterShell>;
+    return <AdminRecruiterShell initialAccess={initialAccess} initialAccessUserId={auth.userId} facilityManager={{ role: auth.role, branding, account: { user, profile: null, organization: null, settings: null, checklist: null } }}>{children}</AdminRecruiterShell>;
   }
-  const initialAccess = await getCachedStaffAccessSeed();
-  return <AdminRecruiterShell initialAccess={initialAccess}>{children}</AdminRecruiterShell>;
+  const [initialAccess, initialBranding] = await Promise.all([
+    getCachedStaffAccessSeed(),
+    (async () => {
+      if (auth instanceof NextResponse) return undefined;
+      const scope = await getCachedStaffTenantScope(auth.authUser);
+      return scope.mode === "scoped" ? loadPublicTenantBranding({ tenantId: scope.tenantId }) : undefined;
+    })(),
+  ]);
+  return <AdminRecruiterShell initialAccess={initialAccess} initialAccessUserId={auth instanceof NextResponse ? undefined : auth.userId} initialBranding={initialBranding}>{children}</AdminRecruiterShell>;
 }

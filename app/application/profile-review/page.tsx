@@ -1129,6 +1129,7 @@ function Step1ReviewContent() {
                   <input
                     value={form.address2}
                     onChange={(e) => handleChange("address2", e.target.value)}
+                    maxLength={200}
                     className={`w-full px-4 h-[56px] border border-gray-200 rounded-md focus:border-[color:var(--brand-primary)] focus:outline-none text-[#1e293b] text-sm bg-white pr-10`}
                     placeholder="Apt, Suite, Unit, etc."
                   />

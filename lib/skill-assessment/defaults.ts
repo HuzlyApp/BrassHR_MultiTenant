@@ -187,3 +187,24 @@ export function createDefaultSkillAssessmentCatalog(): SkillAssessmentCatalog {
     ],
   };
 }
+
+/**
+ * Catalog with the default flags and scoring but no categories. Used for SMB tenants (BUG-553):
+ * the built-in seed is clinical (Basic Patient Care, etc.) and must never be shown to, for example,
+ * a Cashier applicant. SMB admins add their own categories in Settings > Assessments.
+ */
+export function createEmptySkillAssessmentCatalog(): SkillAssessmentCatalog {
+  return { ...createDefaultSkillAssessmentCatalog(), categories: [] };
+}
+
+/** Built-in clinical seed category ids (match the global `skill_categories` seed). */
+export const DEFAULT_CLINICAL_SKILL_CATEGORY_IDS: ReadonlySet<string> = new Set(
+  createDefaultSkillAssessmentCatalog().categories.map((category) => category.id)
+);
+
+/** Default catalog for a tenant's edition: clinical seed for Staffing, empty for SMB. */
+export function defaultSkillAssessmentCatalogForEdition(
+  edition: "smb" | "staffing" | null | undefined
+): SkillAssessmentCatalog {
+  return edition === "smb" ? createEmptySkillAssessmentCatalog() : createDefaultSkillAssessmentCatalog();
+}

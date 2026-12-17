@@ -31,25 +31,24 @@ async function loadViewerStaffAccess(): Promise<StaffAccessRecord | null> {
   if (auth instanceof NextResponse) return null;
 
   const jar = await cookies();
-  const result = await loadSessionGrants({
-    user: auth.authUser,
-    tenantSlug: jar.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null,
-  });
+  const scopePromise = getCachedStaffTenantScope(auth.authUser);
+  const editionPromise = scopePromise.then(scope => scope.mode === "scoped" ? resolveViewerEdition(scope.tenantId) : null);
+  const [result, scope, edition] = await Promise.all([
+    loadSessionGrants({ user: auth.authUser, tenantSlug: jar.get(ONBOARDING_TENANT_SLUG_COOKIE)?.value ?? null }),
+    scopePromise,
+    editionPromise,
+  ]);
   if (!result.ok) return null;
-
-  const scope = await getCachedStaffTenantScope(auth.authUser);
   const tenantId = scope.mode === "scoped" ? scope.tenantId : "all";
-  const edition = scope.mode === "scoped" ? await resolveViewerEdition(scope.tenantId) : null;
-  let externalMfaRequired = false;
-  if (scope.mode === "scoped" && !result.godAdmin) {
-    const supabase = createServiceRoleClient();
-    if (supabase) {
-      const extAccess = await resolveExternalUserAccess(supabase, scope.tenantId, auth.userId).catch(() => ({
-        isExternal: false as const,
-      }));
-      externalMfaRequired = extAccess.isExternal;
-    }
-  }
+  const [externalMfaRequired] = await Promise.all([
+    (async () => {
+      if (scope.mode !== "scoped" || result.godAdmin) return false;
+      const supabase = createServiceRoleClient();
+      if (!supabase) return false;
+      const extAccess = await resolveExternalUserAccess(supabase, scope.tenantId, auth.userId).catch(() => ({ isExternal: false as const }));
+      return extAccess.isExternal;
+    })(),
+  ]);
   return {
     tenantId,
     godAdmin: result.godAdmin,

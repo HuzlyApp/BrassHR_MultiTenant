@@ -20,4 +20,10 @@ describe("isMatchCallPackStatus", () => {
     );
     expect(isMatchCallPackStatus({ statusName: "Unreachable" })).toBe(false);
   });
+
+  it("unlocks later Pre-Hire statuses after screening", () => {
+    expect(isMatchCallPackStatus({ statusName: "Interview Complete" })).toBe(true);
+    expect(isMatchCallPackStatus({ statusName: "Qualified" })).toBe(true);
+    expect(isMatchCallPackStatus({ statusName: "Submitted to MSP" })).toBe(true);
+  });
 });

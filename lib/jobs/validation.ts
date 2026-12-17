@@ -348,6 +348,16 @@ export function validateJobCompensationFields(
       errors[key] = message;
     }
   }
+  const payFields: Array<[keyof JobRequisitionInput, number | null | undefined, string]> = [
+    ["payRateMin", input.payRateMin, "Pay rate"],
+    ["payRateMax", input.payRateMax, "Maximum pay rate"],
+    ["suggestedPayRate", input.suggestedPayRate, "Suggested pay rate"],
+  ];
+  for (const [key, value, label] of payFields) {
+    if (typeof value !== "number" || !Number.isFinite(value) || errors[key]) continue;
+    if (value === 0) errors[key] = `${label} must be greater than zero.`;
+    else if (value > 1_000_000) errors[key] = `${label} cannot exceed 1,000,000.`;
+  }
   if (input.numberOfPositions != null && (!Number.isInteger(input.numberOfPositions) || input.numberOfPositions < 1 || input.numberOfPositions > MAX_JOB_POSITIONS)) {
     errors.numberOfPositions = `Number of positions must be a whole number between 1 and ${MAX_JOB_POSITIONS.toLocaleString("en-US")}.`;
   }

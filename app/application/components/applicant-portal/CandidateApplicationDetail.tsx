@@ -42,6 +42,7 @@ export function CandidateApplicationDetail({ applicationId, tenant }: { applicat
   }, [applicationId, authHeaders, sessionReady]);
 
   async function openTasks() {
+    if (application?.requiredTasksUnavailableReason) return;
     setOpeningTasks(true);
     setError("");
     try {
@@ -131,9 +132,10 @@ export function CandidateApplicationDetail({ applicationId, tenant }: { applicat
           <div>
             <h2 className="text-xl font-semibold">{application.jobTitle}</h2>
             <p className="text-sm text-[#64748B]">{application.companyName} · {application.location || "Location not specified"}</p>
-            <button type="button" disabled={openingTasks} onClick={() => void openTasks()} className={`mt-4 ${CANDIDATE_BTN_NAVY}`}>
+            <button type="button" disabled={openingTasks || Boolean(application.requiredTasksUnavailableReason)} onClick={() => void openTasks()} className={`mt-4 ${CANDIDATE_BTN_NAVY}`}>
               {openingTasks ? "Opening tasks…" : "Open required tasks"}
             </button>
+            {application.requiredTasksUnavailableReason ? <p role="status" className="mt-3 text-sm text-[#64748B]">{application.requiredTasksUnavailableReason} <Link className="underline" href={applicationPath("/jobs", tenant)}>Browse open jobs</Link></p> : null}
           </div>
           <div className="rounded-lg bg-[#F9FAFB] p-4">
             <h3 className="text-sm font-medium text-[#64748B]">Current application stage</h3>

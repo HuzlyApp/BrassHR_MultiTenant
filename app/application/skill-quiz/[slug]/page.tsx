@@ -1,5 +1,6 @@
 "use client"
 
+import { loadApplicantQuizCatalog } from "@/lib/skill-assessment/client-catalog"
 import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes"
 import { applicationPath } from "@/lib/tenant/with-tenant"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -28,10 +29,8 @@ import { resolveClientOnboardingTenantSlug } from "@/lib/tenant/client-onboardin
 import {
   activeSkillCategories,
   findSkillCategoryBySlug,
-  normalizeSkillAssessmentCatalog,
 } from "@/lib/skill-assessment/catalog"
 import { getWorkerSessionContext } from "@/lib/onboarding-worker-pk"
-import { createDefaultSkillAssessmentCatalog } from "@/lib/skill-assessment/defaults"
 import { isCategoryComplete, isValidRatingAnswer } from "@/lib/skill-assessment/score"
 import type {
   SkillCategoryDraft,
@@ -109,22 +108,12 @@ export default function SkillQuizBySlugPage() {
     try {
       const search = typeof window !== "undefined" ? window.location.search : ""
       const tenantSlug = resolveClientOnboardingTenantSlug(search)
-      const query = new URLSearchParams()
-      if (tenantSlug) query.set("slug", tenantSlug)
-      const jobToken = new URLSearchParams(search).get("job_token")
-      if (jobToken) query.set("job_token", jobToken)
-      const res = await fetch(`/api/onboarding/skill-assessment-catalog?${query.toString()}`, {
-        cache: "no-store",
-      })
-      const payload = (await res.json().catch(() => null)) as { catalog?: unknown; enabled?: boolean } | null
-      if (!res.ok) throw new Error((payload as { error?: string } | null)?.error || "Failed to load assessment")
-      if (payload?.enabled === false) {
+      const payload = await loadApplicantQuizCatalog(tenantSlug, search)
+      if (payload.enabled === false) {
         if (nav.nextRoute) router.replace(nav.nextRoute)
         return
       }
-      const nextCatalog = payload?.catalog
-        ? normalizeSkillAssessmentCatalog(payload.catalog)
-        : createDefaultSkillAssessmentCatalog()
+      const nextCatalog = payload.catalog
       const nextCategory = findSkillCategoryBySlug(nextCatalog, slug)
       setCategory(nextCategory)
       if (!nextCategory) {
@@ -211,15 +200,7 @@ export default function SkillQuizBySlugPage() {
   async function navigateAfterCategoryComplete() {
     const search = typeof window !== "undefined" ? window.location.search : ""
     const tenantSlug = resolveClientOnboardingTenantSlug(search)
-    const query = new URLSearchParams()
-    if (tenantSlug) query.set("slug", tenantSlug)
-    const res = await fetch(`/api/onboarding/skill-assessment-catalog?${query.toString()}`, {
-      cache: "no-store",
-    })
-    const payload = (await res.json().catch(() => null)) as { catalog?: unknown } | null
-    const nextCatalog = payload?.catalog
-      ? normalizeSkillAssessmentCatalog(payload.catalog)
-      : createDefaultSkillAssessmentCatalog()
+    const { catalog: nextCatalog } = await loadApplicantQuizCatalog(tenantSlug, search)
     const active = activeSkillCategories(nextCatalog)
     const { data: userData } = await supabase.auth.getUser()
     const user = userData?.user
@@ -262,6 +243,8 @@ export default function SkillQuizBySlugPage() {
     try {
       const ok = await persist(true)
       if (ok) await navigateAfterCategoryComplete()
+    } catch (error) {
+      setAlertModal({ title: "Could not open the next assessment", message: error instanceof Error ? error.message : "Please try again." })
     } finally {
       setSaving(false)
     }

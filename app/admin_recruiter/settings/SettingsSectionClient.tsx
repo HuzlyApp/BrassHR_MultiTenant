@@ -1,4 +1,5 @@
 "use client";
+import type { RoleRow } from "./RolePermissionsPanel";
 
 import dynamic from "next/dynamic";
 import { Suspense } from "react";
@@ -14,6 +15,7 @@ import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 
 type SettingsSectionClientProps = {
   section: SettingsSectionSlug;
+  initialRoles?: RoleRow[] | null;
 };
 
 function SettingsPanelFallback() {
@@ -80,7 +82,7 @@ function resourceKeyForSection(section: SettingsSectionSlug): string {
   }
 }
 
-export default function SettingsSectionClient({ section }: SettingsSectionClientProps) {
+export default function SettingsSectionClient({ section, initialRoles = null }: SettingsSectionClientProps) {
   const meta = SETTINGS_SECTION_META[section];
   const resourceKey = resourceKeyForSection(section);
   const { canView, canEdit, canDelete, loading } = useModulePermission(resourceKey);
@@ -118,6 +120,7 @@ export default function SettingsSectionClient({ section }: SettingsSectionClient
           canEdit={canEdit}
           canDelete={canDelete}
           initialTab={section === "roles" ? "roles" : "admins"}
+          initialRoles={initialRoles}
         />
       ) : section === "templates" ? (
         <TemplatesSettingsPanel />

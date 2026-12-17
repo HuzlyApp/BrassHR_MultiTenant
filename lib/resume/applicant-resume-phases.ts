@@ -21,7 +21,7 @@ import {
 import { runUploadedResumeProcessing } from "@/lib/resume/schedule-uploaded-resume-processing";
 import { createResumeSignedUpload, readResumeObjectSize } from "@/lib/resume/signed-resume-upload";
 import { createTimer, logResumeTiming } from "@/lib/resume/timing";
-import { validateExtractedResumeText, validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { validateExtractedResumeText, validateResumeUploadBytes, validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
 import { buildWorkerResumeFileName } from "@/lib/resume/worker-resume-file-name";
 import { parseServiceAreaLocation } from "@/lib/service-area/parse-location";
 import { jobValidationServiceAreaResponse } from "@/lib/service-area/http";
@@ -199,6 +199,21 @@ async function finalizeApplicantResumeUpload(req: Request, body: JsonRecord): Pr
     return NextResponse.json({ error: "Resume file is too large" }, { status: 400 });
   }
 
+  const uploadedName = textField(body, "fileName") || "resume.pdf";
+  const { data: uploadedResume, error: uploadedResumeError } = await supabase.storage
+    .from(WORKER_RESUMES_BUCKET)
+    .download(objectPath);
+  if (uploadedResumeError || !uploadedResume) {
+    return NextResponse.json({ error: "Could not read the uploaded resume. Please try again." }, { status: 400 });
+  }
+  const uploadedBytesError = validateResumeUploadBytes(
+    uploadedName,
+    new Uint8Array(await uploadedResume.arrayBuffer())
+  );
+  if (uploadedBytesError) {
+    return NextResponse.json({ error: uploadedBytesError }, { status: 400 });
+  }
+
   const tenantSlug = textField(body, "tenantSlug").toLowerCase();
   const worker = await resolveWorker(
     supabase,
@@ -290,6 +305,11 @@ async function finalizeApplicantResumeUpload(req: Request, body: JsonRecord): Pr
       return;
     }
     const buffer = Buffer.from(await data.arrayBuffer());
+    const bytesError = validateResumeUploadBytes(capturedFileName || "resume.pdf", buffer);
+    if (bytesError) {
+      await markResumeFailed(supabase, capturedResumeId, bytesError);
+      return;
+    }
     const fileHash = hashResumeBytes(buffer);
     let text = "";
     try {

@@ -110,16 +110,9 @@ function classifyLoaded(pathname: string, resources: ResourceRow[]): {
   };
 }
 
-async function resolveTenantId(
-  supabase: SupabaseClient,
-  user: User,
-  tenantSlug: string | null,
-  profileTenantId: string | null
-): Promise<string | null> {
-  const slug = tenantSlug?.trim().toLowerCase() ?? "";
-  const safeSlug = /^[a-z0-9-]{2,63}$/.test(slug) ? slug : "";
-  if (slug && !safeSlug) return null;
-  if (safeSlug) {
+async function loadRequestedTenantId(supabase: SupabaseClient, slug: string): Promise<string | null> {
+  const safeSlug = slug.trim().toLowerCase();
+  if (!/^[a-z0-9-]{2,63}$/.test(safeSlug)) return null;
     const { data, error } = await timeSpan("db-tenants", () =>
       supabase
         .from("tenants")
@@ -129,7 +122,23 @@ async function resolveTenantId(
         .maybeSingle(),
     );
     if (error) return null;
-    const fromSlug = normalizeId((data as { id?: string } | null)?.id ?? null);
+    return normalizeId((data as { id?: string } | null)?.id ?? null);
+}
+
+async function resolveTenantId(
+  supabase: SupabaseClient,
+  user: User,
+  tenantSlug: string | null,
+  profileTenantId: string | null,
+  preloadedTenantId?: string | null
+): Promise<string | null> {
+  const slug = tenantSlug?.trim().toLowerCase() ?? "";
+  const safeSlug = /^[a-z0-9-]{2,63}$/.test(slug) ? slug : "";
+  if (slug && !safeSlug) return null;
+  if (safeSlug) {
+    const fromSlug = preloadedTenantId === undefined
+      ? await loadRequestedTenantId(supabase, safeSlug)
+      : preloadedTenantId;
     if (fromSlug && (sameId(profileTenantId, fromSlug))) {
       noteServerTimingTenant(fromSlug);
       return fromSlug;
@@ -172,29 +181,28 @@ function canonicalRoleKey(raw: string | null | undefined, aliases: AliasRow[], t
   return match?.key ?? null;
 }
 
-async function loadGrant(
-  supabase: SupabaseClient,
-  tenantId: string,
-  roleKey: string,
-  resourceKey: string
-): Promise<StoredGrant | null | "error"> {
-  const { data, error } = await timeSpan("db-grant", () =>
-    supabase
-      .from("tenant_role_permissions")
-      .select("can_view, can_edit, can_delete")
-      .eq("tenant_id", tenantId)
-      .eq("role_key", roleKey)
-      .eq("resource_key", resourceKey)
-      .maybeSingle(),
-  );
+type ResourceGrantRow = { role_key: string; resource_key: string; can_view?: boolean; can_edit?: boolean; can_delete?: boolean };
+
+/** Fetch only this tenant's classified resources while its role is being resolved. */
+async function loadResourceGrants(supabase: SupabaseClient, tenantId: string, resourceKeys: string[]): Promise<{ rows: ResourceGrantRow[]; truncated: boolean } | "error"> {
+  if (!resourceKeys.length) return { rows: [], truncated: false };
+  const { data, error, count } = await timeSpan("db-grant", () => supabase
+    .from("tenant_role_permissions")
+    .select("role_key, resource_key, can_view, can_edit, can_delete", { count: "exact" })
+    .eq("tenant_id", tenantId)
+    .in("resource_key", resourceKeys));
+  const rows = (data ?? []) as ResourceGrantRow[];
+  return error ? "error" : { rows, truncated: count == null || count > rows.length };
+}
+
+/** Large catalogs may exceed the Data API row limit; preserve the precise role/resource lookup. */
+async function loadGrant(supabase: SupabaseClient, tenantId: string, roleKey: string, resourceKey: string): Promise<StoredGrant | null | "error"> {
+  const { data, error } = await timeSpan("db-grant", () => supabase.from("tenant_role_permissions")
+    .select("can_view, can_edit, can_delete").eq("tenant_id", tenantId)
+    .eq("role_key", roleKey).eq("resource_key", resourceKey).maybeSingle());
   if (error) return "error";
   if (!data) return null;
-  const row = data as { can_view?: boolean; can_edit?: boolean; can_delete?: boolean };
-  return {
-    canView: row.can_view === true,
-    canEdit: row.can_edit === true,
-    canDelete: row.can_delete === true,
-  };
+  return { canView: data.can_view === true, canEdit: data.can_edit === true, canDelete: data.can_delete === true };
 }
 
 export async function authorizeStaffHttpAccess(input: {
@@ -217,16 +225,16 @@ async function authorizeStaffHttpAccessUncached(input: {
   const supabase = createServiceRoleClient();
   if (!supabase) return forbidden("Permission data unavailable", "unavailable");
 
-  const godAdmin = await userIsGodAdmin(supabase, input.user);
-  if (godAdmin === "error") return forbidden("Permission data unavailable", "unavailable");
-  if (godAdmin) return { ok: true };
-
-  const [{ data: profile, error: profileError }, resources] = await Promise.all([
+  const [godAdmin, { data: profile, error: profileError }, resources, requestedTenantId] = await Promise.all([
+    userIsGodAdmin(supabase, input.user),
     timeSpan("db-users-profile", () =>
       supabase.from("users").select("tenant_id, role, is_active").eq("id", input.user.id).maybeSingle(),
     ),
     loadResources(supabase),
+    input.tenantSlug?.trim() ? loadRequestedTenantId(supabase, input.tenantSlug).catch(() => null) : Promise.resolve(undefined),
   ]);
+  if (godAdmin === "error") return forbidden("Permission data unavailable", "unavailable");
+  if (godAdmin) return { ok: true };
   if (profileError) return forbidden("Permission data unavailable", "unavailable");
   const profileRow = profile as { tenant_id?: string | null; role?: string | null; is_active?: boolean | null } | null;
   if (profileRow?.is_active === false) return forbidden("This account has been disabled.");
@@ -240,30 +248,17 @@ async function authorizeStaffHttpAccessUncached(input: {
     supabase,
     input.user,
     input.tenantSlug ?? null,
-    normalizeId(profileRow?.tenant_id ?? null)
+    normalizeId(profileRow?.tenant_id ?? null),
+    requestedTenantId
   );
   if (!tenantId) return forbidden("Insufficient permission");
 
-  const edition = await getTenantEdition(supabase, tenantId).catch(() => null);
-  if (isStaffingOnlyPath(input.pathname)) {
-    if (edition === "smb") {
-      return forbidden(EDITION_GATED_DETAIL, "edition_gated");
-    }
-  }
   const matchedResourceKeys =
     classified.kind === "resource"
       ? (classified.resourceKeys?.length ? classified.resourceKeys : [classified.resourceKey].filter(Boolean))
       : [];
-  if (
-    edition === "smb" &&
-    classified.kind === "resource" &&
-    matchedResourceKeys.length > 0 &&
-    matchedResourceKeys.every((key) => SMB_GATED_PERMISSION_RESOURCES.has(key ?? ""))
-  ) {
-    return forbidden(EDITION_GATED_DETAIL, "edition_gated");
-  }
 
-  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }] =
+  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }, edition, externalAccess, resourceGrants] =
     await Promise.all([
       timeSpan("db-staff-roles", () =>
         supabase.from("staff_roles").select("key, storage_key, aliases").eq("is_active", true),
@@ -277,7 +272,26 @@ async function authorizeStaffHttpAccessUncached(input: {
           .eq("tenant_id", tenantId)
           .maybeSingle(),
       ),
+      getTenantEdition(supabase, tenantId).catch(() => null),
+      resolveExternalUserAccess(supabase, tenantId, input.user.id).catch(() => ({ isExternal: false as const })),
+      classified.kind === "resource" && !classified.alwaysGranted
+        ? loadResourceGrants(supabase, tenantId, matchedResourceKeys.map((key) => key ?? "").filter(Boolean))
+        : Promise.resolve({ rows: [] as ResourceGrantRow[], truncated: false }),
     ]);
+  if (isStaffingOnlyPath(input.pathname)) {
+    if (edition === "smb") {
+      return forbidden(EDITION_GATED_DETAIL, "edition_gated");
+    }
+  }
+  if (
+    edition === "smb" &&
+    classified.kind === "resource" &&
+    matchedResourceKeys.length > 0 &&
+    matchedResourceKeys.every((key) => SMB_GATED_PERMISSION_RESOURCES.has(key ?? ""))
+  ) {
+    return forbidden(EDITION_GATED_DETAIL, "edition_gated");
+  }
+
   if (aliasError || roleError || membershipError) return forbidden("Permission data unavailable", "unavailable");
 
   const tenantRoleKeys = new Set(
@@ -291,9 +305,6 @@ async function authorizeStaffHttpAccessUncached(input: {
   const roleKey = canonicalRoleKey(rawRole, (aliasData ?? []) as AliasRow[], tenantRoleKeys);
   if (!roleKey || !tenantRoleKeys.has(roleKey)) return forbidden("Insufficient permission", "not_staff");
 
-  const externalAccess = await resolveExternalUserAccess(supabase, tenantId, input.user.id).catch(() => ({
-    isExternal: false as const,
-  }));
   if (externalAccess.isExternal) {
     if (externalAccess.expired) {
       return forbidden("Your external partner access has expired.", "not_staff");
@@ -354,9 +365,17 @@ async function authorizeStaffHttpAccessUncached(input: {
     edition === "smb"
       ? matchedResourceKeys.filter((key) => key && !SMB_GATED_PERMISSION_RESOURCES.has(key))
       : matchedResourceKeys;
-  const grants = await Promise.all(
-    grantKeys.map(async (key) => ({ key: key ?? "", grant: await loadGrant(supabase, tenantId, roleKey, key ?? "") }))
-  );
+  if (resourceGrants === "error") return forbidden("Permission data unavailable", "unavailable");
+  const grants = await Promise.all(grantKeys.map(async (key) => {
+    if (resourceGrants.truncated) return { key: key ?? "", grant: await loadGrant(supabase, tenantId, roleKey, key ?? "") };
+    // The batch includes other roles: only the verified, active membership's canonical role can authorize.
+    const matches = resourceGrants.rows.filter((row) => row.role_key === roleKey && row.resource_key === key);
+    const row = matches[0];
+    const grant = matches.length > 1 ? "error" as const : row ? {
+      canView: row.can_view === true, canEdit: row.can_edit === true, canDelete: row.can_delete === true,
+    } : null;
+    return { key: key ?? "", grant };
+  }));
   if (grants.some((row) => row.grant === "error")) return forbidden("Permission data unavailable", "unavailable");
   const allowed = grants.find((row) => row.grant !== "error" && grantAllows(row.grant, action));
   if (!allowed) return forbidden("Insufficient permission");
@@ -376,10 +395,14 @@ export async function loadSessionGrants(input: {
   const supabase = createServiceRoleClient();
   if (!supabase) return forbidden("Permission data unavailable", "unavailable");
 
-  const godAdmin = await userIsGodAdmin(supabase, input.user);
+  const [godAdmin, resources, opened, { data: profile, error: profileError }, requestedTenantId] = await Promise.all([
+    userIsGodAdmin(supabase, input.user),
+    loadResources(supabase),
+    authorizeStaffHttpAccess({ user: input.user, pathname: "/api/admin/access", method: "GET", tenantSlug: input.tenantSlug }),
+    timeSpan("db-users-profile", () => supabase.from("users").select("tenant_id, role").eq("id", input.user.id).maybeSingle()),
+    input.tenantSlug?.trim() ? loadRequestedTenantId(supabase, input.tenantSlug).catch(() => null) : Promise.resolve(undefined),
+  ]);
   if (godAdmin === "error") return forbidden("Permission data unavailable", "unavailable");
-
-  const resources = await loadResources(supabase);
   if (!resources) return forbidden("Permission data unavailable", "unavailable");
   if (godAdmin) {
     return {
@@ -394,28 +417,20 @@ export async function loadSessionGrants(input: {
     };
   }
 
-  const opened = await authorizeStaffHttpAccess({
-    user: input.user,
-    pathname: "/api/admin/access",
-    method: "GET",
-    tenantSlug: input.tenantSlug,
-  });
   if (!opened.ok) return opened;
 
-  const { data: profile, error: profileError } = await timeSpan("db-users-profile", () =>
-    supabase.from("users").select("tenant_id, role").eq("id", input.user.id).maybeSingle(),
-  );
   if (profileError) return forbidden("Permission data unavailable", "unavailable");
   const profileRow = profile as { tenant_id?: string | null; role?: string | null } | null;
   const tenantId = await resolveTenantId(
     supabase,
     input.user,
     input.tenantSlug ?? null,
-    normalizeId(profileRow?.tenant_id ?? null)
+    normalizeId(profileRow?.tenant_id ?? null),
+    requestedTenantId
   );
   if (!tenantId) return forbidden("Insufficient permission");
 
-  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }] =
+  const [{ data: aliasData, error: aliasError }, { data: roleData, error: roleError }, { data: membership, error: membershipError }, edition] =
     await Promise.all([
       timeSpan("db-staff-roles", () =>
         supabase.from("staff_roles").select("key, storage_key, aliases").eq("is_active", true),
@@ -429,6 +444,7 @@ export async function loadSessionGrants(input: {
           .eq("tenant_id", tenantId)
           .maybeSingle(),
       ),
+      getTenantEdition(supabase, tenantId).catch(() => null),
     ]);
   if (aliasError || roleError || membershipError) return forbidden("Permission data unavailable", "unavailable");
 
@@ -462,7 +478,6 @@ export async function loadSessionGrants(input: {
     )
   );
 
-  const edition = await getTenantEdition(supabase, tenantId).catch(() => null);
   return {
     ok: true,
     godAdmin: false,

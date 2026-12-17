@@ -1522,6 +1522,7 @@ export function AiAnalysisOverviewClient({
             }
             jobCandidatesHref={effectiveBackHref}
             currentKey={`ai-analysis:${workerId || applicationId}`}
+            edition={isSmb ? "smb" : "staffing"}
           />
         ) : (
           <CandidatesBreadcrumb currentLabel="AI Analysis" backHref={effectiveBackHref} />
@@ -1663,7 +1664,7 @@ export function AiAnalysisOverviewClient({
 
                 {isAnalyzed && outcomeCounts.total > 0 ? (
                   <div
-                    className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end"
+                    className="flex w-full flex-wrap items-stretch justify-end gap-2 sm:w-auto"
                     aria-label="Requirement outcome counts"
                   >
                     {OUTCOME_STAT_CARDS.map((card) => {
@@ -1678,13 +1679,13 @@ export function AiAnalysisOverviewClient({
                             setFilter(card.filter);
                             scrollAiAnalysisBelowHeader("match-step-quick");
                           }}
-                          className={`inline-flex h-[50px] w-full flex-col items-center justify-center rounded-lg border transition sm:w-[70px] ${
+                          className={`inline-flex min-h-[58px] h-auto w-max min-w-[70px] flex-col items-center justify-center gap-0.5 rounded-lg border px-2.5 py-1.5 transition ${
                             active
                               ? "border-[color:var(--brand-primary)] bg-[color:color-mix(in_srgb,var(--brand-primary)_8%,white)]"
                               : "border-[#E5E7EB] bg-[#F8FAFC] hover:border-[#D0D5DD]"
                           }`}
                         >
-                          <span className="text-[9px] font-semibold uppercase tracking-wide text-[#667085]">
+                          <span className="whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide text-[#667085]">
                             {card.label}
                           </span>
                           <span className={`text-base font-semibold tabular-nums leading-5 ${card.valueClass}`}>

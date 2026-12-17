@@ -103,11 +103,11 @@ import { POST } from "@/app/api/upload-resume/route"
 import { DRAFT_PREVIEW_APPLICANT_ID } from "@/lib/onboarding/is-draft-preview"
 
 function makePdfFile() {
-  return new File([new Uint8Array([1, 2, 3])], "resume.pdf", { type: "application/pdf" })
+  return new File([new TextEncoder().encode("%PDF-1.7")], "resume.pdf", { type: "application/pdf" })
 }
 
 function makeDocxFile() {
-  return new File([new Uint8Array([1, 2, 3])], "resume.docx", {
+  return new File([new Uint8Array([80, 75, 3, 4])], "resume.docx", {
     type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   })
 }
@@ -121,6 +121,20 @@ describe("POST /api/upload-resume", () => {
     persistRecordMock.mockResolvedValue("resume-uuid-1")
     extractPdfTextMock.mockResolvedValue("Jane Doe\njane@example.com")
     mammothExtractRawTextMock.mockResolvedValue({ value: "Docx Person\ndocx@example.com" })
+  })
+
+  it.each(["pdf", "docx"])("rejects renamed text as %s before extraction, storage, or database writes", async extension => {
+    const fd = new FormData()
+    fd.append("file", new File(["plain text pretending to be a resume"], `resume.${extension}`, { type: extension === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }))
+    fd.append("applicantId", "applicant-1")
+    const res = await POST(new Request("http://localhost/api/upload-resume", { method: "POST", body: fd }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/not a valid/i)
+    expect(storageUploadMock).not.toHaveBeenCalled()
+    expect(persistRecordMock).not.toHaveBeenCalled()
+    expect(resolveOrEnsureWorkerForApplicantMock).not.toHaveBeenCalled()
+    expect(extractPdfTextMock).not.toHaveBeenCalled()
+    expect(mammothExtractRawTextMock).not.toHaveBeenCalled()
   })
 
   it("uploads a PDF, extracts text, and returns a resumeId without waiting for Grok", async () => {
@@ -155,7 +169,7 @@ describe("POST /api/upload-resume", () => {
         extractedText: "Jane Doe\njane@example.com",
         textLength: "Jane Doe\njane@example.com".length,
         fileType: "pdf",
-        fileSizeBytes: 3,
+        fileSizeBytes: 8,
       }),
     )
     expect(afterMock).toHaveBeenCalled()

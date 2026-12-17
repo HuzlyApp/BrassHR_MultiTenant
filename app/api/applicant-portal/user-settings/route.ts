@@ -13,6 +13,7 @@ import { getStateCodeFromName } from "@/lib/us-state-names";
 export const runtime = "nodejs";
 
 const ABOUT_ME_MAX_LENGTH = 1000;
+const ADDRESS2_MAX_LENGTH = 200;
 const ZIP_RE = /^\d{5}(-\d{4})?$/;
 
 const LANGUAGE_VALUES = new Set(["en-US", "es-US"]);
@@ -339,6 +340,9 @@ export async function PATCH(req: NextRequest) {
     else if (phoneDigits.length !== 10) fieldErrors.phone = "Enter a valid 10-digit phone number.";
     if (bio.length > ABOUT_ME_MAX_LENGTH) {
       fieldErrors.bio = `Bio must be ${ABOUT_ME_MAX_LENGTH} characters or fewer.`;
+    }
+    if (address2.length > ADDRESS2_MAX_LENGTH) {
+      fieldErrors.address2 = `Address line 2 must be ${ADDRESS2_MAX_LENGTH} characters or fewer.`;
     }
 
     let birthdate: string | null = null;

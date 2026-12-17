@@ -21,7 +21,11 @@ type StaffGate = "checking" | "ready" | "challenge" | "enroll_external_mfa" | "u
  * Sends anonymous sessions back to sign-in, and holds the admin app until a
  * verified authenticator code has been accepted for this session.
  */
-export function AdminStaffAuthGuard({ children }: { children: ReactNode }) {
+export function AdminStaffAuthGuard({ children, initialAccess, initialAccessUserId }: {
+  children: ReactNode;
+  initialAccess?: { externalMfaRequired?: boolean } | null;
+  initialAccessUserId?: string;
+}) {
   const router = useRouter();
   const [gate, setGate] = useState<StaffGate>("checking");
   const [checkAttempt, setCheckAttempt] = useState(0);
@@ -33,6 +37,7 @@ export function AdminStaffAuthGuard({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let request = 0;
+    let seededSessionToken: string | null = null;
 
     const verify = async () => {
       const requestId = ++request;
@@ -68,9 +73,18 @@ export function AdminStaffAuthGuard({ children }: { children: ReactNode }) {
         }
         // Mandatory MFA check for external / third-party users who have not yet enrolled TOTP.
         try {
-          const accessRes = await fetch("/api/admin/access", { cache: "no-store" });
-          if (accessRes.ok) {
-            const access = (await accessRes.json()) as { externalMfaRequired?: boolean };
+          // The server seed is valid only for the identity and session that hydrated this layout.
+          if (!seededSessionToken) {
+            seededSessionToken = session!.access_token;
+          }
+          let access: { externalMfaRequired?: boolean } | null = null;
+          if (initialAccess && user.id === initialAccessUserId && session!.access_token === seededSessionToken) {
+            access = initialAccess;
+          } else {
+            const accessRes = await fetch("/api/admin/access", { cache: "no-store" });
+            if (accessRes.ok) access = await accessRes.json();
+          }
+          if (access) {
             if (access?.externalMfaRequired === true) {
               const factors = await listAuthenticatorFactors(supabaseBrowser);
               const hasVerified = factors.some((f) => f.status === "verified");
@@ -115,7 +129,7 @@ export function AdminStaffAuthGuard({ children }: { children: ReactNode }) {
       cancelled = true;
       subscription.unsubscribe();
     };
-  }, [router, checkAttempt]);
+  }, [router, checkAttempt, initialAccess, initialAccessUserId]);
 
   if (gate === "checking") {
     return <div className="min-h-screen bg-[#F4F4F4]" aria-busy="true" />;

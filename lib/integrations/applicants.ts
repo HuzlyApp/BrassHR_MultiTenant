@@ -90,6 +90,47 @@ function normalizePhone(value: string | null | undefined): string {
   return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
 }
 
+function emailsMatch(left: string | null | undefined, right: string | null | undefined): boolean {
+  const a = normalizeApplicantEmail(left ?? "");
+  const b = normalizeApplicantEmail(right ?? "");
+  return Boolean(a && b && a === b);
+}
+
+const PHONE_LOOKUP_PAGE_SIZE = 200;
+const PHONE_LOOKUP_MAX_ROWS = 5000;
+
+async function loadPhoneLookupRows<T extends { phone?: string | null }>(
+  supabase: SupabaseClient,
+  table: "applicant_profiles" | "worker",
+  tenantId: string,
+  columns: string,
+  phonePattern: string
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let offset = 0; offset < PHONE_LOOKUP_MAX_ROWS; offset += PHONE_LOOKUP_PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from(table)
+      .select(columns)
+      .eq("tenant_id", tenantId)
+      .ilike("phone", phonePattern)
+      .order("id", { ascending: true })
+      .range(offset, offset + PHONE_LOOKUP_PAGE_SIZE - 1);
+    if (error) throw error;
+    // Dynamic column projections cannot be inferred by the Supabase select parser.
+    const page = (data ?? []) as unknown as T[];
+    rows.push(...page);
+    if (page.length < PHONE_LOOKUP_PAGE_SIZE) break;
+    if (offset + PHONE_LOOKUP_PAGE_SIZE >= PHONE_LOOKUP_MAX_ROWS) {
+      throw new JobValidationError(
+        "Multiple applicants may match this phone number. Search by email instead.",
+        { phone: "Use the applicant's email to identify the correct person." },
+        "CONFLICT"
+      );
+    }
+  }
+  return rows;
+}
+
 async function findProfileByEmailOrPhone(
   supabase: SupabaseClient,
   tenantId: string,
@@ -121,39 +162,83 @@ async function findProfileByEmailOrPhone(
 
   const normalizedPhone = normalizePhone(phone);
   if (normalizedPhone) {
-    // Match formatting in SQL before applying the exact normalized comparison.
+    // Match formatting in SQL, then page past the old 51-row cutoff and compare digits.
     const phonePattern = `%${normalizedPhone.split("").join("%")}%`;
-    const { data: profiles, error: profilesError } = await supabase
-      .from("applicant_profiles")
-      .select("id, worker_id, email, phone, first_name, last_name, created_at")
-      .eq("tenant_id", tenantId)
-      .ilike("phone", phonePattern)
-      .limit(51);
-    if (profilesError) throw profilesError;
-    const profileMatches = (profiles ?? []).filter((row) => normalizePhone(row.phone) === normalizedPhone);
-    const { data: workers, error: workerError } = await supabase
-      .from("worker")
-      .select("id, email, phone, first_name, last_name, created_at")
-      .eq("tenant_id", tenantId)
-      .ilike("phone", phonePattern)
-      .limit(51);
-    if (workerError) throw workerError;
-    const workerMatches = (workers ?? []).filter(
+    const profiles = await loadPhoneLookupRows<{
+      id: string;
+      worker_id: string | null;
+      email: string | null;
+      phone: string | null;
+      first_name: string | null;
+      last_name: string | null;
+      created_at: string | null;
+    }>(
+      supabase,
+      "applicant_profiles",
+      tenantId,
+      "id, worker_id, email, phone, first_name, last_name, created_at",
+      phonePattern
+    );
+    const profileMatches = profiles.filter((row) => normalizePhone(row.phone) === normalizedPhone);
+    const workers = await loadPhoneLookupRows<{
+      id: string;
+      email: string | null;
+      phone: string | null;
+      first_name: string | null;
+      last_name: string | null;
+      created_at: string | null;
+    }>(
+      supabase,
+      "worker",
+      tenantId,
+      "id, email, phone, first_name, last_name, created_at",
+      phonePattern
+    );
+    const workerMatches = workers.filter(
       (row) => normalizePhone(String(row.phone ?? "")) === normalizedPhone
     );
-    const profileMatch = profileMatches[0];
-    if (profileMatches.length > 1 || workerMatches.length > 1 ||
-      (profiles?.length ?? 0) >= 51 || (workers?.length ?? 0) >= 51 ||
-      (profileMatch && workerMatches.some(row => String(row.id) !== String(profileMatch.worker_id ?? "")))) {
+
+    type PhonePerson = {
+      profile?: (typeof profileMatches)[number];
+      worker?: (typeof workerMatches)[number];
+    };
+    const people = new Map<string, PhonePerson>();
+    for (const profile of profileMatches) {
+      const key = profile.worker_id ? `worker:${profile.worker_id}` : `profile:${profile.id}`;
+      people.set(key, { profile });
+    }
+    for (const worker of workerMatches) {
+      const linkedKey = `worker:${worker.id}`;
+      const linked = people.get(linkedKey);
+      if (linked) {
+        linked.worker = worker;
+        continue;
+      }
+      const unlinked = [...people.entries()].find(([, person]) =>
+        Boolean(person.profile && !person.profile.worker_id && emailsMatch(person.profile.email, worker.email))
+      );
+      if (unlinked) {
+        unlinked[1].worker = worker;
+        people.delete(unlinked[0]);
+        people.set(linkedKey, unlinked[1]);
+        continue;
+      }
+      people.set(linkedKey, { worker });
+    }
+
+    if (people.size > 1) {
       throw new JobValidationError("Multiple applicants may match this phone number. Search by email instead.",
         { phone: "Use the applicant's email to identify the correct person." }, "CONFLICT");
     }
+
+    const person = [...people.values()][0];
+    const profileMatch = person?.profile;
     if (profileMatch) return {
-      id: String(profileMatch.id), workerId: profileMatch.worker_id ? String(profileMatch.worker_id) : null,
+      id: String(profileMatch.id), workerId: profileMatch.worker_id ? String(profileMatch.worker_id) : person?.worker?.id ? String(person.worker.id) : null,
       email: profileMatch.email, phone: profileMatch.phone, firstName: profileMatch.first_name,
       lastName: profileMatch.last_name, createdAt: profileMatch.created_at,
     };
-    const match = workerMatches[0];
+    const match = person?.worker;
     if (match?.id) {
       const { data: profile, error: profileError } = await supabase
         .from("applicant_profiles")
@@ -450,7 +535,7 @@ export async function preflightInboundResumeUpload(
         workLocation,
         createdByStaffUserId: input.actorUserId,
       },
-      { preflight: true }
+      { preflight: true, allowDraft: true }
     );
   }
   return { linkedJobId, workLocation };
@@ -604,7 +689,7 @@ export async function uploadInboundApplicantResume(
   const fullName = [firstName, lastName].join(" ");
 
   const existing = await findProfileByEmailOrPhone(supabase, input.tenantId, email, phone);
-  let created = !existing;
+  const created = !existing;
   let profileId = existing?.id ?? null;
   let workerId = existing?.workerId ?? null;
   let applicationId: string | null = null;
@@ -685,6 +770,8 @@ export async function uploadInboundApplicantResume(
           resumeFileName: uploaded.fileName,
           workLocation,
           source: "api",
+          // Inbound resume ingestion does not request an applicant portal invitation.
+          deferPortalEmail: true,
         });
         applicationId = String(result.application?.id ?? "").trim() || null;
       } catch (error) {

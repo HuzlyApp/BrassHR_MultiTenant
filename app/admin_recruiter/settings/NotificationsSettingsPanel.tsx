@@ -8,6 +8,7 @@ import {
   createDefaultNotificationSettings,
   formatQuietHourLabel,
   NOTIFICATION_CATEGORIES,
+  notificationCategoriesForEdition,
   QUIET_HOUR_OPTIONS,
   type NotificationCategoryId,
   type NotificationChannelTab,
@@ -17,6 +18,7 @@ import {
 import { parseNotificationSettings } from "@/lib/notifications/settings-schema";
 import { staffFetchInit } from "@/lib/staff-auth-headers";
 import { enableBrowserPush } from "@/lib/notifications/browser-push";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 
 function BrandToggle({
   checked,
@@ -109,6 +111,7 @@ function CategoryCard({
 }
 
 export default function NotificationsSettingsPanel() {
+  const edition = useSeededTenantEdition();
   const defaults = useMemo(() => createDefaultNotificationSettings(), []);
   const [hydrated, setHydrated] = useState(false);
   const [tab, setTab] = useState<NotificationChannelTab>("in_app");
@@ -142,6 +145,7 @@ export default function NotificationsSettingsPanel() {
   }, [loadAttempt]);
 
   const channel = tab === "in_app" ? draft.inApp : draft.push;
+  const visibleCategories = notificationCategoriesForEdition(edition);
   const isDirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(baseline),
     [baseline, draft]
@@ -301,7 +305,7 @@ export default function NotificationsSettingsPanel() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
-          {NOTIFICATION_CATEGORIES.map((category) => (
+          {visibleCategories.map((category) => (
             <CategoryCard
               key={`${tab}-${category.id}`}
               title={category.title}

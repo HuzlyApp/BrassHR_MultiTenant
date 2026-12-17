@@ -41,6 +41,29 @@ export const EMAIL_TEMPLATE_TYPE_LABELS: Record<OnboardingEmailTemplateKey, stri
   recruiter_agreement_signed: "Candidate agreement / signature completed (Recruiter notification)",
 };
 
+/**
+ * SMB Edition label overrides (BUG-536 / NEW-SMB-3). SMB hires employees directly, so
+ * Staffing "placement" wording is replaced. Labels only: template keys never change.
+ */
+const SMB_EMAIL_TEMPLATE_TYPE_LABELS: Partial<Record<OnboardingEmailTemplateKey, string>> = {
+  placement_accepted: "Offer accepted — start onboarding",
+};
+
+/** Display label for a template key in the tenant's edition; falls back to the stored name, then the key. */
+export function emailTemplateDisplayLabel(
+  key: string,
+  edition: "smb" | "staffing" | null | undefined,
+  fallbackName?: string | null
+): string {
+  if (isOnboardingEmailTemplateKey(key)) {
+    if (edition === "smb" && SMB_EMAIL_TEMPLATE_TYPE_LABELS[key]) {
+      return SMB_EMAIL_TEMPLATE_TYPE_LABELS[key] as string;
+    }
+    return EMAIL_TEMPLATE_TYPE_LABELS[key];
+  }
+  return fallbackName?.trim() || key;
+}
+
 export function isOnboardingEmailTemplateKey(key: string): key is OnboardingEmailTemplateKey {
   return (ONBOARDING_EMAIL_TEMPLATE_KEYS as readonly string[]).includes(key);
 }

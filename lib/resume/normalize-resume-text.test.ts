@@ -162,6 +162,14 @@ describe("parseNameAndTitle", () => {
       job_role: "Sr SAP Consultant",
     })
   })
+
+  it("reads a labelled Name: line", () => {
+    expect(parseNameAndTitle("Name: Jane Doe")).toEqual({
+      first_name: "Jane",
+      last_name: "Doe",
+      job_role: "",
+    })
+  })
 })
 
 describe("sanitizeParsedIdentityFields", () => {
@@ -240,6 +248,13 @@ describe("buildGrokResumeSnippet", () => {
   })
 })
 
+it("parses a labelled Name: First Last line (BUG-482)", () => {
+  expect(parseNameAndTitle("Name: Jordan Lee")).toMatchObject({
+    first_name: "Jordan",
+    last_name: "Lee",
+  });
+});
+
 describe("resume filename identity guards", () => {
   it("ignores a filename banner and does not turn a document title into a surname", () => {
     expect(preExtractResumeFields("QA_TEST_Applicant_resume\nJane Doe\njane@example.com")).toMatchObject({ first_name: "Jane", last_name: "Doe" });
@@ -249,4 +264,11 @@ describe("resume filename identity guards", () => {
   it("repairs filename-polluted AI identity using the actual resume header", () => {
     expect(sanitizeParsedIdentityFields(normalizeParsedResume({ first_name: "QA_TEST_Applicant", last_name: "TEST Applicant resume" }), "Jane Doe\njane@example.com")).toMatchObject({ first_name: "Jane", last_name: "Doe" });
   });
+});
+
+it("BUG-580 keeps experience descriptions out of parsed job roles", () => {
+ const text = "QA Candidate" + String.fromCharCode(10) + "Software Developer with six years of Python and SQL experience in Austin.";
+ expect(preExtractResumeFields(text).job_role).toBe("Software Developer");
+ const parsed = normalizeParsedResume({first_name: "QA", last_name: "Candidate", job_role: "Software Developer with six years of Python and SQL experience in Austin."});
+ expect(sanitizeParsedIdentityFields(parsed, text).job_role).toBe("Software Developer");
 });

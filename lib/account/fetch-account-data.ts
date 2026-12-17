@@ -14,6 +14,11 @@ import type {
 } from "./types";
 import { DEFAULT_ACCOUNT_SETTINGS as DEFAULTS } from "./types";
 import { getTenantCategory } from "@/lib/tenant/tenant-category";
+import { resolveBusinessInfoValidationContext } from "@/lib/tenant/resolve-business-info-context";
+import {
+  buildSmbCompanyProfileBackfill,
+  type TenantCompanyProfileRow,
+} from "@/lib/signup/smb-company-profile-backfill";
 
 type RawUserRow = {
   id: string;
@@ -213,9 +218,53 @@ export async function fetchAccountData(supabase: SupabaseClient): Promise<Accoun
       : Promise.resolve(null),
   ]);
   if (tenantResult.error) throw tenantResult.error;
-  const organization = tenantResult.data
+  let organization = tenantResult.data
     ? { ...tenantResult.data, edition: tenantEdition ?? null }
     : null;
+  if (organization && tenantEdition === "SMB") {
+    try {
+      const tenantProfile: TenantCompanyProfileRow = {
+        industry: organization.industry,
+        company_size: organization.company_size,
+        city: organization.city,
+        state: organization.state,
+        address_line_1: organization.address_line_1,
+        phone: organization.phone,
+        email: organization.email,
+        postal_code: organization.postal_code,
+      };
+      const context = await resolveBusinessInfoValidationContext(
+        supabase,
+        tenantProfile.state ?? userRow?.state ?? ""
+      );
+      const patch = buildSmbCompanyProfileBackfill(
+        tenantProfile,
+        {
+          email: userRow?.email ?? user.email ?? null,
+          phone: userRow?.phone ?? user.phone ?? null,
+          address_line1: userRow?.address_line1 ?? null,
+          city: userRow?.city ?? null,
+          state: userRow?.state ?? null,
+          zip_code: userRow?.zip_code ?? null,
+          metadata: (user.user_metadata ?? null) as Record<string, unknown> | null,
+        },
+        context
+      );
+      organization = {
+        ...organization,
+        industry: patch.industry ?? organization.industry,
+        company_size: patch.company_size ?? organization.company_size,
+        city: patch.city ?? organization.city,
+        state: patch.state ?? organization.state,
+        address_line_1: patch.address_line_1 ?? organization.address_line_1,
+        phone: patch.phone ?? organization.phone,
+        email: patch.email ?? organization.email,
+        postal_code: patch.postal_code ?? organization.postal_code,
+      };
+    } catch {
+      // Display overlay only; keep stored Company Profile values if signup lookup fails.
+    }
+  }
   const profile = mapProfileRow(userRow, user, resolvedAvatarUrl);
   if (profile) {
     const match = catalog ? matchStaffRole(profile.role, catalog) : null;

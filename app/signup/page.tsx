@@ -6,7 +6,16 @@ import RedirectionProgressModal from "@/app/components/RedirectionProgressModal"
 import { PasswordVisibilityToggle } from "@/app/components/PasswordVisibilityToggle";
 import SignupStepper, { resolveSignupStepperPhase } from "@/app/components/SignupStepper";
 import SearchableSelectField from "@/app/tenant-onboarding/SearchableSelectField";
-import { INDUSTRY_OPTIONS } from "@/app/tenant-onboarding/constants";
+import { COMPANY_SIZE_OPTIONS, INDUSTRY_OPTIONS } from "@/app/tenant-onboarding/constants";
+import AddressAutocompleteField from "@/app/components/signup/AddressAutocompleteField";
+import { useAddressAutocomplete } from "@/lib/mapbox/use-address-autocomplete";
+import {
+  signupAddress1ValidationMessage,
+  signupAddressVerificationMessage,
+  validateOwnerSignupZipForState,
+} from "@/lib/signup/owner-signup";
+import { companySizeValidationMessage } from "@/lib/tenant/business-info-validation";
+import { getStateNameFromCode } from "@/lib/us-state-names";
 import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
@@ -61,6 +70,7 @@ type SignupForm = {
   /** All selected industries for multi-select signup. */
   industries: string[];
   isStaffingCompany: boolean | null;
+  companySize: string;
   city: string;
   state: string;
   jobTitle: string;
@@ -89,6 +99,7 @@ const initialForm: SignupForm = {
   industry: "",
   industries: [],
   isStaffingCompany: null,
+  companySize: "",
   city: "",
   state: "",
   jobTitle: "",
@@ -543,6 +554,19 @@ export default function SignupPage() {
     return [...cityOptions, city].sort((a, b) => a.localeCompare(b));
   }, [cityOptions, form.city]);
 
+  const companyAddressAutocomplete = useAddressAutocomplete(form.address1, {
+    city: form.city,
+    state: form.state,
+    zipCode: form.zipCode,
+  });
+
+  const companyStateCode = useMemo(() => {
+    const row = stateRows.find((entry) => entry.name === form.state);
+    return row?.code ?? getStateCodeFromName(form.state) ?? "";
+  }, [form.state, stateRows]);
+
+  const isSmbSignup = form.isStaffingCompany === false;
+
   const passwordRules = useMemo(() => getPasswordRules(password), [password]);
   const passwordIsStrongEnough = passwordRules.every((rule) => rule.passed);
   const passwordsMatch = password.length > 0 && password === verifyPassword;
@@ -572,12 +596,53 @@ export default function SignupPage() {
         : [];
   const primaryIndustry = selectedIndustries[0] ?? "";
 
+  const companySizeError = useMemo(() => {
+    if (!companySubmitAttempted || !isSmbSignup) return null;
+    return companySizeValidationMessage(form.companySize, { required: true });
+  }, [companySubmitAttempted, form.companySize, isSmbSignup]);
+
+  const companyAddressError = useMemo(() => {
+    if (!companySubmitAttempted || !isSmbSignup) return null;
+    return (
+      signupAddress1ValidationMessage(form.address1) ??
+      signupAddressVerificationMessage({
+        address1: form.address1,
+        isAddressVerified: companyAddressAutocomplete.isAddressVerified,
+        showError: true,
+      })
+    );
+  }, [
+    companySubmitAttempted,
+    form.address1,
+    isSmbSignup,
+    companyAddressAutocomplete.isAddressVerified,
+  ]);
+
+  const companyZipError = useMemo(() => {
+    if (!companySubmitAttempted || !isSmbSignup) return null;
+    const zip = form.zipCode.trim();
+    if (!zip) return "ZIP code is required.";
+    if (zip.length < 5) return "Enter a valid 5-digit ZIP code.";
+    if (!companyStateCode) return "Select a state before entering ZIP.";
+    return validateOwnerSignupZipForState(zip, companyStateCode, form.state);
+  }, [companySubmitAttempted, form.zipCode, form.state, companyStateCode, isSmbSignup]);
+
+  const smbPhoneRequiredError = useMemo(() => {
+    if (!companySubmitAttempted || !isSmbSignup) return null;
+    return phoneValidationMessage(form.phone, { required: true });
+  }, [companySubmitAttempted, form.phone, isSmbSignup]);
+
   const canCreateAccount =
     form.companyName.trim().length > 0 &&
     selectedIndustries.length > 0 &&
     form.isStaffingCompany !== null &&
     form.state.trim().length > 0 &&
-    form.city.trim().length > 0;
+    form.city.trim().length > 0 &&
+    (!isSmbSignup ||
+      (!companySizeError &&
+        !companyAddressError &&
+        !companyZipError &&
+        !smbPhoneRequiredError));
 
   const update = <K extends keyof SignupForm>(key: K, value: SignupForm[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -667,6 +732,7 @@ export default function SignupPage() {
           phone: form.phone,
           companyName: form.companyName,
           companyWebsite: form.companyWebsite,
+          companySize: form.companySize,
           industry: primaryIndustry,
           industries: selectedIndustries,
           isStaffingCompany: form.isStaffingCompany,
@@ -774,11 +840,14 @@ export default function SignupPage() {
           body: JSON.stringify({
             companyName: form.companyName,
             companyWebsite: form.companyWebsite,
+            companySize: form.companySize,
             industry: primaryIndustry,
             industries: selectedIndustries,
             city: form.city,
             state: form.state,
             phone: form.phone,
+            address: form.address1,
+            zipCode: form.zipCode,
             isStaffingCompany: form.isStaffingCompany,
           }),
         });
@@ -1120,6 +1189,17 @@ export default function SignupPage() {
                 ) : null}
               </div>
 
+              <SearchableSelectField
+                label="Company size"
+                dense
+                required={isSmbSignup}
+                value={form.companySize}
+                onChange={(value) => update("companySize", value)}
+                options={[...COMPANY_SIZE_OPTIONS]}
+                placeholder="Select range"
+                error={companySizeError}
+              />
+
               <div className="flex gap-3.5">
                 <div className="min-w-0 flex-1">
                   <SearchableSelectField
@@ -1153,6 +1233,57 @@ export default function SignupPage() {
                   />
                 </div>
               </div>
+
+              <AddressAutocompleteField
+                label="Business street address"
+                variant="signup"
+                required={isSmbSignup}
+                value={form.address1}
+                onChange={(value) => {
+                  companyAddressAutocomplete.resetVerification();
+                  update("address1", value);
+                }}
+                onSelectSuggestion={(suggestion) => {
+                  const components = companyAddressAutocomplete.selectSuggestion(suggestion);
+                  const stateName = components.state
+                    ? getStateNameFromCode(components.state) ?? components.state
+                    : "";
+                  setForm((prev) => ({
+                    ...prev,
+                    address1: components.address1 || prev.address1,
+                    city: components.city || prev.city,
+                    state: stateName || prev.state,
+                    zipCode: components.zipCode || prev.zipCode,
+                  }));
+                }}
+                suggestions={companyAddressAutocomplete.suggestions}
+                isLoading={companyAddressAutocomplete.isLoading}
+                isOpen={companyAddressAutocomplete.isOpen}
+                onFocus={companyAddressAutocomplete.openSuggestions}
+                onBlur={companyAddressAutocomplete.closeSuggestions}
+                onCloseSuggestions={companyAddressAutocomplete.closeSuggestions}
+                searchError={companyAddressAutocomplete.searchError}
+                isVerified={companyAddressAutocomplete.isAddressVerified}
+                error={companyAddressError}
+                disabled={!form.state.trim()}
+                placeholder={form.state.trim() ? "Start typing your street address" : "Select state first"}
+              />
+
+              <TextField
+                label="ZIP code"
+                required={isSmbSignup}
+                value={form.zipCode}
+                onChange={(value) => update("zipCode", value.replace(/\D/g, "").slice(0, 5))}
+                placeholder="90210"
+                maxLength={5}
+                error={companyZipError}
+              />
+
+              {smbPhoneRequiredError ? (
+                <p className="text-[12px] leading-4 text-[#E11D48]" style={interStyle} role="alert">
+                  {smbPhoneRequiredError} Go back to add your phone number.
+                </p>
+              ) : null}
 
               <div className="flex gap-3.5">
                 <button

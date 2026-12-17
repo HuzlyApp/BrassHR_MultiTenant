@@ -13,6 +13,7 @@ import {
   isResumeUploadValidationError,
   resolveResumeFileType,
   validateExtractedResumeText,
+  validateResumeUploadBytes,
   validateResumeUploadFile,
 } from "@/lib/resume/validate-resume-upload";
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
@@ -108,6 +109,10 @@ export async function POST(
     }
 
     const bytes = Buffer.from(await file.arrayBuffer());
+    const bytesError = validateResumeUploadBytes(file.name, bytes);
+    if (bytesError) {
+      return NextResponse.json({ error: bytesError }, { status: 400 });
+    }
     const fileHash = hashResumeBytes(bytes);
 
     let extractedText = "";

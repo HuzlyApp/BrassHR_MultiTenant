@@ -14,7 +14,6 @@ import {
   ChevronRight,
   Clock3,
   Lightbulb,
-  ListChecks,
   Megaphone,
   Palmtree,
   SquareCheck,
@@ -573,8 +572,6 @@ export default function SmbDashboardClient() {
   }, [loadDashboard]);
 
   const stats = data?.stats;
-  const attendanceRate = stats?.onScheduleToday.attendanceRatePct;
-  const pendingTimeOff = stats?.pendingTimeOff.value ?? 0;
 
   return (
     <div className="relative flex w-full min-w-0 flex-col gap-5 admin-recruiter-page-pad pt-[30px]! pb-8!">
@@ -642,11 +639,12 @@ export default function SmbDashboardClient() {
       </section>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {/* FSD H2 / BUG-534: SMB default KPI set. "Workers" wording kept for SMB (product decision). */}
         <StatCard
           icon={Users}
           tint="#EEF2FF"
           color="#4F46E5"
-          label="Total Workers"
+          label="Active Workers"
           value={stats?.totalEmployees.value}
           trend={stats?.totalEmployees.changePct}
           footer="vs last week"
@@ -654,38 +652,35 @@ export default function SmbDashboardClient() {
           loading={loading}
         />
         <StatCard
-          icon={Clock3}
-          tint="#ECFDF3"
-          color="#12AA00"
-          label="On Schedule Today"
-          value={stats?.onScheduleToday.value}
-          footer={attendanceRate != null ? `${attendanceRate}% attendance rate` : "No clock-ins yet"}
-          href={SHIFTS_ROUTE}
-          loading={loading}
-        />
-        <StatCard
-          icon={CalendarClock}
-          tint="#FFF1F2"
-          color="#E11D48"
-          label="Pending Time Off"
-          value={stats?.pendingTimeOff.value}
-          footer={
-            <span className="underline underline-offset-2">
-              {pendingTimeOff > 0 ? `Review request${pendingTimeOff === 1 ? "" : "s"}` : "No pending requests"}
-            </span>
-          }
-          href={REQUESTS_ROUTE}
-          loading={loading}
-        />
-        <StatCard
-          icon={ListChecks}
+          icon={UserPlus}
           tint="#EFF6FF"
           color="#0062FF"
-          label="Open Tasks"
-          value={stats?.openTasks.value}
-          trend={stats?.openTasks.changePct}
-          footer={<span className="underline underline-offset-2">View tasks</span>}
-          href={REQUESTS_ROUTE}
+          label="New Candidates"
+          value={stats?.newCandidates?.value}
+          trend={stats?.newCandidates?.changePct}
+          footer="Last 7 days"
+          href="/admin_recruiter/applications"
+          loading={loading}
+        />
+        <StatCard
+          icon={UserCheck}
+          tint="#ECFDF3"
+          color="#12AA00"
+          label="Newly Onboarded"
+          value={stats?.newlyOnboarded?.value}
+          trend={stats?.newlyOnboarded?.changePct}
+          footer="Last 7 days"
+          href="/admin_recruiter/workers"
+          loading={loading}
+        />
+        <StatCard
+          icon={SquareCheck}
+          tint="#FFF7ED"
+          color="#EA580C"
+          label="Hired"
+          value={stats?.hired?.value}
+          footer="All time"
+          href="/admin_recruiter/applications"
           loading={loading}
         />
       </div>

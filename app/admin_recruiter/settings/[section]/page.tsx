@@ -1,3 +1,10 @@
+import { NextResponse } from "next/server";
+import { getCachedStaffApiSession } from "@/lib/auth/cached-staff-auth";
+import { requireUserManagement } from "@/lib/auth/user-management";
+import { resolveStaffTenantId } from "@/lib/jobs/tenant";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { loadRoleListData } from "@/lib/admin/load-role-list-data";
+import type { RoleRow } from "../RolePermissionsPanel";
 import { notFound, redirect } from "next/navigation";
 import SettingsSectionClient from "@/app/admin_recruiter/settings/SettingsSectionClient";
 import {
@@ -61,5 +68,18 @@ export default async function SettingsSectionPage({ params }: PageProps) {
   if (!isSettingsSectionSlug(section)) {
     notFound();
   }
-  return <SettingsSectionClient section={section as SettingsSectionSlug} />;
+  let initialRoles: RoleRow[] | null = null;
+  if (section === "roles") {
+    try {
+      const auth = await getCachedStaffApiSession();
+      if (!(auth instanceof NextResponse) && !(await requireUserManagement(auth, "view"))) {
+        const db = createServiceRoleClient();
+        const tenantId = db ? await resolveStaffTenantId(db, auth) : null;
+        if (db && tenantId) initialRoles = (await loadRoleListData(db, tenantId)).roles;
+      }
+    } catch (error) {
+      console.warn("[roles] initial list unavailable", error);
+    }
+  }
+  return <SettingsSectionClient section={section as SettingsSectionSlug} initialRoles={initialRoles} />;
 }

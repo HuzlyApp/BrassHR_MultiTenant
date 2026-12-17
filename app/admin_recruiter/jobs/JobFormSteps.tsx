@@ -504,6 +504,7 @@ export function JobFormStepRequisition({
               label={
                 <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-department">
                   Department
+                  <JobFormRequiredMark />
                 </label>
               }
             >
@@ -540,6 +541,7 @@ export function JobFormStepRequisition({
               label={
                 <label className={JOB_FORM_LABEL_CLASS} htmlFor="job-work-site">
                   Location
+                  <JobFormRequiredMark />
                 </label>
               }
             >

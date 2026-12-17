@@ -5,7 +5,8 @@ import { interpolateTemplate } from "@/lib/email-templates/interpolation";
 import { sanitizeEmailHtml } from "@/lib/email-templates/sanitize-html";
 import { ArrowLeft, ChevronRight, Mail } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { EMAIL_TEMPLATE_TYPE_LABELS } from "@/lib/email-templates/template-keys";
+import { emailTemplateDisplayLabel } from "@/lib/email-templates/template-keys";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import type { AdminEmailTemplateItem } from "@/lib/email-templates/types";
 
 type LoadResponse = {
@@ -35,6 +36,7 @@ function InfoBanner({ title, body }: { title: string; body: string }) {
 }
 
 export default function EmailTemplatesPanel() {
+  const edition = useSeededTenantEdition();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tenantName, setTenantName] = useState<string | null>(null);
@@ -203,9 +205,7 @@ export default function EmailTemplatesPanel() {
   }
 
   const selectedLabel = selected
-    ? EMAIL_TEMPLATE_TYPE_LABELS[
-        selected.template_key as keyof typeof EMAIL_TEMPLATE_TYPE_LABELS
-      ] ?? selected.template_key
+    ? emailTemplateDisplayLabel(selected.template_key, edition)
     : null;
 
   return (
@@ -250,10 +250,7 @@ export default function EmailTemplatesPanel() {
           </p>
           {templates.map((t) => {
             const active = t.template_key === selectedKey;
-            const label =
-              EMAIL_TEMPLATE_TYPE_LABELS[
-                t.template_key as keyof typeof EMAIL_TEMPLATE_TYPE_LABELS
-              ] ?? t.template_key;
+            const label = emailTemplateDisplayLabel(t.template_key, edition);
             return (
               <button
                 key={t.template_key}

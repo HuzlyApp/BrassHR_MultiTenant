@@ -5,9 +5,9 @@ import { HelpCircle } from "lucide-react";
 
 /** SMB job form: where an admin adds Department / Location options (shown on hover or focus). */
 export const SMB_DEPARTMENT_HINT =
-  "Optional. An admin can add departments in Settings > Departments, and professions in Settings > Professions.";
+  "Required to publish. An admin can add departments in Settings > Departments, and professions in Settings > Professions.";
 export const SMB_LOCATION_HINT =
-  "Optional. An admin can add locations from Work Sites in the left menu. The job's city comes from the chosen location, or from your company address when none is chosen.";
+  "Required to publish. An admin can add locations from Work Sites in the left menu. The job's city comes from the chosen location.";
 
 /**
  * Wraps a form field so hovering it, or focusing its control, shows a short hint above it.

@@ -17,6 +17,7 @@ import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client";
 import { applicationCurrentStageMeta } from "@/lib/jobs/application-status";
 import { profileMatchRingColor } from "@/lib/jobs/match-analysis/display";
 import { workTypeLabel } from "@/lib/admin/candidate-profile-view";
+import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
 import { detailLoadError, notFoundMessage } from "@/lib/ui/not-found-message";
 import { GroupedFilterOptions } from "@/app/admin_recruiter/components/GroupedStatusMenu";
 import type {
@@ -58,6 +59,7 @@ import {
   jobCandidatesHrefForJob,
 } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
 import { recordRecentBreadcrumb } from "@/lib/admin/recruiter-navigation-context";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 
 const CARD_CLASS = "rounded-xl border border-[#E5E7EB] bg-white";
 const PAGE_SHELL_CLASS = "box-border w-full min-w-0 max-w-full overflow-x-hidden px-3 pb-10 pt-4 sm:px-5 sm:pt-5 lg:px-8";
@@ -470,6 +472,7 @@ function SummaryDonut({
 export function CandidateProfileClient({ workerId }: { workerId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const edition = useSeededTenantEdition();
   const from = searchParams.get("from");
   const jobId = searchParams.get("jobId");
   const tabParam = searchParams.get("tab");
@@ -498,6 +501,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
         jobCandidatesHref={fromJobCandidates ? jobCandidatesHrefForJob(jobId) : undefined}
         applicantName={candidateName}
         currentKey={currentBreadcrumbKey}
+        edition={edition}
       />
     );
 
@@ -540,7 +544,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [workerId]);
+  }, [workerId, setError, setLoading, setProfile]);
 
   useEffect(() => {
     void load();
@@ -629,6 +633,10 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
         </div>
       </div>
     );
+  }
+
+  if (error === notFoundMessage("Candidate") || (!profile && !error)) {
+    return <ResourceNotFound resource="Candidate" href="/admin_recruiter/applications" listLabel="Applicants" />;
   }
 
   if (error || !profile) {

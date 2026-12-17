@@ -25,6 +25,7 @@ export function useServiceAreaPreview(
   }
 ) {
   const [decision, setDecision] = useState<PublicServiceAreaDecision | null>(null);
+  const [checkedKey, setCheckedKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const key = useMemo(
@@ -39,23 +40,26 @@ export function useServiceAreaPreview(
     [location, action, options?.jobId, options?.jobToken, options?.tenantSlug]
   );
 
+  const shouldCheck = Boolean(
+    options?.enabled !== false &&
+      location &&
+      (location.locationType === "remote" ? true : location.state && location.city)
+  );
+
   useEffect(() => {
-    if (options?.enabled === false || !location) {
+    if (!shouldCheck) {
       setDecision(null);
-      return;
-    }
-    const hasEnough =
-      location.locationType === "remote"
-        ? true // empty remoteAllowedStates = All States
-        : Boolean(location.state && location.city);
-    if (!hasEnough) {
-      setDecision(null);
+      setCheckedKey(null);
+      setLoading(false);
       return;
     }
 
     const controller = new AbortController();
+    // Clear any prior location decision immediately and mark loading before the debounce
+    // so the caller doesn't flash a stale "location isn't available yet" warning while typing/switching.
+    setDecision(null);
+    setLoading(true);
     const timer = window.setTimeout(() => {
-      setLoading(true);
       void fetch("/api/service-area/evaluate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -71,10 +75,16 @@ export function useServiceAreaPreview(
       })
         .then(async (res) => {
           const payload = (await res.json().catch(() => ({}))) as PublicServiceAreaDecision;
-          if (!controller.signal.aborted) setDecision(payload);
+          if (!controller.signal.aborted) {
+            setDecision(payload);
+            setCheckedKey(key);
+          }
         })
         .catch(() => {
-          if (!controller.signal.aborted) setDecision(null);
+          if (!controller.signal.aborted) {
+            setDecision(null);
+            setCheckedKey(key);
+          }
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
@@ -85,13 +95,17 @@ export function useServiceAreaPreview(
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [key, options?.enabled, options?.publicClient, action, location]);
+  }, [key, shouldCheck, options?.publicClient, action, location]);
 
-  const allowed = decision?.allowed === true;
+  const effectiveLoading = loading || (shouldCheck && checkedKey !== key);
+  const currentDecision = shouldCheck && checkedKey === key ? decision : null;
+  const allowed = currentDecision?.allowed === true;
   const publicClient = options?.publicClient ?? (action === "apply" || action === "signup");
-  const message = decision && !decision.allowed
-    ? (!publicClient ? staffServiceAreaMessage(decision.reasonCode) : null) || serviceAreaMessage(decision.messageKey)
-    : null;
+  const message =
+    !effectiveLoading && currentDecision && !currentDecision.allowed
+      ? (!publicClient ? staffServiceAreaMessage(currentDecision.reasonCode) : null) ||
+        serviceAreaMessage(currentDecision.messageKey)
+      : null;
 
-  return { decision, loading, allowed, message };
+  return { decision: currentDecision, loading: effectiveLoading, allowed, message };
 }

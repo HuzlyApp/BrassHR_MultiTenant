@@ -34,7 +34,7 @@ type JobByClientItem = {
   href: string;
 };
 
-type DashboardOverviewData = {
+export type DashboardOverviewData = {
   greeting: string;
   userName: string;
   selectedDate: string;
@@ -275,7 +275,7 @@ function NeedsAttentionPanel({ loading, items }: { loading: boolean; items: Atte
     <section className={`${PANEL_CLASS} flex flex-col`}>
       <div className={PANEL_HEADER_CLASS}>
         <h2 className={PANEL_TITLE_CLASS}>Needs Attention</h2>
-        <Link href="/admin_recruiter/new" className={VIEW_ALL_CLASS}>
+        <Link prefetch={false} href="/admin_recruiter/new" className={VIEW_ALL_CLASS}>
           View All
         </Link>
       </div>
@@ -287,7 +287,7 @@ function NeedsAttentionPanel({ loading, items }: { loading: boolean; items: Atte
         <ul className="flex flex-1 flex-col gap-px bg-[#ECF1F9]">
           {items.map((item) => (
             <li key={item.id} className="bg-white">
-              <Link
+              <Link prefetch={false}
                 href={item.href}
                 className="flex items-center justify-between gap-4 px-5 py-3 transition hover:bg-[#F8FAFC]"
               >
@@ -303,9 +303,9 @@ function NeedsAttentionPanel({ loading, items }: { loading: boolean; items: Atte
                     <p className="truncate text-[10px] leading-[15px] text-[#6B7280]">{item.subtitle}</p>
                   </div>
                 </div>
-                <div className="flex w-[150px] shrink-0 items-center gap-[30px]">
+                <div className="flex shrink-0 items-center gap-4">
                   <span
-                    className={`inline-flex min-w-[77px] items-center justify-center rounded px-2.5 py-1 text-[10px] font-semibold leading-[15px] ${ATTENTION_TONE_CLASS[item.tone]}`}
+                    className={`inline-flex min-h-8 w-max min-w-[77px] shrink-0 items-center justify-center whitespace-nowrap rounded px-3 py-1.5 text-[10px] font-semibold leading-[15px] ${ATTENTION_TONE_CLASS[item.tone]}`}
                   >
                     {item.tag}
                   </span>
@@ -325,7 +325,7 @@ function JobsByClientPanel({ loading, items }: { loading: boolean; items: JobByC
     <section className={`${PANEL_CLASS} flex flex-col`}>
       <div className={PANEL_HEADER_CLASS}>
         <h2 className={PANEL_TITLE_CLASS}>Jobs by Client</h2>
-        <Link href="/admin_recruiter/jobs" className={VIEW_ALL_CLASS}>
+        <Link prefetch={false} href="/admin_recruiter/jobs" className={VIEW_ALL_CLASS}>
           View All
         </Link>
       </div>
@@ -337,7 +337,7 @@ function JobsByClientPanel({ loading, items }: { loading: boolean; items: JobByC
         <ul className="flex flex-1 flex-col gap-px bg-[#ECF1F9]">
           {items.map((job) => (
             <li key={job.id} className="bg-white">
-              <Link
+              <Link prefetch={false}
                 href={job.href}
                 className="grid h-10 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_79px] items-center transition hover:bg-[#F8FAFC]"
               >
@@ -384,7 +384,7 @@ function QuickActionsPanel({ isSmb }: { isSmb: boolean }) {
             );
 
             return action.href ? (
-              <Link key={action.label} href={action.href} className={`${baseClass} ${toneClass}`}>
+              <Link prefetch={false} key={action.label} href={action.href} className={`${baseClass} ${toneClass}`}>
                 {content}
               </Link>
             ) : (
@@ -416,17 +416,17 @@ function QuickActionsPanel({ isSmb }: { isSmb: boolean }) {
 }
 
 /** SMB tenants get their own owner dashboard; Staffing keeps the original view below. */
-export default function DashboardOverviewClient() {
+export default function DashboardOverviewClient({initialData}: {initialData?: DashboardOverviewData | null} = {}) {
   const isSmb = useSeededTenantEdition() === "smb";
-  return isSmb ? <SmbDashboardClient /> : <StaffingDashboardOverview />;
+  return isSmb ? <SmbDashboardClient /> : <StaffingDashboardOverview initialData={initialData} />;
 }
 
-function StaffingDashboardOverview() {
+function StaffingDashboardOverview({initialData}: {initialData?: DashboardOverviewData | null}) {
   const isSmb = useSeededTenantEdition() === "smb";
-  const [selectedDate] = useState(todayIsoDate);
-  const [loading, setLoading] = useState(true);
+  const [selectedDate] = useState(() => initialData?.selectedDate ?? todayIsoDate());
+  const [loading, setLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<DashboardOverviewData | null>(null);
+  const [data, setData] = useState<DashboardOverviewData | null>(initialData ?? null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -445,8 +445,8 @@ function StaffingDashboardOverview() {
   }, [selectedDate]);
 
   useEffect(() => {
-    void loadDashboard();
-  }, [loadDashboard]);
+    if (!initialData) void loadDashboard();
+  }, [initialData, loadDashboard]);
 
   return (
     <div className="relative flex w-full min-w-0 flex-col gap-5 admin-recruiter-page-pad pt-[30px]! pb-8!">
@@ -509,13 +509,13 @@ function StaffingDashboardOverview() {
           </p>
         </div>
         <div className="relative flex w-full gap-3.5 sm:w-auto sm:flex-wrap">
-          <Link
+          <Link prefetch={false}
             href={SHIFTS_ROUTE}
             className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg bg-[color:var(--brand-primary)] px-4 py-2 text-[12px] font-semibold leading-4 text-white transition hover:brightness-95 sm:flex-none"
           >
             Post a Shift
           </Link>
-          <Link
+          <Link prefetch={false}
             href={`${SHIFTS_ROUTE}?open=1`}
             className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg border border-[color:var(--brand-primary)] px-4 py-2 text-[12px] font-semibold leading-4 text-white transition hover:bg-white/10 sm:flex-none"
           >

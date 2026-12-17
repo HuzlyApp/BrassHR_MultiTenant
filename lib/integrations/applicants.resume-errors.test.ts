@@ -151,6 +151,7 @@ describe("uploadInboundApplicantResume parse/storage errors", () => {
         maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
         not: vi.fn().mockReturnThis(),
         ilike: vi.fn().mockReturnThis(),
+        range: vi.fn().mockReturnThis(),
         then: (resolve: (value: unknown) => unknown) => Promise.resolve({data: [], error: null}).then(resolve),
       })),
       storage: {

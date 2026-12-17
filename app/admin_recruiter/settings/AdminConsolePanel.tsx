@@ -42,7 +42,7 @@ import {
   type ExternalScopeEntry,
   type ExternalScopeType,
 } from "@/lib/auth/external-users";
-import RolePermissionsPanel from "@/app/admin_recruiter/settings/RolePermissionsPanel";
+import RolePermissionsPanel, { type RoleRow } from "@/app/admin_recruiter/settings/RolePermissionsPanel";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import FacilityAccessEditor, { type FacilityAccessValue } from "./FacilityAccessEditor";
 
@@ -361,53 +361,40 @@ function RowActionMenu({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuStyle, setMenuStyle] = useState<CSSProperties | null>(null);
+  const hasMenuPosition = menuStyle !== null;
 
   const placeMenu = useCallback(() => {
     const button = buttonRef.current;
     if (!button) return;
     const rect = button.getBoundingClientRect();
-    const width = 224;
-    const pad = 8;
-    const gap = 4;
-    const measured = menuRef.current?.getBoundingClientRect().height;
-    const height = measured && measured > 0 ? measured : 280;
-    const spaceBelow = window.innerHeight - rect.bottom - pad;
-    const spaceAbove = rect.top - pad;
-    const openUp = spaceBelow < height && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(160, openUp ? spaceAbove - gap : spaceBelow - gap);
-    const top = openUp
-      ? Math.max(pad, rect.top - Math.min(height, maxHeight) - gap)
-      : rect.bottom + gap;
-    const left = Math.min(
-      Math.max(pad, rect.right - width),
-      window.innerWidth - width - pad
-    );
+    const width = 208;
+    const height = Math.min(menuRef.current?.scrollHeight || 148, Math.max(0, window.innerHeight - 16));
+    const openUp = window.innerHeight - rect.bottom - 8 < height;
+    const top = Math.max(8, openUp ? rect.top - height - 4 : rect.bottom + 4);
     setMenuStyle({
       position: "fixed",
       top,
-      left,
+      left: Math.min(Math.max(8, rect.right - width), Math.max(8, window.innerWidth - width - 8)),
+      maxHeight: Math.max(0, window.innerHeight - top - 8),
+      overflowY: "auto",
       width,
-      maxHeight,
-      zIndex: 200,
+      zIndex: 40,
     });
   }, []);
 
   useLayoutEffect(() => {
-    if (!open || disabled) {
+    if (!open) {
       setMenuStyle(null);
       return;
     }
-    // First paint uses an estimate; second pass uses the real menu height.
     placeMenu();
-    const raf = window.requestAnimationFrame(() => placeMenu());
     window.addEventListener("resize", placeMenu);
     window.addEventListener("scroll", placeMenu, true);
     return () => {
-      window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", placeMenu);
       window.removeEventListener("scroll", placeMenu, true);
     };
-  }, [open, disabled, placeMenu, children]);
+  }, [open, placeMenu, hasMenuPosition]);
 
   useEffect(() => {
     if (!open) return;
@@ -441,13 +428,13 @@ function RowActionMenu({
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>
-      {open && !disabled
+      {open && !disabled && menuStyle
         ? createPortal(
             <div
               ref={menuRef}
               role="menu"
-              style={menuStyle ?? { position: "fixed", top: -9999, left: -9999, width: 224, visibility: "hidden" }}
-              className="overflow-y-auto overscroll-contain rounded-lg border border-[#E5E7EB] bg-white py-1 shadow-[0_12px_30px_rgba(15,23,42,0.18)]"
+              style={menuStyle}
+              className="overflow-hidden rounded-lg border border-[#E5E7EB] bg-white py-1 shadow-lg"
             >
               {children}
             </div>,
@@ -463,11 +450,13 @@ export default function AdminConsolePanel({
   canEdit = true,
   canDelete = true,
   initialTab = "admins",
+  initialRoles = null,
 }: {
   embedInSettingsPage?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
   initialTab?: ConsoleTab;
+  initialRoles?: RoleRow[] | null;
 } = {}) {
   // SMB Edition FSD S4: small hiring teams; the Recruiters tab reads "Hiring team".
   const tenantEdition = useSeededTenantEdition();
@@ -884,7 +873,7 @@ export default function AdminConsolePanel({
       </div>
 
       {tab === "roles" ? (
-        <RolePermissionsPanel canEdit={canEdit} canDelete={canDelete} />
+        <RolePermissionsPanel canEdit={canEdit} canDelete={canDelete} initialRoles={initialRoles} />
       ) : (
       <div className="overflow-hidden rounded-lg bg-white">
         {loading ? (

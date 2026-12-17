@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FileText, Search, X } from "lucide-react";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 
 import { CARD_BORDER, GOLD, TEXT_PRIMARY, TEXT_SECONDARY } from "./constants";
 import { filterStepLibrary, findCustomStepDefinition } from "./filter-step-library";
@@ -31,6 +32,7 @@ export default function AddStepPicker({
   onSelect,
   onClose,
 }: AddStepPickerProps) {
+  const edition = useSeededTenantEdition();
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -49,10 +51,11 @@ export default function AddStepPicker({
     };
   }, [open, onClose]);
 
-  const filtered = useMemo(
-    () => filterStepLibrary(categories, query),
-    [categories, query]
-  );
+  const filtered = useMemo(() => {
+    const byEdition =
+      edition === "smb" ? categories.filter((cat) => cat.id !== "submission") : categories;
+    return filterStepLibrary(byEdition, query);
+  }, [categories, edition, query]);
   const customStep = useMemo(
     () => findCustomStepDefinition(categories),
     [categories]
@@ -158,7 +161,7 @@ export default function AddStepPicker({
                 const categoryColor = customStepsCategory
                   ? LIBRARY_THEME_COLORS.slate
                   : resolveCategoryThemeColor(category.id, category.label);
-                const categoryLabel = resolveCategoryDisplayLabel(category.id, category.label);
+                const categoryLabel = resolveCategoryDisplayLabel(category.id, category.label, edition);
 
                 return (
                   <section

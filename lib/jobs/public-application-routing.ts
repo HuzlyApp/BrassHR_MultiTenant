@@ -1,3 +1,14 @@
+import { PUBLIC_ACCEPTING_JOB_STATUS_QUERY } from "@/lib/jobs/types";
+
+/** Explain unavailable application tasks before sending a candidate into the wizard. */
+export function jobApplicationUnavailableReason(job: { status?: string | null; public_job_token?: string | null; application_deadline?: string | null } | null | undefined, now = new Date()): string | null {
+  if (!job || !normalizeJobToken(job.public_job_token) || !PUBLIC_ACCEPTING_JOB_STATUS_QUERY.some(status => status === job.status?.trim().toLowerCase())) {
+    return "This job is no longer accepting applications. Required tasks are unavailable. Contact the hiring team for help.";
+  }
+  if (!isJobRequisitionOpen(job, now)) return "The application deadline has passed. Required tasks are unavailable. Contact the hiring team for help.";
+  return null;
+}
+
 export const NO_OPEN_POSITIONS_MESSAGE =
   "There are currently no open positions available. Please check back later.";
 

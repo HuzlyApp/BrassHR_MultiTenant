@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   validateExtractedResumeText,
+  validateResumeUploadBytes,
   validateResumeUploadFile,
 } from "@/lib/resume/validate-resume-upload";
 
@@ -31,6 +32,13 @@ describe("validateResumeUploadFile", () => {
         size: 20_000,
       })
     ).toMatch(/PDF or DOCX/i);
+  });
+
+  it("rejects a text file renamed as PDF", () => {
+    expect(validateResumeUploadBytes("resume.pdf", new TextEncoder().encode("not a pdf"))).toMatch(
+      /not a valid PDF/i
+    );
+    expect(validateResumeUploadBytes("resume.pdf", new TextEncoder().encode("%PDF-1.7"))).toBeNull();
   });
 });
 

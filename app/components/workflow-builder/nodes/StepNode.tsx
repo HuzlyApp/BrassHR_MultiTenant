@@ -3,6 +3,8 @@
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { AlertTriangle, FileText, X, Lock } from "lucide-react";
 import { canvasStepPhaseStageLabel } from "@/lib/onboarding/hire-stage-catalog";
+import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import { GOLD } from "../constants";
 import { resolveHireLibraryIconPath } from "../hire-library-icons";
 import { resolveCanvasStepThemeColor } from "../library-category-theme";
@@ -12,6 +14,8 @@ type StepNodeType = Node<WorkflowNodeData>;
 
 export default function StepNode(props: NodeProps<StepNodeType>) {
   const { data, id, selected } = props;
+  // BUG-547 / NEW-SMB-3: SMB hires employees directly; "Placement" is Staffing wording.
+  const isSmbEdition = useSeededTenantEdition() === "smb";
   const onDelete = data.onDelete;
   const lockedFirstStep = data.lockedFirstStep === true;
   const alienStageWarning =
@@ -26,7 +30,9 @@ export default function StepNode(props: NodeProps<StepNodeType>) {
     phase: data.settings.phase,
     stepKey: data.stepId,
     stageName,
+    edition: isSmbEdition ? "smb" : undefined,
   });
+  const showRequiredBadge = data.required && !isAlwaysOptionalStep({ stepType: data.stepId });
   const themeColor = resolveCanvasStepThemeColor(data.stepId, stageName);
   const iconPath = resolveHireLibraryIconPath(data.stepId);
   const borderColor = alienStageWarning ? "#D97706" : selected ? GOLD : themeColor;
@@ -47,7 +53,7 @@ export default function StepNode(props: NodeProps<StepNodeType>) {
         <div className="absolute -top-[4.75rem] left-0 w-[232px] text-center">
           <div className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-800">
-              Candidate Accepted / Placement Activated
+              {isSmbEdition ? "Offer Accepted / Hired" : "Candidate Accepted / Placement Activated"}
             </p>
             <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
               Post-Hire
@@ -154,7 +160,7 @@ export default function StepNode(props: NodeProps<StepNodeType>) {
                 <span style={{ color: "#101828" }}>
                   Day {data.day}
                 </span>
-                {data.required ? (
+                {showRequiredBadge ? (
                   <>
                     <span style={{ color: "#d0d5dd" }}>•</span>
                     <span style={{ color: "#DC2626" }}>

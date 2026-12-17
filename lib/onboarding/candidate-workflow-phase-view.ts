@@ -102,6 +102,7 @@ export type CandidateWorkflowPhaseView = {
     id: string;
     statusId: string | null;
     status: string | null;
+    statusName?: string | null;
     workflowId: string | null;
   } | null;
 };
@@ -274,6 +275,17 @@ export async function loadCandidateWorkflowPhaseView(
   const instances = ((instancesRes.data ?? []) as Array<Record<string, unknown>>)
     .filter(row => !params.applicationId || row.application_id === params.applicationId);
   const primaryApp = applications[0] ?? null;
+  let primaryStatusName: string | null = null;
+  const primaryStatusId = asText(primaryApp?.status_id);
+  if (primaryStatusId) {
+    const { data: statusRow } = await supabase
+      .from("application_statuses")
+      .select("name")
+      .eq("tenant_id", tenantId)
+      .eq("id", primaryStatusId)
+      .maybeSingle();
+    primaryStatusName = asText(statusRow?.name);
+  }
   const hireGate = resolveCandidateHireGate(applications);
   const isHired = hireGate.isHired;
   const workflowPhase = hireGate.workflowPhase;
@@ -610,6 +622,7 @@ export async function loadCandidateWorkflowPhaseView(
           id: String(primaryApp?.id),
           statusId: asText(primaryApp?.status_id),
           status: asText(primaryApp?.status),
+          statusName: primaryStatusName,
           workflowId: asText(primaryApp?.workflow_id),
         }
       : null,

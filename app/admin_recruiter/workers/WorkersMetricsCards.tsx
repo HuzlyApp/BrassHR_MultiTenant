@@ -13,8 +13,9 @@ export type WorkersMetricsCardsProps = {
     inactive?: number;
     assigned?: number;
     newlyOnboarded?: number;
-    /** SMB: number of departments that have at least one worker. */
+    /** SMB: number of configured tenant departments. */
     departments?: number;
+    departmentBreakdown?: Array<{ name: string; count: number }>;
     /** SMB: the department with the most workers. */
     topDepartment?: { name: string; count: number } | null;
   };
@@ -115,11 +116,13 @@ export function WorkersMetricsCards({ counts, loading = false, isSmb = false }: 
               <p className="text-xs font-semibold leading-4 text-[#374151]">{card.label}</p>
               {card.id === "assigned" ? <p className="text-xs text-[#64748B]">Includes workers still onboarding</p> : null}
               {card.id === "byDepartment" ? (
-                <p className="truncate text-xs text-[#64748B]">
-                  {counts?.topDepartment
-                    ? `Most: ${counts.topDepartment.name} (${counts.topDepartment.count})`
-                    : "No one is assigned to a department yet"}
-                </p>
+                counts?.departmentBreakdown?.length ? (
+                  <ul aria-label="Workers by department" className="mt-1 space-y-0.5 text-xs text-[#64748B]">
+                    {counts.departmentBreakdown.map((department) => (
+                      <li key={department.name} className="break-words">{department.name}: {department.count}</li>
+                    ))}
+                  </ul>
+                ) : <p className="text-xs text-[#64748B]">No departments set yet</p>
               ) : null}
               <p className="text-2xl font-semibold leading-8 text-black">
                 {loading ? <span aria-label={`Loading ${card.label}`} className="my-1 block h-6 w-12 animate-pulse rounded bg-slate-200" /> : card.value.toLocaleString()}

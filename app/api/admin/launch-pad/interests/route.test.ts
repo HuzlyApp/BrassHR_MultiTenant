@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 const mocks = vi.hoisted(() => ({ context: vi.fn(), read: vi.fn(), filter: vi.fn(), upsert: vi.fn(), save: vi.fn() }));
-vi.mock("@/lib/launch-pad/server", () => ({ requireLaunchPadContext: mocks.context }));
+vi.mock("@/lib/launch-pad/server", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/launch-pad/server")>(), requireLaunchPadContext: mocks.context }));
 import { GET, PUT } from "./route";
 
 const request = (body?: unknown) => new Request("https://brasshr.test/api/admin/launch-pad/interests", body ? { method: "PUT", body: JSON.stringify(body) } : undefined);

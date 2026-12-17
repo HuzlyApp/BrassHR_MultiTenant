@@ -1,5 +1,7 @@
 "use client";
 
+import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
+
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -53,7 +55,7 @@ import {
 } from "@/lib/jobs/application-status";
 import { filterApplicationStatusesForSource } from "@/lib/jobs/msp-submission";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
-import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { validateResumeUploadFileContents } from "@/lib/resume/validate-resume-upload";
 import { adminWorkerResumePreviewHref } from "@/lib/resume/worker-resume-file-name";
 import {
   MAX_RESUME_UPLOADS_PER_ROLE,
@@ -69,6 +71,7 @@ import { JobPublicViewLink } from "@/app/admin_recruiter/jobs/JobPublicViewLink"
 import { applicationAiAnalysisHref } from "./CandidateAiAnalysisButton";
 import { JobsBreadcrumb, jobCandidatesHrefForJob } from "@/app/admin_recruiter/jobs/JobsBreadcrumb";
 import { recordRecentBreadcrumb, rememberJobTitle } from "@/lib/admin/recruiter-navigation-context";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 // Overview match/screening/candidate form lives on AI Analysis Overview.
 // import { CandidateAnalysisWorkspace } from "./CandidateAnalysisWorkspace";
 import { CandidateActivityTimeline } from "./CandidateActivityTimeline";
@@ -220,6 +223,7 @@ function formatActivityDate(iso: string | null | undefined): string {
 }
 
 export default function JobCandidateReviewClient() {
+  const edition = useSeededTenantEdition();
   const branding = useTenantBranding();
   const brandStyle = brandingToCssVars(branding) as CSSProperties;
   const router = useRouter();
@@ -304,8 +308,10 @@ export default function JobCandidateReviewClient() {
   }, [rows, normalizedCandidateSearch]);
 
   const selected = useMemo(
-    () => visibleRows.find((row) => row.id === applicationId) ?? visibleRows[0] ?? null,
-    [visibleRows, applicationId]
+    () => applicationId && !rows.some((row) => row.id === applicationId)
+      ? null
+      : visibleRows.find((row) => row.id === applicationId) ?? visibleRows[0] ?? null,
+    [rows, visibleRows, applicationId]
   );
 
   const selectedIndex = useMemo(() => {
@@ -633,12 +639,6 @@ export default function JobCandidateReviewClient() {
         setError("");
         if (!applicationId && applications[0]) {
           setApplicationId(applications[0].id);
-        } else if (
-          applicationId &&
-          applications.length > 0 &&
-          !applications.some((row) => row.id === applicationId)
-        ) {
-          setApplicationId(applications[0].id);
         }
       } catch (loadError) {
         if (cancelled) return;
@@ -858,15 +858,11 @@ export default function JobCandidateReviewClient() {
     }
   }
 
-  function handleResumeFilePicked(file: File | undefined) {
+  async function handleResumeFilePicked(file: File | undefined) {
     if (resumeInputRef.current) resumeInputRef.current.value = "";
     if (!file) return;
 
-    const validationError = validateResumeUploadFile({
-      name: file.name,
-      type: file.type,
-      size: file.size,
-    });
+    const validationError = await validateResumeUploadFileContents(file);
     if (validationError) {
       toast.error(validationError);
       return;
@@ -1269,6 +1265,10 @@ export default function JobCandidateReviewClient() {
     if (next) setApplicationId(next.id);
   }
 
+  if (!loading && !error && applicationId && !rows.some((row) => row.id === applicationId)) {
+    return <ResourceNotFound resource="Application" href="/admin_recruiter/applications" listLabel="Applicants" />;
+  }
+
   return (
     <div
       className="box-border flex min-h-0 w-full min-w-0 max-w-full flex-col px-5 pb-8"
@@ -1282,6 +1282,7 @@ export default function JobCandidateReviewClient() {
           jobCandidatesHref={jobCandidatesHrefForJob(jobId || null)}
           applicantName={breadcrumbApplicantName}
           currentKey={reviewBreadcrumbKey}
+          edition={edition}
           className="mb-0 min-w-0"
         />
         <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>

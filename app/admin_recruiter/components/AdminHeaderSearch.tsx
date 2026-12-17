@@ -19,6 +19,7 @@ import {
   searchAdminHeaderPages,
   type AdminHeaderSearchItem,
 } from "@/lib/admin/admin-header-search";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 
 const HEADER_SEARCH_ICON = "/icons/admin-recruiter/header/search.svg";
 const VIEWPORT_PAD = 8;
@@ -167,29 +168,31 @@ function SearchResultsPanel({
 
 export default function AdminHeaderSearch() {
   const router = useRouter();
+  const edition = useSeededTenantEdition();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [remotePeople, setRemotePeople] = useState<AdminHeaderSearchItem[]>([]);
   const [remoteJobs, setRemoteJobs] = useState<AdminHeaderSearchItem[]>([]);
+  const [remoteLocations, setRemoteLocations] = useState<AdminHeaderSearchItem[]>([]);
   const [loadingRemote, setLoadingRemote] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const pageResults = useMemo(() => searchAdminHeaderPages(query, 6), [query]);
+  const pageResults = useMemo(() => searchAdminHeaderPages(query, 6, edition), [edition, query]);
   const shortcuts = useMemo(() => adminHeaderSearchShortcuts(query), [query]);
 
   const flatResults = useMemo(() => {
     const items: AdminHeaderSearchItem[] = [];
     const seen = new Set<string>();
-    for (const item of [...remotePeople, ...remoteJobs, ...pageResults, ...shortcuts]) {
+    for (const item of [...remotePeople, ...remoteJobs, ...remoteLocations, ...pageResults, ...shortcuts]) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);
       items.push(item);
     }
     return items.slice(0, 12);
-  }, [pageResults, remoteJobs, remotePeople, shortcuts]);
+  }, [pageResults, remoteJobs, remoteLocations, remotePeople, shortcuts]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -200,6 +203,7 @@ export default function AdminHeaderSearch() {
     if (trimmed.length < 2) {
       setRemotePeople([]);
       setRemoteJobs([]);
+      setRemoteLocations([]);
       setLoadingRemote(false);
       return;
     }
@@ -215,16 +219,19 @@ export default function AdminHeaderSearch() {
           const payload = (await res.json().catch(() => ({}))) as {
             people?: AdminHeaderSearchItem[];
             jobs?: AdminHeaderSearchItem[];
+            locations?: AdminHeaderSearchItem[];
           };
           if (controller.signal.aborted) return;
           if (!res.ok) throw new Error("search failed");
           setRemotePeople(Array.isArray(payload.people) ? payload.people : []);
           setRemoteJobs(Array.isArray(payload.jobs) ? payload.jobs : []);
+          setRemoteLocations(Array.isArray(payload.locations) ? payload.locations : []);
         })
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
           setRemotePeople([]);
           setRemoteJobs([]);
+          setRemoteLocations([]);
           void err;
         })
         .finally(() => {

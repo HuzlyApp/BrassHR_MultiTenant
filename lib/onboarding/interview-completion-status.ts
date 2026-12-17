@@ -24,6 +24,14 @@ export function shouldAdvanceToInterviewComplete(
   if (!current) return true;
   const currentName = (current.name ?? "").trim().toLowerCase();
   if (currentName === "interview complete" || currentName === "interview completed") return false;
+  if (
+    current.systemKey === "new" ||
+    PRE_INTERVIEW_COMPLETE_LEGACY_STATUSES.has((current.legacyStatus ?? "").trim().toLowerCase()) ||
+    currentName === "new / not contacted" ||
+    currentName === "screening complete"
+  ) {
+    return true;
+  }
   if (current.sortOrder === null) {
     return PRE_INTERVIEW_COMPLETE_LEGACY_STATUSES.has((current.legacyStatus ?? "").trim().toLowerCase());
   }

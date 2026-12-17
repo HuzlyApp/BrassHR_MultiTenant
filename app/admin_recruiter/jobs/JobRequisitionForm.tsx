@@ -108,6 +108,7 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
   const brandStyle = primaryButtonStyle(brandVars);
 
   const [persistedJobId, setPersistedJobId] = useState(jobId);
+  const [jobLoad, setJobLoad] = useState({ id: jobId, ready: !jobId, error: "" });
   const [baseUpdatedAt, setBaseUpdatedAt] = useState<string | null>(null);
   const [draftHydrated, setDraftHydrated] = useState(false);
   const { step, setStep, restoreStep } = useJobFormStep(jobId ? "requisition" : "setup", draftHydrated);
@@ -291,11 +292,15 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       skipJobLoadRef.current = false;
       return;
     }
+    let active = true;
+    setJobLoad({ id: jobId, ready: false, error: "" });
     void fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Failed to load job");
         const row = payload.job as Record<string, unknown>;
+        if (!active) return;
+        if (!row?.id) throw new Error("This job was not found or is unavailable.");
         setBaseUpdatedAt(typeof row.updated_at === "string" ? row.updated_at : null);
         setOriginalStatus(
           isLiveJobRequisitionStatus(String(row.status ?? "")) ? "published" : "draft"
@@ -348,10 +353,12 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             : []
         );
       })
+      .then(() => { if (active) setJobLoad({ id: jobId, ready: true, error: "" }); })
       .catch((error) => {
-        setMessage(error instanceof Error ? error.message : "Failed to load job");
-        setStep("requisition");
+        if (!active) return;
+        setJobLoad({ id: jobId, ready: false, error: error instanceof Error ? error.message : "Failed to load job" });
       });
+    return () => { active = false; };
   }, [jobId, setStep]);
 
   /** MSP R&R locks employment type to Contract; EOR W2/1099 must be chosen by the user. */
@@ -597,6 +604,15 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
       errors.shiftType = "Employment Type is required.";
     }
 
+    if (isSmb) {
+      if (!current.departmentId?.trim()) {
+        errors.departmentId = "Department is required.";
+      }
+      if (!current.facilityId?.trim()) {
+        errors.facilityId = "Location is required.";
+      }
+    }
+
     if (isMsp) {
       if (!current.sourceJobTitle?.trim()) {
         errors.sourceJobTitle = "Source Job Title is required.";
@@ -719,6 +735,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             stepErrors.publicTitle ||
             stepErrors.professionId ||
             stepErrors.employmentType ||
+            stepErrors.departmentId ||
+            stepErrors.facilityId ||
             stepErrors.workflowId)
         ) {
           setStep(payloadJob.sourceType === "MSP" ? "msp-details" : "requisition");
@@ -926,7 +944,8 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Failed to load reference job");
-        const loaded = jobRequisitionInputFromApiRow(payload.job as Record<string, unknown>);
+        const row = payload.job as Record<string, unknown>;
+        const loaded = jobRequisitionInputFromApiRow(row);
         const nextJob = jobRequisitionInputForNewFromReference(
           loaded,
           nextSourceType,
@@ -934,6 +953,21 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         );
         setJob(nextJob);
         setUi(jobFormUiFromJob(nextJob));
+        const mode = row.workflow_assignment_mode === "manual" ? "manual" : "automatic";
+        setAssignmentMode(mode);
+        if (mode === "manual" && row.workflow_id) {
+          const flow = row.onboarding_flows as { name?: string } | { name?: string }[] | null;
+          const flowName = Array.isArray(flow) ? flow[0]?.name : flow?.name;
+          setOverrideWorkflowId(String(row.workflow_id));
+          setWorkflow({
+            workflowId: String(row.workflow_id),
+            workflowName: flowName ? String(flowName) : "Manually assigned workflow",
+            mappingCriteria: "Manual override",
+            source: "manual",
+          });
+        } else {
+          setOverrideWorkflowId(null);
+        }
       } else {
         // No reference: always start blank. Do not keep a prior session/reference title
         // that may still be sitting in draft state after leaving create and returning.
@@ -1020,7 +1054,9 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
 
   const pageTitle =
     step === "setup"
-      ? "Create Job Requisition"
+      ? isSmb
+        ? "Create a Job"
+        : "Create Job Requisition"
       : step === "review"
         ? "Review"
         : step === "description"
@@ -1043,7 +1079,9 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             ? "Review the pay we estimated for your job and adjust as needed. Check your local minimum wage."
             : step === "msp-details"
               ? "Job Source Details"
-              : "Job Requisition";
+              : isSmb
+                ? "Job Details"
+                : "Job Requisition";
   const showPublishActions = step === "review";
   const isWideViewportStep = step === "description" || step === "review";
   const requiresWorkflow = jobRequiresWorkflow(buildPayloadJob());
@@ -1080,6 +1118,16 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
         </div>
       </main>
     );
+  }
+
+  if (jobId && (jobLoad.id !== jobId || !jobLoad.ready)) {
+    return <main className="w-full p-6">
+      <h1 className={JOB_POSTING_PAGE_TITLE_CLASS}>{jobLoad.error ? "Job unavailable" : "Loading job…"}</h1>
+      {jobLoad.error ? <>
+        <p role="alert" className="mt-3 text-sm text-rose-700">{jobLoad.error}</p>
+        <div className="mt-4 flex gap-4"><Link className="underline" href="/admin_recruiter/jobs">Back to jobs</Link><button type="button" className="underline" onClick={() => window.location.reload()}>Retry</button></div>
+      </> : <p role="status" className="mt-3 text-sm text-slate-600">Loading the saved job before opening the editor.</p>}
+    </main>;
   }
 
   return (

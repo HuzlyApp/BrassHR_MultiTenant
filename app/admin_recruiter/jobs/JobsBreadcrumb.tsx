@@ -8,6 +8,7 @@ import {
   getRememberedJobTitle,
   readRecentBreadcrumbs,
   RECENT_BREADCRUMBS_EVENT,
+  sanitizeRecruiterHrefForEdition,
   type RecentBreadcrumbItem,
 } from "@/lib/admin/recruiter-navigation-context";
 
@@ -43,6 +44,7 @@ type JobsBreadcrumbProps = {
   /** Current page's trail key; the trail is cut at this page when revisiting it. */
   currentKey?: string;
   showRecent?: boolean;
+  edition?: "smb" | "staffing" | null;
   className?: string;
 };
 
@@ -155,6 +157,7 @@ export function JobsBreadcrumb({
   applicantHref,
   currentKey,
   showRecent = true,
+  edition = null,
   className = "mb-4",
 }: JobsBreadcrumbProps) {
   const [recentItems, setRecentItems] = useState<RecentBreadcrumbItem[]>([]);
@@ -170,9 +173,11 @@ export function JobsBreadcrumb({
     return () => window.removeEventListener(RECENT_BREADCRUMBS_EVENT, sync);
   }, [currentKey, showRecent]);
 
-  const resolvedApplicantsHref =
+  const resolvedApplicantsHref = sanitizeRecruiterHrefForEdition(
     jobCandidatesHref?.trim() ||
-    (jobId?.trim() ? getRememberedApplicantsListUrl(jobId) : JOB_CANDIDATES_HREF);
+      (jobId?.trim() ? getRememberedApplicantsListUrl(jobId) : JOB_CANDIDATES_HREF),
+    edition
+  );
 
   const crumbs = buildCrumbs({
     page,
@@ -192,7 +197,7 @@ export function JobsBreadcrumb({
         ...recentItems.map((item) => ({
           label: item.label,
           sublabel: item.sublabel,
-          href: item.href,
+          href: sanitizeRecruiterHrefForEdition(item.href, edition),
         })),
         { label: currentLabel },
       ]

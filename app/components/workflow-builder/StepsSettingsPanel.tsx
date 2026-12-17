@@ -20,6 +20,7 @@ import {
   resolveCompletionOwner,
 } from "@/lib/onboarding/workflow-settings";
 import { isCandidateCheckboxStep } from "@/lib/onboarding/candidate-checkbox-steps";
+import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 import { postHireScreenKindForStepId } from "@/lib/onboarding/post-hire-step-screens";
 import {
   ALIEN_STAGE_WARNING,
@@ -204,6 +205,7 @@ function SettingsBody({
       : checkboxConfirmationStep
         ? "confirmation"
         : null;
+  const alwaysOptional = isAlwaysOptionalStep({ stepType: node.data.stepId });
   const ownerLocked = isInternalLibraryStepId(node.data.stepId) || checkboxConfirmationStep;
   const stageName =
     typeof (settings as { stageName?: unknown }).stageName === "string"
@@ -382,7 +384,13 @@ function SettingsBody({
         ) : null}
         <ToggleRow
           label="Required"
-          value={node.data.required}
+          value={alwaysOptional ? false : node.data.required}
+          disabled={alwaysOptional}
+          hint={
+            alwaysOptional
+              ? "Always optional in the applicant and hiring tracker; this step never blocks progression."
+              : undefined
+          }
           onChange={(v) => onUpdate(node.id, { required: v })}
         />
         <SelectField
@@ -512,30 +520,44 @@ function ToggleRow({
   label,
   value,
   onChange,
+  disabled = false,
+  hint,
 }: {
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
+  disabled?: boolean;
+  hint?: string;
 }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between">
-      <span className="text-sm leading-5" style={{ color: TEXT_PRIMARY }}>
-        {label}
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={value}
-        onClick={() => onChange(!value)}
-        className="relative h-[22px] w-10 shrink-0 rounded-full transition"
-        style={{ backgroundColor: value ? "#012352" : "#e4e7ec" }}
-      >
-        <span
-          className="absolute top-[2px] h-[18px] w-[18px] rounded-full bg-white shadow transition-all"
-          style={{ left: value ? 20 : 2 }}
-        />
-      </button>
-    </label>
+    <div>
+      <label className={`flex items-center justify-between ${disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}>
+        <span className="text-sm leading-5" style={{ color: TEXT_PRIMARY }}>
+          {label}
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={value}
+          disabled={disabled}
+          onClick={() => {
+            if (!disabled) onChange(!value);
+          }}
+          className="relative h-[22px] w-10 shrink-0 rounded-full transition disabled:cursor-not-allowed"
+          style={{ backgroundColor: value ? "#012352" : "#e4e7ec" }}
+        >
+          <span
+            className="absolute top-[2px] h-[18px] w-[18px] rounded-full bg-white shadow transition-all"
+            style={{ left: value ? 20 : 2 }}
+          />
+        </button>
+      </label>
+      {hint ? (
+        <p className="mt-1.5 text-[11px] leading-4" style={{ color: TEXT_SECONDARY }}>
+          {hint}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

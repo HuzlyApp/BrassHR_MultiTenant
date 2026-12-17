@@ -51,4 +51,12 @@ describe("DetailedCandidateHeader", () => {
     expect(screen.queryByRole("button", { name: /send offer/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Message" })).toBeInTheDocument();
   });
+
+  it("hides the internal job ID on the applicant details header", () => {
+    render(<DetailedCandidateHeader name="Mary Fritsch" role="Senior Lean Transformation Champion" workerId="worker-a" jobId="168964" applicationDate="12/17/2026" source="Manual resume upload" />);
+    expect(screen.queryByText("Job ID")).not.toBeInTheDocument();
+    expect(screen.queryByText("168964")).not.toBeInTheDocument();
+    expect(screen.getByText("Application Date")).toBeInTheDocument();
+    expect(screen.getByText("Source")).toBeInTheDocument();
+  });
 });

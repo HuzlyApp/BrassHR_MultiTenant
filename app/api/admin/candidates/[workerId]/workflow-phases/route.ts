@@ -3,6 +3,7 @@ import { isApplicationFrozen } from "@/lib/onboarding/application-freeze";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { canAccessWorkerRecord } from "@/lib/auth/worker-record-access";
 import { loadCandidateWorkflowPhaseView } from "@/lib/onboarding/candidate-workflow-phase-view";
+import { syncApplicationStatusFromWorkflowProgress } from "@/lib/onboarding/workflow-step-status-sync";
 import { loadCandidateInterviews } from "@/lib/interviews/candidate-interview-history";
 import { withInterviewSummary } from "@/lib/onboarding/interview-step";
 import {
@@ -66,6 +67,29 @@ export async function GET(req: Request, context: RouteContext) {
       });
     } catch (conversionErr) {
       console.warn("[workflow-phases] auto conversion check error", conversionErr);
+    }
+
+    try {
+      const applicationIds = applicationId
+        ? [applicationId]
+        : (
+            await supabase
+              .from("job_applications")
+              .select("id")
+              .eq("tenant_id", tenantId)
+              .eq("worker_id", idCheck.value)
+          ).data?.map((row) => String(row.id)) ?? [];
+      for (const syncApplicationId of applicationIds) {
+        if (await isApplicationFrozen(supabase, tenantId, syncApplicationId)) continue;
+        await syncApplicationStatusFromWorkflowProgress(supabase, {
+          tenantId,
+          applicationId: syncApplicationId,
+          actorUserId: auth.userId,
+          note: "Synced status from completed workflow steps",
+        });
+      }
+    } catch (statusSyncErr) {
+      console.warn("[workflow-phases] workflow status sync error", statusSyncErr);
     }
 
     const [baseView, interviews] = await Promise.all([

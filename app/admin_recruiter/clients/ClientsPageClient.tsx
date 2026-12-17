@@ -839,7 +839,7 @@ export default function ClientsPage() {
                     placeholder="10001"
                     value={newZipCode}
                     onChange={(e) => {
-                      setNewZipCode(e.target.value.replace(/[^\d-]/g, "").slice(0, 10));
+                      setNewZipCode(e.target.value.slice(0, 10));
                       setLocationFieldErrors((current) => ({ ...current, zipCode: undefined }));
                     }}
                     aria-invalid={Boolean(locationFieldErrors.zipCode)}

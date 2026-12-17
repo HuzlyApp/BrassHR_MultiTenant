@@ -19,7 +19,7 @@ import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding"
 import { resolveClientOnboardingTenantSlug } from "@/lib/tenant/client-onboarding-slug"
 import { activeSkillCategories, normalizeSkillAssessmentCatalog } from "@/lib/skill-assessment/catalog"
-import { createDefaultSkillAssessmentCatalog } from "@/lib/skill-assessment/defaults"
+import { createEmptySkillAssessmentCatalog } from "@/lib/skill-assessment/defaults"
 import type { SkillAssessmentCatalog, SkillCategoryDraft } from "@/lib/skill-assessment/types"
 import SkillAssessmentCategoryList from "@/app/application/components/SkillAssessmentCategoryList"
 import { isCategoryComplete, scoreSkillAssessment } from "@/lib/skill-assessment/score"
@@ -75,7 +75,7 @@ export default function AssessmentPage() {
       }
       const nextCatalog = payload?.catalog
         ? normalizeSkillAssessmentCatalog(payload.catalog)
-        : createDefaultSkillAssessmentCatalog()
+        : createEmptySkillAssessmentCatalog()
       setCatalog(nextCatalog)
       const slugs = activeSkillCategories(nextCatalog).map((c) => c.slug)
 
@@ -111,7 +111,8 @@ export default function AssessmentPage() {
     } catch (error) {
       console.error("[skill-assessment]", error)
       setLoadError(error instanceof Error ? error.message : "Could not load skill categories")
-      setCatalog(createDefaultSkillAssessmentCatalog())
+      // BUG-553 / BUG-568: never substitute the clinical seed when the tenant catalog fails to load.
+      setCatalog(createEmptySkillAssessmentCatalog())
     } finally {
       setLoading(false)
     }

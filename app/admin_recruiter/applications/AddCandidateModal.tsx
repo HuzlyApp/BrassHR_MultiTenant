@@ -25,7 +25,7 @@ import ImportCandidatesModal from "@/app/admin_recruiter/applications/ImportCand
 import SearchableSelectField from "@/app/tenant-onboarding/SearchableSelectField";
 import { validateAddCandidateField } from "@/lib/jobs/add-candidate-validation";
 import { PERSON_NAME_MAX_LENGTH, validatePersonName } from "@/lib/person-name";
-import { validateResumeUploadFile } from "@/lib/resume/validate-resume-upload";
+import { validateResumeUploadFileContents } from "@/lib/resume/validate-resume-upload";
 import { putResumeToSignedUrl } from "@/lib/resume/put-signed-resume";
 import { buildWorkerResumeFileName } from "@/lib/resume/worker-resume-file-name";
 import { readServiceAreaApiMessage, SERVICE_AREA_COPY } from "@/lib/service-area/copy";
@@ -653,7 +653,7 @@ export default function AddCandidateModal({
     onClose();
   }
 
-  function validateAndSetFile(file: File | null) {
+  async function validateAndSetFile(file: File | null) {
     resetParse();
     if (!file) {
       setResumeFile(null);
@@ -661,11 +661,7 @@ export default function AddCandidateModal({
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
-    const validationError = validateResumeUploadFile({
-      name: file.name,
-      type: file.type,
-      size: file.size,
-    });
+    const validationError = await validateResumeUploadFileContents(file);
     if (validationError) {
       setResumeFile(null);
       setFileError(validationError);
@@ -714,13 +710,13 @@ export default function AddCandidateModal({
     setDragActive(false);
   }
 
-  function selectResumeFiles(files: FileList | null) {
+  async function selectResumeFiles(files: FileList | null) {
     if (files && files.length > 1) {
-      validateAndSetFile(null);
+      await validateAndSetFile(null);
       setFileError("Upload one resume at a time. Please select a single PDF or DOCX file.");
       return;
     }
-    validateAndSetFile(files?.[0] ?? null);
+    await validateAndSetFile(files?.[0] ?? null);
   }
 
   function handleDrop(event: DragEvent) {

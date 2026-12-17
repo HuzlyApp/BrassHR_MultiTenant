@@ -234,7 +234,10 @@ export async function GET(req: NextRequest) {
       updated_at: null,
     }));
 
-    const sections = buildWorkerAgreementSections(profile, agreements).map((section) => {
+    const sections = buildWorkerAgreementSections(
+      { ...profile, employmentType },
+      agreements
+    ).map((section) => {
       const legacyKey =
         section.id === "w2" ? "agreement_w2_url" : "agreement_i9_url";
       const reviewNotes = legacyReviewNotes[legacyKey] ?? null;

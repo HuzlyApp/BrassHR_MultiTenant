@@ -1,6 +1,6 @@
 "use client"
 
-import { MAX_RESUME_UPLOAD_BYTES, validateResumeUploadFile } from "@/lib/resume/validate-resume-upload"
+import { MAX_RESUME_UPLOAD_BYTES, validateResumeUploadFileContents } from "@/lib/resume/validate-resume-upload"
 import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes"
 import { applicationPath } from "@/lib/tenant/with-tenant"
 import { useEffect, useRef, useState } from "react"
@@ -37,7 +37,7 @@ import {
   findResumeUploadStep,
   markResumeUploadStepInProgress,
 } from "@/lib/onboarding/mark-resume-upload-step-complete"
-import { workerSignInHref } from "@/lib/auth/worker-sign-in"
+import { candidateSignInHref } from "@/lib/auth/worker-sign-in"
 import { currentOnboardingTenantSlug } from "@/lib/tenant/with-tenant"
 import {
   isWorkflowTestSession,
@@ -106,12 +106,12 @@ export default function Step1Upload() {
   const primaryBtnStyle = { backgroundColor: branding.primaryHex } as CSSProperties
   const brandTextStyle = { color: branding.primaryHex } as CSSProperties
   const secondaryTextStyle = { color: branding.secondaryHex } as CSSProperties
-  const workerSignInUrl = workerSignInHref({
+  const candidateSignInUrl = candidateSignInHref({
     tenant: branding.slug || currentOnboardingTenantSlug(),
   })
 
-  function validateResumeFile(selected: File): string | null {
-    return validateResumeUploadFile(selected)
+  async function validateResumeFile(selected: File): Promise<string | null> {
+    return validateResumeUploadFileContents(selected)
   }
 
   const router = useRouter()
@@ -261,7 +261,7 @@ export default function Step1Upload() {
     localStorage.removeItem("resumeMimeType")
   }
 
-  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files?.[0]
     if (!selected) return
 
@@ -269,7 +269,7 @@ export default function Step1Upload() {
     setParseError(null)
     setParseStatus(null)
 
-    const validationError = validateResumeFile(selected)
+    const validationError = await validateResumeFile(selected)
     if (validationError) {
       setFileRequiredError(validationError)
       return
@@ -286,7 +286,7 @@ export default function Step1Upload() {
     fileInput.current?.click()
   }
 
-  function drop(e: React.DragEvent) {
+  async function drop(e: React.DragEvent) {
     e.preventDefault()
     setDragActive(false)
     const dropped = e.dataTransfer.files[0]
@@ -296,7 +296,7 @@ export default function Step1Upload() {
     setParseError(null)
     setParseStatus(null)
 
-    const validationError = validateResumeFile(dropped)
+    const validationError = await validateResumeFile(dropped)
     if (validationError) {
       setFileRequiredError(validationError)
       return
@@ -751,7 +751,7 @@ export default function Step1Upload() {
           <p className="mt-4 text-sm text-slate-500">
             Already have an account?{" "}
             <a
-              href={workerSignInUrl}
+              href={candidateSignInUrl}
               className="font-semibold underline-offset-4 hover:underline"
               style={brandTextStyle}
             >

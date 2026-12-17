@@ -38,3 +38,18 @@ describe("candidate applications", () => {
     expect(screen.queryAllByText("$90/hr")).toHaveLength(expected);
   });
 });
+
+describe("candidate applications edition columns (BUG-546)", () => {
+  it.each([
+    ["staffing", 2],
+    ["smb", 0],
+  ] as const)("shows Client and Facility only for Staffing tenants (%s)", (current, expected) => {
+    edition.current = current;
+    render(<CandidateProfileApplicationsTab applications={[application]} onScheduleInterview={vi.fn()} />);
+    expect(screen.queryAllByText("Client")).toHaveLength(expected);
+    expect(screen.queryAllByText("Facility")).toHaveLength(expected);
+    expect(screen.queryAllByText("Clinic")).toHaveLength(expected);
+    // Location and job title stay for both editions.
+    expect(screen.getAllByText("Austin, TX").length).toBeGreaterThanOrEqual(1);
+  });
+});

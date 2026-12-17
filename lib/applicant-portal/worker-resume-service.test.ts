@@ -1,3 +1,4 @@
+vi.mock("./application-resume", async (original) => ({ ...await original<typeof import("./application-resume")>(), assertApplicantResumeEditable: vi.fn(async () => undefined) }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ApplicantWorkerRow } from "@/lib/applicant-portal";
@@ -21,13 +22,13 @@ vi.mock("@/lib/resume/schedule-uploaded-resume-processing", () => ({
   scheduleUploadedResumeProcessing: vi.fn(),
 }));
 
-import { listWorkerResumesForApplicant, reuploadWorkerResumeForApplicant, uploadWorkerResumeForApplicant } from "./worker-resume-service";
-import { persistWorkerResumeRecord } from "@/lib/onboarding/persist-worker-resume-record";
+import { deleteWorkerResumeForApplicant, listWorkerResumesForApplicant, reuploadWorkerResumeForApplicant, uploadWorkerResumeForApplicant } from "./worker-resume-service";
+import { persistWorkerResumeRecord, softDeleteWorkerResumeRecord } from "@/lib/onboarding/persist-worker-resume-record";
 import { assertResumeUploadWithinLimit } from "@/lib/resume/assert-resume-upload-limit";
 import { scheduleUploadedResumeProcessing } from "@/lib/resume/schedule-uploaded-resume-processing";
 
 const applicant = { id: "worker-1", user_id: "user-1", tenant_id: "tenant-1" } as ApplicantWorkerRow;
-const file = () => new File(["resume contents"], "resume.pdf", { type: "application/pdf" });
+const file = () => new File(["%PDF-1.7 resume contents"], "resume.pdf", { type: "application/pdf" });
 
 function resumeQuery(rows: Array<{ id: string; original_file_name: string }>) {
   return {
@@ -119,4 +120,19 @@ describe("candidate resume uploads", () => {
       .rejects.toThrow("rename the file and upload it again");
     expect(persistWorkerResumeRecord).not.toHaveBeenCalled();
   });
+});
+
+import { assertApplicantResumeEditable } from "./application-resume";
+
+it.each(["reupload", "delete"])("checks resume mutability before %s writes", async action => {
+  vi.mocked(assertApplicantResumeEditable).mockRejectedValueOnce(new Error("Application is read-only"));
+  const from = vi.fn();
+  const sb = { from } as unknown as SupabaseClient;
+  await expect(action === "reupload"
+    ? reuploadWorkerResumeForApplicant(sb, applicant, "user-1", "resume-1", file())
+    : deleteWorkerResumeForApplicant(sb, applicant, "resume-1")).rejects.toThrow("read-only");
+  expect(assertApplicantResumeEditable).toHaveBeenCalledWith(sb, applicant, "resume-1");
+  expect(from).not.toHaveBeenCalled();
+  expect(persistWorkerResumeRecord).not.toHaveBeenCalled();
+  expect(softDeleteWorkerResumeRecord).not.toHaveBeenCalled();
 });

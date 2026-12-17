@@ -38,4 +38,11 @@ describe("read-only admin application preflight",()=>{
     expect(assertTenantCanOperate).toHaveBeenCalledWith(expect.anything(),"tenant-a");
     expect(recordWorkLocationConfirmation).not.toHaveBeenCalled();
   });
+  it("BUG-497 lets an API upload attach to a draft job",async()=>{
+    await expect(validateAdminJobApplication(db("draft") as never,input,{preflight:true,allowDraft:true})).resolves.toMatchObject({job:{id:"job-a",status:"draft"}});
+    expect(recordWorkLocationConfirmation).not.toHaveBeenCalled();
+  });
+  it("BUG-497 still rejects a closed job for API uploads",async()=>{
+    await expect(validateAdminJobApplication(db("closed") as never,input,{preflight:true,allowDraft:true})).rejects.toMatchObject({code:"JOB_NOT_PUBLISHED"});
+  });
 });

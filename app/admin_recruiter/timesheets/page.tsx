@@ -19,7 +19,8 @@ import {
 import toast from "react-hot-toast";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
 import type { TimesheetRow, TimesheetMetrics, DayDetail } from "@/app/api/admin/timesheets/route";
-import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
+import { useModulePermission, useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { editionTerms } from "@/lib/tenant/edition-terminology";
 import { staffFetchInit } from "@/lib/staff-auth-headers";
 import { addEasternDays, easternDateString, easternWeekdayIndex, formatEastern } from "@/lib/datetime/eastern";
 
@@ -42,6 +43,7 @@ function statusBadge(status: string) {
 
 export default function TimesheetsPage() {
   const { canEdit } = useModulePermission("scheduling");
+  const terms = editionTerms(useSeededTenantEdition());
   const approvingRef = useRef(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -195,7 +197,7 @@ export default function TimesheetsPage() {
     const headers = [
       "Name",
       "Job Role",
-      "Facility",
+      terms.facility,
       "Department",
       "Mon",
       "Tue",
@@ -330,7 +332,7 @@ export default function TimesheetsPage() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
             <input
               type="text"
-              placeholder="Search by employee name, job title, or facility"
+              placeholder={`Search by worker name, job title, or ${terms.facility.toLowerCase()}`}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               className="h-10 w-full rounded-lg border border-[#E2E8F0] bg-white pl-9 pr-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary,#BC8B41)]"
@@ -356,7 +358,7 @@ export default function TimesheetsPage() {
               }}
               className="h-10 cursor-pointer appearance-none rounded-lg border border-[#E2E8F0] bg-white pl-3.5 pr-8 text-xs font-medium text-[#334155] shadow-sm outline-none transition hover:border-[#CBD5E1] focus:border-[color:var(--brand-primary,#BC8B41)]"
             >
-              <option value="all">Facilities • All</option>
+              <option value="all">{terms.facilities} • All</option>
               {facilities.map((f) => (
                 <option key={f} value={f}>
                   {f}
@@ -425,7 +427,7 @@ export default function TimesheetsPage() {
           </div>
           <div>
             <div className="text-2xl font-bold tracking-tight text-[#0F172A]">{metrics.employees}</div>
-            <div className="text-xs font-medium text-[#64748B]">Employees</div>
+            <div className="text-xs font-medium text-[#64748B]">Workers</div>
           </div>
         </div>
 
@@ -524,7 +526,7 @@ export default function TimesheetsPage() {
                   onClick={() => handleSort("facility")}
                   className="cursor-pointer px-4 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#64748B] hover:text-[#0F172A]"
                 >
-                  Facility
+                  {terms.facility}
                 </th>
 
                 {/* Day Columns (MON to SUN) */}

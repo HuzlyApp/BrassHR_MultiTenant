@@ -20,7 +20,7 @@ const validJob: JobRequisitionInput = {
 };
 
 describe("job requisition validation", () => {
-  it("never requires a department or location to publish (optional for SMB too)", () => {
+  it("does not require department or work-site fields in the shared publish check", () => {
     const errors = validatePublishableJob(validJob, "workflow-1");
     expect(errors.departmentId).toBeUndefined();
     expect(errors.facilityId).toBeUndefined();
@@ -104,6 +104,16 @@ describe("job requisition validation", () => {
         { requireComplete: true }
       ).payRateMax
     ).toMatch(/required/i);
+  });
+
+  it("rejects zero and unusually high pay rates (BUG-254)", () => {
+    expect(validateJobCompensationFields({ ...validJob, payRateMin: 0 }).payRateMin).toMatch(
+      /greater than zero/i
+    );
+    expect(
+      validateJobCompensationFields({ ...validJob, payRateMin: 9_999_999, payRateMax: 9_999_999 })
+        .payRateMin
+    ).toMatch(/cannot exceed/i);
   });
 
   it("rejects commission percentage above 100 on the compensation step", () => {

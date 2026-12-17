@@ -28,6 +28,7 @@ import { sanitizePostgresJson, stripNullBytes } from "@/lib/resume/sanitize-post
 import {
   resolveResumeFileType,
   validateExtractedResumeText,
+  validateResumeUploadBytes,
   validateResumeUploadFile,
 } from "@/lib/resume/validate-resume-upload";
 import { WORKER_RESUMES_BUCKET } from "@/lib/supabase-storage-buckets";
@@ -391,6 +392,10 @@ export async function prepareResumeCandidate(input: {
     }
 
     resumeBytes = Buffer.from(await file.arrayBuffer());
+    const bytesError = validateResumeUploadBytes(file.name, resumeBytes);
+    if (bytesError) {
+      throw new JobValidationError(bytesError, {}, "INVALID_RESUME_FORMAT");
+    }
     try {
       extractedText = stripNullBytes(
         await extractResumeTextFromUpload(resumeBytes, file.name)

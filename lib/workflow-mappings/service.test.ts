@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveWorkflowMatch } from "@/lib/workflow-mappings/service";
+import { listPublishedWorkflowOptions, resolveWorkflowMatch } from "@/lib/workflow-mappings/service";
 
 function createSupabaseMock(rows: unknown[]) {
   const maybeSingle = vi.fn(async () => ({ data: rows[0] ?? null, error: null }));
@@ -86,4 +86,22 @@ describe("resolveWorkflowMatch", () => {
     });
     expect(result).toBeNull();
   });
+});
+
+vi.mock("@/lib/onboarding/onboarding-libraries", () => ({ resolveOnboardingLibraryForFlows: vi.fn(async () => ({id: "library-a"})) }));
+describe("BUG-573 mapping dropdown compatibility", () => {
+ const rows = ["W2", "1099", "RNR", "EOR", null].map((employment_type, i) => ({id: "flow-" + i, name: "Published " + i, status: "published", employment_type}));
+ it("shows every EOR-compatible published workflow, including legacy employment labels", async () => {
+  const sb = createSupabaseMock(rows); const result = await listPublishedWorkflowOptions(sb as never, "tenant-a", {employmentType: "EOR"});
+  expect(result.map(row => row.id)).toEqual(rows.map(row => row.id));
+  const query = sb.from.mock.results[0].value; expect(query.eq).toHaveBeenCalledWith("tenant_id", "tenant-a"); expect(query.eq).toHaveBeenCalledWith("library_id", "library-a"); expect(query.eq).toHaveBeenCalledWith("status", "published");
+ });
+ it("uses the same compatibility rules for RNR as saving the selected mapping", async () => {
+  const result = await listPublishedWorkflowOptions(createSupabaseMock(rows) as never, "tenant-a", {employmentType: "Contract"});
+  expect(result.map(row => row.employment_type)).toEqual(["RNR", "EOR", null]);
+ });
+ it("keeps W2 mappings from offering 1099-only or RNR-only workflows", async () => {
+  const result = await listPublishedWorkflowOptions(createSupabaseMock(rows) as never, "tenant-a", {employmentType: "W2"});
+  expect(result.map(row => row.employment_type)).toEqual(["W2", "EOR", null]);
+ });
 });

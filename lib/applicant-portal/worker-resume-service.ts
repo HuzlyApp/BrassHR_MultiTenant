@@ -1,3 +1,4 @@
+import { applicantResumeMutationUnavailableReason, assertApplicantResumeEditable } from "./application-resume";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { extractResumeTextFromUpload } from "@/lib/jobs/match-analysis/extract-resume-text";
@@ -20,6 +21,7 @@ import {
   resolveResumeFileType,
   ResumeUploadValidationError,
   validateExtractedResumeText,
+  validateResumeUploadBytes,
   validateResumeUploadFile,
 } from "@/lib/resume/validate-resume-upload";
 import { resolveStorageAccessibleUrl } from "@/lib/supabase/resolve-storage-accessible-url";
@@ -49,12 +51,14 @@ export type WorkerResumeListItem = {
   isReuploaded: boolean;
   jobApplicationId: string | null;
   jobTitle: string | null;
+  mutationUnavailableReason?: string | null;
   uploadedByName: string;
   uploadedByPhotoUrl: string | null;
   uploadedByRoleLabel: "Admin" | "Worker" | "";
 };
 
 type JobRequisitionJoin = {
+  status?: string | null;
   public_title?: string | null;
   source_job_title?: string | null;
   source_type?: string | null;
@@ -76,6 +80,7 @@ type WorkerResumeRow = {
   job_application_id: string | null;
   uploaded_by_user_id?: string | null;
   job_applications?: {
+    frozen_by_application_id?: string | null;
     job_requisitions?: JobRequisitionJoin | JobRequisitionJoin[] | null;
   } | null;
 };
@@ -144,6 +149,7 @@ export function serializeWorkerResume(row: WorkerResumeRow): WorkerResumeListIte
     isReuploaded: isReuploadedResumePath(row.storage_path, row.file_url),
     jobApplicationId: row.job_application_id,
     jobTitle: jobTitleFromResumeRow(row),
+    mutationUnavailableReason: applicantResumeMutationUnavailableReason(row.job_applications),
     uploadedByName: "Unknown",
     uploadedByPhotoUrl: null,
     uploadedByRoleLabel: "",
@@ -158,7 +164,7 @@ async function assertJobApplicationForWorker(
 ): Promise<void> {
   const { data, error } = await supabase
     .from("job_applications")
-    .select("id")
+    .select("id, frozen_by_application_id, job_requisitions(status)")
     .eq("id", jobApplicationId)
     .eq("worker_id", workerId)
     .eq("tenant_id", tenantId)
@@ -167,6 +173,8 @@ async function assertJobApplicationForWorker(
   if (!data?.id) {
     throw new Error("Select a valid job from your applications.");
   }
+  const unavailable = applicantResumeMutationUnavailableReason(data);
+  if (unavailable) throw new ResumeUploadValidationError(unavailable);
 }
 
 async function extractResumeText(buffer: Buffer, file: Pick<File, "name" | "type">): Promise<string> {
@@ -203,6 +211,7 @@ async function storeResumeFromFile(
     size: file.size,
   });
   if (validationError) throw new ResumeUploadValidationError(validationError);
+  if (mode === "update" && options?.resumeId) await assertApplicantResumeEditable(supabase, applicant, options.resumeId);
 
   const { data: existingResumes, error: filenameError } = await supabase
     .from("worker_resumes")
@@ -240,6 +249,8 @@ async function storeResumeFromFile(
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
+  const bytesError = validateResumeUploadBytes(file.name, buffer);
+  if (bytesError) throw new ResumeUploadValidationError(bytesError);
   const fileHash = hashResumeBytes(buffer);
   if (mode === "update" && options?.resumeId) {
     const { data: existing } = await supabase
@@ -388,7 +399,9 @@ const RESUME_LIST_SELECT = `
   job_application_id,
   uploaded_by_user_id,
   job_applications (
+    frozen_by_application_id,
     job_requisitions (
+      status,
       public_title,
       source_job_title,
       source_type,
@@ -658,6 +671,7 @@ export async function deleteWorkerResumeForApplicant(
   applicant: ApplicantWorkerRow,
   resumeId: string
 ): Promise<void> {
+  await assertApplicantResumeEditable(supabase, applicant, resumeId);
   await softDeleteWorkerResumeRecord(supabase, applicant.id, resumeId);
   await syncWorkerPrimaryResumePath(supabase, applicant.id, applicant.user_id);
 }

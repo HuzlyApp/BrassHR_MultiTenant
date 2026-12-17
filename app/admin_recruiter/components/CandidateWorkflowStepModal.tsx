@@ -1195,7 +1195,7 @@ export default function CandidateWorkflowStepModal({
                         <Meta label="Result date" value={formatDateTime(inspection.checkResult.completedAt)} />
                         <Meta label="Recorded by" value={inspection.checkResult.completedByName} />
                       </dl>
-                    ) : captureComplianceEvidence && canAct ? (
+                    ) : captureComplianceEvidence && (canAct || canCompleteForCandidate) ? (
                       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <label className="block text-sm font-medium text-slate-700">
                           Vendor <span className="text-red-600">*</span>

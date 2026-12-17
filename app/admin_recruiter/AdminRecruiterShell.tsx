@@ -41,22 +41,32 @@ function persistSidebarCollapsed(next: boolean) {
 
 function AccessDeniedNotice() {
   const pathname = usePathname();
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const accessParam = params.get("access");
     if (accessParam !== "denied" && accessParam !== "edition") return;
-    toast.error(
+    const message =
       accessParam === "edition"
         ? "This feature is not available in your edition."
-        : "You don't have access to that page."
-    );
+        : "You don't have access to that page.";
+    setNotice(message);
+    toast.error(message);
     params.delete("access");
     const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}`;
     window.history.replaceState(null, "", next);
   }, [pathname]);
 
-  return null;
+  if (!notice) return null;
+  return (
+    <div
+      role="status"
+      className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900"
+    >
+      {notice}
+    </div>
+  );
 }
 
 function CloseMobileNavOnNavigate({ onClose }: { onClose: () => void }) {
@@ -86,10 +96,14 @@ function CandidateDetailFrame({ children }: { children: ReactNode }) {
 export default function AdminRecruiterShell({
   children,
   initialAccess,
+  initialAccessUserId,
+  initialBranding,
   facilityManager,
 }: {
   children: ReactNode;
   initialAccess?: StaffAccessRecord | null;
+  initialAccessUserId?: string;
+  initialBranding?: import("@/lib/tenant/tenant-branding").TenantBranding;
   facilityManager?: { role?: string; branding: import("@/lib/tenant/tenant-branding").TenantBranding; account: import("@/lib/account/types").AccountData };
 }) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -183,8 +197,8 @@ export default function AdminRecruiterShell({
   const showSettingsSecondColumn = inSettingsArea && !isMobileViewport;
 
   return (
-    <AdminStaffAuthGuard>
-      <AdminTenantBrandingProvider initialBranding={facilityManager?.branding}>
+    <AdminStaffAuthGuard initialAccess={initialAccess} initialAccessUserId={initialAccessUserId}>
+      <AdminTenantBrandingProvider initialBranding={facilityManager?.branding} liveInitialBranding={initialBranding}>
         <StaffAccessSeed initialAccess={initialAccess ?? null}>
           <AccountDataProvider initialData={facilityManager?.account}>
             <AccessDeniedNotice />

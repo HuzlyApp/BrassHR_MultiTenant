@@ -35,4 +35,16 @@ describe("admin header search", () => {
     expect(shortcuts.some((item) => item.href.includes("/admin_recruiter/jobs?q="))).toBe(true);
     expect(applicantsResultsHref("Midwife")).toContain("/admin_recruiter/applications?q=Midwife");
   });
+
+  it("hides Clients and Facilities pages from SMB search", () => {
+    const pages = searchAdminHeaderPages("client", 8, "smb");
+    expect(pages.some((item) => /clients/i.test(item.label) || item.href.includes("/clients"))).toBe(
+      false
+    );
+    expect(
+      pages.some((item) => /facilit/i.test(item.label) || item.href.includes("/facilities"))
+    ).toBe(false);
+    const sites = searchAdminHeaderPages("work", 8, "smb");
+    expect(sites.some((item) => item.href.includes("/facilities"))).toBe(true);
+  });
 });

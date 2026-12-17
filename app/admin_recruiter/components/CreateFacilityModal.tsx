@@ -209,8 +209,6 @@ export default function CreateFacilityModal({
   }, [effectiveStateOptions, form.state, stateOptions]);
 
   const stateOptionsUnavailable = !locationLoading && stateOptions.length === 0;
-  const cityOptionsUnavailable =
-    Boolean(displayStateValue) && !citiesLoading && effectiveCityOptions.length === 0;
 
   if (!open) return null;
 
@@ -257,7 +255,10 @@ export default function CreateFacilityModal({
     ) {
       nextErrors.clientId = "Choose a client organization.";
     }
-    const nameError = validateClientCompanyName(form.name, "Facility name");
+    const nameError = validateClientCompanyName(
+      form.name,
+      hideClientOrganization ? "Work site name" : "Facility name"
+    );
     if (nameError) nextErrors.name = nameError;
     if (!form.streetAddress.trim()) nextErrors.streetAddress = "Street address is required.";
     Object.assign(nextErrors, validateFacilityLocationFields(form.city, displayStateValue, form.zipCode));
@@ -320,8 +321,12 @@ export default function CreateFacilityModal({
 
       toast.success(
         json.assigned
-          ? "Facility created and assigned successfully."
-          : "Facility created successfully."
+          ? hideClientOrganization
+            ? "Work site created and assigned successfully."
+            : "Facility created and assigned successfully."
+          : hideClientOrganization
+            ? "Work site created successfully."
+            : "Facility created successfully."
       );
       if (json.addressWarning) toast(json.addressWarning, { icon: "⚠️", duration: 10000 });
       onSuccess({ assigned: Boolean(json.assigned), facilityId: json.facility?.id });
@@ -365,13 +370,13 @@ export default function CreateFacilityModal({
       >
         <div className="flex shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-white px-8 py-6">
           <h2 id="create-facility-title" className="text-2xl font-semibold leading-none text-[#1F2937]">
-            Create Facility
+            {hideClientOrganization ? "Create Work Site" : "Create Facility"}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-black text-white"
-            aria-label="Close create facility modal"
+            aria-label={hideClientOrganization ? "Close create work site modal" : "Close create facility modal"}
           >
             <X className="h-7 w-7" />
           </button>
@@ -414,7 +419,7 @@ export default function CreateFacilityModal({
 
           <div>
           <TextField
-            label="Facility Name"
+            label={hideClientOrganization ? "Work Site Name" : "Facility Name"}
             required
             value={form.name}
             onChange={(value) => updateField("name", value)}
@@ -465,23 +470,24 @@ export default function CreateFacilityModal({
             <SearchableSelectField
               label="City"
               required
-              disabled={!displayStateValue || stateOptionsUnavailable || cityOptionsUnavailable}
+              allowCustom
+              disabled={!displayStateValue || stateOptionsUnavailable}
               loading={citiesLoading}
               value={form.city}
               onChange={(value) => updateField("city", value)}
               placeholder={
-                stateOptionsUnavailable || cityOptionsUnavailable
-                  ? "No cities found"
+                stateOptionsUnavailable
+                  ? "No states found"
                   : !displayStateValue
                     ? "Select state first"
                     : citiesLoading
                       ? "Loading…"
-                      : "Search city"
+                      : "Search or type city"
               }
-              searchPlaceholder="Type to search cities"
+              searchPlaceholder="Search or type city name"
               options={effectiveCityOptions}
               error={errors.city}
-              emptyMessage="No cities found. Try another search."
+              emptyMessage="Type a city name above to use it."
             />
             <TextField
               label="ZIP Code"
@@ -500,7 +506,7 @@ export default function CreateFacilityModal({
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <TextField
-              label="Facility Type"
+              label={hideClientOrganization ? "Work Site Type" : "Facility Type"}
               value={form.facilityType ?? ""}
               onChange={(value) => updateField("facilityType", value)}
             />
@@ -508,7 +514,10 @@ export default function CreateFacilityModal({
               label="Phone Number"
               type="tel"
               value={form.phone ?? ""}
-              onChange={(value) => updateField("phone", formatPhoneNumber(value))}
+              onChange={(value) => updateField("phone",
+                value.trim() && (!/\d/.test(value) || /[^\d()+ .-]/.test(value))
+                  ? value : formatPhoneNumber(value)
+              )}
               placeholder="(555) 555-5555"
               error={errors.phone}
             />
@@ -562,7 +571,7 @@ export default function CreateFacilityModal({
             disabled={submitting}
             className="inline-flex h-10 items-center justify-center rounded-lg bg-(--brand-primary) px-5 text-sm font-medium text-white disabled:opacity-60"
           >
-            {submitting ? "Creating..." : "Create Facility"}
+            {submitting ? "Creating..." : hideClientOrganization ? "Create Work Site" : "Create Facility"}
           </button>
         </div>
       </form>

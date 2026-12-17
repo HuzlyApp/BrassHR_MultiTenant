@@ -105,3 +105,13 @@ describe("public application routing", () => {
     expect(route.kind).toBe("onboarding");
   });
 });
+
+it("explains task availability consistently for closed, expired and open jobs", async () => {
+ const {jobApplicationUnavailableReason} = await import("./public-application-routing");
+ const job = {status: "open", public_job_token: "job-token", application_deadline: "2026-12-20"};
+ const now = new Date("2026-12-16T01:00:00Z");
+ expect(jobApplicationUnavailableReason(job, now)).toBeNull();
+ expect(jobApplicationUnavailableReason({...job, status: "closed"}, now)).toContain("no longer accepting");
+ expect(jobApplicationUnavailableReason({...job, application_deadline: "2026-12-15"}, now)).toContain("deadline has passed");
+ expect(jobApplicationUnavailableReason({...job, public_job_token: null}, now)).toContain("unavailable");
+});
