@@ -1,4 +1,6 @@
 import { hireStageForStepKey } from "@/lib/onboarding/hire-stage-catalog";
+import { preHireStageDisplayName } from "@/lib/onboarding/smb-pre-hire-stages";
+import type { Edition } from "@/lib/tenant/edition-features";
 import type { StepCategory, StepDefinition } from "./types";
 
 export type LibraryHirePhase = "pre_hire" | "post_hire";
@@ -205,8 +207,27 @@ export function resolveCategoryThemeColor(categoryId: string, categoryLabel: str
   return resolveCategoryConfig(categoryId, categoryLabel).color;
 }
 
-export function resolveCategoryDisplayLabel(_categoryId: string, categoryLabel: string): string {
+const SMB_CATEGORY_STAGE_KEY: Record<string, string> = {
+  "application-profile": "Intake",
+  screening: "Screening",
+  interview: "Interview",
+  submission: "Submission",
+  "screening-compliance": "Compliance",
+  "offer-agreement": "Offer & Agreement",
+  "approval-decision": "Approvals",
+};
+
+export function resolveCategoryDisplayLabel(
+  categoryId: string,
+  categoryLabel: string,
+  edition?: Edition | null
+): string {
   const stored = categoryLabel.trim();
+  if (edition === "smb") {
+    const stageKey = SMB_CATEGORY_STAGE_KEY[categoryId] ?? stored;
+    const mapped = preHireStageDisplayName(stageKey, edition);
+    if (mapped !== stageKey) return mapped;
+  }
   return stored || categoryLabel;
 }
 

@@ -3,6 +3,7 @@
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { AlertTriangle, FileText, X, Lock } from "lucide-react";
 import { canvasStepPhaseStageLabel } from "@/lib/onboarding/hire-stage-catalog";
+import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import { GOLD } from "../constants";
 import { resolveHireLibraryIconPath } from "../hire-library-icons";
@@ -29,7 +30,9 @@ export default function StepNode(props: NodeProps<StepNodeType>) {
     phase: data.settings.phase,
     stepKey: data.stepId,
     stageName,
+    edition: isSmbEdition ? "smb" : undefined,
   });
+  const showRequiredBadge = data.required && !isAlwaysOptionalStep({ stepType: data.stepId });
   const themeColor = resolveCanvasStepThemeColor(data.stepId, stageName);
   const iconPath = resolveHireLibraryIconPath(data.stepId);
   const borderColor = alienStageWarning ? "#D97706" : selected ? GOLD : themeColor;
@@ -157,7 +160,7 @@ export default function StepNode(props: NodeProps<StepNodeType>) {
                 <span style={{ color: "#101828" }}>
                   Day {data.day}
                 </span>
-                {data.required ? (
+                {showRequiredBadge ? (
                   <>
                     <span style={{ color: "#d0d5dd" }}>•</span>
                     <span style={{ color: "#DC2626" }}>

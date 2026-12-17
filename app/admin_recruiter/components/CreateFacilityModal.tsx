@@ -209,8 +209,6 @@ export default function CreateFacilityModal({
   }, [effectiveStateOptions, form.state, stateOptions]);
 
   const stateOptionsUnavailable = !locationLoading && stateOptions.length === 0;
-  const cityOptionsUnavailable =
-    Boolean(displayStateValue) && !citiesLoading && effectiveCityOptions.length === 0;
 
   if (!open) return null;
 
@@ -465,23 +463,24 @@ export default function CreateFacilityModal({
             <SearchableSelectField
               label="City"
               required
-              disabled={!displayStateValue || stateOptionsUnavailable || cityOptionsUnavailable}
+              allowCustom
+              disabled={!displayStateValue || stateOptionsUnavailable}
               loading={citiesLoading}
               value={form.city}
               onChange={(value) => updateField("city", value)}
               placeholder={
-                stateOptionsUnavailable || cityOptionsUnavailable
-                  ? "No cities found"
+                stateOptionsUnavailable
+                  ? "No states found"
                   : !displayStateValue
                     ? "Select state first"
                     : citiesLoading
                       ? "Loading…"
-                      : "Search city"
+                      : "Search or type city"
               }
-              searchPlaceholder="Type to search cities"
+              searchPlaceholder="Search or type city name"
               options={effectiveCityOptions}
               error={errors.city}
-              emptyMessage="No cities found. Try another search."
+              emptyMessage="Type a city name above to use it."
             />
             <TextField
               label="ZIP Code"

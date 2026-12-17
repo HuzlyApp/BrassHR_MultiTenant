@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ChevronDown, FileText, PanelLeftClose, Plus, Search, X } from "lucide-react";
+import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import { CARD_BORDER, GOLD, TEXT_PRIMARY, TEXT_SECONDARY } from "./constants";
 import {
   countLibraryMatches,
@@ -58,6 +59,7 @@ export default function StepsLibrary({
   panelOpen = true,
   onPanelClose,
 }: StepsLibraryProps) {
+  const edition = useSeededTenantEdition();
   const [localSearch, setLocalSearch] = useState(searchTerm);
   const [activePhase, setActivePhase] = useState<LibraryHirePhase>("pre_hire");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -70,25 +72,29 @@ export default function StepsLibrary({
   };
 
   const filtered = useMemo(() => {
-    const byPhase = filterStepLibraryByPhase(categories, activePhase);
+    const byEdition =
+      edition === "smb" ? categories.filter((cat) => cat.id !== "submission") : categories;
+    const byPhase = filterStepLibraryByPhase(byEdition, activePhase);
     const available = excludeUsedLibrarySteps(byPhase, usedStepIds, {
       usedLabels,
       retainEmptyCategories: true,
     });
     const searched = filterStepLibrary(available, query);
     return sortLibraryCategoriesForDisplay(searched, activePhase);
-  }, [activePhase, categories, query, usedLabels, usedStepIds]);
+  }, [activePhase, categories, edition, query, usedLabels, usedStepIds]);
 
   const otherPhase: LibraryHirePhase = activePhase === "pre_hire" ? "post_hire" : "pre_hire";
   const otherMatchCount = useMemo(() => {
     if (!query.trim()) return 0;
-    const byPhase = filterStepLibraryByPhase(categories, otherPhase);
+    const byEdition =
+      edition === "smb" ? categories.filter((cat) => cat.id !== "submission") : categories;
+    const byPhase = filterStepLibraryByPhase(byEdition, otherPhase);
     const available = excludeUsedLibrarySteps(byPhase, usedStepIds, {
       usedLabels,
       retainEmptyCategories: true,
     });
     return countLibraryMatches(filterStepLibrary(available, query));
-  }, [categories, otherPhase, query, usedLabels, usedStepIds]);
+  }, [categories, edition, otherPhase, query, usedLabels, usedStepIds]);
 
   const phaseName = activePhase === "pre_hire" ? "pre-hire" : "post-hire";
   const otherPhaseName = otherPhase === "pre_hire" ? "pre-hire" : "post-hire";
@@ -212,7 +218,7 @@ export default function StepsLibrary({
             const isCollapsed = searching ? false : (collapsed[cat.id] ?? false);
             const customStepsCategory = isCustomStepsCategory(cat.id);
             const categoryColor = resolveCategoryThemeColor(cat.id, cat.label);
-            const categoryLabel = resolveCategoryDisplayLabel(cat.id, cat.label);
+            const categoryLabel = resolveCategoryDisplayLabel(cat.id, cat.label, edition);
 
             return (
               <section

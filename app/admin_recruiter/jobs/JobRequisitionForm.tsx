@@ -1027,7 +1027,9 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
 
   const pageTitle =
     step === "setup"
-      ? "Create Job Requisition"
+      ? isSmb
+        ? "Create a Job"
+        : "Create Job Requisition"
       : step === "review"
         ? "Review"
         : step === "description"
@@ -1050,7 +1052,9 @@ export default function JobRequisitionForm({ jobId }: { jobId?: string }) {
             ? "Review the pay we estimated for your job and adjust as needed. Check your local minimum wage."
             : step === "msp-details"
               ? "Job Source Details"
-              : "Job Requisition";
+              : isSmb
+                ? "Job Details"
+                : "Job Requisition";
   const showPublishActions = step === "review";
   const isWideViewportStep = step === "description" || step === "review";
   const requiresWorkflow = jobRequiresWorkflow(buildPayloadJob());

@@ -1,4 +1,5 @@
 import type { WorkflowNodeData } from "@/app/components/workflow-builder/types";
+import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 import {
   dayFromDatePriority,
   normalizeWorkflowNodeSettings,
@@ -9,7 +10,8 @@ export function applyWorkflowNodeDataPatch(
   data: WorkflowNodeData,
   patch: Partial<WorkflowNodeData>
 ): WorkflowNodeData {
-  const required = patch.required ?? data.required;
+  const alwaysOptional = isAlwaysOptionalStep({ stepType: data.stepId });
+  const required = alwaysOptional ? false : (patch.required ?? data.required);
 
   let settings = data.settings;
   if (patch.settings) {
@@ -20,7 +22,7 @@ export function applyWorkflowNodeDataPatch(
         ...(patch.day !== undefined ? { day: patch.day } : {}),
       }
     );
-  } else if (patch.required !== undefined || patch.day !== undefined) {
+  } else if (patch.required !== undefined || patch.day !== undefined || alwaysOptional) {
     settings = normalizeWorkflowNodeSettings(data.settings, {
       required,
       ...(patch.day !== undefined ? { day: patch.day } : {}),
@@ -34,8 +36,8 @@ export function applyWorkflowNodeDataPatch(
     ...patch,
     label: patch.label !== undefined ? patch.label : data.label,
     description: patch.description !== undefined ? patch.description : data.description,
-    required: settings.required,
+    required: alwaysOptional ? false : settings.required,
     day: resolvedDay,
-    settings,
+    settings: alwaysOptional ? { ...settings, required: false } : settings,
   };
 }

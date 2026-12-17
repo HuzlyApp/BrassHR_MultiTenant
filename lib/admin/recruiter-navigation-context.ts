@@ -93,6 +93,66 @@ export function getRememberedJobTitle(jobId?: string | null): string | null {
   return readStorage(`${JOB_TITLE_PREFIX}${id}`)?.trim() || null;
 }
 
+const SMB_STAFFING_ACTIVITY_VALUES = new Set([
+  "at_msp_submission",
+  "submitted_to_msp",
+  "approved_by_msp",
+  "rejected_by_msp",
+  "presented_to_client",
+  "selected_by_client",
+  "rejected_by_client",
+]);
+
+const SMB_STAFFING_APPLICANT_TABS = new Set([
+  "submitted-to-msp",
+  "at_msp",
+  "at-msp",
+  "msp",
+  "msp_submitted",
+  "client_submission",
+]);
+
+/** Strip staffing-only query params (e.g. `activity=at_msp_submission`) from SMB links/breadcrumbs. */
+export function sanitizeRecruiterHrefForEdition(
+  href: string,
+  edition?: "smb" | "staffing" | null
+): string {
+  if (edition !== "smb" || !href.includes("?")) return href;
+  const [base, existingQuery = ""] = href.split("?");
+  if (!existingQuery) return href;
+  const params = new URLSearchParams(existingQuery);
+  let changed = false;
+
+  if (base.startsWith("/admin_recruiter/applications")) {
+    const activity = params.get("activity")?.trim().toLowerCase() ?? "";
+    if (activity && (SMB_STAFFING_ACTIVITY_VALUES.has(activity) || activity.includes("msp"))) {
+      params.delete("activity");
+      changed = true;
+    }
+    const tab = params.get("tab")?.trim().toLowerCase() ?? "";
+    if (tab && SMB_STAFFING_APPLICANT_TABS.has(tab)) {
+      params.delete("tab");
+      changed = true;
+    }
+    for (const key of ["client", "clientId", "msp"]) {
+      if (params.has(key)) {
+        params.delete(key);
+        changed = true;
+      }
+    }
+  } else if (base.startsWith("/admin_recruiter/jobs")) {
+    const tab = params.get("tab")?.trim().toLowerCase() ?? "";
+    if (tab === "msp" || tab === "internal") {
+      params.delete("tab");
+      changed = true;
+    }
+  }
+
+  if (!changed) return href;
+  const nextQuery = params.toString();
+  return nextQuery ? `${base}?${nextQuery}` : base;
+}
+
 export function rememberApplicantsListUrl(
   jobId: string | null | undefined,
   url: string

@@ -430,8 +430,21 @@ export function reportCategoriesForEdition(edition: ReportEdition): ReportCatego
   return REPORT_CATEGORIES.filter((category) => !isReportCategoryHidden(category.id, edition));
 }
 
+function localizeReportForEdition(
+  report: ReportDefinition,
+  edition: ReportEdition,
+): ReportDefinition {
+  if (edition !== "smb") return report;
+  const description = report.description
+    .replace(/\bfacility location\b/gi, "work site")
+    .replace(/\bfacility\b/gi, "work site");
+  return description === report.description ? report : { ...report, description };
+}
+
 function reportDefinitionsForEdition(edition: ReportEdition): ReportDefinition[] {
-  return REPORT_DEFINITIONS.filter((report) => !isReportCategoryHidden(report.category, edition));
+  return REPORT_DEFINITIONS
+    .filter((report) => !isReportCategoryHidden(report.category, edition))
+    .map((report) => localizeReportForEdition(report, edition));
 }
 
 export function getCategoryCount(categoryId: ReportCategoryId, edition?: ReportEdition): number {

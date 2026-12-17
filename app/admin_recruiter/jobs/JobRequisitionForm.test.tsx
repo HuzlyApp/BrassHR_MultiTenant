@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { defaultJobFormUiState } from "./job-form-shared";
 import { writeJobRequisitionFormDraft } from "@/lib/jobs/job-requisition-form-draft";
-const mocks = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), success: vi.fn(), fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), success: vi.fn(), fetch: vi.fn(), edition: "staffing" as "smb" | "staffing" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: mocks.success, error: vi.fn() } }));
-vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useStaffModuleAccess: () => ({ canEdit: () => true, loading: false }) }));
+vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useStaffModuleAccess: () => ({ canEdit: () => true, loading: false, edition: mocks.edition }) }));
 vi.mock("./JobFormStepSetup", () => ({
   JobFormStepSetup: (props: { onMspSourcedByClientChange?: (value: boolean) => void }) => (
     <div>
@@ -35,7 +35,7 @@ vi.mock("./JobFormSteps", () => ({
 import JobRequisitionForm from "./JobRequisitionForm";
 
 beforeEach(() => {
-  vi.clearAllMocks(); sessionStorage.clear(); window.history.replaceState(null, "", "/admin_recruiter/jobs/new");
+  vi.clearAllMocks(); mocks.edition = "staffing"; sessionStorage.clear(); window.history.replaceState(null, "", "/admin_recruiter/jobs/new");
   mocks.fetch.mockImplementation(async (_url: string, init?: RequestInit) => Response.json(init?.method === "POST" ? { job: { id: "saved-job", updated_at: "2026-11-26T00:00:00Z" } } : { professions: [], specialties: [] }));
   vi.stubGlobal("fetch", mocks.fetch);
 });
@@ -230,4 +230,11 @@ it("BUG-583 keeps a direct compensation URL while the existing job is loaded", a
  render(<JobRequisitionForm jobId="job-a" />); expect(screen.getByRole("status")).toHaveTextContent("Loading the saved job");
  await act(async () => release(Response.json({job: {id: "job-a", public_title: "QA role", source_type: "Internal", employment_type: "W2", status: "open"}})));
  await screen.findByRole("heading", {name: "Compensation"}); expect(window.location.search).toBe("?step=compensation");
+});
+
+it("uses 'Create a Job' instead of 'Create Job Requisition' on SMB setup step", async () => {
+  mocks.edition = "smb";
+  render(<JobRequisitionForm />);
+  expect(await screen.findByRole("heading", { name: "Create a Job" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Create Job Requisition" })).toBeNull();
 });

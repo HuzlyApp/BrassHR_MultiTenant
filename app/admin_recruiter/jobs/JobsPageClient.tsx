@@ -821,7 +821,12 @@ function JobActionsMenuPortal({
   );
 }
 
-export type JobsInitialData = { jobs: JobListRow[]; totalCandidateCount: number; tenantSlug: string | null };
+export type JobsInitialData = {
+  jobs: JobListRow[];
+  totalCandidateCount: number;
+  tenantSlug: string | null;
+  edition?: "smb" | "staffing" | null;
+};
 
 export default function JobsPageClient({ initialData = null }: { initialData?: JobsInitialData | null }) {
   const branding = useTenantBranding();
@@ -831,7 +836,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
   const searchParams = useSearchParams();
   const showListing = searchParams.get("view") === "all";
   const { canEdit, canDelete, edition } = useStaffModuleAccess();
-  const isSmb = edition === "smb";
+  const isSmb = (edition ?? initialData?.edition) === "smb";
   const canEditJobs = canEdit("jobs");
   const canDeleteJobs = canDelete("jobs");
 
@@ -849,11 +854,21 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
   const jobsNetworkReadyRef = useRef(Boolean(initialData));
   const initialJobsAvailable = useRef(Boolean(initialData));
   const [jobTab, setJobTab] = useState<JobTab>(() => parseJobTab(searchParams.get("tab")));
+  const effectiveJobTab: JobTab =
+    isSmb && (jobTab === "internal" || jobTab === "msp") ? "all" : jobTab;
   useEffect(() => {
-    if (isSmb && (jobTab === "internal" || jobTab === "msp")) {
+    if (!isSmb) return;
+    const rawTab = searchParams.get("tab");
+    if (jobTab === "internal" || jobTab === "msp") {
       setJobTab("all");
     }
-  }, [isSmb, jobTab]);
+    if (rawTab === "internal" || rawTab === "msp") {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("tab");
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }, [isSmb, jobTab, pathname, router, searchParams]);
   const visibleJobTabs = useMemo(
     () => (isSmb ? JOB_TABS.filter((tab) => tab.id !== "internal" && tab.id !== "msp") : JOB_TABS),
     [isSmb]
@@ -1230,7 +1245,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
 
   const filteredJobs = useMemo(() => {
     return jobs.filter((job) => {
-      if (!matchesJobTab(job, jobTab)) return false;
+      if (!matchesJobTab(job, effectiveJobTab)) return false;
 
       if (showStarredOnly && !job.is_hot) return false;
 
@@ -1274,7 +1289,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
   }, [
     jobs,
     isSmb,
-    jobTab,
+    effectiveJobTab,
     showStarredOnly,
     professionFilter,
     statusFilter,
@@ -2080,7 +2095,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
   return (
     <div className="box-border w-full min-w-0 max-w-full px-3 pb-8 pt-4 sm:px-5 sm:pt-5 lg:px-8" style={brandStyle}>
       <div className="mb-8">
-        <JobsBreadcrumb page="jobs" currentKey="jobs" />
+        <JobsBreadcrumb page="jobs" currentKey="jobs" edition={isSmb ? "smb" : "staffing"} />
         <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
           Jobs
         </h1>
@@ -2095,7 +2110,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
       >
         <div className="flex w-max flex-nowrap items-center gap-5">
           {visibleJobTabs.map((tab) => {
-            const active = jobTab === tab.id;
+            const active = effectiveJobTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -2422,7 +2437,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
                 <tr className="border-b border-[#E9EDF3]">
                   <td colSpan={listColumns.length + 1} className="p-0">
                     <p className="jobs-list-table-status">
-                      {jobsTabEmptyMessage(jobTab, showStarredOnly)}
+                      {jobsTabEmptyMessage(effectiveJobTab, showStarredOnly)}
                     </p>
                   </td>
                 </tr>

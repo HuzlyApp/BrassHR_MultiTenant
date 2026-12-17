@@ -269,6 +269,17 @@ export async function GET(req: NextRequest) {
 
     if (resumeOnly) {
       const summary = compactHeader ? await (await import("@/lib/jobs/application-statuses/attach-worker-application-status")).getApplicationStatusSummaryForWorker(supabase, { tenantId: selectedTenantId, workerId }) : null
+      const summarySourceType = asTrimmedString(summary?.sourceType)?.toLowerCase() || null
+      const compactJobId = summarySourceType && summarySourceType !== "msp" ? null : (summary?.sourceJobId ?? null)
+      const compactStatusLabel =
+        asTrimmedString(summary?.statusName) ||
+        (asTrimmedString(w.status) ? formatPipelineStatusLabel(String(w.status)) : null)
+      const compactSource = compactHeader
+        ? (await import("@/lib/jobs/application-reference-source")).formatApplicationReferenceSourceLabel(summary?.referenceSource) ||
+          asTrimmedString(w.source) ||
+          asTrimmedString(w.lead_source) ||
+          null
+        : null
       void writeActivityLog({ actorUserId: auth.devBypass ? null : auth.userId, tenantId: selectedTenantId, action: "worker.profile.view", entityType: "worker", entityId: workerId, metadata: { route: "GET /api/admin/worker-profile", view: "resume" }, request: req })
       return NextResponse.json({
         worker: {
@@ -278,11 +289,12 @@ export async function GET(req: NextRequest) {
           city: asTrimmedString(w.city), state: asTrimmedString(w.state),
           job_role: asTrimmedString(w.job_role), status: asTrimmedString(w.status),
           created_at: asTrimmedString(w.created_at), updated_at: asTrimmedString(w.updated_at),
-          status_label: asTrimmedString(w.status) ? formatPipelineStatusLabel(String(w.status)) : null,
+          status_label: compactStatusLabel,
           profile_photo_url: await resolveWorkerProfilePhotoUrl(supabase, asTrimmedString(w.profile_photo)),
         },
         requirements: { resume_path: resumePathCanonical, resume_url: resumeUrl },
-        job_id: summary?.sourceJobId ?? null,
+        ...(compactHeader ? { activity: { source: compactSource } } : {}),
+        job_id: compactJobId,
         job_title: summary?.jobTitle ?? null,
         job_requisition_id: summary?.jobRequisitionId ?? null,
         application_applied_at: summary?.appliedAt ?? null,
