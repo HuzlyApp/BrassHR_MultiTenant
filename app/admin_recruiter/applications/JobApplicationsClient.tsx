@@ -114,6 +114,7 @@ import {
   isApplicationRowArchived,
   matchesApplicationStatusTab,
 } from "@/lib/jobs/application-status-tab";
+import { normalizeJobRequisitionStatus } from "@/lib/jobs/job-status";
 import { isAnalyzedJobApplication } from "@/lib/jobs/job-list-application-metrics";
 import { isClosedPipelineApplication, isInProcessPipelineApplication } from "@/lib/jobs/pipeline-summary";
 import { formatPhoneForDisplay } from "@/lib/admin/worker-profile-field-client";
@@ -1179,10 +1180,10 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
   const loadJobOptions = useCallback(async () => {
     setJobsLoading(true);
     try {
-      const response = await fetch("/api/admin/jobs", { cache: "no-store" });
+      const response = await fetch("/api/admin/jobs?fields=reference", { cache: "no-store" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Failed to load jobs");
-      setJobOptions((payload.jobs ?? []) as JobOption[]);
+      setJobOptions(((payload.jobs ?? []) as JobOption[]).map(job => ({ ...job, status: normalizeJobRequisitionStatus(job.status) })));
     } catch {
       setJobOptions([]);
     } finally {
@@ -1248,6 +1249,9 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     setJobSortBy("newest");
   }, []);
 
+  const roleJobId = roleFilter && !["All", "All jobs", "All Jobs", "All Roles", "All IT"].includes(roleFilter)
+    ? jobOptions.find(job => job.public_title?.trim().toLowerCase() === roleFilter.trim().toLowerCase())?.id
+    : undefined;
   const resolvedActiveTab = useMemo(
     () => resolveApplicationTabParam(String(activeTab), statusOptions),
     [activeTab, statusOptions]
@@ -1274,21 +1278,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       } else if (keywordQuery.trim()) {
         params.set("q", keywordQuery.trim());
       }
-      if (
-        roleFilter &&
-        roleFilter !== "All" &&
-        roleFilter !== "All jobs" &&
-        roleFilter !== "All Jobs" &&
-        roleFilter !== "All Roles" &&
-        roleFilter !== "All IT"
-      ) {
-        const matchedJob = jobOptions.find(
-          (j) => j.public_title?.trim().toLowerCase() === roleFilter.trim().toLowerCase()
-        );
-        if (matchedJob && !listingJobFilter) {
-          params.set("listingJobId", matchedJob.id);
-        }
-      }
+      if (roleJobId && !listingJobFilter) params.set("listingJobId", roleJobId);
       if (matchFilter && matchFilter !== "All" && !matchScoreFilter) {
         const norm = matchFilter.toLowerCase();
         if (norm.includes("strong")) params.set("matchScore", "70_100");
@@ -1342,7 +1332,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       cancelled = true;
       controller.abort();
     };
-  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, resolvedActiveTab, debouncedCandidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort, roleFilter, clientFilter, matchFilter, ownerFilter, keywordQuery]);
+  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, resolvedActiveTab, debouncedCandidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort, roleJobId, matchFilter, keywordQuery]);
 
   useEffect(() => {
     let cancelled = false;
