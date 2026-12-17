@@ -20,26 +20,17 @@ export function parseLastActivityMs(value: string | null | undefined): number | 
   return n;
 }
 
-/**
- * Returns true when a recorded activity timestamp is older than the idle window,
- * or when the session exceeds the absolute 12-hour ceiling.
- * If activity cookie is absent but session start is known, checks whether idle window has passed.
+/** Automatic idle session timeouts are temporarily disabled.
+ * Keep the shared entry point so browser and proxy callers use the same policy.
+ * Supabase authentication, explicit revocation and staff OTP proof still apply.
  */
 export function isIdleSessionExpired(
-  lastActivityMs: number | null,
+  _lastActivityMs: number | null,
   nowMs: number = Date.now(),
   sessionStartedAtMs?: number | null
 ): boolean {
-  if (sessionStartedAtMs != null && Number.isFinite(sessionStartedAtMs)) {
-    if (nowMs - sessionStartedAtMs > ABSOLUTE_SESSION_TIMEOUT_MS) return true;
-  }
-  if (lastActivityMs == null) {
-    if (sessionStartedAtMs != null && Number.isFinite(sessionStartedAtMs)) {
-      return nowMs - sessionStartedAtMs > IDLE_TIMEOUT_MS;
-    }
-    return false;
-  }
-  return nowMs - lastActivityMs > IDLE_TIMEOUT_MS;
+  return sessionStartedAtMs != null && Number.isFinite(sessionStartedAtMs)
+    && nowMs - sessionStartedAtMs > ABSOLUTE_SESSION_TIMEOUT_MS;
 }
 
 // Keep the timestamp beyond the idle window so returning tabs cannot bootstrap a fresh session.
