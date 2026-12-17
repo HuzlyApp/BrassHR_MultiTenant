@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
 import {
   buildCoverageGroups,
+  coverage24Label,
+  coverage24Runs,
   coverageLevel,
   coverageStats,
+  coverageSummaryLabel,
   filterCoverageGaps,
   NO_LOCATION_ID,
   overtimeHours,
@@ -45,6 +48,34 @@ describe("coverage stats and levels", () => {
     expect(coverageLevel(2, 2)).toBe("full");
     expect(coverageLevel(4, 2)).toBe("partial");
     expect(coverageLevel(3, 1)).toBe("gap");
+  });
+
+  it("labels a day the same way as the Coverage summary row", () => {
+    expect(coverageSummaryLabel(coverageStats([shift({ id: "a", workerId: "w1" }), shift({ id: "b" })]))).toBe("50% filled · 1 to cover");
+    expect(coverageSummaryLabel(coverageStats([shift({ id: "a", workerId: "w1" })]))).toBe("100% filled · fully covered");
+    expect(coverageSummaryLabel(coverageStats([]))).toBe("No shifts");
+  });
+});
+
+describe("24-hour coverage bar", () => {
+  it("marks filled, open, and gap hours across the day's span", () => {
+    const runs = coverage24Runs([
+      shift({ id: "am", workerId: "w1", startTime: "06:00", endTime: "10:00" }),
+      shift({ id: "pm", startTime: "14:00", endTime: "18:00" }),
+    ]);
+    expect(runs).toEqual([
+      { kind: "c", start: 6, end: 10 },
+      { kind: "g", start: 10, end: 14 },
+      { kind: "o", start: 14, end: 18 },
+    ]);
+    expect(coverage24Label(runs)).toBe("24-hour coverage · covered 6a–10a · open 2p–6p · gap 10a–2p");
+  });
+
+  it("wraps overnight shifts onto the next morning", () => {
+    expect(coverage24Runs([shift({ id: "night", workerId: "w1", startTime: "22:00", endTime: "06:00" })])).toEqual([
+      { kind: "c", start: 0, end: 6 },
+      { kind: "c", start: 22, end: 24 },
+    ]);
   });
 });
 

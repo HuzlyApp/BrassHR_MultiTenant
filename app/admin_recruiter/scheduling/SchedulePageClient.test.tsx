@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { easternDateString } from "@/lib/datetime/eastern";
+import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
 import SchedulePageClient from "./SchedulePageClient";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), router: { replace: vi.fn(), push: vi.fn() }, params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({ useRouter: () => mocks.router, usePathname: () => "/admin_recruiter/calendar/shifts", useSearchParams: () => mocks.params }));
@@ -12,6 +12,7 @@ beforeEach(() => {
   mocks.router.replace.mockClear();
   mocks.fetch.mockReset().mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("who-is-off") ? { records: [] } : url.includes("/facilities") ? { facilities: [] } : url.includes("/departments") ? { departments: [] } : { employees: [{ id: "employee-a", name: "Test Worker", jobRole: "Nurse" }], shifts: [], meta: {} } }));
   vi.stubGlobal("fetch", mocks.fetch);
+  localStorage.clear();
 });
 describe("schedule form feedback", () => {
   it("offers day/week/2-week/month views, Today, date range, and collapsed employee filters", async () => {
@@ -42,6 +43,8 @@ describe("schedule form feedback", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Month" }));
     expect(screen.getByRole("button", { name: "Month" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByText("Fully covered")).toBeInTheDocument();
+    expect(screen.getByText("Under 80%")).toBeInTheDocument();
   });
   it("links scheduled employees to their candidate profile ID in the Workers layout", async () => {
     mocks.params = new URLSearchParams("layout=workers");
@@ -51,6 +54,9 @@ describe("schedule form feedback", () => {
     } }));
     render(<SchedulePageClient />);
     expect(await screen.findByRole("link", { name: "Test Worker", exact: true })).toHaveAttribute("href", "/admin_recruiter/workers/candidate-a/profile");
+    expect(screen.getAllByText("9h").length).toBeGreaterThan(0);
+    expect(screen.getByText("of 40h")).toBeInTheDocument();
+    expect(screen.getAllByText("Nurse").length).toBeGreaterThan(0);
     expect(screen.getByRole("status")).toHaveTextContent("9 scheduled hours");
   });
   it("shows unassigned shifts and applies the dashboard open-only filter", async () => {
@@ -238,6 +244,21 @@ describe("coverage grid (Week View)", () => {
     expect(cell).toHaveTextContent("1 open · 2p–10p");
     expect(screen.getByRole("switch", { name: "Open shifts only" })).toHaveTextContent("1open shift");
     expect(screen.getByLabelText("Schedule summary")).toHaveTextContent("50%");
+    expect(screen.queryByText("Coverage", { selector: "div" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Coverage" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /% filled · .*click to show the Coverage row/ })).toBeInTheDocument();
+  });
+
+  it("keeps the Coverage summary hidden until the scheduler turns it on", async () => {
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    expect(screen.queryByText("to cover")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Coverage" }));
+    expect(screen.getByRole("button", { name: "Coverage" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByText(/to cover|fully covered|No shifts/).length).toBeGreaterThan(0);
+    expect(localStorage.getItem("brasshr.cov")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "Coverage" }));
+    expect(screen.queryByText("to cover")).not.toBeInTheDocument();
   });
 
   it("lists every shift of a multi-shift cell and prefills Post a Shift from an empty cell", async () => {
@@ -250,5 +271,32 @@ describe("coverage grid (Week View)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /^Add Registered Nurse shift on/ })[0]);
     expect(screen.getByDisplayValue("Registered Nurse")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Select facility" })).toHaveValue("fac-1");
+  });
+
+  it("shows the bottom selection panel after a date checkbox is clicked", async () => {
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    fireEvent.click(screen.getByRole("button", { name: "Select cell" }));
+    expect(screen.getByText("1 cell selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Auto-fill" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(screen.queryByText("1 cell selected")).not.toBeInTheDocument();
+  });
+
+  it("opens the month tile coverage and switches to day view", async () => {
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    fireEvent.click(screen.getByRole("button", { name: "Month" }));
+    expect(await screen.findByText("50%")).toBeInTheDocument();
+    expect(screen.getByText((_, node) => node?.textContent === "1 open")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `Open ${formatEastern(new Date(), { weekday: "long", month: "long", day: "numeric" })}`,
+      })
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Day" })).toHaveAttribute("aria-pressed", "true");
+    });
   });
 });

@@ -52,6 +52,17 @@ export function isShiftFilled(shift: Pick<EmployeeScheduleShift, "workerId">): b
   return Boolean(shift.workerId?.trim());
 }
 
+/** `row.key` already contains `|`, so cell keys use `::` before the date. */
+export function coverageCellKey(rowKey: string, dateKey: string) {
+  return `${rowKey}::${dateKey}`;
+}
+
+export function parseCoverageCellKey(key: string): { rowKey: string; dateKey: string } {
+  const index = key.lastIndexOf("::");
+  if (index < 0) return { rowKey: key, dateKey: "" };
+  return { rowKey: key.slice(0, index), dateKey: key.slice(index + 2) };
+}
+
 export function coverageStats(shifts: ReadonlyArray<Pick<EmployeeScheduleShift, "workerId">>): CoverageStats {
   const need = shifts.length;
   const filled = shifts.filter(isShiftFilled).length;
@@ -65,6 +76,92 @@ export function coverageLevel(need: number, filled: number): CoverageLevel {
   if (ratio >= 1) return "full";
   if (ratio >= 0.5) return "partial";
   return "gap";
+}
+
+/** Prototype default: Coverage summary stays hidden until the user turns it on. */
+export const COVERAGE_SUMMARY_STORAGE_KEY = "brasshr.cov";
+
+export function readCoverageSummaryPreference(): boolean {
+  try {
+    return localStorage.getItem(COVERAGE_SUMMARY_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeCoverageSummaryPreference(on: boolean): void {
+  try {
+    localStorage.setItem(COVERAGE_SUMMARY_STORAGE_KEY, on ? "1" : "0");
+  } catch {
+    /* Private mode or blocked storage should not break the schedule. */
+  }
+}
+
+export function coverageSummaryLabel(stats: CoverageStats): string {
+  if (!stats.need) return "No shifts";
+  return `${stats.pct}% filled · ${stats.open ? `${stats.open} to cover` : "fully covered"}`;
+}
+
+export type Coverage24Kind = "c" | "o" | "g";
+export type Coverage24Run = { kind: Coverage24Kind; start: number; end: number };
+
+function clockHours(value: string | null | undefined): number | null {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value?.trim() ?? "");
+  if (!match) return null;
+  return Number(match[1]) + Number(match[2]) / 60;
+}
+
+/**
+ * 24-hour coverage runs for a cell (prototype `cov24`): filled hours, open hours,
+ * and gaps between the earliest start and latest end.
+ */
+export function coverage24Runs(
+  shifts: ReadonlyArray<Pick<EmployeeScheduleShift, "workerId" | "startTime" | "endTime">>
+): Coverage24Run[] {
+  if (!shifts.length) return [];
+  const hours = new Array<0 | 1 | 2>(24).fill(0);
+  const windows: Array<{ start: number; end: number }> = [];
+  for (const shift of shifts) {
+    const start = clockHours(shift.startTime);
+    let end = clockHours(shift.endTime);
+    if (start == null || end == null) continue;
+    if (end <= start) end += 24;
+    windows.push({ start, end });
+    const mark: 1 | 2 = isShiftFilled(shift) ? 2 : 1;
+    for (let hour = Math.floor(start); hour < Math.ceil(end); hour += 1) {
+      const index = ((hour % 24) + 24) % 24;
+      hours[index] = Math.max(hours[index], mark) as 0 | 1 | 2;
+    }
+  }
+  if (!windows.length) return [];
+  const lo = Math.min(...windows.map((window) => window.start));
+  const hi = Math.max(...windows.map((window) => window.end));
+  const inWindow = (hour: number) => (hour >= lo && hour < hi) || (hour + 24 >= lo && hour + 24 < hi);
+  const runs: Array<{ kind: Coverage24Kind | "n"; start: number; end: number }> = [];
+  for (let hour = 0; hour < 24; hour += 1) {
+    const kind: Coverage24Kind | "n" = hours[hour] === 2 ? "c" : hours[hour] === 1 ? "o" : inWindow(hour) ? "g" : "n";
+    const current = runs.at(-1);
+    if (current && current.kind === kind) current.end = hour + 1;
+    else runs.push({ kind, start: hour, end: hour + 1 });
+  }
+  return runs.filter((run): run is Coverage24Run => run.kind !== "n");
+}
+
+function hourRangeLabel(start: number, end: number): string {
+  const clock = (hour: number) => {
+    const wrapped = ((hour % 24) + 24) % 24;
+    const suffix = wrapped >= 12 ? "p" : "a";
+    const hour12 = wrapped % 12 === 0 ? 12 : wrapped % 12;
+    return `${hour12}${suffix}`;
+  };
+  return `${clock(start)}–${clock(end)}`;
+}
+
+export function coverage24Label(runs: Coverage24Run[]): string {
+  const covered = runs.filter((run) => run.kind === "c").map((run) => hourRangeLabel(run.start, run.end));
+  const open = runs.filter((run) => run.kind === "o").map((run) => hourRangeLabel(run.start, run.end));
+  const gap = runs.filter((run) => run.kind === "g").map((run) => hourRangeLabel(run.start, run.end));
+  return `24-hour coverage · covered ${covered.join(", ") || "none"}${open.length ? ` · open ${open.join(", ")}` : ""}${gap.length ? ` · gap ${gap.join(", ")}` : ""}`;
 }
 
 const KNOWN_ABBREVIATIONS: Array<[RegExp, string]> = [
