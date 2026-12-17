@@ -331,28 +331,35 @@ export default function IntegrationsApiDocs() {
           and HTTP 200. New jobs return HTTP 201.
         </p>
 
-        <p className="font-medium text-[#111827]">Draft vs open (publish)</p>
+        <p className="font-medium text-[#111827]">Status for third-party jobs</p>
         <ul className="list-disc space-y-1.5 pl-5">
+          <li>
+            Pass <code className="rounded bg-[#F3F4F6] px-1 py-0.5">status</code> on{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">POST /api/v1/jobs</code>. Allowed
+            values: <code className="rounded bg-[#F3F4F6] px-1 py-0.5">draft</code>,{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">open</code>, or{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">published</code> (saved as open).
+          </li>
           <li>
             Omit <code className="rounded bg-[#F3F4F6] px-1 py-0.5">status</code> or send{" "}
             <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "draft"</code> to create a{" "}
             <strong className="font-medium text-[#111827]">draft</strong> with the minimal fields.
           </li>
           <li>
-            To <strong className="font-medium text-[#111827]">publish / open</strong> the job in the
-            same call, send <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "open"</code>{" "}
-            (or <code className="rounded bg-[#F3F4F6] px-1 py-0.5">published</code>) plus the publish
-            fields below.
+            To create the job as <strong className="font-medium text-[#111827]">open</strong>, send{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "open"</code> plus the
+            publish fields below.
           </li>
           <li>
-            You can also create a draft first, then POST again with the same{" "}
+            To open a job that was already created as a draft, POST again with the same{" "}
             <code className="rounded bg-[#F3F4F6] px-1 py-0.5">external_req_id</code> and{" "}
-            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "open"</code> plus publish
-            fields to open that draft.
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "open"</code>. BrassHR
+            reuses the stored draft fields and applies any publish fields sent on that call.
           </li>
           <li>
-            Resume uploads only attach to <strong className="font-medium text-[#111827]">open</strong>{" "}
-            jobs.
+            Resume uploads attach to <strong className="font-medium text-[#111827]">draft</strong> or{" "}
+            <strong className="font-medium text-[#111827]">open</strong> jobs. Public apply still
+            requires an open job. Closed, paused, filled, and archived jobs still reject uploads.
           </li>
         </ul>
 
@@ -398,7 +405,7 @@ export default function IntegrationsApiDocs() {
               field: "status",
               required: "Optional",
               notes:
-                "draft (default when omitted) | open | published (maps to open). Use open/published only with the publish fields.",
+                "draft (default when omitted) | open | published (maps to open). Send open when the third-party job should be published. Opening a draft reuses stored fields.",
             },
           ]}
         />
@@ -512,6 +519,11 @@ export default function IntegrationsApiDocs() {
           title="Example not found response (404)"
           code={`{\n  "found": false\n}`}
         />
+        <p>
+          A search by <code className="rounded bg-[#F3F4F6] px-1 py-0.5">external_req_id</code> is a
+          literal match. Text that cannot be a stored requisition id, including injection-style
+          values, returns 404 <code className="rounded bg-[#F3F4F6] px-1 py-0.5">found: false</code>.
+        </p>
       </DocSection>
 
       <DocSection id="docs-create-candidate" title="5. Create a candidate — POST /api/v1/applicants/resume" defaultOpen>
