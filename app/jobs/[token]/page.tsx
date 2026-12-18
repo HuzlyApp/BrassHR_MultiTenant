@@ -177,7 +177,7 @@ export default async function PublicJobDetailPage({
         {job.status === "paused" ? "This job is paused." : job.status === "filled" ? "This position has been filled." : "This job is closed."} Applications are no longer being accepted. <Link className="underline" href={`/jobs?tenant=${encodeURIComponent(tenant.slug)}`}>Browse available jobs</Link>
       </div> : null}
       <div className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-5xl px-5 py-5 sm:px-8">
+        <div className="mx-auto w-full px-5 py-5 sm:px-8 md:w-3/4">
           <Link
             href={`/jobs?tenant=${encodeURIComponent(tenant.slug)}`}
             className="inline-flex items-center gap-1 text-sm font-medium transition hover:opacity-80"
@@ -202,7 +202,7 @@ export default async function PublicJobDetailPage({
           </Link>
         </div>
       </div>
-      <div className="mx-auto grid max-w-5xl gap-6 px-5 py-8 sm:px-8 lg:grid-cols-[1fr_280px]">
+      <div className="mx-auto grid w-full gap-6 px-5 py-8 sm:px-8 md:w-3/4 lg:grid-cols-[1fr_280px]">
         <article className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <p className={JOB_POSTING_COMPANY_CLASS}>
             {tenant.name}
