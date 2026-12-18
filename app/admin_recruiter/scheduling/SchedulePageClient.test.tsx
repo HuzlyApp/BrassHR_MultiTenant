@@ -452,4 +452,15 @@ describe("coverage grid (Week View)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Maria Lopez/ }));
     expect(screen.getByRole("dialog", { name: /Registered Nurse on/ })).toBeInTheDocument();
   });
+
+  it("computes live paid hours, shows availability banner, and exposes repeat weekdays inside Post a Shift", async () => {
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+    expect(screen.getByLabelText("Paid hours")).toHaveTextContent("9 h");
+    expect(screen.getByText(/Open shift · conflicts are checked when you assign someone/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Add more shift details/ }));
+    expect(screen.getByRole("button", { name: "Mon" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Night differential/ })).toBeInTheDocument();
+  });
 });

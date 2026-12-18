@@ -21,8 +21,8 @@ import {
   isShiftFilled,
   positionAbbreviation,
   shortShiftRange,
-  type AddShiftPrefill,
 } from "@/lib/scheduling/schedule-coverage";
+import type { AddShiftPrefill } from "@/app/admin_recruiter/scheduling/ScheduleCoverageGrid";
 import {
   positionBadgeTheme,
   workerAvatarColor,
