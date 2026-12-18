@@ -7,6 +7,7 @@ import {
   coverageLevel,
   coverageStats,
   coverageSummaryLabel,
+  estimatedPayrollCost,
   filterCoverageGaps,
   NO_LOCATION_ID,
   overtimeHours,
@@ -14,6 +15,7 @@ import {
   scheduledHours,
   shortShiftRange,
 } from "./schedule-coverage";
+import { rankWorkersForShift } from "./schedule-match";
 
 function shift(partial: Partial<EmployeeScheduleShift> & { id: string }): EmployeeScheduleShift {
   return {
@@ -153,5 +155,37 @@ describe("hours", () => {
     expect(scheduledHours(week)).toBe(50);
     expect(overtimeHours(week)).toBe(10);
     expect(overtimeHours([shift({ id: "open", startTime: "00:00", endTime: "23:00" })])).toBe(0);
+  });
+
+  it("computes estimated payroll cost for shifts with ratePerHour", () => {
+    const result = estimatedPayrollCost([
+      shift({ id: "r1", startTime: "06:00", endTime: "14:00", ratePerHour: 45 }),
+      shift({ id: "r2", startTime: "14:00", endTime: "22:00", ratePerHour: null }),
+    ]);
+    expect(result).toEqual({ total: 360, ratedCount: 1 });
+  });
+});
+
+describe("rankWorkersForShift", () => {
+  it("ranks free role-matched workers above conflicts and time-off workers", () => {
+    const target = shift({ id: "open-1", workDate: "2026-12-10", startTime: "08:00", endTime: "16:00", title: "Registered Nurse" });
+    const employees = [
+      { id: "w1", name: "Alice RN", jobRole: "Registered Nurse", jobId: null },
+      { id: "w2", name: "Bob RN", jobRole: "Registered Nurse", jobId: null },
+      { id: "w3", name: "Cara CNA", jobRole: "Certified Nursing Assistant", jobId: null },
+    ];
+    const existing = [
+      target,
+      shift({ id: "busy", workerId: "w2", workDate: "2026-12-10", startTime: "07:00", endTime: "15:00" }),
+    ];
+    const ranked = rankWorkersForShift({
+      shift: target,
+      employees,
+      shifts: existing,
+      offRecords: [],
+    });
+    expect(ranked.map((r) => r.employee.id)).toEqual(["w1", "w3", "w2"]);
+    expect(ranked[0].blocked).toBe(false);
+    expect(ranked[2].blocked).toBe(true);
   });
 });

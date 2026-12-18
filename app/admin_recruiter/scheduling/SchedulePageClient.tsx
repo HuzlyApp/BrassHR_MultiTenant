@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  HelpCircle,
   LayoutGrid,
   List as ListIcon,
   MapPin,
@@ -30,8 +31,12 @@ import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
 import type { ScheduleViewMode } from "@/app/admin_recruiter/scheduling/SchedulingSubNav";
+import ScheduleCellDrawer, {
+  type ScheduleCellDrawerTarget,
+} from "@/app/admin_recruiter/scheduling/ScheduleCellDrawer";
 import ScheduleCoverageGrid, {
   type AddShiftPrefill,
+  type CoverageCellTarget,
 } from "@/app/admin_recruiter/scheduling/ScheduleCoverageGrid";
 import ScheduleMonthGrid from "@/app/admin_recruiter/scheduling/ScheduleMonthGrid";
 import ScheduleWorkersGrid from "@/app/admin_recruiter/scheduling/ScheduleWorkersGrid";
@@ -39,6 +44,7 @@ import ScheduleBulkBar from "@/app/admin_recruiter/scheduling/ScheduleBulkBar";
 import {
   buildCoverageGroups,
   coverageStats,
+  estimatedPayrollCost,
   overtimeHours,
   readCoverageSummaryPreference,
   scheduledHours as sumScheduledHours,
@@ -222,6 +228,14 @@ const LIST_SHIFT_THEMES = [
 
 const PTO_THEME = { bg: "#FFFBEB", text: "#D97706" };
 
+const SHIFT_TIME_PRESETS = [
+  { label: "6a–2p Day", start: "06:00", end: "14:00" },
+  { label: "2p–10p Eve", start: "14:00", end: "22:00" },
+  { label: "10p–6a Night", start: "22:00", end: "06:00" },
+  { label: "7a–7p 12h", start: "07:00", end: "19:00" },
+  { label: "8a–5p", start: "08:00", end: "17:00" },
+] as const;
+
 type DepartmentOption = {
   id: string;
   name: string;
@@ -244,10 +258,14 @@ export default function SchedulePageClient() {
   const [employeeFilters, setEmployeeFilters] = useState<ScheduleEmployeeFilters>({ worker: "all", client: "all", position: "all", location: "all", status: "all" });
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [coverageSummaryOn, setCoverageSummaryOn] = useState(false);
+  const [groupByDepartment, setGroupByDepartment] = useState(true);
+  const [statusKeyOpen, setStatusKeyOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [clipboard, setClipboard] = useState<ScheduleClipboard | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [cellDrawer, setCellDrawer] = useState<ScheduleCellDrawerTarget | null>(null);
+  const [drawerBusy, setDrawerBusy] = useState(false);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
   const [draftStart, setDraftStart] = useState(() => easternDateString(initialRange.start));
   const [draftEnd, setDraftEnd] = useState(() => easternDateString(initialRange.end));
@@ -279,6 +297,8 @@ export default function SchedulePageClient() {
   const [newShiftDepartmentId, setNewShiftDepartmentId] = useState("");
   const [newShiftWorkerId, setNewShiftWorkerId] = useState("");
   const [newShiftDate, setNewShiftDate] = useState("");
+  const [newShiftDates, setNewShiftDates] = useState<string[]>([]);
+  const [newShiftSlots, setNewShiftSlots] = useState(1);
   const [newShiftStartTime, setNewShiftStartTime] = useState("08:00");
   const [newShiftEndTime, setNewShiftEndTime] = useState("17:00");
   const [newShiftRate, setNewShiftRate] = useState("");
@@ -540,14 +560,22 @@ export default function SchedulePageClient() {
     return shifts.filter((shift) => (shift.workerId ? ids.has(shift.workerId) : !hasEmployeeFilters));
   }, [filteredEmployees, shifts, employeeFilters]);
   const coverageGroups = useMemo(
-    () => buildCoverageGroups({ shifts: coverageShifts, facilities, clients, groupByClient: !isSmb }),
-    [coverageShifts, facilities, clients, isSmb]
+    () =>
+      buildCoverageGroups({
+        shifts: coverageShifts,
+        facilities,
+        clients,
+        groupByClient: !isSmb,
+        groupByDepartment: isSmb ? true : groupByDepartment,
+      }),
+    [coverageShifts, facilities, clients, isSmb, groupByDepartment]
   );
   const coverageSummary = useMemo(
     () => ({
       ...coverageStats(coverageShifts),
       hours: sumScheduledHours(coverageShifts),
       overtime: overtimeHours(coverageShifts),
+      payroll: estimatedPayrollCost(coverageShifts),
     }),
     [coverageShifts]
   );
@@ -695,13 +723,50 @@ export default function SchedulePageClient() {
   };
 
   const openAddShift = (prefill?: Partial<AddShiftPrefill> & { workerId?: string }) => {
-    setNewShiftDate(prefill?.date ?? startDateStr);
+    const multiDates = prefill?.dates && prefill.dates.length > 1 ? prefill.dates : [];
+    setNewShiftDate(multiDates[0] ?? prefill?.date ?? startDateStr);
+    setNewShiftDates(multiDates);
+    setNewShiftSlots(1);
     setNewShiftWorkerId(prefill?.workerId ?? "");
     setNewShiftFacilityId(prefill?.facilityId ?? "");
     setNewShiftDepartmentId(prefill?.departmentId ?? "");
-    if (prefill?.title) setNewShiftTitle(prefill.title);
+    if (prefill?.title !== undefined) setNewShiftTitle(prefill.title);
     setCreateShiftError(null);
     setAddShiftOpen(true);
+  };
+
+  const openCoverageCell = (target: CoverageCellTarget) => {
+    setCellDrawer({
+      position: target.row.position,
+      facility: target.locationName,
+      department: target.row.department,
+      facilityId: target.row.facilityId,
+      departmentId: target.row.departmentId,
+      dateKey: target.dateKey,
+      shifts: target.shifts,
+      initialFindOpen: target.initialFindOpen,
+    });
+  };
+
+  const openSingleShiftDrawer = (shift: EmployeeScheduleShift) => {
+    const dateKey = shift.workDate.slice(0, 10);
+    const sameCellShifts = coverageShifts.filter(
+      (item) =>
+        item.workDate.slice(0, 10) === dateKey &&
+        (item.facilityId ?? null) === (shift.facilityId ?? null) &&
+        (isSmb || groupByDepartment ? (item.departmentId ?? null) === (shift.departmentId ?? null) : true) &&
+        item.title.trim().toLowerCase() === shift.title.trim().toLowerCase()
+    );
+    setCellDrawer({
+      position: shift.title,
+      facility: shift.facility || `No ${siteTerms.one.toLowerCase()}`,
+      department: shift.department,
+      facilityId: shift.facilityId,
+      departmentId: shift.departmentId,
+      dateKey,
+      shifts: sameCellShifts.length > 0 ? sameCellShifts : [shift],
+      initialShiftId: shift.id,
+    });
   };
 
   const selectedShifts = useMemo(
@@ -775,6 +840,138 @@ export default function SchedulePageClient() {
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || "Failed to update shift.");
+    }
+  };
+
+  const handleCopySingleCell = (rowKey: string, dateKey: string, cellShifts: EmployeeScheduleShift[]) => {
+    if (!cellShifts.length) return;
+    setClipboard(clipboardFromSelection(coverageGroups, [coverageCellKey(rowKey, dateKey)], startDateStr));
+    toast.success("Cell copied. Paste into any day or week.");
+  };
+
+  const handlePasteAtDate = (targetDateKey: string) => {
+    if (!clipboard || !clipboard.items.length) return;
+    const past = targetDateKey < easternDateString(new Date());
+    if (past && !window.confirm("Some pasted shifts fall on past dates. Continue?")) return;
+    void runBulk(async () => {
+      let created = 0;
+      const baseOffset = clipboard.items[0].offset;
+      const [ty, tm, td] = targetDateKey.split("-").map(Number);
+      const targetAnchor = easternWallClockToDate(ty, tm, td);
+      for (const item of clipboard.items) {
+        const workDate = pasteWorkDate(targetAnchor, item.offset - baseOffset);
+        for (const shift of item.shifts) {
+          await postShiftCopy(shift, workDate, null);
+          created += 1;
+        }
+      }
+      setClipboard(null);
+      toast.success(`${created} open shift${created === 1 ? "" : "s"} pasted.`);
+    });
+  };
+
+  const handleAssignWorker = async (shift: EmployeeScheduleShift, workerId: string | null) => {
+    setDrawerBusy(true);
+    try {
+      await patchShift(shift, workerId);
+      const updatedShift: EmployeeScheduleShift = { ...shift, workerId: workerId ?? "" };
+      setShifts((current) => current.map((item) => (item.id === shift.id ? updatedShift : item)));
+      setCellDrawer((current) =>
+        current
+          ? {
+              ...current,
+              shifts: current.shifts.map((item) => (item.id === shift.id ? updatedShift : item)),
+              initialShiftId: shift.id,
+              initialFindOpen: false,
+            }
+          : null
+      );
+      if (workerId) {
+        const workerName = employees.find((e) => e.id === workerId)?.name || "Employee";
+        toast.success(`Assigned ${workerName}.`);
+      } else {
+        toast.success("Moved shift back to open.");
+      }
+      await loadSchedule();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to update assignment.");
+    } finally {
+      setDrawerBusy(false);
+    }
+  };
+
+  const handleDrawerDeleteShift = async (shift: EmployeeScheduleShift) => {
+    if (drawerBusy || !window.confirm(`Delete shift "${shift.title}"? This cannot be undone.`)) return;
+    setDrawerBusy(true);
+    try {
+      const response = await fetch("/api/admin/scheduling/week", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: shift.id }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Failed to delete shift.");
+      setCellDrawer((current) => {
+        if (!current) return null;
+        const remaining = current.shifts.filter((item) => item.id !== shift.id);
+        return remaining.length ? { ...current, shifts: remaining } : null;
+      });
+      await loadSchedule();
+      toast.success("Shift deleted.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to delete shift.");
+    } finally {
+      setDrawerBusy(false);
+    }
+  };
+
+  const handleMoveWorkerShift = async (
+    shift: EmployeeScheduleShift,
+    targetWorkerId: string,
+    targetDateKey: string
+  ) => {
+    if (shift.workerId === targetWorkerId && shift.workDate.slice(0, 10) === targetDateKey) return;
+    const worker = employees.find((e) => e.id === targetWorkerId);
+    const workerIds = new Set([targetWorkerId, worker?.profileId].filter(Boolean));
+    const offHit = offRecords.find(
+      (record) =>
+        workerIds.has(record.workerId) &&
+        targetDateKey >= record.startDate.slice(0, 10) &&
+        targetDateKey <= record.endDate.slice(0, 10)
+    );
+    if (offHit) {
+      toast.error(`${worker?.name ?? "Employee"} is on approved ${offHit.offType || "time off"} that day.`);
+      return;
+    }
+    const overlap = findLoadedOverlap(targetWorkerId, targetDateKey, shift.startTime, shift.endTime, shift.id);
+    if (overlap) {
+      toast.error(
+        formatEmployeeShiftOverlapMessage({
+          title: overlap.title,
+          workDate: overlap.workDate.slice(0, 10),
+          startTime: overlap.startTime,
+          endTime: overlap.endTime,
+        })
+      );
+      return;
+    }
+    try {
+      const res = await fetch("/api/admin/scheduling/week", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: shift.id,
+          ...shiftMutationPayload(shift, { workDate: targetDateKey, workerId: targetWorkerId }),
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to move shift.");
+      }
+      toast.success(`Moved shift to ${worker?.name ?? "worker"} on ${formatEastern(targetDateKey, { month: "short", day: "numeric" })}.`);
+      await loadSchedule();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to move shift.");
     }
   };
 
@@ -962,55 +1159,83 @@ export default function SchedulePageClient() {
 
   const handleCreateShift = async (e: React.FormEvent) => {
     e.preventDefault();
-    const input = {
-      title: newShiftTitle.trim(), facilityId: newShiftFacilityId || null,
-      departmentId: newShiftDepartmentId || null, workerId: newShiftWorkerId,
-      workDate: newShiftDate, startTime: newShiftStartTime, endTime: newShiftEndTime,
-      ratePerHour: newShiftRate ? Number(newShiftRate) : null, notes: newShiftNotes.trim() || null,
+    const targetDates = newShiftDates.length > 1 ? newShiftDates : [newShiftDate];
+    const slots = Math.max(1, Math.min(6, newShiftSlots));
+    const baseInput = {
+      title: newShiftTitle.trim(),
+      facilityId: newShiftFacilityId || null,
+      departmentId: newShiftDepartmentId || null,
+      workerId: newShiftWorkerId,
+      workDate: targetDates[0],
+      startTime: newShiftStartTime,
+      endTime: newShiftEndTime,
+      ratePerHour: newShiftRate ? Number(newShiftRate) : null,
+      notes: newShiftNotes.trim() || null,
     };
-    const validation = parseEmployeeScheduleShiftInput(input);
+    const validation = parseEmployeeScheduleShiftInput(baseInput);
     if (!validation.ok) { setCreateShiftError(validation.error); return; }
     setCreateShiftError(null);
-    const isPastDate = newShiftDate < easternDateString(new Date());
-    if (isPastDate && !window.confirm("This shift date is in the past. Create it anyway?")) return;
+    const todayIso = easternDateString(new Date());
+    const hasPastDate = targetDates.some((date) => date < todayIso);
+    if (hasPastDate && !window.confirm("This shift date is in the past. Create it anyway?")) return;
     if (newShiftEndTime < newShiftStartTime && !window.confirm("This overnight shift ends on the following day. Create it anyway?")) return;
 
-    const localConflict = findLoadedOverlap(
-      newShiftWorkerId,
-      newShiftDate,
-      newShiftStartTime,
-      newShiftEndTime
-    );
-    if (localConflict) {
-      toast.error(
-        formatEmployeeShiftOverlapMessage({
-          title: localConflict.title,
-          workDate: localConflict.workDate.slice(0, 10),
-          startTime: localConflict.startTime,
-          endTime: localConflict.endTime,
-        })
+    for (const date of targetDates) {
+      const localConflict = findLoadedOverlap(
+        newShiftWorkerId,
+        date,
+        newShiftStartTime,
+        newShiftEndTime
       );
-      return;
+      if (localConflict) {
+        toast.error(
+          formatEmployeeShiftOverlapMessage({
+            title: localConflict.title,
+            workDate: localConflict.workDate.slice(0, 10),
+            startTime: localConflict.startTime,
+            endTime: localConflict.endTime,
+          })
+        );
+        return;
+      }
     }
 
     setSavingShift(true);
     try {
-      const res = await fetch("/api/admin/scheduling/week", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...input, confirmPastDate: isPastDate }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Failed to create shift.");
+      let createdCount = 0;
+      for (const date of targetDates) {
+        for (let slotIndex = 0; slotIndex < slots; slotIndex += 1) {
+          const workerForSlot = slotIndex === 0 ? newShiftWorkerId : "";
+          const payload = {
+            ...baseInput,
+            workDate: date,
+            workerId: workerForSlot,
+            confirmPastDate: date < todayIso,
+          };
+          const res = await fetch("/api/admin/scheduling/week", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || "Failed to create shift.");
+          }
+          createdCount += 1;
+        }
       }
 
-      toast.success("Shift created successfully!");
+      toast.success(
+        createdCount === 1
+          ? "Shift created successfully!"
+          : `${createdCount} shifts created successfully!`
+      );
       setAddShiftOpen(false);
       setNewShiftTitle("");
       setNewShiftNotes("");
       setNewShiftRate("");
+      setNewShiftDates([]);
+      setNewShiftSlots(1);
       await loadSchedule();
     } catch (err) {
       setCreateShiftError(err instanceof Error ? err.message : "Error creating shift.");
@@ -1451,13 +1676,45 @@ export default function SchedulePageClient() {
                 type="button"
                 aria-pressed={coverageSummaryOn}
                 onClick={() => setCoverageSummary(!coverageSummaryOn)}
+                style={
+                  coverageSummaryOn
+                    ? {
+                        borderColor: "var(--brand-primary,#BC8B41)",
+                        color: "var(--brand-primary,#BC8B41)",
+                        backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 8%, white)",
+                      }
+                    : undefined
+                }
                 className={`inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition ${
                   coverageSummaryOn
-                    ? "border-[#155DFC] bg-white text-[#155DFC]"
+                    ? ""
                     : "border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]"
                 }`}
               >
                 Coverage
+              </button>
+            ) : null}
+            {!isSmb && scheduleView !== "list" && calendarRangeView !== "month" && urlLayout === "coverage" ? (
+              <button
+                type="button"
+                aria-pressed={groupByDepartment}
+                onClick={() => setGroupByDepartment((current) => !current)}
+                style={
+                  groupByDepartment
+                    ? {
+                        borderColor: "var(--brand-primary,#BC8B41)",
+                        color: "var(--brand-primary,#BC8B41)",
+                        backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 8%, white)",
+                      }
+                    : undefined
+                }
+                className={`inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+                  groupByDepartment
+                    ? ""
+                    : "border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]"
+                }`}
+              >
+                By department
               </button>
             ) : null}
             {scheduleView !== "list" && calendarRangeView !== "month" && urlLayout === "coverage" ? (
@@ -1470,9 +1727,18 @@ export default function SchedulePageClient() {
                     return !current;
                   });
                 }}
+                style={
+                  selectMode
+                    ? {
+                        borderColor: "var(--brand-primary,#BC8B41)",
+                        color: "var(--brand-primary,#BC8B41)",
+                        backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 8%, white)",
+                      }
+                    : undefined
+                }
                 className={`inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition ${
                   selectMode
-                    ? "border-[#155DFC] bg-white text-[#155DFC]"
+                    ? ""
                     : "border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]"
                 }`}
               >
@@ -1485,6 +1751,77 @@ export default function SchedulePageClient() {
               className="h-[30px] cursor-pointer rounded-[8px] px-2.5 text-[11px] font-semibold text-[#64748B] transition hover:bg-white hover:text-[#0F172A]"
             >
               Clear filters
+            </button>
+          </div>
+        ) : null}
+        {(activeSecondaryFilterCount > 0 || employeeFilters.worker !== "all" || openOnly) ? (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2E8F0] bg-white px-3 py-2 text-xs sm:px-4">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Active:</span>
+            {selectedFacility !== "all" ? (
+              <button
+                type="button"
+                onClick={() => setSelectedFacility("all")}
+                style={{
+                  borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
+                  backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 7%, white)",
+                  color: "var(--brand-secondary,#012352)",
+                }}
+                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold"
+              >
+                {siteTerms.one}: {facilities.find((f) => f.id === selectedFacility)?.name ?? "Selected"}
+                <X className="h-3 w-3" aria-hidden />
+              </button>
+            ) : null}
+            {employeeFilters.worker !== "all" ? (
+              <button
+                type="button"
+                onClick={() => setEmployeeFilters((c) => ({ ...c, worker: "all" }))}
+                style={{
+                  borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
+                  backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 7%, white)",
+                  color: "var(--brand-secondary,#012352)",
+                }}
+                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold"
+              >
+                Worker: {employees.find((e) => e.id === employeeFilters.worker)?.name ?? "Selected"}
+                <X className="h-3 w-3" aria-hidden />
+              </button>
+            ) : null}
+            {secondaryFilters
+              .filter((f) => employeeFilters[f.key] !== "all")
+              .map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setEmployeeFilters((c) => ({ ...c, [f.key]: "all" }))}
+                  style={{
+                    borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
+                    backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 7%, white)",
+                    color: "var(--brand-secondary,#012352)",
+                  }}
+                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold"
+                >
+                  {f.label}: {employeeFilters[f.key]}
+                  <X className="h-3 w-3" aria-hidden />
+                </button>
+              ))}
+            {openOnly ? (
+              <button
+                type="button"
+                onClick={toggleOpenOnly}
+                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[11px] font-semibold text-[#B91C1C]"
+              >
+                Open shifts only
+                <X className="h-3 w-3" aria-hidden />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              style={{ color: "var(--brand-primary,#BC8B41)" }}
+              className="ml-1 cursor-pointer text-[11px] font-semibold hover:underline"
+            >
+              Clear all
             </button>
           </div>
         ) : null}
@@ -1595,7 +1932,14 @@ export default function SchedulePageClient() {
         ) : urlLayout === "coverage" ? (
           <div className="max-h-[calc(100vh-210px)] min-h-[360px] overflow-auto bg-[#F8FAFC] px-3 pb-16 [-webkit-overflow-scrolling:touch] sm:px-4">
             {clipboard ? (
-              <div className="mb-2 flex flex-wrap items-center gap-2 rounded-[10px] border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-2 text-xs text-[#1D4ED8]">
+              <div
+                style={{
+                  borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
+                  backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 6%, white)",
+                  color: "var(--brand-secondary,#012352)",
+                }}
+                className="mb-2 mt-2 flex flex-wrap items-center gap-2 rounded-[10px] border px-3 py-2 text-xs"
+              >
                 <span>
                   {clipboard.items.length} cell{clipboard.items.length === 1 ? "" : "s"} copied. Paste them into this range as open shifts.
                 </span>
@@ -1603,7 +1947,8 @@ export default function SchedulePageClient() {
                   type="button"
                   disabled={bulkBusy}
                   onClick={handleBulkPaste}
-                  className="h-7 cursor-pointer rounded-[8px] bg-[#155DFC] px-2.5 font-semibold text-white disabled:opacity-60"
+                  style={{ backgroundColor: "var(--brand-primary,#BC8B41)" }}
+                  className="h-7 cursor-pointer rounded-[8px] px-2.5 font-semibold text-white transition hover:brightness-95 disabled:opacity-60"
                 >
                   Paste into this range
                 </button>
@@ -1629,9 +1974,12 @@ export default function SchedulePageClient() {
                 onCoverageSummaryChange={setCoverageSummary}
                 selectMode={selectMode}
                 selectedKeys={selectedKeys}
+                hasClipboard={Boolean(clipboard)}
                 onToggleSelect={toggleSelect}
                 onToggleDaySelect={toggleDaySelect}
-                onOpenShift={(shift) => openShiftModal(shift, "view")}
+                onCopyCell={handleCopySingleCell}
+                onPasteCell={handlePasteAtDate}
+                onOpenCell={openCoverageCell}
                 onAddShift={(prefill) => openAddShift(prefill)}
                 onClearFilters={clearAllFilters}
                 hasActiveFilters={activeSecondaryFilterCount > 0 || employeeFilters.worker !== "all" || openOnly}
@@ -1654,8 +2002,12 @@ export default function SchedulePageClient() {
                 showCoverageToggle={showCoverageSummaryControls}
                 coverageDayStats={coverageDayStats}
                 onCoverageSummaryChange={setCoverageSummary}
-                onOpenShift={(shift) => openShiftModal(shift, "view")}
+                onOpenShift={openSingleShiftDrawer}
                 onAddShift={(workerId, dateKey) => openAddShift({ date: dateKey, workerId })}
+                onAssignOpenShift={async (shift, workerId) => {
+                  await handleAssignWorker(shift, workerId);
+                }}
+                onMoveShift={handleMoveWorkerShift}
               />
             )}
           </div>
@@ -1672,7 +2024,7 @@ export default function SchedulePageClient() {
           />
         ) : null}
         {scheduleView !== "list" ? (
-          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-[#E2E8F0] bg-white px-4 py-2.5 sm:px-5" aria-label="Schedule summary">
+          <div className="relative flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-[#E2E8F0] bg-white px-4 py-2.5 sm:px-5" aria-label="Schedule summary">
             <span className="inline-flex items-baseline gap-1.5">
               <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Scheduled hours</small>
               <b className="text-[15px] text-[#0F172A]">{Math.round(coverageSummary.hours).toLocaleString("en-US")}h</b>
@@ -1695,12 +2047,74 @@ export default function SchedulePageClient() {
                 {coverageSummary.overtime}h
               </b>
             </span>
-            <span className="ml-auto inline-flex items-baseline gap-1.5">
-              <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Showing</small>
-              <b className="text-[12.5px] text-[#0F172A]">
-                {calendarRangeView === "day" ? "1 day" : calendarRangeView === "week" ? "1 week" : calendarRangeView === "2week" ? "2 weeks" : calendarRangeView === "month" ? "Month" : `${rangeLength} days`}
-              </b>
-            </span>
+            {coverageSummary.payroll.ratedCount > 0 ? (
+              <span className="inline-flex items-baseline gap-1.5">
+                <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Est. payroll</small>
+                <b className="text-[15px] text-[#0F172A]">
+                  ${coverageSummary.payroll.total.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+                </b>
+              </span>
+            ) : null}
+            <div className="ml-auto flex items-center gap-4">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setStatusKeyOpen((open) => !open)}
+                  aria-expanded={statusKeyOpen}
+                  style={{ color: "var(--brand-secondary,#012352)" }}
+                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold hover:underline"
+                >
+                  <HelpCircle className="h-3.5 w-3.5" aria-hidden />
+                  Status key
+                </button>
+                {statusKeyOpen ? (
+                  <div
+                    role="dialog"
+                    aria-label="Schedule status key"
+                    className="absolute bottom-8 right-0 z-40 w-[270px] rounded-[12px] border border-[#E2E8F0] bg-white p-3 text-xs shadow-xl"
+                  >
+                    <div className="mb-2 flex items-center justify-between font-bold text-[#0F172A]">
+                      <span>Status key</span>
+                      <button
+                        type="button"
+                        onClick={() => setStatusKeyOpen(false)}
+                        aria-label="Close status key"
+                        className="cursor-pointer rounded p-0.5 text-[#94A3B8] hover:text-[#0F172A]"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    </div>
+                    <div className="space-y-2 text-[11.5px]">
+                      <div className="flex items-center gap-2">
+                        <span className="h-3.5 w-1.5 rounded-full bg-[#10B981]" aria-hidden />
+                        <span><b>Covered</b> · all slots assigned</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="h-3.5 w-1.5 rounded-full bg-[#F59E0B]" aria-hidden />
+                        <span><b>Partial</b> · ≥50% of slots filled</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="h-3.5 w-1.5 rounded-full bg-[#EF4444]" aria-hidden />
+                        <span><b>Open / Gap</b> · under 50% filled</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="h-3 w-5 rounded bg-[repeating-linear-gradient(-45deg,#F1F5F9,#F1F5F9_3px,#E2E8F0_3px,#E2E8F0_6px)] border border-[#CBD5E1]" aria-hidden />
+                        <span><b>Time off</b> · approved PTO</span>
+                      </div>
+                      <div className="border-t border-[#F1F5F9] pt-1.5 text-[11px] text-[#64748B]">
+                        Bottom bar shows 24h coverage: green = filled, red = open, amber = gap.
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+              <span className="inline-flex items-baseline gap-1.5">
+                <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Showing</small>
+                <b className="text-[12.5px] text-[#0F172A]">
+                  {calendarRangeView === "day" ? "1 day" : calendarRangeView === "week" ? "1 week" : calendarRangeView === "2week" ? "2 weeks" : calendarRangeView === "month" ? "Month" : `${rangeLength} days`}
+                </b>
+              </span>
+            </div>
           </div>
         ) : null}
       </div>
@@ -2067,6 +2481,85 @@ export default function SchedulePageClient() {
                 />
               </div>
 
+              <div>
+                <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                    Quick presets:
+                  </span>
+                  {SHIFT_TIME_PRESETS.map((preset) => {
+                    const active = newShiftStartTime === preset.start && newShiftEndTime === preset.end;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setNewShiftStartTime(preset.start);
+                          setNewShiftEndTime(preset.end);
+                        }}
+                        style={
+                          active
+                            ? {
+                                borderColor: "var(--brand-primary,#BC8B41)",
+                                backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 12%, white)",
+                                color: "var(--brand-secondary,#012352)",
+                              }
+                            : undefined
+                        }
+                        className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                          active
+                            ? ""
+                            : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {newShiftDates.length > 1 ? (
+                <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+                  <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-[#334155]">
+                    <span>Selected days ({newShiftDates.length})</span>
+                    <button
+                      type="button"
+                      onClick={() => setNewShiftDates([])}
+                      className="cursor-pointer text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A]"
+                    >
+                      Use single date
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {newShiftDates.map((date) => (
+                      <span
+                        key={date}
+                        style={{
+                          borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
+                          backgroundColor: "#FFFFFF",
+                          color: "var(--brand-secondary,#012352)",
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+                      >
+                        {formatEastern(date, { weekday: "short", month: "short", day: "numeric" })}
+                        {newShiftDates.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewShiftDates((cur) => cur.filter((d) => d !== date))
+                            }
+                            aria-label={`Remove ${date}`}
+                            className="cursor-pointer text-[#94A3B8] hover:text-[#0F172A]"
+                          >
+                            <X className="h-3 w-3" aria-hidden />
+                          </button>
+                        ) : null}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#334155]">
@@ -2076,7 +2569,10 @@ export default function SchedulePageClient() {
                     type="date"
                     required
                     value={newShiftDate}
-                    onChange={(e) => setNewShiftDate(e.target.value)}
+                    onChange={(e) => {
+                      setNewShiftDate(e.target.value);
+                      if (newShiftDates.length > 1) setNewShiftDates([]);
+                    }}
                     className={modalPickerFieldClassName}
                   />
                 </div>
@@ -2099,6 +2595,38 @@ export default function SchedulePageClient() {
                     onChange={(e) => setNewShiftEndTime(e.target.value)}
                     className={`${modalPickerFieldClassName} [&::-webkit-calendar-picker-indicator]:cursor-pointer`}
                   />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <div>
+                  <div className="text-xs font-semibold text-[#334155]">Slots per day</div>
+                  <div className="text-[11px] text-[#64748B]">
+                    {newShiftSlots > 1 && newShiftWorkerId
+                      ? "First slot assigned; additional slots created as open shifts"
+                      : "Create multiple open slots at once"}
+                  </div>
+                </div>
+                <div className="inline-flex h-8 items-center rounded-[8px] border border-[#CBD5E1] bg-white">
+                  <button
+                    type="button"
+                    aria-label="Decrease slots"
+                    onClick={() => setNewShiftSlots((n) => Math.max(1, n - 1))}
+                    className="h-full w-8 cursor-pointer text-sm font-bold text-[#334155] hover:bg-[#F8FAFC]"
+                  >
+                    −
+                  </button>
+                  <span className="w-7 text-center text-xs font-bold text-[#0F172A]">
+                    {newShiftSlots}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase slots"
+                    onClick={() => setNewShiftSlots((n) => Math.min(6, n + 1))}
+                    className="h-full w-8 cursor-pointer text-sm font-bold text-[#334155] hover:bg-[#F8FAFC]"
+                  >
+                    +
+                  </button>
                 </div>
               </div>
 
@@ -2149,6 +2677,28 @@ export default function SchedulePageClient() {
             </form>
           </div>
         </div>
+      ) : null}
+      {cellDrawer ? (
+        <ScheduleCellDrawer
+          target={cellDrawer}
+          employees={employees}
+          allShifts={shifts}
+          offRecords={offRecords}
+          siteLabel={siteTerms.one}
+          busy={drawerBusy}
+          onClose={() => setCellDrawer(null)}
+          onAddShift={() => {
+            const { dateKey, facilityId, departmentId, position } = cellDrawer;
+            setCellDrawer(null);
+            openAddShift({ date: dateKey, facilityId, departmentId, title: position });
+          }}
+          onEditShift={(shift) => {
+            setCellDrawer(null);
+            openShiftModal(shift, "edit");
+          }}
+          onAssignWorker={handleAssignWorker}
+          onDeleteShift={handleDrawerDeleteShift}
+        />
       ) : null}
     </div>
   );

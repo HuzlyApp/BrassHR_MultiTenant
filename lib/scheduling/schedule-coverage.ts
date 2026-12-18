@@ -219,6 +219,8 @@ export function buildCoverageGroups(input: {
   clients: ReadonlyArray<CoverageClient>;
   /** SMB has no client tier; Staffing groups locations under their client. */
   groupByClient: boolean;
+  /** When false, rows under each location are shown without department sub-headers. */
+  groupByDepartment?: boolean;
 }): CoverageGroup[] {
   const facilityById = new Map(input.facilities.map((facility) => [facility.id, facility]));
   const clientById = new Map(input.clients.map((client) => [client.id, client]));
@@ -236,7 +238,9 @@ export function buildCoverageGroups(input: {
       locations.set(locationId, location);
     }
     const position = shiftPosition(shift);
-    const departmentId = shift.departmentId?.trim() || null;
+    const useDepartment = input.groupByDepartment !== false;
+    const departmentId = useDepartment ? shift.departmentId?.trim() || null : null;
+    const departmentName = useDepartment ? shift.department?.trim() || null : null;
     const rowKey = `${locationId}|${departmentId ?? ""}|${position.toLowerCase()}`;
     let row = location.rows.get(rowKey);
     if (!row) {
@@ -245,7 +249,7 @@ export function buildCoverageGroups(input: {
         position,
         abbreviation: positionAbbreviation(position),
         departmentId,
-        department: shift.department?.trim() || null,
+        department: departmentName,
         facilityId,
         cells: new Map(),
         stats: coverageStats([]),
@@ -373,4 +377,15 @@ export function overtimeHours(shifts: ReadonlyArray<EmployeeScheduleShift>, week
   let overtimeMinutes = 0;
   for (const minutes of minutesByWorkerWeek.values()) overtimeMinutes += Math.max(0, minutes - weeklyLimitHours * 60);
   return Math.round((overtimeMinutes / 60) * 10) / 10;
+}
+
+export function estimatedPayrollCost(shifts: ReadonlyArray<EmployeeScheduleShift>): { total: number; ratedCount: number } {
+  let total = 0;
+  let ratedCount = 0;
+  for (const shift of shifts) {
+    if (shift.ratePerHour == null || !Number.isFinite(shift.ratePerHour)) continue;
+    ratedCount += 1;
+    total += (shiftMinutes(shift) / 60) * shift.ratePerHour;
+  }
+  return { total: Math.round(total * 100) / 100, ratedCount };
 }

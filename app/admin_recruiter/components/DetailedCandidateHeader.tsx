@@ -223,7 +223,7 @@ export default function DetailedCandidateHeader({
 
       <div className="grid min-w-0 max-w-full gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(260px,350px)]">
         <div className="min-w-0 max-w-full overflow-hidden rounded-lg border border-[#E5E7EB] bg-white p-3 max-[599px]:p-3 sm:p-5">
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:flex-row lg:items-start lg:justify-start lg:gap-8">
             <div className="flex min-w-0 items-start gap-3 max-[599px]:gap-2.5 sm:gap-4">
               <div className="relative shrink-0">
                 <CandidateAvatarIcon
@@ -283,7 +283,7 @@ export default function DetailedCandidateHeader({
               </div>
             </div>
 
-            <div className="w-full min-w-0 max-w-full shrink-0 space-y-2.5 overflow-hidden border-t border-[#E5E7EB] pt-4 text-sm max-[599px]:text-xs lg:w-[280px] lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+            <div className="w-full min-w-0 max-w-full shrink-0 space-y-2.5 overflow-hidden border-t border-[#E5E7EB] pt-4 text-sm max-[599px]:text-xs lg:w-[320px] lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
               <MetaRow label="Application Date" value={applicationDate?.trim() || "—"} />
               {/* Internal job ID is not shown on the applicant details screen.
               {jobId?.trim() ? <MetaRow label="Job ID" value={jobId.trim()} breakAll /> : null}
@@ -292,7 +292,7 @@ export default function DetailedCandidateHeader({
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <span className="shrink-0 text-[#6B7280]">Current Status</span>
                 {displayStatus && displayStatus !== "—" ? (
-                  <span className="inline-flex max-w-[60%] whitespace-normal break-words rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-xs font-medium text-[#166534]">
+                  <span className="inline-flex max-w-[70%] whitespace-normal break-words rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-xs font-medium text-[#166534]">
                     {displayStatus}
                   </span>
                 ) : (
@@ -348,7 +348,7 @@ function MetaRow({
     <div className="flex min-w-0 items-start justify-between gap-3">
       <span className="shrink-0 text-[#6B7280]">{label}</span>
       <span
-        className={`min-w-0 max-w-[65%] text-right font-semibold text-[#012352] ${
+        className={`min-w-0 max-w-[70%] text-right font-semibold text-[#012352] ${
           breakAll ? "break-all" : "truncate"
         }`}
         title={value}
