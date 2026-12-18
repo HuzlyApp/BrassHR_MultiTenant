@@ -339,4 +339,52 @@ describe("coverage grid (Week View)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Status key" }));
     expect(screen.getByRole("dialog", { name: "Schedule status key" })).toBeInTheDocument();
   });
+
+  it("opens the needs-attention inbox drawer and shows call-out status", async () => {
+    mocks.fetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () =>
+        url.includes("who-is-off")
+          ? { records: [] }
+          : url.includes("day-notes")
+            ? { notes: [] }
+            : url.includes("/departments")
+              ? { departments: [] }
+              : url.includes("/facilities")
+                ? {
+                    clients: [{ id: "client-1", name: "Oakridge Regional Health" }],
+                    facilities: [{ id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" }],
+                  }
+                : {
+                    employees: [{ id: "employee-a", name: "Maria Lopez", jobRole: "Registered Nurse" }],
+                    shifts: [
+                      {
+                        id: "rn-callout",
+                        workerId: "",
+                        workDate: today,
+                        startTime: "14:00",
+                        endTime: "22:00",
+                        title: "Registered Nurse",
+                        facilityId: "fac-1",
+                        facility: "Raleigh Main Campus",
+                        departmentId: null,
+                        department: null,
+                        ratePerHour: 50,
+                        notes: null,
+                        status: "callout",
+                        calloutBy: "employee-a",
+                        calloutReason: "Flu",
+                      },
+                    ],
+                    meta: {},
+                  },
+    }));
+
+    render(<SchedulePageClient />);
+    const attentionBtn = await screen.findByRole("button", { name: /Needs attention \(1\)/ });
+    fireEvent.click(attentionBtn);
+    const inbox = screen.getByRole("dialog", { name: "Needs attention inbox" });
+    expect(inbox).toHaveTextContent("Maria Lopez called out");
+    expect(inbox).toHaveTextContent("Flu");
+  });
 });

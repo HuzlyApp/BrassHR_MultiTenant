@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   AlertTriangle,
+  Bell,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -23,6 +24,8 @@ import {
   Plane,
   Plus,
   SlidersHorizontal,
+  StickyNote,
+  Trash2,
   User,
   X,
 } from "lucide-react";
@@ -31,6 +34,7 @@ import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
 import type { ScheduleViewMode } from "@/app/admin_recruiter/scheduling/SchedulingSubNav";
+import ScheduleAttentionDrawer from "@/app/admin_recruiter/scheduling/ScheduleAttentionDrawer";
 import ScheduleCellDrawer, {
   type ScheduleCellDrawerTarget,
 } from "@/app/admin_recruiter/scheduling/ScheduleCellDrawer";
@@ -41,9 +45,13 @@ import ScheduleCoverageGrid, {
 import ScheduleMonthGrid from "@/app/admin_recruiter/scheduling/ScheduleMonthGrid";
 import ScheduleWorkersGrid from "@/app/admin_recruiter/scheduling/ScheduleWorkersGrid";
 import ScheduleBulkBar from "@/app/admin_recruiter/scheduling/ScheduleBulkBar";
+import type { ScheduleDayNote } from "@/app/api/admin/scheduling/day-notes/route";
+import type { ShiftStatusAction } from "@/lib/scheduling/employee-schedule-service";
 import {
   buildCoverageGroups,
+  computeScheduleAttentionItems,
   coverageStats,
+  estimatedBillingAndMargin,
   estimatedPayrollCost,
   overtimeHours,
   readCoverageSummaryPreference,
@@ -80,6 +88,10 @@ import {
   parseEmployeeScheduleShiftInput,
   calendarViewRange,
   matchesScheduleEmployeeFilters,
+  SCHEDULE_SHIFT_TAGS,
+  SHIFT_REPEAT_OPTIONS,
+  UNPAID_BREAK_OPTIONS,
+  type ShiftRepeatRule,
   type ScheduleEmployeeFilters,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
@@ -266,6 +278,12 @@ export default function SchedulePageClient() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [cellDrawer, setCellDrawer] = useState<ScheduleCellDrawerTarget | null>(null);
   const [drawerBusy, setDrawerBusy] = useState(false);
+  const [attentionOpen, setAttentionOpen] = useState(false);
+  const [dayNotes, setDayNotes] = useState<ScheduleDayNote[]>([]);
+  const [dayNotesDate, setDayNotesDate] = useState<string | null>(null);
+  const [newDayNoteText, setNewDayNoteText] = useState("");
+  const [savingDayNote, setSavingDayNote] = useState(false);
+  const [selectedTag, setSelectedTag] = useState<string>("all");
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
   const [draftStart, setDraftStart] = useState(() => easternDateString(initialRange.start));
   const [draftEnd, setDraftEnd] = useState(() => easternDateString(initialRange.end));
@@ -302,6 +320,11 @@ export default function SchedulePageClient() {
   const [newShiftStartTime, setNewShiftStartTime] = useState("08:00");
   const [newShiftEndTime, setNewShiftEndTime] = useState("17:00");
   const [newShiftRate, setNewShiftRate] = useState("");
+  const [newShiftBillRate, setNewShiftBillRate] = useState("");
+  const [newShiftUnpaidBreak, setNewShiftUnpaidBreak] = useState<number>(0);
+  const [newShiftRepeatRule, setNewShiftRepeatRule] = useState<ShiftRepeatRule | "">("");
+  const [newShiftTags, setNewShiftTags] = useState<string[]>([]);
+  const [newShiftMoreOpen, setNewShiftMoreOpen] = useState(false);
   const [newShiftNotes, setNewShiftNotes] = useState("");
 
   // Edit shift form state
@@ -313,6 +336,11 @@ export default function SchedulePageClient() {
   const [editShiftStartTime, setEditShiftStartTime] = useState("08:00");
   const [editShiftEndTime, setEditShiftEndTime] = useState("17:00");
   const [editShiftRate, setEditShiftRate] = useState("");
+  const [editShiftBillRate, setEditShiftBillRate] = useState("");
+  const [editShiftUnpaidBreak, setEditShiftUnpaidBreak] = useState<number>(0);
+  const [editShiftRepeatRule, setEditShiftRepeatRule] = useState<ShiftRepeatRule | "">("");
+  const [editShiftTags, setEditShiftTags] = useState<string[]>([]);
+  const [editShiftMoreOpen, setEditShiftMoreOpen] = useState(false);
   const [editShiftNotes, setEditShiftNotes] = useState("");
 
   const rangeDays = useMemo(
@@ -392,9 +420,10 @@ export default function SchedulePageClient() {
       });
       if (selectedFacility !== "all") offParams.set("facility", selectedFacility);
 
-      const [weekRes, offRes] = await Promise.all([
+      const [weekRes, offRes, notesRes] = await Promise.all([
         fetch(`/api/admin/scheduling/week?${params.toString()}`),
         fetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`),
+        fetch(`/api/admin/scheduling/day-notes?${params.toString()}`).catch(() => null),
       ]);
 
       if (!weekRes.ok) {
@@ -416,6 +445,13 @@ export default function SchedulePageClient() {
       } else {
         const offData = (await offRes.json().catch(() => ({}))) as { records?: OffRecord[] };
         setOffRecords(Array.isArray(offData.records) ? offData.records : []);
+      }
+
+      if (notesRes && notesRes.ok) {
+        const notesData = (await notesRes.json().catch(() => ({}))) as { notes?: ScheduleDayNote[] };
+        setDayNotes(Array.isArray(notesData.notes) ? notesData.notes : []);
+      } else {
+        setDayNotes([]);
       }
     } catch {
       setEmployees([]);
@@ -540,14 +576,28 @@ export default function SchedulePageClient() {
 
   const filteredEmployees = useMemo(() => employees.filter((employee) => matchesScheduleEmployeeFilters(employee, employeeFilters)), [employees, employeeFilters]);
   const openOnly = searchParams.get("open") === "1";
+  const matchesSelectedTag = useCallback(
+    (shift: EmployeeScheduleShift) =>
+      selectedTag === "all" || (Array.isArray(shift.tags) && shift.tags.includes(selectedTag)),
+    [selectedTag],
+  );
   const filteredShifts = useMemo(() => {
     const ids = new Set(filteredEmployees.map((employee) => employee.id));
     const hasEmployeeFilters = Object.values(employeeFilters).some((value) => value !== "all");
-    return shifts.filter((shift) => shift.workerId ? !openOnly && ids.has(shift.workerId) : !hasEmployeeFilters);
-  }, [filteredEmployees, shifts, employeeFilters, openOnly]);
+    return shifts.filter(
+      (shift) =>
+        matchesSelectedTag(shift) &&
+        (shift.workerId ? !openOnly && ids.has(shift.workerId) : !hasEmployeeFilters),
+    );
+  }, [filteredEmployees, shifts, employeeFilters, openOnly, matchesSelectedTag]);
   const scheduledHours = useMemo(() => filteredShifts.reduce((minutes, shift) => {
     const interval = shiftIntervalMinutes({ ...shift, workDate: shift.workDate.slice(0, 10) });
-    return minutes + (interval ? interval.end - interval.start : 0);
+    if (!interval) return minutes;
+    const breakMins =
+      typeof shift.unpaidBreakMinutes === "number" && Number.isFinite(shift.unpaidBreakMinutes)
+        ? Math.max(0, shift.unpaidBreakMinutes)
+        : 0;
+    return minutes + Math.max(0, interval.end - interval.start - breakMins);
   }, 0) / 60, [filteredShifts]);
 
   /**
@@ -557,8 +607,12 @@ export default function SchedulePageClient() {
   const coverageShifts = useMemo(() => {
     const ids = new Set(filteredEmployees.map((employee) => employee.id));
     const hasEmployeeFilters = Object.values(employeeFilters).some((value) => value !== "all");
-    return shifts.filter((shift) => (shift.workerId ? ids.has(shift.workerId) : !hasEmployeeFilters));
-  }, [filteredEmployees, shifts, employeeFilters]);
+    return shifts.filter(
+      (shift) =>
+        matchesSelectedTag(shift) &&
+        (shift.workerId ? ids.has(shift.workerId) : !hasEmployeeFilters),
+    );
+  }, [filteredEmployees, shifts, employeeFilters, matchesSelectedTag]);
   const coverageGroups = useMemo(
     () =>
       buildCoverageGroups({
@@ -576,9 +630,21 @@ export default function SchedulePageClient() {
       hours: sumScheduledHours(coverageShifts),
       overtime: overtimeHours(coverageShifts),
       payroll: estimatedPayrollCost(coverageShifts),
+      billing: estimatedBillingAndMargin(coverageShifts),
     }),
     [coverageShifts]
   );
+  const attentionItems = useMemo(
+    () => computeScheduleAttentionItems({ shifts: coverageShifts, employees }),
+    [coverageShifts, employees],
+  );
+  const dayNoteCountByDate = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const note of dayNotes) {
+      map.set(note.noteDate, (map.get(note.noteDate) ?? 0) + 1);
+    }
+    return map;
+  }, [dayNotes]);
   const showCoverageSummaryControls = calendarRangeView === "week" || calendarRangeView === "2week";
   const coverageDayStats = useMemo(() => {
     const byDay = new Map<string, typeof coverageShifts>();
@@ -731,6 +797,11 @@ export default function SchedulePageClient() {
     setNewShiftFacilityId(prefill?.facilityId ?? "");
     setNewShiftDepartmentId(prefill?.departmentId ?? "");
     if (prefill?.title !== undefined) setNewShiftTitle(prefill.title);
+    setNewShiftBillRate("");
+    setNewShiftUnpaidBreak(0);
+    setNewShiftRepeatRule("");
+    setNewShiftTags([]);
+    setNewShiftMoreOpen(false);
     setCreateShiftError(null);
     setAddShiftOpen(true);
   };
@@ -897,6 +968,103 @@ export default function SchedulePageClient() {
       toast.error(error instanceof Error ? error.message : "Failed to update assignment.");
     } finally {
       setDrawerBusy(false);
+    }
+  };
+
+  const handleTransitionShiftStatus = async (
+    shift: EmployeeScheduleShift,
+    action: ShiftStatusAction,
+    reason?: string | null,
+  ) => {
+    setDrawerBusy(true);
+    try {
+      const response = await fetch("/api/admin/scheduling/week", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: shift.id, action, reason: reason ?? null }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        shift?: EmployeeScheduleShift;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || "Failed to update shift status.");
+      const updated = payload.shift ?? shift;
+      setShifts((current) => current.map((item) => (item.id === shift.id ? updated : item)));
+      setCellDrawer((current) =>
+        current
+          ? {
+              ...current,
+              shifts: current.shifts.map((item) => (item.id === shift.id ? updated : item)),
+              initialShiftId: shift.id,
+            }
+          : null,
+      );
+      const label =
+        action === "confirm"
+          ? "Shift marked confirmed."
+          : action === "request_confirmation"
+            ? "Shift marked unconfirmed."
+            : action === "callout"
+              ? "Call-out recorded and shift reopened."
+              : "Call-out cleared.";
+      toast.success(label);
+      await loadSchedule();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to update shift status.");
+    } finally {
+      setDrawerBusy(false);
+    }
+  };
+
+  const handleSaveDayNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dayNotesDate || savingDayNote) return;
+    const text = newDayNoteText.trim();
+    if (!text) {
+      toast.error("Enter a note before saving.");
+      return;
+    }
+    setSavingDayNote(true);
+    try {
+      const response = await fetch("/api/admin/scheduling/day-notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          noteDate: dayNotesDate,
+          noteText: text,
+          facilityId: selectedFacility !== "all" ? selectedFacility : null,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        note?: ScheduleDayNote;
+        error?: string;
+      };
+      if (!response.ok || !payload.note) {
+        throw new Error(payload.error || "Failed to save day note.");
+      }
+      setDayNotes((current) => [...current, payload.note!]);
+      setNewDayNoteText("");
+      toast.success("Day note added.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save day note.");
+    } finally {
+      setSavingDayNote(false);
+    }
+  };
+
+  const handleDeleteDayNote = async (noteId: string) => {
+    try {
+      const response = await fetch("/api/admin/scheduling/day-notes", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: noteId }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(payload.error || "Failed to delete day note.");
+      setDayNotes((current) => current.filter((item) => item.id !== noteId));
+      toast.success("Day note removed.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to delete day note.");
     }
   };
 
@@ -1073,6 +1241,7 @@ export default function SchedulePageClient() {
   const clearAllFilters = () => {
     setEmployeeFilters({ worker: "all", client: "all", position: "all", location: "all", status: "all" });
     setSelectedFacility("all");
+    setSelectedTag("all");
     if (openOnly) {
       const params = new URLSearchParams(searchParams.toString());
       params.delete("open");
@@ -1210,6 +1379,10 @@ export default function SchedulePageClient() {
             ...baseInput,
             workDate: date,
             workerId: workerForSlot,
+            billRatePerHour: newShiftBillRate ? Number(newShiftBillRate) : null,
+            unpaidBreakMinutes: newShiftUnpaidBreak,
+            repeatRule: newShiftRepeatRule || null,
+            tags: newShiftTags,
             confirmPastDate: date < todayIso,
           };
           const res = await fetch("/api/admin/scheduling/week", {
@@ -1234,6 +1407,11 @@ export default function SchedulePageClient() {
       setNewShiftTitle("");
       setNewShiftNotes("");
       setNewShiftRate("");
+      setNewShiftBillRate("");
+      setNewShiftUnpaidBreak(0);
+      setNewShiftRepeatRule("");
+      setNewShiftTags([]);
+      setNewShiftMoreOpen(false);
       setNewShiftDates([]);
       setNewShiftSlots(1);
       await loadSchedule();
@@ -1256,6 +1434,18 @@ export default function SchedulePageClient() {
     setEditShiftStartTime(toTimeInputValue(shift.startTime));
     setEditShiftEndTime(toTimeInputValue(shift.endTime));
     setEditShiftRate(shift.ratePerHour == null ? "" : String(shift.ratePerHour));
+    setEditShiftBillRate(shift.billRatePerHour == null ? "" : String(shift.billRatePerHour));
+    setEditShiftUnpaidBreak(shift.unpaidBreakMinutes ?? 0);
+    setEditShiftRepeatRule(shift.repeatRule ?? "");
+    setEditShiftTags(Array.isArray(shift.tags) ? shift.tags : []);
+    setEditShiftMoreOpen(
+      Boolean(
+        shift.billRatePerHour != null ||
+          (shift.unpaidBreakMinutes && shift.unpaidBreakMinutes > 0) ||
+          shift.repeatRule ||
+          (shift.tags && shift.tags.length > 0),
+      ),
+    );
     setEditShiftNotes(shift.notes ?? "");
   };
 
@@ -1337,6 +1527,10 @@ export default function SchedulePageClient() {
         body: JSON.stringify({
           id: selectedShift.id,
           ...input,
+          billRatePerHour: editShiftBillRate ? Number(editShiftBillRate) : null,
+          unpaidBreakMinutes: editShiftUnpaidBreak,
+          repeatRule: editShiftRepeatRule || null,
+          tags: editShiftTags,
         }),
       });
 
@@ -1371,7 +1565,8 @@ export default function SchedulePageClient() {
   );
   const activeSecondaryFilterCount =
     secondaryFilters.filter((filter) => employeeFilters[filter.key] !== "all").length +
-    (selectedFacility !== "all" ? 1 : 0);
+    (selectedFacility !== "all" ? 1 : 0) +
+    (selectedTag !== "all" ? 1 : 0);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] px-3 py-4 md:px-6">
@@ -1607,6 +1802,25 @@ export default function SchedulePageClient() {
 
             <button
               type="button"
+              onClick={() => setAttentionOpen(true)}
+              aria-label={`Needs attention (${attentionItems.length})`}
+              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border px-3 text-sm font-semibold transition ${
+                attentionItems.length > 0
+                  ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
+                  : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+              }`}
+            >
+              <Bell className="h-4 w-4" aria-hidden />
+              <span>Attention</span>
+              {attentionItems.length > 0 ? (
+                <span className="rounded-full bg-[#D97706] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                  {attentionItems.length}
+                </span>
+              ) : null}
+            </button>
+
+            <button
+              type="button"
               role="switch"
               aria-checked={openOnly}
               aria-label="Open shifts only"
@@ -1671,6 +1885,18 @@ export default function SchedulePageClient() {
                 options={[{ value: "all", label: filter.allLabel }, ...filter.options]}
               />
             ))}
+            <SettingsSelect
+              aria-label="Filter by shift tag"
+              value={selectedTag}
+              onChange={(next) => setSelectedTag(next)}
+              className="min-w-0 w-[calc(50%-0.25rem)] sm:w-[150px]"
+              size="sm"
+              triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[11px] leading-[15px] cursor-pointer"
+              options={[
+                { value: "all", label: "All tags" },
+                ...SCHEDULE_SHIFT_TAGS.map((tag) => ({ value: tag, label: tag })),
+              ]}
+            />
             {showCoverageSummaryControls && scheduleView !== "list" ? (
               <button
                 type="button"
@@ -1805,6 +2031,21 @@ export default function SchedulePageClient() {
                   <X className="h-3 w-3" aria-hidden />
                 </button>
               ))}
+            {selectedTag !== "all" ? (
+              <button
+                type="button"
+                onClick={() => setSelectedTag("all")}
+                style={{
+                  borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
+                  backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 7%, white)",
+                  color: "var(--brand-secondary,#012352)",
+                }}
+                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold"
+              >
+                Tag: {selectedTag}
+                <X className="h-3 w-3" aria-hidden />
+              </button>
+            ) : null}
             {openOnly ? (
               <button
                 type="button"
@@ -1983,6 +2224,8 @@ export default function SchedulePageClient() {
                 onAddShift={(prefill) => openAddShift(prefill)}
                 onClearFilters={clearAllFilters}
                 hasActiveFilters={activeSecondaryFilterCount > 0 || employeeFilters.worker !== "all" || openOnly}
+                dayNoteCountByDate={dayNoteCountByDate}
+                onOpenDayNotes={(dateKey) => setDayNotesDate(dateKey)}
               />
             )}
           </div>
@@ -2008,6 +2251,8 @@ export default function SchedulePageClient() {
                   await handleAssignWorker(shift, workerId);
                 }}
                 onMoveShift={handleMoveWorkerShift}
+                dayNoteCountByDate={dayNoteCountByDate}
+                onOpenDayNotes={(dateKey) => setDayNotesDate(dateKey)}
               />
             )}
           </div>
@@ -2055,6 +2300,27 @@ export default function SchedulePageClient() {
                 </b>
               </span>
             ) : null}
+            {coverageSummary.billing.billedCount > 0 ? (
+              <>
+                <span className="inline-flex items-baseline gap-1.5">
+                  <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Est. billed</small>
+                  <b className="text-[15px] text-[#0F172A]">
+                    ${coverageSummary.billing.billTotal.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+                  </b>
+                </span>
+                {coverageSummary.billing.marginPct !== null ? (
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Margin</small>
+                    <b
+                      className="text-[15px]"
+                      style={{ color: coverageSummary.billing.marginTotal >= 0 ? "#047857" : "#B91C1C" }}
+                    >
+                      {coverageSummary.billing.marginPct}%
+                    </b>
+                  </span>
+                ) : null}
+              </>
+            ) : null}
             <div className="ml-auto flex items-center gap-4">
               <div className="relative">
                 <button
@@ -2096,6 +2362,14 @@ export default function SchedulePageClient() {
                       <div className="flex items-center gap-2">
                         <span className="h-3.5 w-1.5 rounded-full bg-[#EF4444]" aria-hidden />
                         <span><b>Open / Gap</b> · under 50% filled</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B]" aria-hidden />
+                        <span><b>Unconfirmed</b> · awaiting worker confirmation</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#DC2626]" aria-hidden />
+                        <span><b>Call-out</b> · replacement needed</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="h-3 w-5 rounded bg-[repeating-linear-gradient(-45deg,#F1F5F9,#F1F5F9_3px,#E2E8F0_3px,#E2E8F0_6px)] border border-[#CBD5E1]" aria-hidden />
@@ -2351,6 +2625,114 @@ export default function SchedulePageClient() {
                     onChange={(e) => setEditShiftRate(e.target.value)}
                     className={modalTextFieldClassName}
                   />
+                </div>
+
+                <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                  <button
+                    type="button"
+                    aria-expanded={editShiftMoreOpen}
+                    onClick={() => setEditShiftMoreOpen((open) => !open)}
+                    className="flex w-full cursor-pointer items-center justify-between text-xs font-semibold text-[#334155]"
+                  >
+                    <span>Add more shift details (tags, break, repeat, bill rate)</span>
+                    <ChevronRight
+                      className={`h-3.5 w-3.5 transition-transform ${editShiftMoreOpen ? "rotate-90" : ""}`}
+                      aria-hidden
+                    />
+                  </button>
+                  {editShiftMoreOpen ? (
+                    <div className="mt-3 space-y-3 border-t border-[#E2E8F0] pt-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                            Unpaid break
+                          </label>
+                          <select
+                            value={editShiftUnpaidBreak}
+                            onChange={(e) => setEditShiftUnpaidBreak(Number(e.target.value))}
+                            className={modalPickerFieldClassName}
+                          >
+                            {UNPAID_BREAK_OPTIONS.map((mins) => (
+                              <option key={mins} value={mins}>
+                                {mins === 0 ? "No unpaid break" : `${mins} min`}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                            Repeat
+                          </label>
+                          <select
+                            value={editShiftRepeatRule}
+                            onChange={(e) => setEditShiftRepeatRule(e.target.value as ShiftRepeatRule | "")}
+                            className={modalPickerFieldClassName}
+                          >
+                            <option value="">Does not repeat</option>
+                            {SHIFT_REPEAT_OPTIONS.map((rule) => (
+                              <option key={rule} value={rule}>
+                                {rule}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {!isSmb ? (
+                          <div>
+                            <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                              Client bill rate ($)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              placeholder="e.g. 58.00"
+                              value={editShiftBillRate}
+                              onChange={(e) => setEditShiftBillRate(e.target.value)}
+                              className={modalTextFieldClassName}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                      <div>
+                        <span className="mb-1.5 block text-[11px] font-semibold text-[#334155]">
+                          Shift tags
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {SCHEDULE_SHIFT_TAGS.map((tag) => {
+                            const active = editShiftTags.includes(tag);
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() =>
+                                  setEditShiftTags((current) =>
+                                    active ? current.filter((item) => item !== tag) : [...current, tag],
+                                  )
+                                }
+                                style={
+                                  active
+                                    ? {
+                                        borderColor: "var(--brand-primary,#BC8B41)",
+                                        backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 12%, white)",
+                                        color: "var(--brand-secondary,#012352)",
+                                      }
+                                    : undefined
+                                }
+                                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                  active
+                                    ? ""
+                                    : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                                }`}
+                              >
+                                {tag}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
 
                 <div>
@@ -2645,6 +3027,114 @@ export default function SchedulePageClient() {
                 />
               </div>
 
+              <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <button
+                  type="button"
+                  aria-expanded={newShiftMoreOpen}
+                  onClick={() => setNewShiftMoreOpen((open) => !open)}
+                  className="flex w-full cursor-pointer items-center justify-between text-xs font-semibold text-[#334155]"
+                >
+                  <span>Add more shift details (tags, break, repeat, bill rate)</span>
+                  <ChevronRight
+                    className={`h-3.5 w-3.5 transition-transform ${newShiftMoreOpen ? "rotate-90" : ""}`}
+                    aria-hidden
+                  />
+                </button>
+                {newShiftMoreOpen ? (
+                  <div className="mt-3 space-y-3 border-t border-[#E2E8F0] pt-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                          Unpaid break
+                        </label>
+                        <select
+                          value={newShiftUnpaidBreak}
+                          onChange={(e) => setNewShiftUnpaidBreak(Number(e.target.value))}
+                          className={modalPickerFieldClassName}
+                        >
+                          {UNPAID_BREAK_OPTIONS.map((mins) => (
+                            <option key={mins} value={mins}>
+                              {mins === 0 ? "No unpaid break" : `${mins} min`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                          Repeat
+                        </label>
+                        <select
+                          value={newShiftRepeatRule}
+                          onChange={(e) => setNewShiftRepeatRule(e.target.value as ShiftRepeatRule | "")}
+                          className={modalPickerFieldClassName}
+                        >
+                          <option value="">Does not repeat</option>
+                          {SHIFT_REPEAT_OPTIONS.map((rule) => (
+                            <option key={rule} value={rule}>
+                              {rule}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {!isSmb ? (
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                            Client bill rate ($)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder="e.g. 58.00"
+                            value={newShiftBillRate}
+                            onChange={(e) => setNewShiftBillRate(e.target.value)}
+                            className={modalTextFieldClassName}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                    <div>
+                      <span className="mb-1.5 block text-[11px] font-semibold text-[#334155]">
+                        Shift tags
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SCHEDULE_SHIFT_TAGS.map((tag) => {
+                          const active = newShiftTags.includes(tag);
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                setNewShiftTags((current) =>
+                                  active ? current.filter((item) => item !== tag) : [...current, tag],
+                                )
+                              }
+                              style={
+                                active
+                                  ? {
+                                      borderColor: "var(--brand-primary,#BC8B41)",
+                                      backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 12%, white)",
+                                      color: "var(--brand-secondary,#012352)",
+                                    }
+                                  : undefined
+                              }
+                              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                active
+                                  ? ""
+                                  : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                              }`}
+                            >
+                              {tag}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#334155]">
                   Notes / Instructions
@@ -2698,7 +3188,134 @@ export default function SchedulePageClient() {
           }}
           onAssignWorker={handleAssignWorker}
           onDeleteShift={handleDrawerDeleteShift}
+          onTransitionStatus={handleTransitionShiftStatus}
         />
+      ) : null}
+      {attentionOpen ? (
+        <ScheduleAttentionDrawer
+          items={attentionItems}
+          busy={drawerBusy}
+          onClose={() => setAttentionOpen(false)}
+          onOpenShiftCell={(shift, findOpen) => {
+            setAttentionOpen(false);
+            const dateKey = shift.workDate.slice(0, 10);
+            const sameCellShifts = coverageShifts.filter(
+              (item) =>
+                item.workDate.slice(0, 10) === dateKey &&
+                (item.facilityId ?? null) === (shift.facilityId ?? null) &&
+                (isSmb || groupByDepartment ? (item.departmentId ?? null) === (shift.departmentId ?? null) : true) &&
+                item.title.trim().toLowerCase() === shift.title.trim().toLowerCase(),
+            );
+            setCellDrawer({
+              position: shift.title,
+              facility: shift.facility || `No ${siteTerms.one.toLowerCase()}`,
+              department: shift.department,
+              facilityId: shift.facilityId,
+              departmentId: shift.departmentId,
+              dateKey,
+              shifts: sameCellShifts.length > 0 ? sameCellShifts : [shift],
+              initialShiftId: shift.id,
+              initialFindOpen: findOpen,
+            });
+          }}
+          onConfirmShift={(shift) => handleTransitionShiftStatus(shift, "confirm")}
+        />
+      ) : null}
+      {dayNotesDate ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs"
+          onClick={() => {
+            setDayNotesDate(null);
+            setNewDayNoteText("");
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Day notes for ${dayNotesDate}`}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <StickyNote className="h-4 w-4 text-[#B45309]" aria-hidden />
+                <h3 className="text-sm font-bold text-[#0F172A]">
+                  Day notes · {formatShiftDateLabel(dayNotesDate)}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Close day notes"
+                onClick={() => {
+                  setDayNotesDate(null);
+                  setNewDayNoteText("");
+                }}
+                className="cursor-pointer rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9]"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <div className="max-h-64 space-y-2 overflow-y-auto px-5 py-3.5">
+              {dayNotes.filter((n) => n.noteDate === dayNotesDate).length === 0 ? (
+                <p className="py-4 text-center text-xs text-[#64748B]">
+                  No notes for this day yet.
+                </p>
+              ) : (
+                dayNotes
+                  .filter((n) => n.noteDate === dayNotesDate)
+                  .map((note) => (
+                    <div
+                      key={note.id}
+                      className="flex items-start gap-2 rounded-[10px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-[#78350F]"
+                    >
+                      <p className="min-w-0 flex-1 whitespace-pre-wrap leading-relaxed">{note.noteText}</p>
+                      <button
+                        type="button"
+                        aria-label="Delete day note"
+                        onClick={() => void handleDeleteDayNote(note.id)}
+                        className="shrink-0 cursor-pointer rounded p-1 text-[#B45309] hover:bg-[#FEF3C7]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    </div>
+                  ))
+              )}
+            </div>
+            <form onSubmit={handleSaveDayNote} className="border-t border-[#E2E8F0] px-5 py-3.5">
+              <label className="mb-1 block text-xs font-semibold text-[#334155]">
+                Add note
+              </label>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={newDayNoteText}
+                onChange={(e) => setNewDayNoteText(e.target.value)}
+                placeholder="Reminder, parking notice, state survey visit..."
+                className="w-full rounded-[8px] border border-[#CBD5E1] p-2.5 text-xs text-[#0F172A] outline-none focus:border-[color:var(--brand-primary,#BC8B41)]"
+              />
+              <div className="mt-2.5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDayNotesDate(null);
+                    setNewDayNoteText("");
+                  }}
+                  className="h-8 cursor-pointer rounded-[8px] border border-[#CBD5E1] px-3 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDayNote}
+                  style={{ backgroundColor: "var(--brand-primary,#BC8B41)" }}
+                  className="h-8 cursor-pointer rounded-[8px] px-3.5 text-xs font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
+                >
+                  {savingDayNote ? "Saving..." : "Save note"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       ) : null}
     </div>
   );

@@ -160,3 +160,26 @@ it('shows monthly spend, remaining budget and real request-status reporting',()=
  expect(screen.getByRole('table')).toHaveTextContent('open');
  expect(screen.getByRole('button',{name:'Export CSV'})).toBeEnabled();
 });
+
+it('renders client schedule week view, today roster tab, and read-only drawer without pay rates', () => {
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const scheduleData = {
+    ...data,
+    scheduleShifts: [
+      { id: 'sh-1', facility_id: 'north', facility_name: 'North Clinic', department_id: null, department_name: 'ICU', worker_id: 'worker', worker_name: 'Sam Worker', worker_role: 'Registered Nurse', work_date: todayStr, start_time: '07:00', end_time: '19:00', title: 'Registered Nurse', notes: 'Bring badge', status: 'confirmed', confirmed_at: '2026-12-10T00:00:00Z', callout_at: null, callout_reason: null, tags: ['Float OK'], unpaid_break_minutes: 30, repeat_rule: null },
+    ],
+    attendanceLogs: [
+      { id: 'att-1', worker_id: 'worker', facility_id: 'north', attendance_date: todayStr, status: 'clocked_in', clock_in_at: `${todayStr}T07:02:00Z`, clock_out_at: null },
+    ],
+  } as unknown as ClientPortalData;
+  render(<ClientPortalView view="schedule" initialData={scheduleData} />);
+  expect(screen.getByRole('table')).toHaveTextContent('North Clinic');
+  expect(screen.getByRole('table')).toHaveTextContent('Registered Nurse');
+  fireEvent.click(screen.getByRole('button', { name: "Who's coming today" }));
+  expect(screen.getByRole('table')).toHaveTextContent('Clocked in');
+  fireEvent.click(screen.getByRole('button', { name: 'View shift' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent('Read-only schedule view');
+  expect(dialog).toHaveTextContent('Float OK');
+  expect(dialog).not.toHaveTextContent('Pay rate');
+});

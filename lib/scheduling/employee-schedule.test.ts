@@ -4,11 +4,12 @@ import {
   formatEmployeeShiftOverlapMessage,
   formatShiftRange,
   parseEmployeeScheduleShiftInput,
+  parseEmployeeScheduleShiftExtras,
+  effectiveShiftStatus,
   shiftIntervalMinutes,
   shiftsOverlap,
   calendarViewRange,
   matchesScheduleEmployeeFilters,
-  shiftIntervalMinutes,
 } from "./employee-schedule";
 import { easternDateString } from "@/lib/datetime/eastern";
 
@@ -169,5 +170,32 @@ describe("shiftsOverlap", () => {
     });
     expect(interval).not.toBeNull();
     expect(interval!.end - interval!.start).toBe(120);
+  });
+
+  it("validates shift tags, unpaid break, repeat rule, and bill rate extras", () => {
+    const ok = parseEmployeeScheduleShiftExtras({
+      tags: ["Night differential", "Night differential", "Custom"],
+      unpaidBreakMinutes: 30,
+      repeatRule: "Weekly",
+      billRatePerHour: 65,
+    });
+    expect(ok).toEqual({
+      ok: true,
+      value: {
+        tags: ["Night differential", "Custom"],
+        unpaidBreakMinutes: 30,
+        repeatRule: "Weekly",
+        billRatePerHour: 65,
+      },
+    });
+    expect(parseEmployeeScheduleShiftExtras({ unpaidBreakMinutes: 300 }).ok).toBe(false);
+    expect(parseEmployeeScheduleShiftExtras({ billRatePerHour: -5 }).ok).toBe(false);
+  });
+
+  it("derives effective shift status from explicit state or worker assignment", () => {
+    expect(effectiveShiftStatus({ workerId: "", status: undefined })).toBe("open");
+    expect(effectiveShiftStatus({ workerId: "w1", status: undefined })).toBe("confirmed");
+    expect(effectiveShiftStatus({ workerId: "w1", status: "unconfirmed" })).toBe("unconfirmed");
+    expect(effectiveShiftStatus({ workerId: "", status: "callout" })).toBe("callout");
   });
 });

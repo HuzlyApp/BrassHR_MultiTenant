@@ -2,13 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Plus, X } from "lucide-react";
+import { Plus, StickyNote, X } from "lucide-react";
 import { CoverageMiniBar, CoverageToggle } from "@/app/admin_recruiter/scheduling/ScheduleCoverageGrid";
 import { adminWorkerProfileHref } from "@/app/admin_recruiter/workers/worker-profile-links";
 import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
-import type { EmployeeScheduleEmployee, EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
-import { shiftIntervalMinutes } from "@/lib/scheduling/employee-schedule";
+import {
+  effectiveShiftStatus,
+  shiftIntervalMinutes,
+  type EmployeeScheduleEmployee,
+  type EmployeeScheduleShift,
+} from "@/lib/scheduling/employee-schedule";
 import {
   coverageLevel,
   isShiftFilled,
@@ -37,7 +41,12 @@ function workerHours(shifts: EmployeeScheduleShift[]) {
   return (
     shifts.reduce((minutes, shift) => {
       const interval = shiftIntervalMinutes({ ...shift, workDate: shift.workDate.slice(0, 10) });
-      return minutes + (interval ? interval.end - interval.start : 0);
+      if (!interval) return minutes;
+      const breakMins =
+        typeof shift.unpaidBreakMinutes === "number" && Number.isFinite(shift.unpaidBreakMinutes)
+          ? Math.max(0, shift.unpaidBreakMinutes)
+          : 0;
+      return minutes + Math.max(0, interval.end - interval.start - breakMins);
     }, 0) / 60
   );
 }
@@ -63,6 +72,8 @@ type ScheduleWorkersGridProps = {
   onAddShift: (workerId: string, dateKey: string) => void;
   onAssignOpenShift?: (shift: EmployeeScheduleShift, workerId: string) => Promise<void>;
   onMoveShift?: (shift: EmployeeScheduleShift, targetWorkerId: string, targetDateKey: string) => Promise<void>;
+  dayNoteCountByDate?: Map<string, number>;
+  onOpenDayNotes?: (dateKey: string) => void;
 };
 
 export default function ScheduleWorkersGrid({
@@ -78,6 +89,8 @@ export default function ScheduleWorkersGrid({
   onAddShift,
   onAssignOpenShift,
   onMoveShift,
+  dayNoteCountByDate,
+  onOpenDayNotes,
 }: ScheduleWorkersGridProps) {
   const compact = days.length > 7;
   const todayKey = easternDateString(new Date());
@@ -194,11 +207,28 @@ export default function ScheduleWorkersGrid({
         {days.map((day, index) => {
           const key = easternDateString(day);
           const isToday = key === todayKey;
+          const noteCount = dayNoteCountByDate?.get(key) ?? 0;
           return (
             <div
               key={key}
-              className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-[#F8FAFC] px-1 py-3 text-center"
+              className="group/hdr relative sticky top-0 z-20 border-b border-[#E2E8F0] bg-[#F8FAFC] px-1 py-3 text-center"
             >
+              {onOpenDayNotes ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenDayNotes(key)}
+                  aria-label={noteCount > 0 ? `Day notes (${noteCount}) on ${key}` : `Add day note on ${key}`}
+                  title={noteCount > 0 ? `${noteCount} day note${noteCount > 1 ? "s" : ""}` : "Add day note"}
+                  className={`absolute right-1 top-1.5 inline-flex h-5 cursor-pointer items-center gap-0.5 rounded-full px-1 text-[10px] font-semibold transition ${
+                    noteCount > 0
+                      ? "bg-[#FEF3C7] text-[#B45309] hover:bg-[#FDE68A]"
+                      : "text-[#94A3B8] opacity-0 hover:bg-[#E2E8F0]/70 hover:text-[#475569] group-hover/hdr:opacity-100 focus-visible:opacity-100"
+                  }`}
+                >
+                  <StickyNote className="h-3 w-3" aria-hidden />
+                  {noteCount > 0 ? <span>{noteCount}</span> : null}
+                </button>
+              ) : null}
               <div className="text-[11px] font-semibold uppercase tracking-[0.6px] text-[#64748B]">
                 {formatEastern(day, { weekday: compact ? "narrow" : "short" })}
               </div>
@@ -351,6 +381,15 @@ export default function ScheduleWorkersGrid({
                         {dayShifts.map((shift) => {
                           const abbr = positionAbbreviation(shift.title);
                           const badge = positionBadgeTheme(abbr);
+                          const shiftStatus = effectiveShiftStatus(shift);
+                          const edgeColor =
+                            shiftStatus === "callout"
+                              ? "#DC2626"
+                              : shiftStatus === "unconfirmed"
+                                ? "#F59E0B"
+                                : shift.workerId
+                                  ? "#10B981"
+                                  : "#EF4444";
                           return (
                             <button
                               key={shift.id}
@@ -370,8 +409,14 @@ export default function ScheduleWorkersGrid({
                               className={`flex items-center gap-1.5 rounded-[7px] border border-[#E2E8F0] border-l-4 bg-white px-1.5 py-1 text-left transition hover:shadow-[0_2px_8px_rgba(15,23,42,0.14)] ${
                                 onMoveShift ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
                               } ${draggingShiftId === shift.id ? "opacity-45" : ""}`}
-                              style={{ borderLeftColor: shift.workerId ? "#10B981" : "#EF4444" }}
+                              style={{ borderLeftColor: edgeColor }}
                             >
+                              {shiftStatus === "unconfirmed" ? (
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"
+                                  title="Unconfirmed"
+                                />
+                              ) : null}
                               <span className="truncate text-[12px] font-bold text-[#0F172A]">
                                 {shortShiftRange(shift.startTime, shift.endTime)}
                               </span>

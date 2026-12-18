@@ -7,7 +7,9 @@ import {
   createEmployeeScheduleShift,
   deleteEmployeeScheduleShift,
   loadEmployeeScheduleWeek,
+  transitionEmployeeScheduleShiftStatus,
   updateEmployeeScheduleShift,
+  type ShiftStatusAction,
 } from "@/lib/scheduling/employee-schedule-service";
 import {
   EmployeeScheduleConflictError,
@@ -134,10 +136,34 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
     }
 
-    const body = (await req.json()) as CreateEmployeeScheduleShiftInput & { id?: string };
+    const body = (await req.json()) as CreateEmployeeScheduleShiftInput & {
+      id?: string;
+      action?: ShiftStatusAction;
+      reason?: string | null;
+    };
     const shiftId = body.id?.trim() ?? "";
     if (!shiftId) {
       return NextResponse.json({ error: "Shift id is required." }, { status: 400 });
+    }
+
+    if (typeof body.action === "string" && body.action.trim()) {
+      const action = body.action.trim() as ShiftStatusAction;
+      if (
+        action !== "confirm" &&
+        action !== "request_confirmation" &&
+        action !== "callout" &&
+        action !== "clear_callout"
+      ) {
+        return NextResponse.json({ error: "Invalid status action." }, { status: 400 });
+      }
+      const shift = await transitionEmployeeScheduleShiftStatus(
+        supabase,
+        scope.tenantId,
+        shiftId,
+        action,
+        body.reason ?? null,
+      );
+      return NextResponse.json({ shift });
     }
 
     const shift = await updateEmployeeScheduleShift(supabase, scope.tenantId, shiftId, body);

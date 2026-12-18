@@ -6,8 +6,14 @@
  * Every schedule row is one slot: a shift with a worker is "filled", a shift without one is open.
  * Rows are grouped Client → Location → Department → Position (position = shift title / role).
  */
-import { startOfEasternWeek, easternDateString } from "@/lib/datetime/eastern";
-import { shiftIntervalMinutes, type EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
+import { addEasternDays, easternDateString, startOfEasternDay, startOfEasternWeek } from "@/lib/datetime/eastern";
+import {
+  effectiveShiftStatus,
+  shiftIntervalMinutes,
+  shiftsOverlap,
+  type EmployeeScheduleEmployee,
+  type EmployeeScheduleShift,
+} from "@/lib/scheduling/employee-schedule";
 
 export type CoverageLevel = "full" | "partial" | "gap" | "empty";
 
@@ -355,7 +361,12 @@ export function filterCoverageGaps(groups: CoverageGroup[]): CoverageGroup[] {
 
 function shiftMinutes(shift: EmployeeScheduleShift): number {
   const interval = shiftIntervalMinutes({ workDate: shift.workDate.slice(0, 10), startTime: shift.startTime, endTime: shift.endTime });
-  return interval ? interval.end - interval.start : 0;
+  if (!interval) return 0;
+  const breakMins =
+    typeof shift.unpaidBreakMinutes === "number" && Number.isFinite(shift.unpaidBreakMinutes) && shift.unpaidBreakMinutes > 0
+      ? shift.unpaidBreakMinutes
+      : 0;
+  return Math.max(0, interval.end - interval.start - breakMins);
 }
 
 export function scheduledHours(shifts: ReadonlyArray<EmployeeScheduleShift>): number {
@@ -388,4 +399,140 @@ export function estimatedPayrollCost(shifts: ReadonlyArray<EmployeeScheduleShift
     total += (shiftMinutes(shift) / 60) * shift.ratePerHour;
   }
   return { total: Math.round(total * 100) / 100, ratedCount };
+}
+
+export function estimatedBillingAndMargin(shifts: ReadonlyArray<EmployeeScheduleShift>): {
+  billTotal: number;
+  payTotal: number;
+  marginTotal: number;
+  marginPct: number | null;
+  billedCount: number;
+} {
+  let billTotal = 0;
+  let payForBilled = 0;
+  let billedCount = 0;
+  for (const shift of shifts) {
+    if (shift.billRatePerHour == null || !Number.isFinite(shift.billRatePerHour)) continue;
+    const hours = shiftMinutes(shift) / 60;
+    billedCount += 1;
+    billTotal += hours * shift.billRatePerHour;
+    if (shift.ratePerHour != null && Number.isFinite(shift.ratePerHour)) {
+      payForBilled += hours * shift.ratePerHour;
+    }
+  }
+  const roundedBill = Math.round(billTotal * 100) / 100;
+  const roundedPay = Math.round(payForBilled * 100) / 100;
+  const marginTotal = Math.round((roundedBill - roundedPay) * 100) / 100;
+  const marginPct = roundedBill > 0 ? Math.round((marginTotal / roundedBill) * 1000) / 10 : null;
+  return {
+    billTotal: roundedBill,
+    payTotal: roundedPay,
+    marginTotal,
+    marginPct,
+    billedCount,
+  };
+}
+
+export type ScheduleAttentionCategory = "callout" | "conflict" | "unfilled_urgent" | "unconfirmed_urgent";
+
+export type ScheduleAttentionItem = {
+  id: string;
+  category: ScheduleAttentionCategory;
+  priority: 1 | 2 | 3;
+  shift: EmployeeScheduleShift;
+  workerName: string | null;
+  headline: string;
+  detail: string;
+};
+
+export function computeScheduleAttentionItems(input: {
+  shifts: ReadonlyArray<EmployeeScheduleShift>;
+  employees: ReadonlyArray<Pick<EmployeeScheduleEmployee, "id" | "name">>;
+  referenceNow?: Date;
+}): ScheduleAttentionItem[] {
+  const { shifts, employees, referenceNow = new Date() } = input;
+  const employeeNameById = new Map(employees.map((e) => [e.id, e.name]));
+  const todayKey = easternDateString(startOfEasternDay(referenceNow));
+  const urgentEndKey = easternDateString(addEasternDays(startOfEasternDay(referenceNow), 2));
+  const items: ScheduleAttentionItem[] = [];
+
+  for (const shift of shifts) {
+    const status = effectiveShiftStatus(shift);
+    const dateKey = shift.workDate.slice(0, 10);
+    const locationLabel = shift.facility || "Unassigned location";
+
+    if (status === "callout") {
+      const callerName = shift.calloutBy ? (employeeNameById.get(shift.calloutBy) ?? "Assigned worker") : null;
+      items.push({
+        id: `callout:${shift.id}`,
+        category: "callout",
+        priority: 1,
+        shift,
+        workerName: callerName,
+        headline: `${shift.title} · Call-out`,
+        detail: [
+          callerName ? `${callerName} called out` : "Worker called out",
+          shift.calloutReason ? shift.calloutReason : null,
+          `${dateKey} · ${locationLabel}`,
+        ]
+          .filter(Boolean)
+          .join(" — "),
+      });
+      continue;
+    }
+
+    const isUrgentWindow = dateKey >= todayKey && dateKey <= urgentEndKey;
+
+    if (!isShiftFilled(shift) && isUrgentWindow) {
+      items.push({
+        id: `unfilled:${shift.id}`,
+        category: "unfilled_urgent",
+        priority: 2,
+        shift,
+        workerName: null,
+        headline: `${shift.title} · Open within 48h`,
+        detail: `${dateKey} (${shift.startTime.slice(0, 5)}–${shift.endTime.slice(0, 5)}) · ${locationLabel}`,
+      });
+    } else if (isShiftFilled(shift)) {
+      const hasConflict = shifts.some(
+        (other) =>
+          other.id !== shift.id &&
+          other.workerId === shift.workerId &&
+          shiftsOverlap(
+            { workDate: dateKey, startTime: shift.startTime, endTime: shift.endTime },
+            { workDate: other.workDate.slice(0, 10), startTime: other.startTime, endTime: other.endTime },
+          ),
+      );
+      if (hasConflict) {
+        const wName = employeeNameById.get(shift.workerId) ?? "Worker";
+        items.push({
+          id: `conflict:${shift.id}`,
+          category: "conflict",
+          priority: 2,
+          shift,
+          workerName: wName,
+          headline: `${wName} · Overlapping shift`,
+          detail: `${shift.title} on ${dateKey} (${shift.startTime.slice(0, 5)}–${shift.endTime.slice(0, 5)}) · ${locationLabel}`,
+        });
+      } else if (status === "unconfirmed" && isUrgentWindow) {
+        const wName = employeeNameById.get(shift.workerId) ?? "Worker";
+        items.push({
+          id: `unconfirmed:${shift.id}`,
+          category: "unconfirmed_urgent",
+          priority: 3,
+          shift,
+          workerName: wName,
+          headline: `${wName} · Unconfirmed within 48h`,
+          detail: `${shift.title} on ${dateKey} · ${locationLabel}`,
+        });
+      }
+    }
+  }
+
+  return items.sort(
+    (a, b) =>
+      a.priority - b.priority ||
+      a.shift.workDate.localeCompare(b.shift.workDate) ||
+      a.shift.startTime.localeCompare(b.shift.startTime),
+  );
 }

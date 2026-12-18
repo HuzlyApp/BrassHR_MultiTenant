@@ -4,7 +4,7 @@ import { facilityManagerPathAllows } from "./manager-path-access";
 import { sidebarLinkIsActive } from "@/lib/admin/sidebar-nav-state";
 
 it("provides every requested menu with its own allowed, read-only destination and active state", () => {
-  expect(CLIENT_PORTAL_SIDEBAR_SECTIONS.map(s => s.label)).toEqual(["Dashboard", "Staff Requests", "Candidates", "Timesheets", "Assignments", "Invoices", "Reports", "Users & Roles", "Audit Log"]);
+  expect(CLIENT_PORTAL_SIDEBAR_SECTIONS.map(s => s.label)).toEqual(["Dashboard", "Staff Requests", "Schedule", "Candidates", "Timesheets", "Assignments", "Invoices", "Reports", "Users & Roles", "Audit Log"]);
   for (const section of CLIENT_PORTAL_SIDEBAR_SECTIONS) {
     expect(facilityManagerPathAllows(section.href, "GET", "client_portal")).toBe(true);
     expect(facilityManagerPathAllows(section.href, "POST", "client_portal")).toBe(false);

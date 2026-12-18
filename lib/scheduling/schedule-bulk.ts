@@ -124,6 +124,7 @@ export function pickAutoFillWorker(
 ): string | null {
   if (isShiftFilled(shift)) return null;
   for (const employee of employees) {
+    if (shift.calloutBy && employee.id === shift.calloutBy) continue;
     if (!rolesMatch(employee.jobRole, shift.title)) continue;
     if (workerHasOverlap(employee.id, shift, assigned)) continue;
     return employee.id;
@@ -142,6 +143,10 @@ export function shiftMutationPayload(shift: EmployeeScheduleShift, overrides: Pa
     startTime: next.startTime,
     endTime: next.endTime,
     ratePerHour: next.ratePerHour,
+    billRatePerHour: next.billRatePerHour ?? null,
+    unpaidBreakMinutes: next.unpaidBreakMinutes ?? 0,
+    tags: next.tags ?? [],
+    repeatRule: next.repeatRule ?? null,
     notes: next.notes,
   };
 }

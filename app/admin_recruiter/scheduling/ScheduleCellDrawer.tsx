@@ -2,12 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
+  CheckCircle2,
   ChevronRight,
+  Clock,
   MapPin,
   MoreHorizontal,
   Pencil,
+  PhoneOff,
   Plus,
   Search,
+  Tag,
   Trash2,
   User,
   UserMinus,
@@ -15,10 +20,13 @@ import {
 } from "lucide-react";
 import { formatEastern } from "@/lib/datetime/eastern";
 import {
+  effectiveShiftStatus,
   shiftIntervalMinutes,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
+  type ShiftStatus,
 } from "@/lib/scheduling/employee-schedule";
+import type { ShiftStatusAction } from "@/lib/scheduling/employee-schedule-service";
 import {
   isShiftFilled,
   positionAbbreviation,
@@ -56,10 +64,31 @@ type ScheduleCellDrawerProps = {
   onEditShift: (shift: EmployeeScheduleShift) => void;
   onAssignWorker: (shift: EmployeeScheduleShift, workerId: string | null) => Promise<void>;
   onDeleteShift: (shift: EmployeeScheduleShift) => Promise<void>;
+  onTransitionStatus?: (
+    shift: EmployeeScheduleShift,
+    action: ShiftStatusAction,
+    reason?: string | null,
+  ) => Promise<void>;
 };
 
 const BRAND_SECONDARY = "var(--brand-secondary,#012352)";
 const BRAND_PRIMARY = "var(--brand-primary,#BC8B41)";
+
+function statusBadgeStyle(status: ShiftStatus, filled: boolean): { label: string; className: string } {
+  if (status === "callout") {
+    return { label: "Call-out", className: "bg-[#FEF2F2] text-[#B91C1C]" };
+  }
+  if (!filled) {
+    if (status === "offered") {
+      return { label: "Offered", className: "bg-[#EEF2FF] text-[#4338CA]" };
+    }
+    return { label: "Open shift", className: "bg-[#FEF2F2] text-[#B91C1C]" };
+  }
+  if (status === "unconfirmed") {
+    return { label: "Unconfirmed", className: "bg-[#FFFBEB] text-[#B45309]" };
+  }
+  return { label: "Confirmed", className: "bg-[#ECFDF5] text-[#047857]" };
+}
 
 function formatPaidHours(shift: EmployeeScheduleShift): string {
   const interval = shiftIntervalMinutes({
@@ -68,7 +97,11 @@ function formatPaidHours(shift: EmployeeScheduleShift): string {
     endTime: shift.endTime,
   });
   if (!interval) return "—";
-  const hours = Math.round(((interval.end - interval.start) / 60) * 100) / 100;
+  const breakMins =
+    typeof shift.unpaidBreakMinutes === "number" && Number.isFinite(shift.unpaidBreakMinutes)
+      ? Math.max(0, shift.unpaidBreakMinutes)
+      : 0;
+  const hours = Math.round((Math.max(0, interval.end - interval.start - breakMins) / 60) * 100) / 100;
   return `${hours} h`;
 }
 
@@ -89,6 +122,7 @@ export default function ScheduleCellDrawer({
   onEditShift,
   onAssignWorker,
   onDeleteShift,
+  onTransitionStatus,
 }: ScheduleCellDrawerProps) {
   const orderedShifts = useMemo(
     () =>
@@ -111,6 +145,8 @@ export default function ScheduleCellDrawer({
   const [whyOpenId, setWhyOpenId] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [calloutOpen, setCalloutOpen] = useState(false);
+  const [calloutReason, setCalloutReason] = useState("");
 
   useEffect(() => {
     setActiveId(defaultShiftId);
@@ -118,6 +154,8 @@ export default function ScheduleCellDrawer({
     setShowAllMatches(false);
     setWhyOpenId(null);
     setMoreOpen(false);
+    setCalloutOpen(false);
+    setCalloutReason("");
   }, [defaultShiftId, target.initialFindOpen, target.dateKey, target.position]);
 
   useEffect(() => {
@@ -163,6 +201,11 @@ export default function ScheduleCellDrawer({
   });
   const abbr = positionAbbreviation(target.position);
   const badge = positionBadgeTheme(abbr);
+
+  const activeStatus = activeShift ? effectiveShiftStatus(activeShift) : "open";
+  const activeBadge = activeShift ? statusBadgeStyle(activeStatus, isShiftFilled(activeShift)) : null;
+  const calloutWorker =
+    activeShift?.calloutBy ? (employeeById.get(activeShift.calloutBy) ?? null) : null;
 
   return (
     <div
@@ -305,16 +348,34 @@ export default function ScheduleCellDrawer({
                   >
                     {abbr}
                   </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                      isShiftFilled(activeShift)
-                        ? "bg-[#ECFDF5] text-[#047857]"
-                        : "bg-[#FEF2F2] text-[#B91C1C]"
-                    }`}
-                  >
-                    {isShiftFilled(activeShift) ? "Filled" : "Open shift"}
-                  </span>
+                  {activeBadge ? (
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${activeBadge.className}`}>
+                      {activeBadge.label}
+                    </span>
+                  ) : null}
+                  {activeShift.repeatRule ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10.5px] font-semibold text-[#475569]">
+                      <Clock className="h-3 w-3" aria-hidden />
+                      {activeShift.repeatRule}
+                    </span>
+                  ) : null}
                 </div>
+
+                {activeStatus === "callout" ? (
+                  <div className="mb-3 flex items-start gap-2 rounded-[10px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DC2626]" aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold">
+                        {calloutWorker ? `${calloutWorker.name} called out` : "Worker called out"}
+                      </div>
+                      {activeShift.calloutReason ? (
+                        <div className="mt-0.5 text-[#7F1D1D]">{activeShift.calloutReason}</div>
+                      ) : (
+                        <div className="mt-0.5 text-[#7F1D1D]">Replacement needed — worker is excluded from auto-match.</div>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
 
                 {/* Assigned worker or open state */}
                 <div className="mb-2.5 flex items-center gap-2.5">
@@ -356,6 +417,20 @@ export default function ScheduleCellDrawer({
                   </span>
                 </div>
 
+                {activeShift.tags && activeShift.tags.length > 0 ? (
+                  <div className="mb-3 flex flex-wrap items-center gap-1">
+                    {activeShift.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#334155]"
+                      >
+                        <Tag className="h-2.5 w-2.5 text-[#64748B]" aria-hidden />
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+
                 {/* Primary action row */}
                 <div className="flex flex-wrap items-center gap-2">
                   {!isShiftFilled(activeShift) ? (
@@ -391,6 +466,18 @@ export default function ScheduleCellDrawer({
                     Edit Shift
                   </button>
 
+                  {onTransitionStatus && isShiftFilled(activeShift) && activeStatus === "unconfirmed" ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onTransitionStatus(activeShift, "confirm")}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 text-xs font-semibold text-[#047857] transition hover:bg-[#D1FAE5] disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                      Mark confirmed
+                    </button>
+                  ) : null}
+
                   <button
                     type="button"
                     onClick={() => setMoreOpen((open) => !open)}
@@ -405,9 +492,95 @@ export default function ScheduleCellDrawer({
                   </button>
                 </div>
 
+                {/* Inline call-out reason form */}
+                {calloutOpen && onTransitionStatus && isShiftFilled(activeShift) ? (
+                  <div className="mt-2.5 rounded-[10px] border border-[#FECACA] bg-[#FFF5F5] p-2.5">
+                    <label className="block text-[11px] font-semibold text-[#991B1B]">
+                      Call-out reason (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={calloutReason}
+                      onChange={(e) => setCalloutReason(e.target.value)}
+                      placeholder="e.g., Sick leave, family emergency"
+                      maxLength={240}
+                      className="mt-1 h-8 w-full rounded-[7px] border border-[#FECACA] bg-white px-2.5 text-xs text-[#0F172A] outline-none focus:border-[#DC2626]"
+                    />
+                    <div className="mt-2 flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCalloutOpen(false);
+                          setCalloutReason("");
+                        }}
+                        className="h-7 cursor-pointer rounded-[6px] border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#475569] hover:bg-[#F8FAFC]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          await onTransitionStatus(activeShift, "callout", calloutReason.trim() || null);
+                          setCalloutOpen(false);
+                          setCalloutReason("");
+                          setFindOpen(true);
+                        }}
+                        className="h-7 cursor-pointer rounded-[6px] bg-[#DC2626] px-2.5 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
+                      >
+                        Confirm call-out &amp; reopen
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
                 {/* Overflow menu */}
                 {moreOpen ? (
                   <div className="mt-2 rounded-[10px] border border-[#E2E8F0] bg-white p-1">
+                    {onTransitionStatus && isShiftFilled(activeShift) ? (
+                      <>
+                        {activeStatus === "confirmed" ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setMoreOpen(false);
+                              void onTransitionStatus(activeShift, "request_confirmation");
+                            }}
+                            className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-xs font-medium text-[#B45309] hover:bg-[#FFFBEB] disabled:opacity-50"
+                          >
+                            <Clock className="h-3.5 w-3.5" aria-hidden />
+                            Mark unconfirmed
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setMoreOpen(false);
+                            setCalloutOpen(true);
+                          }}
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50"
+                        >
+                          <PhoneOff className="h-3.5 w-3.5" aria-hidden />
+                          Record call-out
+                        </button>
+                      </>
+                    ) : null}
+                    {onTransitionStatus && activeStatus === "callout" ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setMoreOpen(false);
+                          void onTransitionStatus(activeShift, "clear_callout");
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+                        Clear call-out badge
+                      </button>
+                    ) : null}
                     {isShiftFilled(activeShift) ? (
                       <button
                         type="button"
@@ -460,9 +633,21 @@ export default function ScheduleCellDrawer({
                   <dl className="mt-2.5 grid grid-cols-[96px_1fr] gap-x-3 gap-y-1.5 text-xs">
                     <dt className="text-[#64748B]">Paid hours</dt>
                     <dd className="font-medium text-[#0F172A]">{formatPaidHours(activeShift)}</dd>
+                    <dt className="text-[#64748B]">Unpaid break</dt>
+                    <dd className="font-medium text-[#0F172A]">
+                      {activeShift.unpaidBreakMinutes ? `${activeShift.unpaidBreakMinutes} min` : "None"}
+                    </dd>
                     <dt className="text-[#64748B]">Pay rate</dt>
                     <dd className="font-medium text-[#0F172A]">
                       {formatPayRate(activeShift.ratePerHour)}
+                    </dd>
+                    <dt className="text-[#64748B]">Bill rate</dt>
+                    <dd className="font-medium text-[#0F172A]">
+                      {formatPayRate(activeShift.billRatePerHour ?? null)}
+                    </dd>
+                    <dt className="text-[#64748B]">Repeat</dt>
+                    <dd className="font-medium text-[#0F172A]">
+                      {activeShift.repeatRule || "Does not repeat"}
                     </dd>
                     <dt className="text-[#64748B]">Notes</dt>
                     <dd className="whitespace-pre-wrap text-[#334155]">

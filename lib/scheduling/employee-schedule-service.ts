@@ -5,6 +5,7 @@ import {
   addDaysToIsoDate,
   EmployeeScheduleConflictError,
   formatEmployeeShiftOverlapMessage,
+  parseEmployeeScheduleShiftExtras,
   parseEmployeeScheduleShiftInput,
   shiftsOverlap,
   type CreateEmployeeScheduleShiftInput,
@@ -12,6 +13,8 @@ import {
   type EmployeeScheduleShift,
   type EmployeeScheduleWeekResponse,
   type ParsedEmployeeScheduleShift,
+  type ShiftRepeatRule,
+  type ShiftStatus,
 } from "./employee-schedule";
 
 type WorkerRow = {
@@ -51,7 +54,20 @@ type ShiftRow = {
   title: string;
   rate_per_hour: number | string | null;
   notes: string | null;
+  status?: ShiftStatus | null;
+  confirmation_requested_at?: string | null;
+  confirmed_at?: string | null;
+  callout_by?: string | null;
+  callout_at?: string | null;
+  callout_reason?: string | null;
+  tags?: string[] | null;
+  unpaid_break_minutes?: number | null;
+  repeat_rule?: ShiftRepeatRule | null;
+  bill_rate_per_hour?: number | string | null;
 };
+
+const SHIFT_SELECT_COLUMNS =
+  "id,worker_id,facility_id,department_id,work_date,start_time,end_time,title,rate_per_hour,notes,status,confirmation_requested_at,confirmed_at,callout_by,callout_at,callout_reason,tags,unpaid_break_minutes,repeat_rule,bill_rate_per_hour";
 
 type NamedRow = {
   id: string;
@@ -61,7 +77,7 @@ type NamedRow = {
 /** Shared employee block query for the legacy week grid and v1 range API. */
 export function tenantEmployeeShiftQuery(supabase: SupabaseClient, tenantId: string, startDate: string, endDate: string) {
   return supabase.from("employee_schedule_shifts")
-    .select("id,worker_id,facility_id,department_id,work_date,start_time,end_time,title,rate_per_hour,notes", { count: "exact" })
+    .select(SHIFT_SELECT_COLUMNS, { count: "exact" })
     .eq("tenant_id", tenantId).gte("work_date", startDate).lte("work_date", endDate);
 }
 
@@ -81,6 +97,8 @@ function mapShift(
   facilityName: string,
   departmentName: string | null
 ): EmployeeScheduleShift {
+  const status: ShiftStatus =
+    row.status ?? (row.worker_id ? "confirmed" : "open");
   return {
     id: row.id,
     workerId: row.worker_id ?? "",
@@ -94,6 +112,16 @@ function mapShift(
     department: departmentName,
     ratePerHour: toNumber(row.rate_per_hour),
     notes: row.notes,
+    status,
+    confirmationRequestedAt: row.confirmation_requested_at ?? null,
+    confirmedAt: row.confirmed_at ?? null,
+    calloutBy: row.callout_by ?? null,
+    calloutAt: row.callout_at ?? null,
+    calloutReason: row.callout_reason ?? null,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    unpaidBreakMinutes: typeof row.unpaid_break_minutes === "number" ? row.unpaid_break_minutes : 0,
+    repeatRule: row.repeat_rule ?? null,
+    billRatePerHour: toNumber(row.bill_rate_per_hour ?? null),
   };
 }
 
@@ -347,10 +375,21 @@ export async function createEmployeeScheduleShift(
   if (!parsed.ok) {
     throw new Error(parsed.error);
   }
+  const parsedExtras = parseEmployeeScheduleShiftExtras(input);
+  if (!parsedExtras.ok) {
+    throw new Error(parsedExtras.error);
+  }
 
   const value = parsed.value;
+  const extras = parsedExtras.value;
   await assertSmbScheduleWorkerApproved(supabase, tenantId, value.workerId);
   await assertNoWorkerShiftOverlap(supabase, tenantId, value);
+
+  const initialStatus: ShiftStatus = value.workerId
+    ? extras.status === "confirmed"
+      ? "confirmed"
+      : "unconfirmed"
+    : "open";
 
   const { data, error } = await supabase
     .from("employee_schedule_shifts")
@@ -365,15 +404,61 @@ export async function createEmployeeScheduleShift(
       title: value.title,
       rate_per_hour: value.ratePerHour,
       notes: value.notes,
+      status: initialStatus,
+      confirmed_at: initialStatus === "confirmed" ? new Date().toISOString() : null,
+      tags: extras.tags,
+      unpaid_break_minutes: extras.unpaidBreakMinutes,
+      repeat_rule: extras.repeatRule,
+      bill_rate_per_hour: extras.billRatePerHour,
     })
-    .select(
-      "id, worker_id, facility_id, department_id, work_date, start_time, end_time, title, rate_per_hour, notes"
-    )
+    .select(SHIFT_SELECT_COLUMNS)
     .single();
 
   if (error) throw error;
 
-  return mapShift(data as ShiftRow, "Facility", null);
+  let facilityName = "No facility";
+  if (data.facility_id) {
+    const { data: facility } = await supabase
+      .from("facility")
+      .select("name")
+      .eq("tenant_id", tenantId)
+      .eq("id", data.facility_id)
+      .maybeSingle();
+    facilityName = facility?.name?.trim() || "Facility";
+  }
+
+  return mapShift(data as ShiftRow, facilityName, null);
+}
+
+async function resolveFacilityAndDepartmentNames(
+  supabase: SupabaseClient,
+  tenantId: string,
+  facilityId: string | null,
+  departmentId: string | null
+) {
+  let facilityName = "No facility";
+  if (facilityId) {
+    const { data: facility } = await supabase
+      .from("facility")
+      .select("name")
+      .eq("tenant_id", tenantId)
+      .eq("id", facilityId)
+      .maybeSingle();
+    facilityName = facility?.name?.trim() || "Facility";
+  }
+
+  let departmentName: string | null = null;
+  if (departmentId) {
+    const { data: department } = await supabase
+      .from("departments")
+      .select("name")
+      .eq("tenant_id", tenantId)
+      .eq("id", departmentId)
+      .maybeSingle();
+    departmentName = department?.name?.trim() || null;
+  }
+
+  return { facilityName, departmentName };
 }
 
 export async function updateEmployeeScheduleShift(
@@ -391,29 +476,81 @@ export async function updateEmployeeScheduleShift(
   if (!parsed.ok) {
     throw new Error(parsed.error);
   }
+  const parsedExtras = parseEmployeeScheduleShiftExtras(input);
+  if (!parsedExtras.ok) {
+    throw new Error(parsedExtras.error);
+  }
+
+  const { data: existing, error: existingError } = await supabase
+    .from("employee_schedule_shifts")
+    .select(SHIFT_SELECT_COLUMNS)
+    .eq("tenant_id", tenantId)
+    .eq("id", id)
+    .maybeSingle();
+  if (existingError) throw existingError;
+  if (!existing) {
+    throw new Error("Shift not found.");
+  }
 
   const value = parsed.value;
+  const extras = parsedExtras.value;
   await assertSmbScheduleWorkerApproved(supabase, tenantId, value.workerId);
   await assertNoWorkerShiftOverlap(supabase, tenantId, value, id);
 
+  const prevWorkerId = (existing as ShiftRow).worker_id ?? null;
+  const workerChanged = prevWorkerId !== value.workerId;
+  let nextStatus: ShiftStatus = ((existing as ShiftRow).status ?? (prevWorkerId ? "confirmed" : "open")) as ShiftStatus;
+  let nextConfirmedAt = (existing as ShiftRow).confirmed_at ?? null;
+  let nextConfirmReqAt = (existing as ShiftRow).confirmation_requested_at ?? null;
+  let nextCalloutBy = (existing as ShiftRow).callout_by ?? null;
+  let nextCalloutAt = (existing as ShiftRow).callout_at ?? null;
+  let nextCalloutReason = (existing as ShiftRow).callout_reason ?? null;
+
+  if (workerChanged) {
+    if (value.workerId) {
+      nextStatus = extras.status === "confirmed" ? "confirmed" : "unconfirmed";
+      nextConfirmedAt = nextStatus === "confirmed" ? new Date().toISOString() : null;
+      nextConfirmReqAt = null;
+      nextCalloutBy = null;
+      nextCalloutAt = null;
+      nextCalloutReason = null;
+    } else {
+      nextStatus = "open";
+      nextConfirmedAt = null;
+      nextConfirmReqAt = null;
+    }
+  } else if (extras.status) {
+    nextStatus = extras.status;
+  }
+
+  const updatePayload: Record<string, unknown> = {
+    worker_id: value.workerId,
+    facility_id: value.facilityId,
+    department_id: value.departmentId,
+    work_date: value.workDate,
+    start_time: value.startTime,
+    end_time: value.endTime,
+    title: value.title,
+    rate_per_hour: value.ratePerHour,
+    notes: value.notes,
+    status: nextStatus,
+    confirmed_at: nextConfirmedAt,
+    confirmation_requested_at: nextConfirmReqAt,
+    callout_by: nextCalloutBy,
+    callout_at: nextCalloutAt,
+    callout_reason: nextCalloutReason,
+  };
+  if (input.tags !== undefined) updatePayload.tags = extras.tags;
+  if (input.unpaidBreakMinutes !== undefined) updatePayload.unpaid_break_minutes = extras.unpaidBreakMinutes;
+  if (input.repeatRule !== undefined) updatePayload.repeat_rule = extras.repeatRule;
+  if (input.billRatePerHour !== undefined) updatePayload.bill_rate_per_hour = extras.billRatePerHour;
+
   const { data, error } = await supabase
     .from("employee_schedule_shifts")
-    .update({
-      worker_id: value.workerId,
-      facility_id: value.facilityId,
-      department_id: value.departmentId,
-      work_date: value.workDate,
-      start_time: value.startTime,
-      end_time: value.endTime,
-      title: value.title,
-      rate_per_hour: value.ratePerHour,
-      notes: value.notes,
-    })
+    .update(updatePayload)
     .eq("tenant_id", tenantId)
     .eq("id", id)
-    .select(
-      "id, worker_id, facility_id, department_id, work_date, start_time, end_time, title, rate_per_hour, notes"
-    )
+    .select(SHIFT_SELECT_COLUMNS)
     .maybeSingle();
 
   if (error) throw error;
@@ -421,28 +558,87 @@ export async function updateEmployeeScheduleShift(
     throw new Error("Shift not found.");
   }
 
-  let facilityName = "No facility";
-  if (data.facility_id) {
-    const { data: facility } = await supabase
-      .from("facilities")
-      .select("name")
-      .eq("tenant_id", tenantId)
-      .eq("id", data.facility_id)
-      .maybeSingle();
-    facilityName = facility?.name?.trim() || "Facility";
+  const { facilityName, departmentName } = await resolveFacilityAndDepartmentNames(
+    supabase,
+    tenantId,
+    data.facility_id,
+    data.department_id
+  );
+  return mapShift(data as ShiftRow, facilityName, departmentName);
+}
+
+export type ShiftStatusAction = "confirm" | "request_confirmation" | "callout" | "clear_callout";
+
+export async function transitionEmployeeScheduleShiftStatus(
+  supabase: SupabaseClient,
+  tenantId: string,
+  shiftId: string,
+  action: ShiftStatusAction,
+  reason?: string | null
+): Promise<EmployeeScheduleShift> {
+  const id = shiftId.trim();
+  if (!id) throw new Error("Shift id is required.");
+
+  const { data: existing, error: fetchError } = await supabase
+    .from("employee_schedule_shifts")
+    .select(SHIFT_SELECT_COLUMNS)
+    .eq("tenant_id", tenantId)
+    .eq("id", id)
+    .maybeSingle();
+  if (fetchError) throw fetchError;
+  if (!existing) throw new Error("Shift not found.");
+
+  const row = existing as ShiftRow;
+  const nowIso = new Date().toISOString();
+  const cleanReason = reason?.trim() ? reason.trim().slice(0, 400) : null;
+  if (cleanReason && /<\/?[a-z][^>]*>/i.test(cleanReason)) {
+    throw new Error("Reason must be plain text without HTML tags.");
   }
 
-  let departmentName: string | null = null;
-  if (data.department_id) {
-    const { data: department } = await supabase
-      .from("departments")
-      .select("name")
-      .eq("tenant_id", tenantId)
-      .eq("id", data.department_id)
-      .maybeSingle();
-    departmentName = department?.name?.trim() || null;
+  let updatePayload: Record<string, unknown>;
+  if (action === "confirm") {
+    if (!row.worker_id) throw new Error("Assign an employee before confirming this shift.");
+    updatePayload = { status: "confirmed", confirmed_at: nowIso };
+  } else if (action === "request_confirmation") {
+    if (!row.worker_id) throw new Error("Assign an employee before requesting confirmation.");
+    updatePayload = { status: "unconfirmed", confirmation_requested_at: nowIso };
+  } else if (action === "callout") {
+    if (!row.worker_id) throw new Error("Only an assigned shift can be marked as a call-out.");
+    updatePayload = {
+      status: "callout",
+      callout_by: row.worker_id,
+      callout_at: nowIso,
+      callout_reason: cleanReason,
+      worker_id: null,
+      confirmed_at: null,
+      confirmation_requested_at: null,
+    };
+  } else if (action === "clear_callout") {
+    updatePayload = {
+      status: row.worker_id ? "unconfirmed" : "open",
+      callout_by: null,
+      callout_at: null,
+      callout_reason: null,
+    };
+  } else {
+    throw new Error("Invalid shift action.");
   }
 
+  const { data, error } = await supabase
+    .from("employee_schedule_shifts")
+    .update(updatePayload)
+    .eq("tenant_id", tenantId)
+    .eq("id", id)
+    .select(SHIFT_SELECT_COLUMNS)
+    .single();
+  if (error) throw error;
+
+  const { facilityName, departmentName } = await resolveFacilityAndDepartmentNames(
+    supabase,
+    tenantId,
+    data.facility_id,
+    data.department_id
+  );
   return mapShift(data as ShiftRow, facilityName, departmentName);
 }
 

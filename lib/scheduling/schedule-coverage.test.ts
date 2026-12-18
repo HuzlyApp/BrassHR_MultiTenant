@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
 import {
   buildCoverageGroups,
+  computeScheduleAttentionItems,
   coverage24Label,
   coverage24Runs,
   coverageLevel,
   coverageStats,
   coverageSummaryLabel,
+  estimatedBillingAndMargin,
   estimatedPayrollCost,
   filterCoverageGaps,
   NO_LOCATION_ID,
@@ -164,6 +166,32 @@ describe("hours", () => {
     ]);
     expect(result).toEqual({ total: 360, ratedCount: 1 });
   });
+
+  it("subtracts unpaid break minutes and computes billing and margin", () => {
+    const s1 = shift({ id: "b1", startTime: "07:00", endTime: "15:30", unpaidBreakMinutes: 30, ratePerHour: 40, billRatePerHour: 60 });
+    expect(scheduledHours([s1])).toBe(8);
+    expect(estimatedPayrollCost([s1])).toEqual({ total: 320, ratedCount: 1 });
+    expect(estimatedBillingAndMargin([s1])).toEqual({
+      billTotal: 480,
+      payTotal: 320,
+      marginTotal: 160,
+      marginPct: 33.3,
+      billedCount: 1,
+    });
+  });
+
+  it("prioritizes call-outs, urgent gaps, and unconfirmed shifts in attention items", () => {
+    const items = computeScheduleAttentionItems({
+      referenceNow: new Date("2026-12-10T12:00:00Z"),
+      employees: [{ id: "w1", name: "Alice RN" }],
+      shifts: [
+        shift({ id: "u1", workerId: "w1", workDate: "2026-12-11", status: "unconfirmed" }),
+        shift({ id: "o1", workerId: "", workDate: "2026-12-11", status: "open" }),
+        shift({ id: "c1", workerId: "", workDate: "2026-12-15", status: "callout", calloutBy: "w1", calloutReason: "Sick" }),
+      ],
+    });
+    expect(items.map((i) => i.category)).toEqual(["callout", "unfilled_urgent", "unconfirmed_urgent"]);
+  });
 });
 
 describe("rankWorkersForShift", () => {
@@ -187,5 +215,19 @@ describe("rankWorkersForShift", () => {
     expect(ranked.map((r) => r.employee.id)).toEqual(["w1", "w3", "w2"]);
     expect(ranked[0].blocked).toBe(false);
     expect(ranked[2].blocked).toBe(true);
+  });
+
+  it("excludes the worker who called out from replacement suggestions", () => {
+    const calloutShift = shift({ id: "open-2", workDate: "2026-12-10", startTime: "08:00", endTime: "16:00", status: "callout", calloutBy: "w1" });
+    const ranked = rankWorkersForShift({
+      shift: calloutShift,
+      employees: [
+        { id: "w1", name: "Alice RN", jobRole: "Registered Nurse", jobId: null },
+        { id: "w2", name: "Bob RN", jobRole: "Registered Nurse", jobId: null },
+      ],
+      shifts: [calloutShift],
+      offRecords: [],
+    });
+    expect(ranked.map((r) => r.employee.id)).toEqual(["w2"]);
   });
 });

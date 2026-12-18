@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Check, ChevronDown, Copy, List, MapPin, Phone, Plus, SquareCheck, User } from "lucide-react";
+import { Check, ChevronDown, Copy, List, MapPin, Phone, Plus, SquareCheck, StickyNote, User } from "lucide-react";
 import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
-import type { EmployeeScheduleEmployee, EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
+import {
+  effectiveShiftStatus,
+  type EmployeeScheduleEmployee,
+  type EmployeeScheduleShift,
+} from "@/lib/scheduling/employee-schedule";
 import {
   coverage24Label,
   coverage24Runs,
@@ -134,6 +138,8 @@ type ScheduleCoverageGridProps = {
   onAddShift: (prefill: AddShiftPrefill) => void;
   onClearFilters?: () => void;
   hasActiveFilters?: boolean;
+  dayNoteCountByDate?: Map<string, number>;
+  onOpenDayNotes?: (dateKey: string) => void;
 };
 
 export function CoverageToggle({
@@ -224,6 +230,8 @@ export default function ScheduleCoverageGrid({
   onAddShift,
   onClearFilters,
   hasActiveFilters = false,
+  dayNoteCountByDate,
+  onOpenDayNotes,
 }: ScheduleCoverageGridProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -376,6 +384,7 @@ export default function ScheduleCoverageGrid({
             selectedKeys &&
               [...selectedKeys].some((item) => parseCoverageCellKey(item).dateKey === key)
           );
+          const noteCount = dayNoteCountByDate?.get(key) ?? 0;
           return (
             <div
               key={key}
@@ -385,8 +394,24 @@ export default function ScheduleCoverageGrid({
                 month: "long",
                 day: "numeric",
               })}
-              className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-[#F8FAFC] px-1 pb-1.5 pt-3 text-center"
+              className="group/hdr relative sticky top-0 z-20 border-b border-[#E2E8F0] bg-[#F8FAFC] px-1 pb-1.5 pt-3 text-center"
             >
+              {onOpenDayNotes ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenDayNotes(key)}
+                  aria-label={noteCount > 0 ? `Day notes (${noteCount}) on ${key}` : `Add day note on ${key}`}
+                  title={noteCount > 0 ? `${noteCount} day note${noteCount > 1 ? "s" : ""}` : "Add day note"}
+                  className={`absolute right-1 top-1.5 inline-flex h-5 cursor-pointer items-center gap-0.5 rounded-full px-1 text-[10px] font-semibold transition ${
+                    noteCount > 0
+                      ? "bg-[#FEF3C7] text-[#B45309] hover:bg-[#FDE68A]"
+                      : "text-[#94A3B8] opacity-0 hover:bg-[#E2E8F0]/70 hover:text-[#475569] group-hover/hdr:opacity-100 focus-visible:opacity-100"
+                  }`}
+                >
+                  <StickyNote className="h-3 w-3" aria-hidden />
+                  {noteCount > 0 ? <span>{noteCount}</span> : null}
+                </button>
+              ) : null}
               <div className="text-[11px] font-semibold uppercase tracking-[0.6px] text-[#64748B]">
                 {formatEastern(day, { weekday: compact ? "narrow" : "short" })}
               </div>
@@ -983,7 +1008,9 @@ function CoverageDayCell({
   const open = need - filled;
   const level = coverageLevel(need, filled);
   const assigned = shifts.filter(isShiftFilled);
-  const hasCallout = shifts.some((shift) => /call[\s-]?out/i.test(shift.notes ?? ""));
+  const hasCallout = shifts.some(
+    (shift) => effectiveShiftStatus(shift) === "callout" || /call[\s-]?out/i.test(shift.notes ?? ""),
+  );
   const compactName = assigned.length
     ? `${firstNameById.get(assigned[0].workerId) ?? "Assigned"}${
         assigned.length > 1 ? ` +${assigned.length - 1}` : ""
@@ -1126,13 +1153,22 @@ function CoverageDayCell({
             </span>
           ) : (
             <span className="flex min-w-0 flex-col text-[11.5px] leading-[1.3] text-[#0F172A]">
-              {visible.map((shift) =>
-                isShiftFilled(shift) ? (
-                  <span key={shift.id} className="truncate">
-                    {firstNameById.get(shift.workerId) ?? "Assigned"}{" "}
-                    <i className="not-italic text-[10.5px] text-[#94A3B8]">
-                      {shortShiftRange(shift.startTime, shift.endTime)}
-                    </i>
+              {visible.map((shift) => {
+                const shiftStatus = effectiveShiftStatus(shift);
+                return isShiftFilled(shift) ? (
+                  <span key={shift.id} className="inline-flex min-w-0 items-center gap-1 truncate">
+                    {shiftStatus === "unconfirmed" ? (
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"
+                        title="Unconfirmed"
+                      />
+                    ) : null}
+                    <span className="truncate">
+                      {firstNameById.get(shift.workerId) ?? "Assigned"}{" "}
+                      <i className="not-italic text-[10.5px] text-[#94A3B8]">
+                        {shortShiftRange(shift.startTime, shift.endTime)}
+                      </i>
+                    </span>
                   </span>
                 ) : (
                   <span
@@ -1140,11 +1176,16 @@ function CoverageDayCell({
                     className="truncate font-semibold"
                     style={{ color: LEVEL_TEXT[level] }}
                   >
-                    1 {/call[\s-]?out/i.test(shift.notes ?? "") ? "call-out" : "open"} ·{" "}
-                    {shortShiftRange(shift.startTime, shift.endTime)}
+                    1{" "}
+                    {shiftStatus === "callout" || /call[\s-]?out/i.test(shift.notes ?? "")
+                      ? "call-out"
+                      : shiftStatus === "offered"
+                        ? "offered"
+                        : "open"}{" "}
+                    · {shortShiftRange(shift.startTime, shift.endTime)}
                   </span>
-                )
-              )}
+                );
+              })}
             </span>
           )}
         </button>
