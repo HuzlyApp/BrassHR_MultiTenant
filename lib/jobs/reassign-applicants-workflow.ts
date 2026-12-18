@@ -75,7 +75,10 @@ export function matchExistingStepForWorkflowNode(
   oldRecords: ExistingStepRecord[],
   usedOldIds: Set<string>
 ): ExistingStepRecord | null {
-  const available = oldRecords.filter((record) => !usedOldIds.has(record.id));
+  // A completion in one lifecycle phase cannot satisfy a requirement in the other.
+  const available = oldRecords.filter(
+    (record) => !usedOldIds.has(record.id) && record.phase === fresh.phase
+  );
   if (!available.length) return null;
 
   const bySnapshot = available.find(
@@ -97,9 +100,7 @@ export function matchExistingStepForWorkflowNode(
   );
   if (byTypePhase) return byTypePhase;
 
-  return (
-    available.find((record) => norm(record.step_type) === norm(fresh.step_type)) ?? null
-  );
+  return null;
 }
 
 export function planApplicantWorkflowReassignment(params: {

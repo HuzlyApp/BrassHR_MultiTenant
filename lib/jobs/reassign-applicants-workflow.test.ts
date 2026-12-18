@@ -153,3 +153,16 @@ describe("planApplicantWorkflowReassignment", () => {
     expect(plan.inserts[0]?.snapshot_step_id).toBe("it-it-training");
   });
 });
+
+it.each(["node-a", "different-node"])("never carries completion across lifecycle phases, snapshot=%s", snapshotId => {
+  const old = step({id: "old-completed", snapshot_step_id: "node-a", phase: "pre_hire", status: "completed"});
+  const fresh = step({snapshot_step_id: snapshotId, phase: "post_hire"});
+  expect(matchExistingStepForWorkflowNode(fresh, [old], new Set())).toBeNull();
+});
+
+it("keeps same-phase completion when a cross-phase candidate appears first", () => {
+  const wrong = step({id: "wrong-phase", snapshot_step_id: "new-node", phase: "pre_hire", status: "completed"});
+  const correct = step({id: "same-phase", snapshot_step_id: "old-node", phase: "post_hire", status: "completed"});
+  const fresh = step({snapshot_step_id: "new-node", phase: "post_hire"});
+  expect(matchExistingStepForWorkflowNode(fresh, [wrong, correct], new Set())?.id).toBe("same-phase");
+});
