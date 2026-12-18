@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
+import { easternDateString, formatEastern, getEasternParts } from "@/lib/datetime/eastern";
 import SchedulePageClient from "./SchedulePageClient";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), router: { replace: vi.fn(), push: vi.fn() }, params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({ useRouter: () => mocks.router, usePathname: () => "/admin_recruiter/calendar/shifts", useSearchParams: () => mocks.params }));
@@ -289,9 +289,13 @@ describe("coverage grid (Week View)", () => {
     expect(screen.getByRole("combobox", { name: "Select facility" })).toHaveValue("fac-1");
   });
 
-  it("shows the bottom selection panel after a date checkbox is clicked", async () => {
+  it("shows selection checkboxes only when Filters > Select is turned on and shows the bottom selection panel", async () => {
     render(<SchedulePageClient />);
     await screen.findByText("Oakridge Regional Health");
+    expect(screen.queryByRole("button", { name: "Select cell" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Select (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
     fireEvent.click(screen.getByRole("button", { name: "Select cell" }));
     expect(screen.getByText("1 cell selected")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
@@ -402,5 +406,50 @@ describe("coverage grid (Week View)", () => {
     const inbox = screen.getByRole("dialog", { name: "Needs attention inbox" });
     expect(inbox).toHaveTextContent("Maria Lopez called out");
     expect(inbox).toHaveTextContent("Flu");
+  });
+
+  it("opens the split Add menu and launches Day note modal", async () => {
+    render(<SchedulePageClient />);
+    await screen.findByRole("status");
+    fireEvent.click(screen.getByRole("button", { name: "More add options" }));
+    const menu = screen.getByRole("menu", { name: "Add schedule item" });
+    expect(within(menu).getByRole("menuitem", { name: /Shift/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Open shift…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Quick add for a day…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Time off…" })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Day note…" }));
+    expect(screen.getByRole("dialog", { name: /Day notes for/ })).toBeInTheDocument();
+  });
+
+  it("opens the quick search palette, filters workers/locations/shifts, and jumps to a shift", async () => {
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    fireEvent.click(screen.getByRole("button", { name: "Search schedule" }));
+    const searchDialog = screen.getByRole("dialog", { name: "Search schedule" });
+    expect(searchDialog).toHaveTextContent("Try a name, a position like RN");
+    const input = within(searchDialog).getByRole("searchbox", { name: "Search workers, shifts, locations" });
+    fireEvent.change(input, { target: { value: "Maria" } });
+    expect(within(searchDialog).getByRole("region", { name: "Workers results" })).toHaveTextContent("Maria Lopez");
+    const shiftsRegion = within(searchDialog).getByRole("region", { name: "Shifts results" });
+    expect(shiftsRegion).toHaveTextContent("Maria Lopez");
+    fireEvent.click(within(shiftsRegion).getAllByRole("button")[0]);
+    expect(screen.queryByRole("dialog", { name: "Search schedule" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: /Registered Nurse on/ })).toBeInTheDocument();
+  });
+
+  it("renders the 24-hour Day timeline view with weekday switcher pills and hourly shift bars", async () => {
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    fireEvent.click(screen.getByRole("button", { name: "Day" }));
+    expect(await screen.findByText("12a")).toBeInTheDocument();
+    expect(screen.getByText("6a")).toBeInTheDocument();
+    const dayTabs = screen.getByRole("tablist", { name: "Days of week" });
+    expect(dayTabs).toBeInTheDocument();
+    const todayDayNum = String(getEasternParts(new Date()).day);
+    fireEvent.click(within(dayTabs).getByRole("tab", { name: new RegExp(`\\b${todayDayNum}\\b`) }));
+    expect(await screen.findByRole("button", { name: /Maria Lopez/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Open RN/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Maria Lopez/ }));
+    expect(screen.getByRole("dialog", { name: /Registered Nurse on/ })).toBeInTheDocument();
   });
 });

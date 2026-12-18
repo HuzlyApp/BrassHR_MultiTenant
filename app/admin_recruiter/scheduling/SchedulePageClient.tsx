@@ -13,6 +13,7 @@ import {
 import {
   AlertTriangle,
   Bell,
+  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -23,7 +24,9 @@ import {
   MapPin,
   Plane,
   Plus,
+  Search,
   SlidersHorizontal,
+  SquareCheck,
   StickyNote,
   Trash2,
   User,
@@ -44,8 +47,10 @@ import ScheduleCoverageGrid, {
   type CoverageCellTarget,
 } from "@/app/admin_recruiter/scheduling/ScheduleCoverageGrid";
 import ScheduleMonthGrid from "@/app/admin_recruiter/scheduling/ScheduleMonthGrid";
+import ScheduleDayTimeline from "@/app/admin_recruiter/scheduling/ScheduleDayTimeline";
 import ScheduleWorkersGrid from "@/app/admin_recruiter/scheduling/ScheduleWorkersGrid";
 import ScheduleBulkBar from "@/app/admin_recruiter/scheduling/ScheduleBulkBar";
+import ScheduleSearchModal from "@/app/admin_recruiter/scheduling/ScheduleSearchModal";
 import type { ScheduleDayNote } from "@/app/api/admin/scheduling/day-notes/route";
 import type { ShiftStatusAction } from "@/lib/scheduling/employee-schedule-service";
 import {
@@ -281,6 +286,7 @@ export default function SchedulePageClient() {
   const [cellDrawer, setCellDrawer] = useState<ScheduleCellDrawerTarget | null>(null);
   const [drawerBusy, setDrawerBusy] = useState(false);
   const [attentionOpen, setAttentionOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [dayNotes, setDayNotes] = useState<ScheduleDayNote[]>([]);
   const [dayNotesDate, setDayNotesDate] = useState<string | null>(null);
   const [newDayNoteText, setNewDayNoteText] = useState("");
@@ -297,6 +303,8 @@ export default function SchedulePageClient() {
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const addMenuRef = useRef<HTMLDivElement>(null);
   const [draftStart, setDraftStart] = useState(() => easternDateString(initialRange.start));
   const [draftEnd, setDraftEnd] = useState(() => easternDateString(initialRange.end));
   const [rangeMenuStyle, setRangeMenuStyle] = useState<CSSProperties>({ visibility: "hidden" });
@@ -368,6 +376,7 @@ export default function SchedulePageClient() {
   const rangeLength = rangeDays.length || 1;
   const startDateStr = easternDateString(rangeStart);
   const endDateStr = easternDateString(rangeEnd);
+  const [cachedWeekShifts, setCachedWeekShifts] = useState<EmployeeScheduleShift[]>([]);
 
   // Load facilities for dropdown
   const loadFacilities = useCallback(async () => {
@@ -449,7 +458,13 @@ export default function SchedulePageClient() {
             jobId: employee.jobId ?? null,
           }))
         );
-        setShifts(data.shifts ?? []);
+        const loadedShifts = data.shifts ?? [];
+        setShifts(loadedShifts);
+        setCachedWeekShifts((prev) => {
+          const map = new Map(prev.map((s) => [s.id, s]));
+          for (const s of loadedShifts) map.set(s.id, s);
+          return [...map.values()];
+        });
       }
 
       if (!offRes.ok) {
@@ -569,6 +584,23 @@ export default function SchedulePageClient() {
   }, [rangeMenuOpen]);
 
   useEffect(() => {
+    if (!addMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (addMenuRef.current?.contains(event.target as Node)) return;
+      setAddMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAddMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [addMenuOpen]);
+
+  useEffect(() => {
     if (confirmModal || (!addShiftOpen && !selectedShift)) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -596,12 +628,16 @@ export default function SchedulePageClient() {
   const filteredShifts = useMemo(() => {
     const ids = new Set(filteredEmployees.map((employee) => employee.id));
     const hasEmployeeFilters = Object.values(employeeFilters).some((value) => value !== "all");
-    return shifts.filter(
-      (shift) =>
+    return shifts.filter((shift) => {
+      const dateKey = shift.workDate.slice(0, 10);
+      return (
+        dateKey >= startDateStr &&
+        dateKey <= endDateStr &&
         matchesSelectedTag(shift) &&
-        (shift.workerId ? !openOnly && ids.has(shift.workerId) : !hasEmployeeFilters),
-    );
-  }, [filteredEmployees, shifts, employeeFilters, openOnly, matchesSelectedTag]);
+        (shift.workerId ? !openOnly && ids.has(shift.workerId) : !hasEmployeeFilters)
+      );
+    });
+  }, [filteredEmployees, shifts, employeeFilters, openOnly, matchesSelectedTag, startDateStr, endDateStr]);
   const scheduledHours = useMemo(() => filteredShifts.reduce((minutes, shift) => {
     const interval = shiftIntervalMinutes({ ...shift, workDate: shift.workDate.slice(0, 10) });
     if (!interval) return minutes;
@@ -616,6 +652,15 @@ export default function SchedulePageClient() {
    * Coverage counts filled AND open slots, so "Open shifts only" must not drop assigned shifts
    * here (that would turn every cell into 0/n). Instead it narrows the grid to rows with gaps.
    */
+  const weekCoverageShifts = useMemo(() => {
+    const ids = new Set(filteredEmployees.map((employee) => employee.id));
+    const hasEmployeeFilters = Object.values(employeeFilters).some((value) => value !== "all");
+    return cachedWeekShifts.filter(
+      (shift) =>
+        matchesSelectedTag(shift) &&
+        (shift.workerId ? ids.has(shift.workerId) : !hasEmployeeFilters),
+    );
+  }, [filteredEmployees, cachedWeekShifts, employeeFilters, matchesSelectedTag]);
   const coverageShifts = useMemo(() => {
     const ids = new Set(filteredEmployees.map((employee) => employee.id));
     const hasEmployeeFilters = Object.values(employeeFilters).some((value) => value !== "all");
@@ -800,7 +845,7 @@ export default function SchedulePageClient() {
     setDraftEnd(easternDateString(nextEnd));
   };
 
-  const openAddShift = (prefill?: Partial<AddShiftPrefill> & { workerId?: string }) => {
+  const openAddShift = useCallback((prefill?: Partial<AddShiftPrefill> & { workerId?: string }) => {
     const multiDates = prefill?.dates && prefill.dates.length > 1 ? prefill.dates : [];
     setNewShiftDate(multiDates[0] ?? prefill?.date ?? startDateStr);
     setNewShiftDates(multiDates);
@@ -816,7 +861,36 @@ export default function SchedulePageClient() {
     setNewShiftMoreOpen(false);
     setCreateShiftError(null);
     setAddShiftOpen(true);
-  };
+  }, [startDateStr]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (addShiftOpen || selectedShift || cellDrawer || attentionOpen || searchOpen || dayNotesDate || confirmModal) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
+
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setAddMenuOpen(false);
+        setSearchOpen(true);
+        return;
+      }
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key === "/") {
+        event.preventDefault();
+        setAddMenuOpen(false);
+        setSearchOpen(true);
+        return;
+      }
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "n" || event.key === "N")) {
+        event.preventDefault();
+        setAddMenuOpen(false);
+        openAddShift();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [addShiftOpen, selectedShift, cellDrawer, attentionOpen, searchOpen, dayNotesDate, confirmModal, openAddShift]);
 
   const openCoverageCell = (target: CoverageCellTarget) => {
     setCellDrawer({
@@ -1937,6 +2011,16 @@ export default function SchedulePageClient() {
           <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
             <button
               type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search schedule"
+              title="Search workers, shifts, locations (/)"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E8F0] bg-white text-[#475569] transition hover:border-[color:var(--brand-primary,#BC8B41)] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            >
+              <Search className="h-4 w-4" aria-hidden />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setFiltersExpanded((open) => !open)}
               aria-expanded={filtersExpanded}
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
@@ -1998,14 +2082,107 @@ export default function SchedulePageClient() {
               Export
             </button>
 
-            <button
-              type="button"
-              onClick={() => openAddShift()}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-3.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              Post a Shift
-            </button>
+            <div ref={addMenuRef} className="relative inline-flex">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddMenuOpen(false);
+                  openAddShift();
+                }}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-l-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-3.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                Post a Shift
+              </button>
+              <button
+                type="button"
+                aria-label="More add options"
+                aria-haspopup="menu"
+                aria-expanded={addMenuOpen}
+                onClick={() => setAddMenuOpen((open) => !open)}
+                className="inline-flex h-9 cursor-pointer items-center justify-center rounded-r-[8px] border-l border-white/25 bg-[color:var(--brand-primary,#BC8B41)] px-2 text-white shadow-sm transition hover:brightness-95"
+              >
+                <ChevronDown className="h-4 w-4" aria-hidden />
+              </button>
+
+              {addMenuOpen ? (
+                <div
+                  role="menu"
+                  aria-label="Add schedule item"
+                  className="absolute right-0 top-10 z-40 w-60 rounded-[12px] border border-[#E2E8F0] bg-white py-1.5 shadow-xl"
+                >
+                  <div className="px-3 pb-1 pt-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                    Add
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      openAddShift();
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+                    <span className="flex-1">Shift…</span>
+                    <kbd className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#64748B]">
+                      N
+                    </kbd>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      openAddShift({ workerId: "" });
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <Bell className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+                    <span>Open shift…</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      openAddShift({
+                        dates: rangeDays.slice(0, Math.min(7, rangeDays.length)).map((d) => easternDateString(d)),
+                      });
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <CalendarDays className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+                    <span>Quick add for a day…</span>
+                  </button>
+                  <div className="my-1 border-t border-[#F1F5F9]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      router.push("/admin_recruiter/scheduling/who-is-off");
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <Plane className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+                    <span>Time off…</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      setDayNotesDate(easternDateString(new Date()));
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <StickyNote className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+                    <span>Day note…</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -2106,18 +2283,19 @@ export default function SchedulePageClient() {
                 style={
                   selectMode
                     ? {
-                        borderColor: "var(--brand-primary,#BC8B41)",
-                        color: "var(--brand-primary,#BC8B41)",
-                        backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 8%, white)",
+                        borderColor: "var(--brand-secondary,#012352)",
+                        color: "#FFFFFF",
+                        backgroundColor: "var(--brand-secondary,#012352)",
                       }
                     : undefined
                 }
-                className={`inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+                className={`inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition ${
                   selectMode
-                    ? ""
+                    ? "shadow-xs"
                     : "border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]"
                 }`}
               >
+                <SquareCheck className="h-3.5 w-3.5" aria-hidden />
                 Select
               </button>
             ) : null}
@@ -2317,6 +2495,45 @@ export default function SchedulePageClient() {
                 workersView={urlLayout === "workers"}
                 onOpenDay={(day) => applyCalendarView("day", day)}
                 onAddShift={(dateKey) => openAddShift({ date: dateKey })}
+              />
+            )}
+          </div>
+        ) : calendarRangeView === "day" ? (
+          <div className="min-h-[360px] bg-[#F8FAFC]">
+            {loading ? (
+              <div className="py-12">
+                <DashboardPageLoader />
+              </div>
+            ) : (
+              <ScheduleDayTimeline
+                activeDay={rangeStart}
+                layout={urlLayout}
+                weekShifts={weekCoverageShifts}
+                dayScopedShifts={coverageShifts}
+                employees={filteredEmployees}
+                facilities={facilities}
+                clients={clients}
+                offRecords={offRecords}
+                gapsOnly={openOnly}
+                isSmb={isSmb}
+                siteLabel={siteTerms.one}
+                dayNoteCountByDate={dayNoteCountByDate}
+                onSelectDay={(day) => applyCalendarView("day", day)}
+                onAddShift={(prefill) => openAddShift(prefill)}
+                onOpenShift={(shift, rowShifts) => {
+                  const dateKey = shift.workDate.slice(0, 10);
+                  setCellDrawer({
+                    position: shift.title,
+                    facility: shift.facility || `No ${siteTerms.one.toLowerCase()}`,
+                    department: shift.department,
+                    facilityId: shift.facilityId,
+                    departmentId: shift.departmentId,
+                    dateKey,
+                    shifts: rowShifts.length > 0 ? rowShifts : [shift],
+                    initialShiftId: shift.id,
+                    initialFindOpen: !shift.workerId,
+                  });
+                }}
               />
             )}
           </div>
@@ -2545,7 +2762,7 @@ export default function SchedulePageClient() {
 
       {selectedShift ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl transition-all">
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl transition-all">
             <div className="flex shrink-0 items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">
@@ -2793,43 +3010,43 @@ export default function SchedulePageClient() {
                   </button>
                   {editShiftMoreOpen ? (
                     <div className="mt-3 space-y-3 border-t border-[#E2E8F0] pt-3">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className={`grid grid-cols-1 gap-3 ${isSmb ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
                         <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                          <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
                             Unpaid break
                           </label>
-                          <select
-                            value={editShiftUnpaidBreak}
-                            onChange={(e) => setEditShiftUnpaidBreak(Number(e.target.value))}
-                            className={modalPickerFieldClassName}
-                          >
-                            {UNPAID_BREAK_OPTIONS.map((mins) => (
-                              <option key={mins} value={mins}>
-                                {mins === 0 ? "No unpaid break" : `${mins} min`}
-                              </option>
-                            ))}
-                          </select>
+                          <SettingsSelect
+                            aria-label="Unpaid break"
+                            value={String(editShiftUnpaidBreak)}
+                            onChange={(val) => setEditShiftUnpaidBreak(Number(val))}
+                            triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
+                            options={UNPAID_BREAK_OPTIONS.map((mins) => ({
+                              value: String(mins),
+                              label: mins === 0 ? "No unpaid break" : `${mins} min`,
+                            }))}
+                          />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                          <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
                             Repeat
                           </label>
-                          <select
+                          <SettingsSelect
+                            aria-label="Repeat"
                             value={editShiftRepeatRule}
-                            onChange={(e) => setEditShiftRepeatRule(e.target.value as ShiftRepeatRule | "")}
-                            className={modalPickerFieldClassName}
-                          >
-                            <option value="">Does not repeat</option>
-                            {SHIFT_REPEAT_OPTIONS.map((rule) => (
-                              <option key={rule} value={rule}>
-                                {rule}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(val) => setEditShiftRepeatRule(val as ShiftRepeatRule | "")}
+                            triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
+                            options={[
+                              { value: "", label: "Does not repeat" },
+                              ...SHIFT_REPEAT_OPTIONS.map((rule) => ({
+                                value: rule,
+                                label: rule,
+                              })),
+                            ]}
+                          />
                         </div>
                         {!isSmb ? (
                           <div>
-                            <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                            <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
                               Client bill rate ($)
                             </label>
                             <input
@@ -2924,7 +3141,7 @@ export default function SchedulePageClient() {
 
       {addShiftOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl transition-all">
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl transition-all">
             <div className="flex shrink-0 items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">Post a Shift</h3>
@@ -3195,43 +3412,43 @@ export default function SchedulePageClient() {
                 </button>
                 {newShiftMoreOpen ? (
                   <div className="mt-3 space-y-3 border-t border-[#E2E8F0] pt-3">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className={`grid grid-cols-1 gap-3 ${isSmb ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
                       <div>
-                        <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                        <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
                           Unpaid break
                         </label>
-                        <select
-                          value={newShiftUnpaidBreak}
-                          onChange={(e) => setNewShiftUnpaidBreak(Number(e.target.value))}
-                          className={modalPickerFieldClassName}
-                        >
-                          {UNPAID_BREAK_OPTIONS.map((mins) => (
-                            <option key={mins} value={mins}>
-                              {mins === 0 ? "No unpaid break" : `${mins} min`}
-                            </option>
-                          ))}
-                        </select>
+                        <SettingsSelect
+                          aria-label="Unpaid break"
+                          value={String(newShiftUnpaidBreak)}
+                          onChange={(val) => setNewShiftUnpaidBreak(Number(val))}
+                          triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
+                          options={UNPAID_BREAK_OPTIONS.map((mins) => ({
+                            value: String(mins),
+                            label: mins === 0 ? "No unpaid break" : `${mins} min`,
+                          }))}
+                        />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                        <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
                           Repeat
                         </label>
-                        <select
+                        <SettingsSelect
+                          aria-label="Repeat"
                           value={newShiftRepeatRule}
-                          onChange={(e) => setNewShiftRepeatRule(e.target.value as ShiftRepeatRule | "")}
-                          className={modalPickerFieldClassName}
-                        >
-                          <option value="">Does not repeat</option>
-                          {SHIFT_REPEAT_OPTIONS.map((rule) => (
-                            <option key={rule} value={rule}>
-                              {rule}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(val) => setNewShiftRepeatRule(val as ShiftRepeatRule | "")}
+                          triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
+                          options={[
+                            { value: "", label: "Does not repeat" },
+                            ...SHIFT_REPEAT_OPTIONS.map((rule) => ({
+                              value: rule,
+                              label: rule,
+                            })),
+                          ]}
+                        />
                       </div>
                       {!isSmb ? (
                         <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
+                          <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
                             Client bill rate ($)
                           </label>
                           <input
@@ -3390,13 +3607,22 @@ export default function SchedulePageClient() {
             onClick={(event) => event.stopPropagation()}
             className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white shadow-xl"
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-3.5">
-              <div className="flex items-center gap-2">
-                <StickyNote className="h-4 w-4 text-[#B45309]" aria-hidden />
-                <h3 className="text-sm font-bold text-[#0F172A]">
+            <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <StickyNote className="h-4 w-4 shrink-0 text-[#B45309]" aria-hidden />
+                <h3 className="truncate text-sm font-bold text-[#0F172A]">
                   Day notes · {formatShiftDateLabel(dayNotesDate)}
                 </h3>
               </div>
+              <input
+                type="date"
+                aria-label="Note date"
+                value={dayNotesDate}
+                onChange={(e) => {
+                  if (e.target.value) setDayNotesDate(e.target.value);
+                }}
+                className="h-7 rounded-[6px] border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] outline-none focus:border-[color:var(--brand-primary,#BC8B41)]"
+              />
               <button
                 type="button"
                 aria-label="Close day notes"
@@ -3470,6 +3696,42 @@ export default function SchedulePageClient() {
             </form>
           </div>
         </div>
+      ) : null}
+      {searchOpen ? (
+        <ScheduleSearchModal
+          isSmb={isSmb}
+          sitePluralLabel={isSmb ? "Work sites" : "Locations"}
+          employees={employees}
+          facilities={facilities}
+          clients={clients}
+          shifts={shifts}
+          onClose={() => setSearchOpen(false)}
+          onSelectWorker={(workerId) =>
+            setEmployeeFilters((current) => ({ ...current, worker: workerId }))
+          }
+          onSelectFacility={(facilityId) => setSelectedFacility(facilityId)}
+          onSelectShift={(shift) => {
+            const dateKey = shift.workDate.slice(0, 10);
+            const sameCellShifts = shifts.filter(
+              (item) =>
+                item.workDate.slice(0, 10) === dateKey &&
+                (item.facilityId ?? null) === (shift.facilityId ?? null) &&
+                (isSmb || groupByDepartment ? (item.departmentId ?? null) === (shift.departmentId ?? null) : true) &&
+                item.title.trim().toLowerCase() === shift.title.trim().toLowerCase(),
+            );
+            setCellDrawer({
+              position: shift.title,
+              facility: shift.facility || `No ${siteTerms.one.toLowerCase()}`,
+              department: shift.department,
+              facilityId: shift.facilityId,
+              departmentId: shift.departmentId,
+              dateKey,
+              shifts: sameCellShifts.length > 0 ? sameCellShifts : [shift],
+              initialShiftId: shift.id,
+              initialFindOpen: !shift.workerId,
+            });
+          }}
+        />
       ) : null}
       <BulkDeleteConfirmModal
         open={Boolean(confirmModal)}
