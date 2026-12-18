@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { AlertTriangle } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 
 export type BulkDeleteEntity = "job" | "candidate";
@@ -10,10 +11,18 @@ type BulkDeleteConfirmModalProps = {
   /** Used for default job/candidate copy. Optional when `title` + `description` are provided. */
   entity?: BulkDeleteEntity;
   count?: number;
-  /** Custom title — reuse this modal for non-bulk deletes (e.g. mappings). */
+  /** Custom title — reuse this modal for non-bulk deletes (e.g. mappings) or yes/no confirmations. */
   title?: string;
   /** Custom body copy under the title. */
   description?: ReactNode;
+  /** Custom confirm button label (defaults to "Delete"). */
+  confirmLabel?: string;
+  /** Custom cancel button label (defaults to "Cancel"). */
+  cancelLabel?: string;
+  /** Custom label shown on the confirm button while `busy` is true (defaults to "Deleting…"). */
+  busyLabel?: string;
+  /** Visual tone: "danger" (default red delete) | "warning" (amber) | "brand" (tenant primary). */
+  tone?: "danger" | "warning" | "brand";
   busy?: boolean;
   error?: string | null;
   /** When set, the user must type this exact string before Delete is enabled. */
@@ -35,6 +44,10 @@ export function BulkDeleteConfirmModal({
   count = 0,
   title: titleOverride,
   description,
+  confirmLabel = "Delete",
+  cancelLabel = "Cancel",
+  busyLabel = "Deleting…",
+  tone = "danger",
   busy = false,
   error = null,
   requireConfirmationText,
@@ -92,13 +105,29 @@ export function BulkDeleteConfirmModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FEF2F2]">
-            <BrandedSvgIcon
-              src="/icons/delete-icon.svg"
-              className="h-5 w-5"
-              color="#DC2626"
-            />
-          </span>
+          {tone === "danger" ? (
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FEF2F2]">
+              <BrandedSvgIcon
+                src="/icons/delete-icon.svg"
+                className="h-5 w-5"
+                color="#DC2626"
+              />
+            </span>
+          ) : tone === "warning" ? (
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FEF3C7] text-[#D97706]">
+              <AlertTriangle className="h-5 w-5" aria-hidden />
+            </span>
+          ) : (
+            <span
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 14%, white)",
+                color: "var(--brand-secondary,#012352)",
+              }}
+            >
+              <AlertTriangle className="h-5 w-5" aria-hidden />
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <h3 id="bulk-delete-title" className="text-lg font-semibold text-[#101828]">
               {title}
@@ -151,17 +180,26 @@ export function BulkDeleteConfirmModal({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="rounded-lg border border-[#CBD5E1] bg-white px-4 py-2 text-sm font-medium text-[#334155] transition hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-lg border border-[#CBD5E1] bg-white px-4 py-2 text-sm font-medium text-[#334155] transition hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Cancel
+            {cancelLabel}
           </button>
           <button
             type="button"
             disabled={busy || !confirmationMatches}
             onClick={onConfirm}
-            className="rounded-lg bg-[#DC2626] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#B91C1C] disabled:cursor-not-allowed disabled:opacity-50"
+            style={
+              tone === "danger"
+                ? undefined
+                : { backgroundColor: "var(--brand-primary,#BC8B41)" }
+            }
+            className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              tone === "danger"
+                ? "bg-[#DC2626] hover:bg-[#B91C1C]"
+                : "hover:brightness-95"
+            }`}
           >
-            {busy ? "Deleting…" : "Delete"}
+            {busy ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>
