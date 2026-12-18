@@ -438,7 +438,7 @@ export default function ScheduleCoverageGrid({
                   onOpen={() => onCoverageSummaryChange(true)}
                 />
               ) : null}
-              {onToggleDaySelect ? (
+              {selectMode && onToggleDaySelect ? (
                 <button
                   type="button"
                   aria-label={`Select ${formatEastern(day, {
@@ -1087,7 +1087,7 @@ function CoverageDayCell({
           </div>
         ) : null}
 
-        {onToggleSelect ? (
+        {(selectMode || selected) && onToggleSelect ? (
           <button
             type="button"
             aria-label={selected ? "Unselect cell" : "Select cell"}
@@ -1103,10 +1103,8 @@ function CoverageDayCell({
             }
             className={`absolute bottom-1.5 right-1.5 z-10 flex h-4 w-4 cursor-pointer items-center justify-center rounded-[4px] border-[1.5px] transition ${
               selected
-                ? "text-white opacity-100"
-                : selectMode
-                  ? "border-[#94A3B8] bg-white text-transparent opacity-100"
-                  : "border-[#94A3B8] bg-white text-transparent opacity-0 group-hover:opacity-100"
+                ? "text-white"
+                : "border-[#94A3B8] bg-white text-transparent hover:border-[color:var(--brand-primary,#BC8B41)]"
             }`}
           >
             <Check className="h-3 w-3" />
