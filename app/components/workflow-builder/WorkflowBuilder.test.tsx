@@ -6,7 +6,10 @@ vi.mock("@xyflow/react", async () => {
   const { useState } = await import("react");
   return { ReactFlowProvider: ({ children }: { children: React.ReactNode }) => children, useNodesState: (initial: unknown[]) => [...useState(initial), vi.fn()], useEdgesState: (initial: unknown[]) => [...useState(initial), vi.fn()] };
 });
-vi.mock("./StepsCanvas", () => ({ default: () => null }));
+vi.mock("./StepsCanvas", () => ({ default: ({setNodes}: {setNodes: (update: (nodes: Array<{data: {label?: string}}>) => Array<{data: {label?: string}}>) => void}) => <div>
+  <button onClick={() => setNodes(nodes => nodes.map(node => ({...node, selected: true, measured: {width: 300, height: 100}})))}>Select canvas step</button>
+  <button onClick={() => setNodes(nodes => nodes.map(node => ({...node, data: {...node.data, label: "Edited title"}})))}>Edit canvas step</button>
+</div> }));
 vi.mock("./StepsLibrary", () => ({ default: ({compactMode, panelOpen}: {compactMode: boolean; panelOpen: boolean}) => <div data-testid="library" data-compact={compactMode} data-open={panelOpen} /> }));
 vi.mock("./StepsSettingsPanel", () => ({
   default: ({
@@ -76,4 +79,15 @@ describe("workflow publish display", () => {
 it("shows old updates in days rather than thousands of minutes", () => {
   render(<WorkflowBuilder title="Old template" stepLibrary={[]} initialNodes={[]} initialEdges={[]} lastUpdated={{ author: "Admin", minutesAgo: 47217 }} />);
   expect(screen.getByText(/Last updated/)).toHaveTextContent("32d ago by Admin");
+});
+
+it("does not autosave canvas selection or measurements but still saves a changed step", async () => {
+  const onChange = vi.fn();
+  const initialNodes = [{id: "step-a", type: "step", position: {x: 0, y: 0}, data: {stepId: "custom", label: "Original", day: 1, required: true, settings: {}}}];
+  render(<WorkflowBuilder title="Published workflow" stepLibrary={[]} initialNodes={initialNodes as never} initialEdges={[]} onChange={onChange} />);
+  fireEvent.click(screen.getByRole("button", {name: "Select canvas step"}));
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name: "Edit canvas step"}));
+  await vi.waitFor(() => expect(onChange).toHaveBeenCalledOnce());
+  expect(onChange.mock.calls[0][0].nodes[0].data.label).toBe("Edited title");
 });
