@@ -39,6 +39,7 @@ import {
   TEXT_SECONDARY,
 } from "./constants";
 import { applyWorkflowNodeDataPatch } from "@/lib/onboarding/apply-workflow-node-patch";
+import { serializeWorkflowState } from "@/lib/onboarding/workflow-builder-serialization";
 import { cloneWorkflowState } from "@/lib/onboarding/clone-workflow-state";
 import {
   collectUsedLibrarySteps,
@@ -306,6 +307,7 @@ function WorkflowBuilderInner({
     });
   }, [stepLibrary, usedLibrarySteps]);
 
+  const lastSerializedChangeRef = useRef<string | null>(null);
   const currentState: WorkflowState = useMemo(
     () => ({ nodes, edges }),
     [nodes, edges]
@@ -337,6 +339,9 @@ function WorkflowBuilderInner({
   }, [snapshotCurrent]);
 
   useEffect(() => {
+    const serialized = JSON.stringify(serializeWorkflowState(currentState.nodes, currentState.edges));
+    const unchanged = lastSerializedChangeRef.current === serialized;
+    lastSerializedChangeRef.current = serialized;
     if (!didMount.current) {
       didMount.current = true;
       return;
@@ -345,6 +350,7 @@ function WorkflowBuilderInner({
       skipChangeAfterReset.current = false;
       return;
     }
+    if (unchanged) return;
     onChangeRef.current?.(currentState);
   }, [currentState]);
 

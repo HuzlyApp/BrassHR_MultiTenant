@@ -185,7 +185,6 @@ export default function TenantOnboardingWorkflowBuilder({
   const flowLoadGenerationRef = useRef(0);
   const suppressFlowHydrateRef = useRef(false);
   const prevStepCountRef = useRef(0);
-  const skipNextChange = useRef(true);
   const dataRef = useRef<BuilderQueryData | undefined>(undefined);
   const stepLibraryRef = useRef<StepCategory[]>([]);
   const latestStateRef = useRef<WorkflowState>({ nodes: [], edges: [] });
@@ -327,7 +326,6 @@ export default function TenantOnboardingWorkflowBuilder({
       setActiveFlowKey(`${tenantFlowKey}:v${publishedVersion}`);
       initializedTenantRef.current = nextTenantId;
       lastAppliedPublishedVersionRef.current = publishedVersion;
-      skipNextChange.current = true;
       setPublishStatus(payload.publishStatus ?? "published");
       setUpdatedAt(payload.builderUpdatedAt ?? null);
     }
@@ -440,7 +438,6 @@ export default function TenantOnboardingWorkflowBuilder({
         setPublishStatus(flow.status === "published" && (flowViewOnly || !flow.hasPendingDraft) ? "published" : "draft");
         setUpdatedAt(flow.updatedAt);
         setActiveFlowKey(`${tenantId}:flow:${flow.id}:${flowViewOnly ? "published" : "draft"}`);
-        skipNextChange.current = true;
       } catch (e) {
         if (!cancelled && loadGeneration === flowLoadGenerationRef.current) {
           const msg = e instanceof Error ? e.message : "Workflow not found";
@@ -574,7 +571,6 @@ export default function TenantOnboardingWorkflowBuilder({
               : "draft"
         );
         setActiveFlowKey(`${tenantId}:template:${templateIdFromUrl}:${template.updatedAt ?? "new"}`);
-        skipNextChange.current = true;
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Failed to load template");
       }
@@ -716,7 +712,6 @@ export default function TenantOnboardingWorkflowBuilder({
       setTemplateUpdatedAt(saved.updatedAt);
       setPublishStatus(saved.status === "published" ? "published" : "draft");
       setActiveFlowKey(`${tenantId ?? "none"}:template:${saved.id}:${saved.updatedAt}`);
-      skipNextChange.current = true;
 
       const params = new URLSearchParams(searchParams.toString());
       params.set("template", saved.id);
@@ -904,7 +899,6 @@ export default function TenantOnboardingWorkflowBuilder({
             setInitialNodes(savedCanvas.nodes);
             setInitialEdges(savedCanvas.edges);
             prevStepCountRef.current = savedCanvas.nodes.filter((n) => n.type === "step").length;
-            skipNextChange.current = true;
 
             if (!options.silent) {
               if (options.template) {
@@ -981,7 +975,6 @@ export default function TenantOnboardingWorkflowBuilder({
             setInitialEdges(publishedCanvas.edges);
             setActiveFlowKey(`${tenantId ?? "none"}:tenant-flow:v${publishedVersion}`);
             lastAppliedPublishedVersionRef.current = publishedVersion;
-            skipNextChange.current = true;
           } else if (payload.publishStatus) {
             setPublishStatus(payload.publishStatus);
             if (payload.builderUpdatedAt !== undefined) {
@@ -989,7 +982,6 @@ export default function TenantOnboardingWorkflowBuilder({
             }
             setInitialNodes(draftCanvas.nodes);
             setInitialEdges(draftCanvas.edges);
-            skipNextChange.current = true;
           }
 
           queryClient.setQueryData<BuilderQueryData>(BUILDER_QUERY_KEY, (current) =>
@@ -1128,7 +1120,6 @@ export default function TenantOnboardingWorkflowBuilder({
       setActiveFlowKey(
         `${tenantId ?? "none"}:${flowIdFromUrl ? `flow:${flowIdFromUrl}:` : ""}paste:${Date.now()}`
       );
-      skipNextChange.current = true;
       clearPendingWorkflowPaste();
 
       if (flowIdFromUrl) {
@@ -1149,10 +1140,6 @@ export default function TenantOnboardingWorkflowBuilder({
       latestStateRef.current = state;
       if (editingTemplate?.isViewOnly || flowViewOnly) return;
       setLocalError(null);
-      if (skipNextChange.current) {
-        skipNextChange.current = false;
-        return;
-      }
       setPublishStatus("draft");
 
       const stepCount = state.nodes.filter((n) => n.type === "step").length;
@@ -1264,7 +1251,6 @@ export default function TenantOnboardingWorkflowBuilder({
     const generation = ++saveGenerationRef.current;
     flowLoadGenerationRef.current += 1;
     suppressFlowHydrateRef.current = true;
-    skipNextChange.current = true;
     prevStepCountRef.current = 0;
     latestStateRef.current = { nodes: [], edges: [] };
     setInitialNodes([]);
