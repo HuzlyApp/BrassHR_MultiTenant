@@ -31,6 +31,27 @@ export function matchesScheduleEmployeeFilters(employee: EmployeeScheduleEmploye
     (filters.status === "all" || employee.status === filters.status);
 }
 
+export type ShiftStatus = "open" | "offered" | "unconfirmed" | "confirmed" | "callout";
+
+export type ShiftRepeatRule = "Weekly" | "Weekdays" | "Every other week";
+
+export const SCHEDULE_SHIFT_TAGS = [
+  "Night differential",
+  "Weekend premium",
+  "Float OK",
+  "Orientation",
+  "Cross-trained",
+  "Holiday",
+] as const;
+
+export const SHIFT_REPEAT_OPTIONS: ReadonlyArray<ShiftRepeatRule> = [
+  "Weekly",
+  "Weekdays",
+  "Every other week",
+];
+
+export const UNPAID_BREAK_OPTIONS = [0, 15, 30, 45, 60] as const;
+
 export type EmployeeScheduleShift = {
   id: string;
   /** Empty for an open shift that has not been assigned yet. */
@@ -45,7 +66,22 @@ export type EmployeeScheduleShift = {
   department: string | null;
   ratePerHour: number | null;
   notes: string | null;
+  status?: ShiftStatus;
+  confirmationRequestedAt?: string | null;
+  confirmedAt?: string | null;
+  calloutBy?: string | null;
+  calloutAt?: string | null;
+  calloutReason?: string | null;
+  tags?: string[];
+  unpaidBreakMinutes?: number;
+  repeatRule?: ShiftRepeatRule | null;
+  billRatePerHour?: number | null;
 };
+
+export function effectiveShiftStatus(shift: Pick<EmployeeScheduleShift, "workerId" | "status">): ShiftStatus {
+  if (shift.status) return shift.status;
+  return shift.workerId?.trim() ? "confirmed" : "open";
+}
 
 export type EmployeeScheduleWeekResponse = {
   employees: EmployeeScheduleEmployee[];
@@ -68,7 +104,96 @@ export type CreateEmployeeScheduleShiftInput = {
   title?: string | null;
   ratePerHour?: number | string | null;
   notes?: string | null;
+  status?: ShiftStatus | null;
+  tags?: string[] | null;
+  unpaidBreakMinutes?: number | string | null;
+  repeatRule?: string | null;
+  billRatePerHour?: number | string | null;
 };
+
+export type ParsedEmployeeScheduleShiftExtras = {
+  status?: ShiftStatus;
+  tags: string[];
+  unpaidBreakMinutes: number;
+  repeatRule: ShiftRepeatRule | null;
+  billRatePerHour: number | null;
+};
+
+export function parseEmployeeScheduleShiftExtras(
+  input: CreateEmployeeScheduleShiftInput
+): { ok: true; value: ParsedEmployeeScheduleShiftExtras } | { ok: false; error: string } {
+  const validStatuses = new Set<ShiftStatus>(["open", "offered", "unconfirmed", "confirmed", "callout"]);
+  let status: ShiftStatus | undefined;
+  if (input.status !== undefined && input.status !== null && String(input.status).trim() !== "") {
+    const candidate = String(input.status).trim() as ShiftStatus;
+    if (!validStatuses.has(candidate)) {
+      return { ok: false, error: "Invalid shift status." };
+    }
+    status = candidate;
+  }
+
+  let unpaidBreakMinutes = 0;
+  if (
+    input.unpaidBreakMinutes !== undefined &&
+    input.unpaidBreakMinutes !== null &&
+    input.unpaidBreakMinutes !== ""
+  ) {
+    const mins =
+      typeof input.unpaidBreakMinutes === "number"
+        ? input.unpaidBreakMinutes
+        : Number(input.unpaidBreakMinutes);
+    if (!Number.isInteger(mins) || mins < 0 || mins > 240) {
+      return { ok: false, error: "Unpaid break must be between 0 and 240 minutes." };
+    }
+    unpaidBreakMinutes = mins;
+  }
+
+  let repeatRule: ShiftRepeatRule | null = null;
+  if (input.repeatRule !== undefined && input.repeatRule !== null && input.repeatRule.trim() !== "") {
+    const rule = input.repeatRule.trim() as ShiftRepeatRule;
+    if (!SHIFT_REPEAT_OPTIONS.includes(rule)) {
+      return { ok: false, error: "Invalid repeat rule." };
+    }
+    repeatRule = rule;
+  }
+
+  let billRatePerHour: number | null = null;
+  if (
+    input.billRatePerHour !== undefined &&
+    input.billRatePerHour !== null &&
+    input.billRatePerHour !== ""
+  ) {
+    const rate =
+      typeof input.billRatePerHour === "number"
+        ? input.billRatePerHour
+        : Number(input.billRatePerHour);
+    if (!Number.isFinite(rate) || rate < 0) {
+      return { ok: false, error: "Bill rate per hour must be a positive amount." };
+    }
+    billRatePerHour = Math.round(rate * 100) / 100;
+  }
+
+  const tags = Array.isArray(input.tags)
+    ? Array.from(
+        new Set(
+          input.tags
+            .map((tag) => String(tag ?? "").trim())
+            .filter((tag) => tag.length > 0 && tag.length <= 48 && !/<\/?[a-z][^>]*>/i.test(tag))
+        )
+      ).slice(0, 12)
+    : [];
+
+  return {
+    ok: true,
+    value: {
+      status,
+      tags,
+      unpaidBreakMinutes,
+      repeatRule,
+      billRatePerHour,
+    },
+  };
+}
 
 export type ParsedEmployeeScheduleShift = {
   workerId: string | null;

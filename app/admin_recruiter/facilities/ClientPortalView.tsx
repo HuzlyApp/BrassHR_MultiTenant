@@ -5,11 +5,12 @@ import { ChevronLeft, ChevronRight, Download, LockKeyhole, RefreshCw, Users, Bui
 import { CLIENT_PORTAL_VIEWS, type ClientPortalView as View } from "@/lib/facilities/client-portal-nav";
 import type { ClientPortalData } from "@/lib/facilities/client-portal-data";
 import { exportRowsAsCsv } from "@/lib/admin/export-list-download";
+import ClientScheduleView from "@/app/admin_recruiter/facilities/ClientScheduleView";
 import FacilityPersonProfile from "@/app/admin_recruiter/my-facilities/FacilityPersonProfile";
 import type { RosterPerson } from "@/lib/facilities/workspace-types";
 import { commercialReport, lineTotal, money, requestStatus } from "@/lib/facilities/client-commercial-data";
 
-const button = "inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm font-medium text-[#012352] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
+const button = "inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm font-medium text-[color:var(--brand-secondary,#012352)] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
 const input = "min-h-9 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]";
 const personName = (p?: { first_name: string | null; last_name: string | null }) => p ? [p.first_name, p.last_name].filter(Boolean).join(" ") || "Unnamed person" : "Assigned worker";
 const date = (value?: string | null) => value ? value.slice(0, 10) : "—";
@@ -17,6 +18,7 @@ const hours = (minutes: number) => `${(minutes / 60).toFixed(2)} h`;
 const unique = (values: string[]) => new Set(values).size;
 const subtitles: Record<View, string> = {
   "staff-requests": "Requests for temporary staff and their approval status.",
+  schedule: "Weekly shift coverage and today's scheduled roster across your assigned facilities.",
   candidates: "Candidates assigned to your facilities, with their roles and current status.",
   timesheets: "Review worked time for workers in your assigned facilities.",
   assignments: "Workers and their current assignments across your facilities.",
@@ -31,13 +33,23 @@ const reportTabs = [
 ] as const;
 
 function Badge({ children }: { children: ReactNode }) {
-  return <span className="inline-flex rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-[#1D4ED8]">{children}</span>;
+  return (
+    <span
+      className="inline-flex rounded-md px-2 py-1 text-xs font-medium"
+      style={{
+        backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 10%, white)",
+        color: "var(--brand-secondary,#012352)",
+      }}
+    >
+      {children}
+    </span>
+  );
 }
 function Summary({ items }: { items: { label: string; value: ReactNode; detail: string; icon?: typeof Users }[] }) {
-  return <section aria-label="Page summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{items.map(({ label, value, detail, icon: Icon }) => <div key={label} className="rounded-xl border border-[#E2E8F0] bg-white p-5"><div className="flex items-center justify-between gap-2"><h2 className="text-sm font-medium text-[#64748B]">{label}</h2>{Icon && <Icon className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden />}</div><p className="mt-2 text-2xl font-semibold text-[#012352]">{value}</p><p className="mt-1 text-xs leading-5 text-[#64748B]">{detail}</p></div>)}</section>;
+  return <section aria-label="Page summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{items.map(({ label, value, detail, icon: Icon }) => <div key={label} className="rounded-xl border border-[#E2E8F0] bg-white p-5"><div className="flex items-center justify-between gap-2"><h2 className="text-sm font-medium text-[#64748B]">{label}</h2>{Icon && <Icon className="h-4 w-4 text-[var(--brand-primary,#BC8B41)]" aria-hidden />}</div><p className="mt-2 text-2xl font-semibold text-[color:var(--brand-secondary,#012352)]">{value}</p><p className="mt-1 text-xs leading-5 text-[#64748B]">{detail}</p></div>)}</section>;
 }
 function Tabs({ label, items, value, onChange }: { label: string; items: readonly (readonly [string, string])[]; value: string; onChange: (value: string) => void }) {
-  return <div role="group" aria-label={label} className="flex flex-wrap gap-2">{items.map(([key, name]) => <button type="button" key={key} aria-pressed={value === key} onClick={() => onChange(key)} className={`${button} ${value === key ? "!border-[var(--brand-primary)] !bg-blue-50 !text-[var(--brand-primary)]" : ""}`}>{name}</button>)}</div>;
+  return <div role="group" aria-label={label} className="flex flex-wrap gap-2">{items.map(([key, name]) => <button type="button" key={key} aria-pressed={value === key} onClick={() => onChange(key)} style={value === key ? { borderColor: "var(--brand-primary,#BC8B41)", backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 10%, white)", color: "var(--brand-secondary,#012352)" } : undefined} className={button}>{name}</button>)}</div>;
 }
 function DataTable({ headers, rows, empty, loading = false }: { headers: string[]; rows: { id: string; cells: ReactNode[] }[]; empty: string; loading?: boolean }) {
   return <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white"><table className="w-full text-left text-sm"><thead className="bg-[#F8FAFC] text-xs uppercase tracking-wide text-[#64748B]"><tr>{headers.map(h => <th key={h} scope="col" className="whitespace-nowrap px-4 py-3 font-medium">{h}</th>)}</tr></thead><tbody className="divide-y divide-[#F1F5F9]">{rows.map(row => <tr key={row.id}>{row.cells.map((cell, i) => <td key={i} className="px-4 py-4">{cell}</td>)}</tr>)}{!rows.length && <tr><td colSpan={headers.length} className="px-6 py-12 text-center text-sm text-[#64748B]">{loading ? "Loading records…" : empty}</td></tr>}</tbody></table></div>;
@@ -105,6 +117,16 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
   const viewOnly = <span className="inline-flex items-center gap-1 text-xs text-[#64748B]"><LockKeyhole className="h-3 w-3" aria-hidden />View-only access</span>;
   let content: ReactNode;
   switch (view) {
+    case "schedule":
+      content = (
+        <ClientScheduleView
+          shifts={data?.scheduleShifts ?? []}
+          attendanceLogs={data?.attendanceLogs ?? []}
+          selectedFacilityId={facilityId}
+          loading={loading}
+        />
+      );
+      break;
     case "staff-requests": {
       const selected=requests.find(r=>r.id===requestId);
       content = <>

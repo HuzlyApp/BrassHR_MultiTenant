@@ -82,13 +82,18 @@ function rolesMatch(jobRole: string, shiftTitle: string): boolean {
   return positionAbbreviation(jobRole) === positionAbbreviation(shiftTitle);
 }
 
-function shiftHours(shift: Pick<EmployeeScheduleShift, "workDate" | "startTime" | "endTime">): number {
+function shiftHours(shift: Pick<EmployeeScheduleShift, "workDate" | "startTime" | "endTime" | "unpaidBreakMinutes">): number {
   const interval = shiftIntervalMinutes({
     workDate: shift.workDate.slice(0, 10),
     startTime: shift.startTime,
     endTime: shift.endTime,
   });
-  return interval ? (interval.end - interval.start) / 60 : 0;
+  if (!interval) return 0;
+  const breakMins =
+    typeof shift.unpaidBreakMinutes === "number" && Number.isFinite(shift.unpaidBreakMinutes) && shift.unpaidBreakMinutes > 0
+      ? shift.unpaidBreakMinutes
+      : 0;
+  return Math.max(0, interval.end - interval.start - breakMins) / 60;
 }
 
 function weekKeyForDate(isoDate: string): string {
@@ -122,6 +127,7 @@ export function rankWorkersForShift(input: {
   const results: RankedWorkerMatch[] = [];
   for (const employee of employees) {
     if (shift.workerId && employee.id === shift.workerId) continue;
+    if (shift.calloutBy && employee.id === shift.calloutBy) continue;
 
     const roleMatches = rolesMatch(employee.jobRole, shift.title);
     const workerIds = new Set([employee.id, employee.profileId].filter(Boolean));

@@ -46,4 +46,15 @@ describe("client portal records", () => {
     const c = client([], new Error("unavailable"));
     await expect(loadClientPortalData(c.sb, "tenant", "actor", workspace, "audit-log")).rejects.toThrow("unavailable");
   });
+  it("loads schedule shifts scoped by tenant and granted facilities without pay rates", async () => {
+    const c = client([{ id: "sh-1", facility_id: "north", department_id: null, worker_id: "worker", work_date: "2026-12-18", start_time: "08:00", end_time: "16:00", title: "Registered Nurse", notes: null, status: "confirmed", tags: ["Float OK"], unpaid_break_minutes: 30, repeat_rule: null }]);
+    const namedWorkspace = { ...workspace, facilities: [{ id: "north", name: "North Clinic" }, { id: "south", name: "South Clinic" }] } as unknown as FacilityWorkspace;
+    const result = await loadClientPortalData(c.sb, "tenant", "actor", namedWorkspace, "schedule");
+    expect(c.from).toHaveBeenCalledWith("employee_schedule_shifts");
+    expect(c.filters).toContainEqual(["tenant_id", "tenant"]);
+    expect(c.filters).toContainEqual(["facility_id", ["north", "south"]]);
+    expect(c.chain.select).not.toHaveBeenCalledWith(expect.stringContaining("rate"));
+    expect(c.chain.select).not.toHaveBeenCalledWith(expect.stringContaining("pay"));
+    expect(result.scheduleShifts?.[0]).toMatchObject({ id: "sh-1", facility_name: "North Clinic", status: "confirmed", unpaid_break_minutes: 30 });
+  });
 });

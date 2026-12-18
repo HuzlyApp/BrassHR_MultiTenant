@@ -2,6 +2,7 @@ import type { SidebarSection } from "@/app/admin_recruiter/components/sidebar-co
 
 export const CLIENT_PORTAL_VIEWS = [
   { key: "staff-requests", label: "Staff Requests", iconType: "Jobs" },
+  { key: "schedule", label: "Schedule", iconType: "Schedule" },
   { key: "candidates", label: "Candidates", iconType: "Applicant" },
   { key: "timesheets", label: "Timesheets", iconType: "Time" },
   { key: "assignments", label: "Assignments", iconType: "Clients" },
