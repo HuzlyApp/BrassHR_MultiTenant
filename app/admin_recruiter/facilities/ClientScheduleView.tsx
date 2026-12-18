@@ -122,7 +122,7 @@ export default function ClientScheduleView({
     () =>
       scopedShifts
         .filter((s) => s.work_date === todayKey)
-        .sort((a, b) => a.startTime.localeCompare(b.startTime) || a.facility_name.localeCompare(b.facility_name)),
+        .sort((a, b) => a.start_time.localeCompare(b.start_time) || a.facility_name.localeCompare(b.facility_name)),
     [scopedShifts, todayKey],
   );
 
@@ -156,7 +156,7 @@ export default function ClientScheduleView({
       }
       const list = row.cells.get(shift.work_date) ?? [];
       list.push(shift);
-      list.sort((a, b) => a.startTime.localeCompare(b.startTime) || a.id.localeCompare(b.id));
+      list.sort((a, b) => a.start_time.localeCompare(b.start_time) || a.id.localeCompare(b.id));
       row.cells.set(shift.work_date, list);
       row.total += 1;
       if (shift.worker_id) row.filled += 1;
@@ -200,8 +200,8 @@ export default function ClientScheduleView({
         { header: "Department", value: (s) => s.department_name ?? "" },
         { header: "Position", value: (s) => s.title },
         { header: "Date", value: (s) => s.work_date },
-        { header: "Start", value: (s) => s.startTime.slice(0, 5) },
-        { header: "End", value: (s) => s.endTime.slice(0, 5) },
+        { header: "Start", value: (s) => s.start_time.slice(0, 5) },
+        { header: "End", value: (s) => s.end_time.slice(0, 5) },
         { header: "Worker", value: (s) => s.worker_name ?? "Open shift" },
         { header: "Status", value: (s) => statusLabel(s).label },
       ],
@@ -480,13 +480,13 @@ export default function ClientScheduleView({
                                     <span>
                                       {shift.worker_name.split(" ")[0]}{" "}
                                       <span className="text-[10px] text-[#94A3B8]">
-                                        {shortShiftRange(shift.startTime, shift.endTime)}
+                                        {shortShiftRange(shift.start_time, shift.end_time)}
                                       </span>
                                     </span>
                                   ) : (
                                     <span className="font-semibold text-[#B91C1C]">
                                       {shift.status === "callout" ? "Call-out" : "Open"} ·{" "}
-                                      {shortShiftRange(shift.startTime, shift.endTime)}
+                                      {shortShiftRange(shift.start_time, shift.end_time)}
                                     </span>
                                   )}
                                 </div>
@@ -570,7 +570,7 @@ export default function ClientScheduleView({
                       </td>
                       <td className="px-4 py-3.5 text-[#334155]">{shift.title}</td>
                       <td className="whitespace-nowrap px-4 py-3.5 font-medium text-[#0F172A]">
-                        {shortShiftRange(shift.startTime, shift.endTime)}
+                        {shortShiftRange(shift.start_time, shift.end_time)}
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -668,7 +668,7 @@ export default function ClientScheduleView({
                         s.id === activeShift.id ? "text-[#0F172A]" : "border-[#E2E8F0] text-[#475569]"
                       }`}
                     >
-                      {shortShiftRange(s.startTime, s.endTime)} · {s.worker_name ? s.worker_name.split(" ")[0] : "Open"}
+                      {shortShiftRange(s.start_time, s.end_time)} · {s.worker_name ? s.worker_name.split(" ")[0] : "Open"}
                     </button>
                   ))}
                 </div>
@@ -677,7 +677,7 @@ export default function ClientScheduleView({
               <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-4">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <span className="text-base font-bold text-[#0F172A]">
-                    {shortShiftRange(activeShift.startTime, activeShift.endTime)}
+                    {shortShiftRange(activeShift.start_time, activeShift.end_time)}
                   </span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${statusLabel(activeShift).className}`}>
                     {statusLabel(activeShift).label}

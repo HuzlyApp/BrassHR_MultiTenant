@@ -50,6 +50,7 @@ import type { ShiftStatusAction } from "@/lib/scheduling/employee-schedule-servi
 import {
   buildCoverageGroups,
   computeScheduleAttentionItems,
+  coverageCellKey,
   coverageStats,
   estimatedBillingAndMargin,
   estimatedPayrollCost,
