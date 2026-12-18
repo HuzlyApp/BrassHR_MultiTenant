@@ -129,13 +129,29 @@ it("requires an explicit confirmation for an end time on the following day", asy
   fireEvent.change(title, { target: { value: "Overnight coverage" } });
   fireEvent.change(form.querySelector('input[type="date"]')!, { target: { value: easternDateString(new Date()) } });
   fireEvent.change(form.querySelectorAll('input[type="time"]')[1], { target: { value: "07:00" } });
-  const previousConfirm = window.confirm;
-  const confirm = vi.fn(() => false);
-  window.confirm = confirm;
   fireEvent.click(screen.getByRole("button", { name: "Create Shift" }));
-  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("overnight shift ends on the following day"));
+  const confirmDialog = await screen.findByRole("dialog", { name: "Overnight shift" });
+  expect(confirmDialog).toHaveTextContent("This overnight shift ends on the following day. Create it anyway?");
+  fireEvent.click(within(confirmDialog).getByRole("button", { name: "No" }));
+  expect(screen.queryByRole("dialog", { name: "Overnight shift" })).not.toBeInTheDocument();
   expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(0);
-  window.confirm = previousConfirm;
+});
+
+it("confirms past-date shift creation through the yes/no modal", async () => {
+  render(<SchedulePageClient />);
+  await screen.findByRole("status");
+  fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+  const title = screen.getByPlaceholderText("e.g. Warehouse Staff, Morning Shift");
+  const form = title.closest("form")!;
+  fireEvent.change(title, { target: { value: "Past shift coverage" } });
+  fireEvent.change(form.querySelector('input[type="date"]')!, { target: { value: "2020-01-15" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create Shift" }));
+  const confirmDialog = await screen.findByRole("dialog", { name: "Shift date is in the past" });
+  expect(confirmDialog).toHaveTextContent("This shift date is in the past. Create it anyway?");
+  fireEvent.click(within(confirmDialog).getByRole("button", { name: "Yes" }));
+  await waitFor(() => {
+    expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1);
+  });
 });
 
 it("saves edits to an open unassigned shift without requiring an employee (BUG-520)", async () => {

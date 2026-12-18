@@ -33,6 +33,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
+import { BulkDeleteConfirmModal } from "@/app/admin_recruiter/components/BulkDeleteConfirmModal";
 import type { ScheduleViewMode } from "@/app/admin_recruiter/scheduling/SchedulingSubNav";
 import ScheduleAttentionDrawer from "@/app/admin_recruiter/scheduling/ScheduleAttentionDrawer";
 import ScheduleCellDrawer, {
@@ -285,6 +286,16 @@ export default function SchedulePageClient() {
   const [newDayNoteText, setNewDayNoteText] = useState("");
   const [savingDayNote, setSavingDayNote] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>("all");
+  const [confirmModal, setConfirmModal] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    cancelLabel: string;
+    busyLabel?: string;
+    tone: "danger" | "warning" | "brand";
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
   const [draftStart, setDraftStart] = useState(() => easternDateString(initialRange.start));
   const [draftEnd, setDraftEnd] = useState(() => easternDateString(initialRange.end));
@@ -558,7 +569,7 @@ export default function SchedulePageClient() {
   }, [rangeMenuOpen]);
 
   useEffect(() => {
-    if (!addShiftOpen && !selectedShift) return;
+    if (confirmModal || (!addShiftOpen && !selectedShift)) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         if (addShiftOpen) setAddShiftOpen(false);
@@ -573,7 +584,7 @@ export default function SchedulePageClient() {
     return () => {
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [addShiftOpen, selectedShift]);
+  }, [addShiftOpen, selectedShift, confirmModal]);
 
   const filteredEmployees = useMemo(() => employees.filter((employee) => matchesScheduleEmployeeFilters(employee, employeeFilters)), [employees, employeeFilters]);
   const openOnly = searchParams.get("open") === "1";
@@ -923,23 +934,37 @@ export default function SchedulePageClient() {
 
   const handlePasteAtDate = (targetDateKey: string) => {
     if (!clipboard || !clipboard.items.length) return;
-    const past = targetDateKey < easternDateString(new Date());
-    if (past && !window.confirm("Some pasted shifts fall on past dates. Continue?")) return;
-    void runBulk(async () => {
-      let created = 0;
-      const baseOffset = clipboard.items[0].offset;
-      const [ty, tm, td] = targetDateKey.split("-").map(Number);
-      const targetAnchor = easternWallClockToDate(ty, tm, td);
-      for (const item of clipboard.items) {
-        const workDate = pasteWorkDate(targetAnchor, item.offset - baseOffset);
-        for (const shift of item.shifts) {
-          await postShiftCopy(shift, workDate, null);
-          created += 1;
+    const executePaste = () =>
+      runBulk(async () => {
+        let created = 0;
+        const baseOffset = clipboard.items[0].offset;
+        const [ty, tm, td] = targetDateKey.split("-").map(Number);
+        const targetAnchor = easternWallClockToDate(ty, tm, td);
+        for (const item of clipboard.items) {
+          const workDate = pasteWorkDate(targetAnchor, item.offset - baseOffset);
+          for (const shift of item.shifts) {
+            await postShiftCopy(shift, workDate, null);
+            created += 1;
+          }
         }
-      }
-      setClipboard(null);
-      toast.success(`${created} open shift${created === 1 ? "" : "s"} pasted.`);
-    });
+        setClipboard(null);
+        toast.success(`${created} open shift${created === 1 ? "" : "s"} pasted.`);
+      });
+
+    const past = targetDateKey < easternDateString(new Date());
+    if (past) {
+      setConfirmModal({
+        title: "Paste shifts onto past dates?",
+        description: "Some pasted shifts fall on past dates. Do you want to continue?",
+        confirmLabel: "Yes",
+        cancelLabel: "No",
+        busyLabel: "Pasting…",
+        tone: "warning",
+        onConfirm: executePaste,
+      });
+      return;
+    }
+    void executePaste();
   };
 
   const handleAssignWorker = async (shift: EmployeeScheduleShift, workerId: string | null) => {
@@ -1069,29 +1094,39 @@ export default function SchedulePageClient() {
     }
   };
 
-  const handleDrawerDeleteShift = async (shift: EmployeeScheduleShift) => {
-    if (drawerBusy || !window.confirm(`Delete shift "${shift.title}"? This cannot be undone.`)) return;
-    setDrawerBusy(true);
-    try {
-      const response = await fetch("/api/admin/scheduling/week", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: shift.id }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || "Failed to delete shift.");
-      setCellDrawer((current) => {
-        if (!current) return null;
-        const remaining = current.shifts.filter((item) => item.id !== shift.id);
-        return remaining.length ? { ...current, shifts: remaining } : null;
-      });
-      await loadSchedule();
-      toast.success("Shift deleted.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to delete shift.");
-    } finally {
-      setDrawerBusy(false);
-    }
+  const handleDrawerDeleteShift = (shift: EmployeeScheduleShift) => {
+    if (drawerBusy) return;
+    setConfirmModal({
+      title: "Delete shift?",
+      description: `Delete shift "${shift.title}"? This action cannot be undone.`,
+      confirmLabel: "Yes, delete",
+      cancelLabel: "No",
+      busyLabel: "Deleting…",
+      tone: "danger",
+      onConfirm: async () => {
+        setDrawerBusy(true);
+        try {
+          const response = await fetch("/api/admin/scheduling/week", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: shift.id }),
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(payload.error || "Failed to delete shift.");
+          setCellDrawer((current) => {
+            if (!current) return null;
+            const remaining = current.shifts.filter((item) => item.id !== shift.id);
+            return remaining.length ? { ...current, shifts: remaining } : null;
+          });
+          await loadSchedule();
+          toast.success("Shift deleted.");
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : "Failed to delete shift.");
+        } finally {
+          setDrawerBusy(false);
+        }
+      },
+    });
   };
 
   const handleMoveWorkerShift = async (
@@ -1153,20 +1188,34 @@ export default function SchedulePageClient() {
 
   const handleBulkPaste = () => {
     if (!clipboard) return;
-    const past = clipboard.items.some((item) => pasteWorkDate(rangeStart, item.offset) < easternDateString(new Date()));
-    if (past && !window.confirm("Some pasted shifts fall on past dates. Continue?")) return;
-    void runBulk(async () => {
-      let created = 0;
-      for (const item of clipboard.items) {
-        const workDate = pasteWorkDate(rangeStart, item.offset);
-        for (const shift of item.shifts) {
-          await postShiftCopy(shift, workDate, null);
-          created += 1;
+    const executeBulkPaste = () =>
+      runBulk(async () => {
+        let created = 0;
+        for (const item of clipboard.items) {
+          const workDate = pasteWorkDate(rangeStart, item.offset);
+          for (const shift of item.shifts) {
+            await postShiftCopy(shift, workDate, null);
+            created += 1;
+          }
         }
-      }
-      setClipboard(null);
-      toast.success(`${created} open shift${created === 1 ? "" : "s"} pasted.`);
-    });
+        setClipboard(null);
+        toast.success(`${created} open shift${created === 1 ? "" : "s"} pasted.`);
+      });
+
+    const past = clipboard.items.some((item) => pasteWorkDate(rangeStart, item.offset) < easternDateString(new Date()));
+    if (past) {
+      setConfirmModal({
+        title: "Paste shifts onto past dates?",
+        description: "Some pasted shifts fall on past dates. Do you want to continue?",
+        confirmLabel: "Yes",
+        cancelLabel: "No",
+        busyLabel: "Pasting…",
+        tone: "warning",
+        onConfirm: executeBulkPaste,
+      });
+      return;
+    }
+    void executeBulkPaste();
   };
 
   const handleBulkRepeat = () => {
@@ -1174,32 +1223,46 @@ export default function SchedulePageClient() {
       toast.error("Select at least one cell with shifts.");
       return;
     }
+    const executeRepeat = () =>
+      runBulk(async () => {
+        let created = 0;
+        const projected = shifts.slice();
+        for (const shift of selectedShifts) {
+          const workDate = nextShiftDate(shift.workDate, 7);
+          const workerId = shift.workerId?.trim() || null;
+          const conflict = Boolean(
+            workerId &&
+              projected.some(
+                (other) =>
+                  other.workerId === workerId &&
+                  shiftsOverlap(
+                    { workDate, startTime: shift.startTime, endTime: shift.endTime },
+                    { workDate: other.workDate.slice(0, 10), startTime: other.startTime, endTime: other.endTime }
+                  )
+              )
+          );
+          await postShiftCopy(shift, workDate, conflict ? null : workerId);
+          projected.push({ ...shift, workDate, workerId: conflict ? "" : workerId ?? "" });
+          created += 1;
+        }
+        clearSelection();
+        toast.success(`Repeated ${created} shift${created === 1 ? "" : "s"} onto the following week.`);
+      });
+
     const past = selectedShifts.some((shift) => nextShiftDate(shift.workDate, 7) < easternDateString(new Date()));
-    if (past && !window.confirm("Some repeated shifts fall on past dates. Continue?")) return;
-    void runBulk(async () => {
-      let created = 0;
-      const projected = shifts.slice();
-      for (const shift of selectedShifts) {
-        const workDate = nextShiftDate(shift.workDate, 7);
-        const workerId = shift.workerId?.trim() || null;
-        const conflict = Boolean(
-          workerId &&
-            projected.some(
-              (other) =>
-                other.workerId === workerId &&
-                shiftsOverlap(
-                  { workDate, startTime: shift.startTime, endTime: shift.endTime },
-                  { workDate: other.workDate.slice(0, 10), startTime: other.startTime, endTime: other.endTime }
-                )
-            )
-        );
-        await postShiftCopy(shift, workDate, conflict ? null : workerId);
-        projected.push({ ...shift, workDate, workerId: conflict ? "" : workerId ?? "" });
-        created += 1;
-      }
-      clearSelection();
-      toast.success(`Repeated ${created} shift${created === 1 ? "" : "s"} onto the following week.`);
-    });
+    if (past) {
+      setConfirmModal({
+        title: "Repeat shifts onto past dates?",
+        description: "Some repeated shifts fall on past dates. Do you want to continue?",
+        confirmLabel: "Yes",
+        cancelLabel: "No",
+        busyLabel: "Repeating…",
+        tone: "warning",
+        onConfirm: executeRepeat,
+      });
+      return;
+    }
+    void executeRepeat();
   };
 
   const handleBulkAutoFill = () => {
@@ -1231,11 +1294,19 @@ export default function SchedulePageClient() {
       toast.error("No assigned shifts in the selection to post as open.");
       return;
     }
-    if (!window.confirm(`Post ${filled.length} assigned shift${filled.length === 1 ? "" : "s"} as open?`)) return;
-    void runBulk(async () => {
-      for (const shift of filled) await patchShift(shift, null);
-      clearSelection();
-      toast.success(`Posted ${filled.length} shift${filled.length === 1 ? "" : "s"} as open.`);
+    setConfirmModal({
+      title: "Post assigned shifts as open?",
+      description: `Post ${filled.length} assigned shift${filled.length === 1 ? "" : "s"} as open?`,
+      confirmLabel: "Yes",
+      cancelLabel: "No",
+      busyLabel: "Updating…",
+      tone: "warning",
+      onConfirm: () =>
+        runBulk(async () => {
+          for (const shift of filled) await patchShift(shift, null);
+          clearSelection();
+          toast.success(`Posted ${filled.length} shift${filled.length === 1 ? "" : "s"} as open.`);
+        }),
     });
   };
 
@@ -1327,47 +1398,65 @@ export default function SchedulePageClient() {
     });
   };
 
-  const handleCreateShift = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetDates = newShiftDates.length > 1 ? newShiftDates : [newShiftDate];
-    const slots = Math.max(1, Math.min(6, newShiftSlots));
-    const baseInput = {
-      title: newShiftTitle.trim(),
-      facilityId: newShiftFacilityId || null,
-      departmentId: newShiftDepartmentId || null,
-      workerId: newShiftWorkerId,
-      workDate: targetDates[0],
-      startTime: newShiftStartTime,
-      endTime: newShiftEndTime,
-      ratePerHour: newShiftRate ? Number(newShiftRate) : null,
-      notes: newShiftNotes.trim() || null,
+  const submitCreateShifts = async (params: {
+    targetDates: string[];
+    slots: number;
+    baseInput: {
+      title: string;
+      facilityId: string | null;
+      departmentId: string | null;
+      workerId: string;
+      workDate: string;
+      startTime: string;
+      endTime: string;
+      ratePerHour: number | null;
+      notes: string | null;
     };
-    const validation = parseEmployeeScheduleShiftInput(baseInput);
-    if (!validation.ok) { setCreateShiftError(validation.error); return; }
-    setCreateShiftError(null);
-    const todayIso = easternDateString(new Date());
+    todayIso: string;
+    pastConfirmed: boolean;
+    overnightConfirmed: boolean;
+  }) => {
+    const { targetDates, slots, baseInput, todayIso, pastConfirmed, overnightConfirmed } = params;
     const hasPastDate = targetDates.some((date) => date < todayIso);
-    if (hasPastDate && !window.confirm("This shift date is in the past. Create it anyway?")) return;
-    if (newShiftEndTime < newShiftStartTime && !window.confirm("This overnight shift ends on the following day. Create it anyway?")) return;
-
-    for (const date of targetDates) {
-      const localConflict = findLoadedOverlap(
-        newShiftWorkerId,
-        date,
-        newShiftStartTime,
-        newShiftEndTime
-      );
-      if (localConflict) {
-        toast.error(
-          formatEmployeeShiftOverlapMessage({
-            title: localConflict.title,
-            workDate: localConflict.workDate.slice(0, 10),
-            startTime: localConflict.startTime,
-            endTime: localConflict.endTime,
-          })
-        );
-        return;
-      }
+    if (hasPastDate && !pastConfirmed) {
+      setConfirmModal({
+        title: "Shift date is in the past",
+        description: "This shift date is in the past. Create it anyway?",
+        confirmLabel: "Yes",
+        cancelLabel: "No",
+        busyLabel: "Creating…",
+        tone: "warning",
+        onConfirm: () =>
+          submitCreateShifts({
+            targetDates,
+            slots,
+            baseInput,
+            todayIso,
+            pastConfirmed: true,
+            overnightConfirmed,
+          }),
+      });
+      return;
+    }
+    if (baseInput.endTime < baseInput.startTime && !overnightConfirmed) {
+      setConfirmModal({
+        title: "Overnight shift",
+        description: "This overnight shift ends on the following day. Create it anyway?",
+        confirmLabel: "Yes",
+        cancelLabel: "No",
+        busyLabel: "Creating…",
+        tone: "warning",
+        onConfirm: () =>
+          submitCreateShifts({
+            targetDates,
+            slots,
+            baseInput,
+            todayIso,
+            pastConfirmed: true,
+            overnightConfirmed: true,
+          }),
+      });
+      return;
     }
 
     setSavingShift(true);
@@ -1375,7 +1464,7 @@ export default function SchedulePageClient() {
       let createdCount = 0;
       for (const date of targetDates) {
         for (let slotIndex = 0; slotIndex < slots; slotIndex += 1) {
-          const workerForSlot = slotIndex === 0 ? newShiftWorkerId : "";
+          const workerForSlot = slotIndex === 0 ? baseInput.workerId : "";
           const payload = {
             ...baseInput,
             workDate: date,
@@ -1423,6 +1512,55 @@ export default function SchedulePageClient() {
     }
   };
 
+  const handleCreateShift = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetDates = newShiftDates.length > 1 ? newShiftDates : [newShiftDate];
+    const slots = Math.max(1, Math.min(6, newShiftSlots));
+    const baseInput = {
+      title: newShiftTitle.trim(),
+      facilityId: newShiftFacilityId || null,
+      departmentId: newShiftDepartmentId || null,
+      workerId: newShiftWorkerId,
+      workDate: targetDates[0],
+      startTime: newShiftStartTime,
+      endTime: newShiftEndTime,
+      ratePerHour: newShiftRate ? Number(newShiftRate) : null,
+      notes: newShiftNotes.trim() || null,
+    };
+    const validation = parseEmployeeScheduleShiftInput(baseInput);
+    if (!validation.ok) { setCreateShiftError(validation.error); return; }
+    setCreateShiftError(null);
+
+    for (const date of targetDates) {
+      const localConflict = findLoadedOverlap(
+        newShiftWorkerId,
+        date,
+        newShiftStartTime,
+        newShiftEndTime
+      );
+      if (localConflict) {
+        toast.error(
+          formatEmployeeShiftOverlapMessage({
+            title: localConflict.title,
+            workDate: localConflict.workDate.slice(0, 10),
+            startTime: localConflict.startTime,
+            endTime: localConflict.endTime,
+          })
+        );
+        return;
+      }
+    }
+
+    await submitCreateShifts({
+      targetDates,
+      slots,
+      baseInput,
+      todayIso: easternDateString(new Date()),
+      pastConfirmed: false,
+      overnightConfirmed: false,
+    });
+  };
+
   const openShiftModal = (shift: EmployeeScheduleShift, mode: "view" | "edit" = "view") => {
     setSelectedShift(shift);
     setShiftModalMode(mode);
@@ -1456,20 +1594,31 @@ export default function SchedulePageClient() {
     setSavingEditShift(false);
   };
 
-  const handleDeleteShift = async () => {
-    if (!selectedShift || deletingShift || !window.confirm(`Delete shift "${selectedShift.title}"? This cannot be undone.`)) return;
-    setDeletingShift(true);
-    try {
-      const response = await fetch("/api/admin/scheduling/week", {
-        method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: selectedShift.id }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || "Failed to delete shift.");
-      closeShiftModal();
-      await loadSchedule();
-      toast.success("Shift deleted.");
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Failed to delete shift."); }
-    finally { setDeletingShift(false); }
+  const handleDeleteShift = () => {
+    if (!selectedShift || deletingShift) return;
+    const shiftToDelete = selectedShift;
+    setConfirmModal({
+      title: "Delete shift?",
+      description: `Delete shift "${shiftToDelete.title}"? This action cannot be undone.`,
+      confirmLabel: "Yes, delete",
+      cancelLabel: "No",
+      busyLabel: "Deleting…",
+      tone: "danger",
+      onConfirm: async () => {
+        setDeletingShift(true);
+        try {
+          const response = await fetch("/api/admin/scheduling/week", {
+            method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: shiftToDelete.id }),
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(payload.error || "Failed to delete shift.");
+          closeShiftModal();
+          await loadSchedule();
+          toast.success("Shift deleted.");
+        } catch (error) { toast.error(error instanceof Error ? error.message : "Failed to delete shift."); }
+        finally { setDeletingShift(false); }
+      },
+    });
   };
 
   const selectedShiftEmployee = useMemo(() => {
@@ -2396,8 +2545,8 @@ export default function SchedulePageClient() {
 
       {selectedShift ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-xl transition-all">
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
+          <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl transition-all">
+            <div className="flex shrink-0 items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">
                   {shiftModalMode === "edit" ? "Edit Shift" : "View Shift"}
@@ -2418,7 +2567,7 @@ export default function SchedulePageClient() {
             </div>
 
             {shiftModalMode === "view" ? (
-              <div className="space-y-4 px-6 py-5">
+              <div className="min-h-0 flex-1 overflow-y-auto space-y-4 px-6 py-5">
                 <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
                     Time
@@ -2503,7 +2652,8 @@ export default function SchedulePageClient() {
                 </div>
               </div>
             ) : (
-              <form noValidate onSubmit={handleUpdateShift} className="space-y-4 px-6 py-5">
+              <form noValidate onSubmit={handleUpdateShift} className="flex min-h-0 flex-1 flex-col">
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#334155]">
                     Shift Title / Role <span className="text-rose-500">*</span>
@@ -2748,8 +2898,9 @@ export default function SchedulePageClient() {
                     className="w-full cursor-text rounded-[8px] border border-[#CBD5E1] p-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary,#012352)] focus:ring-1 focus:ring-[color:var(--brand-primary,#012352)]"
                   />
                 </div>
+                </div>
 
-                <div className="flex items-center justify-end gap-3 border-t border-[#E2E8F0] pt-3">
+                <div className="flex shrink-0 items-center justify-end gap-3 border-t border-[#E2E8F0] bg-white px-6 py-3.5">
                   <button
                     type="button"
                     onClick={() => openShiftModal(selectedShift, "view")}
@@ -2773,8 +2924,8 @@ export default function SchedulePageClient() {
 
       {addShiftOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-xl transition-all">
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
+          <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl transition-all">
+            <div className="flex shrink-0 items-center justify-between border-b border-[#E2E8F0] px-6 py-4">
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">Post a Shift</h3>
                 <p className="text-xs text-[#64748B]">Create an open shift or assign an employee</p>
@@ -2788,7 +2939,8 @@ export default function SchedulePageClient() {
               </button>
             </div>
 
-            <form noValidate onSubmit={handleCreateShift} className="space-y-4 px-6 py-5">
+            <form noValidate onSubmit={handleCreateShift} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
               {createShiftError ? <p role="alert" className="text-sm text-red-600">{createShiftError}</p> : null}
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#334155]">
@@ -3148,8 +3300,9 @@ export default function SchedulePageClient() {
                   className="w-full cursor-text rounded-[8px] border border-[#CBD5E1] p-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary,#012352)] focus:ring-1 focus:ring-[color:var(--brand-primary,#012352)]"
                 />
               </div>
+              </div>
 
-              <div className="flex items-center justify-end gap-3 border-t border-[#E2E8F0] pt-3">
+              <div className="flex shrink-0 items-center justify-end gap-3 border-t border-[#E2E8F0] bg-white px-6 py-3.5">
                 <button
                   type="button"
                   onClick={() => setAddShiftOpen(false)}
@@ -3188,7 +3341,7 @@ export default function SchedulePageClient() {
             openShiftModal(shift, "edit");
           }}
           onAssignWorker={handleAssignWorker}
-          onDeleteShift={handleDrawerDeleteShift}
+          onDeleteShift={async (shift) => handleDrawerDeleteShift(shift)}
           onTransitionStatus={handleTransitionShiftStatus}
         />
       ) : null}
@@ -3318,6 +3471,26 @@ export default function SchedulePageClient() {
           </div>
         </div>
       ) : null}
+      <BulkDeleteConfirmModal
+        open={Boolean(confirmModal)}
+        title={confirmModal?.title}
+        description={confirmModal?.description}
+        confirmLabel={confirmModal?.confirmLabel}
+        cancelLabel={confirmModal?.cancelLabel}
+        busyLabel={confirmModal?.busyLabel}
+        tone={confirmModal?.tone}
+        busy={confirmBusy}
+        onCancel={() => {
+          if (!confirmBusy) setConfirmModal(null);
+        }}
+        onConfirm={() => {
+          if (!confirmModal || confirmBusy) return;
+          const runConfirm = confirmModal.onConfirm;
+          setConfirmModal(null);
+          setConfirmBusy(true);
+          Promise.resolve(runConfirm()).finally(() => setConfirmBusy(false));
+        }}
+      />
     </div>
   );
 }
