@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
 import SchedulePageClient from "./SchedulePageClient";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), router: { replace: vi.fn(), push: vi.fn() }, params: new URLSearchParams() }));
@@ -298,5 +298,45 @@ describe("coverage grid (Week View)", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Day" })).toHaveAttribute("aria-pressed", "true");
     });
+  });
+
+  it("assigns a best-fit worker inline from the slide-over drawer and opens status key", async () => {
+    let assignedWorkerId = "";
+    mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+      if (options?.method === "PATCH") {
+        const body = JSON.parse(String(options.body ?? "{}"));
+        assignedWorkerId = body.workerId ?? "";
+        return { ok: true, json: async () => ({ shift: { id: "rn-open", workerId: assignedWorkerId, workDate: today, startTime: "14:00", endTime: "22:00", title: "Registered Nurse", facilityId: "fac-1", facility: "Raleigh Main Campus", departmentId: null, department: null, ratePerHour: 50, notes: null } }) };
+      }
+      return {
+        ok: true,
+        json: async () => url.includes("who-is-off") ? { records: [] } : url.includes("/departments") ? { departments: [] } : url.includes("/facilities") ? {
+          clients: [{ id: "client-1", name: "Oakridge Regional Health" }],
+          facilities: [{ id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" }],
+        } : {
+          employees: [{ id: "employee-a", name: "Maria Lopez", jobRole: "Registered Nurse" }],
+          shifts: [
+            { id: "rn-open", workerId: assignedWorkerId, workDate: today, startTime: "14:00", endTime: "22:00", title: "Registered Nurse", facilityId: "fac-1", facility: "Raleigh Main Campus", departmentId: null, department: null, ratePerHour: 50, notes: null },
+          ],
+          meta: {},
+        },
+      };
+    });
+
+    render(<SchedulePageClient />);
+    fireEvent.click(await screen.findByRole("button", { name: /Registered Nurse, .*0 of 1 filled/ }));
+    const drawer = screen.getByRole("dialog");
+    expect(drawer).toHaveTextContent("Open shift");
+    fireEvent.click(within(drawer).getByRole("button", { name: "Assign someone" }));
+    expect(drawer).toHaveTextContent("Best fit");
+    fireEvent.click(within(drawer).getByRole("button", { name: "Assign" }));
+    await waitFor(() => {
+      const patchCall = mocks.fetch.mock.calls.find(([, options]) => options?.method === "PATCH");
+      expect(patchCall).toBeDefined();
+      expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({ id: "rn-open", workerId: "employee-a" });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Status key" }));
+    expect(screen.getByRole("dialog", { name: "Schedule status key" })).toBeInTheDocument();
   });
 });

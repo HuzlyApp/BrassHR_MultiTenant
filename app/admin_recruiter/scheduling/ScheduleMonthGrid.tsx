@@ -83,7 +83,7 @@ export default function ScheduleMonthGrid({
           return (
             <div
               key={key}
-              className={`group relative flex h-24 cursor-pointer flex-col gap-0.5 rounded-[12px] border px-2.5 py-2 transition hover:border-[#155DFC] hover:shadow-[0_4px_14px_rgba(15,23,42,0.18)] ${isPast ? "opacity-80" : ""}`}
+              className={`group relative flex h-24 cursor-pointer flex-col gap-0.5 rounded-[12px] border px-2.5 py-2 transition hover:border-[color:var(--brand-primary,#BC8B41)] hover:shadow-[0_4px_14px_rgba(15,23,42,0.18)] ${isPast ? "opacity-80" : ""}`}
               style={{
                 backgroundColor: theme.bg,
                 borderColor: theme.border,
