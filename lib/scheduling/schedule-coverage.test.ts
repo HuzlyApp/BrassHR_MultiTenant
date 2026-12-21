@@ -191,6 +191,23 @@ describe("hours", () => {
       ],
     });
     expect(items.map((i) => i.category)).toEqual(["callout", "unfilled_urgent", "unconfirmed_urgent"]);
+    expect(items[0]?.title).toBe("Call-out · Alice RN");
+    expect(items[1]?.primaryLabel).toBe("Notify eligible");
+    expect(items[2]?.primaryLabel).toBe("Request confirmation");
+  });
+
+  it("keeps needs-attention items inside the next 7 days and flags time-off conflicts", () => {
+    const items = computeScheduleAttentionItems({
+      referenceNow: new Date("2026-12-10T12:00:00Z"),
+      employees: [{ id: "w1", name: "Alice RN" }],
+      offRecords: [{ workerId: "w1", startDate: "2026-12-11", endDate: "2026-12-11", offType: "PTO" }],
+      shifts: [
+        shift({ id: "late", workerId: "", workDate: "2026-12-20", status: "open" }),
+        shift({ id: "pto", workerId: "w1", workDate: "2026-12-11", status: "confirmed" }),
+      ],
+    });
+    expect(items.map((item) => item.id)).toEqual(["conflict:pto"]);
+    expect(items[0]?.reason).toBe("On approved PTO");
   });
 });
 

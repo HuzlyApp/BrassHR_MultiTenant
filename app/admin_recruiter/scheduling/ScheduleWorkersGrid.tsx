@@ -74,6 +74,8 @@ type ScheduleWorkersGridProps = {
   onMoveShift?: (shift: EmployeeScheduleShift, targetWorkerId: string, targetDateKey: string) => Promise<void>;
   dayNoteCountByDate?: Map<string, number>;
   onOpenDayNotes?: (dateKey: string) => void;
+  forceCompact?: boolean;
+  highlightUnconfirmed?: boolean;
 };
 
 export default function ScheduleWorkersGrid({
@@ -91,8 +93,10 @@ export default function ScheduleWorkersGrid({
   onMoveShift,
   dayNoteCountByDate,
   onOpenDayNotes,
+  forceCompact = false,
+  highlightUnconfirmed = true,
 }: ScheduleWorkersGridProps) {
-  const compact = days.length > 7;
+  const compact = forceCompact || days.length > 7;
   const todayKey = easternDateString(new Date());
   const [draggingShiftId, setDraggingShiftId] = useState<string | null>(null);
   const [dragOverCell, setDragOverCell] = useState<string | null>(null);
@@ -385,7 +389,7 @@ export default function ScheduleWorkersGrid({
                           const edgeColor =
                             shiftStatus === "callout"
                               ? "#DC2626"
-                              : shiftStatus === "unconfirmed"
+                              : highlightUnconfirmed && shiftStatus === "unconfirmed"
                                 ? "#F59E0B"
                                 : shift.workerId
                                   ? "#10B981"
@@ -411,7 +415,7 @@ export default function ScheduleWorkersGrid({
                               } ${draggingShiftId === shift.id ? "opacity-45" : ""}`}
                               style={{ borderLeftColor: edgeColor }}
                             >
-                              {shiftStatus === "unconfirmed" ? (
+                              {highlightUnconfirmed && shiftStatus === "unconfirmed" ? (
                                 <span
                                   className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"
                                   title="Unconfirmed"

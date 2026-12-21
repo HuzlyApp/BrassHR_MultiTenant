@@ -438,9 +438,14 @@ describe("coverage grid (Week View)", () => {
     render(<SchedulePageClient />);
     const attentionBtn = await screen.findByRole("button", { name: /Needs attention \(1\)/ });
     fireEvent.click(attentionBtn);
-    const inbox = screen.getByRole("dialog", { name: "Needs attention inbox" });
-    expect(inbox).toHaveTextContent("Maria Lopez called out");
+    const inbox = await screen.findByRole("dialog", { name: "Needs attention inbox" });
+    expect(within(inbox).getByRole("heading", { name: "Needs attention" })).toHaveStyle({ color: "#ffffff" });
+    expect(inbox).toHaveTextContent("Next 7 days · all clients · most urgent first");
+    expect(within(inbox).getByRole("button", { name: /Call-outs/ })).toHaveTextContent("1");
+    expect(inbox).toHaveTextContent("Call-out · Maria Lopez");
     expect(inbox).toHaveTextContent("Flu");
+    expect(within(inbox).getByRole("button", { name: "Find replacement" })).toBeInTheDocument();
+    expect(within(inbox).getByRole("button", { name: "View" })).toBeInTheDocument();
   });
 
   it("opens the split Add menu and launches Day note modal", async () => {
@@ -497,5 +502,56 @@ describe("coverage grid (Week View)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Add more shift details/ }));
     expect(screen.getByRole("button", { name: "Mon" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Night differential/ })).toBeInTheDocument();
+  });
+
+  it("opens the More menu and runs schedule actions that do not need a new store", async () => {
+    render(<SchedulePageClient />);
+    await screen.findByRole("status");
+    expect(screen.queryByText("Est. payroll")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+    const menu = screen.getByRole("menu", { name: "More schedule actions" });
+    expect(within(menu).getByRole("menuitem", { name: /Open shifts & requests/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Auto-fill open shifts" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Select cells for bulk actions" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Create open shift" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Create shift…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Worker app preview" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Save as template…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Apply template…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Copy previous week" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Clear schedule…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Add time off…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Edit availability" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Show costs & budget" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Display options…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: /Group rows by department/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Status key" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Print or export…" })).toBeInTheDocument();
+    expect(within(menu).queryByText("Preview edition")).not.toBeInTheDocument();
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Open shifts & requests/ }));
+    const openPanel = screen.getByRole("dialog", { name: "Open shifts and requests" });
+    expect(within(openPanel).getByRole("heading", { name: "Open shifts" })).toHaveStyle({ color: "#ffffff" });
+    fireEvent.click(within(openPanel).getByRole("button", { name: "Close" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Clear schedule…" }));
+    expect(screen.getByRole("dialog", { name: "Clear schedule" })).toHaveTextContent("Shifts stay as open shifts");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Display options…" }));
+    expect(screen.getByRole("dialog", { name: "Display options" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Keyboard shortcuts/ }));
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveTextContent("Needs attention");
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Create shift…" }));
+    expect(screen.getByRole("heading", { name: "Post a Shift" })).toBeInTheDocument();
   });
 });
