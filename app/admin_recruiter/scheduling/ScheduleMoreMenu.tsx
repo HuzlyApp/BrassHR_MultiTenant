@@ -20,6 +20,7 @@ import {
   Bookmark,
   LayoutGrid,
 } from "lucide-react";
+import { brandScaledFontSize } from "@/lib/tenant/tenant-branding";
 
 export type ScheduleMoreAction =
   | "open-shifts"
@@ -50,8 +51,22 @@ type ScheduleMoreMenuProps = {
   onAction: (action: ScheduleMoreAction) => void;
 };
 
+const MENU_WIDTH = 340;
 const ITEM =
-  "flex w-full cursor-pointer items-center gap-2.5 px-3 py-1.5 text-left text-[12.5px] font-medium text-[#0F172A] hover:bg-[#F8FAFC]";
+  "flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]";
+const ICON = "h-4 w-4 shrink-0 text-[#64748B]";
+
+function StatePill({ children, tone = "neutral" }: { children: string; tone?: "neutral" | "on" }) {
+  return (
+    <span
+      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
+        tone === "on" ? "bg-[#ECFDF5] text-[#047857]" : "bg-[#F1F5F9] text-[#475569]"
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
 
 export default function ScheduleMoreMenu({
   openShiftsCount,
@@ -64,17 +79,17 @@ export default function ScheduleMoreMenu({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ top: 0, left: 0 });
+  const [pos, setPos] = useState({ top: 0, left: 0, width: MENU_WIDTH });
 
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const width = 268;
+    const width = Math.min(menuRef.current?.offsetWidth || MENU_WIDTH, window.innerWidth - 16);
     const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-    const menuHeight = menuRef.current?.offsetHeight ?? 560;
+    const menuHeight = menuRef.current?.offsetHeight ?? 640;
     const below = rect.bottom + 6;
     const top = below + menuHeight > window.innerHeight - 8 ? Math.max(8, window.innerHeight - menuHeight - 8) : below;
-    setPos({ top, left });
+    setPos({ top, left, width });
   }, [open]);
 
   useEffect(() => {
@@ -100,6 +115,9 @@ export default function ScheduleMoreMenu({
     onAction(action);
   };
 
+  const headingStyle = { fontSize: brandScaledFontSize(12), fontFamily: "var(--brand-font-body), Inter, Arial, sans-serif" };
+  const itemStyle = { fontSize: brandScaledFontSize(14), fontFamily: "var(--brand-font-body), Inter, Arial, sans-serif" };
+
   return (
     <>
       <button
@@ -119,96 +137,117 @@ export default function ScheduleMoreMenu({
               ref={menuRef}
               role="menu"
               aria-label="More schedule actions"
-              className="fixed z-50 max-h-[min(72vh,640px)] w-[268px] overflow-y-auto rounded-[12px] border border-[#E2E8F0] bg-white py-1.5 shadow-xl"
-              style={{ top: pos.top, left: pos.left }}
+              className="tenant-branded-text fixed z-50 max-h-[min(80vh,720px)] overflow-y-auto rounded-[12px] border border-[#E2E8F0] bg-white py-2 shadow-xl"
+              style={{
+                top: pos.top,
+                left: pos.left,
+                width: `min(calc(100vw - 16px), max(${MENU_WIDTH}px, calc(${MENU_WIDTH}px + var(--brand-font-delta, 0px) * 10)))`,
+                fontFamily: "var(--brand-font-body), Inter, Arial, sans-serif",
+                fontSize: brandScaledFontSize(14),
+              }}
             >
-              <div className="px-3 pb-1 pt-1 text-[10.5px] font-bold uppercase tracking-wider text-[#94A3B8]">Shifts</div>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("open-shifts")}>
-                <List className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
-                <span className="flex-1">Open shifts &amp; requests</span>
-                <span className="rounded-full bg-[#F1F5F9] px-1.5 text-[10px] font-bold text-[#475569]">{openShiftsCount}</span>
+              <div className="px-3.5 pb-1 pt-1 text-xs font-bold uppercase tracking-wider text-[#94A3B8]" style={headingStyle}>
+                Shifts
+              </div>
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("open-shifts")}>
+                <List className={ICON} aria-hidden />
+                <span className="min-w-0 flex-1">Open shifts &amp; requests</span>
+                <StatePill>{String(openShiftsCount)}</StatePill>
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("autofill")}>
-                <Wand2 className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("autofill")}>
+                <Wand2 className={ICON} aria-hidden />
                 Auto-fill open shifts
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("select")}>
-                <LayoutGrid className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
-                {selectMode ? "Exit bulk select" : "Select cells for bulk actions"}
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("select")}>
+                <LayoutGrid className={ICON} aria-hidden />
+                <span className="min-w-0 flex-1">{selectMode ? "Exit bulk select" : "Select cells for bulk actions"}</span>
+                {selectMode ? <StatePill tone="on">On</StatePill> : null}
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("create-open")}>
-                <Bell className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("create-open")}>
+                <Bell className={ICON} aria-hidden />
                 Create open shift
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("create-shift")}>
-                <Plus className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("create-shift")}>
+                <Plus className={ICON} aria-hidden />
                 Create shift…
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("app-preview")}>
-                <Smartphone className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("app-preview")}>
+                <Smartphone className={ICON} aria-hidden />
                 {isSmb ? "Employee app preview" : "Worker app preview"}
               </button>
 
-              <div className="my-1 border-t border-[#F1F5F9]" />
-              <div className="px-3 pb-1 pt-1 text-[10.5px] font-bold uppercase tracking-wider text-[#94A3B8]">Templates</div>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("save-template")}>
-                <Bookmark className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <div className="my-1.5 border-t border-[#F1F5F9]" />
+              <div className="px-3.5 pb-1 pt-1 text-xs font-bold uppercase tracking-wider text-[#94A3B8]" style={headingStyle}>
+                Templates
+              </div>
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("save-template")}>
+                <Bookmark className={ICON} aria-hidden />
                 Save as template…
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("apply-template")}>
-                <Bookmark className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("apply-template")}>
+                <Bookmark className={ICON} aria-hidden />
                 Apply template…
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("copy-previous")}>
-                <Copy className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("copy-previous")}>
+                <Copy className={ICON} aria-hidden />
                 Copy previous week
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("clear-schedule")}>
-                <Trash2 className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("clear-schedule")}>
+                <Trash2 className={ICON} aria-hidden />
                 Clear schedule…
               </button>
 
-              <div className="my-1 border-t border-[#F1F5F9]" />
-              <div className="px-3 pb-1 pt-1 text-[10.5px] font-bold uppercase tracking-wider text-[#94A3B8]">People</div>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("add-time-off")}>
-                <CalendarDays className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <div className="my-1.5 border-t border-[#F1F5F9]" />
+              <div className="px-3.5 pb-1 pt-1 text-xs font-bold uppercase tracking-wider text-[#94A3B8]" style={headingStyle}>
+                People
+              </div>
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("add-time-off")}>
+                <CalendarDays className={ICON} aria-hidden />
                 Add time off…
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("edit-availability")}>
-                <Clock className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("edit-availability")}>
+                <Clock className={ICON} aria-hidden />
                 Edit availability
               </button>
 
-              <div className="my-1 border-t border-[#F1F5F9]" />
-              <div className="px-3 pb-1 pt-1 text-[10.5px] font-bold uppercase tracking-wider text-[#94A3B8]">View</div>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("toggle-costs")}>
-                <ChartColumn className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
-                {showCosts ? "Hide costs & budget" : "Show costs & budget"}
+              <div className="my-1.5 border-t border-[#F1F5F9]" />
+              <div className="px-3.5 pb-1 pt-1 text-xs font-bold uppercase tracking-wider text-[#94A3B8]" style={headingStyle}>
+                View
+              </div>
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("toggle-costs")}>
+                <ChartColumn className={ICON} aria-hidden />
+                <span className="min-w-0 flex-1">{showCosts ? "Hide costs & budget" : "Show costs & budget"}</span>
+                <StatePill tone={showCosts ? "on" : "neutral"}>{showCosts ? "On" : "Off"}</StatePill>
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("display-options")}>
-                <Settings className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("display-options")}>
+                <Settings className={ICON} aria-hidden />
                 Display options…
               </button>
               {!isSmb ? (
-                <button type="button" role="menuitem" className={ITEM} onClick={() => run("group-department")}>
-                  <LayoutGrid className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
-                  <span className="flex-1">Group rows by department</span>
-                  {groupByDepartment ? <span className="text-[11px] font-bold text-[#047857]">On</span> : null}
+                <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("group-department")}>
+                  <LayoutGrid className={ICON} aria-hidden />
+                  <span className="min-w-0 flex-1">Group rows by department</span>
+                  <StatePill tone={groupByDepartment ? "on" : "neutral"}>{groupByDepartment ? "On" : "Off"}</StatePill>
                 </button>
               ) : null}
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("status-key")}>
-                <List className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("status-key")}>
+                <List className={ICON} aria-hidden />
                 Status key
               </button>
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("shortcuts")}>
-                <Keyboard className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
-                <span className="flex-1">Keyboard shortcuts</span>
-                <kbd className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#64748B]">?</kbd>
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("shortcuts")}>
+                <Keyboard className={ICON} aria-hidden />
+                <span className="min-w-0 flex-1">Keyboard shortcuts</span>
+                <kbd
+                  className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-xs font-semibold text-[#64748B]"
+                  style={{ fontSize: brandScaledFontSize(12) }}
+                >
+                  ?
+                </kbd>
               </button>
 
-              <div className="my-1 border-t border-[#F1F5F9]" />
-              <button type="button" role="menuitem" className={ITEM} onClick={() => run("print-export")}>
-                <Printer className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+              <div className="my-1.5 border-t border-[#F1F5F9]" />
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("print-export")}>
+                <Printer className={ICON} aria-hidden />
                 Print or export…
               </button>
             </div>,
