@@ -18,12 +18,20 @@ describe("schedule form feedback", () => {
   it("offers day/week/2-week/month views, Today, date range, and collapsed employee filters", async () => {
     render(<SchedulePageClient />);
     await screen.findByRole("status");
-    expect(screen.getByRole("combobox", { name: "Filter by facility" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Switch location" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Select date range" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Filter by worker" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
-    for (const filter of ["worker", "client", "position", "location", "status", "facility"]) expect(screen.getByRole("combobox", { name: `Filter by ${filter}` })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Filters and saved views" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Client" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Location" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Department" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Position" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tags" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gaps" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector("[data-schedule-viewport='true']")).toHaveClass("overflow-hidden");
+    expect(document.querySelector(".schedule-calendar-scroll")).toHaveClass("min-h-0", "flex-1", "overflow-auto");
     fireEvent.click(screen.getByRole("button", { name: "2 Weeks" }));
     await waitFor(() => {
       const latest = mocks.fetch.mock.calls.filter(([url]) => String(url).includes("/scheduling/week?")).at(-1);
@@ -283,10 +291,37 @@ describe("coverage grid (Week View)", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Maria");
     expect(dialog).toHaveTextContent("Open shift");
+    expect(within(dialog).getByRole("heading")).toHaveStyle({ color: "#ffffff" });
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
     fireEvent.click(screen.getAllByRole("button", { name: /^Add Registered Nurse shift on/ })[0]);
     expect(screen.getByDisplayValue("Registered Nurse")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Select facility" })).toHaveValue("fac-1");
+  });
+
+  it("filters the coverage grid with the location checklist and active chip", async () => {
+    mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("who-is-off") ? { records: [] } : url.includes("/departments") ? { departments: [{ id: "dept-icu", name: "ICU" }] } : url.includes("/facilities") ? {
+      clients: [{ id: "client-1", name: "Oakridge Regional Health" }],
+      facilities: [
+        { id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" },
+        { id: "fac-2", name: "Cary Oaks", clientId: "client-1" },
+      ],
+    } : {
+      employees: [{ id: "employee-a", name: "Maria Lopez", jobRole: "Registered Nurse" }],
+      shifts: [
+        { id: "rn-1", workerId: "employee-a", workDate: today, startTime: "06:00", endTime: "14:00", title: "Registered Nurse", facilityId: "fac-1", facility: "Raleigh Main Campus", departmentId: "dept-icu", department: "ICU", ratePerHour: null, notes: null },
+        { id: "rn-2", workerId: "", workDate: today, startTime: "14:00", endTime: "22:00", title: "Registered Nurse", facilityId: "fac-2", facility: "Cary Oaks", departmentId: "dept-icu", department: "ICU", ratePerHour: null, notes: null },
+      ], meta: {},
+    } }));
+    render(<SchedulePageClient />);
+    expect(await screen.findByRole("button", { name: /Raleigh Main Campus.*1\/1 filled/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Cary Oaks.*0\/1 filled/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Switch location" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Raleigh Main Campus" }));
+    expect(screen.getByRole("button", { name: /Raleigh Main Campus.*1\/1 filled/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cary Oaks.*0\/1 filled/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Location: Raleigh Main Campus" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(await screen.findByRole("button", { name: /Cary Oaks.*0\/1 filled/ })).toBeInTheDocument();
   });
 
   it("shows selection checkboxes only when Filters > Select is turned on and shows the bottom selection panel", async () => {

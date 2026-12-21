@@ -228,10 +228,10 @@ export default function ScheduleCellDrawer({
         >
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-base font-bold leading-snug">
+              <h2 className="truncate text-base font-bold leading-snug text-white" style={{ color: "#ffffff" }}>
                 {target.position} · {dateLabel}
               </h2>
-              <p className="mt-0.5 truncate text-xs text-white/75">
+              <p className="mt-0.5 truncate text-xs text-white">
                 {target.facility}
                 {target.department ? ` · ${target.department}` : ""}
               </p>
@@ -246,7 +246,7 @@ export default function ScheduleCellDrawer({
             </button>
           </div>
 
-          <div className="mt-3 flex items-center gap-3 text-xs font-semibold text-white/90">
+          <div className="mt-3 flex items-center gap-3 text-xs font-semibold text-white">
             <span>
               {filledCount} of {needCount} filled
             </span>
