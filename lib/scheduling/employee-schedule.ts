@@ -20,6 +20,10 @@ export type EmployeeScheduleEmployee = {
   jobRole: string;
   /** Linked job requisition when known (for job details navigation). */
   jobId: string | null;
+  maxHoursPerWeek?: number;
+  reliabilityScore?: number;
+  attendanceScore?: number;
+  primaryPosition?: string | null;
 };
 
 export type ScheduleEmployeeFilters = { worker: string; client: string; position: string; location: string; status: string };
@@ -76,16 +80,52 @@ export type EmployeeScheduleShift = {
   unpaidBreakMinutes?: number;
   repeatRule?: ShiftRepeatRule | null;
   billRatePerHour?: number | null;
+  isPublished?: boolean;
+  isDirty?: boolean;
+  groupId?: string | null;
+  seriesId?: string | null;
+  timezone?: string | null;
+  version?: number;
 };
+
+export function shiftHasUnpublishedChange(shift: Pick<EmployeeScheduleShift, "isDirty" | "isPublished">): boolean {
+  return shift.isDirty === true || shift.isPublished === false;
+}
 
 export function effectiveShiftStatus(shift: Pick<EmployeeScheduleShift, "workerId" | "status">): ShiftStatus {
   if (shift.status) return shift.status;
   return shift.workerId?.trim() ? "confirmed" : "open";
 }
 
+export type ScheduleAvailabilityDay = {
+  weekday: number;
+  morning: boolean;
+  afternoon: boolean;
+  evening: boolean;
+  overnight: boolean;
+};
+
+export type ScheduleWorkerAvailability = {
+  workerId: string;
+  maxHoursPerWeek: number;
+  days: ScheduleAvailabilityDay[];
+  unavailableDates: string[];
+};
+
+export type ScheduleWeeklyBudget = {
+  facilityId: string;
+  facilityName: string;
+  timezone: string;
+  weeklyBudgetAmount: number | null;
+  weekAmount: number | null;
+};
+
 export type EmployeeScheduleWeekResponse = {
   employees: EmployeeScheduleEmployee[];
   shifts: EmployeeScheduleShift[];
+  availability?: ScheduleWorkerAvailability[];
+  budgets?: ScheduleWeeklyBudget[];
+  unpublishedCount?: number;
   meta: {
     tenantId: string;
     start: string;

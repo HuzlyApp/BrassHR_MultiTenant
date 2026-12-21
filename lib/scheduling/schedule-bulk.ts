@@ -120,13 +120,30 @@ export function workerHasOverlap(
 export function pickAutoFillWorker(
   shift: EmployeeScheduleShift,
   employees: ReadonlyArray<EmployeeScheduleEmployee>,
-  assigned: ReadonlyArray<EmployeeScheduleShift>
+  assigned: ReadonlyArray<EmployeeScheduleShift>,
+  availability: ReadonlyArray<{ workerId: string; maxHoursPerWeek: number; days: Array<{ weekday: number; morning: boolean; afternoon: boolean; evening: boolean; overnight: boolean }>; unavailableDates: string[] }> = []
 ): string | null {
   if (isShiftFilled(shift)) return null;
+  const availabilityByWorker = new Map(availability.map((item) => [item.workerId, item]));
   for (const employee of employees) {
     if (shift.calloutBy && employee.id === shift.calloutBy) continue;
     if (!rolesMatch(employee.jobRole, shift.title)) continue;
     if (workerHasOverlap(employee.id, shift, assigned)) continue;
+    const weeklyHours = assigned
+      .filter((item) => item.workerId === employee.id)
+      .reduce((sum, item) => {
+        const start = item.startTime.slice(0, 5);
+        const end = item.endTime.slice(0, 5);
+        const [sh, sm] = start.split(":").map(Number);
+        const [eh, em] = end.split(":").map(Number);
+        let minutes = (eh * 60 + em) - (sh * 60 + sm);
+        if (minutes <= 0) minutes += 24 * 60;
+        return sum + Math.max(0, minutes - (item.unpaidBreakMinutes ?? 0)) / 60;
+      }, 0);
+    const maxHours = employee.maxHoursPerWeek ?? availabilityByWorker.get(employee.id)?.maxHoursPerWeek ?? 40;
+    if (weeklyHours + 0.01 > maxHours) continue;
+    const record = availabilityByWorker.get(employee.id);
+    if (record?.unavailableDates.includes(shift.workDate.slice(0, 10))) continue;
     return employee.id;
   }
   return null;

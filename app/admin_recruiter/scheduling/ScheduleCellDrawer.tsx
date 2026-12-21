@@ -24,6 +24,7 @@ import {
   shiftIntervalMinutes,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
+  type ScheduleWorkerAvailability,
   type ShiftStatus,
 } from "@/lib/scheduling/employee-schedule";
 import type { ShiftStatusAction } from "@/lib/scheduling/employee-schedule-service";
@@ -57,6 +58,7 @@ type ScheduleCellDrawerProps = {
   employees: EmployeeScheduleEmployee[];
   allShifts: EmployeeScheduleShift[];
   offRecords: MatchOffRecord[];
+  availability?: ScheduleWorkerAvailability[];
   siteLabel: string;
   busy?: boolean;
   onClose: () => void;
@@ -115,6 +117,7 @@ export default function ScheduleCellDrawer({
   employees,
   allShifts,
   offRecords,
+  availability = [],
   siteLabel,
   busy = false,
   onClose,
@@ -186,8 +189,9 @@ export default function ScheduleCellDrawer({
       employees,
       shifts: allShifts,
       offRecords,
+      availability,
     });
-  }, [activeShift, findOpen, employees, allShifts, offRecords]);
+  }, [activeShift, findOpen, employees, allShifts, offRecords, availability]);
 
   const eligibleMatches = rankedMatches.filter((item) => !item.blocked);
   const visibleMatches = showAllMatches ? rankedMatches : eligibleMatches.slice(0, 3);

@@ -51,6 +51,12 @@ import ScheduleBulkBar from "@/app/admin_recruiter/scheduling/ScheduleBulkBar";
 import ScheduleSearchModal from "@/app/admin_recruiter/scheduling/ScheduleSearchModal";
 import ScheduleMoreMenu, { type ScheduleMoreAction } from "@/app/admin_recruiter/scheduling/ScheduleMoreMenu";
 import {
+  ScheduleAvailabilityModal,
+  ScheduleBudgetModal,
+  SchedulePublishModal,
+  ScheduleTemplatesModal,
+} from "@/app/admin_recruiter/scheduling/ScheduleAdminModals";
+import {
   DEFAULT_SCHEDULE_DISPLAY,
   readScheduleDisplayPrefs,
   ScheduleAppPreviewModal,
@@ -122,6 +128,8 @@ import {
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
   type EmployeeScheduleWeekResponse,
+  type ScheduleWeeklyBudget,
+  type ScheduleWorkerAvailability,
 } from "@/lib/scheduling/employee-schedule";
 import {
   EMPTY_SCHEDULE_FILTERS,
@@ -406,7 +414,7 @@ export default function SchedulePageClient() {
   const [selectMode, setSelectMode] = useState(false);
   const [displayPrefs, setDisplayPrefs] = useState<ScheduleDisplayPrefs>(DEFAULT_SCHEDULE_DISPLAY);
   const [morePanel, setMorePanel] = useState<
-    null | "open" | "autofill" | "clear" | "display" | "shortcuts" | "print" | "preview"
+    null | "open" | "autofill" | "clear" | "display" | "shortcuts" | "print" | "preview" | "publish" | "availability" | "save-template" | "apply-template" | "budget"
   >(null);
   const [autoFillProposals, setAutoFillProposals] = useState<AutoFillProposal[]>([]);
   const [clearKeepConfirmed, setClearKeepConfirmed] = useState(true);
@@ -446,6 +454,8 @@ export default function SchedulePageClient() {
   const [loading, setLoading] = useState(true);
   const [employees, setEmployees] = useState<EmployeeScheduleEmployee[]>([]);
   const [shifts, setShifts] = useState<EmployeeScheduleShift[]>([]);
+  const [availability, setAvailability] = useState<ScheduleWorkerAvailability[]>([]);
+  const [budgets, setBudgets] = useState<ScheduleWeeklyBudget[]>([]);
   const [offRecords, setOffRecords] = useState<OffRecord[]>([]);
   const [attentionShifts, setAttentionShifts] = useState<EmployeeScheduleShift[]>([]);
   const [attentionOffRecords, setAttentionOffRecords] = useState<OffRecord[]>([]);
@@ -627,6 +637,8 @@ export default function SchedulePageClient() {
         );
         const loadedShifts = data.shifts ?? [];
         setShifts(loadedShifts);
+        setAvailability(data.availability ?? []);
+        setBudgets(data.budgets ?? []);
         setCachedWeekShifts((prev) => {
           const map = new Map(prev.map((s) => [s.id, s]));
           for (const s of loadedShifts) map.set(s.id, s);
@@ -1675,7 +1687,7 @@ export default function SchedulePageClient() {
       const assigned = shifts.slice();
       let filled = 0;
       for (const shift of open) {
-        const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned);
+        const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned, availability);
         if (!workerId) continue;
         await patchShift(shift, workerId);
         assigned.push({ ...shift, workerId });
@@ -1703,7 +1715,7 @@ export default function SchedulePageClient() {
       const assigned = attentionShifts.slice();
       let filled = 0;
       for (const shift of open) {
-        const workerId = pickAutoFillWorker(shift, pool, assigned);
+        const workerId = pickAutoFillWorker(shift, pool, assigned, availability);
         if (!workerId) continue;
         await patchShift(shift, workerId);
         assigned.push({ ...shift, workerId });
@@ -1860,7 +1872,7 @@ export default function SchedulePageClient() {
     const assigned = coverageShifts.slice();
     const proposals: AutoFillProposal[] = [];
     for (const shift of open) {
-      const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned);
+      const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned, availability);
       const workerName = filteredEmployees.find((employee) => employee.id === workerId)?.name ?? "Worker";
       proposals.push({ shift, workerId, workerName });
       if (workerId) {
@@ -1916,7 +1928,8 @@ export default function SchedulePageClient() {
         const hours = current
           .filter((item) => item.workerId === workerId)
           .reduce((sum, item) => sum + shiftPaidHours(item), 0);
-        if (hours + shiftPaidHours(shift) > 40) continue;
+        const maxHours = employees.find((employee) => employee.id === workerId)?.maxHoursPerWeek ?? 40;
+        if (hours + shiftPaidHours(shift) > maxHours) continue;
         await patchShift(shift, workerId);
         const index = current.findIndex((item) => item.id === shift.id);
         if (index >= 0) current[index] = { ...shift, workerId };
@@ -1965,8 +1978,12 @@ export default function SchedulePageClient() {
       setMorePanel("preview");
       return;
     }
-    if (action === "save-template" || action === "apply-template") {
-      toast("Schedule templates are not set up yet.");
+    if (action === "save-template") {
+      setMorePanel("save-template");
+      return;
+    }
+    if (action === "apply-template") {
+      setMorePanel("apply-template");
       return;
     }
     if (action === "copy-previous") {
@@ -1983,7 +2000,7 @@ export default function SchedulePageClient() {
       return;
     }
     if (action === "edit-availability") {
-      toast("Availability editing is not set up yet.");
+      setMorePanel("availability");
       return;
     }
     if (action === "toggle-costs") {
@@ -2667,6 +2684,20 @@ export default function SchedulePageClient() {
 
             <button
               type="button"
+              onClick={() => setMorePanel("publish")}
+              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-sm font-semibold transition ${
+                (shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length > 0)
+                  ? "bg-[color:var(--brand-secondary,#012352)] text-white"
+                  : "border border-[#E2E8F0] bg-white text-[#475569]"
+              }`}
+            >
+              {shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length > 0
+                ? `Publish ${shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length}`
+                : "Published"}
+            </button>
+
+            <button
+              type="button"
               onClick={handleExport}
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[color:var(--brand-secondary,#012352)] bg-white px-3 text-sm font-semibold text-[color:var(--brand-secondary,#012352)] transition hover:bg-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_6%,white)]"
             >
@@ -3079,6 +3110,20 @@ export default function SchedulePageClient() {
                   ${coverageSummary.payroll.total.toLocaleString("en-US", { maximumFractionDigits: 0 })}
                 </b>
               </span>
+            ) : null}
+            {displayPrefs.showCosts ? (
+              <button
+                type="button"
+                onClick={() => setMorePanel("budget")}
+                className="inline-flex cursor-pointer items-baseline gap-1.5 text-left"
+              >
+                <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Budget</small>
+                <b className="text-[15px] text-[#0F172A]">
+                  {budgets.some((item) => item.weekAmount != null)
+                    ? `$${budgets.reduce((sum, item) => sum + (item.weekAmount ?? 0), 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}`
+                    : "Set"}
+                </b>
+              </button>
             ) : null}
             {displayPrefs.showCosts && coverageSummary.billing.billedCount > 0 ? (
               <>
@@ -4092,6 +4137,7 @@ export default function SchedulePageClient() {
           employees={employees}
           allShifts={shifts}
           offRecords={offRecords}
+          availability={availability}
           siteLabel={siteTerms.one}
           busy={drawerBusy}
           onClose={() => setCellDrawer(null)}
@@ -4297,6 +4343,60 @@ export default function SchedulePageClient() {
           onOpenShift={(shift) => {
             setMorePanel(null);
             openSingleShiftDrawer(shift);
+          }}
+          onReviewed={() => {
+            void loadSchedule();
+          }}
+        />
+      ) : null}
+      {morePanel === "publish" ? (
+        <SchedulePublishModal
+          start={startDateStr}
+          end={endDateStr}
+          unpublishedCount={shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length}
+          onClose={() => setMorePanel(null)}
+          onPublished={() => {
+            setMorePanel(null);
+            toast.success("Schedule published");
+            void loadSchedule();
+          }}
+        />
+      ) : null}
+      {morePanel === "availability" ? (
+        <ScheduleAvailabilityModal
+          employees={employees}
+          availability={availability}
+          onClose={() => setMorePanel(null)}
+          onSaved={() => {
+            setMorePanel(null);
+            toast.success("Availability saved");
+            void loadSchedule();
+          }}
+        />
+      ) : null}
+      {morePanel === "save-template" || morePanel === "apply-template" ? (
+        <ScheduleTemplatesModal
+          mode={morePanel === "save-template" ? "save" : "apply"}
+          start={startDateStr}
+          end={endDateStr}
+          onClose={() => setMorePanel(null)}
+          onApplied={() => {
+            setMorePanel(null);
+            toast.success(morePanel === "save-template" ? "Template saved" : "Template applied");
+            void loadSchedule();
+          }}
+        />
+      ) : null}
+      {morePanel === "budget" ? (
+        <ScheduleBudgetModal
+          budgets={budgets}
+          weekStart={startDateStr}
+          payrollTotal={coverageSummary.payroll.total}
+          onClose={() => setMorePanel(null)}
+          onSaved={() => {
+            setMorePanel(null);
+            toast.success("Weekly budget saved");
+            void loadSchedule();
           }}
         />
       ) : null}

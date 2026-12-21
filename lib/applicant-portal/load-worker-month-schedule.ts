@@ -131,6 +131,7 @@ export async function loadWorkerMonthSchedule(
     .select("id, worker_id, facility_id, work_date, start_time, end_time, title, notes")
     .eq("tenant_id", tenantId)
     .eq("worker_id", employmentWorkerId)
+    .eq("is_published", true)
     .gte("work_date", startDate)
     .lte("work_date", endDate)
     .order("work_date", { ascending: true })

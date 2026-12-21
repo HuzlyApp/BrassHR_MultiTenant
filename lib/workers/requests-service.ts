@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { WorkerRequestError, type RequestCreateInput, type RequestListInput } from "./requests-contract";
 
-export const REQUEST_COLUMNS = "id,worker_id,request_type,status,start_date,end_date,reason,notes,off_type,facility_id,department_id,related_shift_id,created_by,reviewed_by,reviewed_at,review_notes,created_at,updated_at";
+export const REQUEST_COLUMNS = "id,worker_id,request_type,status,start_date,end_date,reason,notes,off_type,facility_id,department_id,related_shift_id,employee_schedule_shift_id,target_worker_id,target_employee_schedule_shift_id,created_by,reviewed_by,reviewed_at,review_notes,created_at,updated_at";
 
 export async function listWorkerRequests(supabase: SupabaseClient, tenantId: string, ownWorkerIds: string[] | null, input: RequestListInput) {
   let query = supabase.from("worker_requests").select(`${REQUEST_COLUMNS}, worker:worker_id(first_name,last_name)`, { count: "exact" })
@@ -44,6 +44,9 @@ export async function createWorkerRequest(supabase: SupabaseClient, tenantId: st
     off_type: input.request_type === "time_off" ? input.off_type ?? "Personal Leave" : null,
     facility_id: input.facility_id ?? null, department_id: input.department_id === undefined ? worker.department_id : input.department_id,
     related_shift_id: input.related_shift_id ?? null,
+    employee_schedule_shift_id: input.employee_schedule_shift_id ?? null,
+    target_worker_id: input.target_worker_id ?? null,
+    target_employee_schedule_shift_id: input.target_employee_schedule_shift_id ?? null,
   }).select(REQUEST_COLUMNS).single();
   if (error) throw error;
   return data;
