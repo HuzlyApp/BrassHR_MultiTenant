@@ -177,6 +177,8 @@ describe("shiftsOverlap", () => {
       tags: ["Night differential", "Night differential", "Custom"],
       unpaidBreakMinutes: 30,
       repeatRule: "Weekly",
+      repeatDays: [1, 3, 1],
+      repeatWeeks: 4,
       billRatePerHour: 65,
     });
     expect(ok).toEqual({
@@ -185,11 +187,17 @@ describe("shiftsOverlap", () => {
         tags: ["Night differential", "Custom"],
         unpaidBreakMinutes: 30,
         repeatRule: "Weekly",
+        repeatDays: [1, 3],
+        repeatWeeks: 4,
         billRatePerHour: 65,
+        seriesId: null,
+        groupId: null,
       },
     });
     expect(parseEmployeeScheduleShiftExtras({ unpaidBreakMinutes: 300 }).ok).toBe(false);
     expect(parseEmployeeScheduleShiftExtras({ billRatePerHour: -5 }).ok).toBe(false);
+    expect(parseEmployeeScheduleShiftExtras({ repeatWeeks: 3 }).ok).toBe(false);
+    expect(parseEmployeeScheduleShiftExtras({ repeatDays: [9] }).ok).toBe(false);
   });
 
   it("derives effective shift status from explicit state or worker assignment", () => {

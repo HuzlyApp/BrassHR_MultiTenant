@@ -70,6 +70,8 @@ type ShiftRow = {
   tags?: string[] | null;
   unpaid_break_minutes?: number | null;
   repeat_rule?: ShiftRepeatRule | null;
+  repeat_days?: number[] | null;
+  repeat_weeks?: number | null;
   bill_rate_per_hour?: number | string | null;
   is_published?: boolean | null;
   is_dirty?: boolean | null;
@@ -80,7 +82,7 @@ type ShiftRow = {
 };
 
 const SHIFT_SELECT_COLUMNS =
-  "id,worker_id,facility_id,department_id,work_date,start_time,end_time,title,rate_per_hour,notes,status,confirmation_requested_at,confirmed_at,callout_by,callout_at,callout_reason,tags,unpaid_break_minutes,repeat_rule,bill_rate_per_hour,is_published,is_dirty,group_id,series_id,timezone,version";
+  "id,worker_id,facility_id,department_id,work_date,start_time,end_time,title,rate_per_hour,notes,status,confirmation_requested_at,confirmed_at,callout_by,callout_at,callout_reason,tags,unpaid_break_minutes,repeat_rule,repeat_days,repeat_weeks,bill_rate_per_hour,is_published,is_dirty,group_id,series_id,timezone,version";
 
 type NamedRow = {
   id: string;
@@ -142,6 +144,10 @@ function mapShift(
     tags: Array.isArray(row.tags) ? row.tags : [],
     unpaidBreakMinutes: typeof row.unpaid_break_minutes === "number" ? row.unpaid_break_minutes : 0,
     repeatRule: row.repeat_rule ?? null,
+    repeatDays: Array.isArray(row.repeat_days)
+      ? row.repeat_days.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
+      : [],
+    repeatWeeks: typeof row.repeat_weeks === "number" ? row.repeat_weeks : null,
     billRatePerHour: toNumber(row.bill_rate_per_hour ?? null),
     isPublished: row.is_published !== false,
     isDirty: row.is_dirty === true,
@@ -614,7 +620,11 @@ export async function createEmployeeScheduleShift(
       tags: extras.tags,
       unpaid_break_minutes: extras.unpaidBreakMinutes,
       repeat_rule: extras.repeatRule,
+      repeat_days: extras.repeatDays,
+      repeat_weeks: extras.repeatWeeks,
       bill_rate_per_hour: extras.billRatePerHour,
+      series_id: extras.seriesId,
+      group_id: extras.groupId,
       is_published: false,
       is_dirty: true,
       timezone,
@@ -760,7 +770,11 @@ export async function updateEmployeeScheduleShift(
   if (input.tags !== undefined) updatePayload.tags = extras.tags;
   if (input.unpaidBreakMinutes !== undefined) updatePayload.unpaid_break_minutes = extras.unpaidBreakMinutes;
   if (input.repeatRule !== undefined) updatePayload.repeat_rule = extras.repeatRule;
+  if (input.repeatDays !== undefined) updatePayload.repeat_days = extras.repeatDays;
+  if (input.repeatWeeks !== undefined) updatePayload.repeat_weeks = extras.repeatWeeks;
   if (input.billRatePerHour !== undefined) updatePayload.bill_rate_per_hour = extras.billRatePerHour;
+  if (input.seriesId !== undefined) updatePayload.series_id = extras.seriesId;
+  if (input.groupId !== undefined) updatePayload.group_id = extras.groupId;
   updatePayload.is_dirty = true;
   updatePayload.is_published = false;
   updatePayload.timezone = await facilityTimezone(supabase, tenantId, value.facilityId);
