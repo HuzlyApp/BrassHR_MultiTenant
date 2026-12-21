@@ -336,9 +336,9 @@ export default function ScheduleDayTimeline({
   }, [layout, employees, timelineItems, offRecords, activeDayKey, weeklyHoursByWorker]);
 
   return (
-    <div className="bg-white">
+    <div className="flex h-full min-h-0 flex-col bg-white">
       {/* Top Day Switcher Bar + Legend */}
-      <div className="flex flex-wrap items-center gap-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Days of week">
           {weekDays.map((day) => {
             const key = easternDateString(day);
@@ -425,7 +425,7 @@ export default function ScheduleDayTimeline({
       </div>
 
       {/* 24-Hour Timeline Grid */}
-      <div className="max-h-[calc(100vh-260px)] overflow-auto">
+      <div className="schedule-calendar-scroll min-h-0 flex-1 overflow-auto">
         <div className="min-w-[1140px]">
           {/* Sticky Column Header */}
           <div className="sticky top-0 z-20 grid grid-cols-[260px_1fr] border-b border-[#E2E8F0] bg-[#F8FAFC]">

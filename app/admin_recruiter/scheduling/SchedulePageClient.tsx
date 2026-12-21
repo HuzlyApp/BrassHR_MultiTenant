@@ -22,12 +22,9 @@ import {
   HelpCircle,
   LayoutGrid,
   List as ListIcon,
-  MapPin,
   Plane,
   Plus,
   Search,
-  SlidersHorizontal,
-  SquareCheck,
   StickyNote,
   Trash2,
   User,
@@ -52,6 +49,11 @@ import ScheduleDayTimeline from "@/app/admin_recruiter/scheduling/ScheduleDayTim
 import ScheduleWorkersGrid from "@/app/admin_recruiter/scheduling/ScheduleWorkersGrid";
 import ScheduleBulkBar from "@/app/admin_recruiter/scheduling/ScheduleBulkBar";
 import ScheduleSearchModal from "@/app/admin_recruiter/scheduling/ScheduleSearchModal";
+import {
+  ScheduleActiveFilterChips,
+  ScheduleFiltersControl,
+  ScheduleLocationSwitcher,
+} from "@/app/admin_recruiter/scheduling/ScheduleFilters";
 import type { ScheduleDayNote } from "@/app/api/admin/scheduling/day-notes/route";
 import type { ShiftStatusAction } from "@/lib/scheduling/employee-schedule-service";
 import {
@@ -95,16 +97,30 @@ import {
   shiftIntervalMinutes,
   parseEmployeeScheduleShiftInput,
   calendarViewRange,
-  matchesScheduleEmployeeFilters,
   SCHEDULE_SHIFT_TAGS,
   SHIFT_REPEAT_OPTIONS,
   UNPAID_BREAK_OPTIONS,
   type ShiftRepeatRule,
-  type ScheduleEmployeeFilters,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
   type EmployeeScheduleWeekResponse,
 } from "@/lib/scheduling/employee-schedule";
+import {
+  EMPTY_SCHEDULE_FILTERS,
+  cloneScheduleFilters,
+  collectDepartmentOptions,
+  collectPositionOptions,
+  collectTagOptions,
+  defaultSavedScheduleViews,
+  employeeMatchesScheduleFilters,
+  hasActiveScheduleFilters,
+  readCustomSavedScheduleViews,
+  resolveSavedDepartmentIds,
+  shiftMatchesScheduleFilters,
+  writeCustomSavedScheduleViews,
+  type SavedScheduleView,
+  type ScheduleFilterState,
+} from "@/lib/scheduling/schedule-filters";
 
 const MAX_RANGE_DAYS = 31;
 
@@ -346,8 +362,9 @@ export default function SchedulePageClient() {
   const [rangePreset, setRangePreset] = useState<RangePreset>("this_week");
   const [calendarRangeView, setCalendarRangeView] = useState<ScheduleRangeView>("week");
   const urlLayout: ScheduleLayout = searchParams.get("layout") === "workers" ? "workers" : "coverage";
-  const [employeeFilters, setEmployeeFilters] = useState<ScheduleEmployeeFilters>({ worker: "all", client: "all", position: "all", location: "all", status: "all" });
-  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [scheduleFilters, setScheduleFilters] = useState<ScheduleFilterState>(EMPTY_SCHEDULE_FILTERS);
+  const [activeViewName, setActiveViewName] = useState("All coverage");
+  const [customSavedViews, setCustomSavedViews] = useState<SavedScheduleView[]>([]);
   const [coverageSummaryOn, setCoverageSummaryOn] = useState(false);
   const [groupByDepartment, setGroupByDepartment] = useState(true);
   const [statusKeyOpen, setStatusKeyOpen] = useState(false);
@@ -363,7 +380,6 @@ export default function SchedulePageClient() {
   const [dayNotesDate, setDayNotesDate] = useState<string | null>(null);
   const [newDayNoteText, setNewDayNoteText] = useState("");
   const [savingDayNote, setSavingDayNote] = useState(false);
-  const [selectedTag, setSelectedTag] = useState<string>("all");
   const [confirmModal, setConfirmModal] = useState<{
     title: string;
     description: string;
@@ -392,7 +408,6 @@ export default function SchedulePageClient() {
   const [facilities, setFacilities] = useState<Array<{ id: string; name: string; clientId: string | null }>>([]);
   const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
-  const [selectedFacility, setSelectedFacility] = useState<string>("all");
   const [addShiftOpen, setAddShiftOpen] = useState(false);
   const [savingShift, setSavingShift] = useState(false);
   const [createShiftError, setCreateShiftError] = useState<string | null>(null);
@@ -506,14 +521,12 @@ export default function SchedulePageClient() {
     setLoading(true);
     try {
       const params = new URLSearchParams({ start: startDateStr, end: endDateStr });
-      if (selectedFacility !== "all") params.set("facilityId", selectedFacility);
       const offParams = new URLSearchParams({
         start: startDateStr,
         end: endDateStr,
         page: "1",
         limit: "200",
       });
-      if (selectedFacility !== "all") offParams.set("facility", selectedFacility);
 
       const [weekRes, offRes, notesRes] = await Promise.all([
         fetch(`/api/admin/scheduling/week?${params.toString()}`),
@@ -561,7 +574,7 @@ export default function SchedulePageClient() {
     } finally {
       setLoading(false);
     }
-  }, [startDateStr, endDateStr, selectedFacility]);
+  }, [startDateStr, endDateStr]);
 
   useEffect(() => {
     setScheduleView(urlView);
@@ -569,6 +582,7 @@ export default function SchedulePageClient() {
 
   useEffect(() => {
     setCoverageSummaryOn(readCoverageSummaryPreference());
+    setCustomSavedViews(readCustomSavedScheduleViews());
   }, []);
 
   const setCoverageSummary = useCallback((on: boolean) => {
@@ -692,26 +706,68 @@ export default function SchedulePageClient() {
     };
   }, [addShiftOpen, selectedShift, confirmModal]);
 
-  const filteredEmployees = useMemo(() => employees.filter((employee) => matchesScheduleEmployeeFilters(employee, employeeFilters)), [employees, employeeFilters]);
   const openOnly = searchParams.get("open") === "1";
-  const matchesSelectedTag = useCallback(
+  const facilityClientId = useMemo(
+    () => new Map(facilities.map((facility) => [facility.id, facility.clientId])),
+    [facilities],
+  );
+  const departmentNameById = useMemo(
+    () => new Map(departments.map((department) => [department.id, department.name])),
+    [departments],
+  );
+  const employeeRoleById = useMemo(
+    () => new Map(employees.map((employee) => [employee.id, employee.jobRole])),
+    [employees],
+  );
+  const clientNameById = useMemo(() => new Map(clients.map((client) => [client.id, client.name])), [clients]);
+  const locationNameById = useMemo(
+    () => new Map(facilities.map((facility) => [facility.id, facility.name])),
+    [facilities],
+  );
+  const matchesScheduleFilters = useCallback(
     (shift: EmployeeScheduleShift) =>
-      selectedTag === "all" || (Array.isArray(shift.tags) && shift.tags.includes(selectedTag)),
-    [selectedTag],
+      shiftMatchesScheduleFilters(shift, scheduleFilters, {
+        facilityClientId,
+        departmentNameById,
+        employeeRoleById,
+      }),
+    [departmentNameById, employeeRoleById, facilityClientId, scheduleFilters],
+  );
+  const coverageShiftsUnscoped = useMemo(
+    () => shifts.filter((shift) => matchesScheduleFilters(shift)),
+    [matchesScheduleFilters, shifts],
+  );
+  const matchingWorkerIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const shift of coverageShiftsUnscoped) {
+      if (shift.workerId) ids.add(shift.workerId);
+    }
+    return ids;
+  }, [coverageShiftsUnscoped]);
+  const filteredEmployees = useMemo(
+    () =>
+      employees.filter((employee) =>
+        employeeMatchesScheduleFilters(
+          employee,
+          scheduleFilters,
+          matchingWorkerIds,
+          clientNameById,
+          locationNameById,
+        ),
+      ),
+    [clientNameById, employees, locationNameById, matchingWorkerIds, scheduleFilters],
   );
   const filteredShifts = useMemo(() => {
-    const ids = new Set(filteredEmployees.map((employee) => employee.id));
-    const hasEmployeeFilters = Object.values(employeeFilters).some((value) => value !== "all");
     return shifts.filter((shift) => {
       const dateKey = shift.workDate.slice(0, 10);
       return (
         dateKey >= startDateStr &&
         dateKey <= endDateStr &&
-        matchesSelectedTag(shift) &&
-        (shift.workerId ? !openOnly && ids.has(shift.workerId) : !hasEmployeeFilters)
+        matchesScheduleFilters(shift) &&
+        (!openOnly || !shift.workerId)
       );
     });
-  }, [filteredEmployees, shifts, employeeFilters, openOnly, matchesSelectedTag, startDateStr, endDateStr]);
+  }, [matchesScheduleFilters, openOnly, shifts, startDateStr, endDateStr]);
   const scheduledHours = useMemo(() => filteredShifts.reduce((minutes, shift) => {
     const interval = shiftIntervalMinutes({ ...shift, workDate: shift.workDate.slice(0, 10) });
     if (!interval) return minutes;
@@ -726,24 +782,11 @@ export default function SchedulePageClient() {
    * Coverage counts filled AND open slots, so "Open shifts only" must not drop assigned shifts
    * here (that would turn every cell into 0/n). Instead it narrows the grid to rows with gaps.
    */
-  const weekCoverageShifts = useMemo(() => {
-    const ids = new Set(filteredEmployees.map((employee) => employee.id));
-    const hasEmployeeFilters = Object.values(employeeFilters).some((value) => value !== "all");
-    return cachedWeekShifts.filter(
-      (shift) =>
-        matchesSelectedTag(shift) &&
-        (shift.workerId ? ids.has(shift.workerId) : !hasEmployeeFilters),
-    );
-  }, [filteredEmployees, cachedWeekShifts, employeeFilters, matchesSelectedTag]);
-  const coverageShifts = useMemo(() => {
-    const ids = new Set(filteredEmployees.map((employee) => employee.id));
-    const hasEmployeeFilters = Object.values(employeeFilters).some((value) => value !== "all");
-    return shifts.filter(
-      (shift) =>
-        matchesSelectedTag(shift) &&
-        (shift.workerId ? ids.has(shift.workerId) : !hasEmployeeFilters),
-    );
-  }, [filteredEmployees, shifts, employeeFilters, matchesSelectedTag]);
+  const weekCoverageShifts = useMemo(
+    () => cachedWeekShifts.filter((shift) => matchesScheduleFilters(shift)),
+    [cachedWeekShifts, matchesScheduleFilters],
+  );
+  const coverageShifts = coverageShiftsUnscoped;
   const coverageGroups = useMemo(
     () =>
       buildCoverageGroups({
@@ -765,10 +808,13 @@ export default function SchedulePageClient() {
     }),
     [coverageShifts]
   );
-  const attentionItems = useMemo(
-    () => computeScheduleAttentionItems({ shifts: coverageShifts, employees }),
-    [coverageShifts, employees],
-  );
+  const attentionItems = useMemo(() => {
+    const rangeShifts = shifts.filter((shift) => {
+      const dateKey = shift.workDate.slice(0, 10);
+      return dateKey >= startDateStr && dateKey <= endDateStr;
+    });
+    return computeScheduleAttentionItems({ shifts: rangeShifts, employees });
+  }, [employees, endDateStr, shifts, startDateStr]);
   const dayNoteCountByDate = useMemo(() => {
     const map = new Map<string, number>();
     for (const note of dayNotes) {
@@ -834,7 +880,7 @@ export default function SchedulePageClient() {
   const listDays = useMemo(() => {
     const employeeNameById = new Map(employees.map((employee) => [employee.id, employee.name]));
     const filteredWorkerIds = new Set(filteredEmployees.flatMap((employee) => [employee.id, employee.profileId]));
-    const hasFilters = Object.values(employeeFilters).some((value) => value !== "all");
+    const hasFilters = hasActiveScheduleFilters(scheduleFilters, false);
     return rangeDays.map((day, dayIndex) => {
       const dateKey = easternDateString(day);
       const entries: ListDayEntry[] = [];
@@ -876,7 +922,7 @@ export default function SchedulePageClient() {
 
       return { day, dateKey, label: formatListDayLabel(day), entries };
     });
-  }, [rangeDays, filteredShifts, offRecords, employees, filteredEmployees, employeeFilters, openOnly]);
+  }, [rangeDays, filteredShifts, offRecords, employees, filteredEmployees, scheduleFilters, openOnly]);
 
   const applyRange = useCallback((start: Date, end: Date, preset: RangePreset) => {
     const normalizedStart = startOfEasternDay(start);
@@ -1257,7 +1303,7 @@ export default function SchedulePageClient() {
         body: JSON.stringify({
           noteDate: dayNotesDate,
           noteText: text,
-          facilityId: selectedFacility !== "all" ? selectedFacility : null,
+          facilityId: scheduleFilters.locations.length === 1 ? scheduleFilters.locations[0] : null,
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
@@ -1509,16 +1555,42 @@ export default function SchedulePageClient() {
     });
   };
 
+  const setGapsOnly = (on: boolean) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (on) params.set("open", "1");
+    else params.delete("open");
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  };
+
   const clearAllFilters = () => {
-    setEmployeeFilters({ worker: "all", client: "all", position: "all", location: "all", status: "all" });
-    setSelectedFacility("all");
-    setSelectedTag("all");
-    if (openOnly) {
-      const params = new URLSearchParams(searchParams.toString());
-      params.delete("open");
-      const query = params.toString();
-      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-    }
+    setScheduleFilters(cloneScheduleFilters(EMPTY_SCHEDULE_FILTERS));
+    setActiveViewName("All coverage");
+    if (openOnly) setGapsOnly(false);
+  };
+
+  const applySavedView = (view: SavedScheduleView) => {
+    const next = cloneScheduleFilters(view.filters);
+    next.departments = resolveSavedDepartmentIds(next.departments, departments);
+    setScheduleFilters(next);
+    setActiveViewName(view.name);
+    setGapsOnly(view.gaps);
+    if (view.range === "day") applyCalendarView("day", new Date());
+    else if (view.range === "week" && calendarRangeView !== "week") applyCalendarView("week", rangeStart);
+  };
+
+  const saveCurrentView = (name: string) => {
+    const view: SavedScheduleView = {
+      id: `custom-${Date.now()}`,
+      name,
+      filters: cloneScheduleFilters(scheduleFilters),
+      gaps: openOnly,
+      range: calendarRangeView === "day" ? "day" : "week",
+    };
+    const next = [...customSavedViews.filter((item) => item.name !== name), view];
+    setCustomSavedViews(next);
+    writeCustomSavedScheduleViews(next);
+    setActiveViewName(name);
   };
 
   const toggleOpenOnly = () => {
@@ -1905,42 +1977,49 @@ export default function SchedulePageClient() {
     }
   };
 
-  const secondaryFilters = (
-    [
-      // SMB has no clients: the Client filter is Staffing-only.
-      ...(isSmb ? [] : [{ key: "client", label: "Client", allLabel: "All clients", options: Array.from(new Set(employees.map((employee) => employee.client).filter(Boolean))).map((value) => ({ value: value!, label: value! })) }] as const),
-      { key: "position", label: "Position", allLabel: "All positions", options: Array.from(new Set(employees.map((employee) => employee.jobRole).filter(Boolean))).map((value) => ({ value, label: value })) },
-      { key: "location", label: "Location", allLabel: "All locations", options: Array.from(new Set(employees.map((employee) => employee.location).filter(Boolean))).map((value) => ({ value: value!, label: value! })) },
-      { key: "status", label: "Status", allLabel: "All statuses", options: Array.from(new Set(employees.map((employee) => employee.status).filter(Boolean))).map((value) => ({ value: value!, label: value! })) },
-    ] as const
+  const clientOptions = useMemo(
+    () => clients.map((client) => ({ value: client.id, label: client.name })),
+    [clients],
   );
-  const activeSecondaryFilterCount =
-    secondaryFilters.filter((filter) => employeeFilters[filter.key] !== "all").length +
-    (selectedFacility !== "all" ? 1 : 0) +
-    (selectedTag !== "all" ? 1 : 0);
+  const locationOptions = useMemo(
+    () => facilities.map((facility) => ({ value: facility.id, label: facility.name })),
+    [facilities],
+  );
+  const departmentOptions = useMemo(
+    () => collectDepartmentOptions(departments, shifts),
+    [departments, shifts],
+  );
+  const positionOptions = useMemo(
+    () => collectPositionOptions(employees, shifts),
+    [employees, shifts],
+  );
+  const tagOptions = useMemo(() => collectTagOptions(shifts), [shifts]);
+  const savedViews = useMemo(
+    () => [...defaultSavedScheduleViews(isSmb), ...customSavedViews],
+    [customSavedViews, isSmb],
+  );
+  const filtersAreActive = hasActiveScheduleFilters(scheduleFilters, openOnly);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] px-3 py-4 md:px-6">
+    <div
+      className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#F8FAFC] px-2 py-2 md:px-3"
+      data-schedule-viewport="true"
+    >
       <p role="status" className="sr-only">{filteredShifts.length} shifts in this range · {filteredEmployees.length} employees · {scheduledHours.toLocaleString("en-US", { maximumFractionDigits: 2 })} scheduled hours (elapsed Eastern time, including daylight saving changes)</p>
 
-      <div className="relative overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
         {/* Toolbar — reference: Schedule · location · ‹ Today › · range · Day/Week/2 Weeks/Month · layout · Filters · attention · Add */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E8F0] px-3 py-3 sm:px-4">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#E2E8F0] px-3 py-3 sm:px-4">
           <div className="mr-1 min-w-0">
             <h1 className="text-xl font-semibold leading-6 tracking-tight text-[#0F172A]">Schedule</h1>
             <div className="mt-0.5 flex items-center gap-1 text-xs text-[#64748B]">
-              <MapPin className="h-3 w-3 shrink-0" aria-hidden />
-              <SettingsSelect
-                aria-label={`Filter by ${siteTerms.one.toLowerCase()}`}
-                value={selectedFacility}
-                onChange={setSelectedFacility}
-                className="min-w-0 w-[150px]"
-                size="sm"
-                triggerClassName="h-6 cursor-pointer border-0 bg-transparent px-0 text-xs text-[#64748B] shadow-none"
-                options={[
-                  { value: "all", label: siteTerms.all },
-                  ...facilities.map((f) => ({ value: f.id, label: f.name })),
-                ]}
+              <ScheduleLocationSwitcher
+                locations={locationOptions}
+                selected={scheduleFilters.locations}
+                onChange={(locations) => {
+                  setScheduleFilters((current) => ({ ...current, locations }));
+                  setActiveViewName("All coverage");
+                }}
               />
             </div>
           </div>
@@ -2146,20 +2225,40 @@ export default function SchedulePageClient() {
               <Search className="h-4 w-4" aria-hidden />
             </button>
 
-            <button
-              type="button"
-              onClick={() => setFiltersExpanded((open) => !open)}
-              aria-expanded={filtersExpanded}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
-            >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden />
-              Filters
-              {activeSecondaryFilterCount + (employeeFilters.worker !== "all" ? 1 : 0) > 0 ? (
-                <span className="rounded-full bg-[color:var(--brand-secondary,#012352)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
-                  {activeSecondaryFilterCount + (employeeFilters.worker !== "all" ? 1 : 0)}
-                </span>
-              ) : null}
-            </button>
+            <ScheduleFiltersControl
+              isSmb={isSmb}
+              filters={scheduleFilters}
+              gaps={openOnly}
+              selectMode={selectMode}
+              groupByDepartment={groupByDepartment}
+              coverageOn={coverageSummaryOn}
+              showCoverage={showCoverageSummaryControls && scheduleView !== "list"}
+              showSelect={scheduleView !== "list" && calendarRangeView !== "month" && urlLayout === "coverage"}
+              showGroupByDepartment={!isSmb && scheduleView !== "list" && calendarRangeView !== "month" && urlLayout === "coverage"}
+              clientOptions={clientOptions}
+              locationOptions={locationOptions}
+              departmentOptions={departmentOptions}
+              positionOptions={positionOptions}
+              tagOptions={tagOptions}
+              savedViews={savedViews}
+              activeViewName={activeViewName}
+              onFiltersChange={(next) => {
+                setScheduleFilters(next);
+                setActiveViewName("All coverage");
+              }}
+              onToggleGaps={toggleOpenOnly}
+              onToggleSelect={() => {
+                setSelectMode((current) => {
+                  if (current) setSelectedKeys(new Set());
+                  return !current;
+                });
+              }}
+              onToggleGroupByDepartment={() => setGroupByDepartment((current) => !current)}
+              onToggleCoverage={() => setCoverageSummary(!coverageSummaryOn)}
+              onApplyView={applySavedView}
+              onSaveView={saveCurrentView}
+              onClearFilters={clearAllFilters}
+            />
 
             <button
               type="button"
@@ -2313,216 +2412,24 @@ export default function SchedulePageClient() {
           </div>
         </div>
 
-        {filtersExpanded ? (
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 sm:px-4">
-            <SettingsSelect
-              aria-label="Filter by worker"
-              value={employeeFilters.worker}
-              onChange={(next) => setEmployeeFilters((current) => ({ ...current, worker: next }))}
-              className="min-w-0 w-[calc(50%-0.25rem)] sm:w-[160px]"
-              size="sm"
-              triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[11px] leading-[15px] cursor-pointer"
-              options={[
-                { value: "all", label: "All workers" },
-                ...employees.map((employee) => ({ value: employee.id, label: employee.name })),
-              ]}
-            />
-            {secondaryFilters.map((filter) => (
-              <SettingsSelect
-                key={filter.key}
-                aria-label={`Filter by ${filter.label.toLowerCase()}`}
-                value={employeeFilters[filter.key]}
-                onChange={(next) => setEmployeeFilters((current) => ({ ...current, [filter.key]: next }))}
-                className="min-w-0 w-[calc(50%-0.25rem)] sm:w-[150px]"
-                size="sm"
-                triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[11px] leading-[15px] cursor-pointer"
-                options={[{ value: "all", label: filter.allLabel }, ...filter.options]}
-              />
-            ))}
-            <SettingsSelect
-              aria-label="Filter by shift tag"
-              value={selectedTag}
-              onChange={(next) => setSelectedTag(next)}
-              className="min-w-0 w-[calc(50%-0.25rem)] sm:w-[150px]"
-              size="sm"
-              triggerClassName="h-[30px] rounded-[8px] border-[#CBD5E1] px-2.5 text-[11px] leading-[15px] cursor-pointer"
-              options={[
-                { value: "all", label: "All tags" },
-                ...SCHEDULE_SHIFT_TAGS.map((tag) => ({ value: tag, label: tag })),
-              ]}
-            />
-            {showCoverageSummaryControls && scheduleView !== "list" ? (
-              <button
-                type="button"
-                aria-pressed={coverageSummaryOn}
-                onClick={() => setCoverageSummary(!coverageSummaryOn)}
-                style={
-                  coverageSummaryOn
-                    ? {
-                        borderColor: "var(--brand-primary,#BC8B41)",
-                        color: "var(--brand-primary,#BC8B41)",
-                        backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 8%, white)",
-                      }
-                    : undefined
-                }
-                className={`inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition ${
-                  coverageSummaryOn
-                    ? ""
-                    : "border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]"
-                }`}
-              >
-                Coverage
-              </button>
-            ) : null}
-            {!isSmb && scheduleView !== "list" && calendarRangeView !== "month" && urlLayout === "coverage" ? (
-              <button
-                type="button"
-                aria-pressed={groupByDepartment}
-                onClick={() => setGroupByDepartment((current) => !current)}
-                style={
-                  groupByDepartment
-                    ? {
-                        borderColor: "var(--brand-primary,#BC8B41)",
-                        color: "var(--brand-primary,#BC8B41)",
-                        backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 8%, white)",
-                      }
-                    : undefined
-                }
-                className={`inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition ${
-                  groupByDepartment
-                    ? ""
-                    : "border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]"
-                }`}
-              >
-                By department
-              </button>
-            ) : null}
-            {scheduleView !== "list" && calendarRangeView !== "month" && urlLayout === "coverage" ? (
-              <button
-                type="button"
-                aria-pressed={selectMode}
-                onClick={() => {
-                  setSelectMode((current) => {
-                    if (current) setSelectedKeys(new Set());
-                    return !current;
-                  });
-                }}
-                style={
-                  selectMode
-                    ? {
-                        borderColor: "var(--brand-secondary,#012352)",
-                        color: "#FFFFFF",
-                        backgroundColor: "var(--brand-secondary,#012352)",
-                      }
-                    : undefined
-                }
-                className={`inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition ${
-                  selectMode
-                    ? "shadow-xs"
-                    : "border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC]"
-                }`}
-              >
-                <SquareCheck className="h-3.5 w-3.5" aria-hidden />
-                Select
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="h-[30px] cursor-pointer rounded-[8px] px-2.5 text-[11px] font-semibold text-[#64748B] transition hover:bg-white hover:text-[#0F172A]"
-            >
-              Clear filters
-            </button>
-          </div>
-        ) : null}
-        {(activeSecondaryFilterCount > 0 || employeeFilters.worker !== "all" || openOnly) ? (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2E8F0] bg-white px-3 py-2 text-xs sm:px-4">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Active:</span>
-            {selectedFacility !== "all" ? (
-              <button
-                type="button"
-                onClick={() => setSelectedFacility("all")}
-                style={{
-                  borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
-                  backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 7%, white)",
-                  color: "var(--brand-secondary,#012352)",
-                }}
-                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold"
-              >
-                {siteTerms.one}: {facilities.find((f) => f.id === selectedFacility)?.name ?? "Selected"}
-                <X className="h-3 w-3" aria-hidden />
-              </button>
-            ) : null}
-            {employeeFilters.worker !== "all" ? (
-              <button
-                type="button"
-                onClick={() => setEmployeeFilters((c) => ({ ...c, worker: "all" }))}
-                style={{
-                  borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
-                  backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 7%, white)",
-                  color: "var(--brand-secondary,#012352)",
-                }}
-                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold"
-              >
-                Worker: {employees.find((e) => e.id === employeeFilters.worker)?.name ?? "Selected"}
-                <X className="h-3 w-3" aria-hidden />
-              </button>
-            ) : null}
-            {secondaryFilters
-              .filter((f) => employeeFilters[f.key] !== "all")
-              .map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  onClick={() => setEmployeeFilters((c) => ({ ...c, [f.key]: "all" }))}
-                  style={{
-                    borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
-                    backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 7%, white)",
-                    color: "var(--brand-secondary,#012352)",
-                  }}
-                  className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold"
-                >
-                  {f.label}: {employeeFilters[f.key]}
-                  <X className="h-3 w-3" aria-hidden />
-                </button>
-              ))}
-            {selectedTag !== "all" ? (
-              <button
-                type="button"
-                onClick={() => setSelectedTag("all")}
-                style={{
-                  borderColor: "color-mix(in srgb, var(--brand-secondary,#012352) 25%, transparent)",
-                  backgroundColor: "color-mix(in srgb, var(--brand-secondary,#012352) 7%, white)",
-                  color: "var(--brand-secondary,#012352)",
-                }}
-                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold"
-              >
-                Tag: {selectedTag}
-                <X className="h-3 w-3" aria-hidden />
-              </button>
-            ) : null}
-            {openOnly ? (
-              <button
-                type="button"
-                onClick={toggleOpenOnly}
-                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[11px] font-semibold text-[#B91C1C]"
-              >
-                Open shifts only
-                <X className="h-3 w-3" aria-hidden />
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              style={{ color: "var(--brand-primary,#BC8B41)" }}
-              className="ml-1 cursor-pointer text-[11px] font-semibold hover:underline"
-            >
-              Clear all
-            </button>
-          </div>
-        ) : null}
+        <ScheduleActiveFilterChips
+          isSmb={isSmb}
+          filters={scheduleFilters}
+          gaps={openOnly}
+          clientOptions={clientOptions}
+          locationOptions={locationOptions}
+          departmentOptions={departmentOptions}
+          positionOptions={positionOptions}
+          tagOptions={tagOptions}
+          onFiltersChange={(next) => {
+            setScheduleFilters(next);
+            setActiveViewName("All coverage");
+          }}
+          onClearGaps={() => setGapsOnly(false)}
+          onClearAll={clearAllFilters}
+        />
         {scheduleView === "list" ? (
-          <div className="px-4 py-4 sm:px-5">
+          <div className="schedule-calendar-scroll min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
             {loading ? (
               <div className="py-12">
                 <DashboardPageLoader />
@@ -2609,7 +2516,7 @@ export default function SchedulePageClient() {
             )}
           </div>
         ) : calendarRangeView === "month" ? (
-          <div className="max-h-[calc(100vh-210px)] min-h-[360px] overflow-auto bg-[#F8FAFC] [-webkit-overflow-scrolling:touch]">
+          <div className="schedule-calendar-scroll min-h-0 flex-1 overflow-auto bg-[#F8FAFC] [-webkit-overflow-scrolling:touch]">
             {loading ? (
               <div className="py-12">
                 <DashboardPageLoader />
@@ -2626,7 +2533,7 @@ export default function SchedulePageClient() {
             )}
           </div>
         ) : calendarRangeView === "day" ? (
-          <div className="min-h-[360px] bg-[#F8FAFC]">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F8FAFC]">
             {loading ? (
               <div className="py-12">
                 <DashboardPageLoader />
@@ -2665,7 +2572,7 @@ export default function SchedulePageClient() {
             )}
           </div>
         ) : urlLayout === "coverage" ? (
-          <div className="max-h-[calc(100vh-210px)] min-h-[360px] overflow-auto bg-[#F8FAFC] px-3 pb-16 [-webkit-overflow-scrolling:touch] sm:px-4">
+          <div className="schedule-calendar-scroll min-h-0 flex-1 overflow-auto bg-[#F8FAFC] px-3 pb-16 [-webkit-overflow-scrolling:touch] sm:px-4">
             {clipboard ? (
               <div
                 style={{
@@ -2717,14 +2624,14 @@ export default function SchedulePageClient() {
                 onOpenCell={openCoverageCell}
                 onAddShift={(prefill) => openAddShift(prefill)}
                 onClearFilters={clearAllFilters}
-                hasActiveFilters={activeSecondaryFilterCount > 0 || employeeFilters.worker !== "all" || openOnly}
+                hasActiveFilters={filtersAreActive}
                 dayNoteCountByDate={dayNoteCountByDate}
                 onOpenDayNotes={(dateKey) => setDayNotesDate(dateKey)}
               />
             )}
           </div>
         ) : (
-          <div className="max-h-[calc(100vh-210px)] min-h-[360px] overflow-auto bg-[#F8FAFC] [-webkit-overflow-scrolling:touch]">
+          <div className="schedule-calendar-scroll min-h-0 flex-1 overflow-auto bg-[#F8FAFC] [-webkit-overflow-scrolling:touch]">
             {loading ? (
               <div className="py-12">
                 <DashboardPageLoader />
@@ -2763,7 +2670,7 @@ export default function SchedulePageClient() {
           />
         ) : null}
         {scheduleView !== "list" ? (
-          <div className="relative flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-[#E2E8F0] bg-white px-4 py-2.5 sm:px-5" aria-label="Schedule summary">
+          <div className="relative flex shrink-0 flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-[#E2E8F0] bg-white px-4 py-2.5 sm:px-5" aria-label="Schedule summary">
             <span className="inline-flex items-baseline gap-1.5">
               <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Scheduled hours</small>
               <b className="text-[15px] text-[#0F172A]">{Math.round(coverageSummary.hours).toLocaleString("en-US")}h</b>
@@ -3967,10 +3874,11 @@ export default function SchedulePageClient() {
           clients={clients}
           shifts={shifts}
           onClose={() => setSearchOpen(false)}
-          onSelectWorker={(workerId) =>
-            setEmployeeFilters((current) => ({ ...current, worker: workerId }))
-          }
-          onSelectFacility={(facilityId) => setSelectedFacility(facilityId)}
+          onSelectWorker={() => handleScheduleViewChange("calendar", "workers")}
+          onSelectFacility={(facilityId) => {
+            setScheduleFilters((current) => ({ ...current, locations: [facilityId] }));
+            setActiveViewName("All coverage");
+          }}
           onSelectShift={(shift) => {
             const dateKey = shift.workDate.slice(0, 10);
             const sameCellShifts = shifts.filter(

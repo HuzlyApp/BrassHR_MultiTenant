@@ -113,6 +113,11 @@ export default function AdminRecruiterShell({
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const pathname = usePathname() ?? "";
   const inSettingsArea = isSettingsMiniSidebarPath(pathname);
+  const inScheduleArea =
+    pathname === "/admin_recruiter/calendar/shifts" ||
+    pathname.startsWith("/admin_recruiter/calendar/shifts/") ||
+    pathname === "/admin_recruiter/scheduling";
+  const lockViewport = inSettingsArea || inScheduleArea;
   const isOnboardingBuilderRoute =
     pathname === "/admin_recruiter/dashboard/onboarding-builder" ||
     pathname.startsWith("/admin_recruiter/dashboard/onboarding-builder/");
@@ -228,10 +233,11 @@ export default function AdminRecruiterShell({
               />
               <div
                 className={`admin-recruiter-content admin-recruiter-main-wrap ${
-                  inSettingsArea ? "h-dvh max-h-dvh overflow-hidden" : "min-h-screen"
+                  lockViewport ? "h-dvh max-h-dvh overflow-hidden" : "min-h-screen"
                 }`}
                 data-mobile-nav-open={mobileSidebarOpen ? "true" : "false"}
                 data-settings-area={inSettingsArea ? "true" : "false"}
+                data-schedule-area={inScheduleArea ? "true" : "false"}
               >
                 {!facilityManager && <GodAdminImpersonationBanner />}
                 <AdminRecruiterHeader
@@ -256,6 +262,10 @@ export default function AdminRecruiterShell({
                       >
                         <CandidateDetailFrame>{children}</CandidateDetailFrame>
                       </div>
+                    </div>
+                  ) : inScheduleArea ? (
+                    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
+                      <CandidateDetailFrame>{children}</CandidateDetailFrame>
                     </div>
                   ) : (
                     <CandidateDetailFrame>{children}</CandidateDetailFrame>

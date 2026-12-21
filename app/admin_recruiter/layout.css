@@ -69,6 +69,27 @@
   overflow: hidden;
 }
 
+/* Schedule Week View: keep the page itself from scrolling; the grid uses the leftover height. */
+html:has(.admin-recruiter-main-wrap[data-schedule-area="true"]),
+body:has(.admin-recruiter-main-wrap[data-schedule-area="true"]) {
+  height: 100%;
+  overflow: hidden;
+}
+
+.admin-recruiter-shell:has(.admin-recruiter-main-wrap[data-schedule-area="true"]) {
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.admin-recruiter-main-wrap[data-schedule-area="true"] {
+  min-height: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
 .admin-recruiter-sidebar {
   transition: width 200ms ease-in-out;
 }

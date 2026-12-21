@@ -186,7 +186,7 @@ export default function ScheduleWorkersGrid({
   };
 
   return (
-    <div className="relative overflow-x-auto">
+    <div className="relative">
       <div
         className="grid bg-[#F8FAFC]"
         style={{
