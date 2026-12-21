@@ -75,6 +75,7 @@ export async function loadClientPortalData(sb: SupabaseClient, tenantId: string,
       .from("employee_schedule_shifts")
       .select(CLIENT_SHIFT_EXTENDED_COLUMNS)
       .eq("tenant_id", tenantId)
+      .eq("is_published", true)
       .in("facility_id", ids)
       .order("work_date", { ascending: true })
       .order("start_time", { ascending: true })

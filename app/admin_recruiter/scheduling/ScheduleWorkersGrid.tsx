@@ -9,6 +9,7 @@ import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
 import {
   effectiveShiftStatus,
+  shiftHasUnpublishedChange,
   shiftIntervalMinutes,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
@@ -334,7 +335,10 @@ export default function ScheduleWorkersGrid({
                       >
                         {employee.name}
                       </Link>
-                      <div className="truncate text-[11px] text-[#64748B]">{employee.jobRole}</div>
+                      <div className="truncate text-[11px] text-[#64748B]">
+                        {employee.jobRole}
+                        {typeof employee.reliabilityScore === "number" ? ` · ${employee.reliabilityScore}` : ""}
+                      </div>
                     </div>
                   </div>
                   {days.map((day) => {
@@ -420,6 +424,9 @@ export default function ScheduleWorkersGrid({
                                   className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"
                                   title="Unconfirmed"
                                 />
+                              ) : null}
+                              {shiftHasUnpublishedChange(shift) ? (
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#012352]" title="Unpublished" />
                               ) : null}
                               <span className="truncate text-[12px] font-bold text-[#0F172A]">
                                 {shortShiftRange(shift.startTime, shift.endTime)}

@@ -5,6 +5,7 @@ import { Check, ChevronDown, Copy, List, MapPin, Phone, Plus, SquareCheck, Stick
 import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
 import {
   effectiveShiftStatus,
+  shiftHasUnpublishedChange,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
 } from "@/lib/scheduling/employee-schedule";
@@ -1021,6 +1022,7 @@ function CoverageDayCell({
   const hasCallout = shifts.some(
     (shift) => effectiveShiftStatus(shift) === "callout" || /call[\s-]?out/i.test(shift.notes ?? ""),
   );
+  const hasUnpublished = shifts.some((shift) => shiftHasUnpublishedChange(shift));
   const compactName = assigned.length
     ? `${firstNameById.get(assigned[0].workerId) ?? "Assigned"}${
         assigned.length > 1 ? ` +${assigned.length - 1}` : ""
@@ -1148,6 +1150,9 @@ function CoverageDayCell({
             </b>
             {hasCallout ? (
               <Phone className="h-3 w-3 self-center text-[#B91C1C]" aria-label="Call-out" />
+            ) : null}
+            {hasUnpublished ? (
+              <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#012352]" title="Unpublished" aria-label="Unpublished" />
             ) : null}
           </span>
           {compact ? (

@@ -5,8 +5,10 @@ import {
   shiftsOverlap,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
+  type ScheduleWorkerAvailability,
 } from "@/lib/scheduling/employee-schedule";
 import { isShiftFilled, positionAbbreviation } from "@/lib/scheduling/schedule-coverage";
+import { availabilityFitForShift } from "@/lib/scheduling/schedule-availability";
 
 export type MatchOffRecord = {
   id: string;
@@ -111,8 +113,10 @@ export function rankWorkersForShift(input: {
   employees: ReadonlyArray<EmployeeScheduleEmployee>;
   shifts: ReadonlyArray<EmployeeScheduleShift>;
   offRecords: ReadonlyArray<MatchOffRecord>;
+  availability?: ReadonlyArray<ScheduleWorkerAvailability>;
 }): RankedWorkerMatch[] {
-  const { shift, employees, shifts, offRecords } = input;
+  const { shift, employees, shifts, offRecords, availability = [] } = input;
+  const availabilityByWorker = new Map(availability.map((item) => [item.workerId, item]));
   const dateKey = shift.workDate.slice(0, 10);
   const targetWeekKey = weekKeyForDate(dateKey);
   const thisShiftHours = shiftHours(shift);
@@ -148,25 +152,35 @@ export function rankWorkersForShift(input: {
       }) ?? null;
 
     const weeklyHours = Math.round((hoursByWorker.get(employee.id) ?? 0) * 10) / 10;
-    const projectedOvertime = Math.max(0, Math.round((weeklyHours + thisShiftHours - 40) * 10) / 10);
-    const blocked = onTimeOff || Boolean(conflict);
+    const maxHours = employee.maxHoursPerWeek ?? 40;
+    const projectedOvertime = Math.max(0, Math.round((weeklyHours + thisShiftHours - maxHours) * 10) / 10);
+    const availabilityFit = availabilityFitForShift(availabilityByWorker.get(employee.id), shift);
+    const unavailable = availabilityFit.fit === "unavailable";
+    const overHours = weeklyHours + thisShiftHours > maxHours;
+    const blocked = onTimeOff || Boolean(conflict) || unavailable;
 
-    let score = 50;
-    if (roleMatches) score += 30;
-    if (projectedOvertime === 0) score += 15;
+    let score = 40 + Math.round((employee.reliabilityScore ?? employee.attendanceScore ?? 80) * 0.3);
+    if (roleMatches) score += 20;
+    if (projectedOvertime === 0) score += 12;
     else score -= Math.min(20, Math.round(projectedOvertime * 2));
-    if (weeklyHours < 32) score += 5;
+    if (weeklyHours < Math.max(24, maxHours - 8)) score += 5;
     if (onTimeOff) score -= 45;
     if (conflict) score -= 45;
-    score = Math.max(10, Math.min(99, score));
+    if (unavailable) score -= 40;
+    if (availabilityFit.fit === "partial") score = Math.round(score * 0.6);
+    if (overHours) score -= 10;
+    score = Math.max(blocked ? 10 : 1, Math.min(99, score));
+    if (blocked) score = Math.min(score, 49);
 
     const parts: string[] = [];
     if (onTimeOff) parts.push(`Time off (${offMatch?.offType || "PTO"})`);
     else if (conflict) parts.push(`Conflict ${formatShiftRange(conflict.startTime, conflict.endTime)}`);
+    else if (availabilityFit.reason) parts.push(availabilityFit.reason);
     else parts.push("Free");
 
     if (!roleMatches && employee.jobRole) parts.push(`Role: ${employee.jobRole}`);
-    parts.push(projectedOvertime > 0 ? `+${projectedOvertime}h overtime` : "no overtime");
+    parts.push(`Reliability ${employee.reliabilityScore ?? employee.attendanceScore ?? 80}`);
+    parts.push(projectedOvertime > 0 ? `+${projectedOvertime}h overtime` : `${maxHours}h limit`);
 
     results.push({
       employee,

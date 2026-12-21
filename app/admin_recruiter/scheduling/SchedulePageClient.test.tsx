@@ -522,7 +522,7 @@ describe("coverage grid (Week View)", () => {
     expect(within(menu).getByRole("menuitem", { name: "Clear schedule…" })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Add time off…" })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Edit availability" })).toBeInTheDocument();
-    expect(within(menu).getByRole("menuitem", { name: "Show costs & budget" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: /Show costs & budget/ })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Display options…" })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: /Group rows by department/ })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Status key" })).toBeInTheDocument();

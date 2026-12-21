@@ -40,7 +40,7 @@ export async function loadTenantSchedule(supabase: SupabaseClient, tenantId: str
   if (input.department_id) shifts = shifts.eq("department_id", input.department_id);
   if (!features.manage_clients) shifts = shifts.eq("is_internal", true);
   if (!features.internal_scheduling) shifts = shifts.eq("is_internal", false);
-  let employees = tenantEmployeeShiftQuery(supabase, tenantId, input.date_from, input.date_to);
+  let employees = tenantEmployeeShiftQuery(supabase, tenantId, input.date_from, input.date_to, true);
   if (input.facility_id) employees = employees.eq("facility_id", input.facility_id);
   if (input.department_id) employees = employees.eq("department_id", input.department_id);
   const [shiftResult, employeeResult, holidays, timeOff] = await Promise.all([

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { OFF_TYPES } from "@/lib/scheduling/v1-contract";
 
-export const REQUEST_TYPES = ["time_off", "schedule_change", "time_adjustment", "other"] as const;
+export const REQUEST_TYPES = ["time_off", "schedule_change", "time_adjustment", "other", "swap", "drop"] as const;
 export const requestCreateSchema = z.object({
   worker_id: z.uuid().optional(),
   request_type: z.enum(REQUEST_TYPES),
@@ -12,8 +12,13 @@ export const requestCreateSchema = z.object({
   facility_id: z.uuid().nullable().optional(),
   department_id: z.uuid().nullable().optional(),
   related_shift_id: z.uuid().nullable().optional(),
+  employee_schedule_shift_id: z.uuid().nullable().optional(),
+  target_worker_id: z.uuid().nullable().optional(),
+  target_employee_schedule_shift_id: z.uuid().nullable().optional(),
 }).strict().refine((v) => v.end_date >= v.start_date, "Invalid dates")
-  .refine((v) => v.request_type === "time_off" || v.off_type === undefined, "Leave type is only valid for time off");
+  .refine((v) => v.request_type === "time_off" || v.off_type === undefined, "Leave type is only valid for time off")
+  .refine((v) => (v.request_type !== "swap" && v.request_type !== "drop") || Boolean(v.employee_schedule_shift_id), "Swap and drop requests need a schedule shift")
+  .refine((v) => v.request_type !== "swap" || (Boolean(v.target_worker_id) && Boolean(v.target_employee_schedule_shift_id)), "Swap requests need a target worker and shift");
 
 export const requestListSchema = z.object({
   type: z.enum(REQUEST_TYPES).optional(), status: z.enum(["pending", "approved", "rejected"]).optional(),

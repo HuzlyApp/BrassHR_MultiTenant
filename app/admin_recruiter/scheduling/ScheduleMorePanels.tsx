@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ListTableCheckbox } from "@/app/admin_recruiter/components/ListTableCheckbox";
 import { shortShiftRange } from "@/lib/scheduling/schedule-coverage";
 import { effectiveShiftStatus, type EmployeeScheduleEmployee, type EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
@@ -41,20 +41,53 @@ export function writeScheduleDisplayPrefs(prefs: ScheduleDisplayPrefs) {
   localStorage.setItem(DISPLAY_KEY, JSON.stringify(prefs));
 }
 
+type SwapDropState = {
+  swaps: Array<{ id: string; requester_worker_id: string; target_worker_id: string; reason: string; status: string }>;
+  drops: Array<{ id: string; worker_id: string; shift_id: string; reason: string; status: string }>;
+};
+
 export function ScheduleOpenShiftsPanel({
   shifts,
   employees,
   onClose,
   onOpenShift,
+  onReviewed,
 }: {
   shifts: EmployeeScheduleShift[];
   employees: EmployeeScheduleEmployee[];
   onClose: () => void;
   onOpenShift: (shift: EmployeeScheduleShift) => void;
+  onReviewed?: () => void;
 }) {
   const nameById = new Map(employees.map((employee) => [employee.id, employee.name]));
   const callouts = shifts.filter((shift) => effectiveShiftStatus(shift) === "callout");
   const openShifts = shifts.filter((shift) => !shift.workerId?.trim() && effectiveShiftStatus(shift) !== "callout");
+  const [requests, setRequests] = useState<SwapDropState>({ swaps: [], drops: [] });
+
+  useEffect(() => {
+    void fetch("/api/admin/scheduling/swap-drop")
+      .then(async (response) => {
+        const data = (await response.json().catch(() => ({}))) as SwapDropState;
+        if (response.ok) setRequests({ swaps: data.swaps ?? [], drops: data.drops ?? [] });
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const pendingSwaps = requests.swaps.filter((item) => item.status === "pending");
+  const pendingDrops = requests.drops.filter((item) => item.status === "pending");
+
+  const review = (kind: "swap" | "drop", id: string, decision: "approved" | "rejected") => {
+    void fetch("/api/admin/scheduling/swap-drop", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, kind, decision }),
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const data = (await (await fetch("/api/admin/scheduling/swap-drop")).json().catch(() => ({}))) as SwapDropState;
+      setRequests({ swaps: data.swaps ?? [], drops: data.drops ?? [] });
+      onReviewed?.();
+    });
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/20" onClick={onClose}>
@@ -126,8 +159,45 @@ export function ScheduleOpenShiftsPanel({
             )}
           </section>
           <section>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#64748B]">Requests · 0</h3>
-            <p className="text-xs text-[#64748B]">No shift requests in this range.</p>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#64748B]">
+              Requests · {pendingSwaps.length + pendingDrops.length}
+            </h3>
+            {pendingSwaps.length + pendingDrops.length === 0 ? (
+              <p className="text-xs text-[#64748B]">No swap or drop requests waiting for review.</p>
+            ) : (
+              <>
+                {pendingSwaps.map((item) => (
+                  <div key={item.id} className="mb-2 rounded-[10px] border border-[#E2E8F0] px-3 py-2">
+                    <b className="block text-xs text-[#0F172A]">
+                      {nameById.get(item.requester_worker_id) ?? "Worker"} ⇄ {nameById.get(item.target_worker_id) ?? "Worker"}
+                    </b>
+                    <span className="text-[11px] text-[#64748B]">{item.reason}</span>
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" onClick={() => review("swap", item.id, "approved")} className="h-7 cursor-pointer rounded-[6px] bg-[#047857] px-2 text-[11px] font-semibold text-white">
+                        Approve swap
+                      </button>
+                      <button type="button" onClick={() => review("swap", item.id, "rejected")} className="h-7 cursor-pointer rounded-[6px] border border-[#E2E8F0] px-2 text-[11px] font-semibold">
+                        Deny
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {pendingDrops.map((item) => (
+                  <div key={item.id} className="mb-2 rounded-[10px] border border-[#E2E8F0] px-3 py-2">
+                    <b className="block text-xs text-[#0F172A]">{nameById.get(item.worker_id) ?? "Worker"} asked to drop a shift</b>
+                    <span className="text-[11px] text-[#64748B]">{item.reason}</span>
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" onClick={() => review("drop", item.id, "approved")} className="h-7 cursor-pointer rounded-[6px] bg-[#047857] px-2 text-[11px] font-semibold text-white">
+                        Approve · reopen shift
+                      </button>
+                      <button type="button" onClick={() => review("drop", item.id, "rejected")} className="h-7 cursor-pointer rounded-[6px] border border-[#E2E8F0] px-2 text-[11px] font-semibold">
+                        Deny
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
           </section>
         </div>
       </aside>

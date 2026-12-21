@@ -14,7 +14,9 @@ describe("schedule week read performance", () => {
     const filters: unknown[][] = [];
     const client = { from: (table: string) => {
       const query = {
-        select: () => query, order: () => query,
+        select: () => query, order: () => query, limit: () => query,
+        in: (...args: unknown[]) => { filters.push([table, "in", ...args]); return query; },
+        is: (...args: unknown[]) => { filters.push([table, "is", ...args]); return query; },
         eq: (...args: unknown[]) => { filters.push([table, ...args]); return query; },
         gte: (...args: unknown[]) => { filters.push([table, "gte", ...args]); return query; },
         lte: (...args: unknown[]) => { filters.push([table, "lte", ...args]); return query; },
