@@ -765,3 +765,10 @@ body:has(.admin-recruiter-main-wrap[data-schedule-area="true"]) {
   line-height: 1;
   text-align: center;
 }
+
+@media print {
+  .admin-recruiter-shell:has([data-schedule-viewport="true"]) .admin-recruiter-topbar,
+  .admin-recruiter-shell:has([data-schedule-viewport="true"]) .admin-recruiter-subnav {
+    display: none !important;
+  }
+}

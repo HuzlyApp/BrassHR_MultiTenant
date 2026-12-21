@@ -140,6 +140,8 @@ type ScheduleCoverageGridProps = {
   hasActiveFilters?: boolean;
   dayNoteCountByDate?: Map<string, number>;
   onOpenDayNotes?: (dateKey: string) => void;
+  forceCompact?: boolean;
+  highlightUnconfirmed?: boolean;
 };
 
 export function CoverageToggle({
@@ -232,13 +234,15 @@ export default function ScheduleCoverageGrid({
   hasActiveFilters = false,
   dayNoteCountByDate,
   onOpenDayNotes,
+  forceCompact = false,
+  highlightUnconfirmed = true,
 }: ScheduleCoverageGridProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [dragSelect, setDragSelect] = useState<DragSelectState | null>(null);
   const suppressNextEmptyClickRef = useRef(false);
 
-  const compact = days.length > 7;
+  const compact = forceCompact || days.length > 7;
   const todayKey = easternDateString(new Date());
   const dayKeys = useMemo(() => days.map((day) => easternDateString(day)), [days]);
   const firstNameById = useMemo(
@@ -600,6 +604,7 @@ export default function ScheduleCoverageGrid({
                                     dayKeys={dayKeys}
                                     days={days}
                                     compact={compact}
+                                    highlightUnconfirmed={highlightUnconfirmed}
                                     firstNameById={firstNameById}
                                     selectMode={selectMode}
                                     selectedKeys={selectedKeys}
@@ -839,6 +844,7 @@ function RowCells({
   days,
   dayKeys,
   compact,
+  highlightUnconfirmed,
   firstNameById,
   selectMode,
   selectedKeys,
@@ -855,6 +861,7 @@ function RowCells({
   days: Date[];
   dayKeys: string[];
   compact: boolean;
+  highlightUnconfirmed: boolean;
   firstNameById: Map<string, string>;
   selectMode: boolean;
   selectedKeys?: Set<string>;
@@ -952,6 +959,7 @@ function RowCells({
             row={row}
             shifts={shifts}
             compact={compact}
+            highlightUnconfirmed={highlightUnconfirmed}
             dayLabel={dayLabel}
             cellBorder={cellBorder}
             firstNameById={firstNameById}
@@ -977,6 +985,7 @@ function CoverageDayCell({
   row,
   shifts,
   compact,
+  highlightUnconfirmed,
   dayLabel,
   cellBorder,
   firstNameById,
@@ -991,6 +1000,7 @@ function CoverageDayCell({
   row: CoverageRow;
   shifts: EmployeeScheduleShift[];
   compact: boolean;
+  highlightUnconfirmed: boolean;
   dayLabel: string;
   cellBorder: string;
   firstNameById: Map<string, string>;
@@ -1155,7 +1165,7 @@ function CoverageDayCell({
                 const shiftStatus = effectiveShiftStatus(shift);
                 return isShiftFilled(shift) ? (
                   <span key={shift.id} className="inline-flex min-w-0 items-center gap-1 truncate">
-                    {shiftStatus === "unconfirmed" ? (
+                    {highlightUnconfirmed && shiftStatus === "unconfirmed" ? (
                       <span
                         className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"
                         title="Unconfirmed"

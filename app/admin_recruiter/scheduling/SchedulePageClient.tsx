@@ -49,6 +49,21 @@ import ScheduleDayTimeline from "@/app/admin_recruiter/scheduling/ScheduleDayTim
 import ScheduleWorkersGrid from "@/app/admin_recruiter/scheduling/ScheduleWorkersGrid";
 import ScheduleBulkBar from "@/app/admin_recruiter/scheduling/ScheduleBulkBar";
 import ScheduleSearchModal from "@/app/admin_recruiter/scheduling/ScheduleSearchModal";
+import ScheduleMoreMenu, { type ScheduleMoreAction } from "@/app/admin_recruiter/scheduling/ScheduleMoreMenu";
+import {
+  DEFAULT_SCHEDULE_DISPLAY,
+  readScheduleDisplayPrefs,
+  ScheduleAppPreviewModal,
+  ScheduleAutoFillReview,
+  ScheduleClearModal,
+  ScheduleDisplayOptions,
+  ScheduleOpenShiftsPanel,
+  SchedulePrintExportModal,
+  ScheduleShortcutsModal,
+  writeScheduleDisplayPrefs,
+  type AutoFillProposal,
+  type ScheduleDisplayPrefs,
+} from "@/app/admin_recruiter/scheduling/ScheduleMorePanels";
 import {
   ScheduleActiveFilterChips,
   ScheduleFiltersControl,
@@ -57,8 +72,10 @@ import {
 import type { ScheduleDayNote } from "@/app/api/admin/scheduling/day-notes/route";
 import type { ShiftStatusAction } from "@/lib/scheduling/employee-schedule-service";
 import {
+  attentionWindowKeys,
   buildCoverageGroups,
   computeScheduleAttentionItems,
+  countUnfilledAttentionShifts,
   coverageCellKey,
   coverageStats,
   estimatedBillingAndMargin,
@@ -91,6 +108,7 @@ import {
   startOfEasternWeek,
 } from "@/lib/datetime/eastern";
 import {
+  effectiveShiftStatus,
   formatEmployeeShiftOverlapMessage,
   formatShiftRange,
   shiftsOverlap,
@@ -348,6 +366,23 @@ function computeNewShiftConflictStatus(params: {
   };
 }
 
+function easternOffsetDays(anchor: Date, dateKey: string, span: number) {
+  for (let index = 0; index < span; index += 1) {
+    if (easternDateString(addEasternDays(anchor, index)) === dateKey) return index;
+  }
+  return -1;
+}
+
+function shiftPaidHours(shift: EmployeeScheduleShift) {
+  const interval = shiftIntervalMinutes({ ...shift, workDate: shift.workDate.slice(0, 10) });
+  if (!interval) return 0;
+  const breakMins =
+    typeof shift.unpaidBreakMinutes === "number" && Number.isFinite(shift.unpaidBreakMinutes)
+      ? Math.max(0, shift.unpaidBreakMinutes)
+      : 0;
+  return Math.max(0, interval.end - interval.start - breakMins) / 60;
+}
+
 export default function SchedulePageClient() {
   const router = useRouter();
   const isSmb = useSeededTenantEdition() === "smb";
@@ -369,6 +404,13 @@ export default function SchedulePageClient() {
   const [groupByDepartment, setGroupByDepartment] = useState(true);
   const [statusKeyOpen, setStatusKeyOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
+  const [displayPrefs, setDisplayPrefs] = useState<ScheduleDisplayPrefs>(DEFAULT_SCHEDULE_DISPLAY);
+  const [morePanel, setMorePanel] = useState<
+    null | "open" | "autofill" | "clear" | "display" | "shortcuts" | "print" | "preview"
+  >(null);
+  const [autoFillProposals, setAutoFillProposals] = useState<AutoFillProposal[]>([]);
+  const [clearKeepConfirmed, setClearKeepConfirmed] = useState(true);
+  const [previewWorkerId, setPreviewWorkerId] = useState("");
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [clipboard, setClipboard] = useState<ScheduleClipboard | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -405,6 +447,9 @@ export default function SchedulePageClient() {
   const [employees, setEmployees] = useState<EmployeeScheduleEmployee[]>([]);
   const [shifts, setShifts] = useState<EmployeeScheduleShift[]>([]);
   const [offRecords, setOffRecords] = useState<OffRecord[]>([]);
+  const [attentionShifts, setAttentionShifts] = useState<EmployeeScheduleShift[]>([]);
+  const [attentionOffRecords, setAttentionOffRecords] = useState<OffRecord[]>([]);
+  const [attentionEmployees, setAttentionEmployees] = useState<EmployeeScheduleEmployee[]>([]);
   const [facilities, setFacilities] = useState<Array<{ id: string; name: string; clientId: string | null }>>([]);
   const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
@@ -517,6 +562,41 @@ export default function SchedulePageClient() {
     }
   }, []);
 
+  const loadAttention = useCallback(async () => {
+    const { start, end } = attentionWindowKeys();
+    try {
+      const params = new URLSearchParams({ start, end });
+      const offParams = new URLSearchParams({ start, end, page: "1", limit: "200" });
+      const [weekRes, offRes] = await Promise.all([
+        fetch(`/api/admin/scheduling/week?${params.toString()}`),
+        fetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`),
+      ]);
+      if (weekRes.ok) {
+        const data = (await weekRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
+        setAttentionShifts(data.shifts ?? []);
+        setAttentionEmployees(
+          (data.employees ?? []).map((employee) => ({
+            ...employee,
+            jobId: employee.jobId ?? null,
+          })),
+        );
+      } else {
+        setAttentionShifts([]);
+        setAttentionEmployees([]);
+      }
+      if (offRes.ok) {
+        const offData = (await offRes.json().catch(() => ({}))) as { records?: OffRecord[] };
+        setAttentionOffRecords(Array.isArray(offData.records) ? offData.records : []);
+      } else {
+        setAttentionOffRecords([]);
+      }
+    } catch {
+      setAttentionShifts([]);
+      setAttentionEmployees([]);
+      setAttentionOffRecords([]);
+    }
+  }, []);
+
   const loadSchedule = useCallback(async () => {
     setLoading(true);
     try {
@@ -573,8 +653,9 @@ export default function SchedulePageClient() {
       setOffRecords([]);
     } finally {
       setLoading(false);
+      void loadAttention();
     }
-  }, [startDateStr, endDateStr]);
+  }, [loadAttention, startDateStr, endDateStr]);
 
   useEffect(() => {
     setScheduleView(urlView);
@@ -583,6 +664,7 @@ export default function SchedulePageClient() {
   useEffect(() => {
     setCoverageSummaryOn(readCoverageSummaryPreference());
     setCustomSavedViews(readCustomSavedScheduleViews());
+    setDisplayPrefs(readScheduleDisplayPrefs());
   }, []);
 
   const setCoverageSummary = useCallback((on: boolean) => {
@@ -798,6 +880,48 @@ export default function SchedulePageClient() {
       }),
     [coverageShifts, facilities, clients, isSmb, groupByDepartment]
   );
+  const visibleCoverageGroups = useMemo(() => {
+    if (!displayPrefs.hideEmptyWorkers) return coverageGroups;
+    return coverageGroups
+      .map((group) => ({
+        ...group,
+        locations: group.locations
+          .map((location) => ({
+            ...location,
+            departments: location.departments
+              .map((department) => ({
+                ...department,
+                rows: department.rows.filter((row) => row.stats.need > 0),
+              }))
+              .filter((department) => department.rows.length > 0),
+          }))
+          .filter((location) => location.departments.length > 0),
+      }))
+      .filter((group) => group.locations.length > 0);
+  }, [coverageGroups, displayPrefs.hideEmptyWorkers]);
+  const displayWorkers = useMemo(() => {
+    if (!displayPrefs.hideEmptyWorkers) return filteredEmployees;
+    return filteredEmployees.filter((employee) => {
+      const ids = new Set([employee.id, employee.profileId].filter(Boolean));
+      const hasShift = coverageShifts.some((shift) => ids.has(shift.workerId));
+      const hasOff = offRecords.some((record) => ids.has(record.workerId));
+      return hasShift || hasOff;
+    });
+  }, [coverageShifts, displayPrefs.hideEmptyWorkers, filteredEmployees, offRecords]);
+  const openShiftMenuCount = useMemo(
+    () =>
+      coverageShifts.filter((shift) => !shift.workerId?.trim() && effectiveShiftStatus(shift) !== "callout").length,
+    [coverageShifts],
+  );
+  const clearTargets = useMemo(
+    () =>
+      coverageShifts.filter((shift) => {
+        if (!shift.workerId?.trim()) return false;
+        if (clearKeepConfirmed && effectiveShiftStatus(shift) === "confirmed") return false;
+        return true;
+      }),
+    [clearKeepConfirmed, coverageShifts],
+  );
   const coverageSummary = useMemo(
     () => ({
       ...coverageStats(coverageShifts),
@@ -808,13 +932,29 @@ export default function SchedulePageClient() {
     }),
     [coverageShifts]
   );
-  const attentionItems = useMemo(() => {
-    const rangeShifts = shifts.filter((shift) => {
-      const dateKey = shift.workDate.slice(0, 10);
-      return dateKey >= startDateStr && dateKey <= endDateStr;
-    });
-    return computeScheduleAttentionItems({ shifts: rangeShifts, employees });
-  }, [employees, endDateStr, shifts, startDateStr]);
+  const clientNameByFacilityId = useMemo(() => {
+    const map = new Map<string, string>();
+    if (isSmb) return map;
+    for (const facility of facilities) {
+      const clientName = facility.clientId ? clientNameById.get(facility.clientId) : "";
+      if (clientName) map.set(facility.id, clientName);
+    }
+    return map;
+  }, [clientNameById, facilities, isSmb]);
+  const attentionItems = useMemo(
+    () =>
+      computeScheduleAttentionItems({
+        shifts: attentionShifts,
+        employees: attentionEmployees.length > 0 ? attentionEmployees : employees,
+        offRecords: attentionOffRecords,
+        clientNameByFacilityId,
+      }),
+    [attentionEmployees, attentionOffRecords, attentionShifts, clientNameByFacilityId, employees],
+  );
+  const attentionUnfilledCount = useMemo(
+    () => countUnfilledAttentionShifts(attentionShifts),
+    [attentionShifts],
+  );
   const dayNoteCountByDate = useMemo(() => {
     const map = new Map<string, number>();
     for (const note of dayNotes) {
@@ -1036,7 +1176,12 @@ export default function SchedulePageClient() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (addShiftOpen || selectedShift || cellDrawer || attentionOpen || searchOpen || dayNotesDate || confirmModal) return;
+      if (event.key === "Escape" && (morePanel || statusKeyOpen)) {
+        setMorePanel(null);
+        setStatusKeyOpen(false);
+        return;
+      }
+      if (addShiftOpen || selectedShift || cellDrawer || attentionOpen || searchOpen || dayNotesDate || confirmModal || morePanel) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
@@ -1057,11 +1202,21 @@ export default function SchedulePageClient() {
         event.preventDefault();
         setAddMenuOpen(false);
         openAddShift();
+        return;
+      }
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "i" || event.key === "I")) {
+        event.preventDefault();
+        setAttentionOpen(true);
+        return;
+      }
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key === "?") {
+        event.preventDefault();
+        setMorePanel("shortcuts");
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [addShiftOpen, selectedShift, cellDrawer, attentionOpen, searchOpen, dayNotesDate, confirmModal, openAddShift]);
+  }, [addShiftOpen, selectedShift, cellDrawer, attentionOpen, searchOpen, dayNotesDate, confirmModal, morePanel, openAddShift, statusKeyOpen]);
 
   const openCoverageCell = (target: CoverageCellTarget) => {
     setCellDrawer({
@@ -1533,6 +1688,53 @@ export default function SchedulePageClient() {
     });
   };
 
+  const handleAttentionAutoFill = () => {
+    const { start, end } = attentionWindowKeys();
+    const open = attentionShifts.filter((shift) => {
+      const dateKey = shift.workDate.slice(0, 10);
+      return dateKey >= start && dateKey <= end && !shift.workerId?.trim();
+    });
+    if (!open.length) {
+      toast.error("No unfilled shifts in the next 7 days.");
+      return;
+    }
+    const pool = attentionEmployees.length > 0 ? attentionEmployees : employees;
+    void runBulk(async () => {
+      const assigned = attentionShifts.slice();
+      let filled = 0;
+      for (const shift of open) {
+        const workerId = pickAutoFillWorker(shift, pool, assigned);
+        if (!workerId) continue;
+        await patchShift(shift, workerId);
+        assigned.push({ ...shift, workerId });
+        filled += 1;
+      }
+      toast.success(filled ? `Auto-filled ${filled} shift${filled === 1 ? "" : "s"}.` : "No matching workers were free for those open shifts.");
+      await loadAttention();
+    });
+  };
+
+  const handleRequestAllConfirmations = () => {
+    const pending = attentionItems.filter((item) => item.category === "unconfirmed_urgent");
+    if (!pending.length) return;
+    void runBulk(async () => {
+      for (const item of pending) {
+        const response = await fetch("/api/admin/scheduling/week", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: item.shift.id, action: "request_confirmation", reason: null }),
+        });
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => ({}))) as { error?: string };
+          throw new Error(payload.error || "Failed to request confirmations.");
+        }
+      }
+      toast.success(`Confirmation requests sent · ${pending.length}`);
+      await loadAttention();
+      await loadSchedule();
+    });
+  };
+
   const handleBulkPostOpen = () => {
     const filled = selectedShifts.filter((shift) => shift.workerId?.trim());
     if (!filled.length) {
@@ -1644,6 +1846,170 @@ export default function SchedulePageClient() {
     link.click();
     URL.revokeObjectURL(url);
     toast.success("Schedule exported.");
+  };
+
+  const updateDisplayPrefs = (next: ScheduleDisplayPrefs) => {
+    setDisplayPrefs(next);
+    writeScheduleDisplayPrefs(next);
+  };
+
+  const openAutoFillReview = () => {
+    const open = coverageShifts.filter(
+      (shift) => !shift.workerId?.trim() && effectiveShiftStatus(shift) !== "callout",
+    );
+    const assigned = coverageShifts.slice();
+    const proposals: AutoFillProposal[] = [];
+    for (const shift of open) {
+      const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned);
+      const workerName = filteredEmployees.find((employee) => employee.id === workerId)?.name ?? "Worker";
+      proposals.push({ shift, workerId, workerName });
+      if (workerId) {
+        assigned.push({ ...shift, workerId });
+        const index = assigned.findIndex((item) => item.id === shift.id);
+        if (index >= 0) assigned[index] = { ...shift, workerId };
+      }
+    }
+    setAutoFillProposals(proposals);
+    setMorePanel("autofill");
+  };
+
+  const handleCopyPreviousWeek = () => {
+    const previousStart = addEasternDays(rangeStart, -rangeLength);
+    const previousStartKey = easternDateString(previousStart);
+    const previousEndKey = easternDateString(addEasternDays(rangeEnd, -rangeLength));
+    void runBulk(async () => {
+      const response = await fetch(`/api/admin/scheduling/week?start=${previousStartKey}&end=${previousEndKey}`);
+      if (!response.ok) throw new Error("Failed to load the previous range.");
+      const data = (await response.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
+      const previous = (data.shifts ?? []).filter(
+        (shift) => shift.workerId?.trim() && effectiveShiftStatus(shift) !== "callout",
+      );
+      const current = coverageShifts.slice();
+      let copied = 0;
+      for (const shift of current) {
+        if (shift.workerId?.trim() || effectiveShiftStatus(shift) === "callout") continue;
+        const offset = easternOffsetDays(rangeStart, shift.workDate.slice(0, 10), rangeLength);
+        if (offset < 0) continue;
+        const previousDate = easternDateString(addEasternDays(previousStart, offset));
+        const match = previous.find(
+          (item) =>
+            item.workDate.slice(0, 10) === previousDate &&
+            (item.facilityId ?? null) === (shift.facilityId ?? null) &&
+            item.title.trim().toLowerCase() === shift.title.trim().toLowerCase() &&
+            item.startTime === shift.startTime &&
+            item.endTime === shift.endTime,
+        );
+        const workerId = match?.workerId?.trim();
+        if (!workerId) continue;
+        const dateKey = shift.workDate.slice(0, 10);
+        const booked = current.some(
+          (item) => item.workerId === workerId && item.workDate.slice(0, 10) === dateKey && item.id !== shift.id,
+        );
+        if (booked) continue;
+        const onLeave = offRecords.some(
+          (record) =>
+            record.workerId === workerId &&
+            dateKey >= record.startDate.slice(0, 10) &&
+            dateKey <= record.endDate.slice(0, 10),
+        );
+        if (onLeave) continue;
+        const hours = current
+          .filter((item) => item.workerId === workerId)
+          .reduce((sum, item) => sum + shiftPaidHours(item), 0);
+        if (hours + shiftPaidHours(shift) > 40) continue;
+        await patchShift(shift, workerId);
+        const index = current.findIndex((item) => item.id === shift.id);
+        if (index >= 0) current[index] = { ...shift, workerId };
+        copied += 1;
+      }
+      toast.success(
+        copied
+          ? `Copied ${copied} assignment${copied === 1 ? "" : "s"} from last week`
+          : "Nothing to copy · no matching open shifts",
+      );
+    });
+  };
+
+  const handleMoreAction = (action: ScheduleMoreAction) => {
+    setAddMenuOpen(false);
+    setAttentionOpen(false);
+    if (action === "open-shifts") {
+      setMorePanel("open");
+      return;
+    }
+    if (action === "autofill") {
+      openAutoFillReview();
+      return;
+    }
+    if (action === "select") {
+      if (scheduleView === "list" || urlLayout !== "coverage" || calendarRangeView === "month" || calendarRangeView === "day") {
+        handleScheduleViewChange("calendar", "coverage");
+        if (calendarRangeView === "month" || calendarRangeView === "day") applyCalendarView("week", rangeStart);
+      }
+      setSelectMode((current) => {
+        if (current) setSelectedKeys(new Set());
+        return !current;
+      });
+      return;
+    }
+    if (action === "create-open") {
+      openAddShift({ workerId: "" });
+      return;
+    }
+    if (action === "create-shift") {
+      openAddShift();
+      return;
+    }
+    if (action === "app-preview") {
+      setPreviewWorkerId(employees[0]?.id ?? "");
+      setMorePanel("preview");
+      return;
+    }
+    if (action === "save-template" || action === "apply-template") {
+      toast("Schedule templates are not set up yet.");
+      return;
+    }
+    if (action === "copy-previous") {
+      handleCopyPreviousWeek();
+      return;
+    }
+    if (action === "clear-schedule") {
+      setClearKeepConfirmed(true);
+      setMorePanel("clear");
+      return;
+    }
+    if (action === "add-time-off") {
+      router.push("/admin_recruiter/scheduling/who-is-off");
+      return;
+    }
+    if (action === "edit-availability") {
+      toast("Availability editing is not set up yet.");
+      return;
+    }
+    if (action === "toggle-costs") {
+      updateDisplayPrefs({ ...displayPrefs, showCosts: !displayPrefs.showCosts });
+      return;
+    }
+    if (action === "display-options") {
+      setMorePanel("display");
+      return;
+    }
+    if (action === "group-department") {
+      setGroupByDepartment((current) => !current);
+      return;
+    }
+    if (action === "status-key") {
+      if (scheduleView === "list") handleScheduleViewChange("calendar", urlLayout);
+      setStatusKeyOpen(true);
+      return;
+    }
+    if (action === "shortcuts") {
+      setMorePanel("shortcuts");
+      return;
+    }
+    if (action === "print-export") {
+      setMorePanel("print");
+    }
   };
 
   const findLoadedOverlap = (
@@ -2409,6 +2775,15 @@ export default function SchedulePageClient() {
                 </div>
               ) : null}
             </div>
+
+            <ScheduleMoreMenu
+              openShiftsCount={openShiftMenuCount}
+              isSmb={isSmb}
+              groupByDepartment={groupByDepartment}
+              showCosts={displayPrefs.showCosts}
+              selectMode={selectMode}
+              onAction={handleMoreAction}
+            />
           </div>
         </div>
 
@@ -2606,8 +2981,10 @@ export default function SchedulePageClient() {
             ) : (
               <ScheduleCoverageGrid
                 days={rangeDays}
-                groups={coverageGroups}
+                groups={visibleCoverageGroups}
                 employees={employees}
+                forceCompact={displayPrefs.compact}
+                highlightUnconfirmed={displayPrefs.highlightUnconfirmed}
                 gapsOnly={openOnly}
                 siteLabel="Location"
                 isSmb={isSmb}
@@ -2639,8 +3016,10 @@ export default function SchedulePageClient() {
             ) : (
               <ScheduleWorkersGrid
                 days={rangeDays}
-                employees={filteredEmployees}
+                employees={displayWorkers}
                 shifts={coverageShifts}
+                forceCompact={displayPrefs.compact}
+                highlightUnconfirmed={displayPrefs.highlightUnconfirmed}
                 offRecords={offRecords}
                 coverageSummaryOn={coverageSummaryOn}
                 showCoverageToggle={showCoverageSummaryControls}
@@ -2693,7 +3072,7 @@ export default function SchedulePageClient() {
                 {coverageSummary.overtime}h
               </b>
             </span>
-            {coverageSummary.payroll.ratedCount > 0 ? (
+            {displayPrefs.showCosts && coverageSummary.payroll.ratedCount > 0 ? (
               <span className="inline-flex items-baseline gap-1.5">
                 <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Est. payroll</small>
                 <b className="text-[15px] text-[#0F172A]">
@@ -2701,7 +3080,7 @@ export default function SchedulePageClient() {
                 </b>
               </span>
             ) : null}
-            {coverageSummary.billing.billedCount > 0 ? (
+            {displayPrefs.showCosts && coverageSummary.billing.billedCount > 0 ? (
               <>
                 <span className="inline-flex items-baseline gap-1.5">
                   <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Est. billed</small>
@@ -3733,12 +4112,15 @@ export default function SchedulePageClient() {
       {attentionOpen ? (
         <ScheduleAttentionDrawer
           items={attentionItems}
-          busy={drawerBusy}
+          isSmb={isSmb}
+          unfilledCount={attentionUnfilledCount}
+          busy={drawerBusy || bulkBusy}
           onClose={() => setAttentionOpen(false)}
           onOpenShiftCell={(shift, findOpen) => {
             setAttentionOpen(false);
             const dateKey = shift.workDate.slice(0, 10);
-            const sameCellShifts = coverageShifts.filter(
+            const pool = attentionShifts.length > 0 ? attentionShifts : coverageShifts;
+            const sameCellShifts = pool.filter(
               (item) =>
                 item.workDate.slice(0, 10) === dateKey &&
                 (item.facilityId ?? null) === (shift.facilityId ?? null) &&
@@ -3757,7 +4139,12 @@ export default function SchedulePageClient() {
               initialFindOpen: findOpen,
             });
           }}
-          onConfirmShift={(shift) => handleTransitionShiftStatus(shift, "confirm")}
+          onRequestConfirmation={async (shift) => {
+            await handleTransitionShiftStatus(shift, "request_confirmation");
+            await loadAttention();
+          }}
+          onAutoFillUnfilled={handleAttentionAutoFill}
+          onRequestAllConfirmations={handleRequestAllConfirmations}
         />
       ) : null}
       {dayNotesDate ? (
@@ -3900,6 +4287,88 @@ export default function SchedulePageClient() {
               initialFindOpen: !shift.workerId,
             });
           }}
+        />
+      ) : null}
+      {morePanel === "open" ? (
+        <ScheduleOpenShiftsPanel
+          shifts={coverageShifts}
+          employees={employees}
+          onClose={() => setMorePanel(null)}
+          onOpenShift={(shift) => {
+            setMorePanel(null);
+            openSingleShiftDrawer(shift);
+          }}
+        />
+      ) : null}
+      {morePanel === "autofill" ? (
+        <ScheduleAutoFillReview
+          proposals={autoFillProposals}
+          busy={bulkBusy}
+          onClose={() => setMorePanel(null)}
+          onApply={(selected) => {
+            void runBulk(async () => {
+              for (const item of selected) {
+                if (!item.workerId) continue;
+                await patchShift(item.shift, item.workerId);
+              }
+              setMorePanel(null);
+              toast.success(
+                selected.length
+                  ? `Auto-filled ${selected.length} shift${selected.length === 1 ? "" : "s"}.`
+                  : "No matching workers were free for those open shifts.",
+              );
+            });
+          }}
+        />
+      ) : null}
+      {morePanel === "clear" ? (
+        <ScheduleClearModal
+          count={clearTargets.length}
+          keepConfirmed={clearKeepConfirmed}
+          busy={bulkBusy}
+          rangeLabel={rangeLabel}
+          onKeepConfirmed={setClearKeepConfirmed}
+          onClose={() => setMorePanel(null)}
+          onConfirm={() => {
+            const targets = clearTargets;
+            void runBulk(async () => {
+              for (const shift of targets) await patchShift(shift, null);
+              setMorePanel(null);
+              toast.success(`Cleared ${targets.length} assignment${targets.length === 1 ? "" : "s"}.`);
+            });
+          }}
+        />
+      ) : null}
+      {morePanel === "display" ? (
+        <ScheduleDisplayOptions
+          prefs={displayPrefs}
+          isSmb={isSmb}
+          onChange={updateDisplayPrefs}
+          onClose={() => setMorePanel(null)}
+        />
+      ) : null}
+      {morePanel === "shortcuts" ? <ScheduleShortcutsModal onClose={() => setMorePanel(null)} /> : null}
+      {morePanel === "print" ? (
+        <SchedulePrintExportModal
+          onClose={() => setMorePanel(null)}
+          onPrint={() => {
+            setMorePanel(null);
+            window.print();
+          }}
+          onExportCsv={() => {
+            setMorePanel(null);
+            handleExport();
+          }}
+        />
+      ) : null}
+      {morePanel === "preview" ? (
+        <ScheduleAppPreviewModal
+          isSmb={isSmb}
+          employees={employees}
+          shifts={coverageShifts}
+          workerId={previewWorkerId}
+          onWorkerChange={setPreviewWorkerId}
+          onClose={() => setMorePanel(null)}
         />
       ) : null}
       <BulkDeleteConfirmModal

@@ -6,7 +6,13 @@
  * Every schedule row is one slot: a shift with a worker is "filled", a shift without one is open.
  * Rows are grouped Client → Location → Department → Position (position = shift title / role).
  */
-import { addEasternDays, easternDateString, startOfEasternDay, startOfEasternWeek } from "@/lib/datetime/eastern";
+import {
+  addEasternDays,
+  easternDateString,
+  easternWallClockToDate,
+  startOfEasternDay,
+  startOfEasternWeek,
+} from "@/lib/datetime/eastern";
 import {
   effectiveShiftStatus,
   shiftIntervalMinutes,
@@ -433,7 +439,21 @@ export function estimatedBillingAndMargin(shifts: ReadonlyArray<EmployeeSchedule
   };
 }
 
-export type ScheduleAttentionCategory = "callout" | "conflict" | "unfilled_urgent" | "unconfirmed_urgent";
+export type ScheduleAttentionCategory =
+  | "callout"
+  | "claim"
+  | "unfilled_urgent"
+  | "conflict"
+  | "unconfirmed_urgent";
+
+export type ScheduleAttentionAction = "find" | "notify" | "fix" | "request_confirmation" | "approve";
+
+export type ScheduleAttentionOffRecord = {
+  workerId: string;
+  startDate: string;
+  endDate: string;
+  offType?: string | null;
+};
 
 export type ScheduleAttentionItem = {
   id: string;
@@ -443,89 +463,231 @@ export type ScheduleAttentionItem = {
   workerName: string | null;
   headline: string;
   detail: string;
+  position: string;
+  positionAbbr: string;
+  whenLabel: string;
+  title: string;
+  reason: string;
+  placeLabel: string;
+  primaryAction: ScheduleAttentionAction;
+  primaryLabel: string;
 };
+
+function attentionDayLabel(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const noonUtc = new Date(Date.UTC(year, (month || 1) - 1, day || 1, 12));
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(noonUtc);
+}
+
+function shiftStartDate(shift: Pick<EmployeeScheduleShift, "workDate" | "startTime">): Date | null {
+  const dateKey = shift.workDate.slice(0, 10);
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const [hour, minute] = (shift.startTime || "00:00").split(":").map(Number);
+  if (!year || !month || !day) return null;
+  return easternWallClockToDate(year, month, day, hour || 0, minute || 0);
+}
+
+function startsWithinHours(
+  shift: Pick<EmployeeScheduleShift, "workDate" | "startTime">,
+  referenceNow: Date,
+  hours: number,
+  todayKey: string,
+): boolean {
+  const dateKey = shift.workDate.slice(0, 10);
+  if (dateKey < todayKey) return false;
+  const start = shiftStartDate(shift);
+  if (!start) return false;
+  return start.getTime() <= referenceNow.getTime() + hours * 60 * 60 * 1000;
+}
+
+function attentionPlaceLabel(
+  shift: EmployeeScheduleShift,
+  clientNameByFacilityId?: ReadonlyMap<string, string>,
+): string {
+  const location = shift.facility?.trim() || "No location";
+  const client = shift.facilityId ? clientNameByFacilityId?.get(shift.facilityId)?.trim() : "";
+  return client ? `${location} · ${client}` : location;
+}
+
+function buildAttentionItem(
+  base: Omit<ScheduleAttentionItem, "position" | "positionAbbr" | "whenLabel" | "headline" | "detail"> & {
+    headline?: string;
+    detail?: string;
+  },
+): ScheduleAttentionItem {
+  const position = base.shift.title?.trim() || "Shift";
+  const whenLabel = `${attentionDayLabel(base.shift.workDate.slice(0, 10))} · ${shortShiftRange(base.shift.startTime, base.shift.endTime)}`;
+  return {
+    ...base,
+    position,
+    positionAbbr: positionAbbreviation(position),
+    whenLabel,
+    headline: base.headline ?? base.title,
+    detail: base.detail ?? `${base.reason} · ${base.placeLabel}`,
+  };
+}
+
+export function attentionWindowKeys(referenceNow = new Date()): { start: string; end: string } {
+  const startDay = startOfEasternDay(referenceNow);
+  return {
+    start: easternDateString(startDay),
+    end: easternDateString(addEasternDays(startDay, 6)),
+  };
+}
+
+export function countUnfilledAttentionShifts(
+  shifts: ReadonlyArray<EmployeeScheduleShift>,
+  referenceNow = new Date(),
+): number {
+  const { start, end } = attentionWindowKeys(referenceNow);
+  return shifts.filter((shift) => {
+    const dateKey = shift.workDate.slice(0, 10);
+    return dateKey >= start && dateKey <= end && !isShiftFilled(shift) && effectiveShiftStatus(shift) !== "callout";
+  }).length;
+}
 
 export function computeScheduleAttentionItems(input: {
   shifts: ReadonlyArray<EmployeeScheduleShift>;
-  employees: ReadonlyArray<Pick<EmployeeScheduleEmployee, "id" | "name">>;
+  employees: ReadonlyArray<Pick<EmployeeScheduleEmployee, "id" | "name" | "profileId">>;
+  offRecords?: ReadonlyArray<ScheduleAttentionOffRecord>;
+  clientNameByFacilityId?: ReadonlyMap<string, string>;
   referenceNow?: Date;
 }): ScheduleAttentionItem[] {
-  const { shifts, employees, referenceNow = new Date() } = input;
-  const employeeNameById = new Map(employees.map((e) => [e.id, e.name]));
-  const todayKey = easternDateString(startOfEasternDay(referenceNow));
-  const urgentEndKey = easternDateString(addEasternDays(startOfEasternDay(referenceNow), 2));
+  const { shifts, employees, offRecords = [], clientNameByFacilityId, referenceNow = new Date() } = input;
+  const employeeNameById = new Map<string, string>();
+  const workerIdsByEmployee = new Map<string, Set<string>>();
+  for (const employee of employees) {
+    employeeNameById.set(employee.id, employee.name);
+    const ids = new Set([employee.id, employee.profileId].filter(Boolean) as string[]);
+    workerIdsByEmployee.set(employee.id, ids);
+    if (employee.profileId) employeeNameById.set(employee.profileId, employee.name);
+  }
+  const today = startOfEasternDay(referenceNow);
+  const todayKey = easternDateString(today);
+  const windowEndKey = easternDateString(addEasternDays(today, 6));
+  const tomorrowKey = easternDateString(addEasternDays(today, 1));
   const items: ScheduleAttentionItem[] = [];
+
+  const nameFor = (workerId: string | null | undefined, fallback: string) =>
+    (workerId && employeeNameById.get(workerId)) || fallback;
 
   for (const shift of shifts) {
     const status = effectiveShiftStatus(shift);
     const dateKey = shift.workDate.slice(0, 10);
-    const locationLabel = shift.facility || "Unassigned location";
+    if (dateKey < todayKey || dateKey > windowEndKey) continue;
+    const placeLabel = attentionPlaceLabel(shift, clientNameByFacilityId);
 
     if (status === "callout") {
-      const callerName = shift.calloutBy ? (employeeNameById.get(shift.calloutBy) ?? "Assigned worker") : null;
-      items.push({
-        id: `callout:${shift.id}`,
-        category: "callout",
-        priority: 1,
-        shift,
-        workerName: callerName,
-        headline: `${shift.title} · Call-out`,
-        detail: [
-          callerName ? `${callerName} called out` : "Worker called out",
-          shift.calloutReason ? shift.calloutReason : null,
-          `${dateKey} · ${locationLabel}`,
-        ]
-          .filter(Boolean)
-          .join(" — "),
-      });
+      const callerName = shift.calloutBy ? nameFor(shift.calloutBy, "Assigned worker") : null;
+      const reason = shift.calloutReason?.trim()
+        ? `${shift.calloutReason.trim()} · Shift needs cover`
+        : "Shift needs cover";
+      items.push(
+        buildAttentionItem({
+          id: `callout:${shift.id}`,
+          category: "callout",
+          priority: 1,
+          shift,
+          workerName: callerName,
+          title: callerName ? `Call-out · ${callerName}` : "Call-out",
+          reason,
+          placeLabel,
+          primaryAction: "find",
+          primaryLabel: "Find replacement",
+          detail: [
+            callerName ? `${callerName} called out` : "Worker called out",
+            shift.calloutReason ? shift.calloutReason : null,
+            `${dateKey} · ${shift.facility || "Unassigned location"}`,
+          ]
+            .filter(Boolean)
+            .join(" — "),
+        }),
+      );
       continue;
     }
 
-    const isUrgentWindow = dateKey >= todayKey && dateKey <= urgentEndKey;
+    const urgent = startsWithinHours(shift, referenceNow, 48, todayKey);
 
-    if (!isShiftFilled(shift) && isUrgentWindow) {
-      items.push({
-        id: `unfilled:${shift.id}`,
-        category: "unfilled_urgent",
-        priority: 2,
-        shift,
-        workerName: null,
-        headline: `${shift.title} · Open within 48h`,
-        detail: `${dateKey} (${shift.startTime.slice(0, 5)}–${shift.endTime.slice(0, 5)}) · ${locationLabel}`,
-      });
-    } else if (isShiftFilled(shift)) {
-      const hasConflict = shifts.some(
-        (other) =>
-          other.id !== shift.id &&
-          other.workerId === shift.workerId &&
-          shiftsOverlap(
-            { workDate: dateKey, startTime: shift.startTime, endTime: shift.endTime },
-            { workDate: other.workDate.slice(0, 10), startTime: other.startTime, endTime: other.endTime },
-          ),
+    if (!isShiftFilled(shift) && urgent && status !== "offered") {
+      items.push(
+        buildAttentionItem({
+          id: `unfilled:${shift.id}`,
+          category: "unfilled_urgent",
+          priority: 2,
+          shift,
+          workerName: null,
+          title: "Unfilled in the next 48 hours",
+          reason: "Not posted yet",
+          placeLabel,
+          primaryAction: "notify",
+          primaryLabel: "Notify eligible",
+        }),
       );
-      if (hasConflict) {
-        const wName = employeeNameById.get(shift.workerId) ?? "Worker";
-        items.push({
+      continue;
+    }
+
+    if (!isShiftFilled(shift)) continue;
+
+    const overlap = shifts.find(
+      (other) =>
+        other.id !== shift.id &&
+        other.workerId === shift.workerId &&
+        isShiftFilled(other) &&
+        shiftsOverlap(
+          { workDate: dateKey, startTime: shift.startTime, endTime: shift.endTime },
+          { workDate: other.workDate.slice(0, 10), startTime: other.startTime, endTime: other.endTime },
+        ),
+    );
+    const workerIds = workerIdsByEmployee.get(shift.workerId) ?? new Set([shift.workerId]);
+    const offHit = offRecords.find(
+      (record) =>
+        workerIds.has(record.workerId) &&
+        dateKey >= record.startDate.slice(0, 10) &&
+        dateKey <= record.endDate.slice(0, 10),
+    );
+
+    if (overlap || offHit) {
+      const wName = nameFor(shift.workerId, "Worker");
+      const reason = offHit
+        ? `On approved ${offHit.offType || "time off"}`
+        : `Double-booked with ${shortShiftRange(overlap!.startTime, overlap!.endTime)} at ${overlap!.facility || "another location"}`;
+      items.push(
+        buildAttentionItem({
           id: `conflict:${shift.id}`,
           category: "conflict",
           priority: 2,
           shift,
           workerName: wName,
-          headline: `${wName} · Overlapping shift`,
-          detail: `${shift.title} on ${dateKey} (${shift.startTime.slice(0, 5)}–${shift.endTime.slice(0, 5)}) · ${locationLabel}`,
-        });
-      } else if (status === "unconfirmed" && isUrgentWindow) {
-        const wName = employeeNameById.get(shift.workerId) ?? "Worker";
-        items.push({
+          title: `Conflict · ${wName}`,
+          reason,
+          placeLabel,
+          primaryAction: "fix",
+          primaryLabel: "Fix",
+        }),
+      );
+    } else if (status === "unconfirmed" && urgent && !shift.confirmationRequestedAt) {
+      const wName = nameFor(shift.workerId, "Worker");
+      const starts =
+        dateKey === todayKey ? "Starts today" : dateKey === tomorrowKey ? "Starts tomorrow" : `Starts ${attentionDayLabel(dateKey)}`;
+      items.push(
+        buildAttentionItem({
           id: `unconfirmed:${shift.id}`,
           category: "unconfirmed_urgent",
           priority: 3,
           shift,
           workerName: wName,
-          headline: `${wName} · Unconfirmed within 48h`,
-          detail: `${shift.title} on ${dateKey} · ${locationLabel}`,
-        });
-      }
+          title: `${wName} has not confirmed`,
+          reason: starts,
+          placeLabel,
+          primaryAction: "request_confirmation",
+          primaryLabel: "Request confirmation",
+        }),
+      );
     }
   }
 
