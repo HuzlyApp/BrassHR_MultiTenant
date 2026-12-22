@@ -5,6 +5,7 @@ import { Check, ChevronDown, Copy, List, MapPin, Phone, Plus, SquareCheck, Stick
 import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
 import {
   effectiveShiftStatus,
+  shiftAccentColor,
   shiftHasUnpublishedChange,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
@@ -1199,8 +1200,16 @@ function CoverageDayCell({
             <span className="flex min-w-0 flex-col text-[11.5px] leading-[1.3] text-[#0F172A]">
               {visible.map((shift) => {
                 const shiftStatus = effectiveShiftStatus(shift);
+                const customColor = shiftAccentColor(shift);
                 return isShiftFilled(shift) ? (
                   <span key={shift.id} className="inline-flex min-w-0 items-center gap-1 truncate">
+                    {customColor ? (
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: customColor }}
+                        title="Shift color"
+                      />
+                    ) : null}
                     {highlightUnconfirmed && shiftStatus === "unconfirmed" ? (
                       <span
                         className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"
@@ -1217,9 +1226,16 @@ function CoverageDayCell({
                 ) : (
                   <span
                     key={shift.id}
-                    className="truncate font-semibold"
+                    className="inline-flex min-w-0 items-center gap-1 truncate font-semibold"
                     style={{ color: LEVEL_TEXT[level] }}
                   >
+                    {customColor ? (
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: customColor }}
+                        title="Shift color"
+                      />
+                    ) : null}
                     1{" "}
                     {shiftStatus === "callout" || /call[\s-]?out/i.test(shift.notes ?? "")
                       ? "call-out"

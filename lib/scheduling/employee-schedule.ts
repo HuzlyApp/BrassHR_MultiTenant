@@ -48,6 +48,38 @@ export const SCHEDULE_SHIFT_TAGS = [
   "Holiday",
 ] as const;
 
+export const SHIFT_TASK_LIMIT = 20;
+export const SHIFT_TASK_MAX_LENGTH = 80;
+
+export const SHIFT_COLOR_OPTIONS = [
+  { value: "#155dfc", label: "Blue" },
+  { value: "#047857", label: "Green" },
+  { value: "#bc8b41", label: "Gold" },
+  { value: "#7c3aed", label: "Purple" },
+  { value: "#db2777", label: "Pink" },
+  { value: "#0e7490", label: "Teal" },
+] as const;
+
+export type ShiftColor = (typeof SHIFT_COLOR_OPTIONS)[number]["value"];
+
+const SHIFT_COLOR_VALUES = new Set<string>(SHIFT_COLOR_OPTIONS.map((option) => option.value));
+
+export function normalizeShiftColor(value: string | null | undefined): ShiftColor | null {
+  const color = value?.trim().toLowerCase() ?? "";
+  return SHIFT_COLOR_VALUES.has(color) ? (color as ShiftColor) : null;
+}
+
+export function shiftAccentColor(shift: { color?: string | null }): ShiftColor | null {
+  return normalizeShiftColor(shift.color);
+}
+
+export function commitShiftTaskDraft(tasks: string[], draft: string): string[] {
+  const task = draft.trim().slice(0, SHIFT_TASK_MAX_LENGTH);
+  if (!task || tasks.length >= SHIFT_TASK_LIMIT || /<\/?[a-z][^>]*>/i.test(task)) return tasks;
+  if (tasks.some((item) => item.toLowerCase() === task.toLowerCase())) return tasks;
+  return [...tasks, task];
+}
+
 export const SHIFT_REPEAT_OPTIONS: ReadonlyArray<ShiftRepeatRule> = [
   "Weekly",
   "Weekdays",
@@ -77,6 +109,8 @@ export type EmployeeScheduleShift = {
   calloutAt?: string | null;
   calloutReason?: string | null;
   tags?: string[];
+  tasks?: string[];
+  color?: string | null;
   unpaidBreakMinutes?: number;
   repeatRule?: ShiftRepeatRule | null;
   repeatDays?: number[];
@@ -149,6 +183,8 @@ export type CreateEmployeeScheduleShiftInput = {
   notes?: string | null;
   status?: ShiftStatus | null;
   tags?: string[] | null;
+  tasks?: string[] | null;
+  color?: string | null;
   unpaidBreakMinutes?: number | string | null;
   repeatRule?: string | null;
   repeatDays?: Array<number | string> | null;
@@ -195,6 +231,8 @@ export function parseOptionalShiftUuid(value: string | null | undefined): string
 export type ParsedEmployeeScheduleShiftExtras = {
   status?: ShiftStatus;
   tags: string[];
+  tasks: string[];
+  color: ShiftColor | null;
   unpaidBreakMinutes: number;
   repeatRule: ShiftRepeatRule | null;
   repeatDays: number[];
@@ -297,11 +335,36 @@ export function parseEmployeeScheduleShiftExtras(
       ).slice(0, 12)
     : [];
 
+  const rawTasks = Array.isArray(input.tasks) ? input.tasks : [];
+  if (rawTasks.length > SHIFT_TASK_LIMIT) {
+    return { ok: false, error: `A shift can include up to ${SHIFT_TASK_LIMIT} tasks.` };
+  }
+  const tasks: string[] = [];
+  for (const item of rawTasks) {
+    const task = String(item ?? "").trim();
+    if (!task) continue;
+    if (task.length > SHIFT_TASK_MAX_LENGTH) {
+      return { ok: false, error: `Each task must be ${SHIFT_TASK_MAX_LENGTH} characters or fewer.` };
+    }
+    if (/<\/?[a-z][^>]*>/i.test(task)) {
+      return { ok: false, error: "Tasks must be plain text without HTML tags." };
+    }
+    if (!tasks.some((existing) => existing.toLowerCase() === task.toLowerCase())) tasks.push(task);
+  }
+
+  let color: ShiftColor | null = null;
+  if (input.color !== undefined && input.color !== null && String(input.color).trim() !== "") {
+    color = normalizeShiftColor(String(input.color));
+    if (!color) return { ok: false, error: "Choose a shift color from the available palette." };
+  }
+
   return {
     ok: true,
     value: {
       status,
       tags,
+      tasks,
+      color,
       unpaidBreakMinutes,
       repeatRule,
       repeatDays,

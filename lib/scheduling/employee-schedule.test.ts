@@ -5,6 +5,7 @@ import {
   formatShiftRange,
   parseEmployeeScheduleShiftInput,
   parseEmployeeScheduleShiftExtras,
+  commitShiftTaskDraft,
   effectiveShiftStatus,
   shiftIntervalMinutes,
   shiftsOverlap,
@@ -185,6 +186,8 @@ describe("shiftsOverlap", () => {
       ok: true,
       value: {
         tags: ["Night differential", "Custom"],
+        tasks: [],
+        color: null,
         unpaidBreakMinutes: 30,
         repeatRule: "Weekly",
         repeatDays: [1, 3],
@@ -198,6 +201,24 @@ describe("shiftsOverlap", () => {
     expect(parseEmployeeScheduleShiftExtras({ billRatePerHour: -5 }).ok).toBe(false);
     expect(parseEmployeeScheduleShiftExtras({ repeatWeeks: 3 }).ok).toBe(false);
     expect(parseEmployeeScheduleShiftExtras({ repeatDays: [9] }).ok).toBe(false);
+  });
+
+  it("validates shift checklist tasks and optional color", () => {
+    const ok = parseEmployeeScheduleShiftExtras({
+      tasks: ["Report to charge nurse", "Report to charge nurse", "Bring badge"],
+      color: "#155DFC",
+    });
+    expect(ok).toMatchObject({
+      ok: true,
+      value: {
+        tasks: ["Report to charge nurse", "Bring badge"],
+        color: "#155dfc",
+      },
+    });
+    expect(parseEmployeeScheduleShiftExtras({ color: "#ffffff" }).ok).toBe(false);
+    expect(parseEmployeeScheduleShiftExtras({ tasks: ["<b>badge</b>"] }).ok).toBe(false);
+    expect(commitShiftTaskDraft(["Bring badge"], "Bring badge")).toEqual(["Bring badge"]);
+    expect(commitShiftTaskDraft([], "Check in")).toEqual(["Check in"]);
   });
 
   it("derives effective shift status from explicit state or worker assignment", () => {

@@ -73,6 +73,8 @@ type ShiftRow = {
   callout_at?: string | null;
   callout_reason?: string | null;
   tags?: string[] | null;
+  tasks?: string[] | null;
+  color?: string | null;
   unpaid_break_minutes?: number | null;
   repeat_rule?: ShiftRepeatRule | null;
   repeat_days?: number[] | null;
@@ -86,8 +88,9 @@ type ShiftRow = {
   version?: number | null;
 };
 
-const SHIFT_SELECT_COLUMNS =
+const SHIFT_SELECT_BASE =
   "id,worker_id,facility_id,department_id,work_date,start_time,end_time,title,rate_per_hour,notes,status,confirmation_requested_at,confirmed_at,callout_by,callout_at,callout_reason,tags,unpaid_break_minutes,repeat_rule,repeat_days,repeat_weeks,bill_rate_per_hour,is_published,is_dirty,group_id,series_id,timezone,version";
+const SHIFT_SELECT_COLUMNS = `${SHIFT_SELECT_BASE},tasks,color`;
 
 type NamedRow = {
   id: string;
@@ -103,7 +106,7 @@ export function tenantEmployeeShiftQuery(
   publishedOnly = false
 ) {
   let query = supabase.from("employee_schedule_shifts")
-    .select(SHIFT_SELECT_COLUMNS, { count: "exact" })
+    .select(SHIFT_SELECT_BASE, { count: "exact" })
     .eq("tenant_id", tenantId).gte("work_date", startDate).lte("work_date", endDate);
   if (publishedOnly) query = query.eq("is_published", true);
   return query;
@@ -147,6 +150,8 @@ function mapShift(
     calloutAt: row.callout_at ?? null,
     calloutReason: row.callout_reason ?? null,
     tags: Array.isArray(row.tags) ? row.tags : [],
+    tasks: Array.isArray(row.tasks) ? row.tasks.filter((task) => typeof task === "string" && task.trim()) : [],
+    color: typeof row.color === "string" && row.color.trim() ? row.color.trim().toLowerCase() : null,
     unpaidBreakMinutes: typeof row.unpaid_break_minutes === "number" ? row.unpaid_break_minutes : 0,
     repeatRule: row.repeat_rule ?? null,
     repeatDays: Array.isArray(row.repeat_days)
@@ -168,6 +173,22 @@ function isMissingRelationError(error: unknown): boolean {
   const code = (error as { code?: string }).code;
   const message = String((error as { message?: string }).message ?? "");
   return code === "42P01" || code === "PGRST205" || code === "42703" || /does not exist|schema cache/i.test(message);
+}
+
+function isMissingShiftChecklistColumn(error: unknown): boolean {
+  if (!isMissingRelationError(error)) return false;
+  const message = String((error as { message?: string }).message ?? "");
+  return /\btasks\b|\bcolor\b/i.test(message);
+}
+
+async function withShiftColumns(
+  run: (columns: string) => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null; count?: number | null }>
+) {
+  const full = await run(SHIFT_SELECT_COLUMNS);
+  if (full.error && isMissingShiftChecklistColumn(full.error)) {
+    return run(SHIFT_SELECT_BASE);
+  }
+  return full;
 }
 
 async function recordScheduleChange(
@@ -275,14 +296,22 @@ async function loadShiftRows(
   const scopedFacilityId = facilityId?.trim() || "";
   const rows: ShiftRow[] = [];
   for (let from = 0; ; from += SHIFT_PAGE_SIZE) {
-    let query = tenantEmployeeShiftQuery(supabase, tenantId, startDate, endDate)
-      .order("work_date", { ascending: true })
-      .order("start_time", { ascending: true })
-      .range(from, from + SHIFT_PAGE_SIZE - 1);
-    if (scopedFacilityId) query = query.eq("facility_id", scopedFacilityId);
-    const { data, error } = await query;
+    const pageQuery = (columns: string) => {
+      let query = supabase
+        .from("employee_schedule_shifts")
+        .select(columns, { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .gte("work_date", startDate)
+        .lte("work_date", endDate)
+        .order("work_date", { ascending: true })
+        .order("start_time", { ascending: true })
+        .range(from, from + SHIFT_PAGE_SIZE - 1);
+      if (scopedFacilityId) query = query.eq("facility_id", scopedFacilityId);
+      return query;
+    };
+    const { data, error } = await withShiftColumns((columns) => pageQuery(columns));
     if (error) throw error;
-    const page = (data ?? []) as ShiftRow[];
+    const page = (data ?? []) as unknown as ShiftRow[];
     rows.push(...page);
     if (page.length < SHIFT_PAGE_SIZE) break;
   }
@@ -813,37 +842,50 @@ export async function createEmployeeScheduleShift(
     : "open";
 
   const timezone = await facilityTimezone(supabase, tenantId, value.facilityId);
-  const { data, error } = await supabase
-    .from("employee_schedule_shifts")
-    .insert({
-      tenant_id: tenantId,
-      worker_id: value.workerId,
-      facility_id: value.facilityId,
-      department_id: value.departmentId,
-      work_date: value.workDate,
-      start_time: value.startTime,
-      end_time: value.endTime,
-      title: value.title,
-      rate_per_hour: value.ratePerHour,
-      notes: value.notes,
-      status: initialStatus,
-      confirmed_at: initialStatus === "confirmed" ? new Date().toISOString() : null,
-      tags: extras.tags,
-      unpaid_break_minutes: extras.unpaidBreakMinutes,
-      repeat_rule: extras.repeatRule,
-      repeat_days: extras.repeatDays,
-      repeat_weeks: extras.repeatWeeks,
-      bill_rate_per_hour: extras.billRatePerHour,
-      series_id: extras.seriesId,
-      group_id: extras.groupId,
-      is_published: false,
-      is_dirty: true,
-      timezone,
-    })
-    .select(SHIFT_SELECT_COLUMNS)
-    .single();
+  const insertRow = {
+    tenant_id: tenantId,
+    worker_id: value.workerId,
+    facility_id: value.facilityId,
+    department_id: value.departmentId,
+    work_date: value.workDate,
+    start_time: value.startTime,
+    end_time: value.endTime,
+    title: value.title,
+    rate_per_hour: value.ratePerHour,
+    notes: value.notes,
+    status: initialStatus,
+    confirmed_at: initialStatus === "confirmed" ? new Date().toISOString() : null,
+    tags: extras.tags,
+    tasks: extras.tasks,
+    color: extras.color,
+    unpaid_break_minutes: extras.unpaidBreakMinutes,
+    repeat_rule: extras.repeatRule,
+    repeat_days: extras.repeatDays,
+    repeat_weeks: extras.repeatWeeks,
+    bill_rate_per_hour: extras.billRatePerHour,
+    series_id: extras.seriesId,
+    group_id: extras.groupId,
+    is_published: false,
+    is_dirty: true,
+    timezone,
+  };
+  let inserted = await withShiftColumns((columns) =>
+    supabase.from("employee_schedule_shifts").insert(insertRow).select(columns).single()
+  );
+  if (inserted.error && isMissingShiftChecklistColumn(inserted.error)) {
+    if (extras.tasks.length > 0 || extras.color) {
+      throw new Error("Shift checklist columns are not available yet. Apply the shift tasks and color migration.");
+    }
+    const { tasks: _tasks, color: _color, ...baseRow } = insertRow;
+    void _tasks;
+    void _color;
+    inserted = await supabase.from("employee_schedule_shifts").insert(baseRow).select(SHIFT_SELECT_BASE).single();
+  }
+  const data = inserted.data as ShiftRow | null;
+  const error = inserted.error;
 
   if (error) throw error;
+  if (!data) throw new Error("Failed to create shift.");
 
   let facilityName = "No facility";
   if (data.facility_id) {
@@ -914,13 +956,12 @@ export async function createEmployeeScheduleQuickAdd(
     }));
   });
 
-  const { data, error } = await supabase
-    .from("employee_schedule_shifts")
-    .insert(rows)
-    .select(SHIFT_SELECT_COLUMNS);
+  const { data, error } = await withShiftColumns((columns) =>
+    supabase.from("employee_schedule_shifts").insert(rows).select(columns)
+  );
   if (error) throw error;
 
-  const inserted = (data ?? []) as ShiftRow[];
+  const inserted = (data ?? []) as unknown as ShiftRow[];
   if (inserted.length !== rows.length) {
     throw new Error("Failed to create shift.");
   }
@@ -1001,12 +1042,14 @@ export async function updateEmployeeScheduleShift(
     throw new Error(parsedExtras.error);
   }
 
-  const { data: existing, error: existingError } = await supabase
-    .from("employee_schedule_shifts")
-    .select(SHIFT_SELECT_COLUMNS)
-    .eq("tenant_id", tenantId)
-    .eq("id", id)
-    .maybeSingle();
+  const { data: existing, error: existingError } = await withShiftColumns((columns) =>
+    supabase
+      .from("employee_schedule_shifts")
+      .select(columns)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle()
+  );
   if (existingError) throw existingError;
   if (!existing) {
     throw new Error("Shift not found.");
@@ -1061,6 +1104,8 @@ export async function updateEmployeeScheduleShift(
     callout_reason: nextCalloutReason,
   };
   if (input.tags !== undefined) updatePayload.tags = extras.tags;
+  if (input.tasks !== undefined) updatePayload.tasks = extras.tasks;
+  if (input.color !== undefined) updatePayload.color = extras.color;
   if (input.unpaidBreakMinutes !== undefined) updatePayload.unpaid_break_minutes = extras.unpaidBreakMinutes;
   if (input.repeatRule !== undefined) updatePayload.repeat_rule = extras.repeatRule;
   if (input.repeatDays !== undefined) updatePayload.repeat_days = extras.repeatDays;
@@ -1072,13 +1117,31 @@ export async function updateEmployeeScheduleShift(
   updatePayload.is_published = false;
   updatePayload.timezone = await facilityTimezone(supabase, tenantId, value.facilityId);
 
-  const { data, error } = await supabase
-    .from("employee_schedule_shifts")
-    .update(updatePayload)
-    .eq("tenant_id", tenantId)
-    .eq("id", id)
-    .select(SHIFT_SELECT_COLUMNS)
-    .maybeSingle();
+  let updated: { data: unknown; error: { message?: string; code?: string } | null } = await withShiftColumns((columns) =>
+    supabase
+      .from("employee_schedule_shifts")
+      .update(updatePayload)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .select(columns)
+      .maybeSingle()
+  );
+  if (updated.error && isMissingShiftChecklistColumn(updated.error)) {
+    if ((extras.tasks.length > 0 && input.tasks !== undefined) || (extras.color && input.color !== undefined)) {
+      throw new Error("Shift checklist columns are not available yet. Apply the shift tasks and color migration.");
+    }
+    delete updatePayload.tasks;
+    delete updatePayload.color;
+    updated = await supabase
+      .from("employee_schedule_shifts")
+      .update(updatePayload)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .select(SHIFT_SELECT_BASE)
+      .maybeSingle();
+  }
+  const data = updated.data as ShiftRow | null;
+  const error = updated.error;
 
   if (error) throw error;
   if (!data) {
@@ -1120,12 +1183,14 @@ export async function transitionEmployeeScheduleShiftStatus(
   const id = shiftId.trim();
   if (!id) throw new Error("Shift id is required.");
 
-  const { data: existing, error: fetchError } = await supabase
-    .from("employee_schedule_shifts")
-    .select(SHIFT_SELECT_COLUMNS)
-    .eq("tenant_id", tenantId)
-    .eq("id", id)
-    .maybeSingle();
+  const { data: existing, error: fetchError } = await withShiftColumns((columns) =>
+    supabase
+      .from("employee_schedule_shifts")
+      .select(columns)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle()
+  );
   if (fetchError) throw fetchError;
   if (!existing) throw new Error("Shift not found.");
 
@@ -1167,14 +1232,19 @@ export async function transitionEmployeeScheduleShiftStatus(
   updatePayload.is_dirty = true;
   updatePayload.is_published = false;
 
-  const { data, error } = await supabase
-    .from("employee_schedule_shifts")
-    .update(updatePayload)
-    .eq("tenant_id", tenantId)
-    .eq("id", id)
-    .select(SHIFT_SELECT_COLUMNS)
-    .single();
+  const updatedStatus = await withShiftColumns((columns) =>
+    supabase
+      .from("employee_schedule_shifts")
+      .update(updatePayload)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .select(columns)
+      .single()
+  );
+  const data = updatedStatus.data as ShiftRow | null;
+  const error = updatedStatus.error;
   if (error) throw error;
+  if (!data) throw new Error("Shift not found.");
 
   const { facilityName, departmentName } = await resolveFacilityAndDepartmentNames(
     supabase,

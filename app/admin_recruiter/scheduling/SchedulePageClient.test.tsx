@@ -801,6 +801,8 @@ it("shows every created shift field in View Shift and Edit Shift", async () => {
       repeatDays: [1, 3],
       repeatWeeks: 4,
       tags: ["Night differential", "Float OK"],
+      tasks: [],
+      color: null,
       notes: "Bring badge",
       ratePerHour: 32,
     });
@@ -820,6 +822,15 @@ it("stores create-shift details including break, tags, rates, and repeat", async
   fireEvent.click(screen.getByRole("button", { name: /Add more shift details/ }));
   fireEvent.click(screen.getByRole("button", { name: "Mon" }));
   fireEvent.click(screen.getByRole("button", { name: "Night differential" }));
+  const taskInput = screen.getByPlaceholderText("Add a task and press Enter");
+  fireEvent.change(taskInput, { target: { value: "Report to the charge nurse on arrival" } });
+  fireEvent.keyDown(taskInput, { key: "Enter" });
+  expect(screen.getByText("Report to the charge nurse on arrival")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove task Report to the charge nurse on arrival" }));
+  expect(screen.queryByText("Report to the charge nurse on arrival")).not.toBeInTheDocument();
+  fireEvent.change(taskInput, { target: { value: "Report to the charge nurse on arrival" } });
+  fireEvent.keyDown(taskInput, { key: "Enter" });
+  fireEvent.click(screen.getByRole("radio", { name: "Blue shift color" }));
   fireEvent.change(screen.getByPlaceholderText("Optional shift notes"), { target: { value: "Park in lot B" } });
   fireEvent.change(screen.getByPlaceholderText("e.g. 25.00"), { target: { value: "28" } });
   fireEvent.change(screen.getByPlaceholderText("e.g. 58.00"), { target: { value: "46" } });
@@ -835,6 +846,8 @@ it("stores create-shift details including break, tags, rates, and repeat", async
       repeatDays: [1],
       repeatWeeks: 4,
       tags: ["Night differential"],
+      tasks: ["Report to the charge nurse on arrival"],
+      color: "#155dfc",
       notes: "Park in lot B",
       ratePerHour: 28,
       billRatePerHour: 46,
