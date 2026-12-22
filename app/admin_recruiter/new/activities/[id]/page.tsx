@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCandidateDetailChromeActive } from "../../../components/CandidateDetailChrome";
 import DetailedCandidateHeader from "../../../components/DetailedCandidateHeader";
@@ -89,14 +89,13 @@ export default function NewApplicantActivitiesPage() {
 }
 
 function ApplicantActivitiesContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const active: ActivityTab = requestedTab === "inbox" ? "Inbox" : requestedTab === "interview" ? "Interview" : "Calls";
   function setActive(tab: ActivityTab) {
     const query = new URLSearchParams(searchParams.toString());
     query.set("tab", tab.toLowerCase());
-    router.replace(`?${query}`, { scroll: false });
+    window.history.replaceState(null, "", `?${query}`);
   }
   const pathname = usePathname();
   const params = useParams<{ id: string }>();

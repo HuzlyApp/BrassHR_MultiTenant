@@ -1,0 +1,15 @@
+{
+  "fullSuite": {
+    "passed": 5210,
+    "failed": 0,
+    "skipped": 23,
+    "success": true,
+    "files": 865
+  },
+  "focusedAfterFinalEdits": {
+    "passed": 33,
+    "failed": 0,
+    "files": 5,
+    "note": "Includes two additional cases after the full run; counts are not additive."
+  }
+}

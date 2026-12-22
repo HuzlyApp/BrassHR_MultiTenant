@@ -66,3 +66,13 @@ The exact ready staging alias was verified against Vercel project `brasshr_devel
 - All-route cold/warm usability, search/filter/pagination/export interactions, concurrent multi-tenant benchmarks, positive role coverage, top-ten query optimizations, post-deployment comparisons, and remaining policy equivalence review are still open. Static inventory and passing tests do not close them.
 
 The verified continuation can be merged to staging and PR #433 updated; main must remain unmerged.
+
+## Final integration follow-up
+
+PR #435 merged into staging at `faaa48cd404425ff5d1e43fd93151eac33342d02` under HENERALPEPITO. The exact staging alias became READY at that SHA in `iad1`, deployment `dpl_GVRdrA6ZLvND45iwsHmQHW9XGSDR`; draft PR #433 was updated and remains unmerged.
+
+A real post-deployment Documents check waited for the visible candidate tab navigation and received only the Documents profile projection (HTTP 200; one 2,179.8 ms API sample), rather than treating a partial network-idle sample as readiness. A live Documents → Applications → Documents → Applications interaction observed one request per uncached projection and zero profile requests on the cached return. However, first Applications selection took 4,935 ms and cached return took 2,388 ms: the server navigation itself still added latency.
+
+The follow-up therefore changes only client-owned Candidate/Activity tab query updates to the installed Next.js native History API integration, preserving other query parameters and replacement-history behavior. It also invalidates all Candidate profile projections after document mutations, scopes the calendar tab cache by tenant, and connects that cache to the existing shared account/tenant reset boundary. Regression cases cover reset, tenant change, obsolete transport, mutation ordering, and preserved navigation context.
+
+The complete suite with the cache-context fix passed **5,210 tests, zero failures, 23 skipped** across 865 files. Subsequent final native-history and mutation-invalidation edits passed **33 focused tests** across five suites; two added cases are included in that focused result, not claimed as part of the 5,210 full-run count. Changed follow-up sources pass ESLint with zero errors. The frozen follow-up production build is checked separately before staging merge. These results do not close the remaining full-audit/role-matrix gaps above.

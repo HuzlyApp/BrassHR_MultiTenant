@@ -1,0 +1,54 @@
+{
+  "readiness": {
+    "ready": true,
+    "path": "/admin_recruiter/candidates/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+    "headings": [
+      "QA-TEST Roundfourteen Barnabydouble",
+      "Resume Submitted",
+      "Documents"
+    ],
+    "alerts": [
+      ""
+    ],
+    "resources": [
+      {
+        "path": "/api/admin/candidates/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile",
+        "view": "documents",
+        "tab": null,
+        "status": 200,
+        "ms": 2179.8000000715256
+      },
+      {
+        "path": "/api/admin/effective-branding",
+        "view": null,
+        "tab": null,
+        "status": 200,
+        "ms": 1996.5
+      },
+      {
+        "path": "/api/admin/header-data",
+        "view": null,
+        "tab": null,
+        "status": 200,
+        "ms": 2243
+      }
+    ]
+  },
+  "tabInteraction": {
+    "firstApplicationsMs": 4935,
+    "returnApplicationsMs": 2388,
+    "requests": [
+      {
+        "view": "applications",
+        "status": 200
+      },
+      {
+        "view": "documents",
+        "status": 200
+      }
+    ],
+    "requestsOnCachedReturn": 0
+  },
+  "deploymentSha": "faaa48cd404425ff5d1e43fd93151eac33342d02",
+  "note": "Before the native-history follow-up; measured samples, not population percentiles."
+}

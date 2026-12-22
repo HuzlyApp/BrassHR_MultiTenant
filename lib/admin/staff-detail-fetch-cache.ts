@@ -6,6 +6,7 @@
 
 export const STAFF_DETAIL_CACHE_TTL_MS = 30_000;
 export const STAFF_DETAIL_TIMEOUT_MS = 15_000;
+export const STAFF_DETAIL_CACHE_RESET_EVENT = "brasshr:staff-detail-cache-reset";
 
 type CacheEntry<T> = {
   expiresAt: number;
@@ -43,6 +44,7 @@ export function invalidateStaffDetailCache(match?: string): void {
   if (!match) {
     memory.clear();
     inFlight.clear();
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(STAFF_DETAIL_CACHE_RESET_EVENT));
     return;
   }
   for (const key of [...memory.keys()]) {
