@@ -34,20 +34,29 @@ describe("schedule form feedback", () => {
     expect(document.querySelector(".schedule-calendar-scroll")).toHaveClass("min-h-0", "flex-1", "overflow-auto");
     fireEvent.click(screen.getByRole("button", { name: "2 Weeks" }));
     await waitFor(() => {
-      const latest = mocks.fetch.mock.calls.filter(([url]) => String(url).includes("/scheduling/week?")).at(-1);
-      const params = new URL(String(latest?.[0]), "https://brasshr.test").searchParams;
-      expect((Date.parse(params.get("end")!) - Date.parse(params.get("start")!)) / 86_400_000).toBe(13);
+      const matched = mocks.fetch.mock.calls.some(([url]) => {
+        if (!String(url).includes("/scheduling/week?") || !String(url).includes("scope=grid")) return false;
+        const params = new URL(String(url), "https://brasshr.test").searchParams;
+        return (Date.parse(params.get("end")!) - Date.parse(params.get("start")!)) / 86_400_000 === 13;
+      });
+      expect(matched).toBe(true);
     });
     fireEvent.click(screen.getByRole("button", { name: "Day" }));
     await waitFor(() => {
-      const latest = mocks.fetch.mock.calls.filter(([url]) => String(url).includes("/scheduling/week?")).at(-1);
-      const params = new URL(String(latest?.[0]), "https://brasshr.test").searchParams;
-      expect(params.get("start")).toBe(params.get("end"));
+      const matched = mocks.fetch.mock.calls.some(([url]) => {
+        if (!String(url).includes("/scheduling/week?") || !String(url).includes("scope=grid")) return false;
+        const params = new URL(String(url), "https://brasshr.test").searchParams;
+        return params.get("start") === params.get("end");
+      });
+      expect(matched).toBe(true);
     });
     fireEvent.click(screen.getByRole("button", { name: "Today", exact: true }));
     await waitFor(() => {
-      const latest = mocks.fetch.mock.calls.filter(([url]) => String(url).includes("/scheduling/week?")).at(-1);
-      expect(new URL(String(latest?.[0]), "https://brasshr.test").searchParams.get("start")).toBe(easternDateString(new Date()));
+      const matched = mocks.fetch.mock.calls.some(([url]) => {
+        if (!String(url).includes("/scheduling/week?") || !String(url).includes("scope=grid")) return false;
+        return new URL(String(url), "https://brasshr.test").searchParams.get("start") === easternDateString(new Date());
+      });
+      expect(matched).toBe(true);
     });
     fireEvent.click(screen.getByRole("button", { name: "Month" }));
     expect(screen.getByRole("button", { name: "Month" })).toHaveAttribute("aria-pressed", "true");
@@ -524,6 +533,7 @@ describe("coverage grid (Week View)", () => {
     fireEvent.click(screen.getByRole("button", { name: "More ways to add" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Quick add for a day…" }));
     const quickAdd = screen.getByRole("dialog", { name: "Quick add" });
+    expect(within(quickAdd).getByRole("combobox", { name: "Time" }).closest(".grid")).toHaveClass("grid-cols-2");
     expect(within(quickAdd).getByRole("button", { name: "Post as open shift" })).toBeDisabled();
     fireEvent.change(within(quickAdd).getByRole("combobox", { name: "Facility" }), { target: { value: "fac-1" } });
     fireEvent.change(within(quickAdd).getByRole("combobox", { name: "Position" }), { target: { value: "Registered Nurse" } });
@@ -798,5 +808,15 @@ it("stores create-shift details including break, tags, rates, and repeat", async
       ratePerHour: 28,
       billRatePerHour: 46,
     });
+  });
+});
+
+it("loads coverage shifts before the worker directory", async () => {
+  render(<SchedulePageClient />);
+  await screen.findByRole("status");
+  const weekCalls = mocks.fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("/scheduling/week?"));
+  expect(weekCalls.some((url) => url.includes("scope=grid"))).toBe(true);
+  await waitFor(() => {
+    expect(mocks.fetch.mock.calls.some(([url]) => String(url).includes("scope=workers"))).toBe(true);
   });
 });

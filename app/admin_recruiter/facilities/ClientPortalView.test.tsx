@@ -22,7 +22,10 @@ it.each(CLIENT_PORTAL_VIEWS)("opens $label with the correct data endpoint", asyn
   const fetch = mockFetch(); render(<ClientPortalView view={view.key} />);
   expect(screen.getByRole("heading", { name: view.label })).toBeInTheDocument();
   await screen.findByText("Care Client · Your assigned facilities");
-  expect(fetch).toHaveBeenCalledWith(`/api/admin/facility-portal?view=${view.key}`, expect.objectContaining({ cache: "no-store" }));
+  const expected = view.key === "schedule"
+    ? expect.stringMatching(/^\/api\/admin\/facility-portal\?view=schedule&start=\d{4}-\d{2}-\d{2}&end=\d{4}-\d{2}-\d{2}$/)
+    : `/api/admin/facility-portal?view=${view.key}`;
+  expect(fetch).toHaveBeenCalledWith(expected, expect.objectContaining({ cache: "no-store" }));
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });
 it("filters candidates by facility and search and opens the scoped profile", async () => {

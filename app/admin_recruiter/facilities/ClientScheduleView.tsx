@@ -46,6 +46,7 @@ type ClientScheduleViewProps = {
   attendanceLogs: ClientAttendanceLog[];
   selectedFacilityId: string;
   loading?: boolean;
+  onVisibleRangeChange?: (start: string, end: string) => void;
 };
 
 type GroupedRow = {
@@ -77,6 +78,7 @@ export default function ClientScheduleView({
   attendanceLogs,
   selectedFacilityId,
   loading = false,
+  onVisibleRangeChange,
 }: ClientScheduleViewProps) {
   const todayAnchor = useMemo(() => startOfEasternDay(new Date()), []);
   const todayKey = useMemo(() => easternDateString(todayAnchor), [todayAnchor]);
@@ -94,6 +96,12 @@ export default function ClientScheduleView({
   const weekDayKeys = useMemo(() => weekDays.map((d) => easternDateString(d)), [weekDays]);
   const weekStartKey = weekDayKeys[0];
   const weekEndKey = weekDayKeys[6];
+
+  useEffect(() => {
+    if (!onVisibleRangeChange) return;
+    if (tab === "today") onVisibleRangeChange(todayKey, todayKey);
+    else onVisibleRangeChange(weekStartKey, weekEndKey);
+  }, [onVisibleRangeChange, tab, todayKey, weekEndKey, weekStartKey]);
 
   const scopedShifts = useMemo(() => {
     const q = search.trim().toLowerCase();

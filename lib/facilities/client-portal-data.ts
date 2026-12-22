@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FacilityWorkspace } from "./workspace-types";
 import type { ClientPortalView } from "./client-portal-nav";
 import { loadClientCommercialData, type ClientCommercialData } from "./client-commercial-data";
-import { easternDateString } from "@/lib/datetime/eastern";
+import { addEasternDays, easternDateString, startOfEasternWeek } from "@/lib/datetime/eastern";
 import type { ShiftRepeatRule, ShiftStatus } from "@/lib/scheduling/employee-schedule";
 
 export type ClientTimesheetEntry = {
@@ -51,6 +51,16 @@ export type ClientPortalData = FacilityWorkspace & {
   portalUser?: { id: string; first_name: string | null; last_name: string | null } | null;
 };
 
+export type ClientScheduleRange = { start: string; end: string };
+
+export function currentClientScheduleRange(now = new Date()): ClientScheduleRange {
+  const start = startOfEasternWeek(now);
+  return {
+    start: easternDateString(start),
+    end: easternDateString(addEasternDays(start, 6)),
+  };
+}
+
 const CLIENT_SHIFT_EXTENDED_COLUMNS =
   "id,worker_id,work_date,start_time,end_time,title,facility_id,department_id,notes,status,confirmed_at,callout_at,callout_reason,tags,unpaid_break_minutes,repeat_rule";
 const CLIENT_SHIFT_BASE_COLUMNS =
@@ -62,7 +72,7 @@ function isMissingColumnError(error: unknown): boolean {
 }
 
 /** Called only after the workspace RPC validates the actor and returns their facilities. */
-export async function loadClientPortalData(sb: SupabaseClient, tenantId: string, actorId: string, workspace: FacilityWorkspace, view: ClientPortalView): Promise<ClientPortalData> {
+export async function loadClientPortalData(sb: SupabaseClient, tenantId: string, actorId: string, workspace: FacilityWorkspace, view: ClientPortalView, range?: ClientScheduleRange): Promise<ClientPortalData> {
   const ids = workspace.facilities.map(f => f.id);
   if (view === "users-roles") {
     const user = await sb.from("users").select("id,first_name,last_name").eq("tenant_id", tenantId).eq("id", actorId).maybeSingle();
@@ -71,12 +81,15 @@ export async function loadClientPortalData(sb: SupabaseClient, tenantId: string,
   }
   if (!ids.length) return { ...workspace, commercial: {staffRequests:[],invoices:[],budgets:[]}, timesheetEntries: [], scheduleShifts: [], attendanceLogs: [], activity: [] };
   if (view === "schedule") {
+    const scheduleRange = range ?? currentClientScheduleRange();
     const firstQuery = await sb
       .from("employee_schedule_shifts")
       .select(CLIENT_SHIFT_EXTENDED_COLUMNS)
       .eq("tenant_id", tenantId)
       .eq("is_published", true)
       .in("facility_id", ids)
+      .gte("work_date", scheduleRange.start)
+      .lte("work_date", scheduleRange.end)
       .order("work_date", { ascending: true })
       .order("start_time", { ascending: true })
       .limit(400);
@@ -89,6 +102,8 @@ export async function loadClientPortalData(sb: SupabaseClient, tenantId: string,
         .select(CLIENT_SHIFT_BASE_COLUMNS)
         .eq("tenant_id", tenantId)
         .in("facility_id", ids)
+        .gte("work_date", scheduleRange.start)
+        .lte("work_date", scheduleRange.end)
         .order("work_date", { ascending: true })
         .order("start_time", { ascending: true })
         .limit(400);

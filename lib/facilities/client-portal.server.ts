@@ -4,7 +4,7 @@ import { getCachedStaffTenantScope } from "@/lib/auth/cached-staff-auth";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { requireStaffingEdition } from "@/lib/tenant/smb-gating";
 import { loadClientFacilityRoster } from "./client-roster";
-import { loadClientPortalData, type ClientPortalData } from "./client-portal-data";
+import { currentClientScheduleRange, loadClientPortalData, type ClientPortalData } from "./client-portal-data";
 import type { ClientPortalView } from "./client-portal-nav";
 import type { FacilityWorkspace } from "./workspace-types";
 
@@ -20,7 +20,14 @@ export async function loadClientPortalInitialData(auth: StaffApiAuthContext, vie
     const result = await sb.rpc("facility_workspace", { p_actor: auth.userId, p_tenant: scope.tenantId, p_facility: null, p_action: "view", p_payload: {} });
     if (result.error || !result.data?.isClient) throw new Error("Client facility access denied");
     const workspace = await loadClientFacilityRoster(sb, scope.tenantId, result.data as FacilityWorkspace);
-    const initialData = await loadClientPortalData(sb, scope.tenantId, auth.userId, workspace, view);
+    const initialData = await loadClientPortalData(
+      sb,
+      scope.tenantId,
+      auth.userId,
+      workspace,
+      view,
+      view === "schedule" ? currentClientScheduleRange() : undefined,
+    );
     return { initialData, initialError: "" };
   } catch (error) {
     console.error("[client-portal-page]", error instanceof Error ? error.message : "Client data unavailable");
