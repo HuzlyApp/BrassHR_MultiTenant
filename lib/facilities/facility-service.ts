@@ -22,6 +22,8 @@ import type {
   FacilityListItem,
 } from "./types";
 import { logFacilityTenantDebug } from "./tenant-scope";
+import { saveFacilityLocationSettings } from "./location-service";
+import { normalizeClockInRadius, normalizeLocationStatus, normalizeLocationTimezone, parseLocationDepartments } from "./location-fields";
 
 type FacilityRow = {
   id: string;
@@ -420,20 +422,47 @@ export async function createFacility(
     assignToWorkerAuthId: options?.assignToWorkerAuthId ?? null,
   });
 
-  const { data: facility, error: facilityError } = await supabase
+  const locationInsert = {
+    tenant_id: tenantId,
+    client_id: clientId,
+    name: input.name.trim(),
+    address,
+    phone,
+    about,
+    timezone: normalizeLocationTimezone(input.timezone),
+    clock_in_radius_meters: normalizeClockInRadius(input.clockInRadiusMeters ?? 150),
+    location_status: normalizeLocationStatus(input.status),
+  };
+  let { data: facility, error: facilityError } = await supabase
     .from("facility")
-    .insert({
-      tenant_id: tenantId,
-      client_id: clientId,
-      name: input.name.trim(),
-      address,
-      phone,
-      about,
-    })
+    .insert(locationInsert)
     .select("id, name, address, phone, about, created_at")
     .single();
 
+  if (facilityError && /timezone|clock_in_radius_meters|location_status/i.test(facilityError.message ?? "")) {
+    const retry = await supabase
+      .from("facility")
+      .insert({
+        tenant_id: tenantId,
+        client_id: clientId,
+        name: input.name.trim(),
+        address,
+        phone,
+        about,
+      })
+      .select("id, name, address, phone, about, created_at")
+      .single();
+    facility = retry.data;
+    facilityError = retry.error;
+  }
+
   if (facilityError) throw facilityError;
+  if (!facility?.id) throw new FacilityValidationError("Could not create the location.");
+
+  await saveFacilityLocationSettings(supabase, tenantId, String(facility.id), {
+    departments: parseLocationDepartments(input.departments ?? []),
+    status: normalizeLocationStatus(input.status),
+  });
 
   let assigned = false;
   let assignmentId: string | undefined;

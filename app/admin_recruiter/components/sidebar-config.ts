@@ -310,7 +310,7 @@ export const CLIENT_CHILDREN: SidebarLink[] = [
     matchPrefixes: [CLIENTS_ROUTE],
   },
   {
-    label: "Facilities",
+    label: "Locations",
     href: FACILITIES_ROUTE,
     matchPrefixes: [FACILITIES_ROUTE],
   },
@@ -706,7 +706,7 @@ export const GOD_ADMIN_SIDEBAR_SECTIONS: SidebarSection[] = [
     children: [
       { label: "All Clients", href: "/godadmin/tenants", matchPrefixes: ["/godadmin/tenants", "/godadmin"] },
       { label: "Clients", href: CLIENTS_ROUTE, matchPrefixes: [CLIENTS_ROUTE] },
-      { label: "Facilities", href: FACILITIES_ROUTE, matchPrefixes: [FACILITIES_ROUTE] },
+      { label: "Locations", href: FACILITIES_ROUTE, matchPrefixes: [FACILITIES_ROUTE] },
       { label: "Assignments", href: "#", matchPrefixes: [], disabled: true },
     ],
   },

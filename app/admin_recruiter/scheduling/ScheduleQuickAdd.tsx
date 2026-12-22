@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Bell, User, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Bell, ChevronDown, User, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   addEasternDays,
@@ -113,6 +113,47 @@ function departmentForPosition(
     }
   }
   return "";
+}
+
+const QUICK_ADD_WIDTH = 380;
+
+function QuickAddSelect({
+  label,
+  value,
+  disabled,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  const selected = Boolean(value);
+  return (
+    <span className="relative mt-1.5 block">
+      <select
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className={`h-9 w-full appearance-none rounded-[8px] border bg-white py-0 pl-3 pr-10 text-xs outline-none transition ${
+          disabled
+            ? "cursor-not-allowed border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8]"
+            : selected
+              ? "cursor-pointer border-[#CBD5E1] font-medium text-[#0F172A] hover:border-[#94A3B8] focus:border-[color:var(--brand-secondary,#012352)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_14%,transparent)]"
+              : "cursor-pointer border-[#CBD5E1] text-[#64748B] hover:border-[#94A3B8] focus:border-[color:var(--brand-secondary,#012352)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_14%,transparent)]"
+        }`}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        aria-hidden
+        className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 ${disabled ? "text-[#CBD5E1]" : "text-[#64748B]"}`}
+      />
+    </span>
+  );
 }
 
 function headerLabel(dates: string[]) {
@@ -233,10 +274,10 @@ export default function ScheduleQuickAdd({
       ref={panelRef}
       role="dialog"
       aria-label="Quick add"
-      className="fixed z-[60] w-[300px] rounded-[12px] border border-[#E2E8F0] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.18)]"
-      style={{ left: "max(8px, calc(50% - 150px))", top: 120 }}
+      className="fixed z-[60] w-[min(380px,calc(100vw-16px))] rounded-[12px] border border-[#E2E8F0] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.18)]"
+      style={{ left: `max(8px, calc(50% - ${QUICK_ADD_WIDTH / 2}px))`, top: 120 }}
     >
-      <div className="flex items-start justify-between gap-2 border-b border-[#F1F5F9] px-3 py-2.5">
+      <div className="flex items-start justify-between gap-3 border-b border-[#F1F5F9] px-4 py-3">
         <div className="min-w-0">
           <div className="text-sm font-bold text-[#0F172A]">Quick add</div>
           <div className="truncate text-[11px] font-medium text-[#64748B]">{headerLabel(days.length ? days : [draft.date])}</div>
@@ -251,19 +292,17 @@ export default function ScheduleQuickAdd({
         </button>
       </div>
 
-      <div className="space-y-2.5 px-3 py-3">
+      <div className="space-y-3 px-4 py-3.5">
         <label className="block text-[11px] font-semibold text-[#475569]">
           {siteLabel}
-          <select
-            aria-label={siteLabel}
+          <QuickAddSelect
+            label={siteLabel}
             value={facilityId}
-            onChange={(event) => {
-              const next = event.target.value;
+            onChange={(next) => {
               setFacilityId(next);
               const nextPositions = positionsAtLocation(coverageGroups, next, "");
               setTitle((current) => (nextPositions.includes(current) ? current : ""));
             }}
-            className="mt-1 h-8 w-full cursor-pointer rounded-[8px] border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A]"
           >
             <option value="">Choose {siteLabel.toLowerCase()}…</option>
             {facilities.map((facility) => {
@@ -274,17 +313,16 @@ export default function ScheduleQuickAdd({
                 </option>
               );
             })}
-          </select>
+          </QuickAddSelect>
         </label>
 
         <label className="block text-[11px] font-semibold text-[#475569]">
           Position
-          <select
-            aria-label="Position"
+          <QuickAddSelect
+            label="Position"
             value={title}
             disabled={!facilityId}
-            onChange={(event) => setTitle(event.target.value)}
-            className="mt-1 h-8 w-full cursor-pointer rounded-[8px] border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+            onChange={setTitle}
           >
             <option value="">Choose position…</option>
             {positions.map((position) => (
@@ -292,49 +330,48 @@ export default function ScheduleQuickAdd({
                 {position}
               </option>
             ))}
-          </select>
+          </QuickAddSelect>
         </label>
 
-        <div className="grid grid-cols-[1fr_auto] gap-2">
+        <div className="grid grid-cols-[1fr_auto] gap-3">
           <label className="block text-[11px] font-semibold text-[#475569]">
             Time
-            <select
-              aria-label="Time"
+            <QuickAddSelect
+              label="Time"
               value={preset}
-              onChange={(event) => {
-                const next = PRESETS.find((item) => item.id === event.target.value) ?? PRESETS[0];
+              onChange={(value) => {
+                const next = PRESETS.find((item) => item.id === value) ?? PRESETS[0];
                 setPreset(next.id);
                 if (next.id !== "custom") {
                   setStartTime(next.start);
                   setEndTime(next.end);
                 }
               }}
-              className="mt-1 h-8 w-full cursor-pointer rounded-[8px] border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A]"
             >
               {PRESETS.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
                 </option>
               ))}
-            </select>
+            </QuickAddSelect>
           </label>
           <div className="text-[11px] font-semibold text-[#475569]">
             Slots
-            <div className="mt-1 inline-flex h-8 items-center rounded-[8px] border border-[#CBD5E1]">
+            <div className="mt-1.5 inline-flex h-9 items-center rounded-[8px] border border-[#CBD5E1]">
               <button
                 type="button"
                 aria-label="Decrease slots"
                 onClick={() => setSlots((value) => Math.max(1, value - 1))}
-                className="h-8 w-7 cursor-pointer text-sm font-bold text-[#334155]"
+                className="h-9 w-8 cursor-pointer text-sm font-bold text-[#334155]"
               >
                 −
               </button>
-              <span className="min-w-5 text-center text-xs font-bold text-[#0F172A]">{slots}</span>
+              <span className="min-w-6 text-center text-xs font-bold text-[#0F172A]">{slots}</span>
               <button
                 type="button"
                 aria-label="Increase slots"
                 onClick={() => setSlots((value) => Math.min(QUICK_ADD_MAX_SLOTS, value + 1))}
-                className="h-8 w-7 cursor-pointer text-sm font-bold text-[#334155]"
+                className="h-9 w-8 cursor-pointer text-sm font-bold text-[#334155]"
               >
                 +
               </button>
@@ -346,38 +383,28 @@ export default function ScheduleQuickAdd({
           <div className="grid grid-cols-2 gap-2">
             <label className="block text-[11px] font-semibold text-[#475569]">
               Start
-              <select
-                aria-label="Start"
-                value={startTime}
-                onChange={(event) => setStartTime(event.target.value)}
-                className="mt-1 h-8 w-full cursor-pointer rounded-[8px] border border-[#CBD5E1] bg-white px-2 text-xs"
-              >
+              <QuickAddSelect label="Start" value={startTime} onChange={setStartTime}>
                 {CLOCK_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </QuickAddSelect>
             </label>
             <label className="block text-[11px] font-semibold text-[#475569]">
               End
-              <select
-                aria-label="End"
-                value={endTime}
-                onChange={(event) => setEndTime(event.target.value)}
-                className="mt-1 h-8 w-full cursor-pointer rounded-[8px] border border-[#CBD5E1] bg-white px-2 text-xs"
-              >
+              <QuickAddSelect label="End" value={endTime} onChange={setEndTime}>
                 {CLOCK_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.value <= startTime ? `${option.label} (+1)` : option.label}
                   </option>
                 ))}
-              </select>
+              </QuickAddSelect>
             </label>
           </div>
         ) : null}
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <span className="mr-1 text-[11px] font-semibold text-[#475569]">Days</span>
           {chipDates.map((dateKey, index) => {
             const past = dateKey < todayKey;
@@ -391,7 +418,7 @@ export default function ScheduleQuickAdd({
                 disabled={past}
                 title={formatEastern(dateKey, { weekday: "long", month: "short", day: "numeric" })}
                 onClick={() => toggleDay(dateKey)}
-                className={`h-7 min-w-7 cursor-pointer rounded-full px-1 text-[10px] font-bold ${
+                className={`h-8 min-w-8 cursor-pointer rounded-full px-1.5 text-[11px] font-bold ${
                   past
                     ? "cursor-not-allowed bg-[#F1F5F9] text-[#CBD5E1]"
                     : on
@@ -423,16 +450,16 @@ export default function ScheduleQuickAdd({
             type="button"
             disabled={!ready}
             onClick={() => onPost(submitValue())}
-            className="inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-2 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Bell className="h-3.5 w-3.5" aria-hidden />
+            <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {postCount > 1 ? `Post ${postCount} open shifts` : "Post as open shift"}
           </button>
           <button
             type="button"
             disabled={!ready}
             onClick={() => onAssign(submitValue())}
-            className="inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#CBD5E1] px-2 text-[11px] font-semibold text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[#CBD5E1] px-3 text-xs font-semibold text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <User className="h-3.5 w-3.5" aria-hidden />
             Assign {workerLabel}…
