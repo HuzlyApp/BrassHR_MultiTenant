@@ -36,6 +36,9 @@ type SettingsSelectProps = {
   searchable?: boolean;
   searchPlaceholder?: string;
   placeholder?: string;
+  /** Keep the open menu at least this wide so longer options stay on one line. */
+  menuMinWidth?: number;
+  menuClassName?: string;
   /**
    * Fixed accent for selected/focus styles (e.g. Launch Pad navy `#012352`).
    * When set, tenant `--brand-secondary` is ignored.
@@ -61,6 +64,8 @@ export default function SettingsSelect({
   searchable = false,
   searchPlaceholder = "Search...",
   placeholder = "Select",
+  menuMinWidth,
+  menuClassName,
   accentHex,
 }: SettingsSelectProps) {
   const [open, setOpen] = useState(false);
@@ -104,7 +109,7 @@ export default function SettingsSelect({
     const trigger = triggerRef.current;
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
-    const width = Math.max(rect.width, 160);
+    const width = Math.max(rect.width, menuMinWidth ?? 0, 160);
     const spaceBelow = window.innerHeight - rect.bottom - 8;
     const spaceAbove = rect.top - 8;
     const preferUp = dropUp || (spaceBelow < 160 && spaceAbove > spaceBelow);
@@ -138,7 +143,7 @@ export default function SettingsSelect({
       visibility: "visible",
       pointerEvents: "auto",
     });
-  }, [dropUp]);
+  }, [dropUp, menuMinWidth]);
 
   useLayoutEffect(() => {
     resolveBrandSecondary();
@@ -222,7 +227,7 @@ export default function SettingsSelect({
                 ["--brand-secondary" as string]: brandSecondary,
               } as CSSProperties
             }
-            className="pointer-events-auto z-[300] flex flex-col overflow-hidden rounded-[8px] border border-[#CBD5E1] bg-white shadow-lg"
+            className={`pointer-events-auto z-[300] flex flex-col overflow-hidden rounded-[8px] border border-[#CBD5E1] bg-white shadow-lg ${menuClassName ?? ""}`}
           >
             {searchable ? (
               <div className="shrink-0 border-b border-[#F1F5F9] p-2">

@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, Phone, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { ListTableCheckbox } from "@/app/admin_recruiter/components/ListTableCheckbox";
+import SettingsSelect from "@/app/admin_recruiter/settings/SettingsSelect";
 import {
   changeMatchesScope,
   tallyPublishChanges,
@@ -113,6 +115,11 @@ export function SchedulePublishModal({
     return options;
   }, [review]);
 
+  const scopeMenuMinWidth = Math.max(
+    180,
+    (Math.max(16, ...scopeOptions.map((option) => option.label.length)) + 4) * 8
+  );
+
   const scopeLabel =
     scope === "all"
       ? ""
@@ -160,21 +167,20 @@ export function SchedulePublishModal({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <label className="block min-w-[220px] flex-1 text-sm font-semibold text-[#0F172A]">
-              Publish
-              <select
-                aria-label="Publish scope"
-                value={scopeKey(scope, scopeValue)}
-                onChange={(event) => applyScope(event.target.value)}
-                className="mt-1.5 h-10 w-full rounded-[10px] border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#0F172A]"
-              >
-                {scopeOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="text-sm font-semibold text-[#0F172A]">
+              <span className="block">Publish</span>
+              <div className="mt-1.5 inline-block max-w-full [&_button]:!h-10 [&_button]:!w-max [&_button]:max-w-full [&_button]:!justify-start [&_button]:!gap-2 [&_button>span]:!flex-none">
+                <SettingsSelect
+                  aria-label="Publish scope"
+                  value={scopeKey(scope, scopeValue)}
+                  onChange={applyScope}
+                  options={scopeOptions}
+                  menuMinWidth={scopeMenuMinWidth}
+                  menuClassName="[&_button]:whitespace-nowrap"
+                  triggerClassName="rounded-[10px] px-3 font-medium"
+                />
+              </div>
+            </div>
             <div className="flex flex-wrap gap-2 pb-0.5">
               <span className="rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#047857]">+{tally.add} added/posted</span>
               <span className="rounded-full bg-[#EFF6FF] px-2.5 py-1 text-xs font-semibold text-[#1D4ED8]">{tally.assign} assigned</span>
@@ -209,26 +215,27 @@ export function SchedulePublishModal({
                       return (
                         <label
                           key={change.id}
-                          className={`flex cursor-pointer items-start gap-3 rounded-[12px] border px-3.5 py-3 transition ${
-                            checked ? "border-[#E2E8F0] bg-white" : "border-[#F1F5F9] bg-[#F8FAFC] opacity-70"
+                          className={`flex cursor-pointer items-center gap-3 rounded-[12px] border px-3.5 py-3 transition ${
+                            checked
+                              ? "border-[color:var(--brand-secondary,#012352)] bg-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_6%,white)]"
+                              : "border-[#E2E8F0] bg-[#F8FAFC] opacity-55"
                           }`}
                         >
-                          <input
-                            type="checkbox"
-                            className="mt-1 h-4 w-4 accent-[#012352]"
+                          <ListTableCheckbox
+                            aria-label={`Select ${change.title}`}
                             checked={checked}
                             onChange={(event) =>
                               setSelected((current) => ({ ...current, [change.id]: event.target.checked }))
                             }
                           />
-                          <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full ${className}`}>
+                          <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${className}`}>
                             <Icon className="h-4 w-4" aria-hidden />
                           </span>
                           <span className="min-w-0 flex-1">
                             <b className="block text-sm font-semibold leading-5 text-[#0F172A]">{change.title}</b>
                             <small className="mt-1 block text-xs leading-5 text-[#64748B]">{change.subtitle}</small>
                           </span>
-                          <span className="shrink-0 pt-0.5 text-xs font-medium text-[#64748B]">
+                          <span className="shrink-0 text-xs font-medium text-[#64748B]">
                             {change.notifyCount ? `Notifies ${change.notifyCount}` : "No notification"}
                           </span>
                         </label>
