@@ -945,10 +945,13 @@ function RowCells({
                 className={`group flex w-full cursor-pointer select-none items-center justify-center rounded-[8px] border border-dashed transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-primary,#BC8B41)] ${
                   draggingThis
                     ? ""
-                    : "border-transparent bg-transparent text-lg text-[#E2E8F0] hover:border-[#E2E8F0] hover:bg-[#FAFBFD] hover:text-[color:var(--brand-primary,#BC8B41)]"
+                    : "border-[#E2E8F0] bg-transparent hover:border-[color:var(--brand-primary,#BC8B41)] hover:bg-[#FAFBFD]"
                 } ${compact ? "h-[46px]" : "h-16"}`}
               >
-                <Plus className="h-4 w-4" aria-hidden />
+                <span className="text-sm font-semibold tracking-wide text-[#CBD5E1] group-hover:hidden" aria-hidden>
+                  --
+                </span>
+                <Plus className="hidden h-4 w-4 text-[color:var(--brand-primary,#BC8B41)] group-hover:block" aria-hidden />
               </button>
             </div>
           );
