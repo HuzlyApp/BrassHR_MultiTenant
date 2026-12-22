@@ -85,7 +85,7 @@ describe("Launch Pad workspace provisioning", () => {
       expect(options.headers.cookie).toBe("session=owner");
       expect(mocks.sendEmail).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: "owner-1", email: "owner@example.com" }));
       expect(mocks.updateUserById).not.toHaveBeenCalled();
-      expect(mocks.register).toHaveBeenCalledWith(payload.subdomain, { origin: "https://brasshr.com" });
+      expect(mocks.register).toHaveBeenCalledWith(payload.subdomain, { origin: "https://brasshr.com", waitForHttps: true });
     }
   );
 

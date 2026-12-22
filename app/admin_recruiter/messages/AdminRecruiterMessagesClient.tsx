@@ -115,13 +115,16 @@ export default function AdminRecruiterMessagesClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { canEdit: canEditChat } = useModulePermission("chat");
-  const [activeTab, setActiveTab] = useState<ChatTab>("worker");
+  const [activeTab, setActiveTab] = useState<ChatTab>(() =>
+    searchParams.get("tab") === "support" || searchParams.get("ticket") ? "support" :
+      searchParams.get("tab") === "group" || searchParams.get("group") ? "group" : "worker"
+  );
   const {
     conversations,
     tenantId,
     isLoading: conversationsLoading,
     refetch: refetchConversations,
-  } = useStaffConversations();
+  } = useStaffConversations(activeTab === "worker");
   const markConversationRead = useMarkConversationRead();
   const [groups, setGroups] = useState<StaffGroupConversation[]>([]);
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(initialWorkerId ?? null);
@@ -155,32 +158,34 @@ export default function AdminRecruiterMessagesClient({
     []
   );
 
-  const loadGroups = useCallback(async () => {
+  const loadGroups = useCallback(async (signal?: AbortSignal) => {
+    setError(null);
     setGroupsLoading(true);
     try {
-      const res = await fetch("/api/admin/messages/groups", { cache: "no-store" });
+      const res = await fetch("/api/admin/messages/groups", { cache: "no-store", signal });
       const payload = (await res.json().catch(() => ({}))) as GroupsResponse;
       if (!res.ok) throw new Error(payload.error || "Could not load groups.");
-      setGroups(payload.groups ?? []);
+      if (!signal?.aborted) setGroups(payload.groups ?? []);
       return payload.groups ?? [];
     } finally {
-      setGroupsLoading(false);
+      if (!signal?.aborted) setGroupsLoading(false);
     }
   }, []);
 
-  const loadSupportTickets = useCallback(async () => {
+  const loadSupportTickets = useCallback(async (signal?: AbortSignal) => {
+    setError(null);
     setSupportLoading(true);
     try {
       const result = await safeFetchJson<{ tickets?: SupportTicketConversationItem[] }>(
         "/api/support-tickets",
-        { cache: "no-store", credentials: "include" }
+        { cache: "no-store", credentials: "include", signal }
       );
       if (!result.ok) throw new Error(result.error);
       const items = result.data.tickets ?? [];
-      setSupportTickets(items);
+      if (!signal?.aborted) setSupportTickets(items);
       return items;
     } finally {
-      setSupportLoading(false);
+      if (!signal?.aborted) setSupportLoading(false);
     }
   }, []);
 
@@ -207,9 +212,9 @@ export default function AdminRecruiterMessagesClient({
       setSelectedWorkerId(workerId);
       setSelectedGroupId(null);
     }
-    if (groupId) {
+    if (groupId || tab === "group") {
       setActiveTab("group");
-      setSelectedGroupId(groupId);
+      setSelectedGroupId(groupId ?? null);
       setSelectedWorkerId(null);
     }
     if (tab === "support" || ticketId) {
@@ -230,20 +235,24 @@ export default function AdminRecruiterMessagesClient({
 
   useEffect(() => {
     if (activeTab !== "group") return;
-    void loadGroups().catch((err) => {
-      setError(err instanceof Error ? err.message : "Could not load groups.");
+    const controller = new AbortController();
+    void loadGroups(controller.signal).catch((err) => {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not load groups.");
     });
+    return () => controller.abort();
   }, [activeTab, loadGroups]);
 
   useEffect(() => {
     if (activeTab !== "support") return;
-    void loadSupportTickets()
+    const controller = new AbortController();
+    void loadSupportTickets(controller.signal)
       .then((items) => {
-        setSelectedSupportTicketId((current) => current ?? items[0]?.id ?? null);
+        if (!controller.signal.aborted) setSelectedSupportTicketId((current) => current ?? items[0]?.id ?? null);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "Could not load support tickets.");
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not load support tickets.");
       });
+    return () => controller.abort();
   }, [activeTab, loadSupportTickets]);
 
   function handleTicketCreated(ticket: SupportTicketListItem) {
@@ -587,7 +596,7 @@ export default function AdminRecruiterMessagesClient({
             </>
           ) : (
             <div className="flex h-full min-h-[360px] flex-1 items-center justify-center bg-white px-6 text-center">
-              {loading || groupsLoading || supportLoading ? (
+              {(activeTab === "worker" ? loading : activeTab === "group" ? groupsLoading : supportLoading) ? (
                 <CandidateDetailLoader label="Loading..." className="min-h-0 bg-transparent py-0" />
               ) : (
                 <p className="max-w-sm text-sm text-[#64748B]">

@@ -1,0 +1,4443 @@
+{
+  "note": "Coverage manifest only; generate the complete module dependency evidence using scripts/audit-route-dependencies.mjs. Full pre-release output preserved locally under output/performance-audit-evidence.",
+  "routes": [
+    {
+      "file": "app/admin_recruiter/account/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/account",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/account/[tab]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/account/[tab]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/advanced-detail/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/advanced-detail/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/advanced-search/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/advanced-search",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/advanced-search/results/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/advanced-search/results",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/applications/add-candidate/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/applications/add-candidate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/applications/ai-analysis/[applicationId]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/applications/ai-analysis/[applicationId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 81
+    },
+    {
+      "file": "app/admin_recruiter/applications/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/applications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 111
+    },
+    {
+      "file": "app/admin_recruiter/applications/review/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/applications/review",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 81
+    },
+    {
+      "file": "app/admin_recruiter/applications/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/applications/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/approved/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/approved",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 100
+    },
+    {
+      "file": "app/admin_recruiter/approved-pending-conversion/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/approved-pending-conversion",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/attendance/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/attendance",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/calendar/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/calendar",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 74
+    },
+    {
+      "file": "app/admin_recruiter/calendar/shifts/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/calendar/shifts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 79
+    },
+    {
+      "file": "app/admin_recruiter/candidates/ai-analysis/[workerId]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/candidates/ai-analysis/[workerId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 82
+    },
+    {
+      "file": "app/admin_recruiter/candidates/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/candidates",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 113
+    },
+    {
+      "file": "app/admin_recruiter/candidates/[workerId]/hire-journey/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/candidates/[workerId]/hire-journey",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/candidates/[workerId]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/candidates/[workerId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 75
+    },
+    {
+      "file": "app/admin_recruiter/clients/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/clients",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 79
+    },
+    {
+      "file": "app/admin_recruiter/clients/portal/[view]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/clients/portal/[view]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 81
+    },
+    {
+      "file": "app/admin_recruiter/clients/[clientId]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/clients/[clientId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 74
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/home/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/home",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/onboarding-builder/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/onboarding-builder",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 90
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/onboarding-flows/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/onboarding-flows",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/financial-analytics/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/overview/financial-analytics",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/operational-insights/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/overview/operational-insights",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/overview",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/recruitment-analytics/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/overview/recruitment-analytics",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/workforce-analytics/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/overview/workforce-analytics",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/templates/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/templates",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/workflow-mappings/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/workflow-mappings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/workflowlibrary/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/dashboard/workflowlibrary",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 75
+    },
+    {
+      "file": "app/admin_recruiter/disapproved/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/disapproved",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 100
+    },
+    {
+      "file": "app/admin_recruiter/email-templates/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/email-templates",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/facilities/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/facilities",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 98
+    },
+    {
+      "file": "app/admin_recruiter/help-support/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/help-support",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 74
+    },
+    {
+      "file": "app/admin_recruiter/home/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/home",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 81
+    },
+    {
+      "file": "app/admin_recruiter/jobs/new/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/jobs/new",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 87
+    },
+    {
+      "file": "app/admin_recruiter/jobs/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/jobs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 144
+    },
+    {
+      "file": "app/admin_recruiter/jobs/[id]/edit/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/jobs/[id]/edit",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 87
+    },
+    {
+      "file": "app/admin_recruiter/jobs/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/jobs/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 86
+    },
+    {
+      "file": "app/admin_recruiter/launch-pad/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/launch-pad",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 87
+    },
+    {
+      "file": "app/admin_recruiter/legal-documents/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/legal-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/mail/compose/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/mail/compose",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/mail/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/mail",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 81
+    },
+    {
+      "file": "app/admin_recruiter/managers/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/managers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 75
+    },
+    {
+      "file": "app/admin_recruiter/messages/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/messages",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 81
+    },
+    {
+      "file": "app/admin_recruiter/messages/[conversationId]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/messages/[conversationId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 81
+    },
+    {
+      "file": "app/admin_recruiter/my-facilities/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/my-facilities",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/activities/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/activities",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/activities/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/activities/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 85
+    },
+    {
+      "file": "app/admin_recruiter/new/agreement/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/agreement/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/admin_recruiter/new/ai-analysis/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/ai-analysis/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 83
+    },
+    {
+      "file": "app/admin_recruiter/new/applicants/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/applicants",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/applications/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/applications/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 76
+    },
+    {
+      "file": "app/admin_recruiter/new/attachments/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/attachments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/attachments/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/attachments/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 78
+    },
+    {
+      "file": "app/admin_recruiter/new/authorization/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/authorization",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/authorization/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/authorization/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/admin_recruiter/new/checklist/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/checklist",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/new/checklist/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/checklist/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 74
+    },
+    {
+      "file": "app/admin_recruiter/new/facility-assignments/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/facility-assignments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/facility-assignments/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/facility-assignments/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 78
+    },
+    {
+      "file": "app/admin_recruiter/new/final-approval/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/final-approval/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 74
+    },
+    {
+      "file": "app/admin_recruiter/new/history/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/history",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/history/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/history/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/admin_recruiter/new/licenses/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/licenses/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 79
+    },
+    {
+      "file": "app/admin_recruiter/new/onboard-applicant/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/onboard-applicant/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/new/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 100
+    },
+    {
+      "file": "app/admin_recruiter/new/post-hire/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/post-hire/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 94
+    },
+    {
+      "file": "app/admin_recruiter/new/pre-hire/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/pre-hire/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 94
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/notes/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/profile/notes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/notes/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/profile/notes/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 74
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/resume/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/profile/resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/resume/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/profile/resume/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/profile/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 82
+    },
+    {
+      "file": "app/admin_recruiter/new/skill-assessments/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/skill-assessments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/new/skill-assessments/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/new/skill-assessments/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/admin_recruiter/notifications/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/notifications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/pending/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/pending",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 100
+    },
+    {
+      "file": "app/admin_recruiter/pre-approval/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/pre-approval",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 100
+    },
+    {
+      "file": "app/admin_recruiter/reports/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/reports",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/reports/team-productivity/employees/[employeeId]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/reports/team-productivity/employees/[employeeId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/reports/team-productivity/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/reports/team-productivity",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/scheduling/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/scheduling",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 79
+    },
+    {
+      "file": "app/admin_recruiter/scheduling/requests/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/scheduling/requests",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/scheduling/who-is-off/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/scheduling/who-is-off",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/settings/assessment/[professionId]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/settings/assessment/[professionId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 87
+    },
+    {
+      "file": "app/admin_recruiter/settings/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/settings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/settings/profession/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/settings/profession/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 92
+    },
+    {
+      "file": "app/admin_recruiter/settings/reports/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/settings/reports",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/settings/reports/[...slug]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/settings/reports/[...slug]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/settings/roles/new/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/settings/roles/new",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/admin_recruiter/settings/roles/success/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/settings/roles/success",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/settings/roles/[roleKey]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/settings/roles/[roleKey]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/admin_recruiter/settings/[section]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/settings/[section]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 74
+    },
+    {
+      "file": "app/admin_recruiter/support-tickets/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/support-tickets",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/template-builder/folder/[folderId]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/template-builder/folder/[folderId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 74
+    },
+    {
+      "file": "app/admin_recruiter/template-builder/new/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/template-builder/new",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 76
+    },
+    {
+      "file": "app/admin_recruiter/template-builder/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/template-builder",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 76
+    },
+    {
+      "file": "app/admin_recruiter/template-builder/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/template-builder/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 76
+    },
+    {
+      "file": "app/admin_recruiter/tickets/departments/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/tickets/departments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 75
+    },
+    {
+      "file": "app/admin_recruiter/tickets/knowledgebase/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/tickets/knowledgebase",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/tickets/support/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/tickets/support",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 77
+    },
+    {
+      "file": "app/admin_recruiter/timesheets/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/timesheets",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/workers/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/workers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 86
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/checklist/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/workers/[id]/checklist",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/workers/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/profile/notes/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/workers/[id]/profile/notes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/profile/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/workers/[id]/profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 102
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/profile/resume/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/workers/[id]/profile/resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/admin_recruiter/workflows/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/workflows",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 71
+    },
+    {
+      "file": "app/api/account/deactivate/route.ts",
+      "kind": "handler",
+      "route": "/api/account/deactivate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 7
+    },
+    {
+      "file": "app/api/account/email-change/confirm/route.ts",
+      "kind": "handler",
+      "route": "/api/account/email-change/confirm",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/account/email-change/request/route.ts",
+      "kind": "handler",
+      "route": "/api/account/email-change/request",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/account/password-change/confirm/route.ts",
+      "kind": "handler",
+      "route": "/api/account/password-change/confirm",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/account/password-change/request/route.ts",
+      "kind": "handler",
+      "route": "/api/account/password-change/request",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/account/phone-change/confirm/route.ts",
+      "kind": "handler",
+      "route": "/api/account/phone-change/confirm",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/account/phone-change/request/route.ts",
+      "kind": "handler",
+      "route": "/api/account/phone-change/request",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/account/profile-photo/route.ts",
+      "kind": "handler",
+      "route": "/api/account/profile-photo",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 4
+    },
+    {
+      "file": "app/api/account/settings/route.ts",
+      "kind": "handler",
+      "route": "/api/account/settings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 12
+    },
+    {
+      "file": "app/api/account/timezone-options/route.ts",
+      "kind": "handler",
+      "route": "/api/account/timezone-options",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 2
+    },
+    {
+      "file": "app/api/address/autocomplete/route.ts",
+      "kind": "handler",
+      "route": "/api/address/autocomplete",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 3
+    },
+    {
+      "file": "app/api/address/places/route.ts",
+      "kind": "handler",
+      "route": "/api/address/places",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 4
+    },
+    {
+      "file": "app/api/address/validate/route.ts",
+      "kind": "handler",
+      "route": "/api/address/validate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 3
+    },
+    {
+      "file": "app/api/admin/access/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/access",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/add-candidate-from-resume/parse/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/add-candidate-from-resume/parse",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 86
+    },
+    {
+      "file": "app/api/admin/add-candidate-from-resume/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/add-candidate-from-resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 86
+    },
+    {
+      "file": "app/api/admin/add-candidate-from-resume/upload/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/add-candidate-from-resume/upload",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/applicant-appointments/applications/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/applicant-appointments/applications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/admin/applicant-appointments/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/applicant-appointments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/applicant-appointments/slots/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/applicant-appointments/slots",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/admin/applicant-appointments/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/applicant-appointments/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/applicant-attendance/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/applicant-attendance",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/admin/application-status-groups/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/application-status-groups",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/application-status-groups/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/application-status-groups/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/application-status-stage-assignments/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/application-status-stage-assignments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/application-statuses/reorder/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/application-statuses/reorder",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/application-statuses/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/application-statuses",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/application-statuses/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/application-statuses/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/assessment-settings/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/assessment-settings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/branding/background/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/branding/background",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/branding/logo/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/branding/logo",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/admin/branding/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/branding",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/admin/business-info/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/business-info",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/candidates/claim/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/claim",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/communications/email/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/communications/email",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/communications/email/template-preview/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/communications/email/template-preview",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 48
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/communications/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/communications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/communications/sms/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/communications/sms",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/convert-worker/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/convert-worker",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 59
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/profile/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 75
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/reassign-workflow/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/reassign-workflow",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 33
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/workflow-phases/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/workflow-phases",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 104
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/workflow-steps/[stepId]/documents/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/workflow-steps/[stepId]/documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 101
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/workflow-steps/[stepId]/resync-firma/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/workflow-steps/[stepId]/resync-firma",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 102
+    },
+    {
+      "file": "app/api/admin/candidates/[workerId]/workflow-steps/[stepId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/candidates/[workerId]/workflow-steps/[stepId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 103
+    },
+    {
+      "file": "app/api/admin/clients/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/clients",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/clients/[clientId]/login/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/clients/[clientId]/login",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/clients/[clientId]/messages/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/clients/[clientId]/messages",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/clients/[clientId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/clients/[clientId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/dashboard-analytics/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/dashboard-analytics",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/dashboard-overview/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/dashboard-overview",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/admin/departments/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/departments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/departments/search/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/departments/search",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/departments/[id]/assignments/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/departments/[id]/assignments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/departments/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/departments/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/dialpad/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/dialpad",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/effective-branding/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/effective-branding",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/email-templates/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/email-templates",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/employment-workers/departments/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/employment-workers/departments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/employment-workers/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/employment-workers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/admin/employment-workers/[workerId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/employment-workers/[workerId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/facilities/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/facilities",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/facilities/[facilityId]/assignable-candidates/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/facilities/[facilityId]/assignable-candidates",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/admin/facilities/[facilityId]/assignments/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/facilities/[facilityId]/assignments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/facilities/[facilityId]/client/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/facilities/[facilityId]/client",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/facilities/[facilityId]/roster/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/facilities/[facilityId]/roster",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/facilities/[facilityId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/facilities/[facilityId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 23
+    },
+    {
+      "file": "app/api/admin/facility-assignments/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/facility-assignments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/facility-portal/people/[kind]/[personId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/facility-portal/people/[kind]/[personId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/facility-portal/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/facility-portal",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/faqs/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/faqs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/faqs/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/faqs/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/header-data/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/header-data",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/header-search/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/header-search",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/admin/hire-journey-theme/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/hire-journey-theme",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/hiring-area/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/hiring-area",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 23
+    },
+    {
+      "file": "app/api/admin/integrations/api-keys/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/integrations/api-keys",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/integrations/api-keys/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/integrations/api-keys/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/job-applications/claim/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/claim",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/job-applications/match-analysis/bulk/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/match-analysis/bulk",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/job-applications/metrics/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/metrics",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/job-applications/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 76
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/activity/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/activity",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/assignment/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/assignment",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/candidate-name/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/candidate-name",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/decision/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/decision",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/match-analysis/requirements/[requirementId]/notes/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/match-analysis/requirements/[requirementId]/notes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/match-analysis/requirements/[requirementId]/notes/[noteId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/match-analysis/requirements/[requirementId]/notes/[noteId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/match-analysis/requirements/[requirementId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/match-analysis/requirements/[requirementId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/match-analysis/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/match-analysis",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 31
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/match-analysis/submission-resume/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/match-analysis/submission-resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/msp-submission/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/msp-submission",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/reextract-contact/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/reextract-contact",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/remove/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/remove",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/resume/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 65
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/resume-history/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/resume-history",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/resume-text/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/resume-text",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/resumes/[resumeId]/parse/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/resumes/[resumeId]/parse",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/resumes/[resumeId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/resumes/[resumeId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/screening-answers/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/screening-answers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/status/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/status-history/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/status-history",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/job-applications/[id]/verified-information/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-applications/[id]/verified-information",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/job-options/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/job-options",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/jobs/generate-description/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/jobs/generate-description",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/jobs/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/jobs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 75
+    },
+    {
+      "file": "app/api/admin/jobs/workflow-preview/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/jobs/workflow-preview",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/api/admin/jobs/[id]/candidates/import/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/jobs/[id]/candidates/import",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 84
+    },
+    {
+      "file": "app/api/admin/jobs/[id]/duplicate/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/jobs/[id]/duplicate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/api/admin/jobs/[id]/pipeline-summary/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/jobs/[id]/pipeline-summary",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/jobs/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/jobs/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 75
+    },
+    {
+      "file": "app/api/admin/launch-pad/domain/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/launch-pad/domain",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/launch-pad/interests/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/launch-pad/interests",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/launch-pad/organization/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/launch-pad/organization",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/launch-pad/progress/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/launch-pad/progress",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/admin/legal-documents/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/legal-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/mail/drafts/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/mail/drafts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/mail/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/mail",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/match-analysis/providers/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/match-analysis/providers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/admin/messages/conversations/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/messages/conversations",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/admin/messages/conversations/[workerId]/read/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/messages/conversations/[workerId]/read",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/admin/messages/groups/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/messages/groups",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/messages/groups/[groupId]/members/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/messages/groups/[groupId]/members",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/messages/groups/[groupId]/messages/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/messages/groups/[groupId]/messages",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/messages/groups/[groupId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/messages/groups/[groupId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/messages/workers/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/messages/workers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/notification-settings/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/notification-settings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/notification-settings/subscriptions/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/notification-settings/subscriptions",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/onboarding/config/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding/config",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 31
+    },
+    {
+      "file": "app/api/admin/onboarding-builder/firma-templates/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-builder/firma-templates",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/onboarding-builder/publish/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-builder/publish",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 0
+    },
+    {
+      "file": "app/api/admin/onboarding-builder/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-builder",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 0
+    },
+    {
+      "file": "app/api/admin/onboarding-builder/save/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-builder/save",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 0
+    },
+    {
+      "file": "app/api/admin/onboarding-builder/steps-library/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-builder/steps-library",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/onboarding-flows/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-flows",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/onboarding-flows/[id]/required-documents/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-flows/[id]/required-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/onboarding-flows/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-flows/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 35
+    },
+    {
+      "file": "app/api/admin/onboarding-libraries/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-libraries",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/onboarding-libraries/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/onboarding-libraries/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/profession-documents/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/profession-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 23
+    },
+    {
+      "file": "app/api/admin/professions/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/professions",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/professions/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/professions/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/recruiter-data/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-data",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/recruiter-templates/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-templates",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/recruiter-templates/[id]/builder-session/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-templates/[id]/builder-session",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/admin/recruiter-templates/[id]/document/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-templates/[id]/document",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/admin/recruiter-templates/[id]/duplicate/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-templates/[id]/duplicate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/recruiter-templates/[id]/preview/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-templates/[id]/preview",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/recruiter-templates/[id]/publish/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-templates/[id]/publish",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/recruiter-templates/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-templates/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/recruiter-templates/[id]/signing-request/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-templates/[id]/signing-request",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/recruiter-templates/[id]/sync/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/recruiter-templates/[id]/sync",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/reports/team-productivity/employees/[employeeId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/reports/team-productivity/employees/[employeeId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/reports/team-productivity/export/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/reports/team-productivity/export",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/reports/team-productivity/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/reports/team-productivity",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/reports/team-productivity/sessions/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/reports/team-productivity/sessions",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/reports/team-productivity/settings/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/reports/team-productivity/settings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/roles/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/roles",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/roles/[roleKey]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/roles/[roleKey]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/admin/scheduling/availability/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/availability",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/scheduling/budgets/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/budgets",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/scheduling/day-notes/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/day-notes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/admin/scheduling/publish/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/publish",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/scheduling/swap-drop/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/swap-drop",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/scheduling/templates/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/templates",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/scheduling/week/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/week",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/scheduling/who-is-off/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/who-is-off",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/shift-calendar/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/shift-calendar",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/shifts/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/shifts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/skill-assessment-pdf/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/skill-assessment-pdf",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/skill-assessment-results/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/skill-assessment-results",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/smb-dashboard/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/smb-dashboard",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/stage-context-notes/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/stage-context-notes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/admin/task-settings/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/task-settings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/team-members/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/team-members",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/tenant-firma-settings/provision-workspace/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/tenant-firma-settings/provision-workspace",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 23
+    },
+    {
+      "file": "app/api/admin/tenant-firma-settings/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/tenant-firma-settings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/tenant-industries/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/tenant-industries",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/tenants/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/tenants",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/admin/timesheets/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/timesheets",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/users/facility-options/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/users/facility-options",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/users/invitations/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/users/invitations/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/users/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/users",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/users/[userId]/facility-access/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/users/[userId]/facility-access",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/admin/users/[userId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/users/[userId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/admin/view-as-tenant/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/view-as-tenant",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/worker-account-documents/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-account-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/worker-account-files/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-account-files",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/worker-account-licenses/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-account-licenses",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/worker-account-overview/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-account-overview",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 115
+    },
+    {
+      "file": "app/api/admin/worker-agreement/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-agreement",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/worker-agreement-upload-request/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-agreement-upload-request",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/worker-attachment-upload/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-attachment-upload",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 48
+    },
+    {
+      "file": "app/api/admin/worker-call-logs/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-call-logs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/worker-checklist/items/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-checklist/items",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/worker-checklist/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-checklist",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 109
+    },
+    {
+      "file": "app/api/admin/worker-checklist/screening/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-checklist/screening",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 0
+    },
+    {
+      "file": "app/api/admin/worker-credentials/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-credentials",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 23
+    },
+    {
+      "file": "app/api/admin/worker-document-review/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-document-review",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/worker-notes/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-notes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/worker-onboarding/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-onboarding",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 105
+    },
+    {
+      "file": "app/api/admin/worker-profile/field-options/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-profile/field-options",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/admin/worker-profile/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 121
+    },
+    {
+      "file": "app/api/admin/worker-profile-education/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-profile-education",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/worker-profile-experience/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-profile-experience",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/worker-profile-skills/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-profile-skills",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/worker-resume-preview/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/worker-resume-preview",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/workers/continuation-link/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workers/continuation-link",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 44
+    },
+    {
+      "file": "app/api/admin/workers/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/api/admin/workers/send-notification-email/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workers/send-notification-email",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 48
+    },
+    {
+      "file": "app/api/admin/workers/status/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workers/status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 47
+    },
+    {
+      "file": "app/api/admin/workers/[workerId]/application-status/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workers/[workerId]/application-status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/workers/[workerId]/assignment/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workers/[workerId]/assignment",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 23
+    },
+    {
+      "file": "app/api/admin/workflow-mappings/options/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workflow-mappings/options",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/workflow-mappings/resolve/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workflow-mappings/resolve",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/workflow-mappings/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workflow-mappings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/workflow-mappings/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workflow-mappings/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/workflow-templates/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workflow-templates",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/admin/workflow-templates/[id]/copy-to-workflow/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workflow-templates/[id]/copy-to-workflow",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/workflow-templates/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/workflow-templates/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/applicant-portal/about-me/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/about-me",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/applicant-portal/access/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/access",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 7
+    },
+    {
+      "file": "app/api/applicant-portal/account-overview/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/account-overview",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 108
+    },
+    {
+      "file": "app/api/applicant-portal/agreement/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/agreement",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/api/applicant-portal/agreement/upload/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/agreement/upload",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/applicant-portal/applications/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/applications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/api/applicant-portal/applications/[id]/continue/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/applications/[id]/continue",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 36
+    },
+    {
+      "file": "app/api/applicant-portal/applications/[id]/resume/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/applications/[id]/resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 63
+    },
+    {
+      "file": "app/api/applicant-portal/applications/[id]/summary/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/applications/[id]/summary",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/applicant-portal/appointments/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/appointments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 5
+    },
+    {
+      "file": "app/api/applicant-portal/attendance/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/attendance",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/applicant-portal/credentials/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/credentials",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/api/applicant-portal/documents/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 17
+    },
+    {
+      "file": "app/api/applicant-portal/files/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/files",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/api/applicant-portal/groups/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/groups",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/applicant-portal/groups/[groupId]/messages/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/groups/[groupId]/messages",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/applicant-portal/help/ask/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/help/ask",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/api/applicant-portal/help/faqs/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/help/faqs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/api/applicant-portal/help/support-ticket/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/help/support-ticket",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/applicant-portal/jobs/apply/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/jobs/apply",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 67
+    },
+    {
+      "file": "app/api/applicant-portal/licenses/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/licenses",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/applicant-portal/locations/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/locations",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 16
+    },
+    {
+      "file": "app/api/applicant-portal/lookup/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/lookup",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 4
+    },
+    {
+      "file": "app/api/applicant-portal/messages/ai-respond/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/messages/ai-respond",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/applicant-portal/messages/ai-ticket/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/messages/ai-ticket",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/applicant-portal/messages/attachment/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/messages/attachment",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 23
+    },
+    {
+      "file": "app/api/applicant-portal/messages/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/messages",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/applicant-portal/notes/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/notes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 5
+    },
+    {
+      "file": "app/api/applicant-portal/notifications/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/notifications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/applicant-portal/profile/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/applicant-portal/profile-photo/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/profile-photo",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/api/applicant-portal/profile-skills/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/profile-skills",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/api/applicant-portal/resumes/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/resumes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 62
+    },
+    {
+      "file": "app/api/applicant-portal/resumes/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/resumes/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 62
+    },
+    {
+      "file": "app/api/applicant-portal/saved-jobs/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/saved-jobs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/applicant-portal/schedule/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/schedule",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/api/applicant-portal/session/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/session",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/applicant-portal/setup-password/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/setup-password",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 11
+    },
+    {
+      "file": "app/api/applicant-portal/taskboard/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/taskboard",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 101
+    },
+    {
+      "file": "app/api/applicant-portal/user-settings/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/user-settings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/applications/[applicationId]/onboarding-workflow/route.ts",
+      "kind": "handler",
+      "route": "/api/applications/[applicationId]/onboarding-workflow",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 31
+    },
+    {
+      "file": "app/api/auth/forgot-password/check-email/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/forgot-password/check-email",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 5
+    },
+    {
+      "file": "app/api/auth/forgot-password/send/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/forgot-password/send",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 9
+    },
+    {
+      "file": "app/api/auth/god-admin/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/god-admin",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/auth/login-otp/assert-verified/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/login-otp/assert-verified",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 1
+    },
+    {
+      "file": "app/api/auth/login-otp/bind-session/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/login-otp/bind-session",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 5
+    },
+    {
+      "file": "app/api/auth/login-otp/send/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/login-otp/send",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/auth/login-otp/verify/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/login-otp/verify",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 6
+    },
+    {
+      "file": "app/api/auth/oauth/bind-session/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/oauth/bind-session",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/api/auth/password-setup-complete/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/password-setup-complete",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 9
+    },
+    {
+      "file": "app/api/auth/recruiter-onboarding-status/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/recruiter-onboarding-status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/auth/session-activity/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/session-activity",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 5
+    },
+    {
+      "file": "app/api/auth/setup-otp-template/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/setup-otp-template",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/auth/signup/begin-trial-session/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/signup/begin-trial-session",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 7
+    },
+    {
+      "file": "app/api/auth/signup/check-email/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/signup/check-email",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 5
+    },
+    {
+      "file": "app/api/auth/signup/oauth-complete/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/signup/oauth-complete",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 4
+    },
+    {
+      "file": "app/api/auth/signup/options/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/signup/options",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 1
+    },
+    {
+      "file": "app/api/auth/signup/prepare-trial/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/signup/prepare-trial",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 37
+    },
+    {
+      "file": "app/api/auth/signup/provision-smb/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/signup/provision-smb",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 39
+    },
+    {
+      "file": "app/api/auth/signup/resend-onboarding-link/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/signup/resend-onboarding-link",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 37
+    },
+    {
+      "file": "app/api/auth/signup/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/signup",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 4
+    },
+    {
+      "file": "app/api/auth/signup/trial-status/route.ts",
+      "kind": "handler",
+      "route": "/api/auth/signup/trial-status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 3
+    },
+    {
+      "file": "app/api/cron/close-expired-jobs/route.ts",
+      "kind": "handler",
+      "route": "/api/cron/close-expired-jobs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 57
+    },
+    {
+      "file": "app/api/cron/notifications/route.ts",
+      "kind": "handler",
+      "route": "/api/cron/notifications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 2
+    },
+    {
+      "file": "app/api/cron/notify-expired-profession-documents/route.ts",
+      "kind": "handler",
+      "route": "/api/cron/notify-expired-profession-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 12
+    },
+    {
+      "file": "app/api/godadmin/industry-prompts/route.ts",
+      "kind": "handler",
+      "route": "/api/godadmin/industry-prompts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/godadmin/prompt-catalog/route.ts",
+      "kind": "handler",
+      "route": "/api/godadmin/prompt-catalog",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/godadmin/service-area/overrides/route.ts",
+      "kind": "handler",
+      "route": "/api/godadmin/service-area/overrides",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 23
+    },
+    {
+      "file": "app/api/godadmin/service-area/policies/route.ts",
+      "kind": "handler",
+      "route": "/api/godadmin/service-area/policies",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/godadmin/service-area/policies/[id]/deactivate/route.ts",
+      "kind": "handler",
+      "route": "/api/godadmin/service-area/policies/[id]/deactivate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/godadmin/service-area/waitlist/route.ts",
+      "kind": "handler",
+      "route": "/api/godadmin/service-area/waitlist",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/godadmin/tenants/provision-firma-workspaces/route.ts",
+      "kind": "handler",
+      "route": "/api/godadmin/tenants/provision-firma-workspaces",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/godadmin/tenants/route.ts",
+      "kind": "handler",
+      "route": "/api/godadmin/tenants",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/godadmin/tenants/[tenantId]/deactivate/route.ts",
+      "kind": "handler",
+      "route": "/api/godadmin/tenants/[tenantId]/deactivate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/jobs/generate-description/route.ts",
+      "kind": "handler",
+      "route": "/api/jobs/generate-description",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 0
+    },
+    {
+      "file": "app/api/legal/documents/route.ts",
+      "kind": "handler",
+      "route": "/api/legal/documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 11
+    },
+    {
+      "file": "app/api/link/route.ts",
+      "kind": "handler",
+      "route": "/api/link",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/me/applications/route.ts",
+      "kind": "handler",
+      "route": "/api/me/applications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/onboarding/access-debug/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/access-debug",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/onboarding/agreement/upload/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/agreement/upload",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 46
+    },
+    {
+      "file": "app/api/onboarding/applicant-signing-profile/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/applicant-signing-profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 45
+    },
+    {
+      "file": "app/api/onboarding/application-status/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/application-status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 46
+    },
+    {
+      "file": "app/api/onboarding/check-email-free/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/check-email-free",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/onboarding/claim-application-session/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/claim-application-session",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 20
+    },
+    {
+      "file": "app/api/onboarding/complete/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/complete",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 52
+    },
+    {
+      "file": "app/api/onboarding/completion-status/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/completion-status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 70
+    },
+    {
+      "file": "app/api/onboarding/config/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/config",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 57
+    },
+    {
+      "file": "app/api/onboarding/continuation-session/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/continuation-session",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/onboarding/direct-deposit/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/direct-deposit",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 58
+    },
+    {
+      "file": "app/api/onboarding/documents/upload/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/documents/upload",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 45
+    },
+    {
+      "file": "app/api/onboarding/ensure-worker/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/ensure-worker",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 45
+    },
+    {
+      "file": "app/api/onboarding/extra-files/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/extra-files",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 48
+    },
+    {
+      "file": "app/api/onboarding/firma-sign/download/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/firma-sign/download",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 57
+    },
+    {
+      "file": "app/api/onboarding/firma-sign/session/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/firma-sign/session",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 67
+    },
+    {
+      "file": "app/api/onboarding/firma-sign/status/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/firma-sign/status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 80
+    },
+    {
+      "file": "app/api/onboarding/job-screening-answers/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/job-screening-answers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 77
+    },
+    {
+      "file": "app/api/onboarding/offer-details/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/offer-details",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 45
+    },
+    {
+      "file": "app/api/onboarding/preview-config/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/preview-config",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 45
+    },
+    {
+      "file": "app/api/onboarding/progress/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/progress",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 45
+    },
+    {
+      "file": "app/api/onboarding/progress/step/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/progress/step",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 88
+    },
+    {
+      "file": "app/api/onboarding/save-worker/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/save-worker",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 43
+    },
+    {
+      "file": "app/api/onboarding/send-application-emails/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/send-application-emails",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 52
+    },
+    {
+      "file": "app/api/onboarding/session/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/session",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/onboarding/skill-assessment/submit/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/skill-assessment/submit",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 44
+    },
+    {
+      "file": "app/api/onboarding/skill-assessment-catalog/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/skill-assessment-catalog",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/onboarding/skill-assessments-progress/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/skill-assessments-progress",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/onboarding/submit/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/submit",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 66
+    },
+    {
+      "file": "app/api/onboarding/submitted-documents/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/submitted-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 44
+    },
+    {
+      "file": "app/api/onboarding/upload-required-file/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/upload-required-file",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/onboarding/worker-documents/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/worker-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 44
+    },
+    {
+      "file": "app/api/onboarding/worker-notes/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/worker-notes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 46
+    },
+    {
+      "file": "app/api/onboarding/worker-references/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/worker-references",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 48
+    },
+    {
+      "file": "app/api/onboarding/worker-requirements/route.ts",
+      "kind": "handler",
+      "route": "/api/onboarding/worker-requirements",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 46
+    },
+    {
+      "file": "app/api/parse-resume/route.ts",
+      "kind": "handler",
+      "route": "/api/parse-resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 4
+    },
+    {
+      "file": "app/api/process-resume/route.ts",
+      "kind": "handler",
+      "route": "/api/process-resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 35
+    },
+    {
+      "file": "app/api/public/application-entry/route.ts",
+      "kind": "handler",
+      "route": "/api/public/application-entry",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 11
+    },
+    {
+      "file": "app/api/public/applications/link-profile/route.ts",
+      "kind": "handler",
+      "route": "/api/public/applications/link-profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/public/jobs/route.ts",
+      "kind": "handler",
+      "route": "/api/public/jobs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 63
+    },
+    {
+      "file": "app/api/public/jobs/[token]/route.ts",
+      "kind": "handler",
+      "route": "/api/public/jobs/[token]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 63
+    },
+    {
+      "file": "app/api/requisitions/[id]/duplicate/route.ts",
+      "kind": "handler",
+      "route": "/api/requisitions/[id]/duplicate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/api/requisitions/[id]/pipeline-summary/route.ts",
+      "kind": "handler",
+      "route": "/api/requisitions/[id]/pipeline-summary",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/requisitions/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/requisitions/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/api/resend/inbound/route.ts",
+      "kind": "handler",
+      "route": "/api/resend/inbound",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 6
+    },
+    {
+      "file": "app/api/resume-parse-status/route.ts",
+      "kind": "handler",
+      "route": "/api/resume-parse-status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/search-workers/route.ts",
+      "kind": "handler",
+      "route": "/api/search-workers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/send-document/route.ts",
+      "kind": "handler",
+      "route": "/api/send-document",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/service-area/evaluate/route.ts",
+      "kind": "handler",
+      "route": "/api/service-area/evaluate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 23
+    },
+    {
+      "file": "app/api/service-area/waitlist/route.ts",
+      "kind": "handler",
+      "route": "/api/service-area/waitlist",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/api/signeasy/create-embedded-sign/route.ts",
+      "kind": "handler",
+      "route": "/api/signeasy/create-embedded-sign",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 1
+    },
+    {
+      "file": "app/api/signeasy/route.ts",
+      "kind": "handler",
+      "route": "/api/signeasy",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/signup/primary-location/route.ts",
+      "kind": "handler",
+      "route": "/api/signup/primary-location",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 5
+    },
+    {
+      "file": "app/api/skill-categories/route.ts",
+      "kind": "handler",
+      "route": "/api/skill-categories",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 1
+    },
+    {
+      "file": "app/api/skill-questions/route.ts",
+      "kind": "handler",
+      "route": "/api/skill-questions",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 1
+    },
+    {
+      "file": "app/api/support-tickets/attachment/route.ts",
+      "kind": "handler",
+      "route": "/api/support-tickets/attachment",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/support-tickets/route.ts",
+      "kind": "handler",
+      "route": "/api/support-tickets",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/support-tickets/[id]/archive/route.ts",
+      "kind": "handler",
+      "route": "/api/support-tickets/[id]/archive",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/support-tickets/[id]/close/route.ts",
+      "kind": "handler",
+      "route": "/api/support-tickets/[id]/close",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/support-tickets/[id]/messages/route.ts",
+      "kind": "handler",
+      "route": "/api/support-tickets/[id]/messages",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/support-tickets/[id]/reopen/route.ts",
+      "kind": "handler",
+      "route": "/api/support-tickets/[id]/reopen",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/support-tickets/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/support-tickets/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/tenant/onboarding-steps/route.ts",
+      "kind": "handler",
+      "route": "/api/tenant/onboarding-steps",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/tenant-branding/route.ts",
+      "kind": "handler",
+      "route": "/api/tenant-branding",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 4
+    },
+    {
+      "file": "app/api/tenant-favicon/route.ts",
+      "kind": "handler",
+      "route": "/api/tenant-favicon",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 2
+    },
+    {
+      "file": "app/api/tenant-onboarding/business-info/route.ts",
+      "kind": "handler",
+      "route": "/api/tenant-onboarding/business-info",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 2
+    },
+    {
+      "file": "app/api/tenant-onboarding/check-subdomain/route.ts",
+      "kind": "handler",
+      "route": "/api/tenant-onboarding/check-subdomain",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 3
+    },
+    {
+      "file": "app/api/tenant-onboarding/complete/route.ts",
+      "kind": "handler",
+      "route": "/api/tenant-onboarding/complete",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 11
+    },
+    {
+      "file": "app/api/tenant-onboarding/save-onboarding-config/route.ts",
+      "kind": "handler",
+      "route": "/api/tenant-onboarding/save-onboarding-config",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/api/tenants/background/route.ts",
+      "kind": "handler",
+      "route": "/api/tenants/background",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/api/tenants/favicon/route.ts",
+      "kind": "handler",
+      "route": "/api/tenants/favicon",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/api/tenants/logo/route.ts",
+      "kind": "handler",
+      "route": "/api/tenants/logo",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/api/twilio/inbound/route.ts",
+      "kind": "handler",
+      "route": "/api/twilio/inbound",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 6
+    },
+    {
+      "file": "app/api/upload-resume/route.ts",
+      "kind": "handler",
+      "route": "/api/upload-resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 94
+    },
+    {
+      "file": "app/api/v1/admin/edition-features/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/admin/edition-features",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/v1/applicants/resume/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/applicants/resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/api/v1/applicants/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/applicants",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 0
+    },
+    {
+      "file": "app/api/v1/applicants/search/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/applicants/search",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 73
+    },
+    {
+      "file": "app/api/v1/clock-events/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/clock-events",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/v1/clock-ins/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/clock-ins",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/v1/departments/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/departments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/v1/departments/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/departments/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/api/v1/jobs/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/jobs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 61
+    },
+    {
+      "file": "app/api/v1/jobs/search/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/jobs/search",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 60
+    },
+    {
+      "file": "app/api/v1/me/permissions/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/me/permissions",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/v1/schedules/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/schedules",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 32
+    },
+    {
+      "file": "app/api/v1/schedules/who-is-off/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/schedules/who-is-off",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 32
+    },
+    {
+      "file": "app/api/v1/shifts/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/shifts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 31
+    },
+    {
+      "file": "app/api/v1/shifts/[id]/assignments/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/shifts/[id]/assignments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 32
+    },
+    {
+      "file": "app/api/v1/shifts/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/shifts/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 31
+    },
+    {
+      "file": "app/api/v1/tenant-holidays/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/tenant-holidays",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 32
+    },
+    {
+      "file": "app/api/v1/tenants/me/edition/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/tenants/me/edition",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/v1/tenants/me/feature-overrides/[feature_key]/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/tenants/me/feature-overrides/[feature_key]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/v1/tenants/me/features/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/tenants/me/features",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/v1/timesheets/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/timesheets",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/v1/timesheets/[id]/approve/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/timesheets/[id]/approve",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/v1/timesheets/[id]/reject/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/timesheets/[id]/reject",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/v1/timesheets/[id]/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/timesheets/[id]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/v1/timesheets/[id]/submit/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/timesheets/[id]/submit",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/v1/worker-requests/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/worker-requests",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/v1/worker-requests/[id]/approve/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/worker-requests/[id]/approve",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/v1/worker-requests/[id]/reject/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/worker-requests/[id]/reject",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/api/v1/[...catchall]/route.ts",
+      "kind": "handler",
+      "route": "/api/v1/[...catchall]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 0
+    },
+    {
+      "file": "app/api/verify-document/route.ts",
+      "kind": "handler",
+      "route": "/api/verify-document",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 3
+    },
+    {
+      "file": "app/api/verify-id/route.ts",
+      "kind": "handler",
+      "route": "/api/verify-id",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 2
+    },
+    {
+      "file": "app/api/webhooks/dialpad/[tenantId]/route.ts",
+      "kind": "handler",
+      "route": "/api/webhooks/dialpad/[tenantId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 3
+    },
+    {
+      "file": "app/api/worker-onboarding/entry/route.ts",
+      "kind": "handler",
+      "route": "/api/worker-onboarding/entry",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/worker-onboarding/route.ts",
+      "kind": "handler",
+      "route": "/api/worker-onboarding",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 0
+    },
+    {
+      "file": "app/api/workers/metrics/route.ts",
+      "kind": "handler",
+      "route": "/api/workers/metrics",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/api/workers/route.ts",
+      "kind": "handler",
+      "route": "/api/workers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 41
+    },
+    {
+      "file": "app/api/zoho/sync-onboarding-documents/route.ts",
+      "kind": "handler",
+      "route": "/api/zoho/sync-onboarding-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 2
+    },
+    {
+      "file": "app/application/add-references/page.tsx",
+      "kind": "page",
+      "route": "/application/add-references",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 42
+    },
+    {
+      "file": "app/application/add-resume/page.tsx",
+      "kind": "page",
+      "route": "/application/add-resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 43
+    },
+    {
+      "file": "app/application/add-resume-v2/page.tsx",
+      "kind": "page",
+      "route": "/application/add-resume-v2",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 40
+    },
+    {
+      "file": "app/application/agreement-signature/page.tsx",
+      "kind": "page",
+      "route": "/application/agreement-signature",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 46
+    },
+    {
+      "file": "app/application/applicant-dashboard/(worker-account)/documents/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 56
+    },
+    {
+      "file": "app/application/applicant-dashboard/(worker-account)/licenses/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/licenses",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 55
+    },
+    {
+      "file": "app/application/applicant-dashboard/(worker-account)/profile/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 59
+    },
+    {
+      "file": "app/application/applicant-dashboard/applications/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/applications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/applicant-dashboard/group-chat/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/group-chat",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 56
+    },
+    {
+      "file": "app/application/applicant-dashboard/help/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/help",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 52
+    },
+    {
+      "file": "app/application/applicant-dashboard/jobs/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/jobs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 57
+    },
+    {
+      "file": "app/application/applicant-dashboard/locations/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/locations",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/applicant-dashboard/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 52
+    },
+    {
+      "file": "app/application/applicant-dashboard/pay/earnings/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/pay/earnings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/applicant-dashboard/pay/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/pay",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 50
+    },
+    {
+      "file": "app/application/applicant-dashboard/pay/payslips/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/pay/payslips",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/applicant-dashboard/schedule/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/schedule",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 55
+    },
+    {
+      "file": "app/application/applicant-dashboard/schedule/timesheets/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/schedule/timesheets",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 50
+    },
+    {
+      "file": "app/application/applicant-dashboard/settings/account/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/settings/account",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/applicant-dashboard/settings/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/settings",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 50
+    },
+    {
+      "file": "app/application/applicant-dashboard/settings/profile/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/settings/profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/applicant-dashboard/taskboard/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/taskboard",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 52
+    },
+    {
+      "file": "app/application/applicant-dashboard/tickets/departments/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/tickets/departments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 53
+    },
+    {
+      "file": "app/application/applicant-dashboard/tickets/knowledgebase/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/tickets/knowledgebase",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 53
+    },
+    {
+      "file": "app/application/applicant-dashboard/tickets/page.tsx",
+      "kind": "page",
+      "route": "/application/applicant-dashboard/tickets",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 57
+    },
+    {
+      "file": "app/application/application-received/page.tsx",
+      "kind": "page",
+      "route": "/application/application-received",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 39
+    },
+    {
+      "file": "app/application/application-status/page.tsx",
+      "kind": "page",
+      "route": "/application/application-status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 46
+    },
+    {
+      "file": "app/application/application-summary/page.tsx",
+      "kind": "page",
+      "route": "/application/application-summary",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 43
+    },
+    {
+      "file": "app/application/authorizations-documents/page.tsx",
+      "kind": "page",
+      "route": "/application/authorizations-documents",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 45
+    },
+    {
+      "file": "app/application/candidate/account/page.tsx",
+      "kind": "page",
+      "route": "/application/candidate/account",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/candidate/applications/page.tsx",
+      "kind": "page",
+      "route": "/application/candidate/applications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 52
+    },
+    {
+      "file": "app/application/candidate/job-alerts/page.tsx",
+      "kind": "page",
+      "route": "/application/candidate/job-alerts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/candidate/jobs/page.tsx",
+      "kind": "page",
+      "route": "/application/candidate/jobs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 56
+    },
+    {
+      "file": "app/application/candidate/messages/page.tsx",
+      "kind": "page",
+      "route": "/application/candidate/messages",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 56
+    },
+    {
+      "file": "app/application/candidate/notifications/page.tsx",
+      "kind": "page",
+      "route": "/application/candidate/notifications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/candidate/page.tsx",
+      "kind": "page",
+      "route": "/application/candidate",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 50
+    },
+    {
+      "file": "app/application/candidate/profile/page.tsx",
+      "kind": "page",
+      "route": "/application/candidate/profile",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/candidate/resumes/page.tsx",
+      "kind": "page",
+      "route": "/application/candidate/resumes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/collect-extra-files/page.tsx",
+      "kind": "page",
+      "route": "/application/collect-extra-files",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 44
+    },
+    {
+      "file": "app/application/continue/route.ts",
+      "kind": "handler",
+      "route": "/application/continue",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 27
+    },
+    {
+      "file": "app/application/custom-step/[stepKey]/page.tsx",
+      "kind": "page",
+      "route": "/application/custom-step/[stepKey]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 51
+    },
+    {
+      "file": "app/application/document-received/page.tsx",
+      "kind": "page",
+      "route": "/application/document-received",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 39
+    },
+    {
+      "file": "app/application/e-signature/page.tsx",
+      "kind": "page",
+      "route": "/application/e-signature",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 38
+    },
+    {
+      "file": "app/application/employee-agreement/page.tsx",
+      "kind": "page",
+      "route": "/application/employee-agreement",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 39
+    },
+    {
+      "file": "app/application/firma-sign/page.tsx",
+      "kind": "page",
+      "route": "/application/firma-sign",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 43
+    },
+    {
+      "file": "app/application/home/page.tsx",
+      "kind": "page",
+      "route": "/application/home",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 52
+    },
+    {
+      "file": "app/application/identity-verification/page.tsx",
+      "kind": "page",
+      "route": "/application/identity-verification",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 43
+    },
+    {
+      "file": "app/application/job-screening/page.tsx",
+      "kind": "page",
+      "route": "/application/job-screening",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 41
+    },
+    {
+      "file": "app/application/onboarding/page.tsx",
+      "kind": "page",
+      "route": "/application/onboarding",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 40
+    },
+    {
+      "file": "app/application/parse-resume/page.tsx",
+      "kind": "page",
+      "route": "/application/parse-resume",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 38
+    },
+    {
+      "file": "app/application/post-hire-completion/page.tsx",
+      "kind": "page",
+      "route": "/application/post-hire-completion",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 42
+    },
+    {
+      "file": "app/application/pre-hire-completion/page.tsx",
+      "kind": "page",
+      "route": "/application/pre-hire-completion",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 42
+    },
+    {
+      "file": "app/application/professional-license/page.tsx",
+      "kind": "page",
+      "route": "/application/professional-license",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 45
+    },
+    {
+      "file": "app/application/profile-review/page.tsx",
+      "kind": "page",
+      "route": "/application/profile-review",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 44
+    },
+    {
+      "file": "app/application/reference-review/page.tsx",
+      "kind": "page",
+      "route": "/application/reference-review",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 41
+    },
+    {
+      "file": "app/application/resume-upload-success/page.tsx",
+      "kind": "page",
+      "route": "/application/resume-upload-success",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 43
+    },
+    {
+      "file": "app/application/skill-assessment/page.tsx",
+      "kind": "page",
+      "route": "/application/skill-assessment",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 44
+    },
+    {
+      "file": "app/application/skill-assessment/[category]/page.tsx",
+      "kind": "page",
+      "route": "/application/skill-assessment/[category]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 39
+    },
+    {
+      "file": "app/application/skill-quiz/[slug]/page.tsx",
+      "kind": "page",
+      "route": "/application/skill-quiz/[slug]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 47
+    },
+    {
+      "file": "app/application/skills-intro/page.tsx",
+      "kind": "page",
+      "route": "/application/skills-intro",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 42
+    },
+    {
+      "file": "app/application/success/page.tsx",
+      "kind": "page",
+      "route": "/application/success",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 40
+    },
+    {
+      "file": "app/application/terms-and-conditions/page.tsx",
+      "kind": "page",
+      "route": "/application/terms-and-conditions",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 39
+    },
+    {
+      "file": "app/application/upload-19-form/page.tsx",
+      "kind": "page",
+      "route": "/application/upload-19-form",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 40
+    },
+    {
+      "file": "app/application/upload-form/page.tsx",
+      "kind": "page",
+      "route": "/application/upload-form",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 39
+    },
+    {
+      "file": "app/application/verification-status/page.tsx",
+      "kind": "page",
+      "route": "/application/verification-status",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 40
+    },
+    {
+      "file": "app/apply/page.tsx",
+      "kind": "page",
+      "route": "/apply",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 41
+    },
+    {
+      "file": "app/auth/callback/route.ts",
+      "kind": "handler",
+      "route": "/auth/callback",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 17
+    },
+    {
+      "file": "app/auth/callback/workspace/route.ts",
+      "kind": "handler",
+      "route": "/auth/callback/workspace",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 6
+    },
+    {
+      "file": "app/braas-hr/dashboard/onboarding-builder/page.tsx",
+      "kind": "page",
+      "route": "/braas-hr/dashboard/onboarding-builder",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 33
+    },
+    {
+      "file": "app/braas-hr/dashboard/onboarding-flows/page.tsx",
+      "kind": "page",
+      "route": "/braas-hr/dashboard/onboarding-flows",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/braas-hr/dashboard/page.tsx",
+      "kind": "page",
+      "route": "/braas-hr/dashboard",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/braas-hr/dashboard/workflowlibrary/page.tsx",
+      "kind": "page",
+      "route": "/braas-hr/dashboard/workflowlibrary",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/candidate-access/page.tsx",
+      "kind": "page",
+      "route": "/candidate-access",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/candidate-signin/page.tsx",
+      "kind": "page",
+      "route": "/candidate-signin",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/careers/[tenant]/page.tsx",
+      "kind": "page",
+      "route": "/careers/[tenant]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/firma-signing-assets/[[...path]]/route.ts",
+      "kind": "handler",
+      "route": "/firma-signing-assets/[[...path]]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 3
+    },
+    {
+      "file": "app/forgot/page.tsx",
+      "kind": "page",
+      "route": "/forgot",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/godadmin/industry-prompts/page.tsx",
+      "kind": "page",
+      "route": "/godadmin/industry-prompts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/godadmin/industry-prompts/[industryKey]/page.tsx",
+      "kind": "page",
+      "route": "/godadmin/industry-prompts/[industryKey]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 17
+    },
+    {
+      "file": "app/godadmin/page.tsx",
+      "kind": "page",
+      "route": "/godadmin",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/godadmin/prompt-catalog/page.tsx",
+      "kind": "page",
+      "route": "/godadmin/prompt-catalog",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/godadmin/service-area/page.tsx",
+      "kind": "page",
+      "route": "/godadmin/service-area",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/godadmin/tenants/page.tsx",
+      "kind": "page",
+      "route": "/godadmin/tenants",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 16
+    },
+    {
+      "file": "app/godadmin/tenants/[tenantId]/view/route.ts",
+      "kind": "handler",
+      "route": "/godadmin/tenants/[tenantId]/view",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/jobs/page.tsx",
+      "kind": "page",
+      "route": "/jobs",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 19
+    },
+    {
+      "file": "app/jobs/[token]/page.tsx",
+      "kind": "page",
+      "route": "/jobs/[token]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 79
+    },
+    {
+      "file": "app/legal/applicant-terms/page.tsx",
+      "kind": "page",
+      "route": "/legal/applicant-terms",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/legal/data-processing-addendum/page.tsx",
+      "kind": "page",
+      "route": "/legal/data-processing-addendum",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/legal/privacy-policy/page.tsx",
+      "kind": "page",
+      "route": "/legal/privacy-policy",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/legal/tenant-terms/page.tsx",
+      "kind": "page",
+      "route": "/legal/tenant-terms",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/legal/worker-terms/page.tsx",
+      "kind": "page",
+      "route": "/legal/worker-terms",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/legal/[documentKey]/page.tsx",
+      "kind": "page",
+      "route": "/legal/[documentKey]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/login/page.tsx",
+      "kind": "page",
+      "route": "/login",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/page.tsx",
+      "kind": "page",
+      "route": "/",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/reset-password/page.tsx",
+      "kind": "page",
+      "route": "/reset-password",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 17
+    },
+    {
+      "file": "app/set-password/page.tsx",
+      "kind": "page",
+      "route": "/set-password",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 17
+    },
+    {
+      "file": "app/signin/page.tsx",
+      "kind": "page",
+      "route": "/signin",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/signing/[[...path]]/route.ts",
+      "kind": "handler",
+      "route": "/signing/[[...path]]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 7
+    },
+    {
+      "file": "app/signup/page.tsx",
+      "kind": "page",
+      "route": "/signup",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 21
+    },
+    {
+      "file": "app/signup/prepare-workspace/page.tsx",
+      "kind": "page",
+      "route": "/signup/prepare-workspace",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 16
+    },
+    {
+      "file": "app/signup/waitlist/page.tsx",
+      "kind": "page",
+      "route": "/signup/waitlist",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/tenant-host-not-found/page.tsx",
+      "kind": "page",
+      "route": "/tenant-host-not-found",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 13
+    },
+    {
+      "file": "app/tenant-onboarding/continue/route.ts",
+      "kind": "handler",
+      "route": "/tenant-onboarding/continue",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 9
+    },
+    {
+      "file": "app/tenant-onboarding/link-error/page.tsx",
+      "kind": "page",
+      "route": "/tenant-onboarding/link-error",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 15
+    },
+    {
+      "file": "app/tenant-onboarding/page.tsx",
+      "kind": "page",
+      "route": "/tenant-onboarding",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 16
+    },
+    {
+      "file": "app/worker-onboarding/page.tsx",
+      "kind": "page",
+      "route": "/worker-onboarding",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 24
+    },
+    {
+      "file": "app/worker-signin/page.tsx",
+      "kind": "page",
+      "route": "/worker-signin",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 16
+    },
+    {
+      "file": "app/your-trial/page.tsx",
+      "kind": "page",
+      "route": "/your-trial",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "transitiveModulesWithCalls": 14
+    }
+  ]
+}

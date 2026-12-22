@@ -12,10 +12,11 @@ export type StaffConversationsPayload = {
 
 export const STAFF_CONVERSATIONS_QUERY_KEY = ["admin-staff-conversations"] as const;
 
-async function fetchStaffConversations(): Promise<StaffConversationsPayload> {
+async function fetchStaffConversations({ signal }: { signal?: AbortSignal }): Promise<StaffConversationsPayload> {
   const res = await fetch("/api/admin/messages/conversations", {
     ...(await staffFetchInit()),
     cache: "no-store",
+    signal,
   });
   const payload = (await res.json()) as StaffConversationsPayload & { error?: string };
   if (!res.ok) {

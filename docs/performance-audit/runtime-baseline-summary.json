@@ -1,0 +1,56 @@
+{
+  "cases": 158,
+  "staticAdminCases": 72,
+  "dynamicAndTabCases": 86,
+  "loginRedirects": 0,
+  "pageErrors": [],
+  "apiErrors": [
+    {
+      "route": "/admin_recruiter/new/applications/80ef2ffe-58eb-4a5a-a358-427c289a7487",
+      "path": "/api/admin/worker-profile",
+      "status": 404
+    }
+  ],
+  "hardNavigationMedianMs": 5285,
+  "hardNavigationP95Ms": 5780,
+  "slowest": [
+    {
+      "route": "/admin_recruiter/dashboard/home",
+      "settledMs": 6679
+    },
+    {
+      "route": "/admin_recruiter/new/skill-assessments/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+      "settledMs": 6109
+    },
+    {
+      "route": "/admin_recruiter/attendance",
+      "settledMs": 6025
+    },
+    {
+      "route": "/admin_recruiter/workers",
+      "settledMs": 6001
+    },
+    {
+      "route": "/admin_recruiter/approved",
+      "settledMs": 5995
+    },
+    {
+      "route": "/admin_recruiter/home",
+      "settledMs": 5914
+    },
+    {
+      "route": "/admin_recruiter/jobs",
+      "settledMs": 5783
+    },
+    {
+      "route": "/admin_recruiter/account/account-settings",
+      "settledMs": 5780
+    }
+  ],
+  "limitations": [
+    "These are cold client navigations with a bounded network-idle wait, not time-to-usable measurements.",
+    "Requests can finish after the sampling window. Streaming not-found or role-denial pages can return HTTP 200.",
+    "Client Portal, Worker, Facility Manager and God Admin positive-access sessions have not been supplied.",
+    "Baseline frontend is staging commit 54237118a; database indexes were already applied."
+  ]
+}

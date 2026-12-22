@@ -1,0 +1,2409 @@
+[
+  {
+    "file": "app/admin_recruiter/account/AccountPageClient.tsx",
+    "effects": [
+      {
+        "line": 22,
+        "body": "useEffect(() => {\r\n    if (activeTab === \"account-settings\" || activeTab === \"security\") {\r\n      router.replace(accountTabHref(\"account-security\"));\r\n    }\r\n  }, [activeTab, router])"
+      }
+    ],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 16,
+        "text": "activeTab: AccountTabSlug;"
+      },
+      {
+        "line": 19,
+        "text": "export default function AccountPageClient({ activeTab }: AccountPageClientProps) {"
+      },
+      {
+        "line": 23,
+        "text": "if (activeTab === \"account-settings\" || activeTab === \"security\") {"
+      },
+      {
+        "line": 26,
+        "text": "}, [activeTab, router]);"
+      },
+      {
+        "line": 29,
+        "text": "activeTab === \"account-security\" ||"
+      },
+      {
+        "line": 30,
+        "text": "activeTab === \"account-settings\" ||"
+      },
+      {
+        "line": 31,
+        "text": "activeTab === \"security\";"
+      },
+      {
+        "line": 35,
+        "text": "<AccountTabNav activeTab={activeTab} />"
+      },
+      {
+        "line": 37,
+        "text": "{activeTab === \"personal\" ? <PersonalTab /> : null}"
+      },
+      {
+        "line": 39,
+        "text": "{activeTab === \"notifications\" ? <NotificationsSettingsPanel /> : null}"
+      },
+      {
+        "line": 40,
+        "text": "{activeTab === \"call\" ? <CallSettingsPanel /> : null}"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/account/[tab]/page.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 22,
+        "text": "return <AccountPageClient activeTab={tab} />;"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/account/components/AccountSettingsBillingPanel.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/account/components/AccountTabNav.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 7,
+        "text": "activeTab: AccountTabSlug;"
+      },
+      {
+        "line": 10,
+        "text": "export default function AccountTabNav({ activeTab }: AccountTabNavProps) {"
+      },
+      {
+        "line": 12,
+        "text": "activeTab === \"account-settings\" || activeTab === \"security\""
+      },
+      {
+        "line": 14,
+        "text": ": activeTab;"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/applications/AddCandidateModal.tsx",
+    "effects": [
+      {
+        "line": 379,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n\r\n    let active = true;\r\n    setLocationLoading(true);\r\n    void (async () => {\r\n      try {\r\n        const { data, error } = await supabaseBrowser\r\n          .from(\"signup_us_states\")\r\n          .select(\"code, name\")\r\n          .order(\"sort_order\", { ascending: true })\r\n          .order(\"name\", { ascending: true });\r\n\r\n        if (!active || error || !data?.length) return;\r\n\r\n        const states = data.map((row) => ({\r\n          code: String(row.code),\r\n          name: String(row.name),\r\n        }));\r\n        setStateRows(states);\r\n        setStateOptions(states.map((row) => row.name));\r\n      } finally {\r\n        if (active) setLocationLoading(false);\r\n      }\r\n    })();\r\n\r\n    return () => {\r\n      active = false;\r\n    };\r\n  }, [open])"
+      },
+      {
+        "line": 420,
+        "body": "useEffect(() => {\r\n    if (!open || !selectedStateCode || selectedStateCode.length !== 2) {\r\n      setCityOptions([]);\r\n      setCitiesLoading(false);\r\n      return;\r\n    }\r\n\r\n    let active = true;\r\n    setCitiesLoading(true);\r\n    void (async () => {\r\n      try {\r\n        const { data, error } = await supabaseBrowser\r\n          .from(\"signup_us_cities\")\r\n          .select(\"city_name\")\r\n          .eq(\"state_code\", selectedStateCode)\r\n          .order(\"sort_order\", { ascending: true })\r\n          .order(\"city_name\", { ascending: true });\r\n\r\n        if (!active) return;\r\n        if (error) {\r\n          setCityOptions([]);\r\n          return;\r\n        }\r\n        setCityOptions((data ?? []).map((row) => String(row.city_name)));\r\n      } catch {\r\n        if (active) setCityOptions([]);\r\n      } finally {\r\n        if (active) setCitiesLoading(false);\r\n      }\r\n    })();\r\n\r\n    return () => {\r\n      active = false;\r\n    };\r\n  }, [open, selectedStateCode])"
+      },
+      {
+        "line": 456,
+        "body": "useEffect(() => {\r\n    setJobLocationError(null);\r\n    if (!open || !effectiveJobId) {\r\n      if (!effectiveJobId) {\r\n        jobWorkLocationRef.current = null;\r\n        setWorkCity(\"\");\r\n        setWorkState(\"\");\r\n        setWorkPostalCode(\"\");\r\n      }\r\n      setJobLocationLoading(false);\r\n      return;\r\n    }\r\n\r\n    let active = true;\r\n    const controller = new AbortController();\r\n    setJobLocationLoading(true);\r\n    void (async () => {\r\n      try {\r\n        const response = await fetch(`/api/admin/jobs/${encodeURIComponent(effectiveJobId)}`, {\r\n          cache: \"no-store\",\r\n          credentials: \"include\",\r\n          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),\r\n        });\r\n        const payload = (await response.json().catch(() => ({}))) as {\r\n          job?: JobLocationSource;\r\n        };\r\n        if (!active) return;\r\n        const fallbackLocation = String(jobLocation ?? \"\").trim();\r\n        if (response.ok && payload.job) {\r\n          applyJobWorkLocation({\r\n            ...payload.job,\r\n            location: payload.job.location || fallbackLo"
+      },
+      {
+        "line": 631,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n    const onKeyDown = (event: KeyboardEvent) => {\r\n      if (event.key === \"Escape\" && !uploading && !successOpen && !errorOpen) {\r\n        onClose();\r\n      }\r\n    };\r\n    document.addEventListener(\"keydown\", onKeyDown);\r\n    document.body.style.overflow = \"hidden\";\r\n    return () => {\r\n      document.removeEventListener(\"keydown\", onKeyDown);\r\n      document.body.style.overflow = \"\";\r\n    };\r\n  }, [open, uploading, successOpen, errorOpen, onClose])"
+      },
+      {
+        "line": 646,
+        "body": "useEffect(() => {\r\n    if (!open) resetForm();\r\n  }, [open, resetForm])"
+      },
+      {
+        "line": 939,
+        "body": "useEffect(() => {\r\n    if (!open || !showIdentityFields || workLocationPreview.loading) return;\r\n    const message = workLocationPreview.message?.trim();\r\n    if (!message) return;\r\n\r\n    const scrollToAlert = () => {\r\n      const alertEl = workLocationAlertRef.current;\r\n      const bodyEl = modalBodyRef.current;\r\n      if (bodyEl && alertEl) {\r\n        const top =\r\n          alertEl.offsetTop - Math.max(16, bodyEl.clientHeight - alertEl.offsetHeight - 32);\r\n        bodyEl.scrollTo({ top: Math.max(0, top), behavior: \"smooth\" });\r\n        return;\r\n      }\r\n      if (bodyEl) {\r\n        bodyEl.scrollTo({ top: bodyEl.scrollHeight, behavior: \"smooth\" });\r\n      }\r\n    };\r\n\r\n    let timeoutId = 0;\r\n    const frame = window.requestAnimationFrame(() => {\r\n      scrollToAlert();\r\n      timeoutId = window.setTimeout(scrollToAlert, 50);\r\n    });\r\n    return () => {\r\n      window.cancelAnimationFrame(frame);\r\n      if (timeoutId) window.clearTimeout(timeoutId);\r\n    };\r\n  }, [\r\n    open,\r\n    showIdentityFields,\r\n    workLocationPreview.loading,\r\n    workLocationPreview.message,\r\n  ])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 315,
+        "call": "fetch(\"/api/admin/add-candidate-from-resume/upload\", {\r\n      method: \"POST\", credentials: \"include\", headers: { \"Content-Type\": \"application/json\" },\r\n      body: JSON.stringify({ fileName: file.name, fileSizeBytes: fil"
+      },
+      {
+        "line": 474,
+        "call": "fetch(`/api/admin/jobs/${encodeURIComponent(effectiveJobId)}`, {\r\n          cache: \"no-store\",\r\n          credentials: \"include\",\r\n          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),\r\n    "
+      },
+      {
+        "line": 576,
+        "call": "fetch(\"/api/admin/add-candidate-from-resume/parse\", {\r\n          method: \"POST\",\r\n          credentials: \"include\",\r\n          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),\r\n          body: fo"
+      },
+      {
+        "line": 815,
+        "call": "fetch(\"/api/admin/add-candidate-from-resume\", {\r\n        method: \"POST\",\r\n        body: form,\r\n      })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 159,
+        "text": "activeTab,"
+      },
+      {
+        "line": 162,
+        "text": "activeTab: ResumeTab;"
+      },
+      {
+        "line": 173,
+        "text": "const active = activeTab === tab.id;"
+      },
+      {
+        "line": 238,
+        "text": "const [activeTab, setActiveTab] = useState<ResumeTab>(\"files\");"
+      },
+      {
+        "line": 748,
+        "text": "if (activeTab === \"files\") setFileError(message);"
+      },
+      {
+        "line": 1055,
+        "text": "activeTab={activeTab}"
+      },
+      {
+        "line": 1064,
+        "text": "{activeTab === \"files\" ? ("
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/applications/ImportCandidatesModal.tsx",
+    "effects": [
+      {
+        "line": 180,
+        "body": "useEffect(() => {\r\n    if (!open) {\r\n      resetState();\r\n      return;\r\n    }\r\n    const previous = document.body.style.overflow;\r\n    document.body.style.overflow = \"hidden\";\r\n    return () => {\r\n      document.body.style.overflow = previous;\r\n    };\r\n  }, [open, resetState])"
+      },
+      {
+        "line": 192,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n    const handle = window.setTimeout(() => setDebouncedQ(searchInput.trim()), IMPORT_SEARCH_DEBOUNCE_MS);\r\n    return () => window.clearTimeout(handle);\r\n  }, [open, searchInput])"
+      },
+      {
+        "line": 198,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n    const handle = window.setTimeout(\r\n      () => setDebouncedEmail(emailInput.trim()),\r\n      IMPORT_SEARCH_DEBOUNCE_MS\r\n    );\r\n    return () => window.clearTimeout(handle);\r\n  }, [open, emailInput])"
+      },
+      {
+        "line": 219,
+        "body": "useEffect(() => {\r\n    if (!open || !jobId) return;\r\n    let cancelled = false;\r\n    async function load() {\r\n      setLoading(true);\r\n      setError(null);\r\n      try {\r\n        const params = new URLSearchParams();\r\n        params.set(\"tab\", tab);\r\n        params.set(\"page\", String(page));\r\n        params.set(\"pageSize\", String(IMPORT_PAGE_SIZE_DEFAULT));\r\n        params.set(\"minMatch\", String(filters.minMatch));\r\n        if (debouncedQ) params.set(\"q\", debouncedQ);\r\n        if (debouncedEmail) params.set(\"email\", debouncedEmail);\r\n        if (filters.role) params.set(\"role\", filters.role);\r\n        if (filters.location) params.set(\"location\", filters.location);\r\n        if (filters.experience) params.set(\"experience\", filters.experience);\r\n        if (filters.status) params.set(\"status\", filters.status);\r\n        if (filters.previousTitle) params.set(\"previousTitle\", filters.previousTitle);\r\n        if (filters.skills.length) params.set(\"skills\", filters.skills.join(\",\"));\r\n        if (filters.tags.length) params.set(\"tags\", filters.tags.join(\",\"));\r\n        if (filters.source) pa"
+      },
+      {
+        "line": 291,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n    function onKeyDown(event: KeyboardEvent) {\r\n      if (event.key === \"Escape\") {\r\n        event.preventDefault();\r\n        closeModal();\r\n      }\r\n    }\r\n    window.addEventListener(\"keydown\", onKeyDown);\r\n    return () => window.removeEventListener(\"keydown\", onKeyDown);\r\n  }, [open, closeModal])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 242,
+        "call": "fetch(\r\n          `/api/admin/jobs/${encodeURIComponent(jobId)}/candidates/import?${params.toString()}`,\r\n          { credentials: \"include\" }\r\n        )"
+      },
+      {
+        "line": 351,
+        "call": "fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}/candidates/import`, {\r\n        method: \"POST\",\r\n        credentials: \"include\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify("
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/applications/JobCandidateReviewClient.tsx",
+    "effects": [
+      {
+        "line": 393,
+        "body": "useEffect(() => {\r\n    if (jobId && resolvedBreadcrumbJobTitle) {\r\n      rememberJobTitle(jobId, resolvedBreadcrumbJobTitle);\r\n    }\r\n  }, [jobId, resolvedBreadcrumbJobTitle])"
+      },
+      {
+        "line": 399,
+        "body": "useEffect(() => {\r\n    if (!selected?.id || !breadcrumbApplicantName) return;\r\n    const params = new URLSearchParams();\r\n    params.set(\"applicationId\", selected.id);\r\n    if (jobId) params.set(\"jobId\", jobId);\r\n    recordRecentBreadcrumb({\r\n      key: `review:${selected.id}`,\r\n      label: breadcrumbApplicantName,\r\n      sublabel: resolvedBreadcrumbJobTitle || \"Applicant\",\r\n      href: `/admin_recruiter/applications/review?${params.toString()}`,\r\n      kind: \"applicant\",\r\n      replaceGroup: \"applicant-review\",\r\n    });\r\n  }, [breadcrumbApplicantName, jobId, resolvedBreadcrumbJobTitle, selected?.id])"
+      },
+      {
+        "line": 469,
+        "body": "useEffect(() => {\r\n    if (workerId) {\r\n      setChatOpen(true);\r\n      setChatPreferExpanded(false);\r\n    } else {\r\n      setChatOpen(false);\r\n    }\r\n  }, [workerId])"
+      },
+      {
+        "line": 501,
+        "body": "useEffect(() => {\r\n    setStatusMenuOpen(false);\r\n  }, [selected?.id])"
+      },
+      {
+        "line": 531,
+        "body": "useEffect(() => {\r\n    if (!statusMenuOpen) return;\r\n    function onPointerDown(event: MouseEvent) {\r\n      const target = event.target as Node;\r\n      if (\r\n        statusMenuTriggerRef.current?.contains(target) ||\r\n        statusMenuPortalRef.current?.contains(target)\r\n      ) {\r\n        return;\r\n      }\r\n      setStatusMenuOpen(false);\r\n    }\r\n    function onKeyDown(event: KeyboardEvent) {\r\n      if (event.key === \"Escape\") setStatusMenuOpen(false);\r\n    }\r\n    window.addEventListener(\"resize\", updateStatusMenuPosition);\r\n    window.addEventListener(\"scroll\", updateStatusMenuPosition, true);\r\n    document.addEventListener(\"mousedown\", onPointerDown);\r\n    document.addEventListener(\"keydown\", onKeyDown);\r\n    return () => {\r\n      window.removeEventListener(\"resize\", updateStatusMenuPosition);\r\n      window.removeEventListener(\"scroll\", updateStatusMenuPosition, true);\r\n      document.removeEventListener(\"mousedown\", onPointerDown);\r\n      document.removeEventListener(\"keydown\", onKeyDown);\r\n    };\r\n  }, [statusMenuOpen, updateStatusMenuPosition])"
+      },
+      {
+        "line": 558,
+        "body": "useEffect(() => {\r\n    if (!jobMenuOpen) {\r\n      setJobSearchQuery(\"\");\r\n      return;\r\n    }\r\n    const frame = window.requestAnimationFrame(() => {\r\n      jobSearchInputRef.current?.focus();\r\n    });\r\n    function onPointerDown(event: MouseEvent) {\r\n      const target = event.target as Node;\r\n      if (!jobMenuRef.current?.contains(target)) setJobMenuOpen(false);\r\n    }\r\n    document.addEventListener(\"mousedown\", onPointerDown);\r\n    return () => {\r\n      window.cancelAnimationFrame(frame);\r\n      document.removeEventListener(\"mousedown\", onPointerDown);\r\n    };\r\n  }, [jobMenuOpen])"
+      },
+      {
+        "line": 577,
+        "body": "useEffect(() => {\r\n    void (async () => {\r\n      try {\r\n        const response = await fetch(\"/api/admin/jobs\", { cache: \"no-store\" });\r\n        const payload = await response.json();\r\n        if (!response.ok) throw new Error(payload.error || \"Failed to load jobs\");\r\n        setJobOptions((payload.jobs ?? []) as JobOption[]);\r\n      } catch {\r\n        setJobOptions([]);\r\n      }\r\n    })();\r\n  }, [])"
+      },
+      {
+        "line": 590,
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    async function run() {\r\n      if (!effectivePublicJobId) {\r\n        setPublicJobPath(null);\r\n        return;\r\n      }\r\n      try {\r\n        const { ok, payload } = await fetchStaffDetailJson<{\r\n          publicJobPath?: string;\r\n          error?: string;\r\n        }>(jobDetailsApiUrl(effectivePublicJobId));\r\n        if (cancelled) return;\r\n        if (!ok) {\r\n          setPublicJobPath(null);\r\n          return;\r\n        }\r\n        setPublicJobPath(\r\n          typeof payload.publicJobPath === \"string\" ? payload.publicJobPath : null\r\n        );\r\n      } catch {\r\n        if (!cancelled) setPublicJobPath(null);\r\n      }\r\n    }\r\n    void run();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [effectivePublicJobId])"
+      },
+      {
+        "line": 620,
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    async function run() {\r\n      setLoading(true);\r\n      try {\r\n        const response = await fetch(\r\n          isAllJobs\r\n            ? \"/api/admin/job-applications\"\r\n            : `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,\r\n          { cache: \"no-store\" }\r\n        );\r\n        const payload = await response.json();\r\n        if (cancelled) return;\r\n        if (!response.ok) throw new Error(payload.error || \"Failed to load applications\");\r\n        const rawApplications = (payload.applications ?? []) as ApplicationRow[];\r\n        const applications = isAllJobs\r\n          ? rawApplications\r\n          : rawApplications.filter((row) => row.job_requisition_id === jobId);\r\n        setRows(applications);\r\n        setError(\"\");\r\n        if (!applicationId && applications[0]) {\r\n          setApplicationId(applications[0].id);\r\n        }\r\n      } catch (loadError) {\r\n        if (cancelled) return;\r\n        setError(loadError instanceof Error ? loadError.message : \"Failed to load applications\");\r\n        setRows([]);\r\n     "
+      },
+      {
+        "line": 657,
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    async function run() {\r\n      if (!workerId) {\r\n        setProfile(null);\r\n        setProfileLoading(false);\r\n        return;\r\n      }\r\n      setProfileLoading(true);\r\n      try {\r\n        const applicationQuery = selected?.id\r\n          ? `&applicationId=${encodeURIComponent(selected.id)}`\r\n          : \"\";\r\n        const response = await fetch(\r\n          `/api/admin/worker-profile?workerId=${encodeURIComponent(workerId)}${applicationQuery}`,\r\n          { cache: \"no-store\" }\r\n        );\r\n        const payload = (await response.json()) as WorkerProfilePayload & { error?: string };\r\n        if (cancelled) return;\r\n        if (!response.ok) throw new Error(payload.error || \"Failed to load profile\");\r\n        setProfile(payload);\r\n      } catch {\r\n        if (!cancelled) setProfile(null);\r\n      } finally {\r\n        if (!cancelled) setProfileLoading(false);\r\n      }\r\n    }\r\n    void run();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [workerId, selected?.id])"
+      },
+      {
+        "line": 690,
+        "body": "useEffect(() => {\r\n    if (!workerId) {\r\n      setWorkerApplications([]);\r\n      setWorkerApplicationsLoading(false);\r\n      return;\r\n    }\r\n    let cancelled = false;\r\n    setWorkerApplicationsLoading(true);\r\n    void (async () => {\r\n      try {\r\n        const { ok, payload } = await fetchStaffDetailJson<{\r\n          applications?: CandidateProfileApplication[];\r\n          error?: string;\r\n        }>(candidateProfileApiUrl(workerId));\r\n        if (cancelled) return;\r\n        if (!ok) throw new Error(payload.error || \"Failed to load applications\");\r\n        setWorkerApplications(payload.applications ?? []);\r\n      } catch {\r\n        if (!cancelled) setWorkerApplications([]);\r\n      } finally {\r\n        if (!cancelled) setWorkerApplicationsLoading(false);\r\n      }\r\n    })();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [workerId])"
+      },
+      {
+        "line": 718,
+        "body": "useEffect(() => {\r\n    setResumePreviewError(null);\r\n    setZoom(100);\r\n  }, [workerId, resumeUrl, resumePreviewKey])"
+      },
+      {
+        "line": 956,
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    async function run() {\r\n      if (!workerId) {\r\n        setUpcomingInterview(null);\r\n        setUpcomingInterviewLoading(false);\r\n        return;\r\n      }\r\n      setUpcomingInterviewLoading(true);\r\n      try {\r\n        const response = await fetch(\r\n          `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? \"\")}`,\r\n          { cache: \"no-store\" }\r\n        );\r\n        const payload = (await response.json()) as {\r\n          error?: string;\r\n          interviews?: AdminInterviewItem[];\r\n        };\r\n        if (cancelled) return;\r\n        if (!response.ok) throw new Error(payload.error || \"Failed to load interviews\");\r\n        const interviews = payload.interviews ?? [];\r\n        setUpcomingInterview(interviews[0] ?? null);\r\n      } catch {\r\n        if (!cancelled) setUpcomingInterview(null);\r\n      } finally {\r\n        if (!cancelled) setUpcomingInterviewLoading(false);\r\n      }\r\n    }\r\n    void run();\r\n    return () => {\r\n      cancelled = true;\r"
+      },
+      {
+        "line": 990,
+        "body": "useEffect(() => {\r\n    void (async () => {\r\n      try {\r\n        const response = await fetch(\"/api/admin/application-statuses?activeOnly=1\", {\r\n          cache: \"no-store\",\r\n        });\r\n        const payload = await response.json();\r\n        if (!response.ok) throw new Error(payload.error || \"Failed to load statuses\");\r\n        setStatusOptions(\r\n          ((payload.statuses ?? []) as Array<Record<string, unknown>>).map((row) => ({\r\n            id: String(row.id),\r\n            name: String(row.name),\r\n            systemKey: (row.systemKey as string | null) ?? null,\r\n            sortOrder: Number(row.sortOrder ?? 0),\r\n            ...readStatusGroupFields(row),\r\n          }))\r\n        );\r\n      } catch {\r\n        setStatusOptions([]);\r\n      }\r\n    })();\r\n  }, [])"
+      },
+      {
+        "line": 1034,
+        "body": "useEffect(() => {\r\n    if (!selected?.id) {\r\n      setStatusHistory([]);\r\n      return;\r\n    }\r\n    void loadStatusHistory(selected.id);\r\n  }, [selected?.id, loadStatusHistory])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 580,
+        "call": "fetch(\"/api/admin/jobs\", { cache: \"no-store\" })"
+      },
+      {
+        "line": 598,
+        "call": "fetchStaffDetailJson<{\r\n          publicJobPath?: string;\r\n          error?: string;\r\n        }>(jobDetailsApiUrl(effectivePublicJobId))"
+      },
+      {
+        "line": 625,
+        "call": "fetch(\r\n          isAllJobs\r\n            ? \"/api/admin/job-applications\"\r\n            : `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,\r\n          { cache: \"no-store\" }\r\n        )"
+      },
+      {
+        "line": 670,
+        "call": "fetch(\r\n          `/api/admin/worker-profile?workerId=${encodeURIComponent(workerId)}${applicationQuery}`,\r\n          { cache: \"no-store\" }\r\n        )"
+      },
+      {
+        "line": 700,
+        "call": "fetchStaffDetailJson<{\r\n          applications?: CandidateProfileApplication[];\r\n          error?: string;\r\n        }>(candidateProfileApiUrl(workerId))"
+      },
+      {
+        "line": 728,
+        "call": "fetch(\r\n      `/api/admin/worker-profile?workerId=${encodeURIComponent(targetWorkerId)}${applicationQuery}`,\r\n      { cache: \"no-store\" }\r\n    )"
+      },
+      {
+        "line": 756,
+        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(applicationIdForHistory)}/resume-history`,\r\n        { cache: \"no-store\" }\r\n      )"
+      },
+      {
+        "line": 804,
+        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(selected.id)}/resumes/${encodeURIComponent(resumeId)}/parse`,\r\n        { method: \"POST\" }\r\n      )"
+      },
+      {
+        "line": 833,
+        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(applicationIdForDelete)}/resumes/${encodeURIComponent(resumeId)}`,\r\n        { method: \"DELETE\" }\r\n      )"
+      },
+      {
+        "line": 966,
+        "call": "fetch(\r\n          `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? \"\")}`,\r\n          { cache: \"no-store\" }\r\n        )"
+      },
+      {
+        "line": 993,
+        "call": "fetch(\"/api/admin/application-statuses?activeOnly=1\", {\r\n          cache: \"no-store\",\r\n        })"
+      },
+      {
+        "line": 1017,
+        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(appId)}/status-history`,\r\n        { cache: \"no-store\" }\r\n      )"
+      },
+      {
+        "line": 1070,
+        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(selected.id)}/status`,\r\n        {\r\n          method: \"PATCH\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify("
+      },
+      {
+        "line": 1129,
+        "call": "fetch(\"/api/admin/worker-notes\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ workerId, body, applicationId: selected?.id }),\r\n      })"
+      },
+      {
+        "line": 1153,
+        "call": "fetch(`/api/admin/job-applications/${encodeURIComponent(selected.id)}/remove`, {\r\n        method: \"DELETE\",\r\n        credentials: \"include\",\r\n      })"
+      },
+      {
+        "line": 1173,
+        "call": "fetch(\r\n      `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? \"\")}`,\r\n      { cache: \"no-store\" }\r\n    )"
+      },
+      {
+        "line": 1192,
+        "call": "fetch(\r\n        isEdit\r\n          ? `/api/admin/applicant-appointments/${encodeURIComponent(editingInterviewId as string)}`\r\n          : \"/api/admin/applicant-appointments\",\r\n        {\r\n          method: isEdit ? \"PATCH\""
+      },
+      {
+        "line": 1247,
+        "call": "fetch(\r\n        `/api/admin/applicant-appointments/${encodeURIComponent(upcomingInterview.id)}`,\r\n        { method: \"DELETE\", credentials: \"include\" }\r\n      )"
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/applications/page.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/calendar/components/InterviewsPageClient.tsx",
+    "effects": [
+      {
+        "line": 637,
+        "body": "useEffect(() => {\r\n    void loadInterviews(tab);\r\n  }, [tab, loadInterviews])"
+      },
+      {
+        "line": 641,
+        "body": "useEffect(() => {\r\n    setCalendarWeekAnchor(getDefaultCalendarAnchor(interviews));\r\n  }, [interviews])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 590,
+        "call": "fetch(\"/api/admin/applicant-appointments?tab=upcoming\", { credentials: \"include\" })"
+      },
+      {
+        "line": 591,
+        "call": "fetch(\"/api/admin/applicant-appointments?tab=recent\", { credentials: \"include\" })"
+      },
+      {
+        "line": 616,
+        "call": "fetch(`/api/admin/applicant-appointments?tab=${activeTab}`, {\r\n        credentials: \"include\",\r\n      })"
+      },
+      {
+        "line": 707,
+        "call": "fetch(\r\n        isEdit\r\n          ? `/api/admin/applicant-appointments/${encodeURIComponent(editingInterviewId as string)}`\r\n          : \"/api/admin/applicant-appointments\",\r\n        {\r\n          method: isEdit ? \"PATCH\""
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 584,
+        "text": "const loadInterviews = useCallback(async (activeTab: TabId) => {"
+      },
+      {
+        "line": 611,
+        "text": "setInterviews(activeTab === \"upcoming\" ? upcoming : recent);"
+      },
+      {
+        "line": 616,
+        "text": "const res = await fetch(`/api/admin/applicant-appointments?tab=${activeTab}`, {"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/candidates/[workerId]/CandidateProfileClient.tsx",
+    "effects": [
+      {
+        "line": 508,
+        "body": "useEffect(() => {\r\n    const id = workerId.trim();\r\n    if (!id || !candidateName) return;\r\n    const params = new URLSearchParams();\r\n    if (from) params.set(\"from\", from);\r\n    if (jobId) params.set(\"jobId\", jobId);\r\n    const query = params.toString();\r\n    recordRecentBreadcrumb({\r\n      key: `candidate:${id}`,\r\n      label: candidateName,\r\n      sublabel: \"Candidate\",\r\n      href: `/admin_recruiter/candidates/${encodeURIComponent(id)}${query ? `?${query}` : \"\"}`,\r\n      kind: \"applicant\",\r\n    });\r\n  }, [candidateName, from, jobId, workerId])"
+      },
+      {
+        "line": 549,
+        "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 535,
+        "call": "fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(\r\n        candidateProfileApiUrl(id)\r\n      )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 479,
+        "text": "const activeTab: CandidateProfileTabId = isCandidateProfileTabId(tabParam)"
+      },
+      {
+        "line": 789,
+        "text": "const selected = activeTab === tab.id;"
+      },
+      {
+        "line": 812,
+        "text": "{activeTab === \"overview\" ? ("
+      },
+      {
+        "line": 816,
+        "text": "{activeTab === \"applications\" ? ("
+      },
+      {
+        "line": 1151,
+        "text": "{activeTab === \"documents\" ? ("
+      },
+      {
+        "line": 1161,
+        "text": "{activeTab === \"activity\" ? ("
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/candidates/[workerId]/hire-journey/HireJourneyClient.tsx",
+    "effects": [
+      {
+        "line": 173,
+        "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
+      },
+      {
+        "line": 177,
+        "body": "useEffect(() => {\r\n    const refreshIfVisible = () => {\r\n      if (document.visibilityState === \"visible\") void load({ silent: true });\r\n    };\r\n    const timer = window.setInterval(refreshIfVisible, BACKGROUND_REFRESH_MS);\r\n    window.addEventListener(\"focus\", refreshIfVisible);\r\n    document.addEventListener(\"visibilitychange\", refreshIfVisible);\r\n    return () => {\r\n      window.clearInterval(timer);\r\n      window.removeEventListener(\"focus\", refreshIfVisible);\r\n      document.removeEventListener(\"visibilitychange\", refreshIfVisible);\r\n    };\r\n  }, [load])"
+      },
+      {
+        "line": 191,
+        "body": "useEffect(() => {\r\n    function handlePipelineRefresh(event: Event) {\r\n      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;\r\n      if (detail?.workerId === workerId && !localRefreshRef.current) {\r\n        void load({ silent: true, bust: true });\r\n      }\r\n    }\r\n    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    return () => {\r\n      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    };\r\n  }, [load, workerId])"
+      },
+      {
+        "line": 204,
+        "body": "useEffect(() => {\r\n    if (embeddedPhase) return;\r\n    const next = searchParams.get(\"tab\") === \"post_hire\" ? \"post_hire\" : \"pre_hire\";\r\n    setTab(next);\r\n    setError(null);\r\n  }, [embeddedPhase, searchParams])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 133,
+        "call": "fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(\r\n        profileUrl,\r\n        { bust }\r\n      )"
+      },
+      {
+        "line": 137,
+        "call": "fetchStaffDetailJson<CandidateWorkflowPhaseView & { error?: string }>(\r\n        phaseUrl,\r\n        { bust }\r\n      )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 285,
+        "text": "const activeTab: HireTab = embeddedPhase"
+      },
+      {
+        "line": 300,
+        "text": "activeTab === \"post_hire\" ? ("
+      },
+      {
+        "line": 367,
+        "text": "const active = activeTab === item.id;"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/components/CandidateDetailChrome.tsx",
+    "effects": [
+      {
+        "line": 142,
+        "body": "useEffect(() => {\r\n    const sync = () => setNavContext(readClientNavContext());\r\n    sync();\r\n    window.addEventListener(\"popstate\", sync);\r\n    return () => window.removeEventListener(\"popstate\", sync);\r\n  }, [pathname, applicantId])"
+      },
+      {
+        "line": 153,
+        "body": "useEffect(() => {\r\n    function handlePipelineRefresh(event: Event) {\r\n      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;\r\n      if (detail?.workerId !== applicantId) return;\r\n      if (detail.statusName) {\r\n        setProfile((current) => current?.worker ? { ...current, worker: { ...current.worker, status_label: detail.statusName } } : current);\r\n      }\r\n      invalidateStaffDetailCache(workerProfileApiUrl(applicantId));\r\n      refresh();\r\n    }\r\n    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    return () => {\r\n      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    };\r\n  }, [applicantId, refresh])"
+      },
+      {
+        "line": 169,
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n\r\n    async function load() {\r\n      try {\r\n        const result = await fetchStaffDetailJson<ChromeProfilePayload>(\r\n          workerProfileApiUrl(applicantId),\r\n          // After Mark as complete / pipeline refresh, skip the 30s TTL cache.\r\n          refreshToken > 0 ? { bust: true } : undefined\r\n        );\r\n        if (cancelled) return;\r\n        if (!result.ok) {\r\n          setProfile(null);\r\n          return;\r\n        }\r\n        setProfile(result.payload);\r\n      } catch {\r\n        if (!cancelled) setProfile(null);\r\n      } finally {\r\n        if (!cancelled) setLoading(false);\r\n      }\r\n    }\r\n\r\n    void load();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [applicantId, refreshToken])"
+      },
+      {
+        "line": 254,
+        "body": "useEffect(() => {\r\n    if (contextJobId && contextJobTitle) {\r\n      rememberJobTitle(contextJobId, contextJobTitle);\r\n    }\r\n  }, [contextJobId, contextJobTitle])"
+      },
+      {
+        "line": 260,
+        "body": "useEffect(() => {\r\n    if (loading || !profile?.worker) return;\r\n    if (breadcrumbPage === \"hiring-journey\") {\r\n      recordRecentBreadcrumb({\r\n        key: `hiring-journey:${applicantId}`,\r\n        label: name,\r\n        sublabel: \"Hiring Journey\",\r\n        href: candidateDetailPreHireHref(applicantId, effectiveNavContext),\r\n        kind: \"hiring-journey\",\r\n        replaceGroup: `candidate-detail:${applicantId}`,\r\n      });\r\n      return;\r\n    }\r\n    if (breadcrumbPage === \"ai-analysis\") {\r\n      recordRecentBreadcrumb({\r\n        key: `ai-analysis:${applicantId}`,\r\n        label: name,\r\n        sublabel: \"AI Analysis\",\r\n        href: candidateDetailAiAnalysisHref(applicantId, effectiveNavContext),\r\n        kind: \"ai-analysis\",\r\n        replaceGroup: `candidate-detail:${applicantId}`,\r\n      });\r\n      return;\r\n    }\r\n    recordRecentBreadcrumb({\r\n      key: `applicant:${applicantId}`,\r\n      label: name,\r\n      sublabel: contextJobTitle || \"Applicant\",\r\n      href: candidateApplicantProfileHref(applicantId, effectiveNavContext),\r\n      kind: \"applicant\",\r\n      replaceGroup: `candid"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 174,
+        "call": "fetchStaffDetailJson<ChromeProfilePayload>(\r\n          workerProfileApiUrl(applicantId),\r\n          // After Mark as complete / pipeline refresh, skip the 30s TTL cache.\r\n          refreshToken > 0 ? { bust: true } : und"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 93,
+        "text": "activeTab: CandidateDetailTab;"
+      },
+      {
+        "line": 126,
+        "text": "activeTab,"
+      },
+      {
+        "line": 131,
+        "text": "activeTab: CandidateDetailTab;"
+      },
+      {
+        "line": 241,
+        "text": "activeTab === \"Pre-Hire\" || activeTab === \"Post-Hire\""
+      },
+      {
+        "line": 243,
+        "text": ": activeTab === \"AI Analysis\""
+      },
+      {
+        "line": 306,
+        "text": "if (activeTab === \"Post-Hire\") {"
+      },
+      {
+        "line": 310,
+        "text": "}, [profile?.onboardingSteps, activeTab]);"
+      },
+      {
+        "line": 332,
+        "text": "activeTab,"
+      },
+      {
+        "line": 338,
+        "text": "[applicantId, activeTab, workerStatus, profile, loading, refresh]"
+      },
+      {
+        "line": 391,
+        "text": "activeTab={activeTab}"
+      },
+      {
+        "line": 426,
+        "text": "activeTab={parsed.activeTab}"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/components/CandidatesSubTabs.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 9,
+        "text": "const activeTab = getActiveCandidateTab(pathname);"
+      },
+      {
+        "line": 15,
+        "text": "const isActive = activeTab === tab.id;"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/components/DetailedTabs.tsx",
+    "effects": [
+      {
+        "line": 122,
+        "body": "useEffect(() => {\r\n    if (workerStatus != null) {\r\n      const onboarded = isCandidateAlreadyConverted({ status: workerStatus });\r\n      setIsOnboarded(onboarded);\r\n      if (applicantId) writeOnboardedCache(applicantId, onboarded);\r\n    }\r\n\r\n    if (!applicantId) {\r\n      if (workerStatus == null) setIsOnboarded(false);\r\n      setProfilePayload(null);\r\n      setFetchedChecklist(null);\r\n      setFetchedWorkflowView(null);\r\n      return;\r\n    }\r\n\r\n    if (workerStatus == null && readOnboardedCache(applicantId)) {\r\n      setIsOnboarded(true);\r\n    }\r\n\r\n    // Pipeline / journey chrome above tabs is currently hidden (Figma).\r\n    // When the parent already supplied workerStatus, skip the heavy remount fetches.\r\n    if (workerStatus != null && !checklistPayload && !workflowView) {\r\n      setProfilePayload(null);\r\n      setFetchedChecklist(null);\r\n      setFetchedWorkflowView(null);\r\n      return;\r\n    }\r\n\r\n    let cancelled = false;\r\n    const skipChecklistFetch = hasLiveChecklistRef.current;\r\n\r\n    void Promise.all([\r\n      fetchStaffDetailJson<CandidatePipelineProfilePayload>(workerPr"
+      },
+      {
+        "line": 203,
+        "body": "useEffect(() => {\r\n    if (!applicantId) return;\r\n\r\n    function handlePipelineRefresh(event: Event) {\r\n      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;\r\n      if (detail?.workerId === applicantId) {\r\n        refreshPipelineData();\r\n      }\r\n    }\r\n\r\n    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    return () => {\r\n      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    };\r\n  }, [applicantId, refreshPipelineData])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 154,
+        "call": "fetchStaffDetailJson<CandidatePipelineProfilePayload>(workerProfileApiUrl(applicantId))"
+      },
+      {
+        "line": 157,
+        "call": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          })"
+      },
+      {
+        "line": 162,
+        "call": "fetchStaffDetailJson<CandidateWorkflowPhaseView & { error?: string }>(\r\n            `/api/admin/candidates/${encodeURIComponent(applicantId)}/workflow-phases`\r\n          )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 35,
+        "text": "activeTab?: TabName;"
+      },
+      {
+        "line": 100,
+        "text": "activeTab,"
+      },
+      {
+        "line": 226,
+        "text": "activeTab === \"Onboarded Applicant\" ||"
+      },
+      {
+        "line": 256,
+        "text": "const isActive = activeTab != null && tab === activeTab;"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/components/MailComposeCandidateDropdown.tsx",
+    "effects": [
+      {
+        "line": 111,
+        "body": "useEffect(() => {\r\n    if (!open) {\r\n      setSearchQuery(\"\");\r\n      return;\r\n    }\r\n    const timer = window.setTimeout(() => searchRef.current?.focus(), 0);\r\n    return () => window.clearTimeout(timer);\r\n  }, [open, activeTab])"
+      },
+      {
+        "line": 120,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n\r\n    function handlePointerDown(event: MouseEvent) {\r\n      const target = event.target as Node;\r\n      if (rootRef.current?.contains(target)) return;\r\n      const menu = document.getElementById(`${listboxId}-list`);\r\n      if (menu?.contains(target)) return;\r\n      setOpen(false);\r\n    }\r\n\r\n    function handleEscape(event: KeyboardEvent) {\r\n      if (event.key === \"Escape\") setOpen(false);\r\n    }\r\n\r\n    document.addEventListener(\"mousedown\", handlePointerDown);\r\n    document.addEventListener(\"keydown\", handleEscape);\r\n    return () => {\r\n      document.removeEventListener(\"mousedown\", handlePointerDown);\r\n      document.removeEventListener(\"keydown\", handleEscape);\r\n    };\r\n  }, [open, listboxId])"
+      },
+      {
+        "line": 143,
+        "body": "useEffect(() => {\r\n    if (!value) return;\r\n    const inApplicants = applicantOptions.some((option) => option.value === value);\r\n    const inWorkers = workerOptions.some((option) => option.value === value);\r\n    if (inWorkers && !inApplicants) setActiveTab(\"workers\");\r\n    else if (inApplicants) setActiveTab(\"applicants\");\r\n  }, [value, applicantOptions, workerOptions])"
+      }
+    ],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 66,
+        "text": "const [activeTab, setActiveTab] = useState<CandidateTab>(\"applicants\");"
+      },
+      {
+        "line": 79,
+        "text": "const tabOptions = activeTab === \"applicants\" ? applicantOptions : workerOptions;"
+      },
+      {
+        "line": 118,
+        "text": "}, [open, activeTab]);"
+      },
+      {
+        "line": 190,
+        "text": "activeTab === tab.id"
+      },
+      {
+        "line": 236,
+        "text": "<li key={`${activeTab}-${option.value}`} role=\"presentation\">"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/components/ProfileSubTabs.tsx",
+    "effects": [
+      {
+        "line": 60,
+        "body": "useEffect(() => {\r\n    const mq = window.matchMedia(`(max-width: ${MOBILE_RESUME_MAX_WIDTH}px)`);\r\n    const sync = () => setIsMobile(mq.matches);\r\n    sync();\r\n    mq.addEventListener(\"change\", sync);\r\n    return () => mq.removeEventListener(\"change\", sync);\r\n  }, [])"
+      }
+    ],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 16,
+        "text": "activeTab: ProfileSubTab;"
+      },
+      {
+        "line": 51,
+        "text": "export default function ProfileSubTabs({ applicantId, activeTab }: ProfileSubTabsProps) {"
+      },
+      {
+        "line": 73,
+        "text": "const isActive = tab === activeTab;"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/components/RecruiterTemplateFolderDetail.tsx",
+    "effects": [
+      {
+        "line": 72,
+        "body": "useEffect(() => {\r\n    loadFolder();\r\n    void loadTemplates();\r\n  }, [loadFolder, loadTemplates])"
+      }
+    ],
+    "queries": [],
+    "requests": [],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/components/RecruiterTemplatesList.tsx",
+    "effects": [
+      {
+        "line": 90,
+        "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
+      },
+      {
+        "line": 94,
+        "body": "useEffect(() => {\r\n    refreshFolders();\r\n  }, [refreshFolders])"
+      }
+    ],
+    "queries": [],
+    "requests": [],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/components/UnderlineTabBar.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 13,
+        "text": "activeTab: T;"
+      },
+      {
+        "line": 22,
+        "text": "activeTab,"
+      },
+      {
+        "line": 41,
+        "text": "className={underlineTabButtonClass(activeTab === id)}"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/dashboard/workflows/WorkflowsHubClient.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 118,
+        "text": "const activeTab = parseTab(searchParams.get(\"tab\"));"
+      },
+      {
+        "line": 126,
+        "text": "activeTab === \"mappings\" ? \"Mappings\" : activeTab === \"templates\" ? \"Templates\" : \"Workflows\";"
+      },
+      {
+        "line": 157,
+        "text": "if (activeTab === \"workflows\") {"
+      },
+      {
+        "line": 179,
+        "text": "if (activeTab === \"mappings\") {"
+      },
+      {
+        "line": 191,
+        "text": "}, [activeTab]);"
+      },
+      {
+        "line": 212,
+        "text": "const selected = activeTab === tab.id;"
+      },
+      {
+        "line": 232,
+        "text": "{activeTab === \"workflows\" ? ("
+      },
+      {
+        "line": 241,
+        "text": "{activeTab === \"templates\" ? <AdminRecruiterTemplatesPage embedded /> : null}"
+      },
+      {
+        "line": 243,
+        "text": "{activeTab === \"mappings\" ? ("
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/facilities/FacilityRoster.tsx",
+    "effects": [
+      {
+        "line": 38,
+        "body": "useEffect(() => {\r\n    setData(null); setOptions([]); setSelection(\"\"); setQuery(\"\"); setStatus(\"\");\r\n    const controller = new AbortController();\r\n    void load(controller.signal);\r\n    // Recheck revocation on focus and while the portal remains open.\r\n    const refresh = () => { if (document.visibilityState !== \"hidden\") void load(controller.signal); };\r\n    window.addEventListener(\"focus\", refresh);\r\n    document.addEventListener(\"visibilitychange\", refresh);\r\n    const interval = window.setInterval(refresh, 30000);\r\n    return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener(\"focus\", refresh); document.removeEventListener(\"visibilitychange\", refresh); };\r\n  }, [load])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 29,
+        "call": "fetch(endpoint, { cache: \"no-store\", signal })"
+      },
+      {
+        "line": 58,
+        "call": "fetch(endpoint, { method, headers: { \"Content-Type\": \"application/json\" }, body: JSON.stringify(body) })"
+      },
+      {
+        "line": 71,
+        "call": "fetch(`${endpoint}${endpoint.includes(\"?\") ? \"&\" : \"?\"}options=1`, { cache: \"no-store\" })"
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/jobs/page.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/launch-pad/steps/LogoStepPanel.tsx",
+    "effects": [
+      {
+        "line": 78,
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    (async () => {\r\n      try {\r\n        const response = await fetch(\"/api/admin/branding\", { cache: \"no-store\" });\r\n        const payload = (await response.json().catch(() => ({}))) as {\r\n          branding?: {\r\n            logoUrl?: string | null;\r\n            faviconUrl?: string | null;\r\n            headline?: string | null;\r\n            subtitle?: string | null;\r\n            companyName?: string | null;\r\n          };\r\n        };\r\n        if (!response.ok || cancelled) return;\r\n        const branding = payload.branding;\r\n        if (!branding) return;\r\n        const logoUrl = String(branding.logoUrl ?? \"\").trim();\r\n        const faviconUrl = String(branding.faviconUrl ?? \"\").trim();\r\n        if (logoUrl) {\r\n          setSavedLogoUrl(logoUrl);\r\n          setLogoPreview(logoUrl);\r\n        }\r\n        // Only hydrate a real tenant favicon — never mirror logo or platform default.\r\n        const isPlatformFavicon =\r\n          faviconUrl === BRAAS_PLATFORM_FAVICON ||\r\n          faviconUrl.endsWith(\"brassHR favicon 2.svg\");\r\n        if (favi"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 67,
+        "call": "fetch(\"/api/admin/branding\", { cache: \"no-store\" })"
+      },
+      {
+        "line": 82,
+        "call": "fetch(\"/api/admin/branding\", { cache: \"no-store\" })"
+      },
+      {
+        "line": 187,
+        "call": "fetch(\"/api/admin/branding\", {\r\n          method: \"PUT\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ logoUrl: \"\" }),\r\n        })"
+      },
+      {
+        "line": 200,
+        "call": "fetch(\"/api/admin/branding\", {\r\n          method: \"PUT\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ faviconUrl: \"\" }),\r\n        })"
+      },
+      {
+        "line": 237,
+        "call": "fetch(\"/api/admin/branding/logo\", { method: \"POST\", body: form })"
+      },
+      {
+        "line": 251,
+        "call": "fetch(\"/api/admin/branding/logo\", { method: \"POST\", body: form })"
+      },
+      {
+        "line": 262,
+        "call": "fetch(\"/api/admin/branding\", {\r\n          method: \"PUT\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({\r\n            welcomeHeadline: logoName.trim() || undefined,\r\n        "
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/managers/page.tsx",
+    "effects": [
+      {
+        "line": 129,
+        "body": "useEffect(() => {\r\n    setListColumnOrder(loadManagerColumnOrder());\r\n  }, [])"
+      },
+      {
+        "line": 133,
+        "body": "useEffect(() => {\r\n    void loadManagers();\r\n  }, [loadManagers])"
+      },
+      {
+        "line": 137,
+        "body": "useEffect(() => {\r\n    function handleGlobalClick(e: MouseEvent) {\r\n      const target = e.target as HTMLElement | null;\r\n      if (!target?.closest?.(\"[data-filter-dropdown]\")) {\r\n        setRoleMenuOpen(false);\r\n        setDepartmentMenuOpen(false);\r\n      }\r\n    }\r\n    document.addEventListener(\"mousedown\", handleGlobalClick);\r\n    return () => document.removeEventListener(\"mousedown\", handleGlobalClick);\r\n  }, [])"
+      },
+      {
+        "line": 222,
+        "body": "useEffect(() => {\r\n    setCurrentPage(1);\r\n  }, [managerTab, roleFilter, departmentFilter, dateFilter, appliedQuery])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 107,
+        "call": "fetch(\r\n        \"/api/admin/employment-workers?directoryRole=manager&tab=all\",\r\n        { cache: \"no-store\" }\r\n      )"
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/messages/AdminRecruiterMessagesClient.tsx",
+    "effects": [
+      {
+        "line": 141,
+        "body": "useEffect(() => {\r\n    setPinnedWorkerIds(readPinnedWorkerIds());\r\n  }, [])"
+      },
+      {
+        "line": 145,
+        "body": "useEffect(() => {\r\n    if (!selectedWorkerId || activeTab !== \"worker\") return;\r\n    void markConversationRead(selectedWorkerId);\r\n  }, [selectedWorkerId, activeTab, markConversationRead])"
+      },
+      {
+        "line": 193,
+        "body": "useEffect(() => {\r\n    if (initialWorkerId) {\r\n      setSelectedWorkerId(initialWorkerId);\r\n      setActiveTab(\"worker\");\r\n    }\r\n  }, [initialWorkerId])"
+      },
+      {
+        "line": 200,
+        "body": "useEffect(() => {\r\n    const tab = searchParams.get(\"tab\")?.trim().toLowerCase();\r\n    const ticketId = searchParams.get(\"ticket\")?.trim();\r\n    const workerId = searchParams.get(\"workerId\")?.trim();\r\n    const groupId = searchParams.get(\"group\")?.trim();\r\n    if (workerId) {\r\n      setActiveTab(\"worker\");\r\n      setSelectedWorkerId(workerId);\r\n      setSelectedGroupId(null);\r\n    }\r\n    if (groupId) {\r\n      setActiveTab(\"group\");\r\n      setSelectedGroupId(groupId);\r\n      setSelectedWorkerId(null);\r\n    }\r\n    if (tab === \"support\" || ticketId) {\r\n      setActiveTab(\"support\");\r\n    }\r\n    if (ticketId) {\r\n      setSelectedSupportTicketId(ticketId);\r\n      setSelectedWorkerId(null);\r\n      setSelectedGroupId(null);\r\n    }\r\n  }, [searchParams])"
+      },
+      {
+        "line": 225,
+        "body": "useEffect(() => {\r\n    if (conversationsLoading) return;\r\n    setSelectedWorkerId((current) => current ?? conversations[0]?.workerId ?? null);\r\n    setLoading(false);\r\n  }, [conversations, conversationsLoading])"
+      },
+      {
+        "line": 231,
+        "body": "useEffect(() => {\r\n    if (activeTab !== \"group\") return;\r\n    void loadGroups().catch((err) => {\r\n      setError(err instanceof Error ? err.message : \"Could not load groups.\");\r\n    });\r\n  }, [activeTab, loadGroups])"
+      },
+      {
+        "line": 238,
+        "body": "useEffect(() => {\r\n    if (activeTab !== \"support\") return;\r\n    void loadSupportTickets()\r\n      .then((items) => {\r\n        setSelectedSupportTicketId((current) => current ?? items[0]?.id ?? null);\r\n      })\r\n      .catch((err) => {\r\n        setError(err instanceof Error ? err.message : \"Could not load support tickets.\");\r\n      });\r\n  }, [activeTab, loadSupportTickets])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 161,
+        "call": "fetch(\"/api/admin/messages/groups\", { cache: \"no-store\" })"
+      },
+      {
+        "line": 174,
+        "call": "safeFetchJson<{ tickets?: SupportTicketConversationItem[] }>(\r\n        \"/api/support-tickets\",\r\n        { cache: \"no-store\", credentials: \"include\" }\r\n      )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 118,
+        "text": "const [activeTab, setActiveTab] = useState<ChatTab>(\"worker\");"
+      },
+      {
+        "line": 146,
+        "text": "if (!selectedWorkerId || activeTab !== \"worker\") return;"
+      },
+      {
+        "line": 148,
+        "text": "}, [selectedWorkerId, activeTab, markConversationRead]);"
+      },
+      {
+        "line": 191,
+        "text": "useApplicantConversationsRealtime(tenantId, handleRealtimeInsert, !loading && activeTab === \"worker\");"
+      },
+      {
+        "line": 232,
+        "text": "if (activeTab !== \"group\") return;"
+      },
+      {
+        "line": 236,
+        "text": "}, [activeTab, loadGroups]);"
+      },
+      {
+        "line": 239,
+        "text": "if (activeTab !== \"support\") return;"
+      },
+      {
+        "line": 247,
+        "text": "}, [activeTab, loadSupportTickets]);"
+      },
+      {
+        "line": 352,
+        "text": "active={activeTab === \"worker\"}"
+      },
+      {
+        "line": 358,
+        "text": "active={activeTab === \"group\"}"
+      },
+      {
+        "line": 366,
+        "text": "active={activeTab === \"support\"}"
+      },
+      {
+        "line": 376,
+        "text": "{activeTab === \"group\" && canEditChat ? ("
+      },
+      {
+        "line": 390,
+        "text": "{activeTab === \"worker\" ? ("
+      },
+      {
+        "line": 441,
+        "text": "{activeTab === \"group\" ? ("
+      },
+      {
+        "line": 472,
+        "text": "{activeTab === \"support\" ? ("
+      },
+      {
+        "line": 544,
+        "text": "{activeTab === \"worker\" && selectedWorkerId && selectedConversation ? ("
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/my-facilities/FacilityPersonProfile.tsx",
+    "effects": [
+      {
+        "line": 15,
+        "body": "useEffect(() => {\r\n    const controller = new AbortController();\r\n    let generation = 0;\r\n    async function load() {\r\n      const current = ++generation;\r\n      try {\r\n        const response = await fetch(endpoint, { cache: \"no-store\", signal: controller.signal });\r\n        const payload = await response.json();\r\n        if (!response.ok) throw new Error(payload.error || \"Unable to load profile\");\r\n        if (!controller.signal.aborted && current === generation) { setData(payload); setError(\"\"); }\r\n      } catch (e) {\r\n        if (!controller.signal.aborted && current === generation) { setData(null); setError(e instanceof Error ? e.message : \"Unable to load profile\"); }\r\n      }\r\n    }\r\n    void load();\r\n    const refresh = () => { if (document.visibilityState !== \"hidden\") void load(); };\r\n    window.addEventListener(\"focus\", refresh);\r\n    document.addEventListener(\"visibilitychange\", refresh);\r\n    const interval = window.setInterval(refresh, 30000);\r\n    return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener(\"focus\", refresh); document.re"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 21,
+        "call": "fetch(endpoint, { cache: \"no-store\", signal: controller.signal })"
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/new/activities/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 106,
+        "body": "useEffect(() => { const timer = setInterval(() => setRelativeNow(Date.now()), 60_000); return () => clearInterval(timer); }, [])"
+      },
+      {
+        "line": 139,
+        "body": "useEffect(() => {\r\n    void reloadProfile();\r\n  }, [reloadProfile])"
+      },
+      {
+        "line": 143,
+        "body": "useEffect(() => {\r\n    if (!applicantId) return;\r\n    function handlePipelineRefresh(event: Event) {\r\n      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;\r\n      if (detail?.workerId !== applicantId) return;\r\n      void reloadProfile({ silent: true });\r\n    }\r\n    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    return () => {\r\n      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    };\r\n  }, [applicantId, reloadProfile])"
+      },
+      {
+        "line": 185,
+        "body": "useEffect(() => {\r\n    void reloadCallLogs();\r\n  }, [reloadCallLogs])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 119,
+        "call": "fetchStaffDetailJson<WorkerProfileResponse & { error?: string }>(\r\n        workerProfileApiUrl(applicantId),\r\n        { bust: true }\r\n      )"
+      },
+      {
+        "line": 171,
+        "call": "fetchStaffDetailJson<{ callLogs?: WorkerCallLog[]; error?: string }>(\r\n        `/api/admin/worker-call-logs?workerId=${encodeURIComponent(applicantId)}`, { ttlMs: 0, bust: true }\r\n      )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 354,
+        "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Activities\" />"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/agreement/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 226,
+        "body": "useEffect(() => {\r\n    void fetchData();\r\n  }, [fetchData])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 192,
+        "call": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+      },
+      {
+        "line": 195,
+        "call": "fetch(`/api/admin/worker-agreement?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 539,
+        "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Agreement\" />"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/ai-analysis/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 55,
+        "body": "useEffect(() => {\r\n    if (!applicantId || chromeActive) {\r\n      setLoading(false);\r\n      return;\r\n    }\r\n\r\n    let cancelled = false;\r\n    async function load() {\r\n      setLoading(true);\r\n      setError(null);\r\n      try {\r\n        const result = await fetchStaffDetailJson<ProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        );\r\n        if (!result.ok) throw new Error(result.payload.error || \"Failed to load candidate\");\r\n        if (!cancelled) setProfile(result.payload);\r\n      } catch (err) {\r\n        if (!cancelled) {\r\n          setError(err instanceof Error ? err.message : \"Failed to load candidate\");\r\n          setProfile(null);\r\n        }\r\n      } finally {\r\n        if (!cancelled) setLoading(false);\r\n      }\r\n    }\r\n\r\n    void load();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [applicantId, chromeActive])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 66,
+        "call": "fetchStaffDetailJson<ProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 150,
+        "text": "activeTab=\"AI Analysis\""
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/applications/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 101,
+        "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 71,
+        "call": "fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(\r\n        candidateProfileApiUrl(applicantId)\r\n      )"
+      },
+      {
+        "line": 76,
+        "call": "fetchStaffDetailJson<WorkerProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
+      },
+      {
+        "line": 124,
+        "call": "fetch(\"/api/admin/applicant-appointments\", {\r\n        method: \"POST\",\r\n        credentials: \"include\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          ...payload,\r\n   "
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 245,
+        "text": "activeTab=\"Applications\""
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/attachments/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 173,
+        "body": "useEffect(() => {\r\n    void fetchApplicant();\r\n    void loadSettings().catch((error: unknown) => {\r\n      setUploadError(error instanceof Error ? error.message : \"Could not load document settings\");\r\n    });\r\n  }, [fetchApplicant, loadSettings])"
+      },
+      {
+        "line": 439,
+        "body": "useEffect(() => {\r\n    setDateDrafts((current) => {\r\n      const next = { ...current };\r\n      for (const row of attachmentRows) {\r\n        if (!row.hasExpiration) continue;\r\n        if (next[row.key]?.issuedDate || next[row.key]?.expiryDate) continue;\r\n        if (!row.issuedDate && !row.expiryDate) continue;\r\n        next[row.key] = {\r\n          issuedDate: row.issuedDate ?? \"\",\r\n          expiryDate: row.expiryDate ?? \"\",\r\n        };\r\n      }\r\n      return next;\r\n    });\r\n  }, [attachmentRows])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 144,
+        "call": "fetchStaffDetailJson<WorkerProfileResponse & { error?: string }>(\r\n        workerProfileApiUrl(applicantId),\r\n        quiet ? { bust: true } : undefined\r\n      )"
+      },
+      {
+        "line": 164,
+        "call": "fetch(\r\n      `/api/admin/profession-documents?workerId=${encodeURIComponent(applicantId)}`\r\n    )"
+      },
+      {
+        "line": 213,
+        "call": "fetch(\"/api/admin/profession-documents\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          fileName,\r\n     "
+      },
+      {
+        "line": 250,
+        "call": "fetch(\"/api/admin/profession-documents\", {\r\n        method: \"DELETE\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          professionUploa"
+      },
+      {
+        "line": 353,
+        "call": "fetch(\"/api/admin/worker-attachment-upload\", {\r\n          method: \"POST\",\r\n          body: fd,\r\n        })"
+      },
+      {
+        "line": 566,
+        "call": "fetch(\"/api/admin/worker-attachment-upload\", {\r\n          method: \"POST\",\r\n          body: fd,\r\n        })"
+      },
+      {
+        "line": 600,
+        "call": "fetch(\"/api/admin/worker-attachment-upload\", { method: \"POST\", body: fd })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 674,
+        "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Attachments\" />"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/authorization/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 222,
+        "body": "useEffect(() => {\r\n    void fetchApplicant();\r\n  }, [fetchApplicant])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 176,
+        "call": "fetch(\"/api/workers\", { cache: \"no-store\" })"
+      },
+      {
+        "line": 202,
+        "call": "fetch(\r\n        `/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`\r\n      )"
+      },
+      {
+        "line": 261,
+        "call": "fetch(\"/api/admin/worker-attachment-upload\", {\r\n        method: \"POST\",\r\n        body: fd,\r\n      })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 516,
+        "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Authorization\" />"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/checklist/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 362,
+        "body": "useEffect(() => {\r\n    void loadChecklist();\r\n    // eslint-disable-next-line react-hooks/exhaustive-deps\r\n  }, [applicantId])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 292,
+        "call": "fetch(\"/api/admin/worker-checklist/items\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          itemKey: row.i"
+      },
+      {
+        "line": 345,
+        "call": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n        cache: \"no-store\",\r\n      })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 385,
+        "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Checklist\" checklistPayload={data} />"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/facility-assignments/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 262,
+        "body": "useEffect(() => {\r\n    async function fetchApplicant() {\r\n      if (!applicantId) return;\r\n      setLoading(true);\r\n      setLoadError(null);\r\n      try {\r\n        const res = await fetch(\r\n          `/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`\r\n        );\r\n        const json = (await res.json()) as WorkerProfileResponse & { error?: string };\r\n        if (!res.ok) {\r\n          throw new Error(json.error || `Failed to load profile (${res.status})`);\r\n        }\r\n        setProfile(json);\r\n      } catch (e) {\r\n        const msg = e instanceof Error ? e.message : String(e);\r\n        console.error(\"Failed to fetch applicant for facility assignments:\", msg, e);\r\n        setLoadError(msg);\r\n        setProfile(null);\r\n      } finally {\r\n        setLoading(false);\r\n      }\r\n    }\r\n\r\n    fetchApplicant();\r\n  }, [applicantId])"
+      },
+      {
+        "line": 324,
+        "body": "useEffect(() => {\r\n    void loadFacilities();\r\n  }, [loadFacilities])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 268,
+        "call": "fetch(\r\n          `/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`\r\n        )"
+      },
+      {
+        "line": 294,
+        "call": "fetch(\r\n        `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n        { cache: \"no-store\" }\r\n      )"
+      },
+      {
+        "line": 558,
+        "call": "fetch(\"/api/admin/facility-assignments\", {\r\n              method: \"POST\",\r\n              headers: { \"Content-Type\": \"application/json\" },\r\n              body: JSON.stringify({ workerId: applicantId, facilityId }),\r\n     "
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 465,
+        "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Facility Assignments\" />"
+      },
+      {
+        "line": 508,
+        "text": "activeTab={activeFacilityTab}"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/facility-assignments/page.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 199,
+        "text": "activeTab={activeFacilityTab}"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/history/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 165,
+        "body": "useEffect(() => {\r\n    async function fetchApplicant() {\r\n      if (!applicantId) return;\r\n      setLoading(true);\r\n      setLoadError(null);\r\n      try {\r\n        const [profileRes, checklistRes] = await Promise.all([\r\n          fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          }),\r\n          fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          }),\r\n        ]);\r\n\r\n        const profileJson = (await profileRes.json()) as ProfilePayload;\r\n        const checklistJson = (await checklistRes.json()) as ChecklistPayload;\r\n\r\n        if (!profileRes.ok) {\r\n          throw new Error(profileJson.error || `Failed to load profile (${profileRes.status})`);\r\n        }\r\n        if (!checklistRes.ok) {\r\n          throw new Error(checklistJson.error || `Failed to load checklist (${checklistRes.status})`);\r\n        }\r\n\r\n        setProfile(profileJson);\r\n        setChecklist(checklistJson);\r\n      } catch (error) {\r\n        const message = error instanceof E"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 172,
+        "call": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          })"
+      },
+      {
+        "line": 175,
+        "call": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 222,
+        "text": "<DetailedTabs applicantId={applicantId} activeTab=\"History\" />"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/licenses/[id]/page.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 46,
+        "text": "activeTab=\"Licenses & Certifications\""
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/onboard-applicant/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 106,
+        "body": "useEffect(() => {\r\n    void loadData();\r\n  }, [loadData])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 76,
+        "call": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+      },
+      {
+        "line": 79,
+        "call": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 120,
+        "text": "activeTab=\"Onboarded Applicant\""
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/post-hire/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 77,
+        "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
+      },
+      {
+        "line": 81,
+        "body": "useEffect(() => {\r\n    if (!applicantId) return;\r\n    function handlePipelineRefresh(event: Event) {\r\n      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;\r\n      if (detail?.workerId === applicantId) void load();\r\n    }\r\n    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    return () => {\r\n      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    };\r\n  }, [applicantId, load])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 44,
+        "call": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+      },
+      {
+        "line": 47,
+        "call": "fetch(\r\n          `/api/admin/candidates/${encodeURIComponent(applicantId)}/workflow-phases?phase=post_hire`,\r\n          { cache: \"no-store\" }\r\n        )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 101,
+        "text": "activeTab=\"Post-Hire\""
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/pre-hire/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 42,
+        "body": "useEffect(() => {\r\n    if (!applicantId || chromeActive) {\r\n      setLoading(false);\r\n      return;\r\n    }\r\n\r\n    let cancelled = false;\r\n    async function load() {\r\n      setLoading(true);\r\n      setError(null);\r\n      try {\r\n        const result = await fetchStaffDetailJson<ProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        );\r\n        if (!result.ok) throw new Error(result.payload.error || \"Failed to load candidate\");\r\n        if (!cancelled) setProfile(result.payload);\r\n      } catch (err) {\r\n        if (!cancelled) {\r\n          setError(err instanceof Error ? err.message : \"Failed to load candidate\");\r\n          setProfile(null);\r\n        }\r\n      } finally {\r\n        if (!cancelled) setLoading(false);\r\n      }\r\n    }\r\n\r\n    void load();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [applicantId, chromeActive])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 53,
+        "call": "fetchStaffDetailJson<ProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 126,
+        "text": "activeTab=\"Pre-Hire\""
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/profile/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 506,
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n\r\n    async function run() {\r\n      if (!applicantId) {\r\n        setLoading(false);\r\n        return;\r\n      }\r\n\r\n      setShowPostHireOnboardingSteps(false);\r\n      setLoading(true);\r\n      setError(null);\r\n\r\n      try {\r\n        const { ok, payload: json } = await fetchStaffDetailJson<ProfilePayload & { error?: string }>(\r\n          workerProfileApiUrl(applicantId)\r\n        );\r\n        if (!ok) throw new Error(json.error || \"Failed to load profile\");\r\n        if (!cancelled) setData(json);\r\n      } catch (e) {\r\n        const message = e instanceof Error ? e.message : \"Failed to load\";\r\n        console.error(e);\r\n        if (!cancelled) {\r\n          setError(message);\r\n          setData(null);\r\n        }\r\n      } finally {\r\n        if (!cancelled) setLoading(false);\r\n      }\r\n    }\r\n\r\n    void run();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [applicantId])"
+      },
+      {
+        "line": 543,
+        "body": "useEffect(() => {\r\n    if (!applicantId) return;\r\n    function handlePipelineRefresh(event: Event) {\r\n      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;\r\n      if (detail?.workerId !== applicantId) return;\r\n      void reloadProfile().catch(() => undefined);\r\n    }\r\n    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    return () => {\r\n      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    };\r\n  }, [applicantId])"
+      },
+      {
+        "line": 556,
+        "body": "useEffect(() => {\r\n    if (!applicantId) return;\r\n    let cancelled = false;\r\n\r\n    void (async () => {\r\n      try {\r\n        const res = await fetch(\r\n          `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n          { cache: \"no-store\" }\r\n        );\r\n        const json = (await res.json()) as {\r\n          meta?: { unassignedCount?: number };\r\n          potential?: unknown[];\r\n        };\r\n        if (!res.ok || cancelled) return;\r\n        setUnassignedFacilityCount(\r\n          json.meta?.unassignedCount ?? (Array.isArray(json.potential) ? json.potential.length : 0)\r\n        );\r\n      } catch (e) {\r\n        console.error(e);\r\n      }\r\n    })();\r\n\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [applicantId])"
+      },
+      {
+        "line": 584,
+        "body": "useEffect(() => {\r\n    if (pageLoading || typeof window === \"undefined\") return;\r\n    if (window.location.hash !== `#${PROFILE_YEARS_EXPERIENCE_ANCHOR_ID}`) return;\r\n    scrollToProfileField(PROFILE_YEARS_EXPERIENCE_ANCHOR_ID, true);\r\n  }, [pageLoading])"
+      },
+      {
+        "line": 590,
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n\r\n    async function loadFieldOptions() {\r\n      if (!applicantId) return;\r\n      try {\r\n        const res = await fetch(\r\n          `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}`\r\n        );\r\n        const json = (await res.json()) as {\r\n          states?: SelectOption[];\r\n          cities?: SelectOption[];\r\n          alliedHealthRoles?: SelectOption[];\r\n          licenseTypes?: SelectOption[];\r\n          workerStateCode?: string;\r\n          workerStateName?: string;\r\n          error?: string;\r\n        };\r\n        if (!res.ok || cancelled) return;\r\n        setFieldOptions({\r\n          states: json.states ?? [],\r\n          cities: json.cities ?? [],\r\n          alliedHealthRoles: json.alliedHealthRoles ?? [],\r\n          licenseTypes: json.licenseTypes ?? [],\r\n          workerStateCode: json.workerStateCode ?? \"\",\r\n          workerStateName: json.workerStateName ?? \"\",\r\n        });\r\n        setCityOptions(json.cities ?? []);\r\n      } catch (e) {\r\n        console.error(e);\r\n      }\r\n    }\r\n\r\n    void l"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 386,
+        "call": "fetchStaffDetailJson<ProfilePayload & { error?: string }>(\r\n      workerProfileApiUrl(applicantId),\r\n      { bust: true }\r\n    )"
+      },
+      {
+        "line": 398,
+        "call": "fetch(\r\n        `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n        { cache: \"no-store\" }\r\n      )"
+      },
+      {
+        "line": 423,
+        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field,\r\n          valu"
+      },
+      {
+        "line": 453,
+        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field: \"pay_rate\",\r\n  "
+      },
+      {
+        "line": 482,
+        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field: \"reference\",\r\n "
+      },
+      {
+        "line": 520,
+        "call": "fetchStaffDetailJson<ProfilePayload & { error?: string }>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
+      },
+      {
+        "line": 562,
+        "call": "fetch(\r\n          `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n          { cache: \"no-store\" }\r\n        )"
+      },
+      {
+        "line": 596,
+        "call": "fetch(\r\n          `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}`\r\n        )"
+      },
+      {
+        "line": 637,
+        "call": "fetch(\r\n          `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}&stateCode=${encodeURIComponent(stateCode)}`\r\n        )"
+      },
+      {
+        "line": 653,
+        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field: \"city_with_stat"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 975,
+        "text": "activeTab=\"Profile\""
+      },
+      {
+        "line": 989,
+        "text": "<ProfileSubTabs applicantId={applicantId} activeTab=\"Details\" />"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/profile/notes/[id]/page.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 38,
+        "text": "<DetailedTabs applicantId={id} activeTab=\"Profile\" />"
+      },
+      {
+        "line": 40,
+        "text": "<ProfileSubTabs applicantId={id} activeTab=\"Notes\" />"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/profile/resume/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 75,
+        "body": "useEffect(() => {\r\n    async function run() {\r\n      if (!applicantId) return;\r\n      setLoading(true);\r\n      setError(null);\r\n      try {\r\n        const result = await fetchStaffDetailJson<WorkerProfilePayload>(\r\n          workerProfileApiUrl(applicantId, null, \"resume\")\r\n        );\r\n        if (!result.ok) throw new Error(result.payload.error || \"Failed to load profile\");\r\n        setProfile(result.payload);\r\n      } catch (e) {\r\n        console.error(e);\r\n        setError(e instanceof Error ? e.message : \"Failed to load\");\r\n        setProfile(null);\r\n      } finally {\r\n        setLoading(false);\r\n      }\r\n    }\r\n    void run();\r\n  }, [applicantId])"
+      },
+      {
+        "line": 125,
+        "body": "useEffect(() => {\r\n    setResumePreviewError(null);\r\n  }, [resumeUrl, applicantId])"
+      },
+      {
+        "line": 130,
+        "body": "useEffect(() => {\r\n    if (loading || error || !resumeUrl || !applicantId) return;\r\n    if (typeof window === \"undefined\") return;\r\n    if (!window.matchMedia(\"(max-width: 767px)\").matches) return;\r\n\r\n    const key = `resume-mobile-open:${applicantId}`;\r\n    if (sessionStorage.getItem(key) === \"1\") return;\r\n    sessionStorage.setItem(key, \"1\");\r\n    window.open(embedUrl || resumeUrl, \"_blank\", \"noopener,noreferrer\");\r\n  }, [applicantId, embedUrl, error, loading, resumeUrl])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 81,
+        "call": "fetchStaffDetailJson<WorkerProfilePayload>(\r\n          workerProfileApiUrl(applicantId, null, \"resume\")\r\n        )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 266,
+        "text": "activeTab=\"Resume\""
+      },
+      {
+        "line": 271,
+        "text": "{/* <ProfileSubTabs applicantId={applicantId} activeTab=\"Resume\" /> */}"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/new/skill-assessments/[id]/page.tsx",
+    "effects": [
+      {
+        "line": 301,
+        "body": "useEffect(() => {\r\n    if (!applicantId) return;\r\n    void loadSkillPdfs().catch((error: unknown) => {\r\n      setPdfError(error instanceof Error ? error.message : \"Could not load skill assessment PDFs.\");\r\n    });\r\n  }, [applicantId, loadSkillPdfs])"
+      },
+      {
+        "line": 348,
+        "body": "useEffect(() => {\r\n    async function fetchAssessmentList() {\r\n      if (!applicantId) return;\r\n      setLoading(true);\r\n      setLoadError(null);\r\n      try {\r\n        const res = await fetch(\r\n          `/api/admin/skill-assessment-results?workerId=${encodeURIComponent(applicantId)}`\r\n        );\r\n        const json = (await res.json()) as AssessmentListResponse & { error?: string };\r\n        if (!res.ok) {\r\n          throw new Error(json.error || `Failed to load skill assessments (${res.status})`);\r\n        }\r\n        setApplicant(json.worker ?? null);\r\n        setAssessments(Array.isArray(json.skill_assessments) ? json.skill_assessments : []);\r\n        if (applicantId) {\r\n          dispatchCandidatePipelineRefresh(applicantId);\r\n        }\r\n      } catch (e) {\r\n        const msg = e instanceof Error ? e.message : String(e);\r\n        setLoadError(msg);\r\n        setApplicant(null);\r\n        setAssessments([]);\r\n      } finally {\r\n        setLoading(false);\r\n      }\r\n    }\r\n\r\n    void fetchAssessmentList();\r\n  }, [applicantId])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 289,
+        "call": "fetch(\r\n      `/api/admin/skill-assessment-pdf?workerId=${encodeURIComponent(applicantId)}`,\r\n      { cache: \"no-store\" }\r\n    )"
+      },
+      {
+        "line": 311,
+        "call": "fetch(\r\n      `/api/admin/worker-account-files?workerId=${encodeURIComponent(applicantId)}&source=portal&id=${encodeURIComponent(fileId)}`\r\n    )"
+      },
+      {
+        "line": 335,
+        "call": "fetch(\"/api/admin/skill-assessment-pdf\", { method: \"POST\", body: form })"
+      },
+      {
+        "line": 354,
+        "call": "fetch(\r\n          `/api/admin/skill-assessment-results?workerId=${encodeURIComponent(applicantId)}`\r\n        )"
+      },
+      {
+        "line": 381,
+        "call": "fetch(\r\n      `/api/admin/skill-assessment-results?workerId=${encodeURIComponent(applicantId)}&assessmentId=${encodeURIComponent(assessmentId)}`\r\n    )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 629,
+        "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Skill Assessments\" />"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/settings/AdminConsolePanel.tsx",
+    "effects": [
+      {
+        "line": 265,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n    function onPointerDown(event: MouseEvent) {\r\n      const target = event.target as Node;\r\n      if (rootRef.current?.contains(target)) return;\r\n      setOpen(false);\r\n    }\r\n    function onKeyDown(event: KeyboardEvent) {\r\n      if (event.key !== \"Escape\") return;\r\n      event.stopPropagation();\r\n      setOpen(false);\r\n    }\r\n    document.addEventListener(\"mousedown\", onPointerDown);\r\n    document.addEventListener(\"keydown\", onKeyDown, true);\r\n    return () => {\r\n      document.removeEventListener(\"mousedown\", onPointerDown);\r\n      document.removeEventListener(\"keydown\", onKeyDown, true);\r\n    };\r\n  }, [open])"
+      },
+      {
+        "line": 285,
+        "body": "useEffect(() => {\r\n    if (!open || !listRef.current) return;\r\n    const active = listRef.current.querySelector<HTMLElement>('[aria-selected=\"true\"]');\r\n    active?.scrollIntoView({ block: \"nearest\" });\r\n  }, [open, value])"
+      },
+      {
+        "line": 399,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n    function onPointerDown(event: MouseEvent) {\r\n      const target = event.target as Node;\r\n      if (buttonRef.current?.contains(target) || menuRef.current?.contains(target)) return;\r\n      onToggle(false);\r\n    }\r\n    function onKeyDown(event: KeyboardEvent) {\r\n      if (event.key === \"Escape\") onToggle(false);\r\n    }\r\n    document.addEventListener(\"mousedown\", onPointerDown);\r\n    document.addEventListener(\"keydown\", onKeyDown);\r\n    return () => {\r\n      document.removeEventListener(\"mousedown\", onPointerDown);\r\n      document.removeEventListener(\"keydown\", onKeyDown);\r\n    };\r\n  }, [open, onToggle])"
+      },
+      {
+        "line": 565,
+        "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 530,
+        "call": "fetch(\"/api/admin/users\")"
+      },
+      {
+        "line": 635,
+        "call": "fetch(\"/api/admin/users\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          firstName,\r\n          lastName,\r\n          email,\r\n          role,"
+      },
+      {
+        "line": 688,
+        "call": "fetch(path, {\r\n        ...init,\r\n        headers: { \"Content-Type\": \"application/json\", ...(init.headers ?? {}) },\r\n      })"
+      },
+      {
+        "line": 760,
+        "call": "fetch(path, {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          action: \"update_name\",\r\n          firstName: nextFirst,\r\n          lastName: ne"
+      },
+      {
+        "line": 1552,
+        "call": "fetch(`/api/admin/users/${editExternalRow.userId}`, {\r\n                  method: \"PATCH\",\r\n                  headers: { \"Content-Type\": \"application/json\" },\r\n                  body: JSON.stringify({\r\n                   "
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/settings/BrandingSettingsPanel.tsx",
+    "effects": [
+      {
+        "line": 158,
+        "body": "useEffect(() => {\r\n    if (!isOpen) return;\r\n    const onPointerDown = (event: MouseEvent) => {\r\n      if (!rootRef.current?.contains(event.target as Node)) setIsOpen(false);\r\n    };\r\n    const onKeyDown = (event: KeyboardEvent) => {\r\n      if (event.key === \"Escape\") setIsOpen(false);\r\n    };\r\n    document.addEventListener(\"mousedown\", onPointerDown);\r\n    document.addEventListener(\"keydown\", onKeyDown);\r\n    return () => {\r\n      document.removeEventListener(\"mousedown\", onPointerDown);\r\n      document.removeEventListener(\"keydown\", onKeyDown);\r\n    };\r\n  }, [isOpen])"
+      },
+      {
+        "line": 388,
+        "body": "useEffect(() => {\r\n    setDraft(value);\r\n    setInvalid(false);\r\n  }, [value])"
+      },
+      {
+        "line": 460,
+        "body": "useEffect(() => {\r\n    setMainTab(mainTabFromUrl);\r\n  }, [mainTabFromUrl])"
+      },
+      {
+        "line": 568,
+        "body": "useEffect(() => {\r\n    void loadBranding();\r\n  }, [loadBranding])"
+      },
+      {
+        "line": 572,
+        "body": "useEffect(() => {\r\n    if (!logoFile) {\r\n      setLogoPreview(null);\r\n      return;\r\n    }\r\n    const objectUrl = URL.createObjectURL(logoFile);\r\n    setLogoPreview(objectUrl);\r\n    return () => URL.revokeObjectURL(objectUrl);\r\n  }, [logoFile])"
+      },
+      {
+        "line": 582,
+        "body": "useEffect(() => {\r\n    if (!loginLogoFile) {\r\n      setLoginLogoPreview(null);\r\n      return;\r\n    }\r\n    const objectUrl = URL.createObjectURL(loginLogoFile);\r\n    setLoginLogoPreview(objectUrl);\r\n    return () => URL.revokeObjectURL(objectUrl);\r\n  }, [loginLogoFile])"
+      },
+      {
+        "line": 592,
+        "body": "useEffect(() => {\r\n    if (!signupLogoFile) {\r\n      setSignupLogoPreview(null);\r\n      return;\r\n    }\r\n    const objectUrl = URL.createObjectURL(signupLogoFile);\r\n    setSignupLogoPreview(objectUrl);\r\n    return () => URL.revokeObjectURL(objectUrl);\r\n  }, [signupLogoFile])"
+      },
+      {
+        "line": 602,
+        "body": "useEffect(() => {\r\n    if (!faviconFile) {\r\n      setFaviconPreview(null);\r\n      return;\r\n    }\r\n    const objectUrl = URL.createObjectURL(faviconFile);\r\n    setFaviconPreview(objectUrl);\r\n    return () => URL.revokeObjectURL(objectUrl);\r\n  }, [faviconFile])"
+      },
+      {
+        "line": 612,
+        "body": "useEffect(() => {\r\n    if (!backgroundFile) {\r\n      setBackgroundPreview(null);\r\n      return;\r\n    }\r\n    const objectUrl = URL.createObjectURL(backgroundFile);\r\n    setBackgroundPreview(objectUrl);\r\n    return () => URL.revokeObjectURL(objectUrl);\r\n  }, [backgroundFile])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 420,
+        "call": "fetch(\"/api/admin/branding/logo\", {\r\n    method: \"POST\",\r\n    ...(await staffFetchInit()),\r\n    body: formData,\r\n  })"
+      },
+      {
+        "line": 546,
+        "call": "fetch(\"/api/admin/branding\", {\r\n        ...(await staffFetchInit()),\r\n        cache: \"no-store\",\r\n      })"
+      },
+      {
+        "line": 734,
+        "call": "fetch(\"/api/admin/branding/background\", {\r\n          method: \"POST\",\r\n          ...(await staffFetchInit()),\r\n          body: bgFormData,\r\n        })"
+      },
+      {
+        "line": 751,
+        "call": "fetch(\"/api/admin/branding\", {\r\n        method: \"PUT\",\r\n        ...saveInit,\r\n        body: JSON.stringify({\r\n          primaryColor: primaryHex,\r\n          secondaryColor: secondaryHex,\r\n          accentColor: accentHex"
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/settings/IntegrationsSettingsPanel.tsx",
+    "effects": [
+      {
+        "line": 320,
+        "body": "useEffect(() => {\r\n    void loadKeys();\r\n  }, [loadKeys])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 309,
+        "call": "fetch(\"/api/admin/integrations/api-keys\", { cache: \"no-store\" })"
+      },
+      {
+        "line": 333,
+        "call": "fetch(\"/api/admin/integrations/api-keys\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ name: trimmed }),\r\n      })"
+      },
+      {
+        "line": 358,
+        "call": "fetch(`/api/admin/integrations/api-keys/${keyId}`, {\r\n        method: \"DELETE\",\r\n      })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 507,
+        "text": "const [activeTab, setActiveTab] = useState<IntegrationTab>(\"all\");"
+      },
+      {
+        "line": 522,
+        "text": ").filter((category) => activeTab === \"all\" || activeTab === category);"
+      },
+      {
+        "line": 528,
+        "text": "}, [activeTab]);"
+      },
+      {
+        "line": 567,
+        "text": "const active = activeTab === tab.id;"
+      },
+      {
+        "line": 588,
+        "text": "{activeTab === \"api-docs\" ? ("
+      },
+      {
+        "line": 597,
+        "text": "{activeTab === \"all\" ? ("
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/settings/NotificationsSettingsPanel.tsx",
+    "effects": [
+      {
+        "line": 125,
+        "body": "useEffect(() => { setPermission(\"Notification\" in window ? Notification.permission : \"unsupported\"); }, [])"
+      },
+      {
+        "line": 127,
+        "body": "useEffect(() => {\r\n    let active = true;\r\n    setLoadError(false);\r\n    setHydrated(false);\r\n    void (async () => {\r\n      try {\r\n        const response = await fetch(\"/api/admin/notification-settings\", { ...(await staffFetchInit()), cache: \"no-store\" });\r\n        const payload = await response.json();\r\n        const settings = parseNotificationSettings(payload.settings);\r\n        if (!response.ok || !settings) throw new Error(\"Could not load notification preferences\");\r\n        if (active) { setDraft(settings); setBaseline(settings); }\r\n      } catch {\r\n        if (active) setLoadError(true);\r\n      } finally {\r\n        if (active) setHydrated(true);\r\n      }\r\n    })();\r\n    return () => { active = false; };\r\n  }, [loadAttempt])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 133,
+        "call": "fetch(\"/api/admin/notification-settings\", { ...(await staffFetchInit()), cache: \"no-store\" })"
+      },
+      {
+        "line": 204,
+        "call": "fetch(\"/api/admin/notification-settings\", {\r\n        ...(await staffFetchInit({ \"Content-Type\": \"application/json\" })), method: \"PUT\", body: JSON.stringify(draft),\r\n      })"
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/settings/ProfessionDocumentsPanel.tsx",
+    "effects": [
+      {
+        "line": 237,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n    const onPointerDown = (event: MouseEvent) => {\r\n      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);\r\n    };\r\n    const onKeyDown = (event: KeyboardEvent) => {\r\n      if (event.key === \"Escape\") setOpen(false);\r\n    };\r\n    document.addEventListener(\"mousedown\", onPointerDown);\r\n    document.addEventListener(\"keydown\", onKeyDown);\r\n    return () => {\r\n      document.removeEventListener(\"mousedown\", onPointerDown);\r\n      document.removeEventListener(\"keydown\", onKeyDown);\r\n    };\r\n  }, [open])"
+      },
+      {
+        "line": 565,
+        "body": "useEffect(() => {\r\n    if (isDetailView || !queryProfessionId) return;\r\n    router.replace(professionDetailHref(queryProfessionId));\r\n  }, [isDetailView, queryProfessionId, router])"
+      },
+      {
+        "line": 684,
+        "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
+      },
+      {
+        "line": 705,
+        "body": "useEffect(() => {\r\n    void loadAssessmentOptions();\r\n  }, [loadAssessmentOptions])"
+      },
+      {
+        "line": 777,
+        "body": "useEffect(() => {\r\n    if (!rowMenuId && !industryMenuKey) return;\r\n    const onPointerDown = (event: MouseEvent) => {\r\n      const target = event.target as Node;\r\n      if (\r\n        rowMenuId &&\r\n        !rowMenuRef.current?.contains(target) &&\r\n        !rowMenuTriggerRef.current?.contains(target)\r\n      ) {\r\n        setRowMenuId(null);\r\n      }\r\n      if (\r\n        industryMenuKey &&\r\n        !industryMenuRef.current?.contains(target) &&\r\n        !industryMenuTriggerRef.current?.contains(target)\r\n      ) {\r\n        setIndustryMenuKey(null);\r\n      }\r\n    };\r\n    document.addEventListener(\"mousedown\", onPointerDown);\r\n    return () => document.removeEventListener(\"mousedown\", onPointerDown);\r\n  }, [rowMenuId, industryMenuKey])"
+      },
+      {
+        "line": 800,
+        "body": "useEffect(() => {\r\n    if (!filterMenuOpen) return;\r\n    const onPointerDown = (event: MouseEvent) => {\r\n      if (filterMenuRef.current && !filterMenuRef.current.contains(event.target as Node)) {\r\n        setFilterMenuOpen(false);\r\n      }\r\n    };\r\n    const onKeyDown = (event: KeyboardEvent) => {\r\n      if (event.key === \"Escape\") setFilterMenuOpen(false);\r\n    };\r\n    document.addEventListener(\"mousedown\", onPointerDown);\r\n    document.addEventListener(\"keydown\", onKeyDown);\r\n    return () => {\r\n      document.removeEventListener(\"mousedown\", onPointerDown);\r\n      document.removeEventListener(\"keydown\", onKeyDown);\r\n    };\r\n  }, [filterMenuOpen])"
+      },
+      {
+        "line": 829,
+        "body": "useEffect(() => {\r\n    if (!loading && isDetailView && professions.length > 0 && !selectedId) {\r\n      router.replace(PROFESSION_LIST_HREF);\r\n    }\r\n  }, [loading, isDetailView, professions.length, selectedId, router])"
+      },
+      {
+        "line": 842,
+        "body": "useEffect(() => {\r\n    if (!selectedId || previousSelectedIdRef.current === selectedId) return;\r\n    previousSelectedIdRef.current = selectedId;\r\n    setConfirmRemove(false);\r\n    setEditingProfessionId(null);\r\n    setRowMenuId(null);\r\n    const selectedIndustry = professions.find((row) => row.id === selectedId)?.industryKey;\r\n    if (selectedIndustry) {\r\n      setExpandedByIndustry((current) => ({ ...current, [selectedIndustry]: false }));\r\n    }\r\n    requestAnimationFrame(() => {\r\n      documentsPanelRef.current?.scrollIntoView({ behavior: \"smooth\", block: \"start\" });\r\n    });\r\n  }, [selectedId, professions])"
+      },
+      {
+        "line": 1445,
+        "body": "useEffect(() => {\r\n    if (industryFilterKey === \"all\") return;\r\n    setSelectedIndustryKey(industryFilterKey);\r\n    setExpandedByIndustry((current) => ({ ...current, [industryFilterKey]: true }));\r\n  }, [industryFilterKey])"
+      },
+      {
+        "line": 1451,
+        "body": "useEffect(() => {\r\n    if (professionFilterId === \"all\") return;\r\n    const match = professions.find((row) => row.id === professionFilterId);\r\n    if (!match) {\r\n      setProfessionFilterId(\"all\");\r\n      return;\r\n    }\r\n    const industryKeyForProfession = match.industryKey || \"other\";\r\n    if (industryFilterKey !== industryKeyForProfession) {\r\n      setIndustryFilterKey(industryKeyForProfession);\r\n    }\r\n    setSelectedIndustryKey(industryKeyForProfession);\r\n    setExpandedByIndustry((current) => ({ ...current, [industryKeyForProfession]: true }));\r\n  }, [professionFilterId, professions, industryFilterKey])"
+      },
+      {
+        "line": 1470,
+        "body": "useEffect(() => {\r\n    setResponsibleDraft(selectedDetailProfession?.responsibleParty ?? EMPTY_RESPONSIBLE_PARTY);\r\n  }, [selectedDetailProfession])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 633,
+        "call": "fetch(\"/api/admin/profession-documents\", { cache: \"no-store\" })"
+      },
+      {
+        "line": 690,
+        "call": "fetch(\"/api/admin/assessment-settings\", { cache: \"no-store\" })"
+      },
+      {
+        "line": 946,
+        "call": "fetch(\"/api/admin/tenant-industries\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ industryKey: industryToAdd, ...(options?.metadata ? { description"
+      },
+      {
+        "line": 980,
+        "call": "fetch(\"/api/admin/professions\", {\r\n      method: \"POST\",\r\n      headers: { \"Content-Type\": \"application/json\" },\r\n      body: JSON.stringify(body),\r\n    })"
+      },
+      {
+        "line": 1011,
+        "call": "fetch(\"/api/admin/professions\", {\r\n          method: \"POST\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ name, industryKey: value.industryKey }),\r\n        })"
+      },
+      {
+        "line": 1054,
+        "call": "fetch(`/api/admin/tenant-industries?industryKey=${encodeURIComponent(key)}`, { method: \"DELETE\" })"
+      },
+      {
+        "line": 1073,
+        "call": "fetch(\"/api/admin/tenant-industries\", {\r\n        method: \"PATCH\", headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ industryKey: value.industryKey, description: value.description, iconId: v"
+      },
+      {
+        "line": 1189,
+        "call": "fetch(\"/api/admin/professions\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify(body),\r\n      })"
+      },
+      {
+        "line": 1265,
+        "call": "fetch(\"/api/admin/assessment-settings\", {\r\n      method: \"PUT\",\r\n      headers: { \"Content-Type\": \"application/json\" },\r\n      body: JSON.stringify({ catalog: nextCatalog }),\r\n    })"
+      },
+      {
+        "line": 1313,
+        "call": "fetch(\"/api/admin/professions\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          name: value.name,\r\n          industryKey: industryKeyForCrea"
+      },
+      {
+        "line": 1367,
+        "call": "fetch(`/api/admin/professions/${editingProfessionId}`, {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ name }),\r\n      })"
+      },
+      {
+        "line": 1390,
+        "call": "fetch(`/api/admin/professions/${profession.id}`, { method: \"DELETE\" })"
+      },
+      {
+        "line": 1478,
+        "call": "fetch(\r\n        `/api/admin/professions/${encodeURIComponent(selectedDetailProfession.id)}`,\r\n        {\r\n          method: \"PATCH\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.string"
+      },
+      {
+        "line": 1513,
+        "call": "fetch(\"/api/admin/profession-documents\", {\r\n        method: \"PUT\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          professionId: selectedId,\r\n          documents: docu"
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/admin_recruiter/tickets/TicketsSubNav.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 31,
+        "text": "const activeTab = getActiveTab(pathname);"
+      },
+      {
+        "line": 37,
+        "text": "<Link key={tab.id} href={tab.href} className={tabClass(activeTab === tab.id)}>"
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/workers/[id]/profile/AdminWorkerProfileClient.tsx",
+    "effects": [
+      {
+        "line": 238,
+        "body": "useEffect(() => {\r\n    if (open) setValue(initialValue);\r\n  }, [open, initialValue])"
+      },
+      {
+        "line": 352,
+        "body": "useEffect(() => {\r\n    let alive = true;\r\n    setLoading(true);\r\n    setError(null);\r\n    void (async () => {\r\n      try {\r\n        await load();\r\n      } catch (err) {\r\n        if (alive) setError(err instanceof Error ? err.message : \"Could not load worker profile.\");\r\n      } finally {\r\n        if (alive) setLoading(false);\r\n      }\r\n    })();\r\n    return () => {\r\n      alive = false;\r\n    };\r\n  }, [load])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 248,
+        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ workerId, field: \"about_me\", value: value.trim() }),\r\n      })"
+      },
+      {
+        "line": 329,
+        "call": "fetchStaffDetailJson<WorkerProfilePayload & { error?: string }>(\r\n        workerProfileApiUrl(workerId),\r\n        bust ? { bust: true } : undefined\r\n      )"
+      },
+      {
+        "line": 333,
+        "call": "fetchStaffDetailJson<WorkerAccountOverviewPayload & { error?: string }>(\r\n        `/api/admin/worker-account-overview?workerId=${encodeURIComponent(workerId)}`,\r\n        { ttlMs: 0, bust }\r\n      )"
+      },
+      {
+        "line": 337,
+        "call": "fetchStaffDetailJson<{ workers?: EmploymentWorkerRecord[] }>(\r\n        `/api/admin/employment-workers?candidateId=${encodeURIComponent(workerId)}`,\r\n        { ttlMs: 0, bust }\r\n      )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 463,
+        "text": "const activeTab: WorkerFigmaProfileTabId = useMemo(() => {"
+      },
+      {
+        "line": 695,
+        "text": "const isActive = activeTab === tab.id;"
+      },
+      {
+        "line": 713,
+        "text": "{activeTab === \"profile\" ? ("
+      },
+      {
+        "line": 904,
+        "text": "{activeTab === \"files\" ? <WorkerProfileFilesPanel workerId={workerId} /> : null}"
+      },
+      {
+        "line": 906,
+        "text": "{activeTab === \"skill_assessment\" ? ("
+      },
+      {
+        "line": 910,
+        "text": "{activeTab === \"hire\" ? ("
+      },
+      {
+        "line": 922,
+        "text": "{activeTab === \"work_history\" ? ("
+      },
+      {
+        "line": 976,
+        "text": "{activeTab === \"licenses\" ? ("
+      },
+      {
+        "line": 1007,
+        "text": "{activeTab === \"activity\" ? ("
+      }
+    ]
+  },
+  {
+    "file": "app/admin_recruiter/workers/components/AdminWorkerAccountShell.tsx",
+    "effects": [
+      {
+        "line": 44,
+        "body": "useEffect(() => {\r\n    let alive = true;\r\n    setLoading(true);\r\n    setError(null);\r\n\r\n    void (async () => {\r\n      try {\r\n        await loadOverview();\r\n      } catch (err) {\r\n        if (alive) setError(err instanceof Error ? err.message : \"Could not load worker profile.\");\r\n      } finally {\r\n        if (alive) setLoading(false);\r\n      }\r\n    })();\r\n\r\n    return () => {\r\n      alive = false;\r\n    };\r\n  }, [loadOverview])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 24,
+        "call": "fetch(\r\n      `/api/admin/worker-account-overview?workerId=${encodeURIComponent(workerId)}`,\r\n      { cache: \"no-store\" }\r\n    )"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 66,
+        "text": "activeTab=\"overview\""
+      }
+    ]
+  },
+  {
+    "file": "app/application/applicant-dashboard/(worker-account)/layout.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 24,
+        "text": "const activeTab = useMemo("
+      },
+      {
+        "line": 29,
+        "text": "return <WorkerAccountShell activeTab={activeTab}>{children}</WorkerAccountShell>;"
+      }
+    ]
+  },
+  {
+    "file": "app/application/applicant-dashboard/schedule/page.tsx",
+    "effects": [
+      {
+        "line": 85,
+        "body": "useEffect(() => {\r\n    setActiveTab(parseTab(searchParams.get(\"tab\")));\r\n  }, [searchParams])"
+      },
+      {
+        "line": 90,
+        "body": "useEffect(() => {\r\n    if (typeof window === \"undefined\") return;\r\n    window.scrollTo({ top: 0, left: 0, behavior: \"auto\" });\r\n  }, [activeTab, scheduleView])"
+      },
+      {
+        "line": 156,
+        "body": "useEffect(() => {\r\n    if (!sessionReady || !session) return;\r\n    const controller = new AbortController();\r\n    setError(null);\r\n    const calendarOnly = activeTab === \"schedule\" && scheduleView === \"calendar\";\r\n    setDataLoading(!calendarOnly);\r\n    if (calendarOnly) return () => controller.abort();\r\n\r\n    void (async () => {\r\n      try {\r\n        const headers = await authHeaders();\r\n        if (!headers || controller.signal.aborted) return;\r\n        if (activeTab === \"notes\") {\r\n          await loadNotes(headers, controller.signal);\r\n        } else if (activeTab === \"timesheets\") {\r\n          await loadAttendance(headers, controller.signal);\r\n        } else {\r\n          await Promise.all([\r\n            loadAppointments(headers, controller.signal),\r\n            loadAttendance(headers, controller.signal),\r\n          ]);\r\n        }\r\n      } catch (err) {\r\n        if (!controller.signal.aborted) {\r\n          setError(err instanceof Error ? err.message : \"Could not load schedule.\");\r\n        }\r\n      } finally {\r\n        if (!controller.signal.aborted) setDataLoading(false);\r\n      "
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 108,
+        "call": "fetch(\"/api/applicant-portal/appointments\", {\r\n      headers,\r\n      cache: \"no-store\",\r\n      signal,\r\n    })"
+      },
+      {
+        "line": 125,
+        "call": "fetch(\"/api/applicant-portal/notes\", {\r\n        headers,\r\n        cache: \"no-store\",\r\n        signal,\r\n      })"
+      },
+      {
+        "line": 143,
+        "call": "fetch(\"/api/applicant-portal/attendance\", {\r\n      headers,\r\n      cache: \"no-store\",\r\n      signal,\r\n    })"
+      },
+      {
+        "line": 199,
+        "call": "fetch(\"/api/applicant-portal/appointments\", {\r\n        method: \"POST\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ slotId: selectedSlotId }),\r\n      })"
+      },
+      {
+        "line": 228,
+        "call": "fetch(\"/api/applicant-portal/appointments\", {\r\n        method: \"PATCH\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ appointmentId: appointment.id, reason: resched"
+      },
+      {
+        "line": 297,
+        "call": "fetch(\"/api/applicant-portal/attendance\", {\r\n        method: \"POST\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ action, location }),\r\n      })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 63,
+        "text": "const [activeTab, setActiveTab] = useState<ApplicantPortalTab>(() =>"
+      },
+      {
+        "line": 93,
+        "text": "}, [activeTab, scheduleView]);"
+      },
+      {
+        "line": 160,
+        "text": "const calendarOnly = activeTab === \"schedule\" && scheduleView === \"calendar\";"
+      },
+      {
+        "line": 168,
+        "text": "if (activeTab === \"notes\") {"
+      },
+      {
+        "line": 170,
+        "text": "} else if (activeTab === \"timesheets\") {"
+      },
+      {
+        "line": 187,
+        "text": "}, [authHeaders, session, sessionReady, activeTab, scheduleView, loadAppointments, loadNotes, loadAttendance]);"
+      },
+      {
+        "line": 322,
+        "text": "const showCalendarSchedule = activeTab === \"schedule\" && scheduleView === \"calendar\";"
+      },
+      {
+        "line": 336,
+        "text": "<ApplicantPortalTabs activeTab={activeTab} onChange={handleTabChange} />"
+      },
+      {
+        "line": 337,
+        "text": "{dataLoading && activeTab !== \"notes\" ? ("
+      },
+      {
+        "line": 339,
+        "text": ") : activeTab === \"schedule\" ? ("
+      },
+      {
+        "line": 362,
+        "text": ") : activeTab === \"timesheets\" ? ("
+      }
+    ]
+  },
+  {
+    "file": "app/application/components/applicant-portal/ApplicantChatClient.tsx",
+    "effects": [
+      {
+        "line": 109,
+        "body": "useEffect(() => {\r\n    setActiveTab(directOnly ? \"recruiter\" : parseTab(searchParams.get(\"tab\")));\r\n    setSelectedGroupId(searchParams.get(\"group\"));\r\n  }, [directOnly, searchParams])"
+      },
+      {
+        "line": 114,
+        "body": "useEffect(() => {\r\n    if (directOnly || !sessionReady || !applicantWorkerId || activeTab !== \"group\") return;\r\n\r\n    let alive = true;\r\n    const controller = new AbortController();\r\n    setGroupsLoading(true);\r\n    setGroupsError(null);\r\n\r\n    void (async () => {\r\n      try {\r\n        const headers = await authHeaders();\r\n        if (!headers || !alive) return;\r\n        const res = await fetch(\"/api/applicant-portal/groups\", { headers, cache: \"no-store\", signal: controller.signal });\r\n        const payload = (await res.json().catch(() => ({}))) as {\r\n          groups?: AssignedGroup[];\r\n          error?: string;\r\n        };\r\n        if (!res.ok) throw new Error(payload.error || \"Could not load group chats.\");\r\n        if (!alive) return;\r\n        const items = payload.groups ?? [];\r\n        setGroups(items);\r\n        setSelectedGroupId((current) => current ?? items[0]?.id ?? null);\r\n      } catch (err) {\r\n        if (alive) setGroupsError(err instanceof Error ? err.message : \"Could not load group chats.\");\r\n      } finally {\r\n        if (alive) setGroupsLoading(false);\r\n      }\r\n  "
+      },
+      {
+        "line": 149,
+        "body": "useEffect(() => {\r\n    if (!selectedGroupId) {\r\n      setMembers([]);\r\n      return;\r\n    }\r\n    const selected = groups.find((group) => group.id === selectedGroupId);\r\n    if (selected) {\r\n      setMembers(\r\n        selected.members.map((member) => ({\r\n          id: member.id,\r\n          name: member.name,\r\n          joinedAt: \"\",\r\n        }))\r\n      );\r\n    }\r\n  }, [groups, selectedGroupId])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 126,
+        "call": "fetch(\"/api/applicant-portal/groups\", { headers, cache: \"no-store\", signal: controller.signal })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 97,
+        "text": "const [activeTab, setActiveTab] = useState<ChatTab>(() => directOnly ? \"recruiter\" : parseTab(searchParams.get(\"tab\")));"
+      },
+      {
+        "line": 115,
+        "text": "if (directOnly || !sessionReady || !applicantWorkerId || activeTab !== \"group\") return;"
+      },
+      {
+        "line": 147,
+        "text": "}, [applicantWorkerId, authHeaders, directOnly, sessionReady, activeTab]);"
+      },
+      {
+        "line": 214,
+        "text": "active={activeTab === \"recruiter\"}"
+      },
+      {
+        "line": 219,
+        "text": "active={activeTab === \"group\"}"
+      },
+      {
+        "line": 226,
+        "text": "{activeTab === \"recruiter\" ? ("
+      },
+      {
+        "line": 248,
+        "text": "{activeTab === \"group\" ? ("
+      },
+      {
+        "line": 295,
+        "text": "{activeTab === \"recruiter\" ? ("
+      }
+    ]
+  },
+  {
+    "file": "app/application/components/applicant-portal/ApplicantPortalSidebar.tsx",
+    "effects": [
+      {
+        "line": 141,
+        "body": "useEffect(() => {\r\n    setLogoSrc(\r\n      normalizeBrandingImageSrc(branding.faviconUrl || branding.logoUrl, DEFAULT_LOGO, {\r\n        allowBlob: true,\r\n      })\r\n    );\r\n  }, [branding.faviconUrl, branding.logoUrl])"
+      },
+      {
+        "line": 227,
+        "body": "useEffect(() => {\r\n    const activeParents = navSections.filter(\r\n      (section) =>\r\n        isSectionPathActive(section) || section.children?.some((child) => isLinkActive(child))\r\n    ).map((section) => section.label);\r\n    if (activeParents.length === 0) return;\r\n    setOpenSectionLabels((prev) => Array.from(new Set([...prev, ...activeParents])));\r\n  }, [navSections, pathname, scheduleViewParam, scheduleTabParam])"
+      },
+      {
+        "line": 236,
+        "body": "useEffect(() => {\r\n    const nav = navRef.current;\r\n    if (!nav) return;\r\n    const active = nav.ownerDocument.activeElement;\r\n    if (active instanceof HTMLElement && nav.contains(active)) {\r\n      active.blur();\r\n    }\r\n    setSidebarHovered(false);\r\n  }, [pathname])"
+      },
+      {
+        "line": 246,
+        "body": "useEffect(() => {\r\n    if (!mobileOpen) setSidebarHovered(false);\r\n  }, [mobileOpen])"
+      }
+    ],
+    "queries": [],
+    "requests": [],
+    "tabSignals": []
+  },
+  {
+    "file": "app/application/components/applicant-portal/ApplicantPortalTabs.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 7,
+        "text": "activeTab: ApplicantPortalTab;"
+      },
+      {
+        "line": 11,
+        "text": "export function ApplicantPortalTabs({ activeTab, onChange }: Props) {"
+      },
+      {
+        "line": 22,
+        "text": "const active = activeTab === tab.id;"
+      }
+    ]
+  },
+  {
+    "file": "app/application/components/applicant-portal/ApplicantProfileTab.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 16,
+        "text": "const activeTab = parseWorkerAccountTab(searchParams.get(\"tab\"));"
+      },
+      {
+        "line": 26,
+        "text": "if (activeTab === \"overview\") {"
+      },
+      {
+        "line": 31,
+        "text": "if (activeTab === \"personal\") {"
+      },
+      {
+        "line": 35,
+        "text": "if (activeTab === \"applications\") {"
+      },
+      {
+        "line": 40,
+        "text": "// if (activeTab === \"employment\") {"
+      },
+      {
+        "line": 45,
+        "text": "if (activeTab === \"emergency\") {"
+      },
+      {
+        "line": 54,
+        "text": "if (activeTab === \"account\") {"
+      }
+    ]
+  },
+  {
+    "file": "app/application/components/applicant-portal/WorkerAccountShell.tsx",
+    "effects": [
+      {
+        "line": 58,
+        "body": "useEffect(() => {\r\n    if (!sessionReady) return;\r\n    // Keep existing overview visible across tab navigations; only fetch once when empty.\r\n    if (overview) return;\r\n\r\n    let alive = true;\r\n    setError(null);\r\n\r\n    void (async () => {\r\n      try {\r\n        await loadOverview();\r\n      } catch (err) {\r\n        if (alive) setError(err instanceof Error ? err.message : \"Could not load account.\");\r\n      }\r\n    })();\r\n\r\n    return () => {\r\n      alive = false;\r\n    };\r\n  }, [loadOverview, overview, sessionReady])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 23,
+        "call": "fetch(\"/api/applicant-portal/account-overview\", {\r\n      headers,\r\n      cache: \"no-store\",\r\n    })"
+      }
+    ],
+    "tabSignals": [
+      {
+        "line": 10,
+        "text": "activeTab: WorkerAccountTab;"
+      },
+      {
+        "line": 14,
+        "text": "export function WorkerAccountShell({ activeTab, children }: WorkerAccountShellProps) {"
+      },
+      {
+        "line": 81,
+        "text": "activeTab={activeTab}"
+      }
+    ]
+  },
+  {
+    "file": "app/application/components/applicant-portal/WorkerAccountShellLayout.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 11,
+        "text": "activeTab: WorkerAccountTab;"
+      },
+      {
+        "line": 24,
+        "text": "activeTab,"
+      },
+      {
+        "line": 88,
+        "text": "<WorkerAccountTabNav activeTab={activeTab} />"
+      }
+    ]
+  },
+  {
+    "file": "app/application/components/applicant-portal/WorkerAccountTabNav.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 13,
+        "text": "activeTab: WorkerAccountTab;"
+      },
+      {
+        "line": 16,
+        "text": "export function WorkerAccountTabNav({ activeTab }: WorkerAccountTabNavProps) {"
+      },
+      {
+        "line": 29,
+        "text": ": activeTab;"
+      }
+    ]
+  },
+  {
+    "file": "app/application/components/applicant-portal/WorkerJobsTab.tsx",
+    "effects": [
+      {
+        "line": 390,
+        "body": "useEffect(() => {\r\n    if (!open) return;\r\n    const current = workCity.trim();\r\n    if (!current || cityOptions.length === 0) return;\r\n    if (cityOptions.includes(current)) return;\r\n    const match = cityOptions.find(\r\n      (option) => option.toLowerCase() === current.toLowerCase()\r\n    );\r\n    if (match) onWorkCity(match);\r\n  }, [open, workCity, cityOptions, onWorkCity])"
+      },
+      {
+        "line": 596,
+        "body": "useEffect(() => {\r\n    const next = (searchParams?.get(\"q\") ?? \"\").trim();\r\n    setQuery(next);\r\n  }, [searchParams])"
+      },
+      {
+        "line": 654,
+        "body": "useEffect(() => {\r\n    const timer = window.setTimeout(() => {\r\n      void load();\r\n    }, 200);\r\n    return () => window.clearTimeout(timer);\r\n  }, [load])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 624,
+        "call": "fetch(`/api/public/jobs?${params}`, { cache: \"no-store\" })"
+      },
+      {
+        "line": 625,
+        "call": "fetch(applicantPortalApiPath(\"/api/applicant-portal/applications\"), {\r\n          headers,\r\n          cache: \"no-store\",\r\n        })"
+      },
+      {
+        "line": 795,
+        "call": "fetch(applicantPortalApiPath(\"/api/applicant-portal/jobs/apply\"), {\r\n        method: \"POST\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ jobToken: applyJob.token,"
+      }
+    ],
+    "tabSignals": []
+  },
+  {
+    "file": "app/application/components/applicant-portal/WorkerTicketsSubNav.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": [
+      {
+        "line": 32,
+        "text": "const activeTab = getActiveTab(pathname);"
+      },
+      {
+        "line": 38,
+        "text": "<Link key={tab.id} href={tab.href} className={tabClass(activeTab === tab.id)}>"
+      }
+    ]
+  },
+  {
+    "file": "app/braas-hr/dashboard/onboarding-flows/page.tsx",
+    "effects": [],
+    "queries": [],
+    "requests": [],
+    "tabSignals": []
+  },
+  {
+    "file": "app/components/workflow-builder/StepsSettingsPanel.tsx",
+    "effects": [
+      {
+        "line": 689,
+        "body": "useEffect(() => {\r\n    setDraft(value);\r\n    dirtyRef.current = false;\r\n  }, [fieldKey])"
+      },
+      {
+        "line": 694,
+        "body": "useEffect(() => {\r\n    if (dirtyRef.current || focusedRef.current) return;\r\n    setDraft(value);\r\n  }, [value])"
+      }
+    ],
+    "queries": [],
+    "requests": [],
+    "tabSignals": []
+  },
+  {
+    "file": "app/components/workflow-builder/step-preview/preview-ui.tsx",
+    "effects": [
+      {
+        "line": 166,
+        "body": "useEffect(() => {\r\n    setPhase(model.selectedPhase);\r\n  }, [model.step.id, model.selectedPhase])"
+      }
+    ],
+    "queries": [],
+    "requests": [],
+    "tabSignals": []
+  },
+  {
+    "file": "app/godadmin/industry-prompts/[industryKey]/page.tsx",
+    "effects": [
+      {
+        "line": 169,
+        "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
+      },
+      {
+        "line": 173,
+        "body": "useEffect(() => {\r\n    if (!dirty) return;\r\n    const onBeforeUnload = (event: BeforeUnloadEvent) => {\r\n      event.preventDefault();\r\n      event.returnValue = \"\";\r\n    };\r\n    window.addEventListener(\"beforeunload\", onBeforeUnload);\r\n    return () => window.removeEventListener(\"beforeunload\", onBeforeUnload);\r\n  }, [dirty])"
+      }
+    ],
+    "queries": [],
+    "requests": [
+      {
+        "line": 146,
+        "call": "fetch(\r\n        `/api/godadmin/industry-prompts?industryKey=${encodeURIComponent(industryKey)}&variantKey=${encodeURIComponent(variantKey)}`,\r\n        { cache: \"no-store\", headers: await authHeaders() }\r\n      )"
+      },
+      {
+        "line": 223,
+        "call": "fetch(\"/api/godadmin/industry-prompts\", {\r\n        method: \"POST\",\r\n        headers: {\r\n          ...(await authHeaders()),\r\n          \"Content-Type\": \"application/json\",\r\n        },\r\n        body: JSON.stringify({ actio"
+      }
+    ],
+    "tabSignals": []
+  }
+]

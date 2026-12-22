@@ -23,6 +23,10 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
     if (!tenantId) return NextResponse.json({ error: "No authorized tenant" }, { status: 403 });
     const url = new URL(request.url);
     const view = url.searchParams.get("view");
+    const personView = url.searchParams.get("personView");
+    if (input.person && personView && !["profile", "resume", "documents"].includes(personView)) {
+      return NextResponse.json({ error: "Invalid person view" }, { status: 400 });
+    }
     if (view && (!isClientPortalView(view) || auth.role !== "client_portal" || request.method !== "GET" || input.person)) {
       return NextResponse.json({ error: "Invalid portal view" }, { status: 400 });
     }
@@ -58,6 +62,9 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
     if (input.person) {
       const person = (data?.people as RosterPerson[] | undefined)?.find(p => p.kind === input.person!.kind && p.person_id === input.person!.personId);
       if (!person) return NextResponse.json({ error: "Facility access denied" }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
+      if (personView === "profile" || personView === "resume" || personView === "documents") {
+        return await facilityPersonDetailResponse(sb, tenantId, person, url.searchParams.get("file"), personView);
+      }
       return await facilityPersonDetailResponse(sb, tenantId, person, url.searchParams.get("file"));
     }
     if (view && isClientPortalView(view)) {

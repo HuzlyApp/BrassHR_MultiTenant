@@ -35,6 +35,26 @@ function client(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => { state.resolveUrl.mockReset().mockResolvedValue("https://storage.test/document?token=short"); });
 
+it("does not query resume or document tables for Main Profile", async () => {
+  const { sb, queries, sign } = client();
+  const response = await facilityPersonDetailResponse(sb, "tenant", person, null, "profile");
+  expect((await response.json()).files).toEqual([]);
+  expect(queries.map(q => q.table)).toEqual(["worker"]);
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it.each(["resume", "documents"] as const)("loads only %s file tables", async section => {
+  const { sb, queries } = client();
+  await facilityPersonDetailResponse(sb, "tenant", person, null, section);
+  const tables = queries.map(q => q.table);
+  if (section === "resume") {
+    expect(tables).toEqual(["worker", "worker_resumes", "worker_requirements"]);
+  } else {
+    expect(tables).toEqual(["worker", "worker_portal_documents", "worker_submitted_documents", "worker_documents"]);
+  }
+  expect(queries.every(q => q.filters.some(([key, value]) => key === "tenant_id" && value === "tenant"))).toBe(true);
+});
+
 it("scopes every query to the tenant and projects files without paths or internal records", async () => {
   const { sb, queries } = client();
   const response = await facilityPersonDetailResponse(sb, "tenant", person, null);

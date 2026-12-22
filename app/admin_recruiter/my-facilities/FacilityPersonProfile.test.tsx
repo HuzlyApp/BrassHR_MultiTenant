@@ -22,12 +22,22 @@ it("shows only three read-only tabs with facility-authorized file links", async 
   expect(screen.getAllByRole("tab").map(t => t.textContent)).toEqual(["Main Profile", "Resume", "Documents"]);
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "Resume" }));
-  expect(screen.getByRole("link", { name: "View Resume.pdf" })).toHaveAttribute("href", "/api/admin/facility-portal/people/applicant/person?facilityId=facility&file=resume%3Aone");
+  expect(await screen.findByRole("link", { name: "View Resume.pdf" })).toHaveAttribute("href", "/api/admin/facility-portal/people/applicant/person?facilityId=facility&file=resume%3Aone");
   expect(screen.queryByText("License.pdf")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: "Documents" }));
-  expect(screen.getByRole("link", { name: "View License.pdf" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "View License.pdf" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Back to list" }));
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("requests only the selected person section and reauthorizes tab changes", async () => {
+  render(<FacilityPersonProfile person={person} onClose={() => {}} />);
+  await screen.findByText("person@example.com");
+  expect(fetchMock.mock.calls[0][0]).toContain("personView=profile");
+  fireEvent.click(screen.getByRole("tab", { name: "Resume" }));
+  await screen.findByRole("link", { name: "View Resume.pdf" });
+  expect(fetchMock.mock.calls[1][0]).toContain("personView=resume");
+  expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
 });
 
 it("clears the profile and file links when access is revoked", async () => {

@@ -14,7 +14,9 @@ describe("extractPdfText", () => {
   it("reads text from a PDF", async () => {
     const text = await extractPdfText(await samplePdf());
     expect(text).toContain("Shabeer Bokhari");
-  });
+  // Cold PDF.js/font initialization can exceed Vitest's five-second default on
+  // Windows while the production build is using the same filesystem.
+  }, 15_000);
 
   it("reads a PDF that is a view into a larger buffer", async () => {
     const pdf = await samplePdf();

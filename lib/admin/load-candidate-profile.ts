@@ -114,16 +114,20 @@ async function loadProfessionalSummaryText(
 
 export async function loadCandidateProfile(
   supabase: SupabaseClient,
-  input: { workerId: string; tenantId: string; view?: "full" | "journey" }
+  input: { workerId: string; tenantId: string; view?: "full" | "journey" | "overview" | "applications" | "documents" | "activity" }
 ): Promise<CandidateProfilePayload | null> {
   const timer = createPerfTimer();
-  const journeyView = input.view === "journey";
+  const view = input.view ?? "full";
+  const includeDocuments = view === "full" || view === "documents";
+  const includeActivity = view === "full" || view === "activity";
+  const includeSummary = view === "full" || view === "overview";
   const workerPromise = supabase
     .from("worker")
     .select(
       "id, first_name, last_name, email, phone, address1, address2, city, state, zip, job_role, status, profile_photo, tenant_id, hourly_rate, pay_rate_period"
     )
     .eq("id", input.workerId)
+    .eq("tenant_id", input.tenantId)
     .maybeSingle();
 
   const relatedPromise = Promise.all([
@@ -133,12 +137,15 @@ export async function loadCandidateProfile(
         workerId: input.workerId,
         tenantId: input.tenantId,
       },
-      journeyView ? { includeStatusNotes: false, includeResumes: false } : undefined
+      view === "full" ? undefined : {
+        includeStatusNotes: view === "applications" || includeActivity,
+        includeResumes: view === "applications",
+      }
     ),
-    journeyView
+    !includeActivity
       ? Promise.resolve({ data: [], error: null })
       : loadWorkerActivity(supabase, input.tenantId, input.workerId),
-    journeyView
+    !includeDocuments
       ? Promise.resolve([])
       : listWorkerResumesForApplicant(supabase, input.workerId, input.tenantId, {
           includeUploaderPhotos: false,
@@ -146,13 +153,13 @@ export async function loadCandidateProfile(
           console.warn("[candidate-profile] worker_resumes", error);
           return [];
         }),
-    journeyView
+    !includeDocuments
       ? Promise.resolve([])
       : listWorkerDocumentsForApplicant(supabase, input.workerId, input.tenantId).catch((error) => {
           console.warn("[candidate-profile] worker_documents", error);
           return [];
         }),
-    journeyView
+    !includeSummary
       ? Promise.resolve("")
       : loadProfessionalSummaryText(supabase, input.workerId, input.tenantId),
   ]);
@@ -240,7 +247,7 @@ export async function loadCandidateProfile(
     }
   );
 
-  for (const application of applications) {
+  for (const application of includeActivity ? applications : []) {
     activity.push({
       id: `applied-${application.id}`,
       at: application.appliedAt,
@@ -305,7 +312,7 @@ export async function loadCandidateProfile(
     totalMs: timer.elapsedMs(),
     workerId: input.workerId,
     tenantId: input.tenantId,
-    view: journeyView ? "journey" : "full",
+    view,
     applications: applications.length,
     resumes: resumes.length,
     documents: documents.length,

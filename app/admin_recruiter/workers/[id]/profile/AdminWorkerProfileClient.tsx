@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
-import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import HireJourneyClient from "@/app/admin_recruiter/candidates/[workerId]/hire-journey/HireJourneyClient";
 import {
@@ -323,33 +323,49 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
   const [messageOpen, setMessageOpen] = useState(false);
   const [addSkillOpen, setAddSkillOpen] = useState(false);
   const [editAboutOpen, setEditAboutOpen] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const loadGeneration = useRef(0);
 
   const load = useCallback(async (bust = false) => {
-    const [profileRes, overviewRes, employmentRow] = await Promise.all([
-      fetchStaffDetailJson<WorkerProfilePayload & { error?: string }>(
+    const generation = ++loadGeneration.current;
+    const core = fetchStaffDetailJson<WorkerProfilePayload & { error?: string }>(
         workerProfileApiUrl(workerId),
         bust ? { bust: true } : undefined
-      ),
+      );
+    setSummaryLoading(true);
+    setSummaryError(null);
+    void Promise.all([
       fetchStaffDetailJson<WorkerAccountOverviewPayload & { error?: string }>(
         `/api/admin/worker-account-overview?workerId=${encodeURIComponent(workerId)}`,
-        { ttlMs: 0, bust }
+        { bust }
       ),
       fetchStaffDetailJson<{ workers?: EmploymentWorkerRecord[] }>(
         `/api/admin/employment-workers?candidateId=${encodeURIComponent(workerId)}`,
-        { ttlMs: 0, bust }
+        { bust }
       ).then(({ok, payload}) => ok ? payload.workers?.[0] ?? null : null).catch(() => null),
-    ]);
+    ]).then(([overviewRes, employmentRow]) => {
+      if (generation !== loadGeneration.current) return;
+      setEmployment(employmentRow);
+      setOverview(overviewRes.ok ? overviewRes.payload : null);
+      if (!overviewRes.ok) setSummaryError(overviewRes.payload.error || "Could not load worker summary.");
+    }).catch((err: unknown) => {
+      if (generation === loadGeneration.current) setSummaryError(err instanceof Error ? err.message : "Could not load worker summary.");
+    }).finally(() => {
+      if (generation === loadGeneration.current) setSummaryLoading(false);
+    });
+
+    const profileRes = await core;
+    if (generation !== loadGeneration.current) return;
 
     if (!profileRes.ok) {
       throw new Error(detailLoadError("Worker", profileRes.status, profileRes.payload.error));
     }
     setProfile(profileRes.payload);
-    setEmployment(employmentRow);
-    if (overviewRes.ok) setOverview(overviewRes.payload);
-    else setOverview(null);
   }, [workerId]);
 
   useEffect(() => {
+    const generation = loadGeneration;
     let alive = true;
     setLoading(true);
     setError(null);
@@ -364,6 +380,7 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
     })();
     return () => {
       alive = false;
+      ++generation.current;
     };
   }, [load]);
 
@@ -686,6 +703,8 @@ export function AdminWorkerProfileClient({ workerId }: { workerId: string }) {
       </section>
 
       {/* Tabs */}
+      {summaryLoading ? <p role="status" aria-label="Loading worker summary" className="mt-3 text-sm text-[#64748B]">Loading worker summary…</p> : null}
+      {summaryError ? <p role="alert" className="mt-3 text-sm text-red-600">{summaryError}</p> : null}
       <nav
         className="mt-5 flex gap-1 overflow-x-auto border-b border-[#E5E7EB] [-webkit-overflow-scrolling:touch]"
         aria-label="Worker profile tabs"

@@ -9,21 +9,26 @@ export default function FacilityPersonProfile({ person, onClose }: { person: Ros
   const [data, setData] = useState<FacilityPersonDetail | null>(null);
   const [tab, setTab] = useState<typeof tabs[number]>("Main Profile");
   const [error, setError] = useState("");
+  const [tabLoading, setTabLoading] = useState(true);
   const id = useId();
   const endpoint = `/api/admin/facility-portal/people/${person.kind}/${encodeURIComponent(person.person_id)}?facilityId=${encodeURIComponent(person.facility_id)}`;
+  const personView = tab === "Main Profile" ? "profile" : tab === "Resume" ? "resume" : "documents";
 
   useEffect(() => {
     const controller = new AbortController();
     let generation = 0;
     async function load() {
       const current = ++generation;
+      setTabLoading(true);
       try {
-        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+        const response = await fetch(`${endpoint}&personView=${personView}`, { cache: "no-store", signal: controller.signal });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Unable to load profile");
         if (!controller.signal.aborted && current === generation) { setData(payload); setError(""); }
       } catch (e) {
         if (!controller.signal.aborted && current === generation) { setData(null); setError(e instanceof Error ? e.message : "Unable to load profile"); }
+      } finally {
+        if (!controller.signal.aborted && current === generation) setTabLoading(false);
       }
     }
     void load();
@@ -32,7 +37,7 @@ export default function FacilityPersonProfile({ person, onClose }: { person: Ros
     document.addEventListener("visibilitychange", refresh);
     const interval = window.setInterval(refresh, 30000);
     return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
-  }, [endpoint]);
+  }, [endpoint, personView]);
 
   return <section aria-label="Assigned person profile" className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 md:p-6">
     <button type="button" onClick={onClose} className="text-sm text-[var(--brand-primary)] underline">Back to list</button>
@@ -43,7 +48,7 @@ export default function FacilityPersonProfile({ person, onClose }: { person: Ros
           className={`rounded-lg px-4 py-2 text-sm ${tab === label ? "bg-[var(--brand-primary)] text-white" : "bg-slate-100 text-slate-700"}`} onClick={() => setTab(label)}>{label}</button>)}
       </div>
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tabs.indexOf(tab)}`}>
-        {tab === "Main Profile" ? <dl className="grid gap-5 sm:grid-cols-2">
+        {tabLoading ? <p role="status">Loading selected section…</p> : tab === "Main Profile" ? <dl className="grid gap-5 sm:grid-cols-2">
           {([
             ["First name", data.profile.first_name], ["Last name", data.profile.last_name],
             ["Email", data.profile.email], ["Phone", data.profile.phone],

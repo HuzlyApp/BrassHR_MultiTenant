@@ -1,5 +1,7 @@
 # Staging performance release
 
+Latest continuation: see [continuation-results.md](continuation-results.md) for the additional tab optimizations, 5,208 passing tests, final production build, 158 administrator runtime cases, two additional staging migrations, and remaining acceptance gaps. The figures below describe the earlier release.
+
 This release is based on current staging (8b6b515d6), not the original checkout, which was 873 commits behind. It preserves upstream route-module fixes, direct-only messaging behavior, preloaded roles, and current candidate/profile implementations.
 
 Included: active applicant schedule dataset loading with cancellation; lazy account/settings/workflow bundles; Settings permission loading boundary; mutation-only workflow-library hooks; hidden workflow Settings unmounting; Group-only worker-chat reads with cancellation; hidden-document facility polling pause; closed candidate-modal location-query guard; idempotent branding-head writes; staff detail-cache invalidation at existing account/tenant transition resets; four reviewed staging database migrations and SQL helper regression tests.

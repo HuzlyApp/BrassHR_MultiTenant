@@ -1,33 +1,9 @@
 "use client";
-
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isCandidateAlreadyConverted } from "@/lib/admin/convert-candidate-to-worker";
-import {
-  CANDIDATE_PIPELINE_REFRESH_EVENT,
-  type CandidatePipelineRefreshDetail,
-} from "@/lib/admin/candidate-pipeline-events";
-import { fetchStaffDetailJson, workerProfileApiUrl } from "@/lib/admin/staff-detail-fetch-cache";
-import {
-  buildCandidatePipelineSteps,
-  type CandidatePipelineChecklistPayload,
-  type CandidatePipelineProfilePayload,
-} from "@/lib/admin/candidate-pipeline-stepper";
-// Figma applicant strip hides pipeline/journey chrome above tabs (keep imports for restore).
-// import CandidatePipelineStepper from "./CandidatePipelineStepper";
-// import CandidateEmploymentJourney from "./CandidateEmploymentJourney";
-// import CandidateWorkflowTags from "./CandidateWorkflowTags";
+import type { CandidatePipelineChecklistPayload } from "@/lib/admin/candidate-pipeline-stepper";
 import type { CandidateWorkflowPhaseView } from "@/lib/onboarding/candidate-workflow-phase-view";
-import {
-  appendNavContextParams,
-  type RecruiterNavContext,
-} from "@/lib/admin/recruiter-navigation-context";
-import {
-  candidateDetailTabLabel,
-  candidateDetailTabs,
-  type CandidateDetailTab,
-} from "@/lib/onboarding/candidate-detail-tabs";
-
+import { appendNavContextParams, type RecruiterNavContext } from "@/lib/admin/recruiter-navigation-context";
+import { candidateDetailTabLabel, candidateDetailTabs, type CandidateDetailTab } from "@/lib/onboarding/candidate-detail-tabs";
 type TabName = CandidateDetailTab;
 
 type DetailedTabsProps = {
@@ -42,20 +18,6 @@ type DetailedTabsProps = {
   persistent?: boolean;
   navContext?: RecruiterNavContext;
 };
-
-const ONBOARDED_CACHE_PREFIX = "brasshr-onboarded-worker:";
-
-function readOnboardedCache(applicantId?: string): boolean {
-  if (!applicantId || typeof window === "undefined") return false;
-  return sessionStorage.getItem(`${ONBOARDED_CACHE_PREFIX}${applicantId}`) === "1";
-}
-
-function writeOnboardedCache(applicantId: string, onboarded: boolean) {
-  if (typeof window === "undefined") return;
-  const key = `${ONBOARDED_CACHE_PREFIX}${applicantId}`;
-  if (onboarded) sessionStorage.setItem(key, "1");
-  else sessionStorage.removeItem(key);
-}
 
 function tabHref(tab: TabName, applicantId?: string) {
   const id = applicantId ?? "";
@@ -95,158 +57,14 @@ function tabHref(tab: TabName, applicantId?: string) {
   }
 }
 
-export default function DetailedTabs({
-  applicantId,
-  activeTab,
-  workerStatus,
-  checklistPayload,
-  workflowView,
-  persistent = false,
-  navContext,
-}: DetailedTabsProps) {
-  const [isOnboarded, setIsOnboarded] = useState(() => {
-    if (workerStatus != null) return isCandidateAlreadyConverted({ status: workerStatus });
-    return readOnboardedCache(applicantId);
-  });
-  const [profilePayload, setProfilePayload] = useState<CandidatePipelineProfilePayload | null>(null);
-  const [fetchedChecklist, setFetchedChecklist] = useState<CandidatePipelineChecklistPayload | null>(null);
-  const [fetchedWorkflowView, setFetchedWorkflowView] = useState<CandidateWorkflowPhaseView | null>(null);
-  const [pipelineRefreshToken, setPipelineRefreshToken] = useState(0);
-  const hasLiveChecklistRef = useRef(false);
-  hasLiveChecklistRef.current = checklistPayload != null;
-
-  const refreshPipelineData = useCallback(() => {
-    setPipelineRefreshToken((value) => value + 1);
-  }, []);
-
-  useEffect(() => {
-    if (workerStatus != null) {
-      const onboarded = isCandidateAlreadyConverted({ status: workerStatus });
-      setIsOnboarded(onboarded);
-      if (applicantId) writeOnboardedCache(applicantId, onboarded);
-    }
-
-    if (!applicantId) {
-      if (workerStatus == null) setIsOnboarded(false);
-      setProfilePayload(null);
-      setFetchedChecklist(null);
-      setFetchedWorkflowView(null);
-      return;
-    }
-
-    if (workerStatus == null && readOnboardedCache(applicantId)) {
-      setIsOnboarded(true);
-    }
-
-    // Pipeline / journey chrome above tabs is currently hidden (Figma).
-    // When the parent already supplied workerStatus, skip the heavy remount fetches.
-    if (workerStatus != null && !checklistPayload && !workflowView) {
-      setProfilePayload(null);
-      setFetchedChecklist(null);
-      setFetchedWorkflowView(null);
-      return;
-    }
-
-    let cancelled = false;
-    const skipChecklistFetch = hasLiveChecklistRef.current;
-
-    void Promise.all([
-      fetchStaffDetailJson<CandidatePipelineProfilePayload>(workerProfileApiUrl(applicantId)),
-      skipChecklistFetch
-        ? Promise.resolve(null)
-        : fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {
-            cache: "no-store",
-          }),
-      workflowView
-        ? Promise.resolve(null)
-        : fetchStaffDetailJson<CandidateWorkflowPhaseView & { error?: string }>(
-            `/api/admin/candidates/${encodeURIComponent(applicantId)}/workflow-phases`
-          ),
-    ])
-      .then(async ([profileResult, checklistRes, phaseResult]) => {
-        const profile = profileResult.ok ? profileResult.payload : {};
-        const checklist = checklistRes?.ok
-          ? ((await checklistRes.json()) as CandidatePipelineChecklistPayload)
-          : {};
-        const phases = phaseResult && phaseResult.ok ? phaseResult.payload : null;
-
-        if (cancelled) return;
-
-        if (workerStatus == null) {
-          const worker = profile.worker;
-          const onboarded = isCandidateAlreadyConverted(worker ?? {});
-          setIsOnboarded(onboarded);
-          writeOnboardedCache(applicantId, onboarded);
-        }
-
-        setProfilePayload(profile);
-        if (!skipChecklistFetch) {
-          setFetchedChecklist(checklist);
-        }
-        if (!workflowView) {
-          setFetchedWorkflowView(phases);
-        }
-      })
-      .catch(() => {
-        if (cancelled) return;
-        if (workerStatus == null) setIsOnboarded(readOnboardedCache(applicantId));
-        setProfilePayload(null);
-        if (!skipChecklistFetch) setFetchedChecklist(null);
-        if (!workflowView) setFetchedWorkflowView(null);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [applicantId, workerStatus, pipelineRefreshToken, workflowView, checklistPayload]);
-
-  useEffect(() => {
-    if (!applicantId) return;
-
-    function handlePipelineRefresh(event: Event) {
-      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;
-      if (detail?.workerId === applicantId) {
-        refreshPipelineData();
-      }
-    }
-
-    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);
-    return () => {
-      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);
-    };
-  }, [applicantId, refreshPipelineData]);
-
-  const pipelineSteps = useMemo(() => {
-    if (!applicantId) return null;
-    const checklist = checklistPayload ?? fetchedChecklist ?? {};
-    return buildCandidatePipelineSteps(profilePayload ?? {}, checklist, applicantId);
-  }, [applicantId, checklistPayload, fetchedChecklist, profilePayload]);
-
-  const showOnboardedTab =
-    activeTab === "Onboarded Applicant" ||
-    isOnboarded ||
-    isCandidateAlreadyConverted({ status: workerStatus }) ||
-    (workerStatus ?? "").trim().toLowerCase() === "approved";
-
-  const phaseView = workflowView ?? fetchedWorkflowView;
-  const tabs = useMemo<TabName[]>(
-    () =>
-      candidateDetailTabs({
-        postHireVisible: Boolean(phaseView?.postHireVisible && phaseView.workflowHasPostHireSteps),
-        showOnboarded: showOnboardedTab,
-      }),
-    [showOnboardedTab, phaseView?.postHireVisible, phaseView?.workflowHasPostHireSteps]
-  );
-  // Pipeline UI is commented out for Figma; keep computation for quick restore.
-  void pipelineSteps;
-  void phaseView;
-
+export default function DetailedTabs({ applicantId, activeTab, persistent = false, navContext }: DetailedTabsProps) {
+  // Visible navigation is static; pipeline and phase widgets are disabled.
+  const tabs = candidateDetailTabs({ postHireVisible: false, showOnboarded: false });
   return (
     <div
       className="mb-6 w-full min-w-0"
       {...(persistent ? { "data-candidate-detail-chrome": "tabs" } : { "data-candidate-page-tabs": "" })}
     >
-      {/* <CandidatePipelineStepper steps={pipelineSteps ?? undefined} applicantId={applicantId} className="mb-6" /> */}
 
       <nav className="w-full min-w-0" aria-label="Applicant sections">
         <p className="mb-1 text-xs text-[#64748B] lg:hidden">Scroll horizontally for more applicant sections.</p>

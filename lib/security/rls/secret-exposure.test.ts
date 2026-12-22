@@ -6,7 +6,8 @@ const ROOT = path.resolve(__dirname, "../../..");
 const CLIENT_MARKERS = ['"use client"', "'use client'"];
 
 function walk(dir: string, files: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const name = entry.name;
     if (
       name === "node_modules" ||
       name === ".git" ||
@@ -19,7 +20,9 @@ function walk(dir: string, files: string[] = []): string[] {
       continue;
     }
     const full = path.join(dir, name);
-    const st = statSync(full);
+    // Directory entries avoid one synchronous stat per file. Follow symlinks as
+    // before so the optimization does not narrow the source exposure check.
+    const st = entry.isSymbolicLink() ? statSync(full) : entry;
     if (st.isDirectory()) walk(full, files);
     else files.push(full);
   }

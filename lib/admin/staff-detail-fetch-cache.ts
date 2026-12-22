@@ -108,8 +108,8 @@ export async function fetchStaffDetailJson<T>(
   }
 }
 
-export function candidateProfileApiUrl(workerId: string): string {
-  return `/api/admin/candidates/${encodeURIComponent(workerId)}/profile`;
+export function candidateProfileApiUrl(workerId: string, view?: "journey" | "overview" | "applications" | "documents" | "activity"): string {
+  return `/api/admin/candidates/${encodeURIComponent(workerId)}/profile${view ? `?view=${view}` : ""}`;
 }
 
 export function jobDetailsApiUrl(jobId: string): string {

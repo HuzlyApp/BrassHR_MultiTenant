@@ -1,0 +1,122 @@
+[
+  {
+    "queryid": "-8769125288472181365",
+    "calls": 1170314,
+    "mean_ms": "0.81",
+    "total_ms": "947113.26",
+    "rows": 1170314,
+    "shared_blks_read": 22,
+    "temp_blks_written": 0,
+    "query": "select \"facility_private\".\"api_guard\"()"
+  },
+  {
+    "queryid": "-2546393162953248192",
+    "calls": 317,
+    "mean_ms": "455.95",
+    "total_ms": "144535.01",
+    "rows": 317,
+    "shared_blks_read": 42,
+    "temp_blks_written": 0,
+    "query": "WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT \"p_tenant_id\", \"p_job_id\", \"p_limit\", \"p_offset\" FROM json_to_record(pgrst_payload.json_data) AS _(\"p_tenant_id\" uuid, \"p_job_id\" uuid, \"p_limit\" integer, \"p_offset\" integer) LIMIT $4) pgrst_body , LATERAL (SELECT \"public\".\"staff_application_list_page\"(\"p_tenant_id\" := pgrst_body.\"p_tenant_id\", \"p_job_id\" := pgrst_body.\"p_job_id\", \"p_limit\" := pgrst_body.\"p_limit\", \"p_offset\" := pgrst_body.\"p_offset\") pgrst_scalar) pgrst_call) SELECT $5::bigint AS total_result_set, $6 AS page_total, coalesce(json_agg(_postgrest_t.pgrst_scalar)->$7, $8) AS body, nullif(current_setting($9, $10), $11) AS response_headers, nullif(current_setting($12, $13), $14) AS response_status, $15 AS response_inserted FROM (SELECT \"staff_application_list_page\".* FROM \"pgrst_source\" AS \"staff_application_list_page\"   LIMIT $2 OFFSET $3) _postgrest_t"
+  },
+  {
+    "queryid": "-2043363189975154067",
+    "calls": 305,
+    "mean_ms": "407.72",
+    "total_ms": "124355.48",
+    "rows": 305,
+    "shared_blks_read": 168,
+    "temp_blks_written": 0,
+    "query": "WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT \"p_tenant_id\", \"p_job_id\", \"p_worker_id\", \"p_worker_ids\", \"p_tab\", \"p_status_id\", \"p_query\", \"p_location\", \"p_location_code\", \"p_listing_job_id\", \"p_stage\", \"p_evaluation\", \"p_workflow\", \"p_match_min\", \"p_match_max\", \"p_match_max_inclusive\", \"p_match_no_score\", \"p_apply_match\", \"p_date_from\", \"p_date_to\", \"p_date_before\", \"p_multi_job\", \"p_sort\", \"p_sort_dir\", \"p_limit\", \"p_offset\", \"p_ids_only\" FROM json_to_record(pgrst_payload.json_data) AS _(\"p_tenant_id\" uuid, \"p_job_id\" uuid, \"p_worker_id\" uuid, \"p_worker_ids\" uuid[], \"p_tab\" text, \"p_status_id\" uuid, \"p_query\" text, \"p_location\" text, \"p_location_code\" text, \"p_listing_job_id\" uuid, \"p_stage\" text, \"p_evaluation\" text, \"p_workflow\" text, \"p_match_min\" numeric, \"p_match_max\" numeric, \"p_match_max_inclusive\" boolean, \"p_match_no_score\" boolean, \"p_apply_match\" boolean, \"p_date_from\" timestamp with time zone, \"p_date_to\" timestamp with time zone, \"p_date_before\" timestamp with time zone, \"p_multi_job\" boolean, \"p_sort\""
+  },
+  {
+    "queryid": "833425888421481259",
+    "calls": 1548,
+    "mean_ms": "52.10",
+    "total_ms": "80654.99",
+    "rows": 1548,
+    "shared_blks_read": 228,
+    "temp_blks_written": 0,
+    "query": "WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT \"p_now\", \"p_tenant_id\" FROM json_to_record(pgrst_payload.json_data) AS _(\"p_now\" timestamp with time zone, \"p_tenant_id\" uuid) LIMIT $4) pgrst_body , LATERAL (SELECT \"public\".\"enqueue_scheduled_notifications\"(\"p_now\" := pgrst_body.\"p_now\", \"p_tenant_id\" := pgrst_body.\"p_tenant_id\") pgrst_scalar) pgrst_call) SELECT $5::bigint AS total_result_set, $6 AS page_total, coalesce(json_agg(_postgrest_t.pgrst_scalar)->$7, $8) AS body, nullif(current_setting($9, $10), $11) AS response_headers, nullif(current_setting($12, $13), $14) AS response_status, $15 AS response_inserted FROM (SELECT \"enqueue_scheduled_notifications\".* FROM \"pgrst_source\" AS \"enqueue_scheduled_notifications\"   LIMIT $2 OFFSET $3) _postgrest_t"
+  },
+  {
+    "queryid": "-3076875962393720596",
+    "calls": 42,
+    "mean_ms": "1688.89",
+    "total_ms": "70933.52",
+    "rows": 44103,
+    "shared_blks_read": 5,
+    "temp_blks_written": 47880,
+    "query": "with f as (\n      \n-- CTE with sane arg_modes, arg_names, and arg_types.\n-- All three are always of the same length.\n-- All three include all args, including OUT and TABLE args.\nwith functions as (\n  select\n    *,\n    -- proargmodes is null when all arg modes are IN\n    coalesce(\n      p.proargmodes,\n      array_fill($1::text, array[cardinality(coalesce(p.proallargtypes, p.proargtypes))])\n    ) as arg_modes,\n    -- proargnames is null when all args are unnamed\n    coalesce(\n      p.proargnames,\n      array_fill($2::text, array[cardinality(coalesce(p.proallargtypes, p.proargtypes))])\n    ) as arg_names,\n    -- proallargtypes is null when all arg modes are IN\n    coalesce(p.proallargtypes, p.proargtypes) as arg_types,\n    array_cat(\n      array_fill($3, array[pronargs - pronargdefaults]),\n      array_fill($4, array[pronargdefaults])) as arg_has_defaults\n  from\n    pg_proc as p\n  where\n    p.prokind in ($5, $6)\n)\nselect\n  f.oid as id,\n  n.nspname as schema,\n  f.proname as name,\n  l.lanname as language,\n  case f.prokind\n    when $7 then $8\n    when $9 then $10\n    when $11 then $12\n    w"
+  },
+  {
+    "queryid": "-8769125288472181365",
+    "calls": 37548,
+    "mean_ms": "0.95",
+    "total_ms": "35798.40",
+    "rows": 37548,
+    "shared_blks_read": 0,
+    "temp_blks_written": 0,
+    "query": "select \"facility_private\".\"api_guard\"()"
+  },
+  {
+    "queryid": "-1720764314978235132",
+    "calls": 42,
+    "mean_ms": "843.02",
+    "total_ms": "35406.85",
+    "rows": 12989,
+    "shared_blks_read": 71,
+    "temp_blks_written": 0,
+    "query": "SELECT\n    tbl.schemaname,\n    tbl.tablename,\n    tbl.quoted_name,\n    tbl.is_table,\n    json_agg(a) as columns\n  FROM\n    (\n      SELECT\n        n.nspname as schemaname,\n        c.relname as tablename,\n        (quote_ident(n.nspname) || $1 || quote_ident(c.relname)) as quoted_name,\n        $2 as is_table\n      FROM\n        pg_catalog.pg_class c\n        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace\n      WHERE\n        c.relkind = $3\n        AND n.nspname not in ($4, $5, $6)\n        AND n.nspname not like $7\n        AND n.nspname not like $8\n        AND has_schema_privilege(n.oid, $9) = $10\n        AND has_table_privilege(quote_ident(n.nspname) || $11 || quote_ident(c.relname), $12) = $13\n      union all\n      SELECT\n        n.nspname as schemaname,\n        c.relname as tablename,\n        (quote_ident(n.nspname) || $14 || quote_ident(c.relname)) as quoted_name,\n        $15 as is_table\n      FROM\n        pg_catalog.pg_class c\n        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace\n      WHERE\n        c.relkind in ($16, $17)\n        AND n.nspname not in ($18, $19, $2"
+  },
+  {
+    "queryid": "-7821780334453251234",
+    "calls": 1170758,
+    "mean_ms": "0.03",
+    "total_ms": "34673.92",
+    "rows": 1170758,
+    "shared_blks_read": 0,
+    "temp_blks_written": 0,
+    "query": "select set_config('search_path', $1, true), set_config('role', $2, true), set_config('request.jwt.claims', $3, true), set_config('request.method', $4, true), set_config('request.path', $5, true), set_config('request.headers', $6, true), set_config('request.cookies', $7, true)"
+  },
+  {
+    "queryid": "-1734320389830542268",
+    "calls": 69911,
+    "mean_ms": "0.47",
+    "total_ms": "33168.45",
+    "rows": 69911,
+    "shared_blks_read": 4,
+    "temp_blks_written": 0,
+    "query": "WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT \"p_user_id\", \"p_session_id\", \"p_action\" FROM json_to_record(pgrst_payload.json_data) AS _(\"p_user_id\" uuid, \"p_session_id\" uuid, \"p_action\" text) LIMIT $4) pgrst_body , LATERAL (SELECT \"public\".\"check_staff_session_activity\"(\"p_user_id\" := pgrst_body.\"p_user_id\", \"p_session_id\" := pgrst_body.\"p_session_id\", \"p_action\" := pgrst_body.\"p_action\") pgrst_scalar) pgrst_call) SELECT $5::bigint AS total_result_set, $6 AS page_total, coalesce(json_agg(_postgrest_t.pgrst_scalar)->$7, $8) AS body, nullif(current_setting($9, $10), $11) AS response_headers, nullif(current_setting($12, $13), $14) AS response_status, $15 AS response_inserted FROM (SELECT \"check_staff_session_activity\".* FROM \"pgrst_source\" AS \"check_staff_session_activity\"   LIMIT $2 OFFSET $3) _postgrest_t"
+  },
+  {
+    "queryid": "2529804317459808916",
+    "calls": 151,
+    "mean_ms": "218.53",
+    "total_ms": "32998.33",
+    "rows": 151,
+    "shared_blks_read": 2,
+    "temp_blks_written": 0,
+    "query": "WITH pgrst_source AS ( SELECT \"public\".\"job_applications\".\"id\", \"public\".\"job_applications\".\"status\", \"public\".\"job_applications\".\"status_id\", \"public\".\"job_applications\".\"workflow_phase\", \"public\".\"job_applications\".\"created_at\", \"public\".\"job_applications\".\"submitted_at\", \"public\".\"job_applications\".\"worker_id\", row_to_json(\"job_applications_application_statuses_1\".*)::jsonb AS \"application_statuses\", row_to_json(\"job_applications_applicant_profiles_1\".*)::jsonb AS \"applicant_profiles\", row_to_json(\"job_applications_worker_1\".*)::jsonb AS \"worker\" FROM \"public\".\"job_applications\" LEFT JOIN LATERAL ( SELECT \"application_statuses_1\".\"system_key\", \"application_statuses_1\".\"name\" FROM \"public\".\"application_statuses\" AS \"application_statuses_1\" WHERE \"application_statuses_1\".\"id\" = \"public\".\"job_applications\".\"status_id\"   LIMIT $1 OFFSET $2 ) AS \"job_applications_application_statuses_1\" ON $10  LEFT JOIN LATERAL ( SELECT \"applicant_profiles_1\".\"id\", \"applicant_profiles_1\".\"first_name\", \"applicant_profiles_1\".\"last_name\", \"applicant_profiles_1\".\"email\", \"applicant_profiles_1\".\"worker_id"
+  },
+  {
+    "queryid": "-4406078953646941468",
+    "calls": 22842,
+    "mean_ms": "1.41",
+    "total_ms": "32184.31",
+    "rows": 22842,
+    "shared_blks_read": 42,
+    "temp_blks_written": 0,
+    "query": "WITH pgrst_source AS (SELECT pgrst_call.pgrst_scalar FROM (SELECT $1 AS json_data) pgrst_payload, LATERAL (SELECT \"p_kind\", \"p_value\" FROM json_to_record(pgrst_payload.json_data) AS _(\"p_kind\" text, \"p_value\" text) LIMIT $4) pgrst_body , LATERAL (SELECT \"public\".\"public_tenant_branding\"(\"p_kind\" := pgrst_body.\"p_kind\", \"p_value\" := pgrst_body.\"p_value\") pgrst_scalar) pgrst_call) SELECT $5::bigint AS total_result_set, $6 AS page_total, coalesce(json_agg(_postgrest_t.pgrst_scalar)->$7, $8) AS body, nullif(current_setting($9, $10), $11) AS response_headers, nullif(current_setting($12, $13), $14) AS response_status, $15 AS response_inserted FROM (SELECT \"public_tenant_branding\".* FROM \"pgrst_source\" AS \"public_tenant_branding\"   LIMIT $2 OFFSET $3) _postgrest_t"
+  },
+  {
+    "queryid": "-2502083764541168815",
+    "calls": 26669,
+    "mean_ms": "1.14",
+    "total_ms": "30377.62",
+    "rows": 26669,
+    "shared_blks_read": 0,
+    "temp_blks_written": 0,
+    "query": "WITH pgrst_source AS ( SELECT \"public\".\"users\".\"signup_completed_at\", \"public\".\"users\".\"tenant_onboarding_completed_at\", \"public\".\"users\".\"onboarding_completed\", \"public\".\"users\".\"god_admin\", \"public\".\"users\".\"signup_waitlist_pending\" FROM \"public\".\"users\" WHERE  \"public\".\"users\".\"id\" = $1   LIMIT $2 OFFSET $3 )  SELECT $4::bigint AS total_result_set, pg_catalog.count(_postgrest_t) AS page_total, coalesce(json_agg(_postgrest_t), $5) AS body, nullif(current_setting($6, $7), $8) AS response_headers, nullif(current_setting($9, $10), $11) AS response_status, $12 AS response_inserted FROM ( SELECT * FROM pgrst_source ) _postgrest_t"
+  }
+]

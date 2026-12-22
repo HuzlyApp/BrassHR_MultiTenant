@@ -236,13 +236,29 @@ export async function GET(req: NextRequest) {
       .order("start_time", { ascending: tab === "upcoming" })
       .limit(200);
 
+    if (workerIdFilter) {
+      const check = parseRequiredUuid(workerIdFilter, "workerId");
+      if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
+      // Legacy schedules can refer to the worker through their applicant record.
+      const { data: linkedApplicants, error: linkedError } = await supabase
+        .from("applicants")
+        .select("id")
+        .eq("tenant_id", scope.tenantId)
+        .eq("worker_id", check.value);
+      if (linkedError) throw linkedError;
+      const ids = (linkedApplicants ?? []).map((row) => row.id);
+      scheduleQuery = ids.length
+        ? scheduleQuery.or(`worker_id.eq.${check.value},applicant_id.in.(${ids.join(",")})`)
+        : scheduleQuery.eq("worker_id", check.value);
+    }
+
     if (applicationIdFilter) {
       scheduleQuery = scheduleQuery.eq("application_id", applicationIdFilter);
     }
 
     const [{ data: scheduleData, error: scheduleError }, applicants] = await Promise.all([
       scheduleQuery,
-      listInterviewApplicants(supabase, scope.tenantId),
+      workerIdFilter ? Promise.resolve([]) : listInterviewApplicants(supabase, scope.tenantId),
     ]);
 
     if (scheduleError) throw scheduleError;
@@ -251,8 +267,7 @@ export async function GET(req: NextRequest) {
     const schedules = allSchedules
       .filter((row) =>
         tab === "upcoming" ? isUpcomingRow(row, nowMs) : isRecentRow(row, nowMs)
-      )
-      .filter((row) => !workerIdFilter || row.worker_id === workerIdFilter);
+      );
 
     const workersById = new Map<string, WorkerRow>();
 
@@ -287,6 +302,7 @@ export async function GET(req: NextRequest) {
       const { data: extraWorkers, error: extraError } = await supabase
         .from("worker")
         .select("id, first_name, last_name, status, email")
+        .eq("tenant_id", scope.tenantId)
         .in("id", missingWorkerIds);
       if (extraError) throw extraError;
       (extraWorkers as WorkerRow[] | null)?.forEach((w) => workersById.set(w.id, w));

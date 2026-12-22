@@ -1,0 +1,3011 @@
+{
+  "note": "Heuristic counts per source file, not a vulnerability assessment; raw query chains regenerated with scripts/audit-query-shapes.mjs.",
+  "sources": {
+    "app/actions/saveProfile.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/admin_recruiter/account/components/BusinessInfoTab.tsx": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/admin_recruiter/account/components/PersonalTab.tsx": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 0
+    },
+    "app/admin_recruiter/applications/AddCandidateModal.tsx": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/admin_recruiter/clients/ClientsPageClient.tsx": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/admin_recruiter/components/CreateFacilityModal.tsx": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/admin_recruiter/jobs/RemoteAllowedStatesField.tsx": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/account/deactivate/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/account/email-change/confirm/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/account/phone-change/confirm/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/account/phone-change/request/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/account/profile-photo/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "app/api/account/settings/route.ts": {
+      "queries": 1,
+      "selectAll": 1,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/applicant-appointments/applications/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/admin/applicant-appointments/route.ts": {
+      "queries": 12,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 6
+    },
+    "app/api/admin/applicant-appointments/slots/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/applicant-appointments/[id]/route.ts": {
+      "queries": 7,
+      "selectAll": 3,
+      "chainsWithoutTenant": 0,
+      "bounded": 6
+    },
+    "app/api/admin/applicant-attendance/route.ts": {
+      "queries": 10,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 3
+    },
+    "app/api/admin/application-status-stage-assignments/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "app/api/admin/branding/background/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/branding/logo/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/branding/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/api/admin/business-info/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/candidates/[workerId]/convert-worker/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/candidates/[workerId]/reassign-workflow/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 5
+    },
+    "app/api/admin/candidates/[workerId]/workflow-phases/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/admin/candidates/[workerId]/workflow-steps/[stepId]/resync-firma/route.ts": {
+      "queries": 6,
+      "selectAll": 1,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/clients/route.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/admin/clients/[clientId]/messages/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 6
+    },
+    "app/api/admin/clients/[clientId]/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 3
+    },
+    "app/api/admin/dashboard-analytics/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "app/api/admin/effective-branding/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/email-templates/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/employment-workers/departments/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "app/api/admin/employment-workers/[workerId]/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/admin/facilities/[facilityId]/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/admin/header-data/route.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 5
+    },
+    "app/api/admin/header-search/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 4
+    },
+    "app/api/admin/hire-journey-theme/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/admin/hiring-area/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/job-applications/match-analysis/bulk/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "app/api/admin/job-applications/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "app/api/admin/job-applications/[id]/activity/route.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 6
+    },
+    "app/api/admin/job-applications/[id]/assignment/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/job-applications/[id]/candidate-name/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/admin/job-applications/[id]/decision/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/job-applications/[id]/match-analysis/requirements/[requirementId]/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/admin/job-applications/[id]/match-analysis/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/admin/job-applications/[id]/reextract-contact/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/admin/job-applications/[id]/remove/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/admin/job-applications/[id]/resume/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 4
+    },
+    "app/api/admin/job-applications/[id]/resume-text/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/admin/job-applications/[id]/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/admin/job-applications/[id]/screening-answers/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/job-applications/[id]/verified-information/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/job-options/route.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/admin/jobs/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/admin/jobs/[id]/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/launch-pad/domain/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/admin/launch-pad/interests/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/launch-pad/organization/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/legal-documents/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/messages/conversations/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "app/api/admin/messages/conversations/[workerId]/read/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/api/admin/messages/groups/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 1
+    },
+    "app/api/admin/messages/groups/[groupId]/members/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 1
+    },
+    "app/api/admin/messages/groups/[groupId]/messages/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/admin/messages/groups/[groupId]/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 2
+    },
+    "app/api/admin/messages/workers/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/notification-settings/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 3
+    },
+    "app/api/admin/notification-settings/subscriptions/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/onboarding/config/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/profession-documents/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/recruiter-data/route.ts": {
+      "queries": 1,
+      "selectAll": 1,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/recruiter-templates/[id]/document/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "app/api/admin/reports/team-productivity/export/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/reports/team-productivity/settings/route.ts": {
+      "queries": 2,
+      "selectAll": 1,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/roles/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 0
+    },
+    "app/api/admin/roles/[roleKey]/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/admin/scheduling/day-notes/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/scheduling/who-is-off/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "app/api/admin/shifts/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/admin/skill-assessment-pdf/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 2
+    },
+    "app/api/admin/skill-assessment-results/route.ts": {
+      "queries": 9,
+      "selectAll": 8,
+      "chainsWithoutTenant": 9,
+      "bounded": 3
+    },
+    "app/api/admin/stage-context-notes/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 4
+    },
+    "app/api/admin/team-members/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/tenant-firma-settings/provision-workspace/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/tenant-firma-settings/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/admin/tenant-industries/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/admin/tenants/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/users/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/admin/view-as-tenant/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/worker-account-documents/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/admin/worker-account-files/route.ts": {
+      "queries": 10,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 9
+    },
+    "app/api/admin/worker-account-licenses/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/admin/worker-account-overview/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/worker-agreement/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/admin/worker-agreement-upload-request/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/worker-attachment-upload/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/worker-call-logs/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/admin/worker-checklist/items/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/worker-checklist/route.ts": {
+      "queries": 12,
+      "selectAll": 1,
+      "chainsWithoutTenant": 10,
+      "bounded": 6
+    },
+    "app/api/admin/worker-credentials/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/admin/worker-document-review/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 3
+    },
+    "app/api/admin/worker-notes/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 2
+    },
+    "app/api/admin/worker-onboarding/route.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 7,
+      "bounded": 4
+    },
+    "app/api/admin/worker-profile/field-options/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "app/api/admin/worker-profile/route.ts": {
+      "queries": 35,
+      "selectAll": 7,
+      "chainsWithoutTenant": 20,
+      "bounded": 21
+    },
+    "app/api/admin/worker-profile-education/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/worker-profile-experience/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/worker-profile-skills/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 2
+    },
+    "app/api/admin/worker-resume-preview/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 2
+    },
+    "app/api/admin/workers/continuation-link/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/workers/send-notification-email/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/admin/workers/status/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/admin/workers/[workerId]/application-status/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/admin/workers/[workerId]/assignment/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 3
+    },
+    "app/api/admin/workflow-mappings/options/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/applicant-portal/about-me/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/applicant-portal/access/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/applicant-portal/agreement/route.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 5
+    },
+    "app/api/applicant-portal/applications/[id]/continue/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/applicant-portal/applications/[id]/resume/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/applicant-portal/applications/[id]/summary/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 3
+    },
+    "app/api/applicant-portal/appointments/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 4
+    },
+    "app/api/applicant-portal/attendance/route.ts": {
+      "queries": 10,
+      "selectAll": 4,
+      "chainsWithoutTenant": 2,
+      "bounded": 5
+    },
+    "app/api/applicant-portal/documents/route.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 6
+    },
+    "app/api/applicant-portal/files/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 5
+    },
+    "app/api/applicant-portal/groups/[groupId]/messages/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/applicant-portal/licenses/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/applicant-portal/messages/attachment/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/applicant-portal/messages/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/applicant-portal/notifications/route.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/applicant-portal/profile/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/applicant-portal/profile-photo/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "app/api/applicant-portal/profile-skills/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/applicant-portal/user-settings/route.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 5
+    },
+    "app/api/auth/god-admin/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/auth/login-otp/verify/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/auth/signup/oauth-complete/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "app/api/auth/signup/options/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/api/auth/signup/prepare-trial/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/auth/signup/provision-smb/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 4
+    },
+    "app/api/auth/signup/resend-onboarding-link/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/auth/signup/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 1
+    },
+    "app/api/godadmin/prompt-catalog/route.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 9,
+      "bounded": 7
+    },
+    "app/api/godadmin/service-area/overrides/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "app/api/godadmin/service-area/policies/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/godadmin/service-area/policies/[id]/deactivate/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/godadmin/service-area/waitlist/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/godadmin/tenants/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/godadmin/tenants/[tenantId]/deactivate/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/legal/documents/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/me/applications/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "app/api/onboarding/access-debug/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/onboarding/application-status/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/onboarding/claim-application-session/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/onboarding/complete/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/api/onboarding/completion-status/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/onboarding/config/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/onboarding/continuation-session/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/onboarding/direct-deposit/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/onboarding/documents/upload/route.ts": {
+      "queries": 12,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 6
+    },
+    "app/api/onboarding/extra-files/route.ts": {
+      "queries": 3,
+      "selectAll": 1,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/onboarding/firma-sign/download/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/api/onboarding/firma-sign/status/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/onboarding/job-screening-answers/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 3
+    },
+    "app/api/onboarding/progress/step/route.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 8,
+      "bounded": 5
+    },
+    "app/api/onboarding/save-worker/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/onboarding/send-application-emails/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/onboarding/session/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/onboarding/skill-assessment/submit/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 2
+    },
+    "app/api/onboarding/skill-assessment-catalog/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/onboarding/skill-assessments-progress/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/onboarding/submit/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/onboarding/submitted-documents/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/api/onboarding/worker-documents/route.ts": {
+      "queries": 6,
+      "selectAll": 3,
+      "chainsWithoutTenant": 6,
+      "bounded": 4
+    },
+    "app/api/onboarding/worker-references/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/api/onboarding/worker-requirements/route.ts": {
+      "queries": 6,
+      "selectAll": 1,
+      "chainsWithoutTenant": 6,
+      "bounded": 2
+    },
+    "app/api/process-resume/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/public/applications/link-profile/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/public/jobs/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/api/resume-parse-status/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/search-workers/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 0
+    },
+    "app/api/service-area/evaluate/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/service-area/waitlist/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/signeasy/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/api/signup/primary-location/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "app/api/skill-categories/route.ts": {
+      "queries": 1,
+      "selectAll": 1,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/skill-questions/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/support-tickets/attachment/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/support-tickets/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/support-tickets/[id]/messages/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/tenant-onboarding/complete/route.ts": {
+      "queries": 15,
+      "selectAll": 0,
+      "chainsWithoutTenant": 14,
+      "bounded": 5
+    },
+    "app/api/tenant-onboarding/save-onboarding-config/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/tenants/background/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/tenants/favicon/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/tenants/logo/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/twilio/inbound/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/upload-resume/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/v1/admin/edition-features/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/v1/me/permissions/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/v1/shifts/[id]/assignments/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/v1/tenant-holidays/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "app/api/v1/tenants/me/edition/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/api/v1/tenants/me/feature-overrides/[feature_key]/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "app/api/workers/metrics/route.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/workers/route.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 0
+    },
+    "app/api/zoho/sync-onboarding-documents/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/application/continue/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 3
+    },
+    "app/application/profile-review/page.tsx": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/application/skill-assessment/page.tsx": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/application/skill-assessment/[category]/page.tsx": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/application/skill-quiz/[slug]/page.tsx": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "app/auth/callback/workspace/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "app/components/SkillQuiz.tsx": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/signup/page.tsx": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "app/tenant-onboarding/continue/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "app/tenant-onboarding/tenant-onboarding-steps.tsx": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/account/fetch-account-data.ts": {
+      "queries": 6,
+      "selectAll": 4,
+      "chainsWithoutTenant": 6,
+      "bounded": 0
+    },
+    "lib/account/reference-timezones.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 2
+    },
+    "lib/account/resolve-staff-users.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/admin/agreement-upload.ts": {
+      "queries": 15,
+      "selectAll": 0,
+      "chainsWithoutTenant": 14,
+      "bounded": 5
+    },
+    "lib/admin/candidate-step-request.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/admin/complete-staff-password-setup.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 1
+    },
+    "lib/admin/convert-candidate-to-worker.server.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 3
+    },
+    "lib/admin/converted-worker-identities.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 2
+    },
+    "lib/admin/employment-worker-transfer.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/admin/load-candidate-profile.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 3
+    },
+    "lib/admin/load-employment-worker-directory.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 0
+    },
+    "lib/admin/load-jobs-list-data.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/admin/load-role-list-data.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/admin/load-staff-application-page.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/admin/load-worker-activity.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/admin/staff-access.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 2
+    },
+    "lib/admin/staff-directory.ts": {
+      "queries": 61,
+      "selectAll": 0,
+      "chainsWithoutTenant": 29,
+      "bounded": 18
+    },
+    "lib/admin/staff-document-upload.ts": {
+      "queries": 21,
+      "selectAll": 0,
+      "chainsWithoutTenant": 14,
+      "bounded": 7
+    },
+    "lib/admin/staff-roles.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/admin/sync-applicant-profile-from-worker.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/admin/worker-call-logs.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 3
+    },
+    "lib/admin/worker-profile-education.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "lib/admin/worker-profile-experience.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "lib/admin/worker-skill-assessment-progress.ts": {
+      "queries": 4,
+      "selectAll": 1,
+      "chainsWithoutTenant": 4,
+      "bounded": 0
+    },
+    "lib/admin-onboarding-progress.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/ai-catalog/record-run.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/ai-catalog/resolve-prompt.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 3
+    },
+    "lib/analytics/access.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/analytics/activity-events.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/analytics/recruiter-productivity-kpis.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 6
+    },
+    "lib/analytics/sessions.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 5
+    },
+    "lib/analytics/team-productivity-service.ts": {
+      "queries": 16,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 11
+    },
+    "lib/applicant-portal/application-resume.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
+    "lib/applicant-portal/apply-worker-to-job.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/applicant-portal/candidate-saved-jobs.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/applicant-portal/faq-search.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/applicant-portal/list-worker-interviews.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/applicant-portal/list-worker-job-applications.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/applicant-portal/load-worker-account-overview.ts": {
+      "queries": 12,
+      "selectAll": 1,
+      "chainsWithoutTenant": 8,
+      "bounded": 6
+    },
+    "lib/applicant-portal/load-worker-month-schedule.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/applicant-portal/message-ai-assistant.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/applicant-portal/send-access-email.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 3
+    },
+    "lib/applicant-portal/worker-document-service.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/applicant-portal/worker-profile-photo.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/applicant-portal/worker-resume-service.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 5
+    },
+    "lib/applicant-portal.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "lib/attendance/v1-clock-ins.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 4
+    },
+    "lib/audit/activity-log.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/auth/assign-portal-role.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/auth/auth-failure-guard.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/auth/external-users.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/auth/find-auth-user-by-email.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/auth/login-otp-store.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 3
+    },
+    "lib/auth/module-access.server.ts": {
+      "queries": 15,
+      "selectAll": 0,
+      "chainsWithoutTenant": 7,
+      "bounded": 7
+    },
+    "lib/auth/owner-onboarding-status.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/auth/recruiter-dashboard-redirect.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/auth/recruiter-onboarding-status.server.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 1
+    },
+    "lib/auth/resolve-god-admin-server.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/auth/resolve-owner-trial-preparation-user.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "lib/auth/resolve-role.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/auth/staff-user-profile.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "lib/auth/worker-record-access.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/candidates/assignee-filter.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 3
+    },
+    "lib/candidates/bulk-claim.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 3
+    },
+    "lib/candidates/sync-recruiter-assignment.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/communication/candidate-send-handler.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/communication/list-tenant-mail-inbox.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/communication/mail-drafts.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "lib/communication/preview-candidate-email-template.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/communication/record.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 3
+    },
+    "lib/communication/resolve-worker-by-email.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "lib/communication/resolve-worker.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "lib/dashboard/analytics-counts.ts": {
+      "queries": 1,
+      "selectAll": 1,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/dashboard/overview-data.ts": {
+      "queries": 15,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 8
+    },
+    "lib/dashboard/smb-dashboard.ts": {
+      "queries": 21,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 13
+    },
+    "lib/departments/attach-candidate-departments.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/departments/service.ts": {
+      "queries": 34,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 19
+    },
+    "lib/dialpad/contacts.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/dialpad/events.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/email/applicant-email-context.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "lib/email/resolve-tenant-by-subdomain.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 3
+    },
+    "lib/email-templates/admin-service.ts": {
+      "queries": 5,
+      "selectAll": 3,
+      "chainsWithoutTenant": 3,
+      "bounded": 3
+    },
+    "lib/email-templates/resolve-effective-tenant.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/email-templates/resolver.ts": {
+      "queries": 2,
+      "selectAll": 2,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/facilities/access-input.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/facilities/client-commercial-data.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 3
+    },
+    "lib/facilities/client-portal-data.ts": {
+      "queries": 8,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 6
+    },
+    "lib/facilities/client-roster.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/facilities/facility-management-service.ts": {
+      "queries": 16,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 3
+    },
+    "lib/facilities/facility-service.ts": {
+      "queries": 21,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 12
+    },
+    "lib/facilities/location-service.ts": {
+      "queries": 8,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "lib/facilities/manager-api-boundary.server.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "lib/facilities/person-detail.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 4
+    },
+    "lib/facilities/worker-access.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/faqs/faq-service.ts": {
+      "queries": 8,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 6
+    },
+    "lib/firma/backfill-tenant-workspaces.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/firma/platform-tenant.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "lib/firma/provision-tenant-workspace.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "lib/firma/resolve-signing-embed-palette.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/firma/resolve-tenant-workspace.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/firma/sync-workspace-branding.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/godadmin/industry-prompts-service.ts": {
+      "queries": 17,
+      "selectAll": 0,
+      "chainsWithoutTenant": 17,
+      "bounded": 13
+    },
+    "lib/godadmin/view-as-tenant.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/integrations/api-keys.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 4
+    },
+    "lib/integrations/applicants.ts": {
+      "queries": 16,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 10
+    },
+    "lib/integrations/jobs.ts": {
+      "queries": 10,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 8
+    },
+    "lib/interviews/candidate-interview-history.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/interviews/ensure-applicant.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
+    "lib/interviews/list-interview-applicants.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "lib/interviews/mark-application-interviewing.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/interviews/send-interview-invitations.ts": {
+      "queries": 13,
+      "selectAll": 0,
+      "chainsWithoutTenant": 7,
+      "bounded": 5
+    },
+    "lib/interviews/send-scheduled-interview-email.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
+    "lib/jobs/admin-add-candidate-from-resume.ts": {
+      "queries": 8,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 5
+    },
+    "lib/jobs/admin-job-application-resume-actions.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 5
+    },
+    "lib/jobs/admin-job-application-resume-history.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 4
+    },
+    "lib/jobs/application-skills-filter.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/jobs/application-statuses/attach-worker-application-status.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/jobs/application-statuses/service.ts": {
+      "queries": 50,
+      "selectAll": 0,
+      "chainsWithoutTenant": 14,
+      "bounded": 15
+    },
+    "lib/jobs/application-statuses/status-catalog-audit.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/jobs/candidate-import.ts": {
+      "queries": 36,
+      "selectAll": 0,
+      "chainsWithoutTenant": 8,
+      "bounded": 19
+    },
+    "lib/jobs/ensure-admin-candidate-worker.ts": {
+      "queries": 10,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 5
+    },
+    "lib/jobs/match-analysis/draft-submission-resume.ts": {
+      "queries": 10,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 9
+    },
+    "lib/jobs/match-analysis/ensure-application-resume.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/jobs/match-analysis/extract-resume-text.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
+    "lib/jobs/match-analysis/invalidate-on-job-change.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/jobs/match-analysis/load-requirement-outcome-counts.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/jobs/match-analysis/load-workspace.ts": {
+      "queries": 8,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
+    "lib/jobs/match-analysis/persist.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 0
+    },
+    "lib/jobs/match-analysis/pipeline.ts": {
+      "queries": 16,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 10
+    },
+    "lib/jobs/match-analysis/screening-uploads.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/jobs/match-analysis/submission-enrichment.ts": {
+      "queries": 8,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 6
+    },
+    "lib/jobs/match-analysis/verification-notes-service.ts": {
+      "queries": 16,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 11
+    },
+    "lib/jobs/match-analysis/versions.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/jobs/msp-submission-service.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 6
+    },
+    "lib/jobs/pipeline-summary-api.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/jobs/public-apply-existing-application.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 3
+    },
+    "lib/jobs/reassign-applicants-workflow.ts": {
+      "queries": 13,
+      "selectAll": 0,
+      "chainsWithoutTenant": 7,
+      "bounded": 2
+    },
+    "lib/jobs/resolve-application-context.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/jobs/resolve-profession.ts": {
+      "queries": 8,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 5
+    },
+    "lib/jobs/screening-questions.ts": {
+      "queries": 6,
+      "selectAll": 2,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/jobs/service.ts": {
+      "queries": 71,
+      "selectAll": 4,
+      "chainsWithoutTenant": 20,
+      "bounded": 51
+    },
+    "lib/jobs/tenant.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/jobs/validate-job-application.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/launch-pad/server.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "lib/legal/admin-service.ts": {
+      "queries": 13,
+      "selectAll": 5,
+      "chainsWithoutTenant": 3,
+      "bounded": 7
+    },
+    "lib/legal/load-document.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/messaging/applicant-group-access.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 1
+    },
+    "lib/messaging/message-notifications.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 3
+    },
+    "lib/notifications/create-notification.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/notifications/dispatch.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 6
+    },
+    "lib/onboarding/activate-post-hire.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/onboarding/adopt-session-applications.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/onboarding/applicant-continuation-link.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 5
+    },
+    "lib/onboarding/application-document-access.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/onboarding/application-freeze.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/auto-convert-after-agreement.ts": {
+      "queries": 18,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 4
+    },
+    "lib/onboarding/candidate-step-verification.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/candidate-workflow-phase-view.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 5
+    },
+    "lib/onboarding/candidate-workflow-step-inspection.ts": {
+      "queries": 17,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 8
+    },
+    "lib/onboarding/delete-released-placeholder-shell.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/enrich-config-from-published-flow.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/ensure-job-workflow-step-anchors.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 2
+    },
+    "lib/onboarding/ensure-professional-license-documents.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/onboarding/ensure-worker-progress.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 1
+    },
+    "lib/onboarding/firma-onboarding-signing.ts": {
+      "queries": 7,
+      "selectAll": 5,
+      "chainsWithoutTenant": 6,
+      "bounded": 5
+    },
+    "lib/onboarding/firma-signing-prefill.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 5
+    },
+    "lib/onboarding/flow-steps-sync.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 0
+    },
+    "lib/onboarding/freeze-other-applications-on-hire.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/onboarding/infer-applicant-job-token.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/onboarding/interview-completion-status.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
+    "lib/onboarding/job-application-step.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 3
+    },
+    "lib/onboarding/load-admin-attachment-requirements.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 3
+    },
+    "lib/onboarding/load-config-for-job-workflow.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/load-onboarding-builder-meta.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 3
+    },
+    "lib/onboarding/load-step-library.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/onboarding/load-tenant-config.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 3
+    },
+    "lib/onboarding/map-dynamic-admin-progress.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "lib/onboarding/mark-tenant-step-completed.ts": {
+      "queries": 8,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 2
+    },
+    "lib/onboarding/notify-candidate-step-ready.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/notify-expired-profession-documents.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 2
+    },
+    "lib/onboarding/notify-recruiter-on-agreement-step.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 9
+    },
+    "lib/onboarding/offer-acceptance.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/onboarding/offer-delivery.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/onboarding/onboarding-flows.ts": {
+      "queries": 19,
+      "selectAll": 0,
+      "chainsWithoutTenant": 8,
+      "bounded": 11
+    },
+    "lib/onboarding/onboarding-libraries.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
+    "lib/onboarding/owner-onboarding-continuation-link.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 3
+    },
+    "lib/onboarding/persist-farthest-reached-step.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/onboarding/persist-tenant-onboarding-config.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 11,
+      "bounded": 2
+    },
+    "lib/onboarding/persist-worker-resume-path.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "lib/onboarding/persist-worker-resume-record.ts": {
+      "queries": 10,
+      "selectAll": 0,
+      "chainsWithoutTenant": 8,
+      "bounded": 7
+    },
+    "lib/onboarding/persist-worker-row.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 3
+    },
+    "lib/onboarding/profession-attachment-requirements.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/onboarding/profession-document-checklist.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/onboarding/profession-step-uploads.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/onboarding/qualified-status.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/onboarding/recruiter-screening-progress.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/recruiter-screening-status.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/onboarding/replaced-step-progress.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 0
+    },
+    "lib/onboarding/request-access.ts": {
+      "queries": 9,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 6
+    },
+    "lib/onboarding/required-pre-hire-gate.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/onboarding/resolve-applicant-signing-profile.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 2
+    },
+    "lib/onboarding/resolve-applicant-submit-config.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/resolve-application-workflow-phase.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 6
+    },
+    "lib/onboarding/resolve-candidate-hire-gate.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/onboarding/resolve-hr-notify-emails.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/onboarding/resolve-worker-context.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/onboarding/resolve-worker-onboarding-entry.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/onboarding/scoped-step-progress.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/selected-status.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
+    "lib/onboarding/send-owner-onboarding-continuation-email.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "lib/onboarding/send-resume-continuation-email.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 2
+    },
+    "lib/onboarding/staff-step-documents.ts": {
+      "queries": 3,
+      "selectAll": 1,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/onboarding/staff-step-record-sync.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/onboarding/staff-workflow-step-review.ts": {
+      "queries": 20,
+      "selectAll": 0,
+      "chainsWithoutTenant": 8,
+      "bounded": 11
+    },
+    "lib/onboarding/step-check-results.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 3
+    },
+    "lib/onboarding/submit-onboarding-application.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/onboarding/sync-worker-primary-resume-path.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 3
+    },
+    "lib/onboarding/sync-workflow-instances.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 6
+    },
+    "lib/onboarding/unlock-post-hire-when-ready.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/validate-completion.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 2
+    },
+    "lib/onboarding/validate-flow-name.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/onboarding/verify-application-session.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/onboarding/workflow-step-status-sync.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/onboarding/workflow-templates.ts": {
+      "queries": 10,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 4
+    },
+    "lib/onboarding-worker-pk.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/professions/industry-settings.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/professions/profession-documents.ts": {
+      "queries": 24,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 12
+    },
+    "lib/professions/service.ts": {
+      "queries": 42,
+      "selectAll": 0,
+      "chainsWithoutTenant": 10,
+      "bounded": 27
+    },
+    "lib/recruiter-templates/service.ts": {
+      "queries": 20,
+      "selectAll": 4,
+      "chainsWithoutTenant": 10,
+      "bounded": 2
+    },
+    "lib/recruiter-templates/smb-template-guard.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 1
+    },
+    "lib/resume/admin-resume-phases.ts": {
+      "queries": 13,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 5
+    },
+    "lib/resume/applicant-resume-phases.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 1
+    },
+    "lib/resume/assert-resume-upload-limit.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/resume/find-latest-resume-by-email.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/resume/find-reusable-resume-parse.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/resume/run-resume-parse-job.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 7,
+      "bounded": 1
+    },
+    "lib/scheduling/employee-schedule-service.ts": {
+      "queries": 32,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 17
+    },
+    "lib/scheduling/schedule-admin-service.ts": {
+      "queries": 27,
+      "selectAll": 2,
+      "chainsWithoutTenant": 5,
+      "bounded": 9
+    },
+    "lib/scheduling/schedule-publish-notify.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/scheduling/schedule-publish.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 3
+    },
+    "lib/scheduling/smb-location-gate.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/scheduling/time-off-service.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/scheduling/v1-service.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/security/rls/fixtures.ts": {
+      "queries": 18,
+      "selectAll": 0,
+      "chainsWithoutTenant": 17,
+      "bounded": 2
+    },
+    "lib/service-area/db.ts": {
+      "queries": 10,
+      "selectAll": 0,
+      "chainsWithoutTenant": 7,
+      "bounded": 4
+    },
+    "lib/shifts/shift-calendar-service.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/shifts/shift-management-service.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 3
+    },
+    "lib/skill-assessment/intro.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/skill-assessment/load-settings.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 5
+    },
+    "lib/skill-assessment-answer-rows.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 11,
+      "bounded": 3
+    },
+    "lib/stage-context-notes.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/support-tickets/notify-department-primary-contact.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
+    "lib/support-tickets/support-ticket-messages.ts": {
+      "queries": 6,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 3
+    },
+    "lib/support-tickets/support-ticket-service.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 7,
+      "bounded": 5
+    },
+    "lib/tasks/task-settings.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 3
+    },
+    "lib/tenant/authorize-setup.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/tenant/check-subdomain-availability.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 3
+    },
+    "lib/tenant/edition-api-context.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 1
+    },
+    "lib/tenant/edition-features.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/tenant/invalidate-tenant-branding-cache.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/tenant/resolve-business-info-context.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 1
+    },
+    "lib/tenant/tenant-category.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 2
+    },
+    "lib/tenant/tenant-email-uniqueness.ts": {
+      "queries": 7,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 4
+    },
+    "lib/timesheets/api-context.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/timesheets/employee-timesheets.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "lib/timesheets/v1-service.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/worker-notes.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 0
+    },
+    "lib/worker-pipeline-checklist.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 3
+    },
+    "lib/worker-profile-skills.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/workers/applied-job-count.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/workers/candidate-identity.ts": {
+      "queries": 3,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/workers/candidate-list-application-bundle.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/workers/count-unique-active-candidate-profiles.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "lib/workers/load-conversion-filtered-workers.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/workers/requests-context.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 3
+    },
+    "lib/workers/requests-service.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 3
+    },
+    "lib/workers/resolve-candidate-id-page.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/workers/tenant-query.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/workers/worker-application-job-titles.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 2,
+      "bounded": 0
+    },
+    "lib/workers/worker-application-search-index.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/workers/worker-job-match-summary.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 0
+    },
+    "lib/workflow-mappings/service.ts": {
+      "queries": 15,
+      "selectAll": 0,
+      "chainsWithoutTenant": 3,
+      "bounded": 5
+    }
+  }
+}

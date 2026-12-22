@@ -52,13 +52,13 @@ describe.each(targets)("$label directory management", ({ patch, label }) => {
     expect(mocks.update).toHaveBeenCalledWith(
       label === "client"
         ? { archived_at: expect.any(String), updated_at: expect.any(String) }
-        : { archived_at: expect.any(String) },
+        : label === "facility" ? { archived_at: expect.any(String), location_status: "inactive" } : { archived_at: expect.any(String) },
     );
   });
-  it("restores only the archive timestamp", async () => {
+  it("restores the archive timestamp and facility availability", async () => {
     expect((await patch(request({ action: "restore" }))).status).toBe(200);
     expect(mocks.update).toHaveBeenCalledWith(
-      label === "client" ? { archived_at: null, updated_at: expect.any(String) } : { archived_at: null },
+      label === "client" ? { archived_at: null, updated_at: expect.any(String) } : label === "facility" ? { archived_at: null, location_status: "active" } : { archived_at: null },
     );
   });
   it("returns 404 when the tenant-scoped update finds no record", async () => {
@@ -71,7 +71,7 @@ describe.each(targets)("$label directory management", ({ patch, label }) => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
   it("rejects invalid IDs and unknown actions before mutation", async () => {
-    expect((await patch(request({ action: "archive" }), "invalid")).status).toBe(400);
+    expect((await patch(request({ action: "archive" }), "invalid")).status).toBe(label === "client" ? 404 : 400);
     expect((await patch(request({ action: "delete" }))).status).toBe(400);
     expect(mocks.update).not.toHaveBeenCalled();
   });
