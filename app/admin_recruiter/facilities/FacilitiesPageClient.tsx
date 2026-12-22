@@ -8,6 +8,7 @@ import { ChevronDown, HelpCircle, Plus, Search } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import LinkExistingFacility from "./LinkExistingFacility";
 import CreateFacilityModal from "@/app/admin_recruiter/components/CreateFacilityModal";
+import LocationClientFilter from "./LocationClientFilter";
 import LocationDepartmentsEditor, {
   departmentsToDrafts,
   draftsToDepartments,
@@ -553,20 +554,7 @@ export default function FacilitiesPage() {
 
       <div className="mb-5 flex flex-col gap-3 sm:mb-6 lg:flex-row lg:items-center">
         {isSmb ? null : (
-          <label className="block min-w-[180px] lg:w-56">
-            <span className="sr-only">Client</span>
-            <select
-              aria-label="Client"
-              value={clientFilter}
-              onChange={(event) => setClientFilter(event.target.value)}
-              className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-(--brand-primary)"
-            >
-              <option value="all">All clients</option>
-              {clients.map((client) => (
-                <option key={client.id} value={client.id}>{client.name}</option>
-              ))}
-            </select>
-          </label>
+          <LocationClientFilter value={clientFilter} clients={clients} onChange={setClientFilter} />
         )}
         <div className="relative min-w-0 w-full lg:max-w-md lg:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
