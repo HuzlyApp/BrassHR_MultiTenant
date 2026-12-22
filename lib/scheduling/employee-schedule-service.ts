@@ -19,6 +19,11 @@ import {
   type ShiftStatus,
 } from "./employee-schedule";
 import { defaultAvailabilityDays } from "./schedule-availability";
+import {
+  parseQuickAddBatchInput,
+  QuickAddValidationError,
+  type QuickAddBatchInput,
+} from "./quick-add";
 
 type WorkerRow = {
   id: string;
@@ -675,6 +680,87 @@ export async function createEmployeeScheduleShift(
   });
 
   return mapShift(data as ShiftRow, facilityName, null);
+}
+
+/**
+ * Quick add posts several unassigned shifts in one insert. Pickup settings
+ * (first to claim, no deadline, no incentive) are not stored yet; each row is
+ * an unpublished open shift with a shared group id when a day has more than one slot.
+ */
+export async function createEmployeeScheduleQuickAdd(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: QuickAddBatchInput
+) {
+  const parsed = parseQuickAddBatchInput(input);
+  if (!parsed.ok) {
+    throw new QuickAddValidationError(parsed.error, parsed.status, parsed.code);
+  }
+  const value = parsed.value;
+  const timezone = await facilityTimezone(supabase, tenantId, value.facilityId);
+  const rows = value.workDates.flatMap((workDate) => {
+    const groupId = value.slots > 1 ? crypto.randomUUID() : null;
+    return Array.from({ length: value.slots }, () => ({
+      tenant_id: tenantId,
+      worker_id: null,
+      facility_id: value.facilityId,
+      department_id: value.departmentId,
+      work_date: workDate,
+      start_time: value.startTime,
+      end_time: value.endTime,
+      title: value.title,
+      rate_per_hour: null,
+      notes: null,
+      status: "open" as const,
+      confirmed_at: null,
+      tags: [],
+      unpaid_break_minutes: 0,
+      repeat_rule: null,
+      repeat_days: [],
+      repeat_weeks: null,
+      bill_rate_per_hour: null,
+      series_id: null,
+      group_id: groupId,
+      is_published: false,
+      is_dirty: true,
+      timezone,
+    }));
+  });
+
+  const { data, error } = await supabase
+    .from("employee_schedule_shifts")
+    .insert(rows)
+    .select(SHIFT_SELECT_COLUMNS);
+  if (error) throw error;
+
+  const inserted = (data ?? []) as ShiftRow[];
+  if (inserted.length !== rows.length) {
+    throw new Error("Failed to create shift.");
+  }
+
+  const names = await resolveFacilityAndDepartmentNames(
+    supabase,
+    tenantId,
+    value.facilityId,
+    value.departmentId
+  );
+
+  for (const row of inserted) {
+    await recordScheduleChange(supabase, tenantId, {
+      shiftId: row.id,
+      changeType: "added",
+      summary: `Added open ${value.title} shift`,
+      facilityId: row.facility_id,
+      departmentId: row.department_id,
+      workDate: row.work_date,
+      workerId: null,
+    });
+  }
+
+  return inserted
+    .slice()
+    .sort((a, b) => a.work_date.localeCompare(b.work_date) || a.start_time.localeCompare(b.start_time))
+    .map((row) => mapShift(row, names.facilityName, names.departmentName));
 }
 
 async function resolveFacilityAndDepartmentNames(

@@ -47,6 +47,10 @@ import ScheduleCoverageGrid, {
 import ScheduleMonthGrid from "@/app/admin_recruiter/scheduling/ScheduleMonthGrid";
 import ScheduleDayTimeline from "@/app/admin_recruiter/scheduling/ScheduleDayTimeline";
 import ScheduleWorkersGrid from "@/app/admin_recruiter/scheduling/ScheduleWorkersGrid";
+import ScheduleQuickAdd, {
+  type QuickAddDraft,
+  type QuickAddSubmit,
+} from "@/app/admin_recruiter/scheduling/ScheduleQuickAdd";
 import ScheduleBulkBar from "@/app/admin_recruiter/scheduling/ScheduleBulkBar";
 import ScheduleSearchModal from "@/app/admin_recruiter/scheduling/ScheduleSearchModal";
 import ScheduleMoreMenu, { type ScheduleMoreAction } from "@/app/admin_recruiter/scheduling/ScheduleMoreMenu";
@@ -468,6 +472,9 @@ export default function SchedulePageClient() {
   const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [addShiftOpen, setAddShiftOpen] = useState(false);
+  const [quickAdd, setQuickAdd] = useState<QuickAddDraft | null>(null);
+  const [quickAddBusy, setQuickAddBusy] = useState(false);
+  const [quickAddError, setQuickAddError] = useState<string | null>(null);
   const [savingShift, setSavingShift] = useState(false);
   const [createShiftError, setCreateShiftError] = useState<string | null>(null);
   const [deletingShift, setDeletingShift] = useState(false);
@@ -1178,17 +1185,18 @@ export default function SchedulePageClient() {
     setDraftEnd(easternDateString(nextEnd));
   };
 
-  const openAddShift = useCallback((prefill?: Partial<AddShiftPrefill> & { workerId?: string }) => {
+  const openAddShift = useCallback((prefill?: Partial<AddShiftPrefill> & { workerId?: string; startTime?: string; endTime?: string; slots?: number }) => {
     const multiDates = prefill?.dates && prefill.dates.length > 1 ? prefill.dates : [];
+    setQuickAdd(null);
     setNewShiftDate(multiDates[0] ?? prefill?.date ?? startDateStr);
     setNewShiftDates(multiDates);
-    setNewShiftSlots(1);
+    setNewShiftSlots(Math.max(1, Math.min(20, prefill?.slots ?? 1)));
     setNewShiftWorkerId(prefill?.workerId ?? "");
     setNewShiftFacilityId(prefill?.facilityId ?? "");
     setNewShiftDepartmentId(prefill?.departmentId ?? "");
     setNewShiftTitle(prefill?.title ?? "");
-    setNewShiftStartTime("08:00");
-    setNewShiftEndTime("17:00");
+    setNewShiftStartTime(prefill?.startTime ?? "08:00");
+    setNewShiftEndTime(prefill?.endTime ?? "17:00");
     setNewShiftRate("");
     setNewShiftNotes("");
     setNewShiftBillRate("");
@@ -1202,6 +1210,30 @@ export default function SchedulePageClient() {
     setAddShiftOpen(true);
   }, [startDateStr]);
 
+  const quickAddDate = useCallback(() => {
+    if (calendarRangeView === "day") return startDateStr;
+    const today = easternDateString(new Date());
+    if (today >= startDateStr && today <= endDateStr) return today;
+    return startDateStr;
+  }, [calendarRangeView, endDateStr, startDateStr]);
+
+  const openQuickAdd = useCallback((prefill?: Partial<AddShiftPrefill>) => {
+    const today = easternDateString(new Date());
+    const requested = (prefill?.dates?.length ? prefill.dates : [prefill?.date ?? quickAddDate()]).filter(Boolean);
+    const dates = requested.filter((date) => date >= today);
+    const date = dates[0] ?? requested[0] ?? quickAddDate();
+    setAddMenuOpen(false);
+    setAddShiftOpen(false);
+    setQuickAddError(null);
+    setQuickAdd({
+      date,
+      dates: dates.length > 0 ? dates : date >= today ? [date] : [],
+      facilityId: prefill?.facilityId ?? "",
+      departmentId: prefill?.departmentId ?? "",
+      title: prefill?.title ?? "",
+    });
+  }, [quickAddDate]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && (morePanel || statusKeyOpen)) {
@@ -1209,7 +1241,7 @@ export default function SchedulePageClient() {
         setStatusKeyOpen(false);
         return;
       }
-      if (addShiftOpen || selectedShift || cellDrawer || attentionOpen || searchOpen || dayNotesDate || confirmModal || morePanel) return;
+      if (quickAdd || addShiftOpen || selectedShift || cellDrawer || attentionOpen || searchOpen || dayNotesDate || confirmModal || morePanel) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
@@ -1229,7 +1261,7 @@ export default function SchedulePageClient() {
       if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "n" || event.key === "N")) {
         event.preventDefault();
         setAddMenuOpen(false);
-        openAddShift();
+        openQuickAdd();
         return;
       }
       if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "i" || event.key === "I")) {
@@ -1244,7 +1276,7 @@ export default function SchedulePageClient() {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [addShiftOpen, selectedShift, cellDrawer, attentionOpen, searchOpen, dayNotesDate, confirmModal, morePanel, openAddShift, statusKeyOpen]);
+  }, [addShiftOpen, selectedShift, cellDrawer, attentionOpen, searchOpen, dayNotesDate, confirmModal, morePanel, openQuickAdd, quickAdd, statusKeyOpen]);
 
   const openCoverageCell = (target: CoverageCellTarget) => {
     setCellDrawer({
@@ -2196,7 +2228,7 @@ export default function SchedulePageClient() {
   const handleCreateShift = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetDates = newShiftTargetDates.filter(Boolean);
-    const slots = Math.max(1, Math.min(6, newShiftSlots));
+    const slots = Math.max(1, Math.min(20, newShiftSlots));
     const baseInput = {
       title: newShiftTitle.trim(),
       facilityId: newShiftFacilityId || null,
@@ -2240,6 +2272,57 @@ export default function SchedulePageClient() {
       pastConfirmed: false,
       overnightConfirmed: false,
     });
+  };
+
+  const submitQuickAdd = async (mode: "post" | "assign", value: QuickAddSubmit) => {
+    setQuickAddBusy(true);
+    setQuickAddError(null);
+    try {
+      const res = await fetch("/api/admin/scheduling/week", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quickAdd: true,
+          workDates: value.dates,
+          slots: value.slots,
+          title: value.title,
+          facilityId: value.facilityId,
+          departmentId: value.departmentId,
+          startTime: value.startTime,
+          endTime: value.endTime,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as { error?: string; shifts?: EmployeeScheduleShift[] };
+      if (!res.ok) throw new Error(payload.error || "Failed to create shift.");
+      const created = payload.shifts ?? [];
+      setQuickAdd(null);
+      const firstDate = value.dates[0];
+      if (firstDate && (firstDate < startDateStr || firstDate > endDateStr)) {
+        const [year, month, day] = firstDate.split("-").map(Number);
+        applyCalendarView(calendarRangeView === "day" ? "day" : "week", easternWallClockToDate(year, month, day));
+      }
+      await loadSchedule();
+      if (mode === "assign" && created[0]) {
+        openSingleShiftDrawer(created[0]);
+        toast.success(
+          created.length === 1
+            ? "Open shift added. Assign someone from the shift panel."
+            : `${created.length} open shifts added. Assign someone from the shift panel.`
+        );
+      } else {
+        setMorePanel("open");
+        const dayCount = value.dates.length;
+        toast.success(
+          dayCount > 1
+            ? `Posted ${created.length || value.dates.length * value.slots} open ${value.title} shifts across ${dayCount} days`
+            : `Posted ${created.length || value.slots} open ${value.title} shift${(created.length || value.slots) === 1 ? "" : "s"}`
+        );
+      }
+    } catch (err) {
+      setQuickAddError(err instanceof Error ? err.message : "Error creating shift.");
+    } finally {
+      setQuickAddBusy(false);
+    }
   };
 
   const openShiftModal = (shift: EmployeeScheduleShift, mode: "view" | "edit" = "view") => {
@@ -2739,11 +2822,11 @@ export default function SchedulePageClient() {
                 className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-l-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-3.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
               >
                 <Plus className="h-4 w-4" aria-hidden />
-                Post a Shift
+                Add
               </button>
               <button
                 type="button"
-                aria-label="More add options"
+                aria-label="More ways to add"
                 aria-haspopup="menu"
                 aria-expanded={addMenuOpen}
                 onClick={() => setAddMenuOpen((open) => !open)}
@@ -2786,16 +2869,14 @@ export default function SchedulePageClient() {
                     className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
                   >
                     <Bell className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
-                    <span>Open shift…</span>
+                    <span>Open shift for pickup…</span>
                   </button>
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => {
                       setAddMenuOpen(false);
-                      openAddShift({
-                        dates: rangeDays.slice(0, Math.min(7, rangeDays.length)).map((d) => easternDateString(d)),
-                      });
+                      openQuickAdd();
                     }}
                     className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
                   >
@@ -2826,6 +2907,18 @@ export default function SchedulePageClient() {
                   >
                     <StickyNote className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
                     <span>Day note…</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      setMorePanel("apply-template");
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <CalendarDays className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+                    <span>Shifts from a template…</span>
                   </button>
                 </div>
               ) : null}
@@ -2958,7 +3051,7 @@ export default function SchedulePageClient() {
                 shifts={coverageShifts}
                 workersView={urlLayout === "workers"}
                 onOpenDay={(day) => applyCalendarView("day", day)}
-                onAddShift={(dateKey) => openAddShift({ date: dateKey })}
+                onAddShift={(dateKey) => openQuickAdd({ date: dateKey })}
               />
             )}
           </div>
@@ -2983,7 +3076,7 @@ export default function SchedulePageClient() {
                 siteLabel={siteTerms.one}
                 dayNoteCountByDate={dayNoteCountByDate}
                 onSelectDay={(day) => applyCalendarView("day", day)}
-                onAddShift={(prefill) => openAddShift(prefill)}
+                onAddShift={(prefill) => (prefill.workerId ? openAddShift(prefill) : openQuickAdd(prefill))}
                 onOpenShift={(shift, rowShifts) => {
                   const dateKey = shift.workDate.slice(0, 10);
                   setCellDrawer({
@@ -3054,7 +3147,7 @@ export default function SchedulePageClient() {
                 onCopyCell={handleCopySingleCell}
                 onPasteCell={handlePasteAtDate}
                 onOpenCell={openCoverageCell}
-                onAddShift={(prefill) => openAddShift(prefill)}
+                onAddShift={(prefill) => openQuickAdd(prefill)}
                 onClearFilters={clearAllFilters}
                 hasActiveFilters={filtersAreActive}
                 dayNoteCountByDate={dayNoteCountByDate}
@@ -3805,7 +3898,7 @@ export default function SchedulePageClient() {
                     <button
                       type="button"
                       aria-label="Increase slots"
-                      onClick={() => setNewShiftSlots((n) => Math.min(6, n + 1))}
+                      onClick={() => setNewShiftSlots((n) => Math.min(20, n + 1))}
                       className="h-8 w-9 cursor-pointer rounded-[6px] text-sm font-bold text-[#334155] hover:bg-[#F8FAFC]"
                     >
                       +
@@ -4273,6 +4366,38 @@ export default function SchedulePageClient() {
           </div>
         </div>
       ) : null}
+      {quickAdd ? (
+        <ScheduleQuickAdd
+          draft={quickAdd}
+          todayKey={easternDateString(new Date())}
+          siteLabel={siteTerms.one}
+          workerLabel={isSmb ? "employee" : "worker"}
+          isSmb={isSmb}
+          facilities={facilities}
+          clients={clients}
+          coverageGroups={coverageGroups}
+          busy={quickAddBusy}
+          error={quickAddError}
+          onClose={() => {
+            if (!quickAddBusy) setQuickAdd(null);
+          }}
+          onPost={(value) => void submitQuickAdd("post", value)}
+          onAssign={(value) => void submitQuickAdd("assign", value)}
+          onMore={(value) => {
+            setQuickAdd(null);
+            openAddShift({
+              date: value.dates[0],
+              dates: value.dates,
+              facilityId: value.facilityId,
+              departmentId: value.departmentId,
+              title: value.title,
+              startTime: value.startTime,
+              endTime: value.endTime,
+              slots: value.slots,
+            });
+          }}
+        />
+      ) : null}
       {cellDrawer ? (
         <ScheduleCellDrawer
           target={cellDrawer}
@@ -4286,7 +4411,7 @@ export default function SchedulePageClient() {
           onAddShift={() => {
             const { dateKey, facilityId, departmentId, position } = cellDrawer;
             setCellDrawer(null);
-            openAddShift({ date: dateKey, facilityId, departmentId, title: position });
+            openQuickAdd({ date: dateKey, facilityId, departmentId, title: position });
           }}
           onEditShift={(shift) => {
             setCellDrawer(null);
