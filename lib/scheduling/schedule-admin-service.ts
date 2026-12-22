@@ -4,84 +4,10 @@ import { createEmployeeScheduleShift } from "./employee-schedule-service";
 import { defaultAvailabilityDays } from "./schedule-availability";
 import type { ScheduleAvailabilityDay } from "./employee-schedule";
 
+export { listUnpublishedChanges, publishScheduleChanges } from "./schedule-publish";
+
 function cleanText(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
-}
-
-export async function listUnpublishedChanges(
-  supabase: SupabaseClient,
-  tenantId: string,
-  startDate: string,
-  endDate: string
-) {
-  const { data, error } = await supabase
-    .from("schedule_changes")
-    .select("id, shift_id, change_type, summary, facility_id, department_id, work_date, created_at")
-    .eq("tenant_id", tenantId)
-    .is("publish_batch_id", null)
-    .gte("work_date", startDate)
-    .lte("work_date", endDate)
-    .order("created_at", { ascending: false })
-    .limit(200);
-  if (error) throw error;
-  return data ?? [];
-}
-
-export async function publishScheduleChanges(
-  supabase: SupabaseClient,
-  tenantId: string,
-  actorId: string,
-  input: { start: string; end: string; facilityId?: string | null }
-) {
-  let shiftQuery = supabase
-    .from("employee_schedule_shifts")
-    .select("id, worker_id, facility_id, work_date")
-    .eq("tenant_id", tenantId)
-    .eq("is_dirty", true)
-    .gte("work_date", input.start)
-    .lte("work_date", input.end);
-  if (input.facilityId) shiftQuery = shiftQuery.eq("facility_id", input.facilityId);
-  const { data: dirty, error: dirtyError } = await shiftQuery;
-  if (dirtyError) throw dirtyError;
-  const shifts = dirty ?? [];
-  const people = new Set(shifts.map((row) => row.worker_id).filter(Boolean));
-
-  const { data: batch, error: batchError } = await supabase
-    .from("schedule_publish_batches")
-    .insert({
-      tenant_id: tenantId,
-      scope: input.facilityId ? "location" : "all",
-      scope_value: input.facilityId ?? null,
-      change_count: shifts.length,
-      people_notified: people.size,
-      published_by: actorId,
-    })
-    .select("id")
-    .single();
-  if (batchError) throw batchError;
-
-  if (shifts.length) {
-    const ids = shifts.map((row) => row.id);
-    const { error: updateError } = await supabase
-      .from("employee_schedule_shifts")
-      .update({ is_published: true, is_dirty: false })
-      .eq("tenant_id", tenantId)
-      .in("id", ids);
-    if (updateError) throw updateError;
-  }
-
-  let changeQuery = supabase
-    .from("schedule_changes")
-    .update({ publish_batch_id: batch.id })
-    .eq("tenant_id", tenantId)
-    .is("publish_batch_id", null)
-    .gte("work_date", input.start)
-    .lte("work_date", input.end);
-  if (input.facilityId) changeQuery = changeQuery.eq("facility_id", input.facilityId);
-  const { error: changeError } = await changeQuery;
-  if (changeError) throw changeError;
-
-  return { batchId: batch.id, changeCount: shifts.length, peopleNotified: people.size };
 }
 
 export async function saveWorkerAvailability(

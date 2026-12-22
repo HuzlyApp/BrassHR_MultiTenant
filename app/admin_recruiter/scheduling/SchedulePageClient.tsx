@@ -4497,9 +4497,9 @@ export default function SchedulePageClient() {
           end={endDateStr}
           unpublishedCount={shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length}
           onClose={() => setMorePanel(null)}
-          onPublished={() => {
+          onPublished={(message) => {
             setMorePanel(null);
-            toast.success("Schedule published");
+            toast.success(message);
             void loadSchedule();
           }}
         />

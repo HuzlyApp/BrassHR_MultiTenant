@@ -1,0 +1,412 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { notifyPublishedScheduleWorkers, type PublishNotifyResult } from "./schedule-publish-notify";
+import {
+  changeMatchesScope,
+  formatPublishDay,
+  formatPublishRange,
+  notifyWorkerIdsForChange,
+  type PublishChangeReview,
+  type PublishReviewPayload,
+  type PublishScope,
+} from "./schedule-publish-shared";
+
+export type {
+  PublishChangeReview,
+  PublishReviewPayload,
+  PublishScope,
+} from "./schedule-publish-shared";
+export {
+  changeMatchesScope,
+  formatPublishClock,
+  formatPublishDay,
+  formatPublishRange,
+  notifyWorkerIdsForChange,
+  tallyPublishChanges,
+} from "./schedule-publish-shared";
+
+export type PublishScheduleInput = {
+  start: string;
+  end: string;
+  facilityId?: string | null;
+  scope?: PublishScope;
+  scopeValue?: string | null;
+  changeIds?: string[] | null;
+  notifyPush?: boolean;
+  notifySms?: boolean;
+  notifyEmail?: boolean;
+};
+
+type ChangeRow = {
+  id: string;
+  shift_id: string | null;
+  change_type: string;
+  summary: string;
+  facility_id: string | null;
+  department_id: string | null;
+  work_date: string | null;
+  worker_id?: string | null;
+  previous_worker_id?: string | null;
+};
+
+type ShiftRow = {
+  id: string;
+  worker_id: string | null;
+  facility_id: string | null;
+  department_id: string | null;
+  work_date: string;
+  start_time: string;
+  end_time: string;
+  title: string;
+  is_published: boolean | null;
+  is_dirty: boolean | null;
+};
+
+type NamedRow = { id: string; name: string | null };
+type WorkerNameRow = { id: string; first_name: string | null; last_name: string | null };
+
+export function workerDisplayName(row: WorkerNameRow | null | undefined): string {
+  const name = `${row?.first_name ?? ""} ${row?.last_name ?? ""}`.trim();
+  return name || "Worker";
+}
+
+function isMissingColumnError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = (error as { code?: string }).code;
+  const message = String((error as { message?: string }).message ?? "");
+  return code === "42703" || code === "PGRST204" || /column .* does not exist|schema cache/i.test(message);
+}
+
+function shiftTitle(changeType: string, summary: string, title: string, workerName: string | null, previousName: string | null) {
+  const position = title.trim() || "shift";
+  if (changeType === "assigned" && workerName) return `Assigned ${workerName} to ${position} shift`;
+  if (changeType === "unassigned" && previousName) return `Unassigned ${previousName} from ${position} shift`;
+  if (changeType === "call_out" && previousName) return `Call-out recorded for ${previousName}`;
+  if (changeType === "added") return workerName ? `Added ${position} shift for ${workerName}` : `Added open ${position} shift`;
+  if (changeType === "removed") return previousName ? `Removed ${position} shift for ${previousName}` : `Removed ${position} shift`;
+  if (changeType === "edited" && workerName) return `Edited ${position} shift for ${workerName}`;
+  return summary.trim() || `Updated ${position} shift`;
+}
+
+async function loadNameMaps(
+  supabase: SupabaseClient,
+  tenantId: string,
+  facilityIds: string[],
+  departmentIds: string[],
+  workerIds: string[]
+) {
+  const [facilities, departments, workers] = await Promise.all([
+    facilityIds.length
+      ? supabase.from("facility").select("id, name").eq("tenant_id", tenantId).in("id", facilityIds)
+      : Promise.resolve({ data: [] as NamedRow[], error: null }),
+    departmentIds.length
+      ? supabase.from("departments").select("id, name").eq("tenant_id", tenantId).in("id", departmentIds)
+      : Promise.resolve({ data: [] as NamedRow[], error: null }),
+    workerIds.length
+      ? supabase.from("workers").select("id, first_name, last_name").eq("tenant_id", tenantId).in("id", workerIds)
+      : Promise.resolve({ data: [] as WorkerNameRow[], error: null }),
+  ]);
+  if (facilities.error) throw facilities.error;
+  if (departments.error) throw departments.error;
+  if (workers.error) throw workers.error;
+  return {
+    facilities: new Map(((facilities.data ?? []) as NamedRow[]).map((row) => [row.id, row.name?.trim() || "Location"])),
+    departments: new Map(((departments.data ?? []) as NamedRow[]).map((row) => [row.id, row.name?.trim() || "Department"])),
+    workers: new Map(((workers.data ?? []) as WorkerNameRow[]).map((row) => [row.id, workerDisplayName(row)])),
+  };
+}
+
+async function loadUnpublishedChangeRows(
+  supabase: SupabaseClient,
+  tenantId: string,
+  startDate: string,
+  endDate: string
+): Promise<ChangeRow[]> {
+  const withWorkers = await supabase
+    .from("schedule_changes")
+    .select("id, shift_id, change_type, summary, facility_id, department_id, work_date, worker_id, previous_worker_id")
+    .eq("tenant_id", tenantId)
+    .is("publish_batch_id", null)
+    .gte("work_date", startDate)
+    .lte("work_date", endDate)
+    .order("created_at", { ascending: true })
+    .limit(300);
+  if (!withWorkers.error) return (withWorkers.data ?? []) as ChangeRow[];
+  if (!isMissingColumnError(withWorkers.error)) throw withWorkers.error;
+
+  const fallback = await supabase
+    .from("schedule_changes")
+    .select("id, shift_id, change_type, summary, facility_id, department_id, work_date")
+    .eq("tenant_id", tenantId)
+    .is("publish_batch_id", null)
+    .gte("work_date", startDate)
+    .lte("work_date", endDate)
+    .order("created_at", { ascending: true })
+    .limit(300);
+  if (fallback.error) throw fallback.error;
+  return (fallback.data ?? []) as ChangeRow[];
+}
+
+export async function loadPublishReview(
+  supabase: SupabaseClient,
+  tenantId: string,
+  startDate: string,
+  endDate: string
+): Promise<PublishReviewPayload> {
+  const [changeRows, shiftResult] = await Promise.all([
+    loadUnpublishedChangeRows(supabase, tenantId, startDate, endDate),
+    supabase
+      .from("employee_schedule_shifts")
+      .select("id, worker_id, facility_id, department_id, work_date, start_time, end_time, title, is_published, is_dirty")
+      .eq("tenant_id", tenantId)
+      .gte("work_date", startDate)
+      .lte("work_date", endDate)
+      .or("is_dirty.eq.true,is_published.eq.false"),
+  ]);
+  if (shiftResult.error) throw shiftResult.error;
+  const shifts = (shiftResult.data ?? []) as ShiftRow[];
+  const shiftById = new Map(shifts.map((shift) => [shift.id, shift]));
+
+  const missingShiftIds = [...new Set(changeRows.map((row) => row.shift_id).filter((id): id is string => Boolean(id) && !shiftById.has(id)))];
+  if (missingShiftIds.length) {
+    const extra = await supabase
+      .from("employee_schedule_shifts")
+      .select("id, worker_id, facility_id, department_id, work_date, start_time, end_time, title, is_published, is_dirty")
+      .eq("tenant_id", tenantId)
+      .in("id", missingShiftIds);
+    if (extra.error) throw extra.error;
+    for (const shift of (extra.data ?? []) as ShiftRow[]) shiftById.set(shift.id, shift);
+  }
+
+  const coveredShiftIds = new Set(changeRows.map((row) => row.shift_id).filter(Boolean));
+  const syntheticShifts = shifts.filter((shift) => !coveredShiftIds.has(shift.id));
+
+  const facilityIds = [
+    ...new Set(
+      [...changeRows.map((row) => row.facility_id), ...shifts.map((shift) => shift.facility_id)].filter(
+        (id): id is string => Boolean(id)
+      )
+    ),
+  ];
+  const departmentIds = [
+    ...new Set(
+      [...changeRows.map((row) => row.department_id), ...shifts.map((shift) => shift.department_id)].filter(
+        (id): id is string => Boolean(id)
+      )
+    ),
+  ];
+  const workerIds = [
+    ...new Set(
+      [
+        ...changeRows.flatMap((row) => [row.worker_id, row.previous_worker_id]),
+        ...[...shiftById.values()].map((shift) => shift.worker_id),
+      ].filter((id): id is string => Boolean(id))
+    ),
+  ];
+  const names = await loadNameMaps(supabase, tenantId, facilityIds, departmentIds, workerIds);
+
+  const changes: PublishChangeReview[] = changeRows.map((row) => {
+    const shift = row.shift_id ? shiftById.get(row.shift_id) : undefined;
+    const facilityId = row.facility_id ?? shift?.facility_id ?? null;
+    const departmentId = row.department_id ?? shift?.department_id ?? null;
+    const workDate = (row.work_date ?? shift?.work_date ?? null)?.slice(0, 10) ?? null;
+    const workerId = row.worker_id ?? (row.change_type === "unassigned" || row.change_type === "removed" || row.change_type === "call_out" ? null : shift?.worker_id) ?? null;
+    const previousWorkerId = row.previous_worker_id ?? null;
+    const notifyWorkerIds = notifyWorkerIdsForChange({
+      changeType: row.change_type,
+      workerId,
+      previousWorkerId,
+      shiftWorkerId: shift?.worker_id ?? null,
+    });
+    const workerName = workerId ? names.workers.get(workerId) ?? null : null;
+    const previousName = previousWorkerId ? names.workers.get(previousWorkerId) ?? null : null;
+    const facilityName = facilityId ? names.facilities.get(facilityId) ?? "Location" : "No location";
+    const range = formatPublishRange(shift?.start_time, shift?.end_time);
+    return {
+      id: row.id,
+      shiftId: row.shift_id,
+      changeType: row.change_type,
+      title: shiftTitle(row.change_type, row.summary, shift?.title ?? "", workerName, previousName),
+      subtitle: [facilityName, formatPublishDay(workDate), range].filter(Boolean).join(" · "),
+      workDate,
+      facilityId,
+      facilityName,
+      departmentId,
+      departmentName: departmentId ? names.departments.get(departmentId) ?? "Department" : null,
+      notifyCount: notifyWorkerIds.length,
+      notifyWorkerIds,
+      synthetic: false,
+    };
+  });
+
+  for (const shift of syntheticShifts) {
+    const notifyWorkerIds = shift.worker_id ? [shift.worker_id] : [];
+    const workerName = shift.worker_id ? names.workers.get(shift.worker_id) ?? "Worker" : null;
+    const facilityName = shift.facility_id ? names.facilities.get(shift.facility_id) ?? "Location" : "No location";
+    changes.push({
+      id: `shift:${shift.id}`,
+      shiftId: shift.id,
+      changeType: shift.worker_id ? "edited" : "added",
+      title: shift.worker_id ? `Updated ${shift.title} for ${workerName}` : `Updated open ${shift.title} shift`,
+      subtitle: [facilityName, formatPublishDay(shift.work_date), formatPublishRange(shift.start_time, shift.end_time)]
+        .filter(Boolean)
+        .join(" · "),
+      workDate: shift.work_date.slice(0, 10),
+      facilityId: shift.facility_id,
+      facilityName,
+      departmentId: shift.department_id,
+      departmentName: shift.department_id ? names.departments.get(shift.department_id) ?? "Department" : null,
+      notifyCount: notifyWorkerIds.length,
+      notifyWorkerIds,
+      synthetic: true,
+    });
+  }
+
+  const locations = new Map<string, { id: string; name: string; count: number }>();
+  const departments = new Map<string, { id: string; name: string; count: number }>();
+  const days = new Map<string, { date: string; label: string; count: number }>();
+  for (const change of changes) {
+    if (change.facilityId) {
+      const current = locations.get(change.facilityId) ?? { id: change.facilityId, name: change.facilityName, count: 0 };
+      current.count += 1;
+      locations.set(change.facilityId, current);
+    }
+    if (change.departmentId) {
+      const current = departments.get(change.departmentId) ?? {
+        id: change.departmentId,
+        name: change.departmentName ?? "Department",
+        count: 0,
+      };
+      current.count += 1;
+      departments.set(change.departmentId, current);
+    }
+    if (change.workDate) {
+      const current = days.get(change.workDate) ?? { date: change.workDate, label: formatPublishDay(change.workDate), count: 0 };
+      current.count += 1;
+      days.set(change.workDate, current);
+    }
+  }
+
+  return {
+    changes,
+    locations: [...locations.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    departments: [...departments.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
+  };
+}
+
+function resolveScope(input: PublishScheduleInput): { scope: PublishScope; scopeValue: string | null } {
+  if (input.scope === "location" || input.scope === "department" || input.scope === "day") {
+    return { scope: input.scope, scopeValue: input.scopeValue?.trim() || null };
+  }
+  if (input.facilityId) return { scope: "location", scopeValue: input.facilityId };
+  return { scope: "all", scopeValue: null };
+}
+
+export async function publishScheduleChanges(
+  supabase: SupabaseClient,
+  tenantId: string,
+  actorId: string,
+  input: PublishScheduleInput
+) {
+  const review = await loadPublishReview(supabase, tenantId, input.start, input.end);
+  const { scope, scopeValue } = resolveScope(input);
+  const scoped = review.changes.filter((change) => changeMatchesScope(change, scope, scopeValue));
+  const selectedIds = input.changeIds?.length ? new Set(input.changeIds) : null;
+  const selected = selectedIds ? review.changes.filter((change) => selectedIds.has(change.id)) : scoped;
+  if (!selected.length) {
+    throw new Error("Select at least one change to publish.");
+  }
+
+  const selectedShiftIds = new Set(selected.map((change) => change.shiftId).filter((id): id is string => Boolean(id)));
+  const blockedShiftIds = new Set(
+    review.changes
+      .filter((change) => change.shiftId && selectedShiftIds.has(change.shiftId) && !selected.some((item) => item.id === change.id))
+      .map((change) => change.shiftId as string)
+  );
+  const publishShiftIds = [...selectedShiftIds].filter((id) => !blockedShiftIds.has(id));
+
+  const notifyPush = input.notifyPush !== false;
+  const notifySms = input.notifySms === true;
+  const notifyEmail = input.notifyEmail !== false;
+  const notifyWorkerIds = [
+    ...new Set(selected.flatMap((change) => (change.notifyCount > 0 ? change.notifyWorkerIds : []))),
+  ];
+
+  const { data: batch, error: batchError } = await supabase
+    .from("schedule_publish_batches")
+    .insert({
+      tenant_id: tenantId,
+      scope,
+      scope_value: scopeValue,
+      change_count: selected.length,
+      people_notified: 0,
+      notify_push: notifyPush,
+      notify_sms: notifySms,
+      notify_email: notifyEmail,
+      published_by: actorId,
+    })
+    .select("id")
+    .single();
+  if (batchError) throw batchError;
+
+  if (publishShiftIds.length) {
+    const { error: updateError } = await supabase
+      .from("employee_schedule_shifts")
+      .update({ is_published: true, is_dirty: false })
+      .eq("tenant_id", tenantId)
+      .in("id", publishShiftIds);
+    if (updateError) throw updateError;
+  }
+
+  const realChangeIds = selected.filter((change) => !change.synthetic).map((change) => change.id);
+  if (realChangeIds.length) {
+    const { error: changeError } = await supabase
+      .from("schedule_changes")
+      .update({ publish_batch_id: batch.id })
+      .eq("tenant_id", tenantId)
+      .is("publish_batch_id", null)
+      .in("id", realChangeIds);
+    if (changeError) throw changeError;
+  }
+
+  let delivery: PublishNotifyResult = {
+    peopleNotified: 0,
+    email: { sent: 0, skipped: 0, failed: 0 },
+    sms: { sent: 0, skipped: 0, failed: 0 },
+    push: { sent: 0, skipped: 0, failed: 0 },
+  };
+  if (notifyWorkerIds.length && (notifyPush || notifySms || notifyEmail)) {
+    delivery = await notifyPublishedScheduleWorkers(supabase, {
+      tenantId,
+      workerIds: notifyWorkerIds,
+      changes: selected.filter((change) => change.notifyCount > 0),
+      channels: { push: notifyPush, sms: notifySms, email: notifyEmail },
+    });
+  }
+
+  const { error: notifiedError } = await supabase
+    .from("schedule_publish_batches")
+    .update({ people_notified: delivery.peopleNotified })
+    .eq("tenant_id", tenantId)
+    .eq("id", batch.id);
+  if (notifiedError) throw notifiedError;
+
+  return {
+    batchId: batch.id,
+    changeCount: selected.length,
+    publishedShiftCount: publishShiftIds.length,
+    heldShiftCount: blockedShiftIds.size,
+    peopleNotified: delivery.peopleNotified,
+    delivery,
+  };
+}
+
+export async function listUnpublishedChanges(
+  supabase: SupabaseClient,
+  tenantId: string,
+  startDate: string,
+  endDate: string
+) {
+  const review = await loadPublishReview(supabase, tenantId, startDate, endDate);
+  return review.changes;
+}
