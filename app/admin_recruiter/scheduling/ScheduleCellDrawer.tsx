@@ -21,6 +21,8 @@ import {
 import { formatEastern } from "@/lib/datetime/eastern";
 import {
   effectiveShiftStatus,
+  formatShiftRepeatDays,
+  formatShiftRepeatWeeks,
   shiftIntervalMinutes,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
@@ -652,6 +654,14 @@ export default function ScheduleCellDrawer({
                     <dt className="text-[#64748B]">Repeat</dt>
                     <dd className="font-medium text-[#0F172A]">
                       {activeShift.repeatRule || "Does not repeat"}
+                    </dd>
+                    <dt className="text-[#64748B]">Repeat days</dt>
+                    <dd className="font-medium text-[#0F172A]">
+                      {formatShiftRepeatDays(activeShift.repeatDays)}
+                    </dd>
+                    <dt className="text-[#64748B]">Repeat horizon</dt>
+                    <dd className="font-medium text-[#0F172A]">
+                      {formatShiftRepeatWeeks(activeShift.repeatWeeks)}
                     </dd>
                     <dt className="text-[#64748B]">Notes</dt>
                     <dd className="whitespace-pre-wrap text-[#334155]">

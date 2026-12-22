@@ -123,7 +123,11 @@ import {
   calendarViewRange,
   SCHEDULE_SHIFT_TAGS,
   SHIFT_REPEAT_OPTIONS,
+  SHIFT_REPEAT_WEEK_OPTIONS,
+  SHIFT_REPEAT_WEEKDAYS,
   UNPAID_BREAK_OPTIONS,
+  formatShiftRepeatDays,
+  formatShiftRepeatWeeks,
   type ShiftRepeatRule,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
@@ -503,8 +507,9 @@ export default function SchedulePageClient() {
   const [editShiftBillRate, setEditShiftBillRate] = useState("");
   const [editShiftUnpaidBreak, setEditShiftUnpaidBreak] = useState<number>(0);
   const [editShiftRepeatRule, setEditShiftRepeatRule] = useState<ShiftRepeatRule | "">("");
+  const [editShiftRepeatDays, setEditShiftRepeatDays] = useState<number[]>([]);
+  const [editShiftRepeatWeeks, setEditShiftRepeatWeeks] = useState<number>(4);
   const [editShiftTags, setEditShiftTags] = useState<string[]>([]);
-  const [editShiftMoreOpen, setEditShiftMoreOpen] = useState(false);
   const [editShiftNotes, setEditShiftNotes] = useState("");
 
   const rangeDays = useMemo(
@@ -985,6 +990,17 @@ export default function SchedulePageClient() {
     const hours = Math.round((netMinutes / 60) * 100) / 100;
     return `${hours} h`;
   }, [newShiftDate, startDateStr, newShiftStartTime, newShiftEndTime, newShiftUnpaidBreak]);
+  const editShiftPaidHoursLabel = useMemo(() => {
+    const interval = shiftIntervalMinutes({
+      workDate: editShiftDate || startDateStr,
+      startTime: editShiftStartTime,
+      endTime: editShiftEndTime,
+    });
+    if (!interval) return "—";
+    const netMinutes = Math.max(0, interval.end - interval.start - editShiftUnpaidBreak);
+    const hours = Math.round((netMinutes / 60) * 100) / 100;
+    return `${hours} h`;
+  }, [editShiftDate, startDateStr, editShiftStartTime, editShiftEndTime, editShiftUnpaidBreak]);
 
   const newShiftTargetDates = useMemo(() => {
     if (newShiftDates.length > 1) return newShiftDates;
@@ -2116,7 +2132,12 @@ export default function SchedulePageClient() {
     setSavingShift(true);
     try {
       let createdCount = 0;
+      const repeating = newShiftRepeatDays.length > 0 || Boolean(newShiftRepeatRule) || targetDates.length > 1;
+      const seriesId = repeating ? crypto.randomUUID() : null;
+      const groupIdByDate = new Map<string, string>();
       for (const date of targetDates) {
+        const groupId = slots > 1 ? crypto.randomUUID() : null;
+        if (groupId) groupIdByDate.set(date, groupId);
         for (let slotIndex = 0; slotIndex < slots; slotIndex += 1) {
           const workerForSlot = slotIndex === 0 ? baseInput.workerId : "";
           const payload = {
@@ -2126,6 +2147,10 @@ export default function SchedulePageClient() {
             billRatePerHour: newShiftBillRate ? Number(newShiftBillRate) : null,
             unpaidBreakMinutes: newShiftUnpaidBreak,
             repeatRule: newShiftRepeatRule || (newShiftRepeatDays.length > 0 ? "Weekly" : null),
+            repeatDays: newShiftRepeatDays,
+            repeatWeeks: repeating ? newShiftRepeatWeeks : null,
+            seriesId,
+            groupId: groupIdByDate.get(date) ?? null,
             tags: newShiftTags,
             confirmPastDate: date < todayIso,
           };
@@ -2232,15 +2257,9 @@ export default function SchedulePageClient() {
     setEditShiftBillRate(shift.billRatePerHour == null ? "" : String(shift.billRatePerHour));
     setEditShiftUnpaidBreak(shift.unpaidBreakMinutes ?? 0);
     setEditShiftRepeatRule(shift.repeatRule ?? "");
+    setEditShiftRepeatDays(Array.isArray(shift.repeatDays) ? shift.repeatDays : []);
+    setEditShiftRepeatWeeks(shift.repeatWeeks ?? 4);
     setEditShiftTags(Array.isArray(shift.tags) ? shift.tags : []);
-    setEditShiftMoreOpen(
-      Boolean(
-        shift.billRatePerHour != null ||
-          (shift.unpaidBreakMinutes && shift.unpaidBreakMinutes > 0) ||
-          shift.repeatRule ||
-          (shift.tags && shift.tags.length > 0),
-      ),
-    );
     setEditShiftNotes(shift.notes ?? "");
   };
 
@@ -2335,7 +2354,12 @@ export default function SchedulePageClient() {
           ...input,
           billRatePerHour: editShiftBillRate ? Number(editShiftBillRate) : null,
           unpaidBreakMinutes: editShiftUnpaidBreak,
-          repeatRule: editShiftRepeatRule || null,
+          repeatRule: editShiftRepeatRule || (editShiftRepeatDays.length > 0 ? "Weekly" : null),
+          repeatDays: editShiftRepeatDays,
+          repeatWeeks:
+            editShiftRepeatDays.length > 0 || editShiftRepeatRule ? editShiftRepeatWeeks : null,
+          seriesId: selectedShift.seriesId ?? null,
+          groupId: selectedShift.groupId ?? null,
           tags: editShiftTags,
         }),
       });
@@ -3288,13 +3312,95 @@ export default function SchedulePageClient() {
                   </div>
                   <div>
                     <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                      Unpaid break
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-[#0F172A]">
+                      {selectedShift.unpaidBreakMinutes ? `${selectedShift.unpaidBreakMinutes} min` : "No break"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                      Paid hours
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-[#0F172A]">
+                      {(() => {
+                        const interval = shiftIntervalMinutes({
+                          workDate: selectedShift.workDate,
+                          startTime: selectedShift.startTime,
+                          endTime: selectedShift.endTime,
+                        });
+                        if (!interval) return "—";
+                        const netMinutes = Math.max(
+                          0,
+                          interval.end - interval.start - (selectedShift.unpaidBreakMinutes ?? 0),
+                        );
+                        return `${Math.round((netMinutes / 60) * 100) / 100} h`;
+                      })()}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
                       Pay Rate
                     </dt>
                     <dd className="mt-1 text-sm font-medium text-[#0F172A]">
                       {formatPayRate(selectedShift.ratePerHour)}
                     </dd>
                   </div>
+                  {!isSmb ? (
+                    <div>
+                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                        Client bill rate
+                      </dt>
+                      <dd className="mt-1 text-sm font-medium text-[#0F172A]">
+                        {formatPayRate(selectedShift.billRatePerHour ?? null)}
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                      Repeat rule
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-[#0F172A]">
+                      {selectedShift.repeatRule || "Does not repeat"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                      Repeat days
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-[#0F172A]">
+                      {formatShiftRepeatDays(selectedShift.repeatDays)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                      Repeat horizon
+                    </dt>
+                    <dd className="mt-1 text-sm font-medium text-[#0F172A]">
+                      {formatShiftRepeatWeeks(selectedShift.repeatWeeks)}
+                    </dd>
+                  </div>
                 </dl>
+
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                    Tags
+                  </p>
+                  {selectedShift.tags && selectedShift.tags.length > 0 ? (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {selectedShift.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-sm text-[#334155]">No tags</p>
+                  )}
+                </div>
 
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
@@ -3402,7 +3508,7 @@ export default function SchedulePageClient() {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.25fr_1fr_1fr_1.15fr_auto] sm:items-end">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-[#334155]">
                       Date <span className="text-rose-500">*</span>
@@ -3437,128 +3543,164 @@ export default function SchedulePageClient() {
                       className={`${modalPickerFieldClassName} [&::-webkit-calendar-picker-indicator]:cursor-pointer`}
                     />
                   </div>
+
+                  <div>
+                    <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
+                      Unpaid break
+                    </label>
+                    <SettingsSelect
+                      aria-label="Unpaid break"
+                      value={String(editShiftUnpaidBreak)}
+                      onChange={(val) => setEditShiftUnpaidBreak(Number(val))}
+                      triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
+                      options={UNPAID_BREAK_OPTIONS.map((mins) => ({
+                        value: String(mins),
+                        label: mins === 0 ? "No break" : `${mins} min`,
+                      }))}
+                    />
+                  </div>
+
+                  <div className="flex h-10 flex-col justify-center rounded-[8px] bg-[#F8FAFC] px-3 text-right">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      Paid hours
+                    </span>
+                    <b className="whitespace-nowrap text-sm font-bold text-[#0F172A]" aria-label="Paid hours">
+                      {editShiftPaidHoursLabel}
+                    </b>
+                  </div>
+                </div>
+
+                <div className={`grid grid-cols-1 gap-4 ${isSmb ? "" : "sm:grid-cols-2"}`}>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#334155]">
+                      Rate per Hour ($)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder="e.g. 25.00"
+                      value={editShiftRate}
+                      onChange={(e) => setEditShiftRate(e.target.value)}
+                      className={modalTextFieldClassName}
+                    />
+                  </div>
+                  {!isSmb ? (
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#334155]">
+                        Client bill rate ($/h)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="e.g. 58.00"
+                        value={editShiftBillRate}
+                        onChange={(e) => setEditShiftBillRate(e.target.value)}
+                        className={modalTextFieldClassName}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
+                  <div className="text-xs font-semibold text-[#0F172A]">Repeat</div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {SHIFT_REPEAT_WEEKDAYS.map((item) => {
+                      const checked = editShiftRepeatDays.includes(item.day);
+                      return (
+                        <button
+                          key={item.day}
+                          type="button"
+                          aria-pressed={checked}
+                          onClick={() =>
+                            setEditShiftRepeatDays((cur) =>
+                              checked ? cur.filter((day) => day !== item.day) : [...cur, item.day],
+                            )
+                          }
+                          style={
+                            checked
+                              ? {
+                                  borderColor: "var(--brand-primary,#BC8B41)",
+                                  backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 12%, white)",
+                                  color: "var(--brand-secondary,#012352)",
+                                }
+                              : undefined
+                          }
+                          className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
+                            checked ? "" : "border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F1F5F9]"
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#334155]">Repeat rule</label>
+                      <SettingsSelect
+                        aria-label="Repeat"
+                        value={editShiftRepeatRule}
+                        onChange={(val) => setEditShiftRepeatRule(val as ShiftRepeatRule | "")}
+                        triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
+                        options={[
+                          { value: "", label: editShiftRepeatDays.length > 0 ? "Weekly (from selected days)" : "Does not repeat" },
+                          ...SHIFT_REPEAT_OPTIONS.map((rule) => ({
+                            value: rule,
+                            label: rule,
+                          })),
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#334155]">Repeat horizon</label>
+                      <SettingsSelect
+                        aria-label="Repeat horizon"
+                        value={String(editShiftRepeatWeeks)}
+                        onChange={(val) => setEditShiftRepeatWeeks(Number(val))}
+                        triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
+                        options={SHIFT_REPEAT_WEEK_OPTIONS.map((weeks) => ({
+                          value: String(weeks),
+                          label: weeks === 4 ? "Next 4 weeks (default)" : `Next ${weeks} weeks`,
+                        }))}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#334155]">
-                    Rate per Hour ($)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    placeholder="e.g. 25.00"
-                    value={editShiftRate}
-                    onChange={(e) => setEditShiftRate(e.target.value)}
-                    className={modalTextFieldClassName}
-                  />
-                </div>
-
-                <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                  <button
-                    type="button"
-                    aria-expanded={editShiftMoreOpen}
-                    onClick={() => setEditShiftMoreOpen((open) => !open)}
-                    className="flex w-full cursor-pointer items-center justify-between text-xs font-semibold text-[#334155]"
-                  >
-                    <span>Add more shift details (tags, break, repeat, bill rate)</span>
-                    <ChevronRight
-                      className={`h-3.5 w-3.5 transition-transform ${editShiftMoreOpen ? "rotate-90" : ""}`}
-                      aria-hidden
-                    />
-                  </button>
-                  {editShiftMoreOpen ? (
-                    <div className="mt-3 space-y-3 border-t border-[#E2E8F0] pt-3">
-                      <div className={`grid grid-cols-1 gap-3 ${isSmb ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
-                        <div>
-                          <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
-                            Unpaid break
-                          </label>
-                          <SettingsSelect
-                            aria-label="Unpaid break"
-                            value={String(editShiftUnpaidBreak)}
-                            onChange={(val) => setEditShiftUnpaidBreak(Number(val))}
-                            triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
-                            options={UNPAID_BREAK_OPTIONS.map((mins) => ({
-                              value: String(mins),
-                              label: mins === 0 ? "No unpaid break" : `${mins} min`,
-                            }))}
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
-                            Repeat
-                          </label>
-                          <SettingsSelect
-                            aria-label="Repeat"
-                            value={editShiftRepeatRule}
-                            onChange={(val) => setEditShiftRepeatRule(val as ShiftRepeatRule | "")}
-                            triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
-                            options={[
-                              { value: "", label: "Does not repeat" },
-                              ...SHIFT_REPEAT_OPTIONS.map((rule) => ({
-                                value: rule,
-                                label: rule,
-                              })),
-                            ]}
-                          />
-                        </div>
-                        {!isSmb ? (
-                          <div>
-                            <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
-                              Client bill rate ($)
-                            </label>
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
-                              placeholder="e.g. 58.00"
-                              value={editShiftBillRate}
-                              onChange={(e) => setEditShiftBillRate(e.target.value)}
-                              className={modalTextFieldClassName}
-                            />
-                          </div>
-                        ) : null}
-                      </div>
-                      <div>
-                        <span className="mb-1.5 block text-[11px] font-semibold text-[#334155]">
-                          Shift tags
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {SCHEDULE_SHIFT_TAGS.map((tag) => {
-                            const active = editShiftTags.includes(tag);
-                            return (
-                              <button
-                                key={tag}
-                                type="button"
-                                aria-pressed={active}
-                                onClick={() =>
-                                  setEditShiftTags((current) =>
-                                    active ? current.filter((item) => item !== tag) : [...current, tag],
-                                  )
+                  <span className="mb-1.5 block text-[11px] font-semibold text-[#334155]">Shift tags</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SCHEDULE_SHIFT_TAGS.map((tag) => {
+                      const active = editShiftTags.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            setEditShiftTags((current) =>
+                              active ? current.filter((item) => item !== tag) : [...current, tag],
+                            )
+                          }
+                          style={
+                            active
+                              ? {
+                                  borderColor: "var(--brand-primary,#BC8B41)",
+                                  backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 12%, white)",
+                                  color: "var(--brand-secondary,#012352)",
                                 }
-                                style={
-                                  active
-                                    ? {
-                                        borderColor: "var(--brand-primary,#BC8B41)",
-                                        backgroundColor: "color-mix(in srgb, var(--brand-primary,#BC8B41) 12%, white)",
-                                        color: "var(--brand-secondary,#012352)",
-                                      }
-                                    : undefined
-                                }
-                                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
-                                  active
-                                    ? ""
-                                    : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]"
-                                }`}
-                              >
-                                {tag}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
+                              : undefined
+                          }
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                            active ? "" : "border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>

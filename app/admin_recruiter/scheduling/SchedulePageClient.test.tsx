@@ -555,3 +555,164 @@ describe("coverage grid (Week View)", () => {
     expect(screen.getByRole("heading", { name: "Post a Shift" })).toBeInTheDocument();
   });
 });
+
+it("shows every created shift field in View Shift and Edit Shift", async () => {
+  const today = easternDateString(new Date());
+  mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (options?.method === "PATCH") {
+      const body = JSON.parse(String(options.body ?? "{}"));
+      return {
+        ok: true,
+        json: async () => ({
+          shift: {
+            id: "shift-full",
+            workerId: "employee-a",
+            workDate: body.workDate,
+            startTime: body.startTime,
+            endTime: body.endTime,
+            title: body.title,
+            facilityId: "fac-1",
+            facility: "Raleigh Main Campus",
+            departmentId: "dep-1",
+            department: "ICU",
+            ratePerHour: body.ratePerHour,
+            billRatePerHour: body.billRatePerHour,
+            unpaidBreakMinutes: body.unpaidBreakMinutes,
+            repeatRule: body.repeatRule,
+            repeatDays: body.repeatDays,
+            repeatWeeks: body.repeatWeeks,
+            tags: body.tags,
+            notes: body.notes,
+          },
+        }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () =>
+        url.includes("who-is-off")
+          ? { records: [] }
+          : url.includes("/departments")
+            ? { departments: [{ id: "dep-1", name: "ICU" }] }
+            : url.includes("/facilities")
+              ? {
+                  clients: [{ id: "client-1", name: "Oakridge Regional Health" }],
+                  facilities: [{ id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" }],
+                }
+              : {
+                  employees: [{ id: "employee-a", name: "Maria Lopez", jobRole: "Registered Nurse" }],
+                  shifts: [
+                    {
+                      id: "shift-full",
+                      workerId: "employee-a",
+                      workDate: today,
+                      startTime: "08:00",
+                      endTime: "17:00",
+                      title: "Night RN",
+                      facilityId: "fac-1",
+                      facility: "Raleigh Main Campus",
+                      departmentId: "dep-1",
+                      department: "ICU",
+                      ratePerHour: 32,
+                      billRatePerHour: 58,
+                      unpaidBreakMinutes: 30,
+                      repeatRule: "Weekly",
+                      repeatDays: [1, 3],
+                      repeatWeeks: 4,
+                      tags: ["Night differential", "Float OK"],
+                      notes: "Bring badge",
+                    },
+                  ],
+                  meta: {},
+                },
+    };
+  });
+
+  render(<SchedulePageClient />);
+  fireEvent.click(await screen.findByRole("button", { name: /Night RN, .*1 of 1 filled/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit Shift" }));
+  expect(screen.getByRole("heading", { name: "Edit Shift" })).toBeInTheDocument();
+  expect(screen.getByDisplayValue("Night RN")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("32")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("58")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Unpaid break" })).toHaveValue("30");
+  expect(screen.getByLabelText("Paid hours")).toHaveTextContent("8.5 h");
+  expect(screen.getByRole("button", { name: "Mon" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Wed" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("combobox", { name: "Repeat" })).toHaveValue("Weekly");
+  expect(screen.getByRole("combobox", { name: "Repeat horizon" })).toHaveValue("4");
+  expect(screen.getByRole("button", { name: "Night differential" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByDisplayValue("Bring badge")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const view = screen.getByRole("heading", { name: "View Shift" }).closest("div.fixed") ?? document.body;
+  expect(within(view).getByRole("heading", { name: "View Shift" })).toBeInTheDocument();
+  expect(within(view).getByText("Maria Lopez")).toBeInTheDocument();
+  expect(within(view).getByText("Raleigh Main Campus")).toBeInTheDocument();
+  expect(within(view).getByText("ICU")).toBeInTheDocument();
+  expect(within(view).getByText("30 min")).toBeInTheDocument();
+  expect(within(view).getByText("8.5 h")).toBeInTheDocument();
+  expect(within(view).getByText("$32/hr")).toBeInTheDocument();
+  expect(within(view).getByText("$58/hr")).toBeInTheDocument();
+  expect(within(view).getByText("Weekly")).toBeInTheDocument();
+  expect(within(view).getByText("Mon, Wed")).toBeInTheDocument();
+  expect(within(view).getByText("Next 4 weeks")).toBeInTheDocument();
+  expect(within(view).getByText("Night differential")).toBeInTheDocument();
+  expect(within(view).getByText("Float OK")).toBeInTheDocument();
+  expect(within(view).getByText("Bring badge")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit Shift" }));
+  expect(screen.getByRole("heading", { name: "Edit Shift" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  await waitFor(() => {
+    const patchCall = mocks.fetch.mock.calls.find(([, options]) => options?.method === "PATCH");
+    expect(patchCall).toBeDefined();
+    expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({
+      id: "shift-full",
+      unpaidBreakMinutes: 30,
+      billRatePerHour: 58,
+      repeatRule: "Weekly",
+      repeatDays: [1, 3],
+      repeatWeeks: 4,
+      tags: ["Night differential", "Float OK"],
+      notes: "Bring badge",
+      ratePerHour: 32,
+    });
+  });
+});
+
+it("stores create-shift details including break, tags, rates, and repeat", async () => {
+  render(<SchedulePageClient />);
+  await screen.findByRole("status");
+  fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+  const title = screen.getByPlaceholderText("e.g. Warehouse Staff, Morning Shift");
+  fireEvent.change(title, { target: { value: "Float RN" } });
+  fireEvent.change(title.closest("form")!.querySelector('input[type="date"]')!, {
+    target: { value: easternDateString(new Date()) },
+  });
+  fireEvent.change(screen.getByRole("combobox", { name: "Unpaid break" }), { target: { value: "30" } });
+  fireEvent.click(screen.getByRole("button", { name: /Add more shift details/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Mon" }));
+  fireEvent.click(screen.getByRole("button", { name: "Night differential" }));
+  fireEvent.change(screen.getByPlaceholderText("Optional shift notes"), { target: { value: "Park in lot B" } });
+  fireEvent.change(screen.getByPlaceholderText("e.g. 25.00"), { target: { value: "28" } });
+  fireEvent.change(screen.getByPlaceholderText("e.g. 58.00"), { target: { value: "46" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create Shift" }));
+
+  await waitFor(() => {
+    const posts = mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST");
+    expect(posts.length).toBeGreaterThan(0);
+    expect(JSON.parse(String(posts[0]?.[1]?.body))).toMatchObject({
+      title: "Float RN",
+      unpaidBreakMinutes: 30,
+      repeatRule: "Weekly",
+      repeatDays: [1],
+      repeatWeeks: 4,
+      tags: ["Night differential"],
+      notes: "Park in lot B",
+      ratePerHour: 28,
+      billRatePerHour: 46,
+    });
+  });
+});

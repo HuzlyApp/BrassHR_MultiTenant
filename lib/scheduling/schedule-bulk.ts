@@ -164,6 +164,10 @@ export function shiftMutationPayload(shift: EmployeeScheduleShift, overrides: Pa
     unpaidBreakMinutes: next.unpaidBreakMinutes ?? 0,
     tags: next.tags ?? [],
     repeatRule: next.repeatRule ?? null,
+    repeatDays: next.repeatDays ?? [],
+    repeatWeeks: next.repeatWeeks ?? null,
+    seriesId: next.seriesId ?? null,
+    groupId: next.groupId ?? null,
     notes: next.notes,
   };
 }

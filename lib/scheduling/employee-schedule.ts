@@ -79,6 +79,8 @@ export type EmployeeScheduleShift = {
   tags?: string[];
   unpaidBreakMinutes?: number;
   repeatRule?: ShiftRepeatRule | null;
+  repeatDays?: number[];
+  repeatWeeks?: number | null;
   billRatePerHour?: number | null;
   isPublished?: boolean;
   isDirty?: boolean;
@@ -148,15 +150,57 @@ export type CreateEmployeeScheduleShiftInput = {
   tags?: string[] | null;
   unpaidBreakMinutes?: number | string | null;
   repeatRule?: string | null;
+  repeatDays?: Array<number | string> | null;
+  repeatWeeks?: number | string | null;
   billRatePerHour?: number | string | null;
+  seriesId?: string | null;
+  groupId?: string | null;
 };
+
+export const SHIFT_REPEAT_WEEK_OPTIONS = [2, 4, 6, 8] as const;
+
+export const SHIFT_REPEAT_WEEKDAYS = [
+  { day: 1, label: "Mon" },
+  { day: 2, label: "Tue" },
+  { day: 3, label: "Wed" },
+  { day: 4, label: "Thu" },
+  { day: 5, label: "Fri" },
+  { day: 6, label: "Sat" },
+  { day: 0, label: "Sun" },
+] as const;
+
+export function formatShiftRepeatDays(days: number[] | null | undefined): string {
+  if (!days?.length) return "—";
+  const selected = new Set(days);
+  return SHIFT_REPEAT_WEEKDAYS.filter((item) => selected.has(item.day))
+    .map((item) => item.label)
+    .join(", ");
+}
+
+export function formatShiftRepeatWeeks(weeks: number | null | undefined): string {
+  if (weeks == null) return "—";
+  return weeks === 4 ? "Next 4 weeks" : `Next ${weeks} weeks`;
+}
+
+const SHIFT_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function parseOptionalShiftUuid(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return null;
+  return SHIFT_UUID_RE.test(trimmed) ? trimmed : null;
+}
 
 export type ParsedEmployeeScheduleShiftExtras = {
   status?: ShiftStatus;
   tags: string[];
   unpaidBreakMinutes: number;
   repeatRule: ShiftRepeatRule | null;
+  repeatDays: number[];
+  repeatWeeks: number | null;
   billRatePerHour: number | null;
+  seriesId: string | null;
+  groupId: string | null;
 };
 
 export function parseEmployeeScheduleShiftExtras(
@@ -197,6 +241,35 @@ export function parseEmployeeScheduleShiftExtras(
     repeatRule = rule;
   }
 
+  const repeatDays = Array.isArray(input.repeatDays)
+    ? Array.from(
+        new Set(
+          input.repeatDays
+            .map((day) => (typeof day === "number" ? day : Number(day)))
+            .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6),
+        ),
+      ).sort((a, b) => a - b)
+    : [];
+  if (Array.isArray(input.repeatDays) && input.repeatDays.length > 0 && repeatDays.length === 0) {
+    return { ok: false, error: "Repeat days must be weekdays from Sunday to Saturday." };
+  }
+
+  let repeatWeeks: number | null = null;
+  if (input.repeatWeeks !== undefined && input.repeatWeeks !== null && input.repeatWeeks !== "") {
+    const weeks = typeof input.repeatWeeks === "number" ? input.repeatWeeks : Number(input.repeatWeeks);
+    if (!SHIFT_REPEAT_WEEK_OPTIONS.includes(weeks as (typeof SHIFT_REPEAT_WEEK_OPTIONS)[number])) {
+      return { ok: false, error: "Repeat horizon must be 2, 4, 6, or 8 weeks." };
+    }
+    repeatWeeks = weeks;
+  }
+
+  if (input.seriesId != null && String(input.seriesId).trim() && !parseOptionalShiftUuid(String(input.seriesId))) {
+    return { ok: false, error: "Invalid shift series." };
+  }
+  if (input.groupId != null && String(input.groupId).trim() && !parseOptionalShiftUuid(String(input.groupId))) {
+    return { ok: false, error: "Invalid shift group." };
+  }
+
   let billRatePerHour: number | null = null;
   if (
     input.billRatePerHour !== undefined &&
@@ -230,7 +303,11 @@ export function parseEmployeeScheduleShiftExtras(
       tags,
       unpaidBreakMinutes,
       repeatRule,
+      repeatDays,
+      repeatWeeks,
       billRatePerHour,
+      seriesId: parseOptionalShiftUuid(input.seriesId ?? null),
+      groupId: parseOptionalShiftUuid(input.groupId ?? null),
     },
   };
 }

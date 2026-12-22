@@ -52,9 +52,37 @@ type ScheduleMoreMenuProps = {
 };
 
 const MENU_WIDTH = 340;
+const VIEWPORT_PAD = 8;
 const ITEM =
-  "flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]";
+  "flex w-full min-w-0 cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]";
 const ICON = "h-4 w-4 shrink-0 text-[#64748B]";
+
+function preferredMenuWidth() {
+  if (typeof document === "undefined") return MENU_WIDTH;
+  const delta = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue("--brand-font-delta"),
+  );
+  return MENU_WIDTH + (Number.isFinite(delta) ? Math.max(0, delta) * 10 : 0);
+}
+
+export function placeMoreMenu(trigger: HTMLElement, menu: HTMLElement | null) {
+  const rect = trigger.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const viewportWidth = viewport?.width ?? window.innerWidth;
+  const viewportHeight = viewport?.height ?? window.innerHeight;
+  const offsetLeft = viewport?.offsetLeft ?? 0;
+  const offsetTop = viewport?.offsetTop ?? 0;
+  const width = Math.min(preferredMenuWidth(), Math.max(240, viewportWidth - VIEWPORT_PAD * 2));
+  const minLeft = offsetLeft + VIEWPORT_PAD;
+  const maxLeft = offsetLeft + viewportWidth - width - VIEWPORT_PAD;
+  const left = Math.max(minLeft, Math.min(rect.right - width, maxLeft));
+  const menuHeight = menu?.offsetHeight ?? Math.min(640, viewportHeight - VIEWPORT_PAD * 2);
+  const below = rect.bottom + 6;
+  const minTop = offsetTop + VIEWPORT_PAD;
+  const maxTop = offsetTop + viewportHeight - menuHeight - VIEWPORT_PAD;
+  const top = below + menuHeight > offsetTop + viewportHeight - VIEWPORT_PAD ? Math.max(minTop, maxTop) : below;
+  return { top, left, width };
+}
 
 function StatePill({ children, tone = "neutral" }: { children: string; tone?: "neutral" | "on" }) {
   return (
@@ -82,14 +110,20 @@ export default function ScheduleMoreMenu({
   const [pos, setPos] = useState({ top: 0, left: 0, width: MENU_WIDTH });
 
   useLayoutEffect(() => {
-    if (!open || !triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const width = Math.min(menuRef.current?.offsetWidth || MENU_WIDTH, window.innerWidth - 16);
-    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-    const menuHeight = menuRef.current?.offsetHeight ?? 640;
-    const below = rect.bottom + 6;
-    const top = below + menuHeight > window.innerHeight - 8 ? Math.max(8, window.innerHeight - menuHeight - 8) : below;
-    setPos({ top, left, width });
+    if (!open) return;
+    const update = () => {
+      if (!triggerRef.current) return;
+      setPos(placeMoreMenu(triggerRef.current, menuRef.current));
+    };
+    update();
+    const frame = window.requestAnimationFrame(update);
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -137,11 +171,12 @@ export default function ScheduleMoreMenu({
               ref={menuRef}
               role="menu"
               aria-label="More schedule actions"
-              className="tenant-branded-text fixed z-50 max-h-[min(80vh,720px)] overflow-y-auto rounded-[12px] border border-[#E2E8F0] bg-white py-2 shadow-xl"
+              className="tenant-branded-text fixed z-50 box-border max-h-[min(80vh,720px)] overflow-x-hidden overflow-y-auto rounded-[12px] border border-[#E2E8F0] bg-white py-2 shadow-xl"
               style={{
                 top: pos.top,
                 left: pos.left,
-                width: `min(calc(100vw - 16px), max(${MENU_WIDTH}px, calc(${MENU_WIDTH}px + var(--brand-font-delta, 0px) * 10)))`,
+                width: pos.width,
+                maxWidth: pos.width,
                 fontFamily: "var(--brand-font-body), Inter, Arial, sans-serif",
                 fontSize: brandScaledFontSize(14),
               }}
@@ -151,7 +186,7 @@ export default function ScheduleMoreMenu({
               </div>
               <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("open-shifts")}>
                 <List className={ICON} aria-hidden />
-                <span className="min-w-0 flex-1">Open shifts &amp; requests</span>
+                <span className="min-w-0 flex-1 truncate">Open shifts &amp; requests</span>
                 <StatePill>{String(openShiftsCount)}</StatePill>
               </button>
               <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("autofill")}>
@@ -160,7 +195,7 @@ export default function ScheduleMoreMenu({
               </button>
               <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("select")}>
                 <LayoutGrid className={ICON} aria-hidden />
-                <span className="min-w-0 flex-1">{selectMode ? "Exit bulk select" : "Select cells for bulk actions"}</span>
+                <span className="min-w-0 flex-1 truncate">{selectMode ? "Exit bulk select" : "Select cells for bulk actions"}</span>
                 {selectMode ? <StatePill tone="on">On</StatePill> : null}
               </button>
               <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("create-open")}>
@@ -216,7 +251,7 @@ export default function ScheduleMoreMenu({
               </div>
               <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("toggle-costs")}>
                 <ChartColumn className={ICON} aria-hidden />
-                <span className="min-w-0 flex-1">{showCosts ? "Hide costs & budget" : "Show costs & budget"}</span>
+                <span className="min-w-0 flex-1 truncate">{showCosts ? "Hide costs & budget" : "Show costs & budget"}</span>
                 <StatePill tone={showCosts ? "on" : "neutral"}>{showCosts ? "On" : "Off"}</StatePill>
               </button>
               <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("display-options")}>
@@ -226,7 +261,7 @@ export default function ScheduleMoreMenu({
               {!isSmb ? (
                 <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("group-department")}>
                   <LayoutGrid className={ICON} aria-hidden />
-                  <span className="min-w-0 flex-1">Group rows by department</span>
+                  <span className="min-w-0 flex-1 truncate">Group rows by department</span>
                   <StatePill tone={groupByDepartment ? "on" : "neutral"}>{groupByDepartment ? "On" : "Off"}</StatePill>
                 </button>
               ) : null}
@@ -236,7 +271,7 @@ export default function ScheduleMoreMenu({
               </button>
               <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("shortcuts")}>
                 <Keyboard className={ICON} aria-hidden />
-                <span className="min-w-0 flex-1">Keyboard shortcuts</span>
+                <span className="min-w-0 flex-1 truncate">Keyboard shortcuts</span>
                 <kbd
                   className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-xs font-semibold text-[#64748B]"
                   style={{ fontSize: brandScaledFontSize(12) }}
