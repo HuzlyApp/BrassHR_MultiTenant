@@ -6,7 +6,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { facilityAccessSchema } from "./access-input";
 import { facilityPersonDetailResponse } from "./person-detail";
 import { loadClientFacilityRoster } from "./client-roster";
-import { loadClientPortalData } from "./client-portal-data";
+import { loadClientPortalData, type ClientScheduleRange } from "./client-portal-data";
 import { isClientPortalView } from "./client-portal-nav";
 import type { FacilityWorkspace, RosterPerson } from "./workspace-types";
 
@@ -62,7 +62,18 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
     }
     if (view && isClientPortalView(view)) {
       if (!data?.isClient) return NextResponse.json({ error: "Client access denied" }, { status: 403 });
-      const portalData = await loadClientPortalData(sb, tenantId, auth.userId, data as FacilityWorkspace, view);
+      let range: ClientScheduleRange | undefined;
+      if (view === "schedule") {
+        const start = url.searchParams.get("start")?.trim() ?? "";
+        const end = url.searchParams.get("end")?.trim() ?? "";
+        if (start || end) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end) {
+            return NextResponse.json({ error: "Invalid schedule range" }, { status: 400 });
+          }
+          range = { start, end };
+        }
+      }
+      const portalData = await loadClientPortalData(sb, tenantId, auth.userId, data as FacilityWorkspace, view, range);
       return NextResponse.json(portalData, { headers: { "Cache-Control": "private, no-store" } });
     }
     return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });

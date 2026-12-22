@@ -27,6 +27,7 @@ import {
   workerAvatarColor,
   workerInitials,
 } from "@/lib/scheduling/schedule-match";
+import { useLazyReveal } from "@/lib/scheduling/use-lazy-reveal";
 
 const BRAND_SECONDARY = "var(--brand-secondary,#012352)";
 const BRAND_PRIMARY = "var(--brand-primary,#BC8B41)";
@@ -117,11 +118,28 @@ export default function ScheduleWorkersGrid({
     };
   }, [openAssign]);
 
+  const { visibleCount, sentinelRef, hasMore } = useLazyReveal(
+    employees.length,
+    24,
+    employees.map((employee) => employee.id).join(","),
+  );
+  const visibleEmployees = useMemo(
+    () => employees.slice(0, visibleCount),
+    [employees, visibleCount],
+  );
   const groups = useMemo(() => {
     const map = new Map<string, EmployeeScheduleEmployee[]>();
-    for (const employee of employees) {
+    for (const employee of visibleEmployees) {
       const role = employee.jobRole?.trim() || "Unassigned";
       map.set(role, [...(map.get(role) ?? []), employee]);
+    }
+    return map;
+  }, [visibleEmployees]);
+  const roleCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const employee of employees) {
+      const role = employee.jobRole?.trim() || "Unassigned";
+      map.set(role, (map.get(role) ?? 0) + 1);
     }
     return map;
   }, [employees]);
@@ -312,7 +330,7 @@ export default function ScheduleWorkersGrid({
             <div className="col-span-full flex items-center gap-2 bg-[#F8FAFC] px-2.5 py-2.5">
               <h3 className="text-sm font-semibold text-[#0F172A]">{role}</h3>
               <span className="text-xs text-[#64748B]">
-                {workers.length} worker{workers.length === 1 ? "" : "s"}
+                {roleCounts.get(role) ?? workers.length} worker{(roleCounts.get(role) ?? workers.length) === 1 ? "" : "s"}
               </span>
             </div>
             {workers.map((employee) => {
@@ -486,6 +504,14 @@ export default function ScheduleWorkersGrid({
             })}
           </div>
         ))}
+        {hasMore ? (
+          <div
+            ref={sentinelRef}
+            className="col-span-full px-3 py-4 text-center text-xs font-medium text-[#64748B]"
+          >
+            Loading more workers…
+          </div>
+        ) : null}
       </div>
 
       {/* Quick-assign open shift popover (prototype wassign) */}

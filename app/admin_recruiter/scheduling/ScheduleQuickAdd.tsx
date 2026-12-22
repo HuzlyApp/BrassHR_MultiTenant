@@ -333,8 +333,8 @@ export default function ScheduleQuickAdd({
           </QuickAddSelect>
         </label>
 
-        <div className="grid grid-cols-[1fr_auto] gap-3">
-          <label className="block text-[11px] font-semibold text-[#475569]">
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block min-w-0 text-[11px] font-semibold text-[#475569]">
             Time
             <QuickAddSelect
               label="Time"
@@ -355,14 +355,14 @@ export default function ScheduleQuickAdd({
               ))}
             </QuickAddSelect>
           </label>
-          <div className="text-[11px] font-semibold text-[#475569]">
+          <div className="min-w-0 text-[11px] font-semibold text-[#475569]">
             Slots
-            <div className="mt-1.5 inline-flex h-9 items-center rounded-[8px] border border-[#CBD5E1]">
+            <div className="mt-1.5 flex h-9 w-full items-center justify-between rounded-[8px] border border-[#CBD5E1] px-1">
               <button
                 type="button"
                 aria-label="Decrease slots"
                 onClick={() => setSlots((value) => Math.max(1, value - 1))}
-                className="h-9 w-8 cursor-pointer text-sm font-bold text-[#334155]"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center text-sm font-bold text-[#334155]"
               >
                 −
               </button>
@@ -371,7 +371,7 @@ export default function ScheduleQuickAdd({
                 type="button"
                 aria-label="Increase slots"
                 onClick={() => setSlots((value) => Math.min(QUICK_ADD_MAX_SLOTS, value + 1))}
-                className="h-9 w-8 cursor-pointer text-sm font-bold text-[#334155]"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center text-sm font-bold text-[#334155]"
               >
                 +
               </button>

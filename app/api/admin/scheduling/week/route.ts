@@ -8,6 +8,7 @@ import {
   createEmployeeScheduleShift,
   deleteEmployeeScheduleShift,
   loadEmployeeScheduleWeek,
+  parseScheduleWeekScope,
   transitionEmployeeScheduleShiftStatus,
   updateEmployeeScheduleShift,
   type ShiftStatusAction,
@@ -76,12 +77,18 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable. Please try again later." }, { status: 503 });
     }
 
+    const weekScope = parseScheduleWeekScope(req.nextUrl.searchParams.get("scope"));
+    if (!weekScope) {
+      return NextResponse.json({ error: "Invalid scope" }, { status: 400 });
+    }
+
     const data = await loadEmployeeScheduleWeek(
       supabase,
       scope.tenantId,
       startCheck.value,
       endCheck.value,
-      req.nextUrl.searchParams.get("facilityId")
+      req.nextUrl.searchParams.get("facilityId"),
+      weekScope
     );
 
     return NextResponse.json(data);

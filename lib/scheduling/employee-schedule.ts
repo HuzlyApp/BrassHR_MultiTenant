@@ -133,6 +133,7 @@ export type EmployeeScheduleWeekResponse = {
     start: string;
     end: string;
     total: number;
+    scope?: "full" | "grid" | "workers";
   };
 };
 

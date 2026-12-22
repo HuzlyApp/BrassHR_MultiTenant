@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Download, LockKeyhole, RefreshCw, Users, Building2, Clock3, ShieldCheck } from "lucide-react";
 import { CLIENT_PORTAL_VIEWS, type ClientPortalView as View } from "@/lib/facilities/client-portal-nav";
-import type { ClientPortalData } from "@/lib/facilities/client-portal-data";
+import { currentClientScheduleRange, type ClientPortalData } from "@/lib/facilities/client-portal-data";
 import { exportRowsAsCsv } from "@/lib/admin/export-list-download";
 import ClientScheduleView from "@/app/admin_recruiter/facilities/ClientScheduleView";
 import FacilityPersonProfile from "@/app/admin_recruiter/my-facilities/FacilityPersonProfile";
@@ -65,6 +65,12 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
   const [report, setReport] = useState("workforce");
   const [person, setPerson] = useState<RosterPerson | null>(null);
   const [week, setWeek] = useState("");
+  const initialScheduleRange = useMemo(() => currentClientScheduleRange(), []);
+  const [scheduleRange, setScheduleRange] = useState(initialScheduleRange);
+  const [scheduleRefreshing, setScheduleRefreshing] = useState(false);
+  const onScheduleRangeChange = useCallback((start: string, end: string) => {
+    setScheduleRange((current) => (current.start === start && current.end === end ? current : { start, end }));
+  }, []);
   const [month, setMonth] = useState(new Date().toISOString().slice(0,7));
   const [invoiceId, setInvoiceId] = useState("");
   const [requestId, setRequestId] = useState("");
@@ -78,7 +84,12 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
       const request = new AbortController();
       const timeout = window.setTimeout(() => request.abort(), 15000);
       try {
-        const response = await fetch(`/api/admin/facility-portal?view=${view}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, request.signal]) });
+        const params = new URLSearchParams({ view });
+        if (view === "schedule") {
+          params.set("start", scheduleRange.start);
+          params.set("end", scheduleRange.end);
+        }
+        const response = await fetch(`/api/admin/facility-portal?${params.toString()}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, request.signal]) });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || `Unable to load ${title.toLowerCase()}`);
         if (!controller.signal.aborted) {
@@ -91,14 +102,18 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
           setData(null); setPerson(null);
           setError(request.signal.aborted ? "This page took too long to load. Please try again." : e instanceof Error ? e.message : "Unable to load portal");
         }
-      } finally { window.clearTimeout(timeout); pending = false; }
+      } finally { window.clearTimeout(timeout); pending = false; setScheduleRefreshing(false); }
     }
-    if (initialData === undefined || retry > 0) void load();
+    const scheduleRangeChanged = view === "schedule" && (scheduleRange.start !== initialScheduleRange.start || scheduleRange.end !== initialScheduleRange.end);
+    if (initialData === undefined || retry > 0 || scheduleRangeChanged) {
+      if (scheduleRangeChanged) setScheduleRefreshing(true);
+      void load();
+    }
     const refresh = () => void load();
     window.addEventListener("focus", refresh);
     const interval = window.setInterval(refresh, 30000);
     return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener("focus", refresh); };
-  }, [view, title, initialData, retry]);
+  }, [view, title, initialData, retry, scheduleRange, initialScheduleRange]);
   const loading = !data && !error;
   const facilities = data?.facilities ?? [];
   const facilityName = (id: string) => facilities.find(f => f.id === id)?.name || "Assigned facility";
@@ -123,7 +138,8 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
           shifts={data?.scheduleShifts ?? []}
           attendanceLogs={data?.attendanceLogs ?? []}
           selectedFacilityId={facilityId}
-          loading={loading}
+          loading={loading || scheduleRefreshing}
+          onVisibleRangeChange={onScheduleRangeChange}
         />
       );
       break;

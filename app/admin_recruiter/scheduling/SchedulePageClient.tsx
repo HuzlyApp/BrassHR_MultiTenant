@@ -460,6 +460,8 @@ export default function SchedulePageClient() {
   const rangeListId = useId();
 
   const [loading, setLoading] = useState(true);
+  const [workersLoading, setWorkersLoading] = useState(true);
+  const scheduleLoadSeq = useRef(0);
   const [employees, setEmployees] = useState<EmployeeScheduleEmployee[]>([]);
   const [shifts, setShifts] = useState<EmployeeScheduleShift[]>([]);
   const [availability, setAvailability] = useState<ScheduleWorkerAvailability[]>([]);
@@ -587,24 +589,37 @@ export default function SchedulePageClient() {
   const loadAttention = useCallback(async () => {
     const { start, end } = attentionWindowKeys();
     try {
-      const params = new URLSearchParams({ start, end });
+      const params = new URLSearchParams({ start, end, scope: "grid" });
+      const workerParams = new URLSearchParams({ start, end, scope: "workers" });
       const offParams = new URLSearchParams({ start, end, page: "1", limit: "200" });
-      const [weekRes, offRes] = await Promise.all([
+      const [weekRes, workersRes, offRes] = await Promise.all([
         fetch(`/api/admin/scheduling/week?${params.toString()}`),
+        fetch(`/api/admin/scheduling/week?${workerParams.toString()}`),
         fetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`),
       ]);
+      let gridEmployees: EmployeeScheduleEmployee[] = [];
       if (weekRes.ok) {
         const data = (await weekRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
         setAttentionShifts(data.shifts ?? []);
+        gridEmployees = data.employees ?? [];
+      } else {
+        setAttentionShifts([]);
+      }
+      if (workersRes.ok) {
+        const workerData = (await workersRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
         setAttentionEmployees(
-          (data.employees ?? []).map((employee) => ({
+          (workerData.employees ?? []).map((employee) => ({
             ...employee,
             jobId: employee.jobId ?? null,
           })),
         );
       } else {
-        setAttentionShifts([]);
-        setAttentionEmployees([]);
+        setAttentionEmployees(
+          gridEmployees.map((employee) => ({
+            ...employee,
+            jobId: employee.jobId ?? null,
+          })),
+        );
       }
       if (offRes.ok) {
         const offData = (await offRes.json().catch(() => ({}))) as { records?: OffRecord[] };
@@ -620,27 +635,32 @@ export default function SchedulePageClient() {
   }, []);
 
   const loadSchedule = useCallback(async () => {
+    const seq = ++scheduleLoadSeq.current;
     setLoading(true);
+    setWorkersLoading(true);
+    const params = new URLSearchParams({ start: startDateStr, end: endDateStr, scope: "grid" });
+    const workerParams = new URLSearchParams({ start: startDateStr, end: endDateStr, scope: "workers" });
+    const offParams = new URLSearchParams({
+      start: startDateStr,
+      end: endDateStr,
+      page: "1",
+      limit: "200",
+    });
+
+    const gridPromise = fetch(`/api/admin/scheduling/week?${params.toString()}`);
+    const workersPromise = fetch(`/api/admin/scheduling/week?${workerParams.toString()}`);
+    const offPromise = fetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`);
+    const notesPromise = fetch(`/api/admin/scheduling/day-notes?${params.toString()}`).catch(() => null);
+
     try {
-      const params = new URLSearchParams({ start: startDateStr, end: endDateStr });
-      const offParams = new URLSearchParams({
-        start: startDateStr,
-        end: endDateStr,
-        page: "1",
-        limit: "200",
-      });
-
-      const [weekRes, offRes, notesRes] = await Promise.all([
-        fetch(`/api/admin/scheduling/week?${params.toString()}`),
-        fetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`),
-        fetch(`/api/admin/scheduling/day-notes?${params.toString()}`).catch(() => null),
-      ]);
-
+      const weekRes = await gridPromise;
+      if (seq !== scheduleLoadSeq.current) return;
       if (!weekRes.ok) {
         setEmployees([]);
         setShifts([]);
       } else {
         const data = (await weekRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
+        if (seq !== scheduleLoadSeq.current) return;
         setEmployees(
           (data.employees ?? []).map((employee) => ({
             ...employee,
@@ -649,36 +669,76 @@ export default function SchedulePageClient() {
         );
         const loadedShifts = data.shifts ?? [];
         setShifts(loadedShifts);
-        setAvailability(data.availability ?? []);
-        setBudgets(data.budgets ?? []);
         setCachedWeekShifts((prev) => {
           const map = new Map(prev.map((s) => [s.id, s]));
           for (const s of loadedShifts) map.set(s.id, s);
           return [...map.values()];
         });
       }
-
-      if (!offRes.ok) {
-        setOffRecords([]);
-      } else {
-        const offData = (await offRes.json().catch(() => ({}))) as { records?: OffRecord[] };
-        setOffRecords(Array.isArray(offData.records) ? offData.records : []);
-      }
-
-      if (notesRes && notesRes.ok) {
-        const notesData = (await notesRes.json().catch(() => ({}))) as { notes?: ScheduleDayNote[] };
-        setDayNotes(Array.isArray(notesData.notes) ? notesData.notes : []);
-      } else {
-        setDayNotes([]);
-      }
     } catch {
+      if (seq !== scheduleLoadSeq.current) return;
       setEmployees([]);
       setShifts([]);
-      setOffRecords([]);
     } finally {
-      setLoading(false);
-      void loadAttention();
+      if (seq === scheduleLoadSeq.current) setLoading(false);
     }
+
+    void workersPromise
+      .then(async (workersRes) => {
+        if (seq !== scheduleLoadSeq.current) return;
+        if (!workersRes.ok) return;
+        const data = (await workersRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
+        if (seq !== scheduleLoadSeq.current) return;
+        setEmployees(
+          (data.employees ?? []).map((employee) => ({
+            ...employee,
+            jobId: employee.jobId ?? null,
+          }))
+        );
+        setAvailability(data.availability ?? []);
+        setBudgets(data.budgets ?? []);
+      })
+      .catch(() => {
+        if (seq === scheduleLoadSeq.current) {
+          setAvailability([]);
+          setBudgets([]);
+        }
+      })
+      .finally(() => {
+        if (seq === scheduleLoadSeq.current) setWorkersLoading(false);
+      });
+
+    void offPromise
+      .then(async (offRes) => {
+        if (seq !== scheduleLoadSeq.current) return;
+        if (!offRes.ok) {
+          setOffRecords([]);
+          return;
+        }
+        const offData = (await offRes.json().catch(() => ({}))) as { records?: OffRecord[] };
+        if (seq !== scheduleLoadSeq.current) return;
+        setOffRecords(Array.isArray(offData.records) ? offData.records : []);
+      })
+      .catch(() => {
+        if (seq === scheduleLoadSeq.current) setOffRecords([]);
+      });
+
+    void notesPromise
+      .then(async (notesRes) => {
+        if (seq !== scheduleLoadSeq.current) return;
+        if (notesRes && notesRes.ok) {
+          const notesData = (await notesRes.json().catch(() => ({}))) as { notes?: ScheduleDayNote[] };
+          if (seq !== scheduleLoadSeq.current) return;
+          setDayNotes(Array.isArray(notesData.notes) ? notesData.notes : []);
+        } else {
+          setDayNotes([]);
+        }
+      })
+      .catch(() => {
+        if (seq === scheduleLoadSeq.current) setDayNotes([]);
+      });
+
+    void loadAttention();
   }, [loadAttention, startDateStr, endDateStr]);
 
   useEffect(() => {
@@ -1726,6 +1786,10 @@ export default function SchedulePageClient() {
   };
 
   const handleBulkAutoFill = () => {
+    if (workersLoading) {
+      toast.error("Worker list is still loading. Try auto-fill again in a moment.");
+      return;
+    }
     const open = selectedShifts.filter((shift) => !shift.workerId?.trim());
     if (!open.length) {
       toast.error("No open shifts in the selection.");
@@ -1749,6 +1813,10 @@ export default function SchedulePageClient() {
   };
 
   const handleAttentionAutoFill = () => {
+    if (workersLoading && attentionEmployees.length === 0) {
+      toast.error("Worker list is still loading. Try auto-fill again in a moment.");
+      return;
+    }
     const { start, end } = attentionWindowKeys();
     const open = attentionShifts.filter((shift) => {
       const dateKey = shift.workDate.slice(0, 10);
@@ -1914,6 +1982,10 @@ export default function SchedulePageClient() {
   };
 
   const openAutoFillReview = () => {
+    if (workersLoading) {
+      toast.error("Worker list is still loading. Try auto-fill again in a moment.");
+      return;
+    }
     const open = coverageShifts.filter(
       (shift) => !shift.workerId?.trim() && effectiveShiftStatus(shift) !== "callout",
     );
@@ -1938,7 +2010,7 @@ export default function SchedulePageClient() {
     const previousStartKey = easternDateString(previousStart);
     const previousEndKey = easternDateString(addEasternDays(rangeEnd, -rangeLength));
     void runBulk(async () => {
-      const response = await fetch(`/api/admin/scheduling/week?start=${previousStartKey}&end=${previousEndKey}`);
+      const response = await fetch(`/api/admin/scheduling/week?start=${previousStartKey}&end=${previousEndKey}&scope=grid`);
       if (!response.ok) throw new Error("Failed to load the previous range.");
       const data = (await response.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
       const previous = (data.shifts ?? []).filter(
@@ -3057,7 +3129,7 @@ export default function SchedulePageClient() {
           </div>
         ) : calendarRangeView === "day" ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F8FAFC]">
-            {loading ? (
+            {loading || (urlLayout === "workers" && workersLoading) ? (
               <div className="py-12">
                 <DashboardPageLoader />
               </div>
@@ -3157,7 +3229,7 @@ export default function SchedulePageClient() {
           </div>
         ) : (
           <div className="schedule-calendar-scroll min-h-0 flex-1 overflow-auto bg-[#F8FAFC] [-webkit-overflow-scrolling:touch]">
-            {loading ? (
+            {loading || workersLoading ? (
               <div className="py-12">
                 <DashboardPageLoader />
               </div>

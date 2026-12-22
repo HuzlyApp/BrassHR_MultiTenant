@@ -22,7 +22,7 @@ it("loads the verified actor's workspace before enriching a server-rendered page
   const result = await loadClientPortalInitialData(auth, "users-roles");
   expect(state.rpc).toHaveBeenCalledWith("facility_workspace", { p_actor: "actor", p_tenant: "tenant", p_facility: null, p_action: "view", p_payload: {} });
   expect(state.roster).toHaveBeenCalledWith(expect.anything(), "tenant", workspace);
-  expect(state.data).toHaveBeenCalledWith(expect.anything(), "tenant", "actor", workspace, "users-roles");
+  expect(state.data).toHaveBeenCalledWith(expect.anything(), "tenant", "actor", workspace, "users-roles", undefined);
   expect(state.rpc.mock.invocationCallOrder[0]).toBeLessThan(state.roster.mock.invocationCallOrder[0]);
   expect(result.initialData?.portalUser?.id).toBe("actor");
   expect(result.initialError).toBe("");

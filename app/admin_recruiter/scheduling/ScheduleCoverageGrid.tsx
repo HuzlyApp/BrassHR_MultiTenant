@@ -27,6 +27,7 @@ import {
   type CoverageStats,
 } from "@/lib/scheduling/schedule-coverage";
 import { positionBadgeTheme } from "@/lib/scheduling/schedule-match";
+import { takeVisibleLocations, useLazyReveal } from "@/lib/scheduling/use-lazy-reveal";
 
 export { coverageCellKey, parseCoverageCellKey };
 
@@ -259,6 +260,19 @@ export default function ScheduleCoverageGrid({
   const visibleGroups = useMemo(
     () => (gapsOnly ? filterCoverageGaps(groups) : groups),
     [groups, gapsOnly]
+  );
+  const locationTotal = useMemo(
+    () => visibleGroups.reduce((sum, group) => sum + group.locations.length, 0),
+    [visibleGroups],
+  );
+  const { visibleCount, sentinelRef, hasMore } = useLazyReveal(
+    locationTotal,
+    6,
+    `${dayKeys.join(",")}:${gapsOnly ? "gaps" : "all"}:${locationTotal}`,
+  );
+  const renderedGroups = useMemo(
+    () => takeVisibleLocations(visibleGroups, visibleCount),
+    [visibleCount, visibleGroups],
   );
 
   const dayStats = useMemo(() => {
@@ -534,7 +548,7 @@ export default function ScheduleCoverageGrid({
           </div>
         ) : null}
 
-        {visibleGroups.map((group) => {
+        {renderedGroups.map((group) => {
           const groupKey = `c:${group.client?.id ?? "all"}`;
           const groupCollapsed = Boolean(group.client && collapsed[groupKey]);
           return (
@@ -659,6 +673,14 @@ export default function ScheduleCoverageGrid({
             </GroupBlock>
           );
         })}
+        {hasMore ? (
+          <div
+            ref={sentinelRef}
+            className="col-span-full px-3 py-4 text-center text-xs font-medium text-[#64748B]"
+          >
+            Loading more locations…
+          </div>
+        ) : null}
       </div>
 
       {/* Right-click context menu (prototype ctx) */}
