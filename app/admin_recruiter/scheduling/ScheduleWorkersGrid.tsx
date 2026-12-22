@@ -452,9 +452,14 @@ export default function ScheduleWorkersGrid({
                             type="button"
                             onClick={(event) => handleEmptyCellClick(event, employee, dateKey)}
                             aria-label={`Add shift for ${employee.name} on ${dateKey}`}
-                            className="group flex flex-1 cursor-pointer items-center justify-center rounded-[7px] text-lg text-transparent hover:bg-[#FAFBFD] hover:text-[color:var(--brand-primary,#BC8B41)]"
+                            className="group flex flex-1 cursor-pointer items-center justify-center rounded-[7px] border border-dashed border-[#E2E8F0] text-sm font-semibold text-[#CBD5E1] hover:border-[color:var(--brand-primary,#BC8B41)] hover:bg-[#FAFBFD] hover:text-[color:var(--brand-primary,#BC8B41)]"
                           >
-                            +
+                            <span className="group-hover:hidden" aria-hidden>
+                              --
+                            </span>
+                            <span className="hidden text-lg group-hover:inline" aria-hidden>
+                              +
+                            </span>
                           </button>
                         ) : null}
                       </div>

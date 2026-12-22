@@ -166,7 +166,14 @@ export async function loadPublishReview(
   const shifts = (shiftResult.data ?? []) as ShiftRow[];
   const shiftById = new Map(shifts.map((shift) => [shift.id, shift]));
 
-  const missingShiftIds = [...new Set(changeRows.map((row) => row.shift_id).filter((id): id is string => Boolean(id) && !shiftById.has(id)))];
+  const missingShiftIds = [
+    ...new Set(
+      changeRows
+        .map((row) => row.shift_id)
+        .filter((id): id is string => Boolean(id))
+        .filter((id) => !shiftById.has(id))
+    ),
+  ];
   if (missingShiftIds.length) {
     const extra = await supabase
       .from("employee_schedule_shifts")

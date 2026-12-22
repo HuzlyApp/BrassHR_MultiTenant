@@ -35,6 +35,7 @@ import {
 
 const BRAND_SECONDARY = "var(--brand-secondary,#012352)";
 const BRAND_PRIMARY = "var(--brand-primary,#BC8B41)";
+const FILTER_MENU_WIDTH = 360;
 
 type ChecklistKind = "clients" | "locations" | "departments" | "positions" | "tags";
 
@@ -325,7 +326,7 @@ export function ScheduleFiltersControl({
   const viewsRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef<Partial<Record<ChecklistKind, HTMLButtonElement | null>>>({});
-  const position = useFixedMenuPosition(open, triggerRef, 292);
+  const position = useFixedMenuPosition(open, triggerRef, FILTER_MENU_WIDTH);
   const [listPosition, setListPosition] = useState<MenuPosition | null>(null);
   const saveTitleId = useId();
   const activeCount = countActiveScheduleFilters(filters, gaps);
@@ -346,7 +347,7 @@ export function ScheduleFiltersControl({
     const chip = chipRefs.current[openList];
     if (!chip) return;
     const rect = chip.getBoundingClientRect();
-    const width = 240;
+    const width = 280;
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
     setListPosition({ top: rect.bottom + 6, left, width });
   }, [openList, open, position]);
@@ -426,7 +427,19 @@ export function ScheduleFiltersControl({
               role="dialog"
               aria-label="Filters and saved views"
               className="rounded-[12px] border border-[#E2E8F0] bg-white p-3 shadow-xl"
-              style={{ position: "fixed", top: position.top, left: Math.max(8, position.left + 36 - 292), width: 292, zIndex: 310 }}
+              style={{
+                position: "fixed",
+                top: position.top,
+                left: Math.max(
+                  8,
+                  Math.min(
+                    (triggerRef.current?.getBoundingClientRect().right ?? position.left + FILTER_MENU_WIDTH) - FILTER_MENU_WIDTH,
+                    window.innerWidth - FILTER_MENU_WIDTH - 8,
+                  ),
+                ),
+                width: `min(calc(100vw - 16px), max(${FILTER_MENU_WIDTH}px, calc(${FILTER_MENU_WIDTH}px + var(--brand-font-delta, 0px) * 8)))`,
+                zIndex: 310,
+              }}
             >
               <p className="px-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#64748B]">View</p>
               <div className="relative mt-1.5">
