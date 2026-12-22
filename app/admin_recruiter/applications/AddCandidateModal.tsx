@@ -1336,7 +1336,7 @@ export default function AddCandidateModal({
                       </p>
                       <p className="mt-1 text-xs text-[#64748B]">
                         Prefilled from the job location — confirm the job site, not the address on
-                        the resume. The candidate's home address is shown separately above.
+                        the resume. The candidate&apos;s home address is shown separately above.
                         {jobLocationLoading ? " Loading job location…" : null}
                       </p>
                       {jobLocationError ? <p role="alert" className="mt-1 text-xs text-amber-700">{jobLocationError}</p> : null}
