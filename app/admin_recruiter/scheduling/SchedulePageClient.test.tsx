@@ -84,7 +84,7 @@ describe("schedule form feedback", () => {
     expect(screen.getByRole("switch", { name: "Open shifts only" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("switch", { name: "Open shifts only" }));
     expect(mocks.router.replace).toHaveBeenCalledWith("/admin_recruiter/calendar/shifts?", { scroll: false });
-    fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
     expect(screen.getByRole("combobox", { name: "Select employee" })).toHaveValue("");
     expect(screen.getByRole("option", { name: "Open shift (unassigned)" })).toBeInTheDocument();
   });
@@ -93,7 +93,7 @@ describe("schedule form feedback", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("0 shifts in this range · 1 employees");
     fireEvent.click(screen.getByRole("button", { name: "List view" }));
     expect(screen.getAllByText("Work Shift")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
     fireEvent.click(screen.getByRole("button", { name: "Create Shift" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/title.*required/i);
     expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(0);
@@ -103,10 +103,10 @@ describe("schedule form feedback", () => {
 it("starts a new shift without the employee selected in a cancelled draft", async () => {
   render(<SchedulePageClient />);
   await screen.findByRole("status");
-  fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
   fireEvent.change(screen.getByRole("combobox", { name: "Select employee" }), { target: { value: "employee-a" } });
   fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
-  fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
   expect(screen.getByRole("combobox", { name: "Select employee" })).toHaveValue("");
 });
 
@@ -124,14 +124,14 @@ it("defaults Post a Shift facility to Select Facility placeholder instead of aut
   }));
   render(<SchedulePageClient />);
   await screen.findByRole("status");
-  fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
   expect(screen.getByRole("combobox", { name: "Select facility" })).toHaveValue("");
 });
 
 it("requires an explicit confirmation for an end time on the following day", async () => {
   render(<SchedulePageClient />);
   await screen.findByRole("status");
-  fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
   const title = screen.getByPlaceholderText("e.g. Warehouse Staff, Morning Shift");
   const form = title.closest("form")!;
   fireEvent.change(title, { target: { value: "Overnight coverage" } });
@@ -148,7 +148,7 @@ it("requires an explicit confirmation for an end time on the following day", asy
 it("confirms past-date shift creation through the yes/no modal", async () => {
   render(<SchedulePageClient />);
   await screen.findByRole("status");
-  fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
   const title = screen.getByPlaceholderText("e.g. Warehouse Staff, Morning Shift");
   const form = title.closest("form")!;
   fireEvent.change(title, { target: { value: "Past shift coverage" } });
@@ -285,7 +285,7 @@ describe("coverage grid (Week View)", () => {
     expect(screen.queryByText("to cover")).not.toBeInTheDocument();
   });
 
-  it("lists every shift of a multi-shift cell and prefills Post a Shift from an empty cell", async () => {
+  it("lists every shift of a multi-shift cell and opens Quick add from an empty-cell add", async () => {
     render(<SchedulePageClient />);
     fireEvent.click(await screen.findByRole("button", { name: /Registered Nurse, .*1 of 2 filled/ }));
     const dialog = screen.getByRole("dialog");
@@ -293,9 +293,11 @@ describe("coverage grid (Week View)", () => {
     expect(dialog).toHaveTextContent("Open shift");
     expect(within(dialog).getByRole("heading")).toHaveStyle({ color: "#ffffff" });
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
-    fireEvent.click(screen.getAllByRole("button", { name: /^Add Registered Nurse shift on/ })[0]);
-    expect(screen.getByDisplayValue("Registered Nurse")).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Select facility" })).toHaveValue("fac-1");
+    fireEvent.click(screen.getByRole("button", { name: "Add another shift" }));
+    const quickAdd = screen.getByRole("dialog", { name: "Quick add" });
+    expect(within(quickAdd).getByRole("combobox", { name: "Facility" })).toHaveValue("fac-1");
+    expect(within(quickAdd).getByRole("combobox", { name: "Position" })).toHaveValue("Registered Nurse");
+    expect(within(quickAdd).getByRole("button", { name: "Post as open shift" })).toBeEnabled();
   });
 
   it("filters the coverage grid with the location checklist and active chip", async () => {
@@ -324,16 +326,24 @@ describe("coverage grid (Week View)", () => {
     expect(await screen.findByRole("button", { name: /Cary Oaks.*0\/1 filled/ })).toBeInTheDocument();
   });
 
-  it("shows selection checkboxes only when Filters > Select is turned on and shows the bottom selection panel", async () => {
+  it("shows a cell checkbox on hover and selects the cell when it is checked", async () => {
     render(<SchedulePageClient />);
     await screen.findByText("Oakridge Regional Health");
-    expect(screen.queryByRole("button", { name: "Select cell" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Select (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),/ })).not.toBeInTheDocument();
+    const hoverCheckbox = screen.getAllByRole("button", { name: "Select cell" })[0];
+    expect(hoverCheckbox.className).toContain("hidden");
+    expect(hoverCheckbox.className).toContain("group-hover:flex");
+    fireEvent.click(hoverCheckbox);
+    expect(screen.getByText("1 cell selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unselect cell" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(screen.queryByText("1 cell selected")).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     fireEvent.click(screen.getByRole("button", { name: "Select cell" }));
     expect(screen.getByText("1 cell selected")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Auto-fill" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(screen.queryByText("1 cell selected")).not.toBeInTheDocument();
@@ -451,14 +461,88 @@ describe("coverage grid (Week View)", () => {
   it("opens the split Add menu and launches Day note modal", async () => {
     render(<SchedulePageClient />);
     await screen.findByRole("status");
-    fireEvent.click(screen.getByRole("button", { name: "More add options" }));
+    fireEvent.click(screen.getByRole("button", { name: "More ways to add" }));
     const menu = screen.getByRole("menu", { name: "Add schedule item" });
-    expect(within(menu).getByRole("menuitem", { name: /Shift/ })).toBeInTheDocument();
-    expect(within(menu).getByRole("menuitem", { name: "Open shift…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: /Shift…/ })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Open shift for pickup…" })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Quick add for a day…" })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Time off…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "Shifts from a template…" })).toBeInTheDocument();
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Day note…" }));
     expect(screen.getByRole("dialog", { name: /Day notes for/ })).toBeInTheDocument();
+  });
+
+  it("posts quick-add open shifts in one request and opens the open shifts panel", async () => {
+    const today = easternDateString(new Date());
+    mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+      if (options?.method === "POST") {
+        const body = JSON.parse(String(options.body ?? "{}"));
+        return {
+          ok: true,
+          json: async () => ({
+            shifts: Array.from({ length: body.slots ?? 1 }, (_, index) => ({
+              id: `qa-${index}`,
+              workerId: "",
+              workDate: today,
+              startTime: "23:00",
+              endTime: "07:00",
+              title: body.title,
+              facilityId: body.facilityId,
+              facility: "Raleigh Main Campus",
+              departmentId: null,
+              department: null,
+              ratePerHour: null,
+              notes: null,
+              status: "open",
+            })),
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () =>
+          url.includes("who-is-off")
+            ? { records: [] }
+            : url.includes("/departments")
+              ? { departments: [] }
+              : url.includes("/facilities")
+                ? {
+                    clients: [{ id: "client-1", name: "Oakridge Regional Health" }],
+                    facilities: [{ id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" }],
+                  }
+                : {
+                    employees: [{ id: "employee-a", name: "Maria Lopez", jobRole: "Registered Nurse" }],
+                    shifts: [
+                      { id: "rn-1", workerId: "employee-a", workDate: today, startTime: "06:00", endTime: "14:00", title: "Registered Nurse", facilityId: "fac-1", facility: "Raleigh Main Campus", departmentId: null, department: null, ratePerHour: null, notes: null },
+                    ],
+                    meta: {},
+                  },
+      };
+    });
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    fireEvent.click(screen.getByRole("button", { name: "More ways to add" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Quick add for a day…" }));
+    const quickAdd = screen.getByRole("dialog", { name: "Quick add" });
+    expect(within(quickAdd).getByRole("button", { name: "Post as open shift" })).toBeDisabled();
+    fireEvent.change(within(quickAdd).getByRole("combobox", { name: "Facility" }), { target: { value: "fac-1" } });
+    fireEvent.change(within(quickAdd).getByRole("combobox", { name: "Position" }), { target: { value: "Registered Nurse" } });
+    fireEvent.change(within(quickAdd).getByRole("combobox", { name: "Time" }), { target: { value: "23-7" } });
+    fireEvent.click(within(quickAdd).getByRole("button", { name: "Increase slots" }));
+    fireEvent.click(within(quickAdd).getByRole("button", { name: "Post 2 open shifts" }));
+    await waitFor(() => {
+      const posts = mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST");
+      expect(posts).toHaveLength(1);
+      expect(JSON.parse(String(posts[0]?.[1]?.body))).toMatchObject({
+        quickAdd: true,
+        slots: 2,
+        title: "Registered Nurse",
+        facilityId: "fac-1",
+        startTime: "23:00",
+        endTime: "07:00",
+      });
+    });
+    expect(await screen.findByRole("dialog", { name: "Open shifts and requests" })).toBeInTheDocument();
   });
 
   it("opens the quick search palette, filters workers/locations/shifts, and jumps to a shift", async () => {
@@ -496,7 +580,7 @@ describe("coverage grid (Week View)", () => {
   it("computes live paid hours, shows availability banner, and exposes repeat weekdays inside Post a Shift", async () => {
     render(<SchedulePageClient />);
     await screen.findByText("Oakridge Regional Health");
-    fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
     expect(screen.getByLabelText("Paid hours")).toHaveTextContent("9 h");
     expect(screen.getByText(/Open shift · conflicts are checked when you assign someone/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Add more shift details/ }));
@@ -685,7 +769,7 @@ it("shows every created shift field in View Shift and Edit Shift", async () => {
 it("stores create-shift details including break, tags, rates, and repeat", async () => {
   render(<SchedulePageClient />);
   await screen.findByRole("status");
-  fireEvent.click(screen.getByRole("button", { name: "Post a Shift" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
   const title = screen.getByPlaceholderText("e.g. Warehouse Staff, Morning Shift");
   fireEvent.change(title, { target: { value: "Float RN" } });
   fireEvent.change(title.closest("form")!.querySelector('input[type="date"]')!, {

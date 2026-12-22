@@ -28,6 +28,18 @@ beforeEach(() => {
 });
 async function selectFacility() { fireEvent.click((await screen.findByText("Facility One")).closest("button")!); }
 describe("facility management actions", () => {
+  it("lists locations in the mockup table with client, address, departments, workers, and status", async () => {
+    render(<Page />);
+    expect(await screen.findByRole("heading", { name: "Locations" })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search Locations or cities")).toBeInTheDocument();
+    expect(await screen.findByRole("columnheader", { name: "Location" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Address · city" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Departments" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Active workers" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Facility One" })).toBeInTheDocument();
+    expect(screen.getByText("Active")).toBeInTheDocument();
+  });
+
   it("shows applicant assignment in the selected facility panel before shift assignments", async () => {
     render(<Page />); await selectFacility();
     const action = await screen.findByRole("button", { name: "Assign applicant", exact: true });
@@ -42,26 +54,26 @@ describe("facility management actions", () => {
   });
   it("saves a rename and phone edit through the scoped facility endpoint", async () => {
     render(<Page />); await selectFacility();
-    fireEvent.click(screen.getByRole("button", { name: "Edit facility" }));
-    fireEvent.change(screen.getByLabelText("Facility name"), { target: { value: "Renamed Facility" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save facility" }));
-    await screen.findByRole("button", { name: "Edit facility" });
-    expect(mocks.fetch).toHaveBeenCalledWith(`/api/admin/facilities/${facility.id}`, expect.objectContaining({ method: "PATCH", body: JSON.stringify({ action: "edit", name: "Renamed Facility", phone: facility.phone }) }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit location" }));
+    fireEvent.change(screen.getByLabelText("Location name"), { target: { value: "Renamed Facility" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save location" }));
+    await screen.findByRole("button", { name: "Edit location" });
+    expect(mocks.fetch).toHaveBeenCalledWith(`/api/admin/facilities/${facility.id}`, expect.objectContaining({ method: "PATCH", body: JSON.stringify({ action: "edit", name: "Renamed Facility", phone: facility.phone, timezone: "America/New_York", clockInRadiusMeters: 150, status: "active", departments: [] }) }));
   });
   it("supports archive and restore while withholding new assignments in the archive view", async () => {
     render(<Page />); await selectFacility();
-    fireEvent.click(screen.getByRole("button", { name: "Archive facility" }));
-    await screen.findByRole("button", { name: "Show archived facilities" });
-    fireEvent.click(screen.getByRole("button", { name: "Show archived facilities" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive location" }));
+    await screen.findByRole("button", { name: "Show archived locations" });
+    fireEvent.click(screen.getByRole("button", { name: "Show archived locations" }));
     await selectFacility();
     expect(screen.queryByRole("button", { name: "Assign shift worker" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Restore facility" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore location" }));
     expect(mocks.fetch).toHaveBeenCalledWith(`/api/admin/facilities/${facility.id}`, expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"restore"') }));
   });
   it("keeps edit and archive actions hidden from read-only staff", async () => {
     mocks.editable = false;
     render(<Page />); await selectFacility();
-    expect(screen.queryByRole("button", { name: "Edit facility" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Archive facility" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit location" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archive location" })).not.toBeInTheDocument();
   });
 });

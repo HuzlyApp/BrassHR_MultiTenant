@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseFacilityTypeFromAbout } from "./address";
 import { logFacilityTenantDebug } from "./tenant-scope";
+import { loadFacilityDepartments } from "./location-service";
+import { normalizeLocationStatus } from "./location-fields";
 import type {
   FacilityAssignedWorker,
   FacilityAssignableCandidate,
@@ -18,6 +20,9 @@ type FacilityRow = {
   about: string | null;
   created_at: string;
   archived_at?: string | null;
+  timezone?: string | null;
+  clock_in_radius_meters?: number | null;
+  location_status?: string | null;
 };
 
 type ShiftRow = {
@@ -107,8 +112,10 @@ export async function loadFacilitiesForTenant(
   clientId?: string,
   archived = false
 ): Promise<FacilitiesListResponse> {
+  const baseSelect = "id, tenant_id, client_id, name, address, phone, about, created_at, archived_at";
+  const locationSelect = `${baseSelect}, timezone, clock_in_radius_meters, location_status`;
   let query = supabase.from("facility")
-    .select("id, tenant_id, client_id, name, address, phone, about, created_at, archived_at")
+    .select(locationSelect)
     .eq("tenant_id", tenantId).order("created_at", { ascending: false });
   if (clientId) query = query.eq("client_id", clientId);
   const [assignmentCounts, clientResult] = await Promise.all([
@@ -118,10 +125,41 @@ export async function loadFacilitiesForTenant(
   if (clientResult.error) throw clientResult.error;
   const activeClients = (clientResult.data ?? []).filter(client => !client.archived_at);
   const archivedClientIds = (clientResult.data ?? []).filter(client => client.archived_at).map(client => String(client.id));
+  const clientNames = new Map((clientResult.data ?? []).map(client => [String(client.id), String(client.company_name || "Client organization")]));
   query = archived
     ? query.or(`archived_at.not.is.null${archivedClientIds.length ? `,client_id.in.(${archivedClientIds.join(",")})` : ""}`)
     : query.is("archived_at", null);
-  const { data: facilityRows, error: facilityError } = await query;
+  let facilityRows: FacilityRow[] | null = null;
+  let facilityError: { message?: string } | null = null;
+  {
+    const loaded = await query;
+    facilityRows = (loaded.data ?? null) as FacilityRow[] | null;
+    facilityError = loaded.error;
+  }
+  if (facilityError && /location_status/i.test(facilityError.message ?? "")) {
+    let withoutStatus = supabase.from("facility")
+      .select(`${baseSelect}, timezone, clock_in_radius_meters`)
+      .eq("tenant_id", tenantId).order("created_at", { ascending: false });
+    if (clientId) withoutStatus = withoutStatus.eq("client_id", clientId);
+    withoutStatus = archived
+      ? withoutStatus.or(`archived_at.not.is.null${archivedClientIds.length ? `,client_id.in.(${archivedClientIds.join(",")})` : ""}`)
+      : withoutStatus.is("archived_at", null);
+    const statusRetry = await withoutStatus;
+    facilityRows = (statusRetry.data ?? null) as FacilityRow[] | null;
+    facilityError = statusRetry.error;
+  }
+  if (facilityError && /timezone|clock_in_radius_meters/i.test(facilityError.message ?? "")) {
+    let fallback = supabase.from("facility")
+      .select(baseSelect)
+      .eq("tenant_id", tenantId).order("created_at", { ascending: false });
+    if (clientId) fallback = fallback.eq("client_id", clientId);
+    fallback = archived
+      ? fallback.or(`archived_at.not.is.null${archivedClientIds.length ? `,client_id.in.(${archivedClientIds.join(",")})` : ""}`)
+      : fallback.is("archived_at", null);
+    const retry = await fallback;
+    facilityRows = (retry.data ?? null) as FacilityRow[] | null;
+    facilityError = retry.error;
+  }
   if (facilityError) throw facilityError;
 
   const activeClientIds = new Set(activeClients.map(client => String(client.id)));
@@ -130,17 +168,32 @@ export async function loadFacilitiesForTenant(
     : ((facilityRows ?? []) as FacilityRow[]).filter(
         (row) => !row.client_id || activeClientIds.has(String(row.client_id))
       );
+  const departmentsByFacility = await loadFacilityDepartments(
+    supabase,
+    tenantId,
+    visibleFacilityRows.map((row) => row.id)
+  );
 
-  const facilities = visibleFacilityRows.map((row) => ({
-    id: row.id,
-    clientId: row.client_id,
-    name: row.name?.trim() || "Unnamed facility",
-    address: row.address?.trim() || null,
-    phone: row.phone?.trim() || null,
-    facilityType: parseFacilityTypeFromAbout(row.about) || null,
-    createdAt: row.created_at,
-    assignedCount: assignmentCounts.get(row.id) ?? 0,
-  })) satisfies FacilityManagementItem[];
+  const facilities = visibleFacilityRows.map((row) => {
+    const departments = departmentsByFacility.get(row.id) ?? [];
+    return {
+      id: row.id,
+      clientId: row.client_id,
+      clientName: row.client_id ? clientNames.get(String(row.client_id)) ?? null : null,
+      name: row.name?.trim() || "Unnamed facility",
+      address: row.address?.trim() || null,
+      phone: row.phone?.trim() || null,
+      facilityType: parseFacilityTypeFromAbout(row.about) || null,
+      createdAt: row.created_at,
+      assignedCount: assignmentCounts.get(row.id) ?? 0,
+      timezone: row.timezone?.trim() || "America/New_York",
+      clockInRadiusMeters: row.clock_in_radius_meters ?? 150,
+      departmentCount: departments.length,
+      departments,
+      archivedAt: row.archived_at ?? null,
+      status: normalizeLocationStatus(row.location_status, row.archived_at),
+    };
+  }) satisfies FacilityManagementItem[];
 
   logFacilityTenantDebug("load-facilities-for-tenant", {
     tenantId,
@@ -395,7 +448,7 @@ export function filterFacilitiesBySearch(
   if (!q) return facilities;
 
   return facilities.filter((facility) => {
-    const haystack = [facility.name, facility.address, facility.facilityType, facility.phone]
+    const haystack = [facility.name, facility.address, facility.facilityType, facility.phone, facility.clientName]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();

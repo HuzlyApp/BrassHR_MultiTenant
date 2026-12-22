@@ -16,6 +16,11 @@ import {
 import AccountCheckbox from "../account/components/AccountCheckbox";
 import { validateFacilityLocationFields } from "@/lib/facilities/address";
 import type { FacilityFormInput, FacilityListItem } from "@/lib/facilities/types";
+import { LOCATION_RADIUS_METERS, LOCATION_STATUSES, LOCATION_TIMEZONES, normalizeLocationStatus } from "@/lib/facilities/location-fields";
+import LocationDepartmentsEditor, {
+  draftsToDepartments,
+  type LocationDepartmentDraft,
+} from "@/app/admin_recruiter/facilities/LocationDepartmentsEditor";
 import { useAddressAutocomplete } from "@/lib/mapbox/use-address-autocomplete";
 import type { AddressSuggestion } from "@/lib/mapbox/address-validation-types";
 import { formatPhoneNumber, normalizePhoneInput } from "@/lib/phone";
@@ -49,6 +54,9 @@ const EMPTY_FORM: FacilityFormInput = {
   email: "",
   contactPerson: "",
   notes: "",
+  timezone: "America/New_York",
+  clockInRadiusMeters: 150,
+  status: "active",
 };
 
 type StateRow = { code: string; name: string };
@@ -75,6 +83,7 @@ export default function CreateFacilityModal({
   const [cityOptions, setCityOptions] = useState<string[]>([]);
   const [locationLoading, setLocationLoading] = useState(true);
   const [citiesLoading, setCitiesLoading] = useState(false);
+  const [departmentDrafts, setDepartmentDrafts] = useState<LocationDepartmentDraft[]>([{ name: "", positions: "" }]);
 
   const addressAutocomplete = useAddressAutocomplete(form.streetAddress, {
     city: form.city,
@@ -85,6 +94,7 @@ export default function CreateFacilityModal({
   useEffect(() => {
     if (!open) return;
     setForm({ ...EMPTY_FORM, clientId: initialClientId });
+    setDepartmentDrafts([{ name: "", positions: "" }]);
     setErrors({});
     setDuplicateFacility(null);
     setAssigningDuplicate(false);
@@ -257,7 +267,7 @@ export default function CreateFacilityModal({
     }
     const nameError = validateClientCompanyName(
       form.name,
-      hideClientOrganization ? "Work site name" : "Facility name"
+      hideClientOrganization ? "Work site name" : "Location name"
     );
     if (nameError) nextErrors.name = nameError;
     if (!form.streetAddress.trim()) nextErrors.streetAddress = "Street address is required.";
@@ -285,6 +295,10 @@ export default function CreateFacilityModal({
         phone: form.phone ? normalizePhoneInput(form.phone) : "",
         email: form.email?.trim().toLowerCase() ?? "",
         assignToWorker: workerId ? assignToCandidate : false,
+        timezone: form.timezone || "America/New_York",
+        clockInRadiusMeters: form.clockInRadiusMeters ?? 150,
+        departments: draftsToDepartments(departmentDrafts),
+        status: normalizeLocationStatus(form.status),
       };
       if (workerId) payload.workerId = workerId;
 
@@ -323,17 +337,17 @@ export default function CreateFacilityModal({
         json.assigned
           ? hideClientOrganization
             ? "Work site created and assigned successfully."
-            : "Facility created and assigned successfully."
+            : "Location created and assigned successfully."
           : hideClientOrganization
             ? "Work site created successfully."
-            : "Facility created successfully."
+            : "Location created successfully."
       );
       if (json.addressWarning) toast(json.addressWarning, { icon: "⚠️", duration: 10000 });
       onSuccess({ assigned: Boolean(json.assigned), facilityId: json.facility?.id });
       onClose();
     } catch (error) {
       console.error("[CreateFacilityModal] create error", error);
-      toast.error("Failed to create facility.");
+      toast.error(hideClientOrganization ? "Failed to create work site." : "Failed to create location.");
     } finally {
       setSubmitting(false);
     }
@@ -370,13 +384,13 @@ export default function CreateFacilityModal({
       >
         <div className="flex shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-white px-8 py-6">
           <h2 id="create-facility-title" className="text-2xl font-semibold leading-none text-[#1F2937]">
-            {hideClientOrganization ? "Create Work Site" : "Create Facility"}
+            {hideClientOrganization ? "Create Work Site" : "Add Location"}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-black text-white"
-            aria-label={hideClientOrganization ? "Close create work site modal" : "Close create facility modal"}
+            aria-label={hideClientOrganization ? "Close create work site modal" : "Close add location modal"}
           >
             <X className="h-7 w-7" />
           </button>
@@ -413,13 +427,13 @@ export default function CreateFacilityModal({
                 {errors.clientId ? <span role="alert" className="mt-1 block text-xs text-red-600">{errors.clientId}</span> : null}
               </label>
               {clientLoadError ? <p role="alert" className="text-sm text-red-600">{clientLoadError}</p> : null}
-              {!clientLoadError && clientOptions.length === 0 ? <p className="text-xs text-[#64748B]">Create a client organization before creating a facility.</p> : null}
+              {!clientLoadError && clientOptions.length === 0 ? <p className="text-xs text-[#64748B]">Create a client organization before adding a location.</p> : null}
             </>
           )}
 
           <div>
           <TextField
-            label={hideClientOrganization ? "Work Site Name" : "Facility Name"}
+            label={hideClientOrganization ? "Work Site Name" : "Location name"}
             required
             value={form.name}
             onChange={(value) => updateField("name", value)}
@@ -535,6 +549,51 @@ export default function CreateFacilityModal({
             />
           </div>
 
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <label className="block">
+              <FieldLabel>Time zone</FieldLabel>
+              <select
+                className={FIELD}
+                aria-label="Time zone"
+                value={form.timezone ?? "America/New_York"}
+                onChange={(event) => updateField("timezone", event.target.value)}
+              >
+                {LOCATION_TIMEZONES.map((zone) => (
+                  <option key={zone.value} value={zone.value}>{zone.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <FieldLabel>Clock-in radius (geofence)</FieldLabel>
+              <select
+                className={FIELD}
+                aria-label="Clock-in radius"
+                value={form.clockInRadiusMeters ?? 150}
+                onChange={(event) => updateField("clockInRadiusMeters", Number(event.target.value))}
+              >
+                {LOCATION_RADIUS_METERS.map((radius) => (
+                  <option key={radius} value={radius}>{radius} m</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <LocationDepartmentsEditor value={departmentDrafts} onChange={setDepartmentDrafts} />
+
+          <label className="block">
+            <FieldLabel>Status</FieldLabel>
+            <select
+              className={FIELD}
+              aria-label="Status"
+              value={normalizeLocationStatus(form.status)}
+              onChange={(event) => updateField("status", normalizeLocationStatus(event.target.value))}
+            >
+              {LOCATION_STATUSES.map((status) => (
+                <option key={status.value} value={status.value}>{status.label}</option>
+              ))}
+            </select>
+          </label>
+
           <label className="block">
             <FieldLabel>Notes</FieldLabel>
             <textarea
@@ -571,7 +630,7 @@ export default function CreateFacilityModal({
             disabled={submitting}
             className="inline-flex h-10 items-center justify-center rounded-lg bg-(--brand-primary) px-5 text-sm font-medium text-white disabled:opacity-60"
           >
-            {submitting ? "Creating..." : hideClientOrganization ? "Create Work Site" : "Create Facility"}
+            {submitting ? "Creating..." : hideClientOrganization ? "Create Work Site" : "Add Location"}
           </button>
         </div>
       </form>

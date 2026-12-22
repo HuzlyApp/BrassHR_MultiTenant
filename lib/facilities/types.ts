@@ -11,6 +11,10 @@ export type FacilityFormInput = {
   email?: string;
   contactPerson?: string;
   notes?: string;
+  timezone?: string;
+  clockInRadiusMeters?: number;
+  departments?: Array<{ name: string; positions: string[] }>;
+  status?: "active" | "inactive";
 };
 
 export type FacilityListItem = {
@@ -62,6 +66,7 @@ export type DuplicateFacilityResult = {
 
 export type FacilityManagementItem = {
   clientId?: string;
+  clientName?: string | null;
   id: string;
   name: string;
   address: string | null;
@@ -69,6 +74,12 @@ export type FacilityManagementItem = {
   facilityType: string | null;
   createdAt: string;
   assignedCount: number;
+  timezone?: string | null;
+  clockInRadiusMeters?: number | null;
+  departmentCount?: number;
+  departments?: Array<{ name: string; positions: string[] }>;
+  archivedAt?: string | null;
+  status?: "active" | "inactive";
 };
 
 export type FacilityAssignedWorker = {

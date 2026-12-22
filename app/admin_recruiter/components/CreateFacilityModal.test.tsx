@@ -13,7 +13,7 @@ vi.mock("@/lib/supabase-browser", () => ({ supabaseBrowser: { from: (table: stri
 } } }));
 beforeEach(() => { mocks.fetch.mockReset().mockResolvedValue({ ok: true, json: async () => ({ clients: [{ id: clientId, name: "Client One" }], facility: { id: "facility" }, assigned: false }) }); vi.stubGlobal("fetch", mocks.fetch); });
 async function fill(zip: string) {
-  fireEvent.change(screen.getByLabelText(/Facility Name/), { target: { value: "Facility" } });
+  fireEvent.change(screen.getByLabelText(/Location name/), { target: { value: "Facility" } });
   fireEvent.change(screen.getByLabelText("Primary Address / Street Address"), { target: { value: "123 Main Street" } });
   await screen.findByRole("option", { name: "North Carolina" });
   fireEvent.change(screen.getByLabelText("State"), { target: { value: "North Carolina" } });
@@ -28,27 +28,43 @@ describe("facility client and ZIP", () => {
     render(<CreateFacilityModal open initialClientId={clientId} onClose={vi.fn()} onSuccess={vi.fn()} />);
     await screen.findByRole("option", {name: "Client One"});
     await fill("27601");
-    fireEvent.click(screen.getByRole("button", {name: "Create Facility"}));
+    fireEvent.click(screen.getByRole("button", {name: "Add Location"}));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(warning, expect.objectContaining({duration: 10000})));
   });
   it("requires choosing a tenant client", async () => {
     render(<CreateFacilityModal open onClose={vi.fn()} onSuccess={vi.fn()} />);
     await screen.findByRole("option", { name: "Client One" });
-    fireEvent.click(screen.getByRole("button", { name: "Create Facility" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Location" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Choose a client organization.");
   });
   it("rejects a short ZIP and sends the selected client for a valid address", async () => {
     render(<CreateFacilityModal open initialClientId={clientId} onClose={vi.fn()} onSuccess={vi.fn()} />);
     await screen.findByRole("option", { name: "Client One" });
     await fill("12");
-    fireEvent.click(screen.getByRole("button", { name: "Create Facility" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Location" }));
     expect(screen.getByText("Enter a valid 5-digit ZIP code or ZIP+4.")).toBeInTheDocument();
     expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(0);
     fireEvent.change(screen.getByLabelText(/ZIP/), { target: { value: "27601-1234" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create Facility" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Location" }));
     await waitFor(() => expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1));
     const payload = JSON.parse(mocks.fetch.mock.calls.find(([, options]) => options?.method === "POST")![1].body as string);
     expect(payload.clientId).toBe(clientId);
+    expect(payload.timezone).toBe("America/New_York");
+    expect(payload.clockInRadiusMeters).toBe(150);
+    expect(payload.status).toBe("active");
+    expect(screen.getByLabelText("Status")).toHaveValue("active");
+    expect(screen.getByRole("option", { name: "Active" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Inactive" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Time zone")).toBeInTheDocument();
+    expect(screen.getByLabelText("Clock-in radius")).toBeInTheDocument();
+    expect(screen.getByLabelText("Department 1")).toBeInTheDocument();
+    expect(screen.getByLabelText(/ZIP/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Phone Number")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "inactive" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Location" }));
+    await waitFor(() => expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(2));
+    const inactivePayload = JSON.parse(mocks.fetch.mock.calls.filter(([, options]) => options?.method === "POST")[1][1].body as string);
+    expect(inactivePayload.status).toBe("inactive");
   });
 });
 
@@ -59,12 +75,12 @@ describe("invalid facility phone input (BUG-577)", () => {
     await screen.findByRole("option",{name:"Client One"});await fill("27601");
     fireEvent.change(screen.getByLabelText(/Phone Number/),{target:{value:phone}});
     expect(screen.getByLabelText(/Phone Number/)).toHaveValue(phone);
-    fireEvent.click(screen.getByRole("button",{name:"Create Facility"}));
+    fireEvent.click(screen.getByRole("button",{name:"Add Location"}));
     expect(screen.getByText(/Phone number cannot contain letters|Enter a valid 10-digit US phone number/)).toBeInTheDocument();
     expect(mocks.fetch.mock.calls.filter(([,options])=>options?.method==="POST")).toHaveLength(0);
     expect(success).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/Phone Number/),{target:{value:""}});
-    fireEvent.click(screen.getByRole("button",{name:"Create Facility"}));
+    fireEvent.click(screen.getByRole("button",{name:"Add Location"}));
     await waitFor(()=>expect(success).toHaveBeenCalledOnce());
   });
 });

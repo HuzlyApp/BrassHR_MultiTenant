@@ -1102,7 +1102,7 @@ function CoverageDayCell({
           </div>
         ) : null}
 
-        {(selectMode || selected) && onToggleSelect ? (
+        {onToggleSelect ? (
           <button
             type="button"
             aria-label={selected ? "Unselect cell" : "Select cell"}
@@ -1116,13 +1116,19 @@ function CoverageDayCell({
                 ? { borderColor: BRAND_PRIMARY, backgroundColor: BRAND_PRIMARY }
                 : undefined
             }
-            className={`absolute bottom-1.5 right-1.5 z-10 flex h-4 w-4 cursor-pointer items-center justify-center rounded-[4px] border-[1.5px] transition ${
+            className={`absolute z-20 cursor-pointer items-center justify-center rounded-[4px] border-[1.5px] transition ${
+              compact ? "bottom-[3px] right-[3px] h-[13px] w-[13px]" : "bottom-1.5 right-1.5 h-4 w-4"
+            } ${
+              selected || selectMode
+                ? "flex"
+                : "hidden group-hover:flex group-focus-within:flex"
+            } ${
               selected
                 ? "text-white"
                 : "border-[#94A3B8] bg-white text-transparent hover:border-[color:var(--brand-primary,#BC8B41)]"
             }`}
           >
-            <Check className="h-3 w-3" />
+            <Check className={compact ? "h-2.5 w-2.5" : "h-3 w-3"} />
           </button>
         ) : null}
 

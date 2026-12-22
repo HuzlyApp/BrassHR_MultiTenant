@@ -70,8 +70,15 @@ describe("SchedulePublishModal", () => {
     expect(await screen.findByRole("heading", { name: "Review & publish" })).toBeInTheDocument();
     expect(screen.getByText("Assigned Devon Brooks to RN shift")).toBeInTheDocument();
     expect(screen.getByText("2 of 2 selected · 1 worker will be notified")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select Assigned Devon Brooks to RN shift" }).className).toContain("rounded-[4px]");
 
-    fireEvent.change(screen.getByLabelText("Publish scope"), { target: { value: "location:loc-1" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Offered CNA shift to 3 workers" }));
+    expect(screen.getByText("1 of 2 selected · 1 worker will be notified")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Offered CNA shift to 3 workers" }));
+    expect(screen.getByText("2 of 2 selected · 1 worker will be notified")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Publish scope" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Location: Raleigh Main Campus (1)" }));
     expect(screen.getByText("1 of 2 selected · 1 worker will be notified")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "SMS" }));

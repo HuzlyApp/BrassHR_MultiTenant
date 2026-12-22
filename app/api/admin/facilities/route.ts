@@ -7,6 +7,7 @@ import { createFacility, ensureSmbCompanyClient, validateFacilityFormInput } fro
 import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import { verifyFacilityPostalCityMatch } from "@/lib/facilities/postal-verification";
 import type { CreateFacilityResult, FacilityFormInput } from "@/lib/facilities/types";
+import { normalizeClockInRadius, normalizeLocationStatus, normalizeLocationTimezone, parseLocationDepartments } from "@/lib/facilities/location-fields";
 import { resolveWorkerContext } from "@/lib/facilities/worker-access";
 import { resolveStaffFacilityTenantContext } from "@/lib/facilities/staff-tenant-access";
 import { ServiceAreaDeniedError } from "@/lib/service-area/errors";
@@ -28,6 +29,10 @@ function parseFacilityInput(body: Record<string, unknown>): FacilityFormInput {
     email: body.email != null ? String(body.email) : undefined,
     contactPerson: body.contactPerson != null ? String(body.contactPerson) : undefined,
     notes: body.notes != null ? String(body.notes) : undefined,
+    timezone: normalizeLocationTimezone(body.timezone),
+    clockInRadiusMeters: normalizeClockInRadius(body.clockInRadiusMeters ?? 150),
+    departments: parseLocationDepartments(body.departments),
+    status: normalizeLocationStatus(body.status),
   };
 }
 

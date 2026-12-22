@@ -4,11 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
-import { Plus, Search } from "lucide-react";
+import { ChevronDown, HelpCircle, Plus, Search } from "lucide-react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import LinkExistingFacility from "./LinkExistingFacility";
-import FacilityCard from "./FacilityCard";
 import CreateFacilityModal from "@/app/admin_recruiter/components/CreateFacilityModal";
+import LocationClientFilter from "./LocationClientFilter";
+import LocationDepartmentsEditor, {
+  departmentsToDrafts,
+  draftsToDepartments,
+  type LocationDepartmentDraft,
+} from "./LocationDepartmentsEditor";
+import { LOCATION_RADIUS_METERS, LOCATION_STATUSES, LOCATION_TIMEZONES, locationStatusLabel, locationTimezoneShort, normalizeLocationStatus, splitFacilityAddress, type LocationStatus } from "@/lib/facilities/location-fields";
 import AssignCandidateToFacilityModal from "@/app/admin_recruiter/components/AssignCandidateToFacilityModal";
 import { CandidatesViewToggle } from "@/app/admin_recruiter/components/CandidatesListShell";
 import { CandidateListAvatar } from "@/app/admin_recruiter/components/CandidateListAvatar";
@@ -25,19 +31,7 @@ import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 import FacilityRoster from "./FacilityRoster";
 
 const BRAND_ICON = "var(--brand-primary)";
-const FACILITY_CARD_GRID_CLASS = "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3";
 const CANDIDATE_CARD_GRID_CLASS = "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3";
-
-function formatDate(iso: string | null | undefined) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-US", { timeZone: "America/New_York", 
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function titleCaseStatus(value: string | null | undefined) {
   const v = (value || "").trim();
@@ -51,12 +45,16 @@ function workerName(worker: FacilityAssignedWorker) {
   return name || "Unnamed candidate";
 }
 
-function FacilityCardSkeleton() {
+function LocationTableSkeleton() {
   return (
-    <div className="animate-pulse rounded-xl border border-[#E5E7EB] bg-white p-4">
-      <div className="mb-3 h-5 w-2/3 rounded bg-[#E5E7EB]" />
-      <div className="mb-2 h-4 w-full rounded bg-[#F3F4F6]" />
-      <div className="h-4 w-1/2 rounded bg-[#F3F4F6]" />
+    <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+      {Array.from({ length: 4 }).map((_, index) => (
+        <div key={`location-skeleton-${index}`} className="flex animate-pulse gap-4 border-b border-[#F1F5F9] px-5 py-4 last:border-b-0">
+          <div className="h-4 w-1/4 rounded bg-[#E5E7EB]" />
+          <div className="h-4 w-1/5 rounded bg-[#F3F4F6]" />
+          <div className="h-4 w-1/3 rounded bg-[#F3F4F6]" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -330,6 +328,9 @@ export default function FacilitiesPage() {
   const { canEdit: canEditOrganization, canDelete: canDeleteOrganization, edition } = useModulePermission("organization");
   const isSmb = edition === "smb";
   const [facilities, setFacilities] = useState<FacilityManagementItem[]>([]);
+  const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
+  const [clientFilter, setClientFilter] = useState(clientId || "all");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [loadingFacilities, setLoadingFacilities] = useState(true);
   const [facilitiesError, setFacilitiesError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -344,6 +345,10 @@ export default function FacilitiesPage() {
   const [editingFacility, setEditingFacility] = useState(false);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
+  const [editTimezone, setEditTimezone] = useState("America/New_York");
+  const [editRadius, setEditRadius] = useState(150);
+  const [editStatus, setEditStatus] = useState<LocationStatus>("active");
+  const [editDepartments, setEditDepartments] = useState<LocationDepartmentDraft[]>([{ name: "", positions: "" }]);
   const [mutationBusy, setMutationBusy] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [showAssignCandidateModal, setShowAssignCandidateModal] = useState(false);
@@ -359,12 +364,14 @@ export default function FacilitiesPage() {
       const res = await fetch(`/api/admin/facilities?${query}`, { cache: "no-store" });
       const json = (await res.json()) as {
         facilities?: FacilityManagementItem[];
+        clients?: Array<{ id: string; name: string }>;
         error?: string;
       };
-      if (!res.ok) throw new Error(json.error || "Unable to load facilities.");
+      if (!res.ok) throw new Error(json.error || "Unable to load locations.");
       setFacilities(json.facilities ?? []);
+      setClients(json.clients ?? []);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to load facilities.";
+      const message = error instanceof Error ? error.message : "Unable to load locations.";
       console.error("[FacilitiesPage] load facilities failed", error);
       setFacilitiesError(message);
       setFacilities([]);
@@ -407,10 +414,31 @@ export default function FacilitiesPage() {
     void loadAssignments(selectedFacilityId);
   }, [selectedFacilityId, loadAssignments]);
 
-  const filteredFacilities = useMemo(
-    () => filterFacilitiesBySearch(facilities, searchQuery),
-    [facilities, searchQuery]
-  );
+  const filteredFacilities = useMemo(() => {
+    const searched = filterFacilitiesBySearch(facilities, searchQuery);
+    if (isSmb || clientFilter === "all") return searched;
+    return searched.filter((facility) => facility.clientId === clientFilter);
+  }, [facilities, searchQuery, clientFilter, isSmb]);
+
+  const locationGroups = useMemo(() => {
+    if (isSmb) {
+      return [{ id: "all", name: "Locations", locations: filteredFacilities }];
+    }
+    const groups = new Map<string, { id: string; name: string; locations: FacilityManagementItem[] }>();
+    for (const facility of filteredFacilities) {
+      const id = facility.clientId || "unassigned";
+      const name = facility.clientName || clients.find((client) => client.id === facility.clientId)?.name || "Unassigned";
+      const group = groups.get(id) ?? { id, name, locations: [] };
+      group.locations.push(facility);
+      groups.set(id, group);
+    }
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [clients, filteredFacilities, isSmb]);
+
+  const clientCount = useMemo(() => {
+    if (clients.length > 0) return clients.length;
+    return new Set(facilities.map((facility) => facility.clientId).filter(Boolean)).size;
+  }, [clients, facilities]);
 
   async function unassignWorker() {
     if (!selectedFacilityId || !assignmentToRemove || unassigning) return;
@@ -441,13 +469,27 @@ export default function FacilitiesPage() {
     setMutationBusy(true);
     setMutationError(null);
     try {
-      const response = await fetch(`/api/admin/facilities/${encodeURIComponent(selectedFacility.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, name: editName, phone: editPhone }) });
+      const response = await fetch(`/api/admin/facilities/${encodeURIComponent(selectedFacility.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(action === "edit"
+          ? {
+              action,
+              name: editName,
+              phone: editPhone,
+              timezone: editTimezone,
+              clockInRadiusMeters: editRadius,
+              status: editStatus,
+              departments: draftsToDepartments(editDepartments),
+            }
+          : { action, name: editName, phone: editPhone }),
+      });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Could not update facility.");
+      if (!response.ok) throw new Error(payload.error || "Could not update location.");
       setEditingFacility(false);
       await loadFacilities();
-      toast.success(action === "edit" ? "Facility updated." : action === "archive" ? "Facility archived." : "Facility restored.");
-    } catch (error) { setMutationError(error instanceof Error ? error.message : "Could not update facility."); }
+      toast.success(action === "edit" ? "Location updated." : action === "archive" ? "Location archived." : "Location restored.");
+    } catch (error) { setMutationError(error instanceof Error ? error.message : "Could not update location."); }
     finally { setMutationBusy(false); }
   }
 
@@ -461,23 +503,36 @@ export default function FacilitiesPage() {
     if (facilities.length === 0) {
       return isSmb
         ? "No work sites found. Create a work site to get started."
-        : "No facilities found. Create a facility to get started.";
+        : "No locations found. Add a location to get started.";
     }
-    if (searchQuery.trim()) {
-      return isSmb ? "No work sites match your search." : "No facilities match your search.";
+    if (searchQuery.trim() || (!isSmb && clientFilter !== "all")) {
+      return isSmb ? "No work sites match your search." : "No locations match your search.";
     }
-    return isSmb ? "No work sites found." : "No facilities found.";
-  }, [facilities.length, isSmb, searchQuery]);
+    return isSmb ? "No work sites found." : "No locations found.";
+  }, [clientFilter, facilities.length, isSmb, searchQuery]);
 
   return (
-    <div className="min-w-0 overflow-x-hidden px-4 pb-6 pt-4 sm:px-5 sm:pb-8 sm:pt-5 lg:px-8">
-      <div className="mb-5 flex flex-col gap-4 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
+    <div className="min-w-0 overflow-x-hidden px-4 pb-8 pt-5 sm:px-6 sm:pb-10 sm:pt-6 lg:px-8">
+      <div className="mb-6 flex flex-col gap-4 sm:mb-7 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
-            {isSmb ? "Work Sites" : "Locations"}
-          </h1>
+          <p className="text-xs font-medium text-[#64748B]">{isSmb ? "Locations" : "Clients"}</p>
+          <div className="mt-1 flex items-center gap-2">
+            <h1 className={CANDIDATES_PAGE_TITLE_CLASS} style={CANDIDATES_PAGE_TITLE_STYLE}>
+              {isSmb ? "Work Sites" : "Locations"}
+            </h1>
+            <span
+              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#94A3B8]"
+              title={isSmb ? "Location › Department › Position" : "Client › Location › Department › Position"}
+            >
+              <HelpCircle className="h-4 w-4" />
+            </span>
+          </div>
           <p className={CANDIDATES_PAGE_SUBTITLE_CLASS} style={CANDIDATES_PAGE_SUBTITLE_STYLE}>
-            {isSmb ? "View work sites and assigned workers" : "View locations and assigned workers"}
+            {loadingFacilities
+              ? isSmb ? "Loading work sites" : "Loading locations"
+              : isSmb
+                ? `${facilities.length} ${facilities.length === 1 ? "Work Site" : "Work Sites"}`
+                : `${facilities.length} ${facilities.length === 1 ? "Location" : "Locations"} across ${clientCount} ${clientCount === 1 ? "client" : "clients"}`}
           </p>
         </div>
         {canEditOrganization ? (
@@ -491,31 +546,31 @@ export default function FacilitiesPage() {
             className="hidden h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-(--brand-primary) px-4 text-sm font-semibold text-white transition hover:opacity-90 sm:inline-flex"
           >
             <Plus className="h-4 w-4 shrink-0" />
-            {isSmb ? "Add Work Site" : "Create Facility"}
+            {isSmb ? "Add Work Site" : "Add Location"}
           </button>
           </div>
         ) : null}
       </div>
 
-      <div className="mb-4 flex flex-col gap-2 sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        {/* Search first on mobile; middle on desktop */}
-        <div className="relative order-1 min-w-0 w-full sm:order-2 sm:max-w-md sm:flex-1">
+      <div className="mb-5 flex flex-col gap-3 sm:mb-6 lg:flex-row lg:items-center">
+        {isSmb ? null : (
+          <LocationClientFilter value={clientFilter} clients={clients} onChange={setClientFilter} />
+        )}
+        <div className="relative min-w-0 w-full lg:max-w-md lg:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
           <input
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder={isSmb ? "Search work sites" : "Search locations"}
-            className="h-11 w-full rounded-lg border border-[#D8E0EA] bg-white py-2 pl-9 pr-3 text-base text-black outline-none placeholder:text-[#94A3B8] focus:border-(--brand-primary) focus:bg-white focus:text-black sm:h-10 sm:text-sm"
+            placeholder={isSmb ? "Search work sites or cities" : "Search Locations or cities"}
+            className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white py-2 pl-9 pr-3 text-sm text-black outline-none placeholder:text-[#94A3B8] focus:border-(--brand-primary)"
           />
         </div>
-
-        {/* Mobile: Archive left + Create right on one row. Desktop: Archive only (Create stays in page header). */}
-        <div className="order-2 grid grid-cols-2 gap-2 sm:order-1 sm:contents">
+        <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
           <button
             type="button"
             aria-pressed={showArchived}
-            className="inline-flex h-11 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-2 text-center text-xs font-medium text-[#0F172A] sm:h-auto sm:justify-start sm:px-3 sm:py-2 sm:text-left sm:text-sm"
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#0F172A]"
             onClick={() => {
               setShowArchived((value) => !value);
               setEditingFacility(false);
@@ -525,28 +580,25 @@ export default function FacilitiesPage() {
             {showArchived
               ? isSmb
                 ? "Show active work sites"
-                : "Show active facilities"
+                : "Show active locations"
               : isSmb
                 ? "Show archived work sites"
-                : "Show archived facilities"}
+                : "Show archived locations"}
           </button>
           {canEditOrganization ? (
             <button
               type="button"
               onClick={() => setShowCreateModal(true)}
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-(--brand-primary) px-2 text-xs font-semibold text-white transition hover:opacity-90 sm:hidden"
-              aria-label={isSmb ? "Add Work Site" : "Create Facility"}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-(--brand-primary) px-3 text-sm font-semibold text-white sm:hidden"
+              aria-label={isSmb ? "Add Work Site" : "Add Location"}
             >
               <Plus className="h-4 w-4 shrink-0" />
-              <span>{isSmb ? "Add Work Site" : "Create Facility"}</span>
+              <span>{isSmb ? "Add Work Site" : "Add Location"}</span>
             </button>
           ) : null}
-        </div>
-
-        <div className="order-3 text-sm text-[#64748B] sm:shrink-0">
-          {loadingFacilities
-            ? "Loading..."
-            : `${filteredFacilities.length} ${isSmb ? "work sites" : "facilities"}`}
+          <div className="text-sm text-[#64748B]">
+            {loadingFacilities ? "Loading..." : `${filteredFacilities.length} shown`}
+          </div>
         </div>
       </div>
 
@@ -556,38 +608,96 @@ export default function FacilitiesPage() {
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-4 sm:gap-6">
-        <section className="rounded-xl border border-[#E5E7EB] bg-white p-3 sm:p-4 lg:p-5">
-          <h2 className="mb-3 text-base font-semibold text-[#111827] sm:mb-4 sm:text-lg">
-            {isSmb ? "All Work Sites" : "All Facilities"}
-          </h2>
-
+      <div className="flex flex-col gap-5 sm:gap-6">
+        <section>
           {loadingFacilities ? (
-            <div className={FACILITY_CARD_GRID_CLASS}>
-              {Array.from({ length: 4 }).map((_, index) => (
-                <FacilityCardSkeleton key={`facility-skeleton-${index}`} />
-              ))}
-            </div>
+            <LocationTableSkeleton />
           ) : filteredFacilities.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-6 py-10 text-center text-sm text-[#6B7280]">
+            <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-white px-6 py-12 text-center text-sm text-[#6B7280]">
               {facilitiesEmptyMessage}
             </div>
           ) : (
-            <div className={FACILITY_CARD_GRID_CLASS}>
-              {filteredFacilities.map((facility) => {
-                const selected = facility.id === selectedFacilityId;
+            <div className="space-y-4">
+              {locationGroups.map((group) => {
+                const collapsed = Boolean(collapsedGroups[group.id]);
+                const activeCount = group.locations.filter((location) => location.status !== "inactive").length;
                 return (
-                  <FacilityCard key={facility.id} facility={facility} selected={selected} disabled={mutationBusy}
-                    onClick={() => { setSelectedFacilityId(facility.id); setEditingFacility(false); setMutationError(null); }}>
-                      {facility.facilityType ? (
-                        <span className="rounded-full bg-[#F3F4F6] px-2 py-1">{facility.facilityType}</span>
-                      ) : null}
-                      <span className="rounded-full bg-[#ECFDF5] px-2 py-1 text-[#047857]">
-                        <span className="sm:hidden">Workers: {facility.assignedCount}</span>
-                        <span className="hidden sm:inline">Assigned workers: {facility.assignedCount}</span>
-                      </span>
-                      <span className="text-[#94A3B8] sm:text-[#64748B]">Created {formatDate(facility.createdAt)}</span>
-                  </FacilityCard>
+                  <div key={group.id} className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+                    {isSmb ? null : (
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-3 border-b border-[#E5E7EB] bg-[#F8FAFC] px-4 py-3 text-left sm:px-5"
+                        aria-expanded={!collapsed}
+                        onClick={() => setCollapsedGroups((current) => ({ ...current, [group.id]: !current[group.id] }))}
+                      >
+                        <ChevronDown className={`h-4 w-4 shrink-0 text-[#64748B] transition ${collapsed ? "-rotate-90" : ""}`} />
+                        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#0F172A]">{group.name}</span>
+                        <span className="text-xs text-[#64748B]">{activeCount} active</span>
+                        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-2 text-xs font-medium text-[#334155]">{group.locations.length}</span>
+                      </button>
+                    )}
+                    {collapsed ? null : (
+                      <div className="overflow-x-auto">
+                        <table className="min-w-[760px] w-full border-collapse">
+                          <thead>
+                            <tr className="border-b border-[#E5E7EB] text-left text-xs font-medium uppercase tracking-[0.04em] text-[#64748B]">
+                              <th className="px-4 py-3 sm:px-5">Location</th>
+                              {isSmb ? null : <th className="px-4 py-3">Client</th>}
+                              <th className="px-4 py-3">Address · city</th>
+                              <th className="px-4 py-3 text-right">Departments</th>
+                              <th className="px-4 py-3 text-right">Active workers</th>
+                              <th className="px-4 py-3 sm:pr-5">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {group.locations.map((facility) => {
+                              const selected = facility.id === selectedFacilityId;
+                              const address = splitFacilityAddress(facility.address);
+                              const inactive = facility.status === "inactive" || Boolean(facility.archivedAt);
+                              return (
+                                <tr
+                                  key={facility.id}
+                                  className={`cursor-pointer border-b border-[#F1F5F9] last:border-b-0 ${selected ? "bg-[#F0FDFA]" : "hover:bg-[#F8FAFC]"}`}
+                                  onClick={() => { setSelectedFacilityId(facility.id); setEditingFacility(false); setMutationError(null); }}
+                                >
+                                  <td className="px-4 py-3.5 sm:px-5">
+                                    <button
+                                      type="button"
+                                      disabled={mutationBusy}
+                                      aria-pressed={selected}
+                                      className="text-left text-sm font-semibold text-[#0F172A]"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        setSelectedFacilityId(facility.id);
+                                        setEditingFacility(false);
+                                        setMutationError(null);
+                                      }}
+                                    >
+                                      {facility.name}
+                                    </button>
+                                  </td>
+                                  {isSmb ? null : <td className="px-4 py-3.5 text-sm text-[#334155]">{facility.clientName || group.name}</td>}
+                                  <td className="px-4 py-3.5">
+                                    <div className="text-sm text-[#0F172A]">{address.street}</div>
+                                    <div className="mt-0.5 text-xs text-[#64748B]">
+                                      {[address.locality, locationTimezoneShort(facility.timezone)].filter(Boolean).join(" · ")}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3.5 text-right text-sm tabular-nums text-[#334155]">{facility.departmentCount ?? facility.departments?.length ?? 0}</td>
+                                  <td className="px-4 py-3.5 text-right text-sm tabular-nums text-[#334155]">{facility.assignedCount}</td>
+                                  <td className="px-4 py-3.5 sm:pr-5">
+                                    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${inactive ? "bg-[#F1F5F9] text-[#475569]" : "bg-[#ECFDF5] text-[#047857]"}`}>
+                                      {locationStatusLabel(inactive ? "inactive" : "active")}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -599,7 +709,7 @@ export default function FacilitiesPage() {
             <div className="rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-4 py-8 text-center text-sm text-[#6B7280] sm:px-6 sm:py-10">
               {isSmb
                 ? "Select a work site to view its applicants, workers, and managers."
-                : "Select a facility to view its applicants, workers, and managers."}
+                : "Select a location to view its departments, applicants, workers, and managers."}
             </div>
           ) : (
             <>
@@ -625,11 +735,15 @@ export default function FacilitiesPage() {
                             onClick={() => {
                               setEditName(selectedFacility.name);
                               setEditPhone(selectedFacility.phone || "");
+                              setEditTimezone(selectedFacility.timezone || "America/New_York");
+                              setEditRadius(selectedFacility.clockInRadiusMeters || 150);
+                              setEditStatus(normalizeLocationStatus(selectedFacility.status, selectedFacility.archivedAt));
+                              setEditDepartments(departmentsToDrafts(selectedFacility.departments));
                               setEditingFacility(true);
                               setMutationError(null);
                             }}
                           >
-                            Edit facility
+                            Edit location
                           </button>
                         ) : null}
                         <button
@@ -638,7 +752,7 @@ export default function FacilitiesPage() {
                           className="inline-flex h-10 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#0F172A] disabled:opacity-50 sm:h-auto sm:py-2"
                           onClick={() => void updateFacility(showArchived ? "restore" : "archive")}
                         >
-                          {showArchived ? "Restore facility" : "Archive facility"}
+                          {showArchived ? "Restore location" : "Archive location"}
                         </button>
                       </div>
                     ) : null}
@@ -648,11 +762,53 @@ export default function FacilitiesPage() {
 
               {mutationError ? <p role="alert" className="mb-4 text-sm text-red-700">{mutationError}</p> : null}
               {editingFacility && canEditOrganization ? <form className="mb-4 space-y-3 rounded-lg border p-4" onSubmit={(event) => { event.preventDefault(); void updateFacility("edit"); }}>
-                <label className="block text-sm">Facility name<input required maxLength={120} className="mt-1 block w-full rounded border px-3 py-2" value={editName} onChange={(event) => { setEditName(event.target.value); setMutationError(null); }} /></label>
+                <label className="block text-sm">Location name<input required maxLength={120} className="mt-1 block w-full rounded border px-3 py-2" value={editName} onChange={(event) => { setEditName(event.target.value); setMutationError(null); }} /></label>
                 <label className="block text-sm">Phone<input type="tel" className="mt-1 block w-full rounded border px-3 py-2" value={editPhone} onChange={(event) => { setEditPhone(event.target.value); setMutationError(null); }} /></label>
-                <button type="submit" disabled={mutationBusy} className="rounded border px-3 py-2 text-sm">{mutationBusy ? "Saving…" : "Save facility"}</button>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <label className="block text-sm">Time zone
+                    <select className="mt-1 block w-full rounded border px-3 py-2" value={editTimezone} onChange={(event) => setEditTimezone(event.target.value)}>
+                      {LOCATION_TIMEZONES.map((zone) => <option key={zone.value} value={zone.value}>{zone.label}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-sm">Clock-in radius
+                    <select className="mt-1 block w-full rounded border px-3 py-2" value={editRadius} onChange={(event) => setEditRadius(Number(event.target.value))}>
+                      {LOCATION_RADIUS_METERS.map((radius) => <option key={radius} value={radius}>{radius} m</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-sm">Status
+                    <select aria-label="Status" className="mt-1 block w-full rounded border px-3 py-2" value={editStatus} onChange={(event) => setEditStatus(normalizeLocationStatus(event.target.value))}>
+                      {LOCATION_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <LocationDepartmentsEditor value={editDepartments} onChange={setEditDepartments} />
+                <button type="submit" disabled={mutationBusy} className="rounded border px-3 py-2 text-sm">{mutationBusy ? "Saving…" : "Save location"}</button>
                 <button type="button" disabled={mutationBusy} className="ml-3 text-sm underline" onClick={() => setEditingFacility(false)}>Cancel</button>
               </form> : null}
+
+              <div className="mb-5 rounded-lg border border-[#E5E7EB] p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-semibold text-[#0F172A]">Departments and positions</h3>
+                  <span className="text-xs text-[#64748B]">{selectedFacility.departments?.length ?? 0}</span>
+                </div>
+                {selectedFacility.departments?.length ? (
+                  <div className="space-y-2">
+                    {selectedFacility.departments.map((department) => (
+                      <div key={department.name} className="flex items-start justify-between gap-3 rounded-lg bg-[#F8FAFC] px-3 py-2">
+                        <div>
+                          <div className="text-sm font-medium text-[#0F172A]">{department.name}</div>
+                          <div className="text-xs text-[#64748B]">{department.positions.join(", ") || "No positions"}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-[#64748B]">No departments configured for this location.</p>
+                )}
+                <p className="mt-3 text-xs text-[#64748B]">
+                  {locationTimezoneShort(selectedFacility.timezone)} · clock-in radius {selectedFacility.clockInRadiusMeters ?? 150} m
+                </p>
+              </div>
 
               {!showArchived ? <FacilityRoster key={selectedFacility.id} facilityId={selectedFacility.id} canEdit={canEditOrganization} canDelete={canDeleteOrganization} /> : null}
 
@@ -711,7 +867,7 @@ export default function FacilitiesPage() {
                     )
                   ) : assignedWorkers.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-6 py-10 text-center text-sm text-[#6B7280]">
-                      No workers assigned to this facility yet.
+                      No workers assigned to this location yet.
                     </div>
                   ) : assignedCandidatesView === "list" ? (
                     <AssignedCandidateList workers={assignedWorkers} />

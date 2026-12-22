@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import {
+  createEmployeeScheduleQuickAdd,
   createEmployeeScheduleShift,
   deleteEmployeeScheduleShift,
   loadEmployeeScheduleWeek,
@@ -16,6 +17,7 @@ import {
   type CreateEmployeeScheduleShiftInput,
 } from "@/lib/scheduling/employee-schedule";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { QuickAddValidationError, type QuickAddBatchInput } from "@/lib/scheduling/quick-add";
 
 export const runtime = "nodejs";
 
@@ -104,8 +106,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
     }
 
-    const body = (await req.json()) as CreateEmployeeScheduleShiftInput & { confirmPastDate?: boolean };
-    if (body.workDate && body.workDate < easternDateString(new Date()) && body.confirmPastDate !== true) {
+    const body = (await req.json()) as CreateEmployeeScheduleShiftInput &
+      QuickAddBatchInput & { confirmPastDate?: boolean; quickAdd?: boolean };
+    const today = easternDateString(new Date());
+    if (body.quickAdd) {
+      const dates = Array.isArray(body.workDates)
+        ? body.workDates.filter((value): value is string => typeof value === "string")
+        : [];
+      if (dates.some((date) => date < today) && body.confirmPastDate !== true) {
+        return NextResponse.json(
+          { error: "Shift date is in the past. Confirm to continue.", code: "PAST_SHIFT_DATE" },
+          { status: 409 }
+        );
+      }
+      const shifts = await createEmployeeScheduleQuickAdd(supabase, scope.tenantId, body);
+      return NextResponse.json({ shifts }, { status: 201 });
+    }
+    if (body.workDate && body.workDate < today && body.confirmPastDate !== true) {
       return NextResponse.json({ error: "Shift date is in the past. Confirm to continue.", code: "PAST_SHIFT_DATE" }, { status: 409 });
     }
     const shift = await createEmployeeScheduleShift(supabase, scope.tenantId, body);
@@ -113,6 +130,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error("[admin/scheduling/week POST]", err);
     if (err instanceof EmployeeScheduleConflictError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+    }
+    if (err instanceof QuickAddValidationError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
     }
     const message = errorMessage(err, "Failed to create shift.");
