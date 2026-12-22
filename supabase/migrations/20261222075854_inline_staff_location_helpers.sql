@@ -87,4 +87,3 @@ AS $function$
   END;
 $function$;
 ALTER FUNCTION public.staff_location_display(text,text,text) RESET ALL;
-

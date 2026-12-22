@@ -31,4 +31,3 @@ BEGIN
 END
 $migration$;
 RESET lock_timeout;
-
