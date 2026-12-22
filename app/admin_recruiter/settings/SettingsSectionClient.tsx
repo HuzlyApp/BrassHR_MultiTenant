@@ -3,10 +3,7 @@ import type { RoleRow } from "./RolePermissionsPanel";
 
 import dynamic from "next/dynamic";
 import { Suspense } from "react";
-import BrandingSettingsPanel from "@/app/admin_recruiter/settings/BrandingSettingsPanel";
-import CallSettingsPanel from "@/app/admin_recruiter/settings/CallSettingsPanel";
 import SettingsSectionHeader from "@/app/admin_recruiter/settings/SettingsSectionHeader";
-import TemplatesSettingsPanel from "@/app/admin_recruiter/settings/TemplatesSettingsPanel";
 import {
   SETTINGS_SECTION_META,
   type SettingsSectionSlug,
@@ -28,6 +25,10 @@ function SettingsPanelFallback() {
     </div>
   );
 }
+
+const BrandingSettingsPanel = dynamic(() => import("@/app/admin_recruiter/settings/BrandingSettingsPanel"), { loading: SettingsPanelFallback });
+const CallSettingsPanel = dynamic(() => import("@/app/admin_recruiter/settings/CallSettingsPanel"), { loading: SettingsPanelFallback });
+const TemplatesSettingsPanel = dynamic(() => import("@/app/admin_recruiter/settings/TemplatesSettingsPanel"), { loading: SettingsPanelFallback });
 
 const AdminConsolePanel = dynamic(() => import("@/app/admin_recruiter/settings/AdminConsolePanel"), {
   loading: SettingsPanelFallback,
@@ -98,7 +99,14 @@ export default function SettingsSectionClient({ section, initialRoles = null }: 
     section !== "profession" &&
     section !== "assessment";
 
-  if (!loading && !canView) {
+  if (loading) {
+    return <div className="w-full min-w-0 space-y-4 md:space-y-6">
+      {showPageHeader ? <SettingsSectionHeader title={meta.title} description={meta.description} /> : null}
+      <SettingsPanelFallback />
+    </div>;
+  }
+
+  if (!canView) {
     return (
       <div className="mx-auto w-full max-w-[960px]">
         <div className="rounded-xl border border-[#E5E7EB] bg-white px-6 py-16 text-center text-sm text-[#6B7280]">

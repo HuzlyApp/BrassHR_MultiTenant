@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, Suspense, useEffect, useState } from "react";
+import { FormEvent, Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useApplicantPortal } from "@/app/application/components/applicant-portal/ApplicantPortalProvider";
 import { ApplicantPortalTabs } from "@/app/application/components/applicant-portal/ApplicantPortalTabs";
@@ -104,78 +104,87 @@ function ApplicantSchedulePageContent() {
     router.replace(qs ? `?${qs}` : "?", { scroll: false });
   }
 
-  async function loadAppointments(headers: { Authorization: string }) {
+  const loadAppointments = useCallback(async (headers: { Authorization: string }, signal?: AbortSignal) => {
     const res = await fetch("/api/applicant-portal/appointments", {
       headers,
       cache: "no-store",
+      signal,
     });
     const payload = (await res.json().catch(() => ({}))) as AppointmentPayload;
+    if (signal?.aborted) return;
     if (!res.ok) throw new Error(payload.error || "Could not load appointment schedule.");
     setAvailableSlots(payload.availableSlots ?? []);
     setAppointment(payload.appointment ?? null);
     setSelectedSlot(payload.selectedSlot ?? null);
     setInterviews(payload.interviews ?? []);
-  }
+  }, []);
 
-  async function loadNotes(headers: { Authorization: string }) {
+  const loadNotes = useCallback(async (headers: { Authorization: string }, signal?: AbortSignal) => {
     setNotesLoading(true);
     try {
       const res = await fetch("/api/applicant-portal/notes", {
         headers,
         cache: "no-store",
+        signal,
       });
       const payload = (await res.json().catch(() => ({}))) as {
         notes?: ApplicantNote[];
         error?: string;
       };
+      if (signal?.aborted) return;
       if (!res.ok) throw new Error(payload.error || "Could not load announcements.");
       setNotes(payload.notes ?? []);
     } finally {
-      setNotesLoading(false);
+      if (!signal?.aborted) setNotesLoading(false);
     }
-  }
+  }, []);
 
-  async function loadAttendance(headers: { Authorization: string }) {
+  const loadAttendance = useCallback(async (headers: { Authorization: string }, signal?: AbortSignal) => {
     const res = await fetch("/api/applicant-portal/attendance", {
       headers,
       cache: "no-store",
+      signal,
     });
     const payload = (await res.json().catch(() => ({}))) as AttendancePayload;
+    if (signal?.aborted) return;
     if (!res.ok) throw new Error(payload.error || "Could not load attendance.");
     setTodayAttendance(payload.today ?? null);
     setActiveAttendance(payload.active ?? null);
     setRecentAttendance(payload.recent ?? []);
-  }
+  }, []);
 
   useEffect(() => {
     if (!sessionReady || !session) return;
-
-    let alive = true;
-    setDataLoading(true);
+    const controller = new AbortController();
+    setError(null);
+    const calendarOnly = activeTab === "schedule" && scheduleView === "calendar";
+    setDataLoading(!calendarOnly);
+    if (calendarOnly) return () => controller.abort();
 
     void (async () => {
       try {
         const headers = await authHeaders();
-        if (!headers) return;
-
-        await Promise.all([
-          loadAppointments(headers),
-          loadAttendance(headers),
-          loadNotes(headers),
-        ]);
+        if (!headers || controller.signal.aborted) return;
+        if (activeTab === "notes") {
+          await loadNotes(headers, controller.signal);
+        } else if (activeTab === "timesheets") {
+          await loadAttendance(headers, controller.signal);
+        } else {
+          await Promise.all([
+            loadAppointments(headers, controller.signal),
+            loadAttendance(headers, controller.signal),
+          ]);
+        }
       } catch (err) {
-        if (alive) {
+        if (!controller.signal.aborted) {
           setError(err instanceof Error ? err.message : "Could not load schedule.");
         }
       } finally {
-        if (alive) setDataLoading(false);
+        if (!controller.signal.aborted) setDataLoading(false);
       }
     })();
-
-    return () => {
-      alive = false;
-    };
-  }, [authHeaders, session, sessionReady]);
+    return () => controller.abort();
+  }, [authHeaders, session, sessionReady, activeTab, scheduleView, loadAppointments, loadNotes, loadAttendance]);
 
   async function handleRequestSchedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -325,7 +334,9 @@ function ApplicantSchedulePageContent() {
       ) : (
         <>
           <ApplicantPortalTabs activeTab={activeTab} onChange={handleTabChange} />
-          {activeTab === "schedule" ? (
+          {dataLoading && activeTab !== "notes" ? (
+            <div role="status" aria-label="Loading selected tab" className="m-4 h-40 animate-pulse rounded-xl bg-slate-100" />
+          ) : activeTab === "schedule" ? (
             <ApplicantScheduleTab
               todayAttendance={todayAttendance}
               activeAttendance={activeAttendance}

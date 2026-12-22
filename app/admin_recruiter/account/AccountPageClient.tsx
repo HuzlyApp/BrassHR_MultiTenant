@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import AccountTabNav from "@/app/admin_recruiter/account/components/AccountTabNav";
-import PersonalTab from "@/app/admin_recruiter/account/components/PersonalTab";
-import AccountSecurityTab from "@/app/admin_recruiter/account/components/AccountSecurityTab";
-import NotificationsSettingsPanel from "@/app/admin_recruiter/settings/NotificationsSettingsPanel";
-import CallSettingsPanel from "@/app/admin_recruiter/settings/CallSettingsPanel";
 import { accountTabHref, type AccountTabSlug } from "@/app/admin_recruiter/account/account-tabs";
+
+const loading = () => <div role="status" aria-label="Loading account section" className="h-40 animate-pulse rounded-xl bg-slate-100" />;
+const PersonalTab = dynamic(() => import("@/app/admin_recruiter/account/components/PersonalTab"), { loading });
+const AccountSecurityTab = dynamic(() => import("@/app/admin_recruiter/account/components/AccountSecurityTab"), { loading });
+const NotificationsSettingsPanel = dynamic(() => import("@/app/admin_recruiter/settings/NotificationsSettingsPanel"), { loading });
+const CallSettingsPanel = dynamic(() => import("@/app/admin_recruiter/settings/CallSettingsPanel"), { loading });
 
 type AccountPageClientProps = {
   activeTab: AccountTabSlug;

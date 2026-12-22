@@ -27,10 +27,11 @@ export default function FacilityPersonProfile({ person, onClose }: { person: Ros
       }
     }
     void load();
-    const refresh = () => void load();
+    const refresh = () => { if (document.visibilityState !== "hidden") void load(); };
     window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     const interval = window.setInterval(refresh, 30000);
-    return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener("focus", refresh); };
+    return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
   }, [endpoint]);
 
   return <section aria-label="Assigned person profile" className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 md:p-6">

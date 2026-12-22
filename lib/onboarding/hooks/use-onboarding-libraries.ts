@@ -24,10 +24,11 @@ type LibrariesResponse = {
 
 export const LIBRARIES_QUERY_KEY = ["onboarding-libraries"] as const;
 
-async function fetchLibraries(): Promise<LibrariesResponse> {
+async function fetchLibraries(signal?: AbortSignal): Promise<LibrariesResponse> {
   const res = await fetch("/api/admin/onboarding-libraries", {
     ...(await staffFetchInit()),
     cache: "no-store",
+    signal,
   });
   const data = (await res.json()) as LibrariesResponse;
   if (!res.ok) throw new Error(data.error || "Failed to load libraries");
@@ -37,14 +38,14 @@ async function fetchLibraries(): Promise<LibrariesResponse> {
   };
 }
 
-export function useOnboardingLibraries() {
+export function useOnboardingLibraries(enabled = true) {
   const queryClient = useQueryClient();
-  const { tenantId: scopeTenantId, isLoading: tenantLoading } = useEffectiveAdminTenantId();
+  const { tenantId: scopeTenantId, isLoading: tenantLoading } = useEffectiveAdminTenantId(enabled);
 
   const query = useQuery({
     queryKey: [...LIBRARIES_QUERY_KEY, scopeTenantId ?? "none"],
-    queryFn: fetchLibraries,
-    enabled: Boolean(scopeTenantId) && !tenantLoading,
+    queryFn: ({ signal }) => fetchLibraries(signal),
+    enabled: enabled && Boolean(scopeTenantId) && !tenantLoading,
     staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
