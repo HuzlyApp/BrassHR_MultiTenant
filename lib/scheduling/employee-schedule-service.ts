@@ -175,9 +175,11 @@ async function recordScheduleChange(
     facilityId?: string | null;
     departmentId?: string | null;
     workDate?: string | null;
+    workerId?: string | null;
+    previousWorkerId?: string | null;
   }
 ) {
-  const { error } = await supabase.from("schedule_changes").insert({
+  const payload = {
     tenant_id: tenantId,
     shift_id: input.shiftId ?? null,
     change_type: input.changeType,
@@ -185,8 +187,25 @@ async function recordScheduleChange(
     facility_id: input.facilityId ?? null,
     department_id: input.departmentId ?? null,
     work_date: input.workDate ?? null,
-  });
-  if (error && !isMissingRelationError(error)) throw error;
+    worker_id: input.workerId ?? null,
+    previous_worker_id: input.previousWorkerId ?? null,
+  };
+  const { error } = await supabase.from("schedule_changes").insert(payload);
+  if (!error) return;
+  if (isMissingRelationError(error) && /worker_id|previous_worker_id/i.test(String(error.message ?? ""))) {
+    const fallback = await supabase.from("schedule_changes").insert({
+      tenant_id: payload.tenant_id,
+      shift_id: payload.shift_id,
+      change_type: payload.change_type,
+      summary: payload.summary,
+      facility_id: payload.facility_id,
+      department_id: payload.department_id,
+      work_date: payload.work_date,
+    });
+    if (fallback.error && !isMissingRelationError(fallback.error)) throw fallback.error;
+    return;
+  }
+  if (!isMissingRelationError(error)) throw error;
 }
 
 async function facilityTimezone(supabase: SupabaseClient, tenantId: string, facilityId: string | null): Promise<string> {
@@ -652,6 +671,7 @@ export async function createEmployeeScheduleShift(
     facilityId: data.facility_id,
     departmentId: data.department_id,
     workDate: data.work_date,
+    workerId: value.workerId,
   });
 
   return mapShift(data as ShiftRow, facilityName, null);
@@ -809,6 +829,8 @@ export async function updateEmployeeScheduleShift(
     facilityId: data.facility_id,
     departmentId: data.department_id,
     workDate: data.work_date,
+    workerId: value.workerId,
+    previousWorkerId: workerChanged ? prevWorkerId : null,
   });
   return mapShift(data as ShiftRow, facilityName, departmentName);
 }
@@ -894,6 +916,8 @@ export async function transitionEmployeeScheduleShiftStatus(
     facilityId: data.facility_id,
     departmentId: data.department_id,
     workDate: data.work_date,
+    workerId: action === "callout" ? null : row.worker_id,
+    previousWorkerId: action === "callout" ? row.worker_id : null,
   });
   return mapShift(data as ShiftRow, facilityName, departmentName);
 }
@@ -901,7 +925,7 @@ export async function transitionEmployeeScheduleShiftStatus(
 export async function deleteEmployeeScheduleShift(supabase: SupabaseClient, tenantId: string, shiftId: string): Promise<boolean> {
   const { data: existing } = await supabase
     .from("employee_schedule_shifts")
-    .select("id, title, facility_id, department_id, work_date")
+    .select("id, title, facility_id, department_id, work_date, worker_id")
     .eq("tenant_id", tenantId)
     .eq("id", shiftId)
     .maybeSingle();
@@ -916,6 +940,7 @@ export async function deleteEmployeeScheduleShift(supabase: SupabaseClient, tena
       facilityId: existing.facility_id,
       departmentId: existing.department_id,
       workDate: existing.work_date,
+      previousWorkerId: existing.worker_id,
     });
   }
   return Boolean(data?.id);
