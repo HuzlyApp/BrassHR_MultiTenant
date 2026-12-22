@@ -47,6 +47,7 @@ import ScheduleCoverageGrid, {
 import ScheduleMonthGrid from "@/app/admin_recruiter/scheduling/ScheduleMonthGrid";
 import ScheduleDayTimeline from "@/app/admin_recruiter/scheduling/ScheduleDayTimeline";
 import ScheduleWorkersGrid from "@/app/admin_recruiter/scheduling/ScheduleWorkersGrid";
+import { ScheduleShiftChecklistFields } from "@/app/admin_recruiter/scheduling/ScheduleShiftChecklistFields";
 import ScheduleQuickAdd, {
   type QuickAddDraft,
   type QuickAddSubmit,
@@ -125,7 +126,11 @@ import {
   shiftIntervalMinutes,
   parseEmployeeScheduleShiftInput,
   calendarViewRange,
+  commitShiftTaskDraft,
+  normalizeShiftColor,
   SCHEDULE_SHIFT_TAGS,
+  SHIFT_COLOR_OPTIONS,
+  SHIFT_TASK_LIMIT,
   SHIFT_REPEAT_OPTIONS,
   SHIFT_REPEAT_WEEK_OPTIONS,
   SHIFT_REPEAT_WEEKDAYS,
@@ -501,6 +506,9 @@ export default function SchedulePageClient() {
   const [newShiftRepeatDays, setNewShiftRepeatDays] = useState<number[]>([]);
   const [newShiftRepeatWeeks, setNewShiftRepeatWeeks] = useState<number>(4);
   const [newShiftTags, setNewShiftTags] = useState<string[]>([]);
+  const [newShiftTasks, setNewShiftTasks] = useState<string[]>([]);
+  const [newShiftTaskDraft, setNewShiftTaskDraft] = useState("");
+  const [newShiftColor, setNewShiftColor] = useState("");
   const [newShiftMoreOpen, setNewShiftMoreOpen] = useState(false);
   const [newShiftNotes, setNewShiftNotes] = useState("");
 
@@ -519,6 +527,9 @@ export default function SchedulePageClient() {
   const [editShiftRepeatDays, setEditShiftRepeatDays] = useState<number[]>([]);
   const [editShiftRepeatWeeks, setEditShiftRepeatWeeks] = useState<number>(4);
   const [editShiftTags, setEditShiftTags] = useState<string[]>([]);
+  const [editShiftTasks, setEditShiftTasks] = useState<string[]>([]);
+  const [editShiftTaskDraft, setEditShiftTaskDraft] = useState("");
+  const [editShiftColor, setEditShiftColor] = useState("");
   const [editShiftNotes, setEditShiftNotes] = useState("");
 
   const rangeDays = useMemo(
@@ -1265,6 +1276,9 @@ export default function SchedulePageClient() {
     setNewShiftRepeatDays([]);
     setNewShiftRepeatWeeks(4);
     setNewShiftTags([]);
+    setNewShiftTasks([]);
+    setNewShiftTaskDraft("");
+    setNewShiftColor("");
     setNewShiftMoreOpen(false);
     setCreateShiftError(null);
     setAddShiftOpen(true);
@@ -2189,8 +2203,10 @@ export default function SchedulePageClient() {
     todayIso: string;
     pastConfirmed: boolean;
     overnightConfirmed: boolean;
+    tasks: string[];
+    color: string | null;
   }) => {
-    const { targetDates, slots, baseInput, todayIso, pastConfirmed, overnightConfirmed } = params;
+    const { targetDates, slots, baseInput, todayIso, pastConfirmed, overnightConfirmed, tasks, color } = params;
     const hasPastDate = targetDates.some((date) => date < todayIso);
     if (hasPastDate && !pastConfirmed) {
       setConfirmModal({
@@ -2208,6 +2224,8 @@ export default function SchedulePageClient() {
             todayIso,
             pastConfirmed: true,
             overnightConfirmed,
+            tasks,
+            color,
           }),
       });
       return;
@@ -2228,6 +2246,8 @@ export default function SchedulePageClient() {
             todayIso,
             pastConfirmed: true,
             overnightConfirmed: true,
+            tasks,
+            color,
           }),
       });
       return;
@@ -2256,6 +2276,8 @@ export default function SchedulePageClient() {
             seriesId,
             groupId: groupIdByDate.get(date) ?? null,
             tags: newShiftTags,
+            tasks,
+            color,
             confirmPastDate: date < todayIso,
           };
           const res = await fetch("/api/admin/scheduling/week", {
@@ -2286,6 +2308,9 @@ export default function SchedulePageClient() {
       setNewShiftRepeatDays([]);
       setNewShiftRepeatWeeks(4);
       setNewShiftTags([]);
+      setNewShiftTasks([]);
+      setNewShiftTaskDraft("");
+      setNewShiftColor("");
       setNewShiftMoreOpen(false);
       setNewShiftDates([]);
       setNewShiftSlots(1);
@@ -2314,6 +2339,21 @@ export default function SchedulePageClient() {
     };
     const validation = parseEmployeeScheduleShiftInput(baseInput);
     if (!validation.ok) { setCreateShiftError(validation.error); return; }
+    let tasksForCreate = newShiftTasks;
+    if (newShiftTaskDraft.trim()) {
+      const committed = commitShiftTaskDraft(newShiftTasks, newShiftTaskDraft);
+      if (committed === newShiftTasks) {
+        setCreateShiftError(
+          newShiftTasks.length >= SHIFT_TASK_LIMIT
+            ? `A shift can include up to ${SHIFT_TASK_LIMIT} tasks.`
+            : "Add a unique plain-text task, or clear the task field.",
+        );
+        return;
+      }
+      tasksForCreate = committed;
+      setNewShiftTasks(committed);
+      setNewShiftTaskDraft("");
+    }
     setCreateShiftError(null);
 
     for (const date of targetDates) {
@@ -2343,6 +2383,8 @@ export default function SchedulePageClient() {
       todayIso: easternDateString(new Date()),
       pastConfirmed: false,
       overnightConfirmed: false,
+      tasks: tasksForCreate,
+      color: newShiftColor || null,
     });
   };
 
@@ -2415,6 +2457,9 @@ export default function SchedulePageClient() {
     setEditShiftRepeatDays(Array.isArray(shift.repeatDays) ? shift.repeatDays : []);
     setEditShiftRepeatWeeks(shift.repeatWeeks ?? 4);
     setEditShiftTags(Array.isArray(shift.tags) ? shift.tags : []);
+    setEditShiftTasks(Array.isArray(shift.tasks) ? shift.tasks : []);
+    setEditShiftTaskDraft("");
+    setEditShiftColor(normalizeShiftColor(shift.color) ?? "");
     setEditShiftNotes(shift.notes ?? "");
   };
 
@@ -2477,6 +2522,21 @@ export default function SchedulePageClient() {
       toast.error(validation.error);
       return;
     }
+    let nextTasks = editShiftTasks;
+    if (editShiftTaskDraft.trim()) {
+      const committed = commitShiftTaskDraft(editShiftTasks, editShiftTaskDraft);
+      if (committed === editShiftTasks) {
+        toast.error(
+          editShiftTasks.length >= SHIFT_TASK_LIMIT
+            ? `A shift can include up to ${SHIFT_TASK_LIMIT} tasks.`
+            : "Add a unique plain-text task, or clear the task field.",
+        );
+        return;
+      }
+      nextTasks = committed;
+      setEditShiftTasks(committed);
+      setEditShiftTaskDraft("");
+    }
 
     const localConflict = validation.value.workerId
       ? findLoadedOverlap(
@@ -2516,6 +2576,8 @@ export default function SchedulePageClient() {
           seriesId: selectedShift.seriesId ?? null,
           groupId: selectedShift.groupId ?? null,
           tags: editShiftTags,
+          tasks: nextTasks,
+          color: editShiftColor || null,
         }),
       });
 
@@ -3572,6 +3634,48 @@ export default function SchedulePageClient() {
 
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                    Task checklist
+                  </p>
+                  {selectedShift.tasks && selectedShift.tasks.length > 0 ? (
+                    <ul className="mt-1.5 space-y-1.5">
+                      {selectedShift.tasks.map((task) => (
+                        <li
+                          key={task}
+                          className="flex items-start gap-2 rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0F172A]"
+                        >
+                          <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#ECFDF5] text-[10px] font-bold text-[#047857]">
+                            ✓
+                          </span>
+                          {task}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-sm text-[#334155]">No tasks</p>
+                  )}
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+                    Color
+                  </p>
+                  {normalizeShiftColor(selectedShift.color) ? (
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <span
+                        className="h-5 w-5 rounded-full border border-white shadow-sm"
+                        style={{ backgroundColor: normalizeShiftColor(selectedShift.color) ?? undefined }}
+                      />
+                      <span className="text-sm font-medium text-[#0F172A]">
+                        {SHIFT_COLOR_OPTIONS.find((option) => option.value === normalizeShiftColor(selectedShift.color))?.label}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-sm text-[#334155]">No color</p>
+                  )}
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
                     Notes
                   </p>
                   <p className="mt-1 whitespace-pre-wrap text-sm text-[#334155]">
@@ -3870,6 +3974,15 @@ export default function SchedulePageClient() {
                     })}
                   </div>
                 </div>
+
+                <ScheduleShiftChecklistFields
+                  tasks={editShiftTasks}
+                  taskDraft={editShiftTaskDraft}
+                  color={editShiftColor}
+                  onTasksChange={setEditShiftTasks}
+                  onTaskDraftChange={setEditShiftTaskDraft}
+                  onColorChange={setEditShiftColor}
+                />
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#334155]">
@@ -4201,7 +4314,7 @@ export default function SchedulePageClient() {
                   <div>
                     <div className="text-xs font-semibold text-[#0F172A]">Add more shift details</div>
                     <div className="text-[11px] text-[#64748B]">
-                      Repeat days, notes, tags, pay &amp; bill rate overrides
+                      Repeat days, notes, tags, tasks, color, pay &amp; bill rate overrides
                     </div>
                   </div>
                 </button>
@@ -4365,6 +4478,15 @@ export default function SchedulePageClient() {
                         })}
                       </div>
                     </div>
+
+                    <ScheduleShiftChecklistFields
+                      tasks={newShiftTasks}
+                      taskDraft={newShiftTaskDraft}
+                      color={newShiftColor}
+                      onTasksChange={setNewShiftTasks}
+                      onTaskDraftChange={setNewShiftTaskDraft}
+                      onColorChange={setNewShiftColor}
+                    />
 
                     {/* Pay rate override + Bill rate override */}
                     <div className={`grid grid-cols-1 gap-4 ${isSmb ? "" : "sm:grid-cols-2"}`}>

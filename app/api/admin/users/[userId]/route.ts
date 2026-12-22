@@ -8,6 +8,7 @@ import {
   updateStaffDisplayName,
   updateStaffMembership,
 } from "@/lib/admin/staff-directory";
+import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -85,7 +86,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       userId,
       action,
       role: action === "change_role" && typeof body?.role === "string" ? body.role : undefined,
-      ...(action === "change_role" && body?.role === "facility_manager" ? { facilityAccess: body.facilityAccess } : {}),
+      ...(action === "change_role" && isFacilityPortalRole(body?.role) ? { facilityAccess: body.facilityAccess } : {}),
       request: req,
     });
 

@@ -72,6 +72,33 @@ describe("/api/admin/users/[userId]", () => {
     );
   });
 
+  it("forwards client facility access when changing a user to the client role", async () => {
+    updateStaffMembership.mockResolvedValue({ id: "member:user-2", role: "client_portal" });
+    const facilityAccess = {
+      clientId: "11111111-1111-4111-8111-111111111111",
+      facilities: [{ facilityId: "22222222-2222-4222-8222-222222222222", canManageAssignments: false }],
+    };
+    const { PATCH } = await import("@/app/api/admin/users/[userId]/route");
+    const response = await PATCH(
+      new Request("http://localhost/api/admin/users/user-2", {
+        method: "PATCH",
+        body: JSON.stringify({ action: "change_role", role: "client_portal", facilityAccess }),
+      }) as never,
+      { params: Promise.resolve({ userId: "user-2" }) }
+    );
+    expect(response.status).toBe(200);
+    expect(updateStaffMembership).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tenantId: "tenant-1",
+        userId: "user-2",
+        action: "change_role",
+        role: "client_portal",
+        facilityAccess,
+      })
+    );
+  });
+
   it("updates first and last name only", async () => {
     updateStaffDisplayName.mockResolvedValue({
       id: "member:user-2",

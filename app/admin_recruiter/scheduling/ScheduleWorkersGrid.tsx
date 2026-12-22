@@ -10,6 +10,7 @@ import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
 import {
   effectiveShiftStatus,
+  shiftAccentColor,
   shiftHasUnpublishedChange,
   shiftIntervalMinutes,
   type EmployeeScheduleEmployee,
@@ -413,14 +414,17 @@ export default function ScheduleWorkersGrid({
                           const abbr = positionAbbreviation(shift.title);
                           const badge = positionBadgeTheme(abbr);
                           const shiftStatus = effectiveShiftStatus(shift);
+                          const customColor = shiftAccentColor(shift);
                           const edgeColor =
                             shiftStatus === "callout"
                               ? "#DC2626"
                               : highlightUnconfirmed && shiftStatus === "unconfirmed"
                                 ? "#F59E0B"
-                                : shift.workerId
-                                  ? "#10B981"
-                                  : "#EF4444";
+                                : customColor
+                                  ? customColor
+                                  : shift.workerId
+                                    ? "#10B981"
+                                    : "#EF4444";
                           return (
                             <button
                               key={shift.id}
