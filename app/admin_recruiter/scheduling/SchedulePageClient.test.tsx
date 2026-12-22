@@ -76,6 +76,37 @@ describe("schedule form feedback", () => {
     expect(screen.getAllByText("Nurse").length).toBeGreaterThan(0);
     expect(screen.getByRole("status")).toHaveTextContent("9 scheduled hours");
   });
+  it("opens the open-shifts menu from an empty worker cell and can assign or create a shift", async () => {
+    mocks.params = new URLSearchParams("layout=workers");
+    const openDate = easternDateString(new Date());
+    mocks.fetch.mockImplementation(async (url: string, options?: { method?: string; body?: string }) => {
+      if (options?.method === "PATCH") {
+        return { ok: true, json: async () => ({ shift: { id: "open-role", workerId: "employment-b", workDate: openDate, startTime: "08:00", endTime: "17:00", title: "Senior ServiceNow Developer" } }) };
+      }
+      return { ok: true, json: async () => url.includes("who-is-off") ? { records: [] } : url.includes("/facilities") ? { facilities: [] } : url.includes("/departments") ? { departments: [] } : {
+        employees: [
+          { id: "employment-a", name: "Assigned Worker", jobRole: "Nurse" },
+          { id: "employment-b", name: "Platform Engineer", jobRole: "Senior Platform Engineer" },
+        ],
+        shifts: [{ id: "open-role", workerId: "", workDate: openDate, startTime: "08:00", endTime: "17:00", title: "Senior ServiceNow Developer", facility: "No facility" }],
+        meta: {},
+      } };
+    });
+    render(<SchedulePageClient />);
+    const addButtons = await screen.findAllByRole("button", { name: new RegExp(`Add shift for Platform Engineer on ${openDate}`) });
+    fireEvent.click(addButtons[0]);
+    const menu = await screen.findByRole("dialog", { name: "Open shifts for Platform Engineer" });
+    expect(within(menu).getByText("8a–5p · No facility")).toBeInTheDocument();
+    expect(within(menu).getByRole("button", { name: /Create new shift for Platform/ })).toBeInTheDocument();
+    const assignButton = within(menu).getByRole("button", { name: /Assign 8a–5p Senior ServiceNow Developer/ });
+    fireEvent.mouseDown(assignButton);
+    fireEvent.click(assignButton);
+    await waitFor(() => {
+      const patchCall = mocks.fetch.mock.calls.find(([, options]) => options?.method === "PATCH");
+      expect(patchCall).toBeDefined();
+      expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({ id: "open-role", workerId: "employment-b" });
+    });
+  });
   it("shows unassigned shifts and applies the dashboard open-only filter", async () => {
     mocks.params = new URLSearchParams("open=1");
     mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("who-is-off") ? { records: [] } : url.includes("/facilities") ? { facilities: [] } : url.includes("/departments") ? { departments: [] } : {

@@ -3246,7 +3246,10 @@ export default function SchedulePageClient() {
                 coverageDayStats={coverageDayStats}
                 onCoverageSummaryChange={setCoverageSummary}
                 onOpenShift={openSingleShiftDrawer}
-                onAddShift={(workerId, dateKey) => openAddShift({ date: dateKey, workerId })}
+                onAddShift={(workerId, dateKey) => {
+                  const worker = employees.find((employee) => employee.id === workerId);
+                  openAddShift({ date: dateKey, workerId, title: worker?.jobRole ?? "" });
+                }}
                 onAssignOpenShift={async (shift, workerId) => {
                   await handleAssignWorker(shift, workerId);
                 }}
