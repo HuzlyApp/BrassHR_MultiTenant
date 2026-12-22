@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { CalendarDays, ChevronDown, ChevronRight, Clock, Download, Info, Loader2, Mail, MapPin, Phone, Sparkles } from "lucide-react";
 import BrandedFileTypeIcon from "@/app/admin_recruiter/components/BrandedFileTypeIcon";
@@ -50,7 +50,7 @@ import {
   type CandidateProfileTabId,
   type ProfileActivityRangeId,
 } from "./candidate-profile-ui";
-import { fetchStaffDetailJson, candidateProfileApiUrl } from "@/lib/admin/staff-detail-fetch-cache";
+import { fetchStaffDetailJson, candidateProfileApiUrl, invalidateStaffDetailCache } from "@/lib/admin/staff-detail-fetch-cache";
 import { adminWorkerResumePreviewHref } from "@/lib/resume/worker-resume-file-name";
 import {
   CandidatesBreadcrumb,
@@ -469,7 +469,6 @@ function SummaryDonut({
 }
 
 export function CandidateProfileClient({ workerId }: { workerId: string }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const edition = useSeededTenantEdition();
   const from = searchParams.get("from");
@@ -557,7 +556,9 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
   function setTab(tab: CandidateProfileTabId) {
     const params = new URLSearchParams(searchParams.toString());
     params.set("tab", tab);
-    router.replace(`?${params.toString()}`, { scroll: false });
+    // This query selects client-owned data; a server navigation adds latency
+    // even when the selected projection is already cached.
+    window.history.replaceState(null, "", `?${params.toString()}`);
   }
 
   const applications = useMemo(() => profile?.applications ?? [], [profile?.applications]);
@@ -1160,7 +1161,12 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
           applications={applications}
           resumes={profile.resumes ?? []}
           documents={profile.documents}
-          onReload={load}
+          onReload={async () => {
+            // A changed resume affects Documents, Overview text, Applications,
+            // and Activity. Expire every projection before reloading this tab.
+            invalidateStaffDetailCache(candidateProfileApiUrl(workerId));
+            await load();
+          }}
         />
       ) : null}
 

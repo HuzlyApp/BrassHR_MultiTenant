@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
+import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
+import { STAFF_DETAIL_CACHE_RESET_EVENT } from "@/lib/admin/staff-detail-fetch-cache";
 import type { AdminInterviewItem } from "@/app/api/admin/applicant-appointments/route";
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
 import {
@@ -564,6 +566,7 @@ export default function InterviewsPageClient({
   embedded = false,
   initialTab = "upcoming",
 }: InterviewsPageClientProps = {}) {
+  const tenantId = useTenantBranding().id;
   const [tab, setTab] = useState<TabId>(initialTab);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [interviews, setInterviews] = useState<AdminInterviewItem[]>([]);
@@ -590,7 +593,7 @@ export default function InterviewsPageClient({
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
-    const key = `${workerId ?? "all"}:${activeTab}`;
+    const key = `${tenantId ?? "unresolved"}:${workerId ?? "all"}:${activeTab}`;
     if (bust) tabCache.current.clear();
     const cached = tabCache.current.get(key);
     if (cached && cached.expiresAt > Date.now()) {
@@ -634,11 +637,22 @@ export default function InterviewsPageClient({
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [workerId]);
+  }, [workerId, tenantId]);
 
   useEffect(() => {
     void loadInterviews(tab, false);
     return () => requestRef.current?.abort();
+  }, [tab, loadInterviews]);
+
+  useEffect(() => {
+    const reset = () => {
+      tabCache.current.clear();
+      setApplicants([]);
+      setCounts({ upcoming: 0, recent: 0 });
+      void loadInterviews(tab, true);
+    };
+    window.addEventListener(STAFF_DETAIL_CACHE_RESET_EVENT, reset);
+    return () => window.removeEventListener(STAFF_DETAIL_CACHE_RESET_EVENT, reset);
   }, [tab, loadInterviews]);
 
   useEffect(() => {
