@@ -815,7 +815,7 @@ export default function FacilitiesPage() {
               <details className="mt-5 rounded-lg border border-[#E5E7EB] p-4">
                 <summary className="cursor-pointer text-sm font-semibold">Shift worker assignments ({assignedWorkers.length})</summary>
                 <div className="mt-4 space-y-4">
-                  <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+                  <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
                     {canEditOrganization && !showArchived ? (
                       <button
                         type="button"
@@ -825,6 +825,12 @@ export default function FacilitiesPage() {
                         Assign shift worker
                       </button>
                     ) : null}
+                    <Link
+                      href={`/admin_recruiter/assignments?facility=${encodeURIComponent(selectedFacility.id)}`}
+                      className="inline-flex h-9 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                    >
+                      Open in Assignments
+                    </Link>
                     <div className="shrink-0">
                       <CandidatesViewToggle
                         view={assignedCandidatesView}
