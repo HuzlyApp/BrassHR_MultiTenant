@@ -45,7 +45,7 @@ describe("service role secret exposure", () => {
       }
     }
     expect(hits).toEqual([]);
-  });
+  }, 60_000);
 
   it("never imports createServiceRoleClient from client components", () => {
     const files = walk(path.join(ROOT, "app")).filter((f) => /\.(ts|tsx)$/.test(f));

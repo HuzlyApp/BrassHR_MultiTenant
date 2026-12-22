@@ -112,17 +112,18 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
   }, [directOnly, searchParams]);
 
   useEffect(() => {
-    if (directOnly || !sessionReady || !applicantWorkerId) return;
+    if (directOnly || !sessionReady || !applicantWorkerId || activeTab !== "group") return;
 
     let alive = true;
+    const controller = new AbortController();
     setGroupsLoading(true);
     setGroupsError(null);
 
     void (async () => {
       try {
         const headers = await authHeaders();
-        if (!headers) return;
-        const res = await fetch("/api/applicant-portal/groups", { headers, cache: "no-store" });
+        if (!headers || !alive) return;
+        const res = await fetch("/api/applicant-portal/groups", { headers, cache: "no-store", signal: controller.signal });
         const payload = (await res.json().catch(() => ({}))) as {
           groups?: AssignedGroup[];
           error?: string;
@@ -141,8 +142,9 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
 
     return () => {
       alive = false;
+      controller.abort();
     };
-  }, [applicantWorkerId, authHeaders, directOnly, sessionReady]);
+  }, [applicantWorkerId, authHeaders, directOnly, sessionReady, activeTab]);
 
   useEffect(() => {
     if (!selectedGroupId) {
@@ -245,6 +247,7 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
 
             {activeTab === "group" ? (
               <>
+                {groupsLoading ? <p role="status" className="px-4 py-6 text-sm text-slate-500">Loading group chats…</p> : null}
                 {!groupsLoading && filteredGroups.length === 0 ? (
                   <p className="px-4 py-6 text-sm text-[#64748B]">
                     {searchQuery.trim()

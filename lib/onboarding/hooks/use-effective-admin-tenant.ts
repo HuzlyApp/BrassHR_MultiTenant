@@ -21,10 +21,11 @@ async function fetchEffectiveTenantId(): Promise<string | null> {
   return data.viewer?.tenantId ?? data.branding?.id ?? null;
 }
 
-export function useEffectiveAdminTenantId() {
+export function useEffectiveAdminTenantId(enabled = true) {
   const query = useQuery({
     queryKey: EFFECTIVE_TENANT_QUERY_KEY,
     queryFn: fetchEffectiveTenantId,
+    enabled,
     staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: true,

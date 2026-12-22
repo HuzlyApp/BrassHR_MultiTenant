@@ -920,7 +920,7 @@ export default function AddCandidateModal({
   );
   const workLocationPreview = useServiceAreaPreview(workLocation, "attach_candidate", {
     jobId: effectiveJobId || null,
-    enabled: Boolean(effectiveJobId && workLocation),
+    enabled: Boolean(open && effectiveJobId && workLocation),
   });
   const uploadBlockedReason = uploading ? "Uploading candidate…"
     : parseState === "parsing" ? "Please wait for the resume to finish parsing."

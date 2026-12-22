@@ -38,6 +38,7 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
+    "output/**",
     "node_modules",
     "supabase/functions/**",
     "vitest.config.ts",

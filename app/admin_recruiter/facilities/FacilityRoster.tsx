@@ -40,10 +40,11 @@ export default function FacilityRoster({ facilityId, manager = false, clientOnly
     const controller = new AbortController();
     void load(controller.signal);
     // Recheck revocation on focus and while the portal remains open.
-    const refresh = () => void load(controller.signal);
+    const refresh = () => { if (document.visibilityState !== "hidden") void load(controller.signal); };
     window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     const interval = window.setInterval(refresh, 30000);
-    return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener("focus", refresh); };
+    return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
   }, [load]);
   const facility = data?.facilities.find(f => f.id === facilityId);
   const editable = !clientOnly && facilityId && (manager ? facility?.can_manage_assignments : canEdit);

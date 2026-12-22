@@ -1,13 +1,16 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Suspense, useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import CandidateDetailLoader from "@/app/admin_recruiter/components/CandidateDetailLoader";
-import { OnboardingFlowsPage } from "@/app/braas-hr/dashboard/onboarding-flows/OnboardingFlowsPage";
-import WorkflowMappingsClient from "@/app/admin_recruiter/dashboard/workflow-mappings/WorkflowMappingsClient";
-import AdminRecruiterTemplatesPage from "@/app/admin_recruiter/dashboard/templates/TemplatesPanel";
 import { useOnboardingLibraries } from "@/lib/onboarding/hooks/use-onboarding-libraries";
+
+const loading = () => <div role="status" aria-label="Loading workflow section" className="h-40 animate-pulse rounded-xl bg-slate-100" />;
+const OnboardingFlowsPage = dynamic(() => import("@/app/braas-hr/dashboard/onboarding-flows/OnboardingFlowsPage").then(module => module.OnboardingFlowsPage), { loading });
+const WorkflowMappingsClient = dynamic(() => import("@/app/admin_recruiter/dashboard/workflow-mappings/WorkflowMappingsClient"), { loading });
+const AdminRecruiterTemplatesPage = dynamic(() => import("@/app/admin_recruiter/dashboard/templates/TemplatesPanel"), { loading });
 
 const WORKFLOWS_HREF = "/admin_recruiter/dashboard/onboarding-flows";
 
@@ -117,7 +120,7 @@ function WorkflowsHubContent() {
   const [createMappingSignal, setCreateMappingSignal] = useState(0);
   const [folderOpen, setFolderOpen] = useState(false);
   const [folderSaving, setFolderSaving] = useState(false);
-  const { createLibrary } = useOnboardingLibraries();
+  const { createLibrary } = useOnboardingLibraries(false);
 
   const pageTitle =
     activeTab === "mappings" ? "Mappings" : activeTab === "templates" ? "Templates" : "Workflows";

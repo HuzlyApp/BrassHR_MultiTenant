@@ -1,3 +1,5 @@
+import { invalidateStaffDetailCache } from "@/lib/admin/staff-detail-fetch-cache";
+
 /**
  * Session-scoped stale-while-revalidate cache for staff list pages.
  *
@@ -193,6 +195,7 @@ export function invalidateStaffListCache(route: StaffListRoute): void {
 
 /** Drop every staff list entry. Use on logout, user change, and tenant switch. */
 export function clearStaffListSessionCache(): void {
+  invalidateStaffDetailCache();
   memory.clear();
   const stamped = now();
   if (typeof sessionStorage === "undefined") {

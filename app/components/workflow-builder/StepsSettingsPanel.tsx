@@ -101,7 +101,7 @@ export default function StepsSettingsPanel({
         </h2>
       </div>
 
-      {!node ? (
+      {!panelOpen ? null : !node ? (
         <div className="flex flex-1 items-center justify-center px-6 text-center">
           <p className="text-sm" style={{ color: TEXT_SECONDARY }}>
             Select a step from the canvas to edit its settings.
@@ -140,12 +140,11 @@ export default function StepsSettingsPanel({
               );
             })}
           </div>
-          <div
+          {tab === "settings" ? <div
             id="step-panel-settings"
             role="tabpanel"
             aria-labelledby="step-panel-tab-settings"
-            className={tab === "settings" ? "flex min-h-0 flex-1 flex-col" : "hidden"}
-            aria-hidden={tab !== "settings"}
+            className="flex min-h-0 flex-1 flex-col"
           >
             <SettingsBody
               key={node.id}
@@ -156,7 +155,7 @@ export default function StepsSettingsPanel({
               onCloneWorkflow={onCloneWorkflow}
               readOnly={readOnly}
             />
-          </div>
+          </div> : null}
           {tab === "preview" ? (
             <div
               id="step-panel-preview"
