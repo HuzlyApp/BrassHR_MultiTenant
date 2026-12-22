@@ -9,15 +9,17 @@ const tenantId = "a72061ab-3f3d-4f9c-9aaa-27af099b7f48";
 const clientId = "69ac7187-6320-4ff8-8c17-46b68da46413";
 const valid: FacilityFormInput = { clientId, name: "Facility", streetAddress: "123 Main Street", city: "Raleigh", state: "NC", zipCode: "27601" };
 function database(responses: Record<string, unknown>) {
-  const calls: Array<{ table: string; filters: Array<[string, unknown]>; inserted?: unknown }> = [];
+  const calls: Array<{ table: string; filters: Array<[string, unknown]>; inserted?: unknown; updated?: unknown }> = [];
   const db = { from: (table: string) => {
-    const call = { table, filters: [] as Array<[string, unknown]>, inserted: undefined as unknown };
+    const call = { table, filters: [] as Array<[string, unknown]>, inserted: undefined as unknown, updated: undefined as unknown };
     calls.push(call);
     const q = {
       select: () => q, order: () => q, limit: () => q,
       eq: (key: string, value: unknown) => { call.filters.push([key, value]); return q; },
       is: (key: string, value: unknown) => { call.filters.push([key, value]); return q; },
       insert: (value: unknown) => { call.inserted = value; return q; },
+      update: (value: unknown) => { call.updated = value; return q; },
+      delete: () => q,
       maybeSingle: () => Promise.resolve({ data: responses[table] ?? null, error: null }),
       single: () => Promise.resolve({ data: { id: "facility-created" }, error: null }),
       then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: responses[table] ?? [], error: null }).then(resolve),
@@ -62,6 +64,7 @@ describe("facility validation", () => {
     const { db, calls } = database({ clients: { id: clientId }, facility: [] });
     await createFacility(db, tenantId, valid);
     expect(calls.find((call) => call.inserted)?.inserted).toMatchObject({ tenant_id: tenantId, client_id: clientId });
+    expect(calls.find((call) => call.updated)?.filters).toEqual([["tenant_id", tenantId], ["id", "facility-created"]]);
   });
 });
 describe("facility worker approval", () => {

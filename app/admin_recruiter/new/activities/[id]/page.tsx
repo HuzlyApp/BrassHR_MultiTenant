@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCandidateDetailChromeActive } from "../../../components/CandidateDetailChrome";
 import DetailedCandidateHeader from "../../../components/DetailedCandidateHeader";
 import DetailedTabs from "../../../components/DetailedTabs";
@@ -85,13 +85,25 @@ function initials(name: string) {
 }
 
 export default function NewApplicantActivitiesPage() {
+  return <Suspense fallback={<CandidateDetailLoader />}><ApplicantActivitiesContent /></Suspense>;
+}
+
+function ApplicantActivitiesContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const active: ActivityTab = requestedTab === "inbox" ? "Inbox" : requestedTab === "interview" ? "Interview" : "Calls";
+  function setActive(tab: ActivityTab) {
+    const query = new URLSearchParams(searchParams.toString());
+    query.set("tab", tab.toLowerCase());
+    router.replace(`?${query}`, { scroll: false });
+  }
   const pathname = usePathname();
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
   const chromeActive = useCandidateDetailChromeActive();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [active, setActive] = useState<ActivityTab>("Calls");
   const [leftNav, setLeftNav] = useState<"Recent Logs" | "History">("Recent Logs");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -109,7 +121,10 @@ export default function NewApplicantActivitiesPage() {
   const branding = useTenantBranding();
   const companyName = branding.companyName?.trim() || "Company";
 
-  const reloadProfile = useCallback(async (options?: { silent?: boolean }) => {
+  const needsHistory = active === "Calls" && leftNav === "History";
+  const profileRequests = useRef(0);
+  const reloadProfile = useCallback(async (options?: { silent?: boolean; bust?: boolean }) => {
+    const generation = ++profileRequests.current;
     if (!applicantId) return;
     if (!options?.silent) {
       setLoading(true);
@@ -117,14 +132,16 @@ export default function NewApplicantActivitiesPage() {
     }
     try {
       const result = await fetchStaffDetailJson<WorkerProfileResponse & { error?: string }>(
-        workerProfileApiUrl(applicantId),
-        { bust: true }
+        workerProfileApiUrl(applicantId, null, needsHistory ? undefined : "header"),
+        options?.bust ? { bust: true } : undefined
       );
+      if (generation !== profileRequests.current) return;
       if (!result.ok) {
         throw new Error(result.payload.error || `Failed to load profile (${result.status})`);
       }
       setProfile(result.payload);
     } catch (e) {
+      if (generation !== profileRequests.current) return;
       const msg = e instanceof Error ? e.message : String(e);
       console.error("Failed to fetch applicant for activities:", msg, e);
       if (!options?.silent) {
@@ -132,12 +149,14 @@ export default function NewApplicantActivitiesPage() {
         setProfile(null);
       }
     } finally {
-      if (!options?.silent) setLoading(false);
+      if (!options?.silent && generation === profileRequests.current) setLoading(false);
     }
-  }, [applicantId]);
+  }, [applicantId, needsHistory]);
 
   useEffect(() => {
+    const requests = profileRequests;
     void reloadProfile();
+    return () => { ++requests.current; };
   }, [reloadProfile]);
 
   useEffect(() => {
@@ -145,7 +164,7 @@ export default function NewApplicantActivitiesPage() {
     function handlePipelineRefresh(event: Event) {
       const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;
       if (detail?.workerId !== applicantId) return;
-      void reloadProfile({ silent: true });
+      void reloadProfile({ silent: true, bust: true });
     }
     window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);
     return () => {
@@ -163,28 +182,35 @@ export default function NewApplicantActivitiesPage() {
   const candidateRole = applicant?.job_role || "N/A";
   const statusLabel = applicant?.status_label?.trim() || "New Applicant";
 
-  const reloadCallLogs = useCallback(async () => {
+  const callRequests = useRef(0);
+  const reloadCallLogs = useCallback(async (bust = false) => {
+    const generation = ++callRequests.current;
     if (!applicantId) return;
     setCallLogsLoading(true);
     setCallLogsError(null);
     try {
       const result = await fetchStaffDetailJson<{ callLogs?: WorkerCallLog[]; error?: string }>(
-        `/api/admin/worker-call-logs?workerId=${encodeURIComponent(applicantId)}`, { ttlMs: 0, bust: true }
+        `/api/admin/worker-call-logs?workerId=${encodeURIComponent(applicantId)}`, bust ? { bust: true } : undefined
       );
+      if (generation !== callRequests.current) return;
       const json = result.payload;
       if (!result.ok) throw new Error(json.error || "Failed to load call logs");
       setCallLogs(json.callLogs ?? []);
     } catch (e) {
+      if (generation !== callRequests.current) return;
       setCallLogs([]);
       setCallLogsError(e instanceof Error ? e.message : "Failed to load call logs.");
     } finally {
-      setCallLogsLoading(false);
+      if (generation === callRequests.current) setCallLogsLoading(false);
     }
   }, [applicantId]);
 
   useEffect(() => {
+    const requests = callRequests;
+    if (active !== "Calls" || leftNav !== "Recent Logs") return;
     void reloadCallLogs();
-  }, [reloadCallLogs]);
+    return () => { ++requests.current; };
+  }, [reloadCallLogs, active, leftNav]);
 
   const activityHistory = useMemo(() => collapseRepeatedProfileViews(profile?.activity_history ?? []), [profile?.activity_history]);
   const historyCount = activityHistory.length;
@@ -582,7 +608,7 @@ export default function NewApplicantActivitiesPage() {
                       ) : callLogsError ? (
                         <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                           {callLogsError}
-                          <button type="button" className="ml-3 font-semibold underline" onClick={() => void reloadCallLogs()}>Retry call logs</button>
+                          <button type="button" className="ml-3 font-semibold underline" onClick={() => void reloadCallLogs(true)}>Retry call logs</button>
                         </div>
                       ) : sortedCallLogs.length === 0 ? (
                         <div className="rounded-md border border-dashed border-[#D1D5DB] py-10 text-center text-sm text-[#6B7280]">
@@ -661,7 +687,7 @@ export default function NewApplicantActivitiesPage() {
                 workerId={applicantId}
                 onClose={() => setShowAddCallLogModal(false)}
                 onAdded={async () => {
-                  await reloadCallLogs();
+                  await reloadCallLogs(true);
                   dispatchCandidatePipelineRefresh(applicantId);
                 }}
               />

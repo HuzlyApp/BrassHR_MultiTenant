@@ -32,7 +32,10 @@ export async function GET(req: Request, context: RouteContext) {
       return NextResponse.json({ error: idCheck.error }, { status: 400 });
     }
 
-    const view = new URL(req.url).searchParams.get("view") === "journey" ? "journey" : "full";
+    const requestedView = new URL(req.url).searchParams.get("view");
+    const view = requestedView === "journey" || requestedView === "overview" ||
+      requestedView === "applications" || requestedView === "documents" || requestedView === "activity"
+      ? requestedView : "full";
     const profile = await loadCandidateProfile(supabase, {
       workerId: idCheck.value,
       tenantId,

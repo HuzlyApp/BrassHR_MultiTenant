@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useRouter, useSearchParams } from "next/navigation";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { CalendarDays, ChevronDown, ChevronRight, Clock, Download, Info, Loader2, Mail, MapPin, Phone, Sparkles } from "lucide-react";
-import toast from "react-hot-toast";
 import BrandedFileTypeIcon from "@/app/admin_recruiter/components/BrandedFileTypeIcon";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { CurrentStageCell } from "@/app/admin_recruiter/components/CurrentStageCell";
@@ -486,6 +485,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
   const [workTypeFilter, setWorkTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const loadedWorkerIdRef = useRef<string | null>(null);
+  const requestGenerationRef = useRef(0);
 
   const backHref = profileCandidatesBackHref({ from, jobId, workerId });
   const fromJobCandidates = from === "applications";
@@ -522,6 +522,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
   }, [candidateName, from, jobId, workerId]);
 
   const load = useCallback(async () => {
+    const generation = ++requestGenerationRef.current;
     const id = workerId.trim();
     if (!id) {
       setError("Missing candidate.");
@@ -529,25 +530,28 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
       return;
     }
     const silent = loadedWorkerIdRef.current === id;
-    if (!silent) setLoading(true);
+    setLoading(true);
     setError(null);
     try {
       const { ok, status, payload } = await fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(
-        candidateProfileApiUrl(id)
+        candidateProfileApiUrl(id, activeTab)
       );
+      if (generation !== requestGenerationRef.current) return;
       if (!ok) throw new Error(detailLoadError("Candidate", status, payload.error));
       setProfile(payload);
       loadedWorkerIdRef.current = id;
     } catch (err) {
+      if (generation !== requestGenerationRef.current) return;
       if (!silent) setProfile(null);
       setError(err instanceof Error ? err.message : "Failed to load candidate profile");
     } finally {
-      setLoading(false);
+      if (generation === requestGenerationRef.current) setLoading(false);
     }
-  }, [workerId, setError, setLoading, setProfile]);
+  }, [workerId, activeTab, setError, setLoading, setProfile]);
 
   useEffect(() => {
     void load();
+    return () => { requestGenerationRef.current += 1; };
   }, [load]);
 
   function setTab(tab: CandidateProfileTabId) {
@@ -556,7 +560,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
     router.replace(`?${params.toString()}`, { scroll: false });
   }
 
-  const applications = profile?.applications ?? [];
+  const applications = useMemo(() => profile?.applications ?? [], [profile?.applications]);
   const workTypeOptions = useMemo(() => {
     return Array.from(new Set(applications.map((row) => row.workType.trim()).filter(Boolean))).sort();
   }, [applications]);
@@ -624,7 +628,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
     );
   }
 
-  if (loading) {
+  if (loading && !profile) {
     return (
       <div className={PAGE_SHELL_CLASS}>
         <div className={`${CARD_CLASS} flex items-center gap-2 px-4 py-8 text-sm text-[#64748B]`}>
@@ -639,7 +643,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
     return <ResourceNotFound resource="Candidate" href="/admin_recruiter/applications" listLabel="Applicants" />;
   }
 
-  if (error || !profile) {
+  if (!profile) {
     return (
       <div className={PAGE_SHELL_CLASS}>
         {profileBreadcrumb}
@@ -809,11 +813,13 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
         </nav>
       </div>
 
-      {activeTab === "overview" ? (
+      {loading ? <p role="status" className="mt-5 text-sm text-[#64748B]">Loading selected tab…</p> : null}
+      {error ? <p role="alert" className="mt-5 text-sm text-red-600">{error}</p> : null}
+      {!loading && activeTab === "overview" ? (
         <ProfessionalSummaryCard text={profile.professionalSummary ?? ""} />
       ) : null}
 
-      {activeTab === "applications" ? (
+      {!loading && activeTab === "applications" ? (
         <>
           <section className={`${CARD_CLASS} mt-5 overflow-hidden`}>
             <div className="flex flex-col gap-4 border-b border-[#E5E7EB] px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
@@ -1148,7 +1154,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
         </>
       ) : null}
 
-      {activeTab === "documents" ? (
+      {!loading && activeTab === "documents" ? (
         <CandidateProfileDocumentsTab
           workerId={candidate.id}
           applications={applications}
@@ -1158,7 +1164,7 @@ export function CandidateProfileClient({ workerId }: { workerId: string }) {
         />
       ) : null}
 
-      {activeTab === "activity" ? (
+      {!loading && activeTab === "activity" ? (
         <ProfileActivityFeed
           items={profile.activity}
           actorName={candidate.name}

@@ -25,6 +25,16 @@ function setup() {
   render(<AdminWorkerProfileClient workerId="candidate-a" />);
 }
 describe("worker profile employment details", () => {
+  it("renders the core profile while optional reads are still pending", async () => {
+    mocks.detail.mockImplementation(async (url: string) => {
+      if (url.includes("worker-account-overview") || url.includes("employment-workers")) return new Promise(() => {});
+      return { ok: true, payload: { worker: { id: "candidate-a", first_name: "Ana", last_name: "Cruz", status: "active" } } };
+    });
+    render(<AdminWorkerProfileClient workerId="candidate-a" />);
+    expect(await screen.findByRole("heading", { name: "Ana Cruz" })).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Loading worker profile" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading worker summary" })).toBeInTheDocument();
+  });
   it("surfaces a timed-out overview instead of waiting indefinitely on the profile spinner", async () => {
     mocks.detail.mockImplementation(async (url: string) => {
       if (url.includes("worker-account-overview")) throw new Error("This request took too long. Please try again.");

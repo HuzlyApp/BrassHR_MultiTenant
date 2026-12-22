@@ -1,0 +1,550 @@
+[
+  {
+    "route": "/admin_recruiter/home",
+    "status": 200,
+    "finalPath": "/admin_recruiter/home",
+    "settledMs": 9479,
+    "requests": [
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/auth/session-activity",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/reports/team-productivity/sessions",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/header-data",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/effective-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/messages/conversations",
+        "status": 200
+      }
+    ],
+    "links": [
+      "/admin_recruiter/home",
+      "/admin_recruiter/launch-pad",
+      "/admin_recruiter/applications",
+      "/admin_recruiter/workers",
+      "/admin_recruiter/clients",
+      "/admin_recruiter/calendar/shifts",
+      "/admin_recruiter/attendance",
+      "/admin_recruiter/reports",
+      "/admin_recruiter/mail",
+      "/admin_recruiter/messages",
+      "/admin_recruiter/settings/company-profile",
+      "/admin_recruiter/help-support",
+      "/admin_recruiter/account/personal",
+      "/admin_recruiter/settings/user-management",
+      "/admin_recruiter/settings/roles",
+      "/admin_recruiter/settings/departments",
+      "/admin_recruiter/settings/branding",
+      "/admin_recruiter/settings/integrations",
+      "/admin_recruiter/settings/billing",
+      "/admin_recruiter/dashboard/onboarding-flows",
+      "/admin_recruiter/dashboard/workflowlibrary",
+      "/admin_recruiter/legal-documents",
+      "/admin_recruiter/settings/profession",
+      "/admin_recruiter/settings/assessment",
+      "/admin_recruiter/settings/statuses",
+      "/admin_recruiter/settings/templates",
+      "/admin_recruiter/calendar/shifts?open=1",
+      "/admin_recruiter/new",
+      "/admin_recruiter/new/checklist/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+      "/admin_recruiter/new/checklist/483a78dd-9940-470f-8bf4-269e409f47df",
+      "/admin_recruiter/new/checklist/55d62c38-3411-411c-b11b-7cbda82b0a80",
+      "/admin_recruiter/new/checklist/435f42f1-257f-4f8e-8be3-b09fd3fb3e0c",
+      "/admin_recruiter/new/checklist/a5592c8e-9e78-49c1-a435-584941d1d422",
+      "/admin_recruiter/jobs",
+      "/admin_recruiter/jobs/8f723538-299b-40c4-98f7-da94a67f978d",
+      "/admin_recruiter/jobs/28ff699e-28f8-4afc-8ec0-6da7fb4af05e",
+      "/admin_recruiter/jobs/b87e595b-7027-4986-a974-9254a26730b4",
+      "/admin_recruiter/jobs/67b726cf-52c4-4001-a05a-53a7c6c1972b",
+      "/admin_recruiter/jobs/af4aff78-3d70-4918-99ed-3ca588b43e13",
+      "/admin_recruiter/jobs/251eff9f-e762-4828-be18-e796809d7af0",
+      "/admin_recruiter/jobs/c8ae4e09-2adf-4bdd-b6f0-6025fe529704",
+      "/admin_recruiter/scheduling/requests"
+    ]
+  },
+  {
+    "route": "/admin_recruiter/applications",
+    "status": 200,
+    "finalPath": "/admin_recruiter/applications",
+    "settledMs": 9321,
+    "requests": [
+      {
+        "path": "/api/admin/launch-pad/progress",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/auth/session-activity",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/reports/team-productivity/sessions",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/header-data",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/effective-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/messages/conversations",
+        "status": 200
+      }
+    ],
+    "links": [
+      "/admin_recruiter/home",
+      "/admin_recruiter/launch-pad",
+      "/admin_recruiter/applications",
+      "/admin_recruiter/workers",
+      "/admin_recruiter/clients",
+      "/admin_recruiter/calendar/shifts",
+      "/admin_recruiter/attendance",
+      "/admin_recruiter/reports",
+      "/admin_recruiter/mail",
+      "/admin_recruiter/messages",
+      "/admin_recruiter/settings/company-profile",
+      "/admin_recruiter/help-support",
+      "/admin_recruiter/account/personal",
+      "/admin_recruiter/settings/user-management",
+      "/admin_recruiter/settings/roles",
+      "/admin_recruiter/settings/departments",
+      "/admin_recruiter/settings/branding",
+      "/admin_recruiter/settings/integrations",
+      "/admin_recruiter/settings/billing",
+      "/admin_recruiter/dashboard/onboarding-flows",
+      "/admin_recruiter/dashboard/workflowlibrary",
+      "/admin_recruiter/legal-documents",
+      "/admin_recruiter/settings/profession",
+      "/admin_recruiter/settings/assessment",
+      "/admin_recruiter/settings/statuses",
+      "/admin_recruiter/settings/templates"
+    ]
+  },
+  {
+    "route": "/admin_recruiter/candidates",
+    "status": 200,
+    "finalPath": "/admin_recruiter/applications",
+    "settledMs": 8492,
+    "requests": [
+      {
+        "path": "/api/admin/launch-pad/progress",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/application-status-stage-assignments",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/auth/session-activity",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/reports/team-productivity/sessions",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/header-data",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/application-status-stage-assignments",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/effective-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/application-statuses",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/job-applications/metrics",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/messages/conversations",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/jobs",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/launch-pad/progress",
+        "status": 200
+      }
+    ],
+    "links": [
+      "/admin_recruiter/home",
+      "/admin_recruiter/launch-pad",
+      "/admin_recruiter/applications",
+      "/admin_recruiter/workers",
+      "/admin_recruiter/clients",
+      "/admin_recruiter/calendar/shifts",
+      "/admin_recruiter/attendance",
+      "/admin_recruiter/reports",
+      "/admin_recruiter/mail",
+      "/admin_recruiter/messages",
+      "/admin_recruiter/settings/company-profile",
+      "/admin_recruiter/help-support",
+      "/admin_recruiter/account/personal",
+      "/admin_recruiter/settings/user-management",
+      "/admin_recruiter/settings/roles",
+      "/admin_recruiter/settings/departments",
+      "/admin_recruiter/settings/branding",
+      "/admin_recruiter/settings/integrations",
+      "/admin_recruiter/settings/billing",
+      "/admin_recruiter/dashboard/onboarding-flows",
+      "/admin_recruiter/dashboard/workflowlibrary",
+      "/admin_recruiter/legal-documents",
+      "/admin_recruiter/settings/profession",
+      "/admin_recruiter/settings/assessment",
+      "/admin_recruiter/settings/statuses",
+      "/admin_recruiter/settings/templates",
+      "/admin_recruiter/applications/review?applicationId=71771234-af06-4934-a826-62688c397dd8&jobId=all",
+      "/admin_recruiter/new/profile/c334da07-77a3-4e00-9dd3-48d50ebb7d50?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/c334da07-77a3-4e00-9dd3-48d50ebb7d50?applicationId=71771234-af06-4934-a826-62688c397dd8",
+      "/admin_recruiter/new/profile/fc1252ba-84e4-43cc-8b33-ab48ba151177?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/fc1252ba-84e4-43cc-8b33-ab48ba151177?applicationId=80ef2ffe-58eb-4a5a-a358-427c289a7487",
+      "/admin_recruiter/new/profile/f93181c4-5004-4748-81e3-5648d0281cf7?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/f93181c4-5004-4748-81e3-5648d0281cf7?applicationId=3cc3c474-1b5a-4100-842c-6156bada410f",
+      "/admin_recruiter/new/profile/ed93697c-d5fe-4f84-89aa-ebfb1c0104ca?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/ed93697c-d5fe-4f84-89aa-ebfb1c0104ca?applicationId=0a30283e-aec0-4246-a188-6f47836d9b40",
+      "/admin_recruiter/new/profile/e71b9775-2cee-43a5-98ab-139e7499db06?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/e71b9775-2cee-43a5-98ab-139e7499db06?applicationId=8df718bb-6a60-4d76-b867-acd75dd6b4ea",
+      "/admin_recruiter/new/profile/e3be435a-af9c-4874-bbe4-901b2f6ce6a7?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/e3be435a-af9c-4874-bbe4-901b2f6ce6a7?applicationId=07f26a71-42e9-4acd-8211-b8555d7eb7a1",
+      "/admin_recruiter/new/profile/e0ee86d4-4929-4c64-af12-e067b34d97c0?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/e0ee86d4-4929-4c64-af12-e067b34d97c0?applicationId=4169ff05-d2a6-4b2c-a3ba-a0616c1cd9ad",
+      "/admin_recruiter/new/profile/d73101d5-c01b-418e-9066-53aabc801116?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/d73101d5-c01b-418e-9066-53aabc801116?applicationId=7ba910a6-6de2-4fb1-91fc-137e84246b22",
+      "/admin_recruiter/new/profile/cc3df809-f6b4-444d-ab89-859e697ed5a7?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/cc3df809-f6b4-444d-ab89-859e697ed5a7?applicationId=691fd4cd-dc4b-4541-95b6-cb551a06ce12",
+      "/admin_recruiter/new/profile/c783683d-a756-432f-9b00-0db591fea072?from=candidates",
+      "/admin_recruiter/candidates/ai-analysis/c783683d-a756-432f-9b00-0db591fea072?applicationId=8a17fc32-e00e-4bd4-9c1c-65a45dacca47",
+      "/admin_recruiter/jobs/6182a4fb-7b03-4f33-9a17-d069c1c85009",
+      "/admin_recruiter/jobs/7b835ca2-c470-4235-b2ed-6e29a39064d2"
+    ]
+  },
+  {
+    "route": "/admin_recruiter/jobs",
+    "error": "page.goto: Timeout 20000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"https://brasshr-devmode.vercel.app/admin_recruiter/jobs\", waiting until \"domcont"
+  },
+  {
+    "route": "/admin_recruiter/workers",
+    "status": 200,
+    "finalPath": "/admin_recruiter/workers",
+    "settledMs": 8956,
+    "requests": [
+      {
+        "path": "/api/tenant-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/auth/session-activity",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/reports/team-productivity/sessions",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/header-data",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/effective-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/messages/conversations",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/launch-pad/progress",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      }
+    ],
+    "links": [
+      "/admin_recruiter/home",
+      "/admin_recruiter/launch-pad",
+      "/admin_recruiter/applications",
+      "/admin_recruiter/workers",
+      "/admin_recruiter/clients",
+      "/admin_recruiter/calendar/shifts",
+      "/admin_recruiter/attendance",
+      "/admin_recruiter/reports",
+      "/admin_recruiter/mail",
+      "/admin_recruiter/messages",
+      "/admin_recruiter/settings/company-profile",
+      "/admin_recruiter/help-support",
+      "/admin_recruiter/account/personal",
+      "/admin_recruiter/settings/user-management",
+      "/admin_recruiter/settings/roles",
+      "/admin_recruiter/settings/departments",
+      "/admin_recruiter/settings/branding",
+      "/admin_recruiter/settings/integrations",
+      "/admin_recruiter/settings/billing",
+      "/admin_recruiter/dashboard/onboarding-flows",
+      "/admin_recruiter/dashboard/workflowlibrary",
+      "/admin_recruiter/legal-documents",
+      "/admin_recruiter/settings/profession",
+      "/admin_recruiter/settings/assessment",
+      "/admin_recruiter/settings/statuses",
+      "/admin_recruiter/settings/templates",
+      "/admin_recruiter/workers/a15a291c-734c-4772-b103-a387e5b431ae/profile",
+      "/admin_recruiter/mail?workerId=a15a291c-734c-4772-b103-a387e5b431ae&compose=1",
+      "/admin_recruiter/workers/f039342e-05d2-47d1-918c-df18403ae558/profile",
+      "/admin_recruiter/mail?workerId=f039342e-05d2-47d1-918c-df18403ae558&compose=1",
+      "/admin_recruiter/workers/41cf8f31-08c4-45f6-8fcc-1148a5ce1861/profile",
+      "/admin_recruiter/mail?workerId=41cf8f31-08c4-45f6-8fcc-1148a5ce1861&compose=1",
+      "/admin_recruiter/workers/2ecd839d-d05f-41f1-b35e-ef8fb0f4ea5e/profile",
+      "/admin_recruiter/mail?workerId=2ecd839d-d05f-41f1-b35e-ef8fb0f4ea5e&compose=1",
+      "/admin_recruiter/workers/e6840fb2-65ee-4960-a2e8-50ddd59d51ba/profile",
+      "/admin_recruiter/mail?workerId=e6840fb2-65ee-4960-a2e8-50ddd59d51ba&compose=1",
+      "/admin_recruiter/workers/3cdcb4fa-cf0a-46fe-ba4d-87a10fb15910/profile",
+      "/admin_recruiter/mail?workerId=3cdcb4fa-cf0a-46fe-ba4d-87a10fb15910&compose=1",
+      "/admin_recruiter/workers/e5d482de-cd44-4dbe-91ab-ff521f2b4392/profile",
+      "/admin_recruiter/mail?workerId=e5d482de-cd44-4dbe-91ab-ff521f2b4392&compose=1",
+      "/admin_recruiter/workers/cd6b54e2-9f23-4903-a9f0-b1858678f97f/profile",
+      "/admin_recruiter/mail?workerId=cd6b54e2-9f23-4903-a9f0-b1858678f97f&compose=1",
+      "/admin_recruiter/jobs/f51fda86-86f4-4a74-a0e3-91f36e1962b4",
+      "/admin_recruiter/jobs/7c7f6096-5cb3-4ac4-95c5-de060f8f9eee",
+      "/admin_recruiter/jobs/2ef27925-b086-4fb7-978f-f95694afb76a",
+      "/admin_recruiter/jobs/ad372b3b-27ac-4453-9811-45b20d4b2ba3",
+      "/admin_recruiter/jobs/69cc6700-f5b8-4b01-8871-44e09787dc06"
+    ]
+  },
+  {
+    "route": "/admin_recruiter/clients",
+    "status": 200,
+    "finalPath": "/admin_recruiter/clients",
+    "settledMs": 8445,
+    "requests": [
+      {
+        "path": "/api/tenant-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/auth/session-activity",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/effective-branding",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/reports/team-productivity/sessions",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/messages/conversations",
+        "status": 200
+      },
+      {
+        "path": "/api/admin/clients",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      },
+      {
+        "path": "/api/tenant-favicon",
+        "status": 200
+      }
+    ],
+    "links": [
+      "/admin_recruiter/home",
+      "/admin_recruiter/applications",
+      "/admin_recruiter/workers",
+      "/admin_recruiter/clients",
+      "/admin_recruiter/calendar/shifts",
+      "/admin_recruiter/attendance",
+      "/admin_recruiter/reports",
+      "/admin_recruiter/mail",
+      "/admin_recruiter/messages",
+      "/admin_recruiter/settings/company-profile",
+      "/admin_recruiter/help-support",
+      "/admin_recruiter/account/personal",
+      "/admin_recruiter/settings/user-management",
+      "/admin_recruiter/settings/roles",
+      "/admin_recruiter/settings/departments",
+      "/admin_recruiter/settings/branding",
+      "/admin_recruiter/settings/integrations",
+      "/admin_recruiter/settings/billing",
+      "/admin_recruiter/dashboard/onboarding-flows",
+      "/admin_recruiter/dashboard/workflowlibrary",
+      "/admin_recruiter/legal-documents",
+      "/admin_recruiter/settings/profession",
+      "/admin_recruiter/settings/assessment",
+      "/admin_recruiter/settings/statuses",
+      "/admin_recruiter/settings/templates",
+      "/admin_recruiter/clients/e8793b48-9d6c-4538-9d9e-891fdc5150d7",
+      "/admin_recruiter/clients/15a90d9e-3c62-4a45-a1cc-41010c74dfb8",
+      "/admin_recruiter/clients/45a94934-52ba-40d5-a026-63fa210f5b59",
+      "/admin_recruiter/clients/4087137a-d02f-4fda-ae03-0ac597eb2c07",
+      "/admin_recruiter/clients/dc8fd5e4-f41c-4b68-8e6c-90c035829927"
+    ]
+  }
+]

@@ -11,6 +11,19 @@ const facilityId = "22222222-2222-4222-8222-222222222222";
 const personId = "33333333-3333-4333-8333-333333333333";
 beforeEach(() => { state.role = "facility_manager"; state.clientRoster.mockReset(); state.authDenied = false; state.tenant = "11111111-1111-4111-8111-111111111111"; state.error = null; state.detail.mockReset().mockImplementation(async () => NextResponse.json({ profile: {} })); state.rpc.mockReset().mockImplementation(async () => ({ data: { people: [] }, error: state.error })); });
 describe("facility workspace API trust boundary", () => {
+  it("passes a selected section only after fresh roster authorization", async () => {
+    const person = { person_id: personId, kind: "applicant", facility_id: facilityId };
+    state.rpc.mockResolvedValueOnce({ data: { people: [person] }, error: null });
+    const response = await facilityWorkspaceRequest(new Request(`https://test/api/admin/facility-portal/people/applicant/${personId}?facilityId=${facilityId}&personView=profile`), { person: { kind: "applicant", personId } });
+    expect(response.status).toBe(200);
+    expect(state.detail).toHaveBeenCalledWith(expect.anything(), state.tenant, person, null, "profile");
+  });
+  it("rejects invalid person projections without loading the roster", async () => {
+    const response = await facilityWorkspaceRequest(new Request(`https://test/api/admin/facility-portal/people/applicant/${personId}?personView=unknown`), { person: { kind: "applicant", personId } });
+    expect(response.status).toBe(400);
+    expect(state.rpc).not.toHaveBeenCalled();
+    expect(state.detail).not.toHaveBeenCalled();
+  });
   it("denies guessed, revoked, and wrong-kind people before loading any profile or file", async () => {
     const request = () => new Request(`https://test/api/admin/facility-portal/people/worker/${personId}?facilityId=${facilityId}&file=resume:guessed`);
     const input = { person: { kind: "worker", personId } };

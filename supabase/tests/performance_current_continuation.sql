@@ -1,0 +1,15 @@
+-- Read-only catalog checks after applying the current continuation.
+SELECT count(*) AS application_functions,
+       count(*) FILTER (WHERE 'search_path=""' = ANY(p.proconfig)) AS pinned,
+       count(*) FILTER (WHERE NOT p.prosecdef) AS invoker
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public' AND p.proname IN ('application_status_default_group_key', 'application_status_default_prehire_stage', 'email_templates_set_updated_at', 'enforce_open_job_service_area', 'increment_job_filled_positions', 'legal_documents_set_updated_at', 'next_job_number', 'set_generic_updated_at', 'set_onboarding_flows_updated_at', 'set_onboarding_libraries_updated_at', 'set_recruiter_boldsign_templates_updated_at', 'set_recruiter_templates_updated_at', 'set_reference_us_timezones_updated_at', 'set_support_ticket_number', 'set_support_tickets_updated_at', 'set_tenant_recruiter_activity_settings_updated_at', 'set_updated_at', 'set_worker_call_logs_updated_at', 'set_worker_legacy_document_reviews_updated_at', 'set_worker_license_records_updated_at', 'set_worker_notes_updated_at', 'set_worker_portal_documents_updated_at', 'set_worker_profile_skills_updated_at', 'set_workers_updated_at', 'set_workflow_templates_updated_at', 'upsert_default_phase_workflow_presets', 'upsert_default_rnr_workflow_preset', 'worker_status_metrics');
+-- Expected: 28 / 28 / 28.
+SELECT count(*) AS relationship_indexes,
+       count(*) FILTER (WHERE i.indisvalid AND i.indisready) AS valid_ready
+FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relname IN ('audit_fk_onboarding_flows_162f386a16', 'audit_fk_onboarding_flows_651131928f', 'audit_fk_onboarding_flows_74f5356453', 'audit_fk_application_status_history_0ecbf35198', 'audit_fk_application_status_history_1853614edf', 'audit_fk_job_requisitions_f2d9d8d482', 'audit_fk_job_requisitions_d0c4f63b83', 'audit_fk_job_requisitions_4df3d1501b', 'audit_fk_job_requisitions_d6582560d5', 'audit_fk_job_requisitions_162f386a16', 'audit_fk_job_requisitions_2f27de0804', 'audit_fk_job_requisitions_846c77cf0f', 'audit_fk_job_requisitions_8879e8b64e', 'audit_fk_applicant_workflow_instances_4e1d07cab9', 'audit_fk_applicant_workflow_instances_95735178a5', 'audit_fk_applicant_workflow_instances_846c77cf0f', 'audit_fk_job_applications_501fb44c54', 'audit_fk_job_applications_cfe914518f', 'audit_fk_job_applications_f2d9d8d482', 'audit_fk_job_applications_f15cc7464f', 'audit_fk_job_applications_dc91ed4b34', 'audit_fk_job_applications_7a52a1df42', 'audit_fk_job_applications_ce77e6efbf', 'audit_fk_job_applications_846c77cf0f', 'audit_fk_worker_f2d9d8d482', 'audit_fk_worker_4e1d07cab9', 'audit_fk_worker_95735178a5');
+-- Expected: 27 / 27. Production intentionally unchanged.
+SELECT public.application_status_default_group_key('New', 'new') = 'start' AS group_key_ok,
+       public.application_status_default_prehire_stage('Interview Scheduled', NULL) = 'Interview' AS stage_ok;

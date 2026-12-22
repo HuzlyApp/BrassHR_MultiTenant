@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
 import type { AdminInterviewItem } from "@/app/api/admin/applicant-appointments/route";
@@ -109,7 +109,7 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
-      disabled={loading}
+
       className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-medium transition disabled:cursor-wait disabled:opacity-70 min-[850px]:justify-start min-[850px]:text-left ${
         active
           ? "border border-[color:var(--brand-primary,#bc8b41)] bg-white text-[color:var(--brand-primary,#bc8b41)]"
@@ -554,6 +554,7 @@ type InterviewsPageClientProps = {
   candidateStatus?: string;
   /** Renders without page header / outer card wrapper (for candidate Activities tab). */
   embedded?: boolean;
+  initialTab?: TabId;
 };
 
 export default function InterviewsPageClient({
@@ -561,8 +562,9 @@ export default function InterviewsPageClient({
   candidateName,
   candidateStatus = "approved",
   embedded = false,
+  initialTab = "upcoming",
 }: InterviewsPageClientProps = {}) {
-  const [tab, setTab] = useState<TabId>("upcoming");
+  const [tab, setTab] = useState<TabId>(initialTab);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [interviews, setInterviews] = useState<AdminInterviewItem[]>([]);
   const [applicants, setApplicants] = useState<ApplicantOption[]>([]);
@@ -581,40 +583,33 @@ export default function InterviewsPageClient({
   const [editingInterviewId, setEditingInterviewId] = useState<string | null>(null);
   const [rescheduleInitial, setRescheduleInitial] = useState<ScheduleInterviewPayload | null>(null);
 
-  const loadInterviews = useCallback(async (activeTab: TabId) => {
+  const requestRef = useRef<AbortController | null>(null);
+  const tabCache = useRef(new Map<string, { expiresAt: number; interviews: AdminInterviewItem[]; applicants: ApplicantOption[]; counts: { upcoming: number; recent: number } }>());
+
+  const loadInterviews = useCallback(async (activeTab: TabId, bust = true) => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const key = `${workerId ?? "all"}:${activeTab}`;
+    if (bust) tabCache.current.clear();
+    const cached = tabCache.current.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      setInterviews(cached.interviews);
+      setApplicants(cached.applicants);
+      setCounts(cached.counts);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     setLoading(true);
     setError(null);
+    setInterviews([]);
     try {
-      if (workerId) {
-        const [upcomingRes, recentRes] = await Promise.all([
-          fetch("/api/admin/applicant-appointments?tab=upcoming", { credentials: "include" }),
-          fetch("/api/admin/applicant-appointments?tab=recent", { credentials: "include" }),
-        ]);
-        const upcomingData = (await upcomingRes.json().catch(() => ({}))) as {
-          error?: string;
-          interviews?: AdminInterviewItem[];
-          applicants?: ApplicantOption[];
-        };
-        const recentData = (await recentRes.json().catch(() => ({}))) as {
-          error?: string;
-          interviews?: AdminInterviewItem[];
-        };
-        if (!upcomingRes.ok) {
-          throw new Error(upcomingData.error || "Failed to load upcoming interviews");
-        }
-        if (!recentRes.ok) {
-          throw new Error(recentData.error || "Failed to load recent interviews");
-        }
-        const upcoming = (upcomingData.interviews ?? []).filter((item) => item.workerId === workerId);
-        const recent = (recentData.interviews ?? []).filter((item) => item.workerId === workerId);
-        setCounts({ upcoming: upcoming.length, recent: recent.length });
-        setInterviews(activeTab === "upcoming" ? upcoming : recent);
-        if (!embedded) setApplicants(upcomingData.applicants ?? []);
-        return;
-      }
-
-      const res = await fetch(`/api/admin/applicant-appointments?tab=${activeTab}`, {
+      const params = new URLSearchParams({ tab: activeTab });
+      if (workerId) params.set("workerId", workerId);
+      const res = await fetch(`/api/admin/applicant-appointments?${params}`, {
         credentials: "include",
+        signal: controller.signal,
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -622,20 +617,28 @@ export default function InterviewsPageClient({
         applicants?: ApplicantOption[];
         counts?: { upcoming: number; recent: number };
       };
+      if (controller.signal.aborted) return;
       if (!res.ok) throw new Error(data.error || "Failed to load interviews");
       setInterviews(data.interviews ?? []);
       setApplicants(data.applicants ?? []);
       setCounts(data.counts ?? { upcoming: 0, recent: 0 });
+      tabCache.current.set(key, {
+        expiresAt: Date.now() + 30_000,
+        interviews: data.interviews ?? [], applicants: data.applicants ?? [],
+        counts: data.counts ?? { upcoming: 0, recent: 0 },
+      });
     } catch (err) {
+      if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : "Failed to load interviews");
       setInterviews([]);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [workerId, embedded]);
+  }, [workerId]);
 
   useEffect(() => {
-    void loadInterviews(tab);
+    void loadInterviews(tab, false);
+    return () => requestRef.current?.abort();
   }, [tab, loadInterviews]);
 
   useEffect(() => {
@@ -735,8 +738,9 @@ export default function InterviewsPageClient({
       setEditingInterviewId(null);
       setRescheduleInitial(null);
       setScheduleError(null);
+      tabCache.current.clear();
       setTab("upcoming");
-      await loadInterviews("upcoming");
+      if (tab === "upcoming") await loadInterviews("upcoming");
       if (invitationStatus === "partial" || invitationStatus === "failed") {
         setInvitationNotice(message);
         setSuccessOpen(false);

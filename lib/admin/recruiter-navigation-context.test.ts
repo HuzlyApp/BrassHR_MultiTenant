@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 
 describe("recruiter navigation context", () => {
-  it("caps recent breadcrumbs at 5 items and deduplicates revisited pages", () => {
+  it("caps previous breadcrumbs at 5 and truncates the trail on a revisit", () => {
     for (let i = 1; i <= 7; i += 1) {
       recordRecentBreadcrumb({
         key: `applicant:${i}`,
@@ -28,7 +28,13 @@ describe("recruiter navigation context", () => {
       });
     }
 
-    // Revisit Applicant 2 -> moves to most recent without duplicating.
+    const items = readRecentBreadcrumbs("applicant:7");
+    expect(items).toHaveLength(MAX_RECENT_BREADCRUMBS);
+    expect(items.map((item) => item.label)).toEqual([
+      "Applicant 2", "Applicant 3", "Applicant 4", "Applicant 5", "Applicant 6",
+    ]);
+
+    // Revisit the oldest retained page: later pages leave the navigation trail.
     recordRecentBreadcrumb({
       key: "applicant:2",
       label: "Applicant 2",
@@ -37,15 +43,8 @@ describe("recruiter navigation context", () => {
       kind: "applicant",
     });
 
-    const items = readRecentBreadcrumbs("applicant:2");
-    expect(items).toHaveLength(MAX_RECENT_BREADCRUMBS);
-    expect(items.map((item) => item.label)).toEqual([
-      "Applicant 7",
-      "Applicant 6",
-      "Applicant 5",
-      "Applicant 4",
-      "Applicant 3",
-    ]);
+    expect(readRecentBreadcrumbs("applicant:2")).toEqual([]);
+    expect(readRecentBreadcrumbs().map((item) => item.key)).toEqual(["applicant:2"]);
   });
 
   it("remembers job-scoped applicants URLs and job titles", () => {
