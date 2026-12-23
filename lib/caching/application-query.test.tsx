@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   act,
   render,
@@ -25,6 +25,7 @@ import { invalidateJobsListCache } from "@/lib/lists/staff-list-session-cache";
 import { applicationQueryKey, scopeKey } from "./policy";
 import { createCacheTestWrapper, testScope } from "./test-wrapper";
 
+beforeEach(() => vi.stubGlobal("BroadcastChannel", undefined));
 afterEach(() => vi.unstubAllGlobals());
 
 it("isolates tenant, user, role and facility permission revisions", () => {
