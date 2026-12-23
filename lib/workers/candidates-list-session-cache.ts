@@ -22,9 +22,10 @@ export function writeCandidatesListCache<T>(
   key: string,
   rows: T[],
   total: number,
-  sessionRows?: T[]
+  sessionRows?: T[],
+  generation?: number
 ): void {
-  writeStaffListCache("candidates", scope, key, rows, total, { sessionRows });
+  writeStaffListCache("candidates", scope, key, rows, total, { sessionRows, generation });
 }
 
 /** Drop cached lists after a candidate edit so Back does not restore stale rows. */

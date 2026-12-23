@@ -32,6 +32,11 @@ export {
 
 const DEFAULT_TTL_SECONDS = Number(process.env.CACHE_DEFAULT_TTL_SECONDS ?? 300) || 300;
 const DEFAULT_MAX_PAYLOAD_BYTES = 100 * 1024;
+const MAX_MEMORY_ENTRIES = 500;
+const cacheMetrics = { hits: 0, misses: 0, loads: 0, coalesced: 0, errors: 0 };
+
+/** Process-local counters; export through an authenticated metrics sink only. */
+export function getCacheMetrics() { return { ...cacheMetrics, memoryEntries: memoryCache.size }; }
 
 export function getMaxCachePayloadBytes(): number {
   const raw = process.env.CACHE_MAX_PAYLOAD_BYTES?.trim();
@@ -83,6 +88,13 @@ function memoryGet(key: string): string | null {
 }
 
 function memorySet(key: string, value: string, ttlSeconds: number): void {
+  for (const [entryKey, entry] of memoryCache) {
+    if (entry.expiresAt <= Date.now()) memoryCache.delete(entryKey);
+  }
+  memoryCache.delete(key);
+  while (memoryCache.size >= MAX_MEMORY_ENTRIES) {
+    memoryCache.delete(memoryCache.keys().next().value!);
+  }
   memoryCache.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
 }
 
@@ -214,6 +226,7 @@ export async function getCache<T>(key: string): Promise<T | null> {
   try {
     const memoryCached = memoryGet(key);
     if (memoryCached != null) {
+      cacheMetrics.hits++;
       noteServerTimingCache(true, "memory");
       logCache("hit", `${key} source=memory`);
       return JSON.parse(memoryCached) as T;
@@ -221,21 +234,25 @@ export async function getCache<T>(key: string): Promise<T | null> {
 
     const adapter = await getAdapter();
     if (!adapter) {
+      cacheMetrics.misses++;
       noteServerTimingCache(false, "miss");
       return null;
     }
 
     const cached = await timeSpan("redis", () => withRedisTimeout(adapter.get(key), "get"));
     if (cached == null) {
+      cacheMetrics.misses++;
       noteServerTimingCache(false, "miss");
       logCache("miss", key);
       return null;
     }
 
+    cacheMetrics.hits++;
     noteServerTimingCache(true, "redis");
     logCache("hit", key);
     return JSON.parse(cached) as T;
   } catch (error) {
+    cacheMetrics.errors++;
     logCache("error", { key, error });
     markRedisUnavailable();
     return null;
@@ -247,7 +264,7 @@ export async function setCache<T>(
   value: T,
   ttlSeconds = DEFAULT_TTL_SECONDS
 ): Promise<boolean> {
-  if (value === undefined) return false;
+  if (value === undefined || !Number.isFinite(ttlSeconds) || ttlSeconds <= 0) return false;
 
   try {
     const serialized = JSON.stringify(value);
@@ -262,9 +279,15 @@ export async function setCache<T>(
       return false;
     }
 
-    memorySet(key, serialized, ttlSeconds);
     const adapter = await getAdapter();
-    if (!adapter) return true;
+    if (!adapter) {
+      // Redis outages must not create long-lived caches that other instances cannot invalidate.
+      memorySet(key, serialized, process.env.REDIS_URL ? Math.min(ttlSeconds, 5) : ttlSeconds);
+      return true;
+    }
+    // Redis is authoritative when present. Mirroring in process memory would leave
+    // other server instances serving stale entries after a Redis invalidation.
+    memoryCache.delete(key);
     await withRedisTimeout(adapter.set(key, serialized, ttlSeconds), "set");
     return true;
   } catch (error) {
@@ -273,7 +296,7 @@ export async function setCache<T>(
     try {
       const serialized = JSON.stringify(value);
       if (Buffer.byteLength(serialized, "utf8") <= getMaxCachePayloadBytes()) {
-        memorySet(key, serialized, ttlSeconds);
+        memorySet(key, serialized, process.env.REDIS_URL ? Math.min(ttlSeconds, 5) : ttlSeconds);
         return true;
       }
     } catch {
@@ -284,6 +307,8 @@ export async function setCache<T>(
 }
 
 export async function deleteCache(key: string): Promise<void> {
+  memoryCache.delete(key);
+  getOrSetInflight.delete(key);
   try {
     const adapter = await getAdapter();
     memoryCache.delete(key);
@@ -296,6 +321,11 @@ export async function deleteCache(key: string): Promise<void> {
 }
 
 export async function deleteByPattern(pattern: string): Promise<void> {
+  memoryDeleteByPattern(pattern);
+  const matcher = new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*")}$`);
+  for (const key of getOrSetInflight.keys()) {
+    if (matcher.test(key)) getOrSetInflight.delete(key);
+  }
   try {
     const adapter = await getAdapter();
     memoryDeleteByPattern(pattern);
@@ -317,25 +347,27 @@ export async function getOrSetCache<T>(
   fetcher: () => Promise<T>,
   ttlSeconds = DEFAULT_TTL_SECONDS
 ): Promise<T> {
-  const cached = await getCache<T>(key);
-  if (cached !== null) {
-    logPerf("getOrSetCache", { key, cacheHit: true, ttlSeconds });
-    return cached;
-  }
-
   const existing = getOrSetInflight.get(key) as Promise<T> | undefined;
   if (existing) {
+    cacheMetrics.coalesced++;
     logPerf("getOrSetCache", { key, cacheHit: false, coalesced: true, ttlSeconds });
     return existing;
   }
 
-  logPerf("getOrSetCache", { key, cacheHit: false, ttlSeconds });
-  const pending = (async () => {
+  const pending: Promise<T> = Promise.resolve().then(async () => {
+    const cached = await getCache<T>(key);
+    if (cached !== null) {
+      logPerf("getOrSetCache", { key, cacheHit: true, ttlSeconds });
+      return cached;
+    }
+    cacheMetrics.loads++;
+    logPerf("getOrSetCache", { key, cacheHit: false, ttlSeconds });
     const value = await fetcher();
-    await setCache(key, value, ttlSeconds);
+    // Invalidations detach the old flight so it cannot repopulate the cache.
+    if (getOrSetInflight.get(key) === pending) await setCache(key, value, ttlSeconds);
     return value;
-  })().finally(() => {
-    getOrSetInflight.delete(key);
+  }).finally(() => {
+    if (getOrSetInflight.get(key) === pending) getOrSetInflight.delete(key);
   });
 
   getOrSetInflight.set(key, pending);

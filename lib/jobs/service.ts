@@ -80,6 +80,7 @@ import { embeddedRelationName } from "@/lib/jobs/profession-text";
 import { resolveProfessionIdForSave } from "@/lib/jobs/resolve-profession";
 import { jobRequirementsSourceFieldsChanged } from "@/lib/jobs/match-analysis/build-job-requirements";
 import { invalidateMatchCachesForJobDescriptionChange } from "@/lib/jobs/match-analysis/invalidate-on-job-change";
+import { invalidateDashboardCaches } from "@/lib/caching/invalidate-server";
 import { reassignJobApplicantsToWorkflow } from "@/lib/jobs/reassign-applicants-workflow";
 
 type DbClient = SupabaseClient;
@@ -880,6 +881,7 @@ export async function saveJobRequisition(
     }
     if (error) throwJobWriteError(error);
     if (!data) throw new JobValidationError("This job was changed or removed. Reload the job before saving your changes.", {}, "JOB_CONFLICT");
+    await invalidateDashboardCaches(tenantId);
     const savedJobId = String(data.id);
 
     let matchReanalysisScheduled = 0;
@@ -999,6 +1001,7 @@ export async function saveJobRequisition(
     if (existing) return existing;
   }
   if (error) throwJobWriteError(error);
+  await invalidateDashboardCaches(tenantId);
   const savedJobId = String(data.id);
   const screeningQuestions =
     options.screeningQuestions !== undefined
@@ -1123,6 +1126,7 @@ export async function transitionJobStatus(
     .select("id, status, published_at, closed_at, archived_at")
     .single();
   if (error) throwJobWriteError(error);
+  await invalidateDashboardCaches(tenantId);
   return data;
 }
 
@@ -1501,6 +1505,7 @@ export async function patchJobRequisition(
       .single();
     if (error) throw error;
     latest = data as Record<string, unknown>;
+    await invalidateDashboardCaches(tenantId);
   }
 
   return {
@@ -1600,6 +1605,7 @@ export async function duplicateJobRequisition(
     .select("id, status, public_title, source_job_title, assigned_recruiter_user_id, tags, is_hot")
     .single();
   if (createError) throw createError;
+  await invalidateDashboardCaches(tenantId);
 
   const newJobId = String(created.id);
   const screening = await loadJobScreeningQuestions(supabase, tenantId, jobId);
@@ -2751,5 +2757,6 @@ export async function bulkDeleteJobRequisitions(
     .select("id");
 
   if (error) throw error;
+  await invalidateDashboardCaches(tenantId);
   return { deletedIds: (data ?? []).map((row) => String(row.id)) };
 }

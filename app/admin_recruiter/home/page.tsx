@@ -16,7 +16,7 @@ export default async function AdminRecruiterHomePage() {
       const scope = await getCachedStaffTenantScope(auth.authUser);
       const supabase = createServiceRoleClient();
       if (scope.mode === "scoped" && supabase && !(await isSmbTenant(supabase, scope.tenantId))) {
-        initialData = await loadDashboardOverviewData(scope.tenantId, parseDashboardDate(null), auth.userId);
+        initialData = await loadDashboardOverviewData(scope.tenantId, parseDashboardDate(null), auth.userId, auth.role);
       }
     } catch (error) {
       console.warn("[admin/home] dashboard seed unavailable", error);

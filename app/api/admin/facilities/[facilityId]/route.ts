@@ -1,3 +1,4 @@
+import { invalidateDashboardCaches } from "@/lib/caching/invalidate-server";
 import { validateClientCompanyName } from "@/lib/clients/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveStaffFacilityTenantContext } from "@/lib/facilities/staff-tenant-access";
@@ -55,5 +56,6 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ facil
       return NextResponse.json({ error: "Could not save the location details." }, { status: 500 });
     }
   }
+  await invalidateDashboardCaches(resolved.tenantId);
   return NextResponse.json({ facility: data });
 }
