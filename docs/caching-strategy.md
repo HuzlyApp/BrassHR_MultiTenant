@@ -174,3 +174,23 @@ background refresh, request counts, and Server-Timing. Repeat with two authorize
 users, permission removal, tenant switch and logout. No authenticated browser
 navigation or database EXPLAIN timings were available in this implementation
 session; those measurements remain outstanding.
+
+## Cached sidebar route fallback
+
+The staff loading boundary can render an already visited Clients, Locations or
+People directory while the server route is resolving. Each directory registers
+its component and exact active read key through `useRememberCachedRoute`;
+`CachedRouteContent` reads the existing query entry rather than storing data
+again or eagerly importing every page. It preserves the selected query, filters
+and pagination through the existing scoped page-state hooks.
+
+Render descriptors live only in the same tab's QueryClient, use the same
+tenant/user/role/access revision partition, and are cleared on scope changes and
+auth cleanup. An absent exact read, expired data, rejected authorization/not-found
+response, unregistered route or missing scope retains the ordinary loading
+fallback. Server role routing and API authorization still run. No global RSC
+stale period or shared HTTP cache for protected pages is enabled.
+
+This makes cached directory data visible during the route fallback; the normal
+server page still takes over when ready. It does not keep every page mounted or
+preserve unsaved modal/form drafts across that handoff.

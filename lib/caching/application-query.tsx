@@ -94,7 +94,7 @@ export function ApplicationCacheScope({
       // whose keys do not yet carry the permission revision.
       client.removeQueries({
         predicate: (query) =>
-          ["application", "page-state", "page-scroll"].includes(
+          ["application", "page-state", "page-scroll", "page-route"].includes(
             String(query.queryKey[0]),
           ) && query.queryKey[1] === previous,
       });
@@ -107,6 +107,7 @@ export function ApplicationCacheScope({
             "application",
             "page-state",
             "page-scroll",
+            "page-route",
             "staff-access",
           ].includes(String(query.queryKey[0])),
       });
