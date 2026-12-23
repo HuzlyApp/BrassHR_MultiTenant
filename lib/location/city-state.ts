@@ -22,7 +22,35 @@ const WORK_TYPE_FRAGMENT_RE =
 const WORK_TYPE_PAREN_RE =
   /\s*[([].*?\b(?:on[\s-]?site|in[\s-]?person|remote|hybrid)\b.*?[)\]]\s*/gi;
 
-const ZIP_RE = /\b(\d{5})(?:-\d{4})?\b/;
+const ZIP_RE = /\b(\d{5})(?:-\d{4})?\b/g;
+
+/**
+ * Pull a US ZIP from free text without treating a leading street number as the ZIP.
+ * "13216 North 7th Street, Phoenix, Arizona 85022" → ZIP 85022.
+ */
+function extractZipFromFreeText(text: string): { zipCode: string | null; text: string } {
+  const matches = Array.from(text.matchAll(ZIP_RE));
+  if (!matches.length) return { zipCode: null, text };
+
+  const last = matches[matches.length - 1];
+  const zipCode = last?.[1] ?? null;
+  const index = last?.index ?? -1;
+  if (!zipCode || index < 0 || !last?.[0]) return { zipCode: null, text };
+
+  const before = text.slice(0, index).trim();
+  const after = text.slice(index + last[0].length).trim();
+  // One leading 5-digit token plus more address text is a street number, not a ZIP.
+  if (!before && after && matches.length === 1) {
+    return { zipCode: null, text };
+  }
+
+  const next = `${text.slice(0, index)} ${text.slice(index + last[0].length)}`
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+,/g, ",")
+    .replace(/,\s*,+/g, ",")
+    .trim();
+  return { zipCode, text: next };
+}
 
 const STATE_NAME_TO_CODE_LOWER: Record<string, string> = Object.fromEntries(
   Object.entries(US_STATE_NAME_TO_CODE).map(([name, code]) => [name.toLowerCase(), code])
@@ -130,12 +158,9 @@ export function parseCityStateLocation(
   let text = stripWorkTypeNoise(raw.trim());
   if (!text) return emptyParsed();
 
-  let zipCode: string | null = null;
-  const zipMatch = text.match(ZIP_RE);
-  if (zipMatch?.[1]) {
-    zipCode = zipMatch[1];
-    text = text.replace(ZIP_RE, " ").replace(/\s{2,}/g, " ").trim();
-  }
+  const extracted = extractZipFromFreeText(text);
+  const zipCode = extracted.zipCode;
+  text = extracted.text;
 
   const parts = text
     .split(",")
@@ -305,12 +330,9 @@ export function normalizeJobFormLocationForStorage(
   let text = stripWorkTypeNoise(raw.trim());
   if (!text) return { location: null, zipCode: null };
 
-  let zipCode: string | null = null;
-  const zipMatch = text.match(ZIP_RE);
-  if (zipMatch?.[1]) {
-    zipCode = zipMatch[1];
-    text = text.replace(ZIP_RE, " ").replace(/\s{2,}/g, " ").trim();
-  }
+  const extracted = extractZipFromFreeText(text);
+  const zipCode = extracted.zipCode;
+  text = extracted.text;
 
   const parts = text
     .split(",")

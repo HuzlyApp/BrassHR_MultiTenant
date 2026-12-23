@@ -387,6 +387,19 @@ describe("evaluateServiceArea Phase 1 holds", () => {
     expect(decision.allowed).toBe(true);
   });
 
+  it("parses a 5-digit street number plus trailing ZIP for assignment service-area checks", () => {
+    const parsed = locationFromFreeText("13216 North 7th Street, Phoenix, Arizona 85022");
+    expect(parsed).toEqual({ city: "Phoenix", state: "AZ", postalCode: "85022" });
+    const decision = evaluate({
+      city: parsed.city,
+      state: parsed.state,
+      postalCode: parsed.postalCode,
+      locationType: "onsite",
+    });
+    expect(decision.allowed).toBe(true);
+    expect(decision.reasonCode).toBe("ok");
+  });
+
   it("blocks missing city or state", () => {
     expect(evaluate({ city: "", state: "TX", locationType: "onsite" }).reasonCode).toBe(
       "incomplete_location"
