@@ -1,4 +1,6 @@
 "use client";
+
+import { useRememberCachedRoute } from "@/lib/caching/cached-route";
 import { usePageScroll } from "@/lib/caching/use-page-scroll";
 import { useApplicationQuery, useCachedPageState, useInvalidateApplicationResource, usePrefetchApplicationResource } from "@/lib/caching/application-query";
 
@@ -78,6 +80,7 @@ export default function ClientsPage() {
   const [sortAsc, setSortAsc] = useCachedPageState("clients.sortAsc", true);
   const params = new URLSearchParams({ page: String(page), limit: String(pageSize), q: query, ...(showArchived ? { archived: "1" } : {}) });
   const clientQuery = useApplicationQuery<{ clients?: ClientTableRow[]; total?: number; totalPages?: number; page?: number; metrics?: ClientsMetrics }>("clients", `/api/admin/clients?${params}`);
+  useRememberCachedRoute("clients", `/api/admin/clients?${params}`, ClientsPage);
   const clients = useMemo(() => clientQuery.data?.clients ?? [], [clientQuery.data?.clients]);
   const totalResults = clientQuery.data?.total ?? 0;
   const totalPages = Math.max(1, clientQuery.data?.totalPages ?? 1);
