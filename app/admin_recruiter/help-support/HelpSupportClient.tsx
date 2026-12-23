@@ -1,6 +1,6 @@
 "use client";
 
-import { withScreenCache, useScreenFetch } from "@/lib/caching/screen-cache";
+import { withScreenCache, useScreenFetch , useScreenState } from "@/lib/caching/screen-cache";
 
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
@@ -81,7 +81,7 @@ function HelpSupportActionRow({
   const secondaryColor = branding.secondaryHex || "#012352";
   const { displayName } = useAdminHeaderData();
   const greetingName = useMemo(() => firstNameFromDisplayName(displayName), [displayName]);
-  const [faqSearchQuery, setFaqSearchQuery] = useState("");
+  const [faqSearchQuery, setFaqSearchQuery] = useScreenState("HelpSupportClient.faqSearchQuery", "");
   const [faqSearchVisible, setFaqSearchVisible] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorMode, setEditorMode] = useState<"create" | "edit">("create");

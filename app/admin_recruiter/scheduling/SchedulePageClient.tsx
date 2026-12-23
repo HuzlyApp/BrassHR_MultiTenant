@@ -423,21 +423,21 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const pathname = usePathname() ?? "/admin_recruiter/calendar/shifts";
   const searchParams = useSearchParams();
   const urlView: ScheduleViewMode = searchParams.get("view") === "list" ? "list" : "calendar";
-  const [scheduleView, setScheduleView] = useState<ScheduleViewMode>(urlView);
+  const [scheduleView, setScheduleView] = useScreenState<ScheduleViewMode>("SchedulePageClient.scheduleView", urlView);
   const initialRange = useMemo(() => defaultWeekRange(), []);
-  const [rangeStart, setRangeStart] = useState<Date>(() => initialRange.start);
-  const [rangeEnd, setRangeEnd] = useState<Date>(() => initialRange.end);
-  const [rangePreset, setRangePreset] = useState<RangePreset>("this_week");
-  const [calendarRangeView, setCalendarRangeView] = useState<ScheduleRangeView>("week");
+  const [rangeStart, setRangeStart] = useScreenState<Date>("SchedulePageClient.rangeStart", () => initialRange.start);
+  const [rangeEnd, setRangeEnd] = useScreenState<Date>("SchedulePageClient.rangeEnd", () => initialRange.end);
+  const [rangePreset, setRangePreset] = useScreenState<RangePreset>("SchedulePageClient.rangePreset", "this_week");
+  const [calendarRangeView, setCalendarRangeView] = useScreenState<ScheduleRangeView>("SchedulePageClient.calendarRangeView", "week");
   const urlLayout: ScheduleLayout = searchParams.get("layout") === "workers" ? "workers" : "coverage";
-  const [scheduleFilters, setScheduleFilters] = useState<ScheduleFilterState>(EMPTY_SCHEDULE_FILTERS);
-  const [activeViewName, setActiveViewName] = useState("All coverage");
+  const [scheduleFilters, setScheduleFilters] = useScreenState<ScheduleFilterState>("SchedulePageClient.scheduleFilters", EMPTY_SCHEDULE_FILTERS);
+  const [activeViewName, setActiveViewName] = useScreenState("SchedulePageClient.activeViewName", "All coverage");
   const [customSavedViews, setCustomSavedViews] = useState<SavedScheduleView[]>([]);
-  const [coverageSummaryOn, setCoverageSummaryOn] = useState(false);
-  const [groupByDepartment, setGroupByDepartment] = useState(false);
+  const [coverageSummaryOn, setCoverageSummaryOn] = useScreenState("SchedulePageClient.coverageSummaryOn", false);
+  const [groupByDepartment, setGroupByDepartment] = useScreenState("SchedulePageClient.groupByDepartment", false);
   const [statusKeyOpen, setStatusKeyOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
-  const [displayPrefs, setDisplayPrefs] = useState<ScheduleDisplayPrefs>(DEFAULT_SCHEDULE_DISPLAY);
+  const [displayPrefs, setDisplayPrefs] = useScreenState<ScheduleDisplayPrefs>("SchedulePageClient.displayPrefs", DEFAULT_SCHEDULE_DISPLAY);
   const [morePanel, setMorePanel] = useState<
     null | "open" | "autofill" | "clear" | "display" | "shortcuts" | "print" | "preview" | "publish" | "availability" | "save-template" | "apply-template" | "budget" | "eligibility"
   >(null);
@@ -797,7 +797,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
 
   useEffect(() => {
     setScheduleView(urlView);
-  }, [urlView]);
+  }, [urlView, setScheduleView]);
 
   useEffect(() => {
     setCoverageSummaryOn(readCoverageSummaryPreference());
@@ -817,12 +817,12 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         }
       })
       .catch(() => undefined);
-  }, [screenFetch]);
+  }, [screenFetch, setCoverageSummaryOn, setDisplayPrefs]);
 
   const setCoverageSummary = useCallback((on: boolean) => {
     setCoverageSummaryOn(on);
     writeCoverageSummaryPreference(on);
-  }, []);
+  }, [setCoverageSummaryOn]);
 
   const handleScheduleViewChange = useCallback(
     (view: ScheduleViewMode, layout?: ScheduleLayout) => {
@@ -835,7 +835,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       const query = params.toString();
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     },
-    [pathname, router, searchParams]
+    [pathname, router, searchParams, setScheduleView]
   );
   const activeLayout: ScheduleLayout | "list" = scheduleView === "list" ? "list" : urlLayout;
 
@@ -1251,7 +1251,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     setDraftEnd(easternDateString(normalizedEnd));
     setRangeMenuOpen(false);
     return true;
-  }, []);
+  }, [setCalendarRangeView, setRangeEnd, setRangePreset, setRangeStart]);
 
   const applyCalendarView = (view: Exclude<ScheduleRangeView, "custom">, anchor = rangeStart) => {
     const range = scheduleViewRange(view, anchor);

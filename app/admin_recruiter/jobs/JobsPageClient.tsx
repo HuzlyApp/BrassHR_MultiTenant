@@ -858,7 +858,7 @@ export type JobsInitialData = {
   const jobsNetworkReadyRef = useRef(Boolean(initialData));
   const jobsCacheGenerationRef = useRef(getStaffListCacheGeneration("jobs"));
   const initialJobsAvailable = useRef(Boolean(initialData));
-  const [jobTab, setJobTab] = useState<JobTab>(() => parseJobTab(searchParams.get("tab")));
+  const [jobTab, setJobTab] = useScreenState<JobTab>("JobsPageClient.jobTab", () => parseJobTab(searchParams.get("tab")));
   const effectiveJobTab: JobTab =
     isSmb && (jobTab === "internal" || jobTab === "msp") ? "all" : jobTab;
   useEffect(() => {
@@ -873,7 +873,7 @@ export type JobsInitialData = {
       const qs = params.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
-  }, [isSmb, jobTab, pathname, router, searchParams]);
+  }, [isSmb, jobTab, pathname, router, searchParams, setJobTab]);
   const visibleJobTabs = useMemo(
     () => (isSmb ? JOB_TABS.filter((tab) => tab.id !== "internal" && tab.id !== "msp") : JOB_TABS),
     [isSmb]
@@ -884,7 +884,7 @@ export type JobsInitialData = {
   const [actionSuccessModal, setActionSuccessModal] = useState<JobActionSuccessModalState | null>(null);
   const [page, setPage] = useScreenState("JobsPageClient.page", 1);
   const [pageSize, setPageSize] = useScreenState("JobsPageClient.pageSize", 10);
-  const [showStarredOnly, setShowStarredOnly] = useState(false);
+  const [showStarredOnly, setShowStarredOnly] = useScreenState("JobsPageClient.showStarredOnly", false);
   const [listColumnOrder, setListColumnOrder] = useState<JobColumnId[]>(DEFAULT_JOB_COLUMNS);
   const [editColumnsOpen, setEditColumnsOpen] = useState(false);
   const [openActionsMenu, setOpenActionsMenu] = useState<{
@@ -977,13 +977,13 @@ export type JobsInitialData = {
       const qs = params.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [pathname, router, searchParams, setStatusFilter]
+    [pathname, router, searchParams, setStatusFilter, setJobTab]
   );
 
   useEffect(() => {
     const next = parseJobTab(searchParams.get("tab"));
     setJobTab((current) => (current === next ? current : next));
-  }, [searchParams]);
+  }, [searchParams, setJobTab]);
 
   const applyJobsCache = useCallback((scope: string) => {
     if (jobsNetworkReadyRef.current) return false;
@@ -1864,7 +1864,7 @@ export type JobsInitialData = {
   const handleResetFilters = useCallback(() => {
     handleSaveEditFilters(EMPTY_JOBS_EXTENDED_FILTERS);
     setShowStarredOnly(false);
-  }, [handleSaveEditFilters]);
+  }, [handleSaveEditFilters, setShowStarredOnly]);
 
   const toggleJobHot = useCallback(
     async (jobId: string) => {
