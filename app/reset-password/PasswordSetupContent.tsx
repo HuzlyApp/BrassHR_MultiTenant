@@ -1,6 +1,6 @@
 "use client";
 
-import type { Session } from "@supabase/supabase-js";
+import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -32,6 +32,7 @@ import {
   planPasswordRecoverySession,
   readPasswordRecoveryLinkParams,
 } from "@/lib/auth/password-recovery-session";
+import { getInvitationAuthClient } from "@/lib/supabase/invitation-auth-client";
 import { createEphemeralAuthClient } from "@/lib/supabase/ephemeral-auth-client";
 import { supabaseBrowser as staffSupabaseBrowser } from "@/lib/supabase-browser";
 import { getPortalAuthClient } from "@/lib/supabase-applicant-browser";
@@ -199,6 +200,7 @@ export function PasswordSetupContent({ mode }: { mode: PasswordSetupMode }) {
   const [recoveryReady, setRecoveryReady] = useState(false);
   const [recoveryAccountEmail, setRecoveryAccountEmail] = useState<string | null>(null);
   const recoverySessionRef = useRef<Session | null>(null);
+  const setupClientRef = useRef<SupabaseClient | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -211,7 +213,11 @@ export function PasswordSetupContent({ mode }: { mode: PasswordSetupMode }) {
     };
     void (async () => {
       try {
-        const { data: { session: existing } } = await supabaseBrowser.auth.getSession();
+        // Never publish invitation credentials to the cookie-backed staff client:
+        // an open admin tab would reject this session before staff OTP verification.
+        const setupClient = mode === "invite" ? getInvitationAuthClient() : supabaseBrowser;
+        setupClientRef.current = setupClient;
+        const { data: { session: existing } } = await setupClient.auth.getSession();
         if (recoverySessionRef.current) {
           if (!passwordRecoverySessionMatches(existing, recoverySessionRef.current)) {
             throw new Error(copy.linkInvalid);
@@ -221,7 +227,9 @@ export function PasswordSetupContent({ mode }: { mode: PasswordSetupMode }) {
         const link = readPasswordRecoveryLinkParams(searchParams);
         const plan = planPasswordRecoverySession({
           hasExistingSession: Boolean(existing),
-          sessionIsRecovery: authSessionIsPasswordRecovery(existing),
+          // Only link exchanges populate the isolated invitation store. Supabase
+          // can label their AMR as "otp", so do not depend on an AMR label here.
+          sessionIsRecovery: mode === "invite" || authSessionIsPasswordRecovery(existing),
           link,
         });
         if (plan === "reuse-recovery-session" && existing) {
@@ -229,22 +237,22 @@ export function PasswordSetupContent({ mode }: { mode: PasswordSetupMode }) {
           return;
         }
         if (plan !== "verify-link") throw new Error(copy.linkInvalid);
-        const key = link.tokenHash ? `token:${link.tokenHash}` : `code:${link.code}`;
+        const key = `${mode}:` + (link.tokenHash ? `token:${link.tokenHash}` : `code:${link.code}`);
         let exchange = recoveryExchanges.get(key);
         if (!exchange) {
           exchange = (async () => {
             // The exchange response identifies the invitee. Never substitute getUser()
             // from the shared browser session, which another tab can change.
             const result = link.tokenHash
-              ? await supabaseBrowser.auth.verifyOtp({ type: "recovery", token_hash: link.tokenHash })
-              : await supabaseBrowser.auth.exchangeCodeForSession(link.code!);
+              ? await setupClient.auth.verifyOtp({ type: "recovery", token_hash: link.tokenHash })
+              : await setupClient.auth.exchangeCodeForSession(link.code!);
             if (result.error || !result.data.session) throw new Error(copy.linkInvalid);
             return result.data.session;
           })();
           recoveryExchanges.set(key, exchange);
         }
         const verified = await exchange;
-        const { data: { session: current } } = await supabaseBrowser.auth.getSession();
+        const { data: { session: current } } = await setupClient.auth.getSession();
         if (!passwordRecoverySessionMatches(current, verified)) throw new Error(copy.linkInvalid);
         unlock(verified);
         if (alive) {
@@ -267,7 +275,7 @@ export function PasswordSetupContent({ mode }: { mode: PasswordSetupMode }) {
     return () => {
       alive = false;
     };
-  }, [searchParams, copy.linkInvalid]);
+  }, [searchParams, copy.linkInvalid, mode, supabaseBrowser]);
 
   const errors = useMemo(
     () => (attempted ? fieldErrors(newPassword, confirmPassword) : { newPassword: null, confirmPassword: null }),
@@ -287,9 +295,11 @@ export function PasswordSetupContent({ mode }: { mode: PasswordSetupMode }) {
     setSubmitting(true);
 
     try {
+      const setupClient = setupClientRef.current;
+      if (!setupClient) throw new Error(copy.linkInvalid);
       const {
         data: { session },
-      } = await supabaseBrowser.auth.getSession();
+      } = await setupClient.auth.getSession();
       const verified = recoverySessionRef.current;
       if (!session || !recoveryReady || !passwordRecoverySessionMatches(session, verified)) {
         setFormError(copy.linkInvalid);
@@ -298,7 +308,7 @@ export function PasswordSetupContent({ mode }: { mode: PasswordSetupMode }) {
 
       // Use an isolated client pinned to the verified recovery session. A cookie
       // change between the check above and updateUser cannot target another user.
-      const recoveryClient = createEphemeralAuthClient();
+      const recoveryClient = mode === "invite" ? setupClient : createEphemeralAuthClient();
       if (!recoveryClient || !verified) throw new Error(copy.linkInvalid);
       const { data: bound, error: bindError } = await recoveryClient.auth.setSession({
         access_token: session.access_token,
@@ -321,9 +331,9 @@ export function PasswordSetupContent({ mode }: { mode: PasswordSetupMode }) {
         );
         // Password is already updated in Auth; login OTP send will clear the gate.
       }
-      const { data: { session: afterUpdate } } = await supabaseBrowser.auth.getSession();
+      const { data: { session: afterUpdate } } = await setupClient.auth.getSession();
       if (passwordRecoverySessionMatches(afterUpdate, verified)) {
-        await supabaseBrowser.auth.signOut({ scope: "local" });
+        await setupClient.auth.signOut({ scope: "local" });
       }
       recoverySessionRef.current = null;
       setSuccess(true);
