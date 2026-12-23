@@ -27,6 +27,7 @@ import { resumeTextToPdfBuffer } from "@/lib/resume/resume-text-to-pdf";
 import { sanitizePostgresJson, stripNullBytes } from "@/lib/resume/sanitize-postgres-text";
 import {
   resolveResumeFileType,
+  resolveResumeContentType,
   validateExtractedResumeText,
   validateResumeUploadBytes,
   validateResumeUploadFile,
@@ -372,9 +373,10 @@ export async function prepareResumeCandidate(input: {
 
   if (input.resumeFile && input.resumeFile.size > 0) {
     const file = input.resumeFile;
+    resumeContentType = resolveResumeContentType(file);
     const formatError = validateResumeUploadFile({
       name: file.name,
-      type: file.type,
+      type: resumeContentType,
       size: file.size,
       maxBytes: MAX_RESUME_BYTES,
     });
@@ -406,7 +408,6 @@ export async function prepareResumeCandidate(input: {
     }
 
     resumeFileName = file.name;
-    resumeContentType = file.type || "application/octet-stream";
   } else {
     const text = String(input.resumeText ?? "").trim();
     if (!text) {

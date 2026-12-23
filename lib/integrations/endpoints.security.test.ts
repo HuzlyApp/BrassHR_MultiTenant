@@ -32,6 +32,19 @@ beforeEach(() => {
   vi.mocked(requireInboundApiAuth).mockResolvedValue(auth as never);
 });
 describe("inbound route security", () => {
+  it("passes multipart name fallbacks and keeps the authenticated tenant", async () => {
+    vi.mocked(uploadInboundApplicantResume).mockResolvedValue({ applicant_id: "applicant-a", full_name: "Chandra G.", email: "chandra@example.com", phone: null, created: true, application_id: null, linked_job_id: null, resume_document_id: null });
+    const body = new FormData();
+    body.set("file", new File(["resume"], "resume.docx", { type: "application/octet-stream" }));
+    body.set("first_name", "Chandra");
+    body.set("last_name", "G.");
+    body.set("full_name", "Chandra G.");
+    body.set("tenantId", "tenant-b");
+    body.set("external_req_id", "190884");
+    const response = await uploadResume(new NextRequest("https://example.com/api/v1/applicants/resume", { method: "POST", body }));
+    expect(response.status).toBe(201);
+    expect(uploadInboundApplicantResume).toHaveBeenCalledWith({}, expect.objectContaining({ firstName: "Chandra", lastName: "G.", fullName: "Chandra G.", tenantId: "tenant-a", externalReqId: "190884" }));
+  });
   it("BUG-519 returns an actionable 409 for ambiguous phone searches", async () => {
     vi.mocked(searchInboundApplicant).mockRejectedValue(new JobValidationError("Multiple applicants may match this phone number. Search by email instead.", {phone:"Use email"}, "CONFLICT"));
     const response = await searchApplicant(new NextRequest("https://qa.test/api/v1/applicants/search?phone=9195550183"));

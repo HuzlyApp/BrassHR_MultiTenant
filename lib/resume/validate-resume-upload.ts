@@ -78,6 +78,21 @@ export function isAcceptedResumeMime(mime: string): boolean {
   return ALLOWED_RESUME_MIME.has((mime || "").toLowerCase());
 }
 
+/** curl often sends a generic MIME type; use the filename before storage validation. */
+export function resolveResumeContentType(file: { name: string; type?: string }): string {
+  const mime = (file.type ?? "").trim().toLowerCase();
+  if (mime && mime !== "application/octet-stream") return mime;
+  const extension = file.name.toLowerCase().split(".").pop();
+  const byExtension: Record<string, string> = {
+    pdf: "application/pdf",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    doc: "application/msword",
+    txt: "text/plain",
+    rtf: "application/rtf",
+  };
+  return byExtension[extension ?? ""] ?? "application/octet-stream";
+}
+
 /** Client + server format gate (PDF / DOCX, max 5MB). */
 export function validateResumeUploadFile(input: {
   name: string;

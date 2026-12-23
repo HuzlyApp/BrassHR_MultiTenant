@@ -9,6 +9,11 @@ import {
   sanitizeParsedIdentityFields,
 } from "@/lib/resume/normalize-resume-text"
 
+it("extracts single-letter names after an explicit Name label", () => {
+  expect(preExtractResumeFields("Name: Chandra G\nchandra@example.com\n555-123-4567")).toMatchObject({ first_name: "Chandra", last_name: "G" });
+  expect(parseNameAndTitle("Name: C Gupta")).toMatchObject({ first_name: "C", last_name: "Gupta" });
+});
+
 const GOUTHAM_HEADER = `
 Goutham Sr SAP Consultant kgouthamk81@gmail.com| 9752078020 | https://www.linkedin.com/in/kgoutham-k-391b78435/
 
