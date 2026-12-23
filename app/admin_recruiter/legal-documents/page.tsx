@@ -1,10 +1,12 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import SettingsSectionHeader from "@/app/admin_recruiter/settings/SettingsSectionHeader";
 import LegalDocumentsPanel from "@/app/admin_recruiter/settings/LegalDocumentsPanel";
 import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 
-export default function AdminLegalDocumentsPage() {
+  function AdminLegalDocumentsPage() {
   const { canView, canEdit, loading } = useModulePermission("settings_company");
 
   if (loading) {
@@ -38,3 +40,5 @@ export default function AdminLegalDocumentsPage() {
     </div>
   );
 }
+
+export default withScreenCache("templates", AdminLegalDocumentsPage, null);

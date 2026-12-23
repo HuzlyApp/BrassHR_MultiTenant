@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { ApplicationMatchStatusBadge } from "./ApplicationMatchStatusBadge";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -862,7 +864,8 @@ function initialListMeta(payload: ApplicationsInitialData): {
   };
 }
 
-export default function JobApplicationsClient({ initialData = null }: { initialData?: ApplicationsInitialData | null }) {
+  function JobApplicationsClient({ initialData = null }: { initialData?: ApplicationsInitialData | null }) {
+  const screenFetch = useScreenFetch();
   const branding = useTenantBranding();
   const brandStyle = brandingToCssVars(branding) as CSSProperties;
   const primaryColor = branding.primaryHex || BRAAS_PRIMARY;
@@ -874,8 +877,8 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
 
   const jobId = searchParams.get("jobId")?.trim() ?? "";
   const [analysisProvider, setAnalysisProvider] = useMatchAnalysisProvider();
-  const [rows, setRows] = useState<ApplicationRow[]>((initialData?.applications ?? []) as ApplicationRow[]);
-  const [listMeta, setListMeta] = useState<{
+  const [rows, setRows] = useScreenState<ApplicationRow[]>("JobApplicationsClient.rows", (initialData?.applications ?? []) as ApplicationRow[], true, Boolean(initialData));
+  const [listMeta, setListMeta] = useScreenState<{
     paged: boolean;
     total: number;
     buckets: ApplicationListBucket[];
@@ -885,7 +888,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     multiJobApplicantCount: number;
     scopeUnanalyzedCount: number;
     analyzedCount: number;
-  }>(initialData ? initialListMeta(initialData) : {
+  }>("JobApplicationsClient.listMeta", initialData ? initialListMeta(initialData) : {
     paged: false,
     total: 0,
     buckets: [],
@@ -895,20 +898,20 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     multiJobApplicantCount: 0,
     scopeUnanalyzedCount: 0,
     analyzedCount: 0,
-  });
+  }, true, Boolean(initialData));
   const initialPageAvailable = useRef(Boolean(initialData));
-  const [job, setJob] = useState<JobHeader | null>(null);
+  const [job, setJob] = useScreenState<JobHeader | null>("JobApplicationsClient.job", null, true);
   const [publicJobPath, setPublicJobPath] = useState<string | null>(null);
-  const [jobOptions, setJobOptions] = useState<JobOption[]>([]);
+  const [jobOptions, setJobOptions] = useScreenState<JobOption[]>("JobApplicationsClient.jobOptions", [], true);
   const [jobMenuOpen, setJobMenuOpen] = useState(false);
   const [jobsLoading, setJobsLoading] = useState(false);
-  const [jobSearch, setJobSearch] = useState("");
-  const [jobStatusFilter, setJobStatusFilter] = useState("");
-  const [jobLocationFilter, setJobLocationFilter] = useState("");
-  const [jobSortBy, setJobSortBy] = useState<"newest" | "oldest">("newest");
-  const [loading, setLoading] = useState(!initialData);
+  const [jobSearch, setJobSearch] = useScreenState("JobApplicationsClient.jobSearch", "");
+  const [jobStatusFilter, setJobStatusFilter] = useScreenState("JobApplicationsClient.jobStatusFilter", "");
+  const [jobLocationFilter, setJobLocationFilter] = useScreenState("JobApplicationsClient.jobLocationFilter", "");
+  const [jobSortBy, setJobSortBy] = useScreenState<"newest" | "oldest">("JobApplicationsClient.jobSortBy", "newest");
+  const [loading, setLoading] = useScreenLoading(!initialData, "JobApplicationsClient.rows");
   const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState<ApplicationTab>(() => {
+  const [activeTab, setActiveTab] = useScreenState<ApplicationTab>("JobApplicationsClient.activeTab", () => {
     return searchParams.get("tab")?.trim() || "all";
   });
   const statusTabsScrollRef = useRef<HTMLElement>(null);
@@ -919,47 +922,47 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     ...DEFAULT_APPLICATION_COLUMNS,
   ]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [listSort, setListSort] = useState<ApplicationListSortState>(EMPTY_APPLICATION_LIST_SORT);
+  const [listSort, setListSort] = useScreenState<ApplicationListSortState>("JobApplicationsClient.listSort", EMPTY_APPLICATION_LIST_SORT);
   const sortBy = applicationToolbarSortBy(listSort);
-  const [locationFilter, setLocationFilter] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-  const [candidateSearchQuery, setCandidateSearchQuery] = useState("");
-  const [debouncedCandidateSearchQuery, setDebouncedCandidateSearchQuery] = useState("");
-  const [keywordQuery, setKeywordQuery] = useState("");
+  const [locationFilter, setLocationFilter] = useScreenState("JobApplicationsClient.locationFilter", "");
+  const [page, setPage] = useScreenState("JobApplicationsClient.page", 1);
+  const [pageSize, setPageSize] = useScreenState("JobApplicationsClient.pageSize", 10);
+  const [candidateSearchQuery, setCandidateSearchQuery] = useScreenState("JobApplicationsClient.candidateSearchQuery", "");
+  const [debouncedCandidateSearchQuery, setDebouncedCandidateSearchQuery] = useScreenState("JobApplicationsClient.debouncedCandidateSearchQuery", "");
+  const [keywordQuery, setKeywordQuery] = useScreenState("JobApplicationsClient.keywordQuery", "");
   const APPLICATIONS_SEARCH_DEBOUNCE_MS = 300;
-  const [roleFilter, setRoleFilter] = useState("");
-  const [clientFilter, setClientFilter] = useState("");
-  const [matchFilter, setMatchFilter] = useState("");
-  const [ownerFilter, setOwnerFilter] = useState("");
-  const [metricTimeframes, setMetricTimeframes] = useState<{
+  const [roleFilter, setRoleFilter] = useScreenState("JobApplicationsClient.roleFilter", "");
+  const [clientFilter, setClientFilter] = useScreenState("JobApplicationsClient.clientFilter", "");
+  const [matchFilter, setMatchFilter] = useScreenState("JobApplicationsClient.matchFilter", "");
+  const [ownerFilter, setOwnerFilter] = useScreenState("JobApplicationsClient.ownerFilter", "");
+  const [metricTimeframes, setMetricTimeframes] = useScreenState<{
     total: TimeframeKey;
     shortlisted: TimeframeKey;
     review: TimeframeKey;
     hired: TimeframeKey;
-  }>({
+  }>("JobApplicationsClient.metricTimeframes", {
     total: "all_time",
     shortlisted: "30_days",
     review: "30_days",
     hired: "30_days",
   });
   const [metricsLoading, setMetricsLoading] = useState(true);
-  const [metricsTimeframesData, setMetricsTimeframesData] = useState<Record<
+  const [metricsTimeframesData, setMetricsTimeframesData] = useScreenState<Record<
     string,
     { total: number; shortlisted: number; review: number; hired: number }
-  > | null>(null);
-  const [viewMode, setViewMode] = useState<"table" | "grid">("table");
-  const [listingStatusFilter, setListingStatusFilter] = useState("");
-  const [listingJobFilter, setListingJobFilter] = useState("");
-  const [listingStageFilter, setListingStageFilter] = useState("");
-  const [evaluationFilter, setEvaluationFilter] = useState("");
-  const [workflowFilter, setWorkflowFilter] = useState("");
-  const [matchScoreFilter, setMatchScoreFilter] = useState(
-    () => searchParams.get("matchScore")?.trim() || ""
+  > | null>("JobApplicationsClient.metricsTimeframesData", null, true);
+  const [viewMode, setViewMode] = useScreenState<"table" | "grid">("JobApplicationsClient.viewMode", "table");
+  const [listingStatusFilter, setListingStatusFilter] = useScreenState("JobApplicationsClient.listingStatusFilter", "");
+  const [listingJobFilter, setListingJobFilter] = useScreenState("JobApplicationsClient.listingJobFilter", "");
+  const [listingStageFilter, setListingStageFilter] = useScreenState("JobApplicationsClient.listingStageFilter", "");
+  const [evaluationFilter, setEvaluationFilter] = useScreenState("JobApplicationsClient.evaluationFilter", "");
+  const [workflowFilter, setWorkflowFilter] = useScreenState("JobApplicationsClient.workflowFilter", "");
+  const [matchScoreFilter, setMatchScoreFilter] = useScreenState(
+    "JobApplicationsClient.matchScoreFilter", () => searchParams.get("matchScore")?.trim() || ""
   );
-  const [dateAppliedFilter, setDateAppliedFilter] = useState("");
-  const [skillsFilter, setSkillsFilter] = useState<string[]>([]);
-  const [highlightMultiJobApplicants, setHighlightMultiJobApplicants] = useState(false);
+  const [dateAppliedFilter, setDateAppliedFilter] = useScreenState("JobApplicationsClient.dateAppliedFilter", "");
+  const [skillsFilter, setSkillsFilter] = useScreenState<string[]>("JobApplicationsClient.skillsFilter", []);
+  const [highlightMultiJobApplicants, setHighlightMultiJobApplicants] = useScreenState("JobApplicationsClient.highlightMultiJobApplicants", false);
   const [jobsPopover, setJobsPopover] = useState<{
     key: string;
     anchor: HTMLElement;
@@ -976,8 +979,8 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     anchor: HTMLElement;
   } | null>(null);
   const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
-  const [statusOptions, setStatusOptions] = useState<ApplicationStatusOption[]>([]);
-  const [stageLanes, setStageLanes] = useState<PreHireStageLaneHint[]>([]);
+  const [statusOptions, setStatusOptions] = useScreenState<ApplicationStatusOption[]>("JobApplicationsClient.statusOptions", [], true);
+  const [stageLanes, setStageLanes] = useScreenState<PreHireStageLaneHint[]>("JobApplicationsClient.stageLanes", [], true);
   const [pendingStatusChange, setPendingStatusChange] = useState<{
     applicationId: string;
     fromLabel: string;
@@ -990,7 +993,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
   } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  const [historyEntries, setHistoryEntries] = useState<
+  const [historyEntries, setHistoryEntries] = useScreenState<
     Array<{
       id: string;
       fromStatus: { id: string | null; name: string | null };
@@ -999,7 +1002,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       changedBy: { id: string | null; name: string | null };
       changedAt: string;
     }>
-  >([]);
+  >("JobApplicationsClient.historyEntries", [], true);
   const [matchAnalyzingId, setMatchAnalyzingId] = useState<string | null>(null);
   const [bulkAnalyzingIds, setBulkAnalyzingIds] = useState<Set<string>>(new Set());
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -1073,14 +1076,14 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       return;
     }
     setJob((current) => (current?.id === jobId ? current : null));
-  }, [jobId]);
+  }, [jobId, setCandidateSearchQuery, setDateAppliedFilter, setDebouncedCandidateSearchQuery, setEvaluationFilter, setJob, setListingJobFilter, setListingStageFilter, setListingStatusFilter, setLoading, setLocationFilter, setMatchScoreFilter, setPage, setRows, setSkillsFilter, setWorkflowFilter]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedCandidateSearchQuery(candidateSearchQuery.trim());
     }, APPLICATIONS_SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [candidateSearchQuery]);
+  }, [candidateSearchQuery, setDebouncedCandidateSearchQuery]);
 
   useEffect(() => {
     const tabParam = searchParams.get("tab")?.trim() || "all";
@@ -1093,12 +1096,12 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       return;
     }
     setActiveTab(resolveApplicationTabParam(tabParam, statusOptions));
-  }, [searchParams, statusOptions]);
+  }, [searchParams, statusOptions, setActiveTab]);
 
   useEffect(() => {
     const next = searchParams.get("matchScore")?.trim() || "";
     setMatchScoreFilter((current) => (current === next ? current : next));
-  }, [searchParams]);
+  }, [searchParams, setMatchScoreFilter]);
 
   useEffect(() => {
     // Header search deep-links with ?q=; only apply when present so tab URL updates don't wipe local typing.
@@ -1106,14 +1109,14 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     if (!next) return;
     setCandidateSearchQuery((current) => (current === next ? current : next));
     setDebouncedCandidateSearchQuery((current) => (current === next ? current : next));
-  }, [searchParams]);
+  }, [searchParams, setCandidateSearchQuery, setDebouncedCandidateSearchQuery]);
 
   useEffect(() => {
     void (async () => {
       try {
         const [statusRes, stageRes] = await Promise.all([
-          fetch("/api/admin/application-statuses?activeOnly=1", { cache: "no-store" }),
-          fetch("/api/admin/application-status-stage-assignments", { cache: "no-store" }),
+          screenFetch("/api/admin/application-statuses?activeOnly=1", { cache: "no-store" }),
+          screenFetch("/api/admin/application-status-stage-assignments", { cache: "no-store" }),
         ]);
         const statusPayload = await statusRes.json().catch(() => ({}));
         const stagePayload = await stageRes.json().catch(() => ({}));
@@ -1152,7 +1155,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
         setStageLanes([]);
       }
     })();
-  }, []);
+  }, [screenFetch, setStageLanes, setStatusOptions]);
 
   useEffect(() => {
     if (!jobMenuOpen) return;
@@ -1174,12 +1177,12 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [jobMenuOpen]);
+  }, [jobMenuOpen, setJobSearch]);
 
   const loadJobOptions = useCallback(async () => {
     setJobsLoading(true);
     try {
-      const response = await fetch("/api/admin/jobs", { cache: "no-store" });
+      const response = await screenFetch("/api/admin/jobs", { cache: "no-store" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Failed to load jobs");
       setJobOptions((payload.jobs ?? []) as JobOption[]);
@@ -1188,7 +1191,8 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     } finally {
       setJobsLoading(false);
     }
-  }, []);
+  }, [screenFetch, setJobOptions]);
+  useScreenRefresh(loadJobOptions);
 
   useEffect(() => {
     void loadJobOptions();
@@ -1208,7 +1212,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       params.set("jobId", nextJob.id);
       router.replace(`${pathname}?${params.toString()}`);
     },
-    [pathname, router, searchParams]
+    [pathname, router, searchParams, setJob, setJobSearch, setLoading, setLocationFilter, setRows]
   );
 
   const selectAllJobs = useCallback(() => {
@@ -1223,7 +1227,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     const params = new URLSearchParams(searchParams.toString());
     params.delete("jobId");
     router.replace(params.toString() ? `${pathname}?${params.toString()}` : pathname);
-  }, [pathname, router, searchParams]);
+  }, [pathname, router, searchParams, setJob, setJobSearch, setLoading, setLocationFilter, setRows]);
 
   const handleViewAllMultiJobApplicants = useCallback(() => {
     setHighlightMultiJobApplicants(true);
@@ -1239,14 +1243,14 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     params.delete("jobId");
     params.delete("tab");
     router.replace(params.toString() ? `${pathname}?${params.toString()}` : pathname);
-  }, [pathname, router, searchParams]);
+  }, [pathname, router, searchParams, setActiveTab, setHighlightMultiJobApplicants, setJob, setLoading, setLocationFilter, setRows]);
 
   const clearJobDropdownFilters = useCallback(() => {
     setJobSearch("");
     setJobStatusFilter("");
     setJobLocationFilter("");
     setJobSortBy("newest");
-  }, []);
+  }, [setJobLocationFilter, setJobSearch, setJobSortBy, setJobStatusFilter]);
 
   const resolvedActiveTab = useMemo(
     () => resolveApplicationTabParam(String(activeTab), statusOptions),
@@ -1311,7 +1315,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       setLoading(true);
       setError("");
       try {
-        const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
+        const response = await screenFetch(`/api/admin/job-applications?${params}`, { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
         const payload = await response.json();
         if (cancelled) return;
         if (!response.ok) throw new Error(payload.error || "Failed to load applications");
@@ -1347,7 +1351,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       cancelled = true;
       controller.abort();
     };
-  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, resolvedActiveTab, debouncedCandidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort, roleFilter, clientFilter, matchFilter, ownerFilter, keywordQuery]);
+  }, [jobId, applicationsRefreshNonce, matchScoreFilter, skillsFilter, page, pageSize, resolvedActiveTab, debouncedCandidateSearchQuery, locationFilter, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, dateAppliedFilter, highlightMultiJobApplicants, listSort, roleFilter, clientFilter, matchFilter, ownerFilter, keywordQuery, screenFetch, setListMeta, setLoading, setRows]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1357,7 +1361,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
         const url = jobId
           ? `/api/admin/job-applications/metrics?jobId=${encodeURIComponent(jobId)}`
           : `/api/admin/job-applications/metrics`;
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await screenFetch(url, { cache: "no-store" });
         if (!res.ok) {
           if (!cancelled) setMetricsTimeframesData(null);
           return;
@@ -1380,7 +1384,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     return () => {
       cancelled = true;
     };
-  }, [jobId, applicationsRefreshNonce]);
+  }, [jobId, applicationsRefreshNonce, screenFetch, setMetricsTimeframesData]);
 
   const metricTimeframeOptions = useMemo(
     () => buildTimeframeOptionsFromApi(Object.keys(metricsTimeframesData ?? {})),
@@ -1404,7 +1408,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       });
       return changed ? next : prev;
     });
-  }, [metricTimeframeOptions]);
+  }, [metricTimeframeOptions, setMetricTimeframes]);
 
   const dynamicMetricsCounts = useMemo(
     () => ({
@@ -1456,7 +1460,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
         return;
       }
       try {
-        const response = await fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}`, {
+        const response = await screenFetch(`/api/admin/jobs/${encodeURIComponent(jobId)}`, {
           cache: "no-store",
         });
         const payload = await response.json();
@@ -1478,12 +1482,12 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     return () => {
       cancelled = true;
     };
-  }, [jobId]);
+  }, [jobId, screenFetch, setJob]);
 
   useEffect(() => {
     setPage(1);
     // pageSize is reset together with setPage in onPageSizeChange (BUG-168).
-  }, [activeTab, locationFilter, jobId, debouncedCandidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, highlightMultiJobApplicants, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, skillsFilter]);
+  }, [activeTab, locationFilter, jobId, debouncedCandidateSearchQuery, keywordQuery, roleFilter, clientFilter, matchFilter, ownerFilter, highlightMultiJobApplicants, listingStatusFilter, listingJobFilter, listingStageFilter, evaluationFilter, workflowFilter, matchScoreFilter, dateAppliedFilter, skillsFilter, setPage]);
 
   useEffect(() => {
     setJobsPopover(null);
@@ -1585,7 +1589,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     setAssignRecruiterError(null);
     setAssignRecruiterMembersLoading(true);
     try {
-      const response = await fetch("/api/admin/team-members", {
+      const response = await screenFetch("/api/admin/team-members", {
         credentials: "include",
         cache: "no-store",
       });
@@ -1610,7 +1614,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     setAssignRecruiterBusy(true);
     setAssignRecruiterError(null);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/job-applications/${encodeURIComponent(assignRecruiterTarget.id)}/assignment`,
         {
           method: "PATCH",
@@ -1899,7 +1903,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     setMatchFilter(next.matchStatus || "");
     setClientFilter(next.client || "");
     setOwnerFilter(next.assignee || "");
-  }, []);
+  }, [setClientFilter, setDateAppliedFilter, setEvaluationFilter, setListingJobFilter, setListingStageFilter, setListingStatusFilter, setLocationFilter, setMatchFilter, setMatchScoreFilter, setOwnerFilter, setSkillsFilter, setWorkflowFilter]);
 
   const activeFilterCount = useMemo(() => {
     return [
@@ -1937,7 +1941,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       setSkillsFilter(next.skills);
       setPage(1);
     },
-    []
+    [setCandidateSearchQuery, setPage, setSkillsFilter]
   );
 
   const handleResetApplicationsSearch = useCallback(() => {
@@ -1958,7 +1962,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       setLoading(true);
       setApplicationsRefreshNonce((value) => value + 1);
     }
-  }, [handleSaveEditFilters, jobId, selectAllJobs]);
+  }, [handleSaveEditFilters, jobId, selectAllJobs, setActiveTab, setCandidateSearchQuery, setDebouncedCandidateSearchQuery, setHighlightMultiJobApplicants, setKeywordQuery, setListSort, setLoading, setPage, setRoleFilter]);
 
   const handleResetApplicantKeywordSearch = useCallback(() => {
     setCandidateSearchQuery("");
@@ -1966,7 +1970,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     setKeywordQuery("");
     setPage(1);
     setSelectedIds(new Set());
-  }, []);
+  }, [setCandidateSearchQuery, setDebouncedCandidateSearchQuery, setKeywordQuery, setPage]);
 
   /** Search button flushes debounce so pagination/total use the typed query immediately. */
   const handleCommitApplicantSearch = useCallback(() => {
@@ -1977,7 +1981,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     setKeywordQuery(nextKeyword);
     setPage(1);
     setSelectedIds(new Set());
-  }, [candidateSearchQuery, keywordQuery]);
+  }, [candidateSearchQuery, keywordQuery, setCandidateSearchQuery, setDebouncedCandidateSearchQuery, setKeywordQuery, setPage]);
 
   const statusTabs = useMemo(() => {
     const pipeline = jobScopedStatusOptions.filter((option) => option.systemKey !== "archived");
@@ -2023,7 +2027,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     const params = new URLSearchParams(searchParams.toString());
     params.set("tab", bestId);
     router.replace(`${pathname}?${params.toString()}`);
-  }, [resolvedActiveTab, listMeta.buckets, statusOptions, searchParams, router, pathname]);
+  }, [resolvedActiveTab, listMeta.buckets, statusOptions, searchParams, router, pathname, setActiveTab]);
 
   /**
    * In Process links arrive as ?tab=in_process or a pipeline key such as reviewing.
@@ -2048,7 +2052,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     const params = new URLSearchParams(searchParams.toString());
     params.set("tab", bestId);
     router.replace(`${pathname}?${params.toString()}`);
-  }, [listMeta.buckets, statusOptions, searchParams, router, pathname]);
+  }, [listMeta.buckets, statusOptions, searchParams, router, pathname, setActiveTab]);
 
   useLayoutEffect(() => {
     const scroller = statusTabsScrollRef.current;
@@ -2316,7 +2320,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
   const currentPage = Math.min(page, totalPages);
   useEffect(() => {
     if (!loading && page > totalPages) setPage(totalPages);
-  }, [loading, page, totalPages]);
+  }, [loading, page, totalPages, setPage]);
   const displayRows = useMemo(() => {
     if (listMeta.paged && !hasClientFilters) {
       return pagedActiveRows;
@@ -2451,7 +2455,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     if (workflowFilter) params.set("workflow", workflowFilter);
     if (dateAppliedFilter) params.set("dateApplied", dateAppliedFilter);
     if (highlightMultiJobApplicants) params.set("multiJob", "1");
-    const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
+    const response = await screenFetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "Failed to export applications");
     const applications = (payload.applications ?? []) as ApplicationRow[];
@@ -2541,7 +2545,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
         params.set("pageSize", "50");
         params.set("q", email);
       }
-      const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
+      const response = await screenFetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Failed to load applications");
       let applications = (payload.applications ?? []) as ApplicationRow[];
@@ -2627,7 +2631,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     setDeleteBusy(true);
     setDeleteError(null);
     try {
-      const response = await fetch("/api/admin/job-applications", {
+      const response = await screenFetch("/api/admin/job-applications", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: idsToDelete }),
@@ -2985,7 +2989,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     statusBusyIdRef.current = applicationId;
     setStatusBusyId(applicationId);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/job-applications/${encodeURIComponent(applicationId)}/status`,
         {
           method: "PATCH",
@@ -3131,7 +3135,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     setInterviewSubmitting(true);
     setInterviewError(null);
     try {
-      const response = await fetch("/api/admin/applicant-appointments", {
+      const response = await screenFetch("/api/admin/applicant-appointments", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -3247,7 +3251,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     setHistoryLoading(true);
     setHistoryError(null);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/job-applications/${encodeURIComponent(applicationId)}/status-history`,
         { cache: "no-store" }
       );
@@ -3364,7 +3368,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
       findApplicationRow(applicationId) ?? ({ id: applicationId } as ApplicationRow)
     );
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/job-applications/${applicationId}/match-analysis`,
         {
           method: "POST",
@@ -3451,7 +3455,7 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
         );
         return;
       }
-      const response = await fetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
+      const response = await screenFetch(`/api/admin/job-applications?${params}`, { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Failed to load applications");
       let applications = (payload.applications ?? []) as ApplicationRow[];
@@ -4867,3 +4871,5 @@ export default function JobApplicationsClient({ initialData = null }: { initialD
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof JobApplicationsClient>[0]>>("candidates", JobApplicationsClient, "JobApplicationsClient.rows");

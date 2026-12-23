@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { MapPin, Phone, Star } from "lucide-react";
@@ -59,13 +61,14 @@ function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-export default function AdvancedDetailPage() {
+  function AdvancedDetailPage() {
+  const screenFetch = useScreenFetch();
   const params = useParams<{ id: string }>();
   const workerId = params?.id ?? "";
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "AdvancedDetailPage.worker");
   const [error, setError] = useState<string | null>(null);
-  const [worker, setWorker] = useState<WorkerProfile | null>(null);
+  const [worker, setWorker] = useScreenState<WorkerProfile | null>("AdvancedDetailPage.worker", null, true);
 
   useEffect(() => {
     async function run() {
@@ -79,7 +82,7 @@ export default function AdvancedDetailPage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(workerId)}`);
+        const res = await screenFetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(workerId)}`);
         const json = (await res.json()) as PagePayload & { error?: string };
         if (!res.ok) {
           throw new Error(json?.error || "Could not load worker");
@@ -94,7 +97,7 @@ export default function AdvancedDetailPage() {
     }
 
     run();
-  }, [workerId]);
+  }, [screenFetch, setLoading, setWorker, workerId]);
 
   const fullName = useMemo(() => {
     const name = `${worker?.first_name ?? ""} ${worker?.last_name ?? ""}`.trim();
@@ -106,14 +109,15 @@ export default function AdvancedDetailPage() {
     return parts.length ? parts.join(", ") : "No address";
   }, [worker?.address1, worker?.city, worker?.state]);
 
+  const [mountedAt] = useState(() => Date.now());
   const ageLabel = useMemo(() => {
     if (!worker?.date_of_birth) return "N/A";
     const dob = new Date(worker.date_of_birth);
     if (Number.isNaN(dob.getTime())) return "N/A";
-    const ageMs = Date.now() - dob.getTime();
+    const ageMs = mountedAt - dob.getTime();
     const age = Math.floor(ageMs / (365.25 * 24 * 60 * 60 * 1000));
     return `${age} yr`;
-  }, [worker?.date_of_birth]);
+  }, [worker, mountedAt]);
 
   const bioText =
     "Reliable Line Cook with experience in fast-paced kitchens. Skilled in food prep, station setup, and maintaining cleanliness while delivering quality dishes on time. Team-oriented, efficient, and dependable under pressure.";
@@ -256,3 +260,5 @@ export default function AdvancedDetailPage() {
     </main>
   );
 }
+
+export default withScreenCache("candidates", AdvancedDetailPage, "AdvancedDetailPage.worker");

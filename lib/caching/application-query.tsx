@@ -37,6 +37,7 @@ import {
 } from "@/lib/lists/staff-list-session-cache";
 import { invalidateStaffDetailCache } from "@/lib/admin/staff-detail-fetch-cache";
 import { RESOURCE_INVALIDATED_EVENT } from "./invalidation-events";
+import { observeScreenMutations } from "./screen-cache-policy";
 
 export const ApplicationScopeContext = createContext<CacheScope | null>(null);
 const ScopeContext = ApplicationScopeContext;
@@ -94,9 +95,15 @@ export function ApplicationCacheScope({
       // whose keys do not yet carry the permission revision.
       client.removeQueries({
         predicate: (query) =>
-          ["application", "page-state", "page-scroll", "page-route"].includes(
-            String(query.queryKey[0]),
-          ) && query.queryKey[1] === previous,
+          [
+            "application",
+            "page-state",
+            "page-scroll",
+            "page-route",
+            "screen-denied",
+            "screen-generation",
+          ].includes(String(query.queryKey[0])) &&
+          query.queryKey[1] === previous,
       });
       clearStaffListSessionCache();
       // Legacy keys lack an access partition. Keep the live access record while
@@ -108,6 +115,8 @@ export function ApplicationCacheScope({
             "page-state",
             "page-scroll",
             "page-route",
+            "screen-denied",
+            "screen-generation",
             "staff-access",
           ].includes(String(query.queryKey[0])),
       });
@@ -146,6 +155,15 @@ export function ApplicationCacheScope({
     };
     return () => channel.close();
   }, [client, identity, scope]);
+  useEffect(() => {
+    if (!scope) return;
+    return observeScreenMutations(async (resource, path) => {
+      await invalidateApplicationResources(client, scope, resource);
+      if (/roles|permissions|team-members|user-management/.test(path)) {
+        await client.invalidateQueries({ queryKey: ["staff-access"] });
+      }
+    });
+  }, [client, scope]);
   // A scope change resets component-local state too; query keys cannot cross scopes.
   return (
     <ScopeContext.Provider key={identity ?? "disabled"} value={scope}>
@@ -270,6 +288,13 @@ export async function invalidateApplicationResources(
   }
   if (resources.includes("jobs"))
     invalidateStaffDetailCache("/api/admin/jobs/");
+  // Legacy mapped read-state setters capture this fence before starting a request.
+  for (const name of resources) {
+    client.setQueryData<number>(
+      ["screen-generation", scopeKey(scope), name],
+      (previous) => (previous ?? 0) + 1,
+    );
+  }
   // Cancel first: an old GET must not repopulate the cache after a mutation.
   await Promise.all(
     resources.map((name) =>

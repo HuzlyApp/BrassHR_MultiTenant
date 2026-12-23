@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading } from "@/lib/caching/screen-cache";
+
 import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -30,13 +32,13 @@ type ProfilePayload = {
   error?: string;
 };
 
-export default function CandidatePreHirePage() {
+  function CandidatePreHirePage() {
   const params = useParams<{ id: string }>();
   const applicantId = params?.id?.trim() ?? "";
   const chromeActive = useCandidateDetailChromeActive();
   const chrome = useCandidateDetailChrome();
-  const [profile, setProfile] = useState<ProfilePayload | null>(null);
-  const [loading, setLoading] = useState(!chromeActive);
+  const [profile, setProfile] = useScreenState<ProfilePayload | null>("CandidatePreHirePage.profile", null, true);
+  const [loading, setLoading] = useScreenLoading(!chromeActive, "CandidatePreHirePage.profile");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -69,7 +71,7 @@ export default function CandidatePreHirePage() {
     return () => {
       cancelled = true;
     };
-  }, [applicantId, chromeActive]);
+  }, [applicantId, chromeActive, setLoading, setProfile]);
 
   const worker = chromeActive ? chrome?.profile?.worker : profile?.worker;
   const name = `${worker?.first_name ?? ""} ${worker?.last_name ?? ""}`.trim();
@@ -134,3 +136,5 @@ export default function CandidatePreHirePage() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", CandidatePreHirePage, "CandidatePreHirePage.profile");

@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { HireStageBoard } from "@/app/admin_recruiter/components/hire-stage/HireStageBoard";
@@ -85,7 +87,7 @@ function buildSidebarProfile(
   };
 }
 
-export default function HireJourneyClient({
+  function HireJourneyClient({
   workerId,
   embeddedPhase,
   layout = "page",
@@ -102,16 +104,16 @@ export default function HireJourneyClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = embeddedPhase ?? (searchParams.get("tab") === "post_hire" ? "post_hire" : "pre_hire");
-  const [tab, setTab] = useState<HireTab>(initialTab);
+  const [tab, setTab] = useScreenState<HireTab>("HireJourneyClient.tab", initialTab);
   const embedded = embeddedPhase != null;
   const compact = layout === "tab";
-  const [profile, setProfile] = useState<CandidateProfilePayload | null>(null);
-  const [view, setView] = useState<CandidateWorkflowPhaseView | null>(null);
+  const [profile, setProfile] = useScreenState<CandidateProfilePayload | null>("HireJourneyClient.profile", null, true);
+  const [view, setView] = useScreenState<CandidateWorkflowPhaseView | null>("HireJourneyClient.view", null);
   const [statusOverride, setStatusOverride] = useState<{
     statusId: string;
     statusName: string;
   } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "HireJourneyClient.profile");
   const [error, setError] = useState<string | null>(null);
   const localRefreshRef = useRef(false);
 
@@ -168,7 +170,7 @@ export default function HireJourneyClient({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [workerId]);
+  }, [setLoading, setProfile, setView, workerId]);
 
   useEffect(() => {
     void load();
@@ -206,7 +208,7 @@ export default function HireJourneyClient({
     const next = searchParams.get("tab") === "post_hire" ? "post_hire" : "pre_hire";
     setTab(next);
     setError(null);
-  }, [embeddedPhase, searchParams]);
+  }, [embeddedPhase, searchParams, setTab]);
 
   const openPostHireTab = useCallback(() => {
     if (embedded && !compact) {
@@ -214,7 +216,7 @@ export default function HireJourneyClient({
       return;
     }
     setTab("post_hire");
-  }, [compact, embedded, router, workerId]);
+  }, [compact, embedded, router, setTab, workerId]);
 
   const refreshJourney = useCallback(async () => {
     // Bust worker-profile cache so header/profile progress rematch the board.
@@ -277,7 +279,7 @@ export default function HireJourneyClient({
       invalidateStaffDetailCache(workerProfileApiUrl(workerId));
       dispatchCandidatePipelineRefresh(workerId, next);
     },
-    [workerId]
+    [setProfile, setView, workerId]
   );
   const postHireVisible = Boolean(view?.postHireVisible);
   const postHireBlock = view?.postHire ?? null;
@@ -424,3 +426,5 @@ export default function HireJourneyClient({
     </HireJourneyThemeProvider>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof HireJourneyClient>[0]>>("candidates", HireJourneyClient, "HireJourneyClient.profile");

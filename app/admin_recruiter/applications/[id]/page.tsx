@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -7,7 +9,7 @@ import { fetchStaffDetailJson } from "@/lib/admin/staff-detail-fetch-cache";
 import { resolveApplicationWorkerId, type ApplicationApplicantSource } from "@/lib/jobs/application-applicant-display";
 import { isUuid } from "@/lib/validation/uuid";
 
-export default function ApplicationDetailRedirect() {
+  function ApplicationDetailRedirect() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -43,3 +45,5 @@ export default function ApplicationDetailRedirect() {
     </> : <p role="status">Opening application…</p>}
   </div>;
 }
+
+export default withScreenCache("candidates", ApplicationDetailRedirect, null);

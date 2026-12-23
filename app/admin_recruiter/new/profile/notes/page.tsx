@@ -1,8 +1,10 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 
-export default function NewApplicantProfileNotesDemoPage() {
+  function NewApplicantProfileNotesDemoPage() {
   return (
     <div className="min-h-screen bg-zinc-50 p-10">
       <div className="max-w-3xl mx-auto bg-white border border-zinc-200 rounded-3xl p-8">
@@ -31,3 +33,5 @@ export default function NewApplicantProfileNotesDemoPage() {
   );
 }
 
+
+export default withScreenCache("candidates", NewApplicantProfileNotesDemoPage, null);

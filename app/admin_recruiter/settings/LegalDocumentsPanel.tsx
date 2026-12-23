@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FileText,
@@ -42,13 +44,14 @@ const inputClass =
   "box-border h-10 w-full min-w-0 max-w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827] outline-none transition focus-visible:ring-2 focus-visible:ring-[color:var(--brand-primary)]/25 disabled:bg-[#F8FAFC]";
 const labelClass = "text-sm font-medium text-[#667085]";
 
-export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: boolean }) {
-  const [loading, setLoading] = useState(true);
+  function LegalDocumentsPanel({ canEdit = true }: { canEdit?: boolean }) {
+  const screenFetch = useScreenFetch();
+  const [loading, setLoading] = useScreenLoading(true, "LegalDocumentsPanel.documents");
   const [saving, setSaving] = useState(false);
   const [tenantName, setTenantName] = useState<string | null>(null);
   const [tenantMissing, setTenantMissing] = useState(false);
-  const [documents, setDocuments] = useState<LegalDocumentRecord[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [documents, setDocuments] = useScreenState<LegalDocumentRecord[]>("LegalDocumentsPanel.documents", [], true);
+  const [selectedId, setSelectedId] = useScreenState<string | null>("LegalDocumentsPanel.selectedId", null);
   const [mode, setMode] = useState<"view" | "create">("view");
 
   const [title, setTitle] = useState("");
@@ -98,7 +101,7 @@ export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: bool
     setLoading(true);
     setTenantMissing(false);
     try {
-      const res = await fetch("/api/admin/legal-documents", {
+      const res = await screenFetch("/api/admin/legal-documents", {
         cache: "no-store",
         headers: await authHeaders(),
       });
@@ -125,7 +128,7 @@ export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: bool
     } finally {
       setLoading(false);
     }
-  }, [applyRecord, selectedId]);
+  }, [applyRecord, screenFetch, selectedId, setDocuments, setLoading, setSelectedId]);
 
   useEffect(() => {
     void load();
@@ -171,7 +174,7 @@ export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: bool
     setSaving(true);
     try {
       if (mode === "create") {
-        const res = await fetch("/api/admin/legal-documents", {
+        const res = await screenFetch("/api/admin/legal-documents", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -196,7 +199,7 @@ export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: bool
         applyRecord(created);
       } else {
         if (!selectedId) return;
-        const res = await fetch("/api/admin/legal-documents", {
+        const res = await screenFetch("/api/admin/legal-documents", {
           method: "PUT",
           headers: {
             "Content-Type": "application/json",
@@ -230,7 +233,7 @@ export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: bool
     if (!window.confirm("Reset this system policy to the platform default content?")) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/admin/legal-documents", {
+      const res = await screenFetch("/api/admin/legal-documents", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -256,7 +259,7 @@ export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: bool
     if (!window.confirm(`Delete “${selected.title}”? This cannot be undone.`)) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/admin/legal-documents?id=${encodeURIComponent(selected.id)}`, {
+      const res = await screenFetch(`/api/admin/legal-documents?id=${encodeURIComponent(selected.id)}`, {
         method: "DELETE",
         headers: await authHeaders(),
       });
@@ -524,3 +527,5 @@ export default function LegalDocumentsPanel({ canEdit = true }: { canEdit?: bool
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof LegalDocumentsPanel>[0]>>("settings", LegalDocumentsPanel, "LegalDocumentsPanel.documents");

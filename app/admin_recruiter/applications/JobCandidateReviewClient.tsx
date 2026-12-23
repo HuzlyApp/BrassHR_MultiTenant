@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
 
 import Link from "next/link";
@@ -222,7 +224,8 @@ function formatActivityDate(iso: string | null | undefined): string {
   return date.toLocaleDateString("en-US", { timeZone: "America/New_York",  month: "long", day: "numeric", year: "numeric" });
 }
 
-export default function JobCandidateReviewClient() {
+  function JobCandidateReviewClient() {
+  const screenFetch = useScreenFetch();
   const edition = useSeededTenantEdition();
   const branding = useTenantBranding();
   const brandStyle = brandingToCssVars(branding) as CSSProperties;
@@ -239,15 +242,15 @@ export default function JobCandidateReviewClient() {
   const jobId = isAllJobs ? "" : rawJobId;
   const applicationId = searchParams.get("applicationId")?.trim() ?? "";
 
-  const [rows, setRows] = useState<ApplicationRow[]>([]);
-  const [jobOptions, setJobOptions] = useState<JobOption[]>([]);
+  const [rows, setRows] = useScreenState<ApplicationRow[]>("JobCandidateReviewClient.rows", [], true);
+  const [jobOptions, setJobOptions] = useScreenState<JobOption[]>("JobCandidateReviewClient.jobOptions", [], true);
   const [jobMenuOpen, setJobMenuOpen] = useState(false);
-  const [jobSearchQuery, setJobSearchQuery] = useState("");
-  const [candidateSearchQuery, setCandidateSearchQuery] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [jobSearchQuery, setJobSearchQuery] = useScreenState("JobCandidateReviewClient.jobSearchQuery", "");
+  const [candidateSearchQuery, setCandidateSearchQuery] = useScreenState("JobCandidateReviewClient.candidateSearchQuery", "");
+  const [loading, setLoading] = useScreenLoading(true, "JobCandidateReviewClient.rows");
   const [error, setError] = useState("");
   const [statusBusy, setStatusBusy] = useState(false);
-  const [profile, setProfile] = useState<WorkerProfilePayload | null>(null);
+  const [profile, setProfile] = useScreenState<WorkerProfilePayload | null>("JobCandidateReviewClient.profile", null, true);
   const [profileLoading, setProfileLoading] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [messageOpen, setMessageOpen] = useState(false);
@@ -270,14 +273,14 @@ export default function JobCandidateReviewClient() {
   const [resumeHistoryLoading, setResumeHistoryLoading] = useState(false);
   const [resumeHistoryError, setResumeHistoryError] = useState<string | null>(null);
   const [resumeHistoryJobTitle, setResumeHistoryJobTitle] = useState("");
-  const [resumeHistoryItems, setResumeHistoryItems] = useState<ResumeHistoryItem[]>([]);
+  const [resumeHistoryItems, setResumeHistoryItems] = useScreenState<ResumeHistoryItem[]>("JobCandidateReviewClient.resumeHistoryItems", [], true);
   const [resumeHistoryBusyId, setResumeHistoryBusyId] = useState<string | null>(null);
   /** Admin uploads for this candidate across every job, which is what the quota counts. */
   const [adminResumeUploadCount, setAdminResumeUploadCount] = useState(0);
   const [chatOpen, setChatOpen] = useState(true);
   const [chatPreferExpanded, setChatPreferExpanded] = useState(false);
   const [publicJobPath, setPublicJobPath] = useState<string | null>(null);
-  const [statusOptions, setStatusOptions] = useState<StatusOption[]>([]);
+  const [statusOptions, setStatusOptions] = useScreenState<StatusOption[]>("JobCandidateReviewClient.statusOptions", [], true);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [statusMenuStyle, setStatusMenuStyle] = useState<CSSProperties>({ visibility: "hidden" });
   const [pendingStatus, setPendingStatus] = useState<StatusOption | null>(null);
@@ -285,8 +288,8 @@ export default function JobCandidateReviewClient() {
   const [statusHistory, setStatusHistory] = useState<StatusHistoryItem[]>([]);
   const [statusHistoryLoading, setStatusHistoryLoading] = useState(false);
   const [statusHistoryError, setStatusHistoryError] = useState<string | null>(null);
-  const [workspaceTab, setWorkspaceTab] = useState<"resume" | "activity" | "application">("resume");
-  const [workerApplications, setWorkerApplications] = useState<CandidateProfileApplication[]>([]);
+  const [workspaceTab, setWorkspaceTab] = useScreenState<"resume" | "activity" | "application">("JobCandidateReviewClient.workspaceTab", "resume");
+  const [workerApplications, setWorkerApplications] = useScreenState<CandidateProfileApplication[]>("JobCandidateReviewClient.workerApplications", [], true);
   const [workerApplicationsLoading, setWorkerApplicationsLoading] = useState(false);
   const [removingFromJob, setRemovingFromJob] = useState(false);
 
@@ -495,7 +498,7 @@ export default function JobCandidateReviewClient() {
       params.set("jobId", nextJob ? nextJob.id : "all");
       router.replace(`${pathname}?${params.toString()}`);
     },
-    [pathname, router]
+    [pathname, router, setCandidateSearchQuery, setJobSearchQuery]
   );
 
   useEffect(() => {
@@ -572,12 +575,12 @@ export default function JobCandidateReviewClient() {
       window.cancelAnimationFrame(frame);
       document.removeEventListener("mousedown", onPointerDown);
     };
-  }, [jobMenuOpen]);
+  }, [jobMenuOpen, setJobSearchQuery]);
 
   useEffect(() => {
     void (async () => {
       try {
-        const response = await fetch("/api/admin/jobs", { cache: "no-store" });
+        const response = await screenFetch("/api/admin/jobs", { cache: "no-store" });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Failed to load jobs");
         setJobOptions((payload.jobs ?? []) as JobOption[]);
@@ -585,7 +588,7 @@ export default function JobCandidateReviewClient() {
         setJobOptions([]);
       }
     })();
-  }, []);
+  }, [screenFetch, setJobOptions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -622,7 +625,7 @@ export default function JobCandidateReviewClient() {
     async function run() {
       setLoading(true);
       try {
-        const response = await fetch(
+        const response = await screenFetch(
           isAllJobs
             ? "/api/admin/job-applications"
             : `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,
@@ -667,7 +670,7 @@ export default function JobCandidateReviewClient() {
         const applicationQuery = selected?.id
           ? `&applicationId=${encodeURIComponent(selected.id)}`
           : "";
-        const response = await fetch(
+        const response = await screenFetch(
           `/api/admin/worker-profile?workerId=${encodeURIComponent(workerId)}${applicationQuery}`,
           { cache: "no-store" }
         );
@@ -685,7 +688,7 @@ export default function JobCandidateReviewClient() {
     return () => {
       cancelled = true;
     };
-  }, [workerId, selected?.id]);
+  }, [workerId, selected?.id, setProfile, screenFetch]);
 
   useEffect(() => {
     if (!workerId) {
@@ -713,7 +716,7 @@ export default function JobCandidateReviewClient() {
     return () => {
       cancelled = true;
     };
-  }, [workerId]);
+  }, [setWorkerApplications, workerId]);
 
   useEffect(() => {
     setResumePreviewError(null);
@@ -725,14 +728,14 @@ export default function JobCandidateReviewClient() {
     const applicationQuery = selectedApplicationId
       ? `&applicationId=${encodeURIComponent(selectedApplicationId)}`
       : "";
-    const response = await fetch(
+    const response = await screenFetch(
       `/api/admin/worker-profile?workerId=${encodeURIComponent(targetWorkerId)}${applicationQuery}`,
       { cache: "no-store" }
     );
     const payload = (await response.json()) as WorkerProfilePayload & { error?: string };
     if (!response.ok) throw new Error(payload.error || "Failed to refresh profile");
     setProfile(payload);
-  }, [selectedApplicationId]);
+  }, [screenFetch, selectedApplicationId, setProfile]);
 
   function beginReuploadResume() {
     if (!selected?.id) return;
@@ -753,7 +756,7 @@ export default function JobCandidateReviewClient() {
     setResumeHistoryLoading(true);
     setResumeHistoryError(null);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/job-applications/${encodeURIComponent(applicationIdForHistory)}/resume-history`,
         { cache: "no-store" }
       );
@@ -776,7 +779,7 @@ export default function JobCandidateReviewClient() {
     } finally {
       setResumeHistoryLoading(false);
     }
-  }, [selectedCandidateJobTitle]);
+  }, [screenFetch, selectedCandidateJobTitle, setResumeHistoryItems]);
 
   function openResumeHistory() {
     if (!selected?.id) return;
@@ -801,7 +804,7 @@ export default function JobCandidateReviewClient() {
     if (!selected?.id) return;
     setResumeHistoryBusyId(resumeId);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/job-applications/${encodeURIComponent(selected.id)}/resumes/${encodeURIComponent(resumeId)}/parse`,
         { method: "POST" }
       );
@@ -830,7 +833,7 @@ export default function JobCandidateReviewClient() {
     const workerIdForDelete = workerId;
     setResumeHistoryBusyId(resumeId);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/job-applications/${encodeURIComponent(applicationIdForDelete)}/resumes/${encodeURIComponent(resumeId)}`,
         { method: "DELETE" }
       );
@@ -963,7 +966,7 @@ export default function JobCandidateReviewClient() {
       }
       setUpcomingInterviewLoading(true);
       try {
-        const response = await fetch(
+        const response = await screenFetch(
           `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? "")}`,
           { cache: "no-store" }
         );
@@ -985,12 +988,12 @@ export default function JobCandidateReviewClient() {
     return () => {
       cancelled = true;
     };
-  }, [workerId, selected?.id]);
+  }, [workerId, selected?.id, screenFetch]);
 
   useEffect(() => {
     void (async () => {
       try {
-        const response = await fetch("/api/admin/application-statuses?activeOnly=1", {
+        const response = await screenFetch("/api/admin/application-statuses?activeOnly=1", {
           cache: "no-store",
         });
         const payload = await response.json();
@@ -1008,13 +1011,13 @@ export default function JobCandidateReviewClient() {
         setStatusOptions([]);
       }
     })();
-  }, []);
+  }, [screenFetch, setStatusOptions]);
 
   const loadStatusHistory = useCallback(async (appId: string) => {
     setStatusHistoryLoading(true);
     setStatusHistoryError(null);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/job-applications/${encodeURIComponent(appId)}/status-history`,
         { cache: "no-store" }
       );
@@ -1029,7 +1032,7 @@ export default function JobCandidateReviewClient() {
     } finally {
       setStatusHistoryLoading(false);
     }
-  }, []);
+  }, [screenFetch]);
 
   useEffect(() => {
     if (!selected?.id) {
@@ -1067,7 +1070,7 @@ export default function JobCandidateReviewClient() {
     if (!selected || !pendingStatus) return;
     setStatusBusy(true);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/job-applications/${encodeURIComponent(selected.id)}/status`,
         {
           method: "PATCH",
@@ -1126,7 +1129,7 @@ export default function JobCandidateReviewClient() {
     }
     setNoteSaving(true);
     try {
-      const response = await fetch("/api/admin/worker-notes", {
+      const response = await screenFetch("/api/admin/worker-notes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workerId, body, applicationId: selected?.id }),
@@ -1150,7 +1153,7 @@ export default function JobCandidateReviewClient() {
     }
     setRemovingFromJob(true);
     try {
-      const response = await fetch(`/api/admin/job-applications/${encodeURIComponent(selected.id)}/remove`, {
+      const response = await screenFetch(`/api/admin/job-applications/${encodeURIComponent(selected.id)}/remove`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -1170,7 +1173,7 @@ export default function JobCandidateReviewClient() {
       setUpcomingInterview(null);
       return;
     }
-    const response = await fetch(
+    const response = await screenFetch(
       `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? "")}`,
       { cache: "no-store" }
     );
@@ -1189,7 +1192,7 @@ export default function JobCandidateReviewClient() {
     setInterviewError(null);
     try {
       const isEdit = Boolean(editingInterviewId);
-      const response = await fetch(
+      const response = await screenFetch(
         isEdit
           ? `/api/admin/applicant-appointments/${encodeURIComponent(editingInterviewId as string)}`
           : "/api/admin/applicant-appointments",
@@ -1244,7 +1247,7 @@ export default function JobCandidateReviewClient() {
     if (!upcomingInterview) return;
     setInterviewSubmitting(true);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/applicant-appointments/${encodeURIComponent(upcomingInterview.id)}`,
         { method: "DELETE", credentials: "include" }
       );
@@ -2370,3 +2373,5 @@ export default function JobCandidateReviewClient() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", JobCandidateReviewClient, "JobCandidateReviewClient.rows");

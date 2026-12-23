@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import DetailedCandidateHeader from "../../../components/DetailedCandidateHeader";
@@ -153,13 +155,14 @@ function buildHistoryItems(
   });
 }
 
-export default function NewApplicantHistoryPage() {
+  function NewApplicantHistoryPage() {
+  const screenFetch = useScreenFetch();
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "NewApplicantHistoryPage.profile");
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<ProfilePayload | null>(null);
+  const [profile, setProfile] = useScreenState<ProfilePayload | null>("NewApplicantHistoryPage.profile", null, true);
   const [checklist, setChecklist] = useState<ChecklistPayload | null>(null);
 
   useEffect(() => {
@@ -169,10 +172,10 @@ export default function NewApplicantHistoryPage() {
       setLoadError(null);
       try {
         const [profileRes, checklistRes] = await Promise.all([
-          fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {
+          screenFetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {
             cache: "no-store",
           }),
-          fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {
+          screenFetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {
             cache: "no-store",
           }),
         ]);
@@ -200,7 +203,7 @@ export default function NewApplicantHistoryPage() {
     }
 
     void fetchApplicant();
-  }, [applicantId]);
+  }, [applicantId, screenFetch, setLoading, setProfile]);
 
   const applicant = profile?.worker ?? null;
 
@@ -286,3 +289,5 @@ export default function NewApplicantHistoryPage() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", NewApplicantHistoryPage, "NewApplicantHistoryPage.profile");

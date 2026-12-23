@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
@@ -76,30 +78,31 @@ function statusBadge(status?: string) {
   }
 }
 
-export default function ClockInsAttendancePage() {
+  function ClockInsAttendancePage() {
+  const screenFetch = useScreenFetch();
   // SMB Edition FSD T4: Facility reads as Location. Labels only; filter values are unchanged.
   const terms = editionTerms(useSeededTenantEdition());
-  const [loading, setLoading] = useState(true);
-  const [rows, setRows] = useState<AttendanceRowItem[]>([]);
-  const [metrics, setMetrics] = useState(EMPTY_METRICS);
-  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
+  const [loading, setLoading] = useScreenLoading(true, "ClockInsAttendancePage.rows");
+  const [rows, setRows] = useScreenState<AttendanceRowItem[]>("ClockInsAttendancePage.rows", [], true);
+  const [metrics, setMetrics] = useScreenState("ClockInsAttendancePage.metrics", EMPTY_METRICS, true);
+  const [anchorDate, setAnchorDate] = useScreenState<Date>("ClockInsAttendancePage.anchorDate", () => new Date());
 
   // Filter dropdown options (filled from API)
-  const [facilities, setFacilities] = useState<string[]>([]);
-  const [departments, setDepartments] = useState<string[]>([]);
-  const [statuses, setStatuses] = useState<string[]>([
+  const [facilities, setFacilities] = useScreenState<string[]>("ClockInsAttendancePage.facilities", [], true);
+  const [departments, setDepartments] = useScreenState<string[]>("ClockInsAttendancePage.departments", [], true);
+  const [statuses, setStatuses] = useScreenState<string[]>("ClockInsAttendancePage.statuses", [
     "On Shift",
     "Not Clocked In",
     "On Break",
     "Completed",
-  ]);
+  ], true);
 
   // Selected filters
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
-  const [selectedFacility, setSelectedFacility] = useState("all");
-  const [selectedDepartment, setSelectedDepartment] = useState("all");
-  const [selectedStatus, setSelectedStatus] = useState("all");
+  const [searchInput, setSearchInput] = useScreenState("ClockInsAttendancePage.searchInput", "");
+  const [appliedSearch, setAppliedSearch] = useScreenState("ClockInsAttendancePage.appliedSearch", "");
+  const [selectedFacility, setSelectedFacility] = useScreenState("ClockInsAttendancePage.selectedFacility", "all");
+  const [selectedDepartment, setSelectedDepartment] = useScreenState("ClockInsAttendancePage.selectedDepartment", "all");
+  const [selectedStatus, setSelectedStatus] = useScreenState("ClockInsAttendancePage.selectedStatus", "all");
 
   const weekStart = useMemo(() => startOfEasternWeek(anchorDate), [anchorDate]);
   const weekEnd = useMemo(() => addEasternDays(weekStart, 6), [weekStart]);
@@ -108,12 +111,12 @@ export default function ClockInsAttendancePage() {
   const dateRangeText = weekRangeLabel(weekStart, weekEnd);
 
   // Pagination
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [page, setPage] = useScreenState("ClockInsAttendancePage.page", 1);
+  const [pageSize, setPageSize] = useScreenState("ClockInsAttendancePage.pageSize", 5);
 
   // Sorting
-  const [sortField, setSortField] = useState<keyof AttendanceRowItem>("applicant_name");
-  const [sortAsc, setSortAsc] = useState(true);
+  const [sortField, setSortField] = useScreenState<keyof AttendanceRowItem>("ClockInsAttendancePage.sortField", "applicant_name");
+  const [sortAsc, setSortAsc] = useScreenState("ClockInsAttendancePage.sortAsc", true);
 
   // Detail Modal / Actions
   const [selectedRowDetail, setSelectedRowDetail] = useState<AttendanceRowItem | null>(null);
@@ -128,7 +131,7 @@ export default function ClockInsAttendancePage() {
       if (selectedDepartment && selectedDepartment !== "all") params.set("department", selectedDepartment);
       if (selectedStatus && selectedStatus !== "all") params.set("status", selectedStatus);
 
-      const res = await fetch(`/api/admin/applicant-attendance?${params.toString()}`);
+      const res = await screenFetch(`/api/admin/applicant-attendance?${params.toString()}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(typeof data.error === "string" ? data.error : "Failed to load clock-ins");
@@ -159,7 +162,8 @@ export default function ClockInsAttendancePage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [appliedSearch, rangeEnd, rangeStart, selectedDepartment, selectedFacility, selectedStatus]);
+  }, [appliedSearch, rangeEnd, rangeStart, screenFetch, selectedDepartment, selectedFacility, selectedStatus, setDepartments, setFacilities, setLoading, setMetrics, setRows, setStatuses]);
+  useScreenRefresh(loadData);
 
   useEffect(() => {
     void loadData();
@@ -858,3 +862,5 @@ export default function ClockInsAttendancePage() {
     </div>
   );
 }
+
+export default withScreenCache("attendance", ClockInsAttendancePage, "ClockInsAttendancePage.rows");

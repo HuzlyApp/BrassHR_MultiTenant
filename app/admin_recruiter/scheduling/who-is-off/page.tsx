@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, Calendar, ChevronDown, ArrowUpDown } from "lucide-react";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
@@ -23,32 +25,33 @@ function offTypeBadge(type: string) {
   }
 }
 
-export default function WhoIsOffPage() {
+  function WhoIsOffPage() {
+  const screenFetch = useScreenFetch();
   // SMB Edition (FSD T1): the employer's own work sites, never client "facilities".
   const siteLabel = useSeededTenantEdition() === "smb" ? "Work site" : "Facility";
-  const [loading, setLoading] = useState(true);
-  const [records, setRecords] = useState<OffRecord[]>([]);
-  const [totalResults, setTotalResults] = useState(0);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
-  const [totalPages, setTotalPages] = useState(1);
-  const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
+  const [loading, setLoading] = useScreenLoading(true, "WhoIsOffPage.records");
+  const [records, setRecords] = useScreenState<OffRecord[]>("WhoIsOffPage.records", [], true);
+  const [totalResults, setTotalResults] = useScreenState("WhoIsOffPage.totalResults", 0, true);
+  const [page, setPage] = useScreenState("WhoIsOffPage.page", 1);
+  const [pageSize, setPageSize] = useScreenState("WhoIsOffPage.pageSize", 5);
+  const [totalPages, setTotalPages] = useScreenState("WhoIsOffPage.totalPages", 1, true);
+  const [anchorDate, setAnchorDate] = useScreenState<Date>("WhoIsOffPage.anchorDate", () => new Date());
 
   // Filters
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
-  const [selectedFacility, setSelectedFacility] = useState("all");
-  const [selectedOffType, setSelectedOffType] = useState("all");
+  const [searchInput, setSearchInput] = useScreenState("WhoIsOffPage.searchInput", "");
+  const [appliedSearch, setAppliedSearch] = useScreenState("WhoIsOffPage.appliedSearch", "");
+  const [selectedFacility, setSelectedFacility] = useScreenState("WhoIsOffPage.selectedFacility", "all");
+  const [selectedOffType, setSelectedOffType] = useScreenState("WhoIsOffPage.selectedOffType", "all");
 
   // Options
-  const [facilities, setFacilities] = useState<Array<{ id: string; name: string }>>([]);
-  const [offTypes, setOffTypes] = useState<string[]>([
+  const [facilities, setFacilities] = useScreenState<Array<{ id: string; name: string }>>("WhoIsOffPage.facilities", [], true);
+  const [offTypes, setOffTypes] = useScreenState<string[]>("WhoIsOffPage.offTypes", [
     "Vacation",
     "Sick Leave",
     "Personal Leave",
     "Training",
     "Regular Off",
-  ]);
+  ], true);
 
   const weekDays = useMemo(() => {
     const weekStart = startOfEasternWeek(anchorDate);
@@ -60,8 +63,8 @@ export default function WhoIsOffPage() {
   const dateRangeText = `${formatEastern(startDate)} - ${formatEastern(endDate)}`;
 
   // Sorting
-  const [sortField, setSortField] = useState<keyof OffRecord>("name");
-  const [sortAsc, setSortAsc] = useState(true);
+  const [sortField, setSortField] = useScreenState<keyof OffRecord>("WhoIsOffPage.sortField", "name");
+  const [sortAsc, setSortAsc] = useScreenState("WhoIsOffPage.sortAsc", true);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -76,7 +79,7 @@ export default function WhoIsOffPage() {
       if (selectedFacility && selectedFacility !== "all") params.set("facility", selectedFacility);
       if (selectedOffType && selectedOffType !== "all") params.set("offType", selectedOffType);
 
-      const res = await fetch(`/api/admin/scheduling/who-is-off?${params.toString()}`);
+      const res = await screenFetch(`/api/admin/scheduling/who-is-off?${params.toString()}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setRecords([]);
@@ -96,7 +99,8 @@ export default function WhoIsOffPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, appliedSearch, selectedFacility, selectedOffType, startDate, endDate]);
+  }, [setLoading, page, pageSize, startDate, endDate, appliedSearch, selectedFacility, selectedOffType, screenFetch, setRecords, setTotalResults, setTotalPages, setFacilities, setOffTypes]);
+  useScreenRefresh(loadData);
 
   useEffect(() => {
     void loadData();
@@ -495,3 +499,5 @@ export default function WhoIsOffPage() {
   );
 }
 
+
+export default withScreenCache("scheduling", WhoIsOffPage, "WhoIsOffPage.records");

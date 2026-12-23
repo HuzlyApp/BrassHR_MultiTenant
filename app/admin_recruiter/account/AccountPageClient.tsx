@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import AccountTabNav from "@/app/admin_recruiter/account/components/AccountTabNav";
@@ -13,7 +15,7 @@ type AccountPageClientProps = {
   activeTab: AccountTabSlug;
 };
 
-export default function AccountPageClient({ activeTab }: AccountPageClientProps) {
+  function AccountPageClient({ activeTab }: AccountPageClientProps) {
   const router = useRouter();
 
   useEffect(() => {
@@ -38,3 +40,5 @@ export default function AccountPageClient({ activeTab }: AccountPageClientProps)
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof AccountPageClient>[0]>>("settings", AccountPageClient, null);

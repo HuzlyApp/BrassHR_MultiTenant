@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import {
   useCallback,
   useEffect,
@@ -53,18 +55,19 @@ function memberInitials(label: string): string {
   return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
 }
 
-export default function DepartmentsPanel() {
+  function DepartmentsPanel() {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
-  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
+  const [departments, setDepartments] = useScreenState<DepartmentRecord[]>("DepartmentsPanel.departments", [], true);
+  const [loading, setLoading] = useScreenLoading(true, "DepartmentsPanel.jobs");
+  const [search, setSearch] = useScreenState("DepartmentsPanel.search", "");
+  const [statusFilter, setStatusFilter] = useScreenState<StatusFilter>("DepartmentsPanel.statusFilter", "all");
+  const [page, setPage] = useScreenState("DepartmentsPanel.page", 1);
+  const [pageSize, setPageSize] = useScreenState("DepartmentsPanel.pageSize", 6);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [menuStyle, setMenuStyle] = useState<CSSProperties | null>(null);
   const [panelMode, setPanelMode] = useState<PanelMode>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useScreenState<string | null>("DepartmentsPanel.selectedId", null);
   const [draftCode, setDraftCode] = useState("");
   const [draftName, setDraftName] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
@@ -73,8 +76,8 @@ export default function DepartmentsPanel() {
   const [selectedMembers, setSelectedMembers] = useState<DepartmentMemberRef[]>([]);
   const [saving, setSaving] = useState(false);
   const [createSuccessOpen, setCreateSuccessOpen] = useState(false);
-  const [jobs, setJobs] = useState<DepartmentTarget[]>([]);
-  const [candidates, setCandidates] = useState<DepartmentTarget[]>([]);
+  const [jobs, setJobs] = useScreenState<DepartmentTarget[]>("DepartmentsPanel.jobs", [], true);
+  const [candidates, setCandidates] = useScreenState<DepartmentTarget[]>("DepartmentsPanel.candidates", [], true);
   const [assignmentsLoading, setAssignmentsLoading] = useState(false);
   const [jobQuery, setJobQuery] = useState("");
   const [candidateQuery, setCandidateQuery] = useState("");
@@ -87,7 +90,7 @@ export default function DepartmentsPanel() {
   const loadDepartments = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/admin/departments", { cache: "no-store" });
+      const response = await screenFetch("/api/admin/departments", { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not load departments");
       setDepartments((payload.departments ?? []) as DepartmentRecord[]);
@@ -96,12 +99,13 @@ export default function DepartmentsPanel() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setDepartments, setLoading]);
+  useScreenRefresh(loadDepartments);
 
   const loadAssignments = useCallback(async (departmentId: string) => {
     setAssignmentsLoading(true);
     try {
-      const response = await fetch(`/api/admin/departments/${departmentId}`, { cache: "no-store" });
+      const response = await screenFetch(`/api/admin/departments/${departmentId}`, { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not load assignments");
       setJobs((payload.jobs ?? []) as DepartmentTarget[]);
@@ -111,12 +115,12 @@ export default function DepartmentsPanel() {
     } finally {
       setAssignmentsLoading(false);
     }
-  }, []);
+  }, [screenFetch, setCandidates, setJobs]);
 
   async function searchTargets(kind: AssignmentKind, query: string): Promise<DepartmentTarget[]> {
     try {
       const params = new URLSearchParams({ kind, q: query.trim() });
-      const response = await fetch(`/api/admin/departments/search?${params.toString()}`, {
+      const response = await screenFetch(`/api/admin/departments/search?${params.toString()}`, {
         cache: "no-store",
       });
       const payload = await response.json().catch(() => ({}));
@@ -244,7 +248,7 @@ export default function DepartmentsPanel() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter, pageSize]);
+  }, [search, statusFilter, pageSize, setPage]);
 
   function openCreate() {
     setSelectedId(null);
@@ -298,7 +302,7 @@ export default function DepartmentsPanel() {
     if (!trimmedName || !trimmedCode) return;
     setSaving(true);
     try {
-      const response = await fetch("/api/admin/departments", {
+      const response = await screenFetch("/api/admin/departments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -331,7 +335,7 @@ export default function DepartmentsPanel() {
     if (!trimmedName || !trimmedCode) return;
     setSaving(true);
     try {
-      const response = await fetch(`/api/admin/departments/${selectedId}`, {
+      const response = await screenFetch(`/api/admin/departments/${selectedId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -372,7 +376,7 @@ export default function DepartmentsPanel() {
   async function toggleActive(department: DepartmentRecord) {
     setMenuId(null);
     try {
-      const response = await fetch(`/api/admin/departments/${department.id}`, {
+      const response = await screenFetch(`/api/admin/departments/${department.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !department.isActive }),
@@ -398,7 +402,7 @@ export default function DepartmentsPanel() {
     }
     if (!window.confirm(`Delete department "${department.name}"? This cannot be undone.`)) return;
     try {
-      const response = await fetch(`/api/admin/departments/${department.id}`, { method: "DELETE" });
+      const response = await screenFetch(`/api/admin/departments/${department.id}`, { method: "DELETE" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not delete department");
       setDepartments((current) => current.filter((item) => item.id !== department.id));
@@ -412,7 +416,7 @@ export default function DepartmentsPanel() {
   async function toggleAssignment(kind: AssignmentKind, target: DepartmentTarget, assigned: boolean) {
     if (!selectedId) return;
     try {
-      const response = await fetch(`/api/admin/departments/${selectedId}/assignments`, {
+      const response = await screenFetch(`/api/admin/departments/${selectedId}/assignments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind, targetId: target.id, assigned }),
@@ -1216,3 +1220,5 @@ function AssignmentColumn({
     </div>
   );
 }
+
+export default withScreenCache("settings", DepartmentsPanel, "DepartmentsPanel.jobs");

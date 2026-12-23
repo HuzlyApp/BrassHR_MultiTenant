@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
@@ -556,18 +558,19 @@ type InterviewsPageClientProps = {
   embedded?: boolean;
 };
 
-export default function InterviewsPageClient({
+  function InterviewsPageClient({
   workerId,
   candidateName,
   candidateStatus = "approved",
   embedded = false,
 }: InterviewsPageClientProps = {}) {
-  const [tab, setTab] = useState<TabId>("upcoming");
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
-  const [interviews, setInterviews] = useState<AdminInterviewItem[]>([]);
-  const [applicants, setApplicants] = useState<ApplicantOption[]>([]);
-  const [counts, setCounts] = useState({ upcoming: 0, recent: 0 });
-  const [loading, setLoading] = useState(true);
+  const screenFetch = useScreenFetch();
+  const [tab, setTab] = useScreenState<TabId>("InterviewsPageClient.tab", "upcoming");
+  const [viewMode, setViewMode] = useScreenState<ViewMode>("InterviewsPageClient.viewMode", "list");
+  const [interviews, setInterviews] = useScreenState<AdminInterviewItem[]>("InterviewsPageClient.interviews", [], true);
+  const [applicants, setApplicants] = useScreenState<ApplicantOption[]>("InterviewsPageClient.applicants", [], true);
+  const [counts, setCounts] = useScreenState("InterviewsPageClient.counts", { upcoming: 0, recent: 0 }, true);
+  const [loading, setLoading] = useScreenLoading(true, "InterviewsPageClient.interviews");
   const [error, setError] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
@@ -587,8 +590,8 @@ export default function InterviewsPageClient({
     try {
       if (workerId) {
         const [upcomingRes, recentRes] = await Promise.all([
-          fetch("/api/admin/applicant-appointments?tab=upcoming", { credentials: "include" }),
-          fetch("/api/admin/applicant-appointments?tab=recent", { credentials: "include" }),
+          screenFetch("/api/admin/applicant-appointments?tab=upcoming", { credentials: "include" }),
+          screenFetch("/api/admin/applicant-appointments?tab=recent", { credentials: "include" }),
         ]);
         const upcomingData = (await upcomingRes.json().catch(() => ({}))) as {
           error?: string;
@@ -613,7 +616,7 @@ export default function InterviewsPageClient({
         return;
       }
 
-      const res = await fetch(`/api/admin/applicant-appointments?tab=${activeTab}`, {
+      const res = await screenFetch(`/api/admin/applicant-appointments?tab=${activeTab}`, {
         credentials: "include",
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -632,7 +635,7 @@ export default function InterviewsPageClient({
     } finally {
       setLoading(false);
     }
-  }, [workerId, embedded]);
+  }, [workerId, embedded, screenFetch, setApplicants, setCounts, setInterviews, setLoading]);
 
   useEffect(() => {
     void loadInterviews(tab);
@@ -704,7 +707,7 @@ export default function InterviewsPageClient({
     setScheduleError(null);
     try {
       const isEdit = Boolean(editingInterviewId);
-      const res = await fetch(
+      const res = await screenFetch(
         isEdit
           ? `/api/admin/applicant-appointments/${encodeURIComponent(editingInterviewId as string)}`
           : "/api/admin/applicant-appointments",
@@ -1075,3 +1078,5 @@ export default function InterviewsPageClient({
     </main>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof InterviewsPageClient>[0]>>("scheduling", InterviewsPageClient, "InterviewsPageClient.interviews");

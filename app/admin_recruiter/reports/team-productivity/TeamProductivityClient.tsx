@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -128,7 +130,8 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
-export default function TeamProductivityClient() {
+  function TeamProductivityClient() {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -140,8 +143,8 @@ export default function TeamProductivityClient() {
   const roles = searchParams.get("roles") ?? "";
   const q = searchParams.get("q") ?? "";
 
-  const [data, setData] = useState<TeamProductivityPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useScreenState<TeamProductivityPayload | null>("TeamProductivityClient.data", null, true);
+  const [loading, setLoading] = useScreenLoading(true, "TeamProductivityClient.data");
   const [error, setError] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [showCustomRange, setShowCustomRange] = useState(
@@ -179,7 +182,7 @@ export default function TeamProductivityClient() {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch(`/api/admin/reports/team-productivity?${queryString}`)
+    screenFetch(`/api/admin/reports/team-productivity?${queryString}`)
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Failed to load report");
@@ -194,18 +197,18 @@ export default function TeamProductivityClient() {
     return () => {
       cancelled = true;
     };
-  }, [queryString]);
+  }, [queryString, screenFetch, setData, setLoading]);
 
   useEffect(() => {
     if (tab !== "settings") return;
-    fetch("/api/admin/reports/team-productivity/settings")
+    screenFetch("/api/admin/reports/team-productivity/settings")
       .then((res) => res.json())
       .then((json) => {
         const idle = Number(json?.settings?.idle_threshold_seconds);
         if (Number.isFinite(idle)) setSettingsIdle(idle);
       })
       .catch(() => undefined);
-  }, [tab]);
+  }, [screenFetch, tab]);
 
   const filteredEmployees = useMemo(() => {
     const rows = data?.employees ?? [];
@@ -241,7 +244,7 @@ export default function TeamProductivityClient() {
   const saveSettings = async () => {
     setSettingsSaving(true);
     try {
-      const res = await fetch("/api/admin/reports/team-productivity/settings", {
+      const res = await screenFetch("/api/admin/reports/team-productivity/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idleThresholdSeconds: settingsIdle }),
@@ -886,3 +889,5 @@ function EmployeeTable({
     </div>
   );
 }
+
+export default withScreenCache("reports", TeamProductivityClient, "TeamProductivityClient.data");

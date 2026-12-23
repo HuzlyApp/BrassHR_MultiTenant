@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -343,7 +345,8 @@ function formatDobForEdit(iso: string | null | undefined) {
   return `${month}/${day}/${year}`;
 }
 
-export default function NewApplicantProfilePage() {
+  function NewApplicantProfilePage() {
+  const screenFetch = useScreenFetch();
   const pathname = usePathname();
   const router = useRouter();
   const params = useParams<{ id: string }>();
@@ -355,24 +358,24 @@ export default function NewApplicantProfilePage() {
   const base = "/admin_recruiter/new";
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "NewApplicantProfilePage.data");
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<ProfilePayload | null>(null);
+  const [data, setData] = useScreenState<ProfilePayload | null>("NewApplicantProfilePage.data", null, true);
   const [commOpen, setCommOpen] = useState(false);
   const pageLoading = loading;
   const [approvingForWork, setApprovingForWork] = useState(false);
   const profileTerms = editionTerms(useSeededTenantEdition());
   const approveAsWorkerLabel = profileTerms.approveAsWorker;
   const [fieldSaving, setFieldSaving] = useState(false);
-  const [fieldOptions, setFieldOptions] = useState<{
+  const [fieldOptions, setFieldOptions] = useScreenState<{
     states: SelectOption[];
     cities: SelectOption[];
     alliedHealthRoles: SelectOption[];
     licenseTypes: SelectOption[];
     workerStateCode: string;
     workerStateName: string;
-  } | null>(null);
-  const [cityOptions, setCityOptions] = useState<SelectOption[]>([]);
+  } | null>("NewApplicantProfilePage.fieldOptions", null, true);
+  const [cityOptions, setCityOptions] = useScreenState<SelectOption[]>("NewApplicantProfilePage.cityOptions", [], true);
   const [citiesLoading, setCitiesLoading] = useState(false);
   const [showAssignFacilityModal, setShowAssignFacilityModal] = useState(false);
   const [showAddSkillModal, setShowAddSkillModal] = useState(false);
@@ -395,7 +398,7 @@ export default function NewApplicantProfilePage() {
   async function reloadFacilityMeta() {
     if (!applicantId) return;
     try {
-      const res = await fetch(
+      const res = await screenFetch(
         `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,
         { cache: "no-store" }
       );
@@ -420,7 +423,7 @@ export default function NewApplicantProfilePage() {
     if (!applicantId) return;
     setFieldSaving(true);
     try {
-      const res = await fetch("/api/admin/worker-profile", {
+      const res = await screenFetch("/api/admin/worker-profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -450,7 +453,7 @@ export default function NewApplicantProfilePage() {
     if (!applicantId) return;
     setFieldSaving(true);
     try {
-      const res = await fetch("/api/admin/worker-profile", {
+      const res = await screenFetch("/api/admin/worker-profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -479,7 +482,7 @@ export default function NewApplicantProfilePage() {
     if (!applicantId) return;
     setFieldSaving(true);
     try {
-      const res = await fetch("/api/admin/worker-profile", {
+      const res = await screenFetch("/api/admin/worker-profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -538,7 +541,7 @@ export default function NewApplicantProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [applicantId]);
+  }, [applicantId, setData, setLoading]);
 
   useEffect(() => {
     if (!applicantId) return;
@@ -559,7 +562,7 @@ export default function NewApplicantProfilePage() {
 
     void (async () => {
       try {
-        const res = await fetch(
+        const res = await screenFetch(
           `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,
           { cache: "no-store" }
         );
@@ -579,7 +582,7 @@ export default function NewApplicantProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [applicantId]);
+  }, [applicantId, screenFetch]);
 
   useEffect(() => {
     if (pageLoading || typeof window === "undefined") return;
@@ -593,7 +596,7 @@ export default function NewApplicantProfilePage() {
     async function loadFieldOptions() {
       if (!applicantId) return;
       try {
-        const res = await fetch(
+        const res = await screenFetch(
           `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}`
         );
         const json = (await res.json()) as {
@@ -624,7 +627,7 @@ export default function NewApplicantProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [applicantId, data?.worker?.state, data?.worker?.job_role]);
+  }, [applicantId, data?.worker.state, data?.worker.job_role, screenFetch, setFieldOptions, setCityOptions]);
 
   const loadCitiesForState = useCallback(
     async (stateCode: string) => {
@@ -634,7 +637,7 @@ export default function NewApplicantProfilePage() {
       }
       setCitiesLoading(true);
       try {
-        const res = await fetch(
+        const res = await screenFetch(
           `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}&stateCode=${encodeURIComponent(stateCode)}`
         );
         const json = (await res.json()) as { cities?: SelectOption[] };
@@ -643,14 +646,14 @@ export default function NewApplicantProfilePage() {
         setCitiesLoading(false);
       }
     },
-    [applicantId]
+    [applicantId, screenFetch, setCityOptions]
   );
 
   async function saveCityWithState(city: string, stateCode: string) {
     if (!applicantId) return;
     setFieldSaving(true);
     try {
-      const res = await fetch("/api/admin/worker-profile", {
+      const res = await screenFetch("/api/admin/worker-profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -740,7 +743,7 @@ export default function NewApplicantProfilePage() {
 
   const onboardingCompleted = useMemo(
     () => (data?.onboardingSteps ?? []).length > 0 && (data?.onboardingSteps ?? []).every((s) => s.state === "complete"),
-    [data?.onboardingSteps]
+    [data]
   );
 
   const preHireOnboardingSteps = useMemo(
@@ -748,13 +751,13 @@ export default function NewApplicantProfilePage() {
       (data?.onboardingSteps ?? []).filter(
         (step) => (step.phase ?? "pre_hire") !== "post_hire"
       ),
-    [data?.onboardingSteps]
+    [data]
   );
 
   const postHireOnboardingSteps = useMemo(
     () =>
       (data?.onboardingSteps ?? []).filter((step) => step.phase === "post_hire"),
-    [data?.onboardingSteps]
+    [data]
   );
 
   // Collapsed: pre-hire only. Expanded (View more): pre-hire + post-hire.
@@ -783,8 +786,8 @@ export default function NewApplicantProfilePage() {
     [id, isWorkerRoute]
   );
 
-  const educationItems = useMemo(() => data?.education?.items ?? [], [data?.education?.items]);
-  const experienceItems = useMemo(() => data?.experience?.items ?? [], [data?.experience?.items]);
+  const educationItems = useMemo(() => data?.education?.items ?? [], [data]);
+  const experienceItems = useMemo(() => data?.experience?.items ?? [], [data]);
 
   const profileSkills = data?.profile_skills ?? [];
   const canAssignMoreFacilities = unassignedFacilityCount > 0;
@@ -1721,3 +1724,5 @@ export default function NewApplicantProfilePage() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", NewApplicantProfilePage, "NewApplicantProfilePage.data");

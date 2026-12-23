@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/admin_recruiter/jobs", 
 vi.mock("@/app/components/tenant/TenantBrandingContext", () => ({ useTenantBranding: () => ({ primaryHex: "#E1AB26" }) }));
 vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useStaffModuleAccess: () => ({ canEdit: () => true, canDelete: () => true, edition: m.edition }) }));
 vi.mock("@/lib/admin/hooks/use-admin-header-data", () => ({ useAdminHeaderData: () => ({ userId: "staff", tenantId: "tenant" }) }));
-vi.mock("@/lib/lists/staff-list-session-cache", () => ({ readJobsListCache: m.readCache, writeJobsListCache: vi.fn(), invalidateJobsListCache: vi.fn() }));
+vi.mock("@/lib/lists/staff-list-session-cache", () => ({ getStaffListCacheGeneration: () => 0, readJobsListCache: m.readCache, writeJobsListCache: vi.fn(), invalidateJobsListCache: vi.fn() }));
 import Client from "./JobsPageClient";
 beforeEach(() => { m.edition = "staffing"; m.params = new URLSearchParams("view=all"); m.fetch.mockReset(); m.readCache.mockReset(); m.fetch.mockResolvedValue({ ok: true, json: async () => ({ jobs: [], totalCandidateCount: 0 }) }); vi.stubGlobal("fetch", m.fetch); });
 it("keeps fresh server jobs instead of applying an older browser cache", async () => {

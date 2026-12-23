@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import toast from "react-hot-toast";
 import { DIALPAD_CTI_SRC, dialpadCtiCommand, parseDialpadCtiEvent, postDialpadCti } from "@/lib/dialpad/cti";
@@ -19,8 +21,9 @@ function when(value: string): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
 }
 
-export default function CallSettingsPanel() {
-  const [search, setSearch] = useState("");
+  function CallSettingsPanel() {
+  const screenFetch = useScreenFetch();
+  const [search, setSearch] = useScreenState("CallSettingsPanel.search", "");
   const [people, setPeople] = useState<DialpadPerson[]>([]);
   const [person, setPerson] = useState<DialpadPerson | null>(null);
   const [personError, setPersonError] = useState<string | null>(null);
@@ -32,7 +35,7 @@ export default function CallSettingsPanel() {
   const [dialerVersion, setDialerVersion] = useState(0);
   const [signedInName, setSignedInName] = useState("");
   const [calls, setCalls] = useState<DialpadCallLog[]>([]);
-  const [events, setEvents] = useState<DialpadEvent[]>([]);
+  const [events, setEvents] = useScreenState<DialpadEvent[]>("CallSettingsPanel.events", [], true);
   const [error, setError] = useState<string | null>(null);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,7 +51,7 @@ export default function CallSettingsPanel() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/admin/dialpad${sync ? "?sync=1" : ""}`, {
+      const response = await screenFetch(`/api/admin/dialpad${sync ? "?sync=1" : ""}`, {
         cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
       });
       const body = await response.json();
@@ -91,7 +94,7 @@ export default function CallSettingsPanel() {
     if (search.trim().length < 2) { setPeople([]); return; }
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(`/api/admin/dialpad?q=${encodeURIComponent(search)}`, { signal: controller.signal });
+        const response = await screenFetch(`/api/admin/dialpad?q=${encodeURIComponent(search)}`, { signal: controller.signal });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || "Search failed");
         setPeople(body.people ?? []);
@@ -101,13 +104,13 @@ export default function CallSettingsPanel() {
       }
     }, 300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [search]);
+  }, [screenFetch, search]);
 
   async function choosePerson(value: DialpadPerson) {
     setLinking(true);
     setPersonError(null);
     try {
-      const response = await fetch("/api/admin/dialpad", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personId: value.id }) });
+      const response = await screenFetch("/api/admin/dialpad", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personId: value.id }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Could not link person");
       setPerson(value);
@@ -145,7 +148,7 @@ export default function CallSettingsPanel() {
     setTranscriptError(null);
     setAiLoading(true);
     try {
-      const response = await fetch(`/api/admin/dialpad?callId=${encodeURIComponent(callId)}${sync ? "&sync=1" : ""}`, {
+      const response = await screenFetch(`/api/admin/dialpad?callId=${encodeURIComponent(callId)}${sync ? "&sync=1" : ""}`, {
         cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
       });
       const body = await response.json();
@@ -159,7 +162,7 @@ export default function CallSettingsPanel() {
     } finally {
       if (!controller.signal.aborted) setAiLoading(false);
     }
-  }, []);
+  }, [screenFetch]);
 
   const visibleEvents = person ? events.filter((event) => event.person_ids?.includes(person.id)) : events;
   const visibleCalls = person ? calls.filter((call) => visibleEvents.some((event) => event.kind === "call" && event.external_id === call.id)) : calls;
@@ -261,3 +264,5 @@ export default function CallSettingsPanel() {
     </div>
   );
 }
+
+export default withScreenCache("settings", CallSettingsPanel, null);

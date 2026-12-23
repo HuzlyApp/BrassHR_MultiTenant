@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import {
   useCallback,
   useEffect,
@@ -209,7 +211,8 @@ type DepartmentOption = {
   name: string;
 };
 
-export default function SchedulePageClient() {
+  function SchedulePageClient() {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const isSmb = useSeededTenantEdition() === "smb";
   const siteTerms = SCHEDULE_SITE_TERMS[isSmb ? "smb" : "staffing"];
@@ -233,13 +236,13 @@ export default function SchedulePageClient() {
   const rangeMenuRef = useRef<HTMLDivElement>(null);
   const rangeListId = useId();
 
-  const [loading, setLoading] = useState(true);
-  const [employees, setEmployees] = useState<EmployeeScheduleEmployee[]>([]);
-  const [shifts, setShifts] = useState<EmployeeScheduleShift[]>([]);
-  const [offRecords, setOffRecords] = useState<OffRecord[]>([]);
-  const [facilities, setFacilities] = useState<Array<{ id: string; name: string }>>([]);
-  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
-  const [selectedFacility, setSelectedFacility] = useState<string>("all");
+  const [loading, setLoading] = useScreenLoading(true, "SchedulePageClient.shifts");
+  const [employees, setEmployees] = useScreenState<EmployeeScheduleEmployee[]>("SchedulePageClient.employees", [], true);
+  const [shifts, setShifts] = useScreenState<EmployeeScheduleShift[]>("SchedulePageClient.shifts", [], true);
+  const [offRecords, setOffRecords] = useScreenState<OffRecord[]>("SchedulePageClient.offRecords", [], true);
+  const [facilities, setFacilities] = useScreenState<Array<{ id: string; name: string }>>("SchedulePageClient.facilities", [], true);
+  const [departments, setDepartments] = useScreenState<DepartmentOption[]>("SchedulePageClient.departments", [], true);
+  const [selectedFacility, setSelectedFacility] = useScreenState<string>("SchedulePageClient.selectedFacility", "all");
   const [addShiftOpen, setAddShiftOpen] = useState(false);
   const [savingShift, setSavingShift] = useState(false);
   const [createShiftError, setCreateShiftError] = useState<string | null>(null);
@@ -287,7 +290,7 @@ export default function SchedulePageClient() {
   // Load facilities for dropdown
   const loadFacilities = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/facilities");
+      const res = await screenFetch("/api/admin/facilities");
       if (!res.ok) return;
       const data = await res.json();
       const rawFacilities: unknown[] = Array.isArray(data?.facilities)
@@ -309,11 +312,12 @@ export default function SchedulePageClient() {
     } catch (e) {
       console.error("[Schedule] error loading facilities", e);
     }
-  }, [newShiftFacilityId]);
+  }, [newShiftFacilityId, screenFetch, setFacilities]);
+  useScreenRefresh(loadFacilities);
 
   const loadDepartments = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/departments");
+      const res = await screenFetch("/api/admin/departments");
       if (!res.ok) return;
       const data = await res.json();
       const list = (data?.departments ?? []).map((department: { id: string; name: string }) => ({
@@ -324,7 +328,8 @@ export default function SchedulePageClient() {
     } catch (e) {
       console.error("[Schedule] error loading departments", e);
     }
-  }, []);
+  }, [screenFetch, setDepartments]);
+  useScreenRefresh(loadDepartments);
 
   const loadSchedule = useCallback(async () => {
     setLoading(true);
@@ -340,8 +345,8 @@ export default function SchedulePageClient() {
       if (selectedFacility !== "all") offParams.set("facility", selectedFacility);
 
       const [weekRes, offRes] = await Promise.all([
-        fetch(`/api/admin/scheduling/week?${params.toString()}`),
-        fetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`),
+        screenFetch(`/api/admin/scheduling/week?${params.toString()}`),
+        screenFetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`),
       ]);
 
       if (!weekRes.ok) {
@@ -371,7 +376,8 @@ export default function SchedulePageClient() {
     } finally {
       setLoading(false);
     }
-  }, [startDateStr, endDateStr, selectedFacility]);
+  }, [startDateStr, endDateStr, selectedFacility, screenFetch, setEmployees, setLoading, setOffRecords, setShifts]);
+  useScreenRefresh(loadSchedule);
 
   useEffect(() => {
     setScheduleView(urlView);
@@ -737,7 +743,7 @@ export default function SchedulePageClient() {
 
     setSavingShift(true);
     try {
-      const res = await fetch("/api/admin/scheduling/week", {
+      const res = await screenFetch("/api/admin/scheduling/week", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...input, confirmPastDate: isPastDate }),
@@ -786,7 +792,7 @@ export default function SchedulePageClient() {
     if (!selectedShift || deletingShift || !window.confirm(`Delete shift "${selectedShift.title}"? This cannot be undone.`)) return;
     setDeletingShift(true);
     try {
-      const response = await fetch("/api/admin/scheduling/week", {
+      const response = await screenFetch("/api/admin/scheduling/week", {
         method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: selectedShift.id }),
       });
       const payload = await response.json().catch(() => ({}));
@@ -848,7 +854,7 @@ export default function SchedulePageClient() {
 
     setSavingEditShift(true);
     try {
-      const res = await fetch("/api/admin/scheduling/week", {
+      const res = await screenFetch("/api/admin/scheduling/week", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1878,3 +1884,5 @@ export default function SchedulePageClient() {
     </div>
   );
 }
+
+export default withScreenCache("scheduling", SchedulePageClient, "SchedulePageClient.shifts");
