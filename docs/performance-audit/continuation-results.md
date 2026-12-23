@@ -76,3 +76,7 @@ A real post-deployment Documents check waited for the visible candidate tab navi
 The follow-up therefore changes only client-owned Candidate/Activity tab query updates to the installed Next.js native History API integration, preserving other query parameters and replacement-history behavior. It also invalidates all Candidate profile projections after document mutations, scopes the calendar tab cache by tenant, and connects that cache to the existing shared account/tenant reset boundary. Regression cases cover reset, tenant change, obsolete transport, mutation ordering, and preserved navigation context.
 
 The complete suite with the cache-context fix passed **5,210 tests, zero failures, 23 skipped** across 865 files. Subsequent final native-history and mutation-invalidation edits passed **33 focused tests** across five suites; two added cases are included in that focused result, not claimed as part of the 5,210 full-run count. Changed follow-up sources pass ESLint with zero errors. The frozen follow-up production build is checked separately before staging merge. These results do not close the remaining full-audit/role-matrix gaps above.
+
+## Latest available-access continuation
+
+See `available-access-results.md`, `current-release-validation.json` and `current-admin-runtime.json` for the next source/route pass, lifecycle-safe optimizations, the 765-finding refresh and current validation. Historical samples above retain their original scope and are not a claim that remaining role, RLS or production-latency acceptance is complete.

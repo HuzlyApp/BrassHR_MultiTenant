@@ -137,10 +137,12 @@ export async function GET(req: NextRequest) {
 
     const { data: worker, error: wErr } = await supabase
       .from("worker")
-      .select("*")
+      .select(resumeOnly
+        ? "id,tenant_id,user_id,first_name,last_name,email,phone,address1,city,state,zip,job_role,status,created_at,updated_at,profile_photo"
+        : "*")
       .eq("id", workerId)
       .eq("tenant_id", selectedTenantId)
-      .maybeSingle()
+      .maybeSingle<Record<string, unknown>>()
 
     if (wErr) throw wErr
     if (!worker?.id) {
@@ -167,7 +169,7 @@ export async function GET(req: NextRequest) {
             .eq("id", tenantIdForWorker)
             .maybeSingle()
         : Promise.resolve({ data: null }),
-      supabase
+      compactHeader ? Promise.resolve({ data: null, error: null }) : supabase
         .from("worker_requirements")
         .select("resume_path")
         .eq("tenant_id", selectedTenantId)
@@ -205,7 +207,7 @@ export async function GET(req: NextRequest) {
       "none"
 
     try {
-      if (applicationId) {
+      if (!compactHeader && applicationId) {
         const scopedPath = await getLatestWorkerResumeStoragePath(supabase, workerId, {
           jobApplicationId: applicationId,
         })
@@ -221,7 +223,7 @@ export async function GET(req: NextRequest) {
       console.warn("[admin/worker-profile] application resume fallback", scopedErr)
     }
 
-    if (!resumePathCanonical) {
+    if (!compactHeader && !resumePathCanonical) {
       const fromRequirements = resumePathStored
         ? normalizeResumeStorageObjectPath(resumePathStored)
         : null
@@ -231,7 +233,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    if (!resumePathCanonical) {
+    if (!compactHeader && !resumePathCanonical) {
       try {
         const fallbackPath = await getLatestWorkerResumeStoragePath(supabase, workerId)
         const fallbackNormalized = fallbackPath
@@ -280,12 +282,13 @@ export async function GET(req: NextRequest) {
           asTrimmedString(w.lead_source) ||
           null
         : null
-      void writeActivityLog({ actorUserId: auth.devBypass ? null : auth.userId, tenantId: selectedTenantId, action: "worker.profile.view", entityType: "worker", entityId: workerId, metadata: { route: "GET /api/admin/worker-profile", view: "resume" }, request: req })
+      void writeActivityLog({ actorUserId: auth.devBypass ? null : auth.userId, tenantId: selectedTenantId, action: "worker.profile.view", entityType: "worker", entityId: workerId, metadata: { route: "GET /api/admin/worker-profile", view: compactHeader ? "header" : "resume" }, request: req })
       return NextResponse.json({
         worker: {
           id: workerId,
           first_name: asTrimmedString(w.first_name), last_name: asTrimmedString(w.last_name),
           email: asTrimmedString(w.email), phone: asTrimmedString(w.phone),
+          address1: asTrimmedString(w.address1), zip: asTrimmedString(w.zip),
           city: asTrimmedString(w.city), state: asTrimmedString(w.state),
           job_role: asTrimmedString(w.job_role), status: asTrimmedString(w.status),
           created_at: asTrimmedString(w.created_at), updated_at: asTrimmedString(w.updated_at),

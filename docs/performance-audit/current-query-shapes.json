@@ -1,5 +1,5 @@
 {
-  "note": "Heuristic counts per source file, not a vulnerability assessment; raw query chains regenerated with scripts/audit-query-shapes.mjs.",
+  "note": "Heuristic counts per source file, not a vulnerability assessment; regenerate raw chains with scripts/audit-query-shapes.mjs <output-file>.",
   "sources": {
     "app/actions/saveProfile.ts": {
       "queries": 1,
@@ -647,7 +647,7 @@
       "queries": 35,
       "selectAll": 7,
       "chainsWithoutTenant": 20,
-      "bounded": 21
+      "bounded": 20
     },
     "app/api/admin/worker-profile-education/route.ts": {
       "queries": 1,

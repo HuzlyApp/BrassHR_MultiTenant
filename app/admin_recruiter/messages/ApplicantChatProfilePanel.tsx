@@ -57,11 +57,13 @@ export default function ApplicantChatProfilePanel({
 
   useEffect(() => {
     let alive = true;
+    const controller = new AbortController();
     setLoading(true);
     void (async () => {
       try {
         const res = await fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(workerId)}`, {
           cache: "no-store",
+          signal: controller.signal,
         });
         const payload = (await res.json().catch(() => ({}))) as ProfileResponse;
         if (!alive) return;
@@ -74,6 +76,7 @@ export default function ApplicantChatProfilePanel({
     })();
     return () => {
       alive = false;
+      controller.abort();
     };
   }, [workerId]);
 

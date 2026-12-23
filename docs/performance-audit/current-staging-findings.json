@@ -7146,29 +7146,6 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`worker_phone_ilike_trgm_idx\\` on table \\`public.worker\\` has not been used",
-    "metadata": {
-      "name": "worker",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "worker_phone_ilike_trgm_idx",
-      "table": "worker",
-      "name": "worker_phone_ilike_trgm_idx",
-      "scans": 0,
-      "bytes": 221184,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
     "detail": "Index \\`job_import_batches_job_source_id_idx\\` on table \\`public.job_import_batches\\` has not been used",
     "metadata": {
       "name": "job_import_batches",
@@ -7275,29 +7252,6 @@
       "name": "job_import_items_batch_status_idx",
       "scans": 0,
       "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
-    "detail": "Index \\`agreements_tenant_user_idx\\` on table \\`public.agreements\\` has not been used",
-    "metadata": {
-      "name": "agreements",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "agreements_tenant_user_idx",
-      "table": "agreements",
-      "name": "agreements_tenant_user_idx",
-      "scans": 0,
-      "bytes": 8192,
       "constraint": false,
       "valid": true,
       "ready": true
@@ -13851,29 +13805,6 @@
       "index": "audit_fk_onboarding_flows_74f5356453",
       "table": "onboarding_flows",
       "name": "audit_fk_onboarding_flows_74f5356453",
-      "scans": 0,
-      "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
-    "detail": "Index \\`audit_fk_job_requisitions_f2d9d8d482\\` on table \\`public.job_requisitions\\` has not been used",
-    "metadata": {
-      "name": "job_requisitions",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "audit_fk_job_requisitions_f2d9d8d482",
-      "table": "job_requisitions",
-      "name": "audit_fk_job_requisitions_f2d9d8d482",
       "scans": 0,
       "bytes": 16384,
       "constraint": false,

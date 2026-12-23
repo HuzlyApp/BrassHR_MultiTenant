@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { readFile } from "node:fs/promises";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const CLIENT_MARKERS = ['"use client"', "'use client'"];
@@ -33,12 +34,23 @@ function isSourceFile(file: string): boolean {
   return /\.(ts|tsx|js|jsx|mjs)$/.test(file);
 }
 
+// Bound filesystem concurrency to tolerate cold Windows/antivirus reads without
+// skipping source files or relaxing the exposure assertions.
+async function scanSources(files: string[], inspect: (file: string, text: string) => void) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(8, files.length) }, async () => {
+    while (next < files.length) {
+      const file = files[next++];
+      inspect(file, await readFile(file, "utf8"));
+    }
+  }));
+}
+
 describe("service role secret exposure", () => {
-  it("never puts the service role key on NEXT_PUBLIC_ / VITE_PUBLIC_ / EXPO_PUBLIC_", () => {
+  it("never puts the service role key on NEXT_PUBLIC_ / VITE_PUBLIC_ / EXPO_PUBLIC_", async () => {
     const files = walk(ROOT).filter(isSourceFile);
     const hits: string[] = [];
-    for (const file of files) {
-      const text = readFileSync(file, "utf8");
+    await scanSources(files, (file, text) => {
       if (
         /NEXT_PUBLIC_[A-Z0-9_]*SERVICE_ROLE/.test(text) ||
         /VITE_PUBLIC_[A-Z0-9_]*SERVICE_ROLE/.test(text) ||
@@ -46,22 +58,21 @@ describe("service role secret exposure", () => {
       ) {
         hits.push(path.relative(ROOT, file));
       }
-    }
+    });
     expect(hits).toEqual([]);
   }, 60_000);
 
-  it("never imports createServiceRoleClient from client components", () => {
+  it("never imports createServiceRoleClient from client components", async () => {
     const files = walk(path.join(ROOT, "app")).filter((f) => /\.(ts|tsx)$/.test(f));
     const hits: string[] = [];
-    for (const file of files) {
-      const text = readFileSync(file, "utf8");
+    await scanSources(files, (file, text) => {
       const isClient = CLIENT_MARKERS.some((m) => text.includes(m));
       if (isClient && text.includes("createServiceRoleClient")) {
         hits.push(path.relative(ROOT, file));
       }
-    }
+    });
     expect(hits).toEqual([]);
-  });
+  }, 60_000);
 
   it("browser supabase helpers use the anon key, not the service role", () => {
     const browser = readFileSync(path.join(ROOT, "lib/supabase-browser.ts"), "utf8");

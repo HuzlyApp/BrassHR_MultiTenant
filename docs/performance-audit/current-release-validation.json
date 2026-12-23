@@ -1,0 +1,66 @@
+{
+  "fullSuite": {
+    "passed": 5217,
+    "failed": 0,
+    "skipped": 23,
+    "success": true,
+    "files": 866,
+    "startedAt": "2026-12-23T02:33:22.367Z",
+    "sourceCommit": "6c53768aa6162a9a108d3d1d1979cc446fb44d55"
+  },
+  "securitySuite": {
+    "passed": 62,
+    "failed": 0,
+    "skipped": 23,
+    "success": true,
+    "note": "Subset of the full suite; counts are not additive. Live database tests remain gated."
+  },
+  "build": {
+    "status": "passed",
+    "typeScript": "passed",
+    "staticPagesGenerated": 413,
+    "warning": "Existing preferredRegion route configuration deprecation; deployed region is independently checked.",
+    "sourceCommit": "6c53768aa6162a9a108d3d1d1979cc446fb44d55"
+  },
+  "changedSourceLint": {
+    "errors": 0,
+    "warnings": 5,
+    "note": "Existing unused variables in JobCandidateReviewClient and worker-profile."
+  },
+  "secretScan": [
+    {
+      "name": "never puts the service role key on NEXT_PUBLIC_ / VITE_PUBLIC_ / EXPO_PUBLIC_",
+      "status": "passed",
+      "durationMs": 284.28609999999935
+    },
+    {
+      "name": "never imports createServiceRoleClient from client components",
+      "status": "passed",
+      "durationMs": 163.47270000000026
+    },
+    {
+      "name": "browser supabase helpers use the anon key, not the service role",
+      "status": "passed",
+      "durationMs": 0.9030999999995402
+    },
+    {
+      "name": "createServiceRoleClient is marked server-only",
+      "status": "passed",
+      "durationMs": 0.3889999999992142
+    }
+  ],
+  "localRlsAttempt": {
+    "status": "blocked",
+    "cliVersion": "3.8.0",
+    "configFix": "Renamed inbucket to local_smtp; CLI config loaded successfully.",
+    "blocker": "DockerLifecycleInspectError: Docker Desktop Linux engine API returned 500.",
+    "cleanup": "Stopped the Docker Desktop runtime started for this attempt.",
+    "hostedFixtureWrites": false
+  },
+  "routeFocused": {
+    "passed": 26,
+    "failed": 0,
+    "files": 4,
+    "note": "Overlaps the full suite; counts are not additive."
+  }
+}

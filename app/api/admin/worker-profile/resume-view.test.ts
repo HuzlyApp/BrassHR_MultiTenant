@@ -19,7 +19,7 @@ beforeEach(() => {
   mocks.tenant.mockResolvedValue("tenant-a"); mocks.access.mockResolvedValue(true);
   mocks.signed.mockResolvedValue({ data: { signedUrl: "https://qa.test/resume.pdf" }, error: null });
   mocks.from.mockImplementation((table: string) => {
-    const result = () => ({ data: table === "worker" ? mocks.workerFound ? { id, tenant_id: "tenant-a", first_name: "QA", last_name: "Applicant", status: "new", ssn: "must-not-be-returned" } : null : [{ resume_path: "tenant-a/resume.pdf" }], error: null });
+    const result = () => ({ data: table === "worker" ? mocks.workerFound ? { id, tenant_id: "tenant-a", first_name: "QA", last_name: "Applicant", status: "new", address1: "10 Main St", zip: "78701", ssn: "must-not-be-returned" } : null : [{ resume_path: "tenant-a/resume.pdf" }], error: null });
     const query = { select: () => query, eq: (key: string, value: unknown) => { mocks.filters.push([table, key, value]); return query; }, or: () => query, limit: () => query,
       maybeSingle: async () => result(), then: (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve) };
     return query;
@@ -31,8 +31,11 @@ describe("compact resume profile projection", () => {
     const response = await GET(new NextRequest(`https://qa.test/api/admin/worker-profile?workerId=${id}&view=header`));
     const payload = await response.json();
     expect(response.status).toBe(200);
-    expect(payload).toMatchObject({ job_title: "Registered Nurse", job_requisition_id: "job-a", job_id: "MSP-123", worker: { status_label: "Process Application" } });
-    expect(mocks.from.mock.calls.map(([table]) => table)).toEqual(["worker", "worker_requirements"]);
+    expect(payload).toMatchObject({ job_title: "Registered Nurse", job_requisition_id: "job-a", job_id: "MSP-123", worker: { status_label: "Process Application", address1: "10 Main St", zip: "78701" } });
+    expect(mocks.from.mock.calls.map(([table]) => table)).toEqual(["worker"]);
+    expect(mocks.signed).not.toHaveBeenCalled();
+    expect(payload.requirements).toEqual({ resume_path: null, resume_url: null });
+    expect(payload.worker.ssn).toBeUndefined();
     const { getApplicationStatusSummaryForWorker } = await import("@/lib/jobs/application-statuses/attach-worker-application-status");
     expect(getApplicationStatusSummaryForWorker).toHaveBeenCalledWith(expect.anything(), { tenantId: "tenant-a", workerId: id });
   });

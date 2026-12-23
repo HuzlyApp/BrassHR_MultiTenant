@@ -54,6 +54,13 @@ describe("parseCandidateDetailRoute", () => {
     });
   });
 
+  it.each(["notes", "resume"])("keeps the static profile %s shell out of candidate fetching", (tab) => {
+    const path = `/admin_recruiter/new/profile/${tab}`;
+    expect(isCandidateDetailPage(path)).toBe(true);
+    expect(parseCandidateDetailRoute(path)).toBeNull();
+    expect(parseCandidateDetailRoute(`${path}/`)).toBeNull();
+  });
+
   it("returns null for list shells", () => {
     expect(parseCandidateDetailRoute("/admin_recruiter/new/profile")).toBeNull();
     expect(parseCandidateDetailRoute("/admin_recruiter/new")).toBeNull();

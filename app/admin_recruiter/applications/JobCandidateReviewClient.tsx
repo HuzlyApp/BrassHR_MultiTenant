@@ -700,7 +700,7 @@ export default function JobCandidateReviewClient() {
         const { ok, payload } = await fetchStaffDetailJson<{
           applications?: CandidateProfileApplication[];
           error?: string;
-        }>(candidateProfileApiUrl(workerId));
+        }>(candidateProfileApiUrl(workerId, "applications"));
         if (cancelled) return;
         if (!ok) throw new Error(payload.error || "Failed to load applications");
         setWorkerApplications(payload.applications ?? []);

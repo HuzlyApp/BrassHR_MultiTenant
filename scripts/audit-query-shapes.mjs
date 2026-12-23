@@ -9,6 +9,19 @@ function files(dir) {
     return entry.isDirectory() ? files(file) : /\.[jt]sx?$/.test(file) && !/\.test\./.test(file) ? [file] : [];
   });
 }
+function wildcardProjection(node) {
+  if (!node) return false;
+  if (ts.isStringLiteralLike(node)) return node.text.trim() === "*";
+  if (ts.isConditionalExpression(node)) return wildcardProjection(node.whenTrue) || wildcardProjection(node.whenFalse);
+  if (ts.isParenthesizedExpression(node)) return wildcardProjection(node.expression);
+  return false;
+}
+function hasWildcardSelect(node) {
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+    && node.expression.name.text === "select" && wildcardProjection(node.arguments[0])) return true;
+  return ts.forEachChild(node, hasWildcardSelect) ?? false;
+}
+
 const evidence = [];
 for (const file of [...files("app"), ...files("lib")]) {
   const source = fs.readFileSync(file, "utf8");
@@ -23,7 +36,7 @@ for (const file of [...files("app"), ...files("lib")]) {
         file: file.replaceAll("\\", "/"), line: tree.getLineAndCharacterOfPosition(node.getStart()).line + 1,
         table: node.arguments[0]?.getText(tree), tenantInChain: /(?:eq|in)\(["']tenant_id["']/.test(text),
         bounded: /\.(limit|range|single|maybeSingle)\(/.test(text),
-        selectAll: /\.select\(["']\*["']/.test(text),
+        selectAll: hasWildcardSelect(chain),
         operation: /\.(insert|update|delete|upsert)\(/.test(text) ? "mutation" : "read",
         query: text.slice(0, 800),
       });
@@ -32,7 +45,9 @@ for (const file of [...files("app"), ...files("lib")]) {
   }
   visit(tree);
 }
-fs.writeFileSync("docs/performance-audit/current-query-shapes.json", JSON.stringify(evidence, null, 2));
+const outputFile = process.argv[2] ?? "docs/performance-audit/current-query-shapes.json";
+fs.mkdirSync(path.dirname(outputFile), { recursive: true });
+fs.writeFileSync(outputFile, JSON.stringify(evidence, null, 2));
 const routes = evidence.filter(row => row.file.startsWith("app/api/"));
 console.log(JSON.stringify({ queries: evidence.length, routeQueries: routes.length,
   selectAll: routes.filter(row => row.selectAll).length,
