@@ -1,32 +1,16 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { staffFetchInit } from "@/lib/staff-auth-headers";
+import { effectiveBrandingQueryKey, fetchEffectiveBranding } from "@/lib/admin/hooks/use-effective-branding";
 
-type EffectiveBrandingResponse = {
-  viewer?: { tenantId?: string | null; scoped?: boolean };
-  branding?: { id?: string | null };
-  error?: string;
-};
-
-const EFFECTIVE_TENANT_QUERY_KEY = ["effective-admin-tenant"] as const;
-
-async function fetchEffectiveTenantId(): Promise<string | null> {
-  const res = await fetch("/api/admin/effective-branding", {
-    ...(await staffFetchInit()),
-    cache: "no-store",
-  });
-  const data = (await res.json()) as EffectiveBrandingResponse;
-  if (!res.ok) throw new Error(data.error || "Failed to resolve tenant");
-  return data.viewer?.tenantId ?? data.branding?.id ?? null;
-}
-
-export function useEffectiveAdminTenantId() {
+export function useEffectiveAdminTenantId(enabled = true) {
   const query = useQuery({
-    queryKey: EFFECTIVE_TENANT_QUERY_KEY,
-    queryFn: fetchEffectiveTenantId,
-    staleTime: 0,
-    refetchOnMount: "always",
+    queryKey: effectiveBrandingQueryKey(),
+    queryFn: fetchEffectiveBranding,
+    select: (data) => data.viewer?.tenantId ?? data.branding?.id ?? null,
+    enabled,
+    staleTime: 60_000,
+    refetchOnMount: true,
     refetchOnWindowFocus: true,
   });
 

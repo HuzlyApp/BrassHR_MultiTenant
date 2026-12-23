@@ -10,10 +10,28 @@ import {
   STAFF_LIST_CACHE_MAX_AGE_MS,
   writeJobsListCache,
   writeStaffListCache,
+  getStaffListCacheGeneration,
 } from "@/lib/lists/staff-list-session-cache";
 import { toPersistedCandidateRow, toPersistedJobListRow } from "@/lib/lists/staff-list-cache-rows";
 
 describe("staff list session cache", () => {
+  it("keeps invalidation working when browser storage is unavailable", () => {
+    vi.stubGlobal("sessionStorage", { length: 0, removeItem: () => {}, getItem: () => { throw new Error("disabled"); }, setItem: () => { throw new Error("quota"); } });
+    expect(() => invalidateJobsListCache()).not.toThrow();
+    expect(() => clearStaffListSessionCache()).not.toThrow();
+  });
+  it.each(["route", "scope"])("rejects late writes after %s invalidation", (kind) => {
+    let now = 100_000;
+    setStaffListCacheClockForTests(() => now);
+    const generation = getStaffListCacheGeneration("jobs");
+    if (kind === "route") invalidateStaffListCache("jobs", false);
+    else clearStaffListSessionCache();
+    now++;
+    writeJobsListCache("user-a:tenant-a", [{ id: "old" }], 1, undefined, undefined, generation);
+    expect(readJobsListCache("user-a:tenant-a")).toBeNull();
+    writeJobsListCache("user-a:tenant-a", [{ id: "new" }], 1, undefined, undefined, getStaffListCacheGeneration("jobs"));
+    expect(readJobsListCache("user-a:tenant-a")?.rows).toEqual([{ id: "new" }]);
+  });
   afterEach(() => {
     resetStaffListCacheForTests();
     vi.unstubAllGlobals();

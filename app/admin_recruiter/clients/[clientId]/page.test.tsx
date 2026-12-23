@@ -1,6 +1,8 @@
+import { createCacheTestWrapper } from "@/lib/caching/test-wrapper";
+const render: typeof baseRender = (ui, options) => baseRender(ui, { wrapper: createCacheTestWrapper(), ...options });
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render as baseRender, screen, waitFor } from "@testing-library/react";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), success: vi.fn(), canEdit: true, archived: false }));
 vi.mock("../ClientMessages", () => ({ default: () => null }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ clientId: "client-a" }) }));

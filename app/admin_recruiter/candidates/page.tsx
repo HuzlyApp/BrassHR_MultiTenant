@@ -1,5 +1,6 @@
 // app/admin_recruiter/candidates/page.tsx
 "use client";
+import { getStaffListCacheGeneration } from "@/lib/lists/staff-list-session-cache";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -410,8 +411,10 @@ export default function CandidatesPage() {
   const tenantIdRef = useRef(currentTenantId);
   const applyingUrlRef = useRef(false);
   const networkListKeyRef = useRef<string | null>(null);
-  userIdRef.current = currentUserId;
-  tenantIdRef.current = currentTenantId;
+  useLayoutEffect(() => {
+    userIdRef.current = currentUserId;
+    tenantIdRef.current = currentTenantId;
+  }, [currentUserId, currentTenantId]);
 
   const advancedSearchContext = useMemo(() => {
     if (!advancedSearchParams) {
@@ -596,6 +599,7 @@ export default function CandidatesPage() {
       multiJob: highlightMultiJob,
     };
     const cacheScope = `${userIdRef.current ?? ""}:${tenantIdRef.current ?? ""}`;
+    const cacheGeneration = getStaffListCacheGeneration("candidates");
     const cacheKey = serializeCandidatesListUrlState(listUrlState);
     const cached = activeSearch ? null : readCandidatesListCache<CandidateRow>(cacheScope, cacheKey);
     if (cached) {
@@ -703,7 +707,8 @@ export default function CandidatesPage() {
         cacheKey,
         mapped,
         total,
-        mapped.map(toPersistedCandidateRow)
+        mapped.map(toPersistedCandidateRow),
+        cacheGeneration
       );
       clearSelectionRef.current();
     } catch (err) {
@@ -930,7 +935,7 @@ export default function CandidatesPage() {
       : ""
   }`;
   const loadCandidatesRef = useRef(loadCandidates);
-  loadCandidatesRef.current = loadCandidates;
+  useLayoutEffect(() => { loadCandidatesRef.current = loadCandidates; }, [loadCandidates]);
   const lastFetchedListKeyRef = useRef<string | null>(null);
 
   useLayoutEffect(() => {
@@ -1079,7 +1084,7 @@ export default function CandidatesPage() {
     pageRows: pageSelectableRows,
     clearKey: selectionClearKey,
   });
-  clearSelectionRef.current = selection.clearSelection;
+  useLayoutEffect(() => { clearSelectionRef.current = selection.clearSelection; }, [selection.clearSelection]);
 
   const selectedCandidates = useMemo(
     () => candidates.filter((row) => selection.selectedIds.has(row.id)),

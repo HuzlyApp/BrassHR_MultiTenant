@@ -31,6 +31,7 @@ export default function GodAdminImpersonationBanner() {
     });
     clearStaffAccessCache(queryClient);
     clearStaffListSessionCache();
+    queryClient.clear();
     router.push("/godadmin/tenants");
     router.refresh();
   };

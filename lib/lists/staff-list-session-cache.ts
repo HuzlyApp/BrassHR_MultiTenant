@@ -1,3 +1,7 @@
+import { invalidateStaffDetailCache } from "@/lib/admin/staff-detail-fetch-cache";
+
+import { publishResourceInvalidation } from "@/lib/caching/invalidation-events";
+
 /**
  * Session-scoped stale-while-revalidate cache for staff list pages.
  *
@@ -43,6 +47,10 @@ const ROUTES: StaffListRoute[] = ["candidates", "jobs"];
 
 const memory = new Map<string, CacheEntry<unknown>>();
 const invalidatedAt = new Map<StaffListRoute, number>();
+const generations = new Map<StaffListRoute, number>();
+export function getStaffListCacheGeneration(route: StaffListRoute): number {
+  return generations.get(route) ?? 0;
+}
 let clock = () => Date.now();
 
 function prefix(route: StaffListRoute): string {
@@ -59,9 +67,11 @@ function now(): number {
 
 function readInvalidatedAt(route: StaffListRoute): number {
   const memoryAt = invalidatedAt.get(route) ?? 0;
-  if (typeof sessionStorage === "undefined") return memoryAt;
-  const parsed = Number(sessionStorage.getItem(invalidatedKey(route)));
-  return Math.max(memoryAt, Number.isFinite(parsed) ? parsed : 0);
+  try {
+    if (typeof sessionStorage === "undefined") return memoryAt;
+    const parsed = Number(sessionStorage.getItem(invalidatedKey(route)));
+    return Math.max(memoryAt, Number.isFinite(parsed) ? parsed : 0);
+  } catch { return memoryAt; }
 }
 
 function cacheMapKey(route: StaffListRoute, scope: string, key: string): string {
@@ -105,8 +115,8 @@ function asHit<T>(entry: CacheEntry<T>): StaffListCacheHit<T> | null {
 }
 
 function readSessionEntry<T>(route: StaffListRoute, scope: string, key: string): CacheEntry<T> | null {
-  if (typeof sessionStorage === "undefined") return null;
   try {
+    if (typeof sessionStorage === "undefined") return null;
     const raw = sessionStorage.getItem(storageKey(route, scope, key));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CacheEntry<T>;
@@ -119,8 +129,8 @@ function readSessionEntry<T>(route: StaffListRoute, scope: string, key: string):
 }
 
 function writeSessionEntry(entry: CacheEntry<unknown>): void {
-  if (typeof sessionStorage === "undefined") return;
   try {
+    if (typeof sessionStorage === "undefined") return;
     const serialized = JSON.stringify(entry);
     if (serialized.length > MAX_SESSION_BYTES) return;
     sessionStorage.setItem(storageKey(entry.route, entry.scope, entry.key), serialized);
@@ -155,8 +165,9 @@ export function writeStaffListCache<T>(
   key: string,
   rows: T[],
   total: number,
-  options?: { sessionRows?: T[]; meta?: StaffListCacheMeta }
+  options?: { sessionRows?: T[]; meta?: StaffListCacheMeta; generation?: number }
 ): void {
+  if (options?.generation !== undefined && options.generation !== getStaffListCacheGeneration(route)) return;
   const trimmedScope = validScope(scope);
   if (!trimmedScope || !key || !Number.isFinite(total)) return;
   const entry: CacheEntry<T> = {
@@ -175,41 +186,44 @@ export function writeStaffListCache<T>(
   });
 }
 
-export function invalidateStaffListCache(route: StaffListRoute): void {
+export function invalidateStaffListCache(route: StaffListRoute, notify = true): void {
+  generations.set(route, getStaffListCacheGeneration(route) + 1);
   const stamped = now();
   invalidatedAt.set(route, stamped);
   for (const mapKey of [...memory.keys()]) {
     if (mapKey.startsWith(`${route}\n`)) memory.delete(mapKey);
   }
-  if (typeof sessionStorage === "undefined") return;
-  sessionStorage.setItem(invalidatedKey(route), String(stamped));
-  const stale: string[] = [];
-  for (let i = 0; i < sessionStorage.length; i++) {
-    const storageName = sessionStorage.key(i);
-    if (storageName?.startsWith(prefix(route))) stale.push(storageName);
-  }
-  for (const storageName of stale) sessionStorage.removeItem(storageName);
+  if (notify) publishResourceInvalidation(route);
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    sessionStorage.setItem(invalidatedKey(route), String(stamped));
+    const stale: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const storageName = sessionStorage.key(i);
+      if (storageName?.startsWith(prefix(route))) stale.push(storageName);
+    }
+    for (const storageName of stale) sessionStorage.removeItem(storageName);
+  } catch { /* Disabled/quota-limited storage cannot prevent in-memory invalidation. */ }
 }
 
 /** Drop every staff list entry. Use on logout, user change, and tenant switch. */
 export function clearStaffListSessionCache(): void {
+  for (const route of ROUTES) generations.set(route, getStaffListCacheGeneration(route) + 1);
+  invalidateStaffDetailCache();
   memory.clear();
   const stamped = now();
-  if (typeof sessionStorage === "undefined") {
-    for (const route of ROUTES) invalidatedAt.set(route, stamped);
-    return;
-  }
-  for (const route of ROUTES) {
-    invalidatedAt.set(route, stamped);
-    sessionStorage.setItem(invalidatedKey(route), String(stamped));
-  }
-  const stale: string[] = [];
-  for (let i = 0; i < sessionStorage.length; i++) {
-    const storageName = sessionStorage.key(i);
-    if (!storageName) continue;
-    if (ROUTES.some((route) => storageName.startsWith(prefix(route)))) stale.push(storageName);
-  }
-  for (const storageName of stale) sessionStorage.removeItem(storageName);
+  for (const route of ROUTES) invalidatedAt.set(route, stamped);
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    for (const route of ROUTES) sessionStorage.setItem(invalidatedKey(route), String(stamped));
+    const stale: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const storageName = sessionStorage.key(i);
+      if (!storageName) continue;
+      if (ROUTES.some((route) => storageName.startsWith(prefix(route)))) stale.push(storageName);
+    }
+    for (const storageName of stale) sessionStorage.removeItem(storageName);
+  } catch { /* Memory and generation fences have already been cleared. */ }
 }
 
 export function setStaffListCacheClockForTests(next: () => number): void {
@@ -219,6 +233,7 @@ export function setStaffListCacheClockForTests(next: () => number): void {
 export function resetStaffListCacheForTests(): void {
   memory.clear();
   invalidatedAt.clear();
+  generations.clear();
   clock = () => Date.now();
   if (typeof sessionStorage === "undefined") return;
   for (const route of ROUTES) sessionStorage.removeItem(invalidatedKey(route));
@@ -242,9 +257,10 @@ export function writeJobsListCache<T>(
   rows: T[],
   total: number,
   sessionRows?: T[],
-  meta?: StaffListCacheMeta
+  meta?: StaffListCacheMeta,
+  generation?: number
 ): void {
-  writeStaffListCache("jobs", scope, JOBS_LIST_KEY, rows, total, { sessionRows, meta });
+  writeStaffListCache("jobs", scope, JOBS_LIST_KEY, rows, total, { sessionRows, meta, generation });
 }
 
 export function invalidateJobsListCache(): void {

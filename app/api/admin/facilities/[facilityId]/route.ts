@@ -1,3 +1,4 @@
+import { invalidateDashboardCaches } from "@/lib/caching/invalidate-server";
 import { validateClientCompanyName } from "@/lib/clients/validation";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveStaffFacilityTenantContext } from "@/lib/facilities/staff-tenant-access";
@@ -27,5 +28,6 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ facil
     .eq("tenant_id", resolved.tenantId).eq("id", facilityId).select("id, name, phone, archived_at").maybeSingle();
   if (error) return NextResponse.json({ error: "Could not update the facility." }, { status: 500 });
   if (!data) return NextResponse.json({ error: "Facility not found" }, { status: 404 });
+  await invalidateDashboardCaches(resolved.tenantId);
   return NextResponse.json({ facility: data });
 }

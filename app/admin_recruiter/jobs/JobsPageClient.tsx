@@ -35,6 +35,7 @@ import {
   invalidateJobsListCache,
   readJobsListCache,
   writeJobsListCache,
+  getStaffListCacheGeneration,
 } from "@/lib/lists/staff-list-session-cache";
 import {
   EditJobsFiltersModal,
@@ -852,6 +853,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
   }, [currentUserId, currentTenantId]);
   const jobsRequestRef = useRef(0);
   const jobsNetworkReadyRef = useRef(Boolean(initialData));
+  const jobsCacheGenerationRef = useRef(getStaffListCacheGeneration("jobs"));
   const initialJobsAvailable = useRef(Boolean(initialData));
   const [jobTab, setJobTab] = useState<JobTab>(() => parseJobTab(searchParams.get("tab")));
   const effectiveJobTab: JobTab =
@@ -1017,10 +1019,12 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
       setLoading(true);
       setError("");
     }
+    const cacheGeneration = getStaffListCacheGeneration("jobs");
     try {
       const response = await fetch("/api/admin/jobs", { cache: "no-store" });
       const payload = await response.json();
       if (requestId !== jobsRequestRef.current) return;
+      if (cacheGeneration !== getStaffListCacheGeneration("jobs")) return;
       if (response.status === 401 || response.status === 403) {
         invalidateJobsListCache();
         jobsNetworkReadyRef.current = true;
@@ -1038,6 +1042,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
           ? payload.tenantSlug.trim().toLowerCase()
           : null;
       jobsNetworkReadyRef.current = true;
+      jobsCacheGenerationRef.current = cacheGeneration;
       setJobs(nextJobs);
       setTotalCandidateCount(nextCount);
       setTenantSlug(nextSlug);
@@ -1048,7 +1053,8 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
           nextJobs,
           nextJobs.length,
           nextJobs.map((job) => toPersistedJobListRow(job)),
-          { candidateCount: nextCount, tenantSlug: nextSlug }
+          { candidateCount: nextCount, tenantSlug: nextSlug },
+          cacheGeneration
         );
       }
     } catch (loadError) {
@@ -1074,7 +1080,8 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
       jobs,
       jobs.length,
       jobs.map((job) => toPersistedJobListRow(job)),
-      { candidateCount: totalCandidateCount, tenantSlug }
+      { candidateCount: totalCandidateCount, tenantSlug },
+      jobsCacheGenerationRef.current
     );
   }, [currentTenantId, currentUserId, jobs, tenantSlug, totalCandidateCount]);
 

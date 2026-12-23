@@ -1,3 +1,4 @@
+import { invalidateDashboardCaches } from "@/lib/caching/invalidate-server";
 import { NextRequest, NextResponse } from "next/server";
 import {
   CLIENT_COMPANY_NAME_CONFLICT_MESSAGE,
@@ -406,6 +407,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    await invalidateDashboardCaches(scope.tenantId);
     return NextResponse.json(
       {
         client: {

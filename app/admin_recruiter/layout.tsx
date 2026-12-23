@@ -1,3 +1,5 @@
+import { staffAccessRevision } from "@/lib/admin/staff-access-cache";
+import { ApplicationCacheScope } from "@/lib/caching/application-query";
 import { isFacilityPortalRole } from "@/lib/auth/app-role";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -63,5 +65,6 @@ export default async function AdminRecruiterLayout({ children }: { children: Rea
       return scope.mode === "scoped" ? loadPublicTenantBranding({ tenantId: scope.tenantId }) : undefined;
     })(),
   ]);
-  return <AdminRecruiterShell initialAccess={initialAccess} initialAccessUserId={auth instanceof NextResponse ? undefined : auth.userId} initialBranding={initialBranding}>{children}</AdminRecruiterShell>;
+  const cacheScope = !(auth instanceof NextResponse) && initialAccess ? { tenantId: initialAccess.tenantId, userId: auth.userId, role: auth.role, accessRevision: staffAccessRevision(initialAccess) } : null;
+  return <AdminRecruiterShell initialAccess={initialAccess} initialAccessUserId={auth instanceof NextResponse ? undefined : auth.userId} initialBranding={initialBranding}><ApplicationCacheScope scope={cacheScope}>{children}</ApplicationCacheScope></AdminRecruiterShell>;
 }
