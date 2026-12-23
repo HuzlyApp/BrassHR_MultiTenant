@@ -16,7 +16,9 @@ import {
 import {
   EmployeeScheduleConflictError,
   type CreateEmployeeScheduleShiftInput,
+  type OpenShiftPickupRule,
 } from "@/lib/scheduling/employee-schedule";
+import { postOrUpdateOpenShift } from "@/lib/scheduling/open-shifts-service";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { QuickAddValidationError, type QuickAddBatchInput } from "@/lib/scheduling/quick-add";
 
@@ -114,7 +116,15 @@ export async function POST(req: NextRequest) {
     }
 
     const body = (await req.json()) as CreateEmployeeScheduleShiftInput &
-      QuickAddBatchInput & { confirmPastDate?: boolean; quickAdd?: boolean };
+      QuickAddBatchInput & {
+        confirmPastDate?: boolean;
+        quickAdd?: boolean;
+        pickupRule?: OpenShiftPickupRule;
+        incentiveAmount?: number | null;
+        incentiveLabel?: string | null;
+        claimDeadline?: string | null;
+        openShiftState?: "draft" | "posted";
+      };
     const today = easternDateString(new Date());
     if (body.quickAdd) {
       const dates = Array.isArray(body.workDates)
@@ -127,6 +137,24 @@ export async function POST(req: NextRequest) {
         );
       }
       const shifts = await createEmployeeScheduleQuickAdd(supabase, scope.tenantId, body);
+      if (
+        body.pickupRule ||
+        body.incentiveAmount != null ||
+        body.incentiveLabel ||
+        body.claimDeadline ||
+        body.openShiftState
+      ) {
+        for (const shift of shifts) {
+          await postOrUpdateOpenShift(supabase, scope.tenantId, auth.userId, {
+            shiftId: shift.id,
+            pickupRule: body.pickupRule,
+            incentiveAmount: body.incentiveAmount ?? null,
+            incentiveLabel: body.incentiveLabel ?? null,
+            claimDeadline: body.claimDeadline ?? null,
+            state: body.openShiftState === "draft" ? "draft" : "posted",
+          }).catch(() => undefined);
+        }
+      }
       return NextResponse.json({ shifts }, { status: 201 });
     }
     if (body.workDate && body.workDate < today && body.confirmPastDate !== true) {
@@ -193,7 +221,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ shift });
     }
 
-    const shift = await updateEmployeeScheduleShift(supabase, scope.tenantId, shiftId, body);
+    const shift = await updateEmployeeScheduleShift(supabase, scope.tenantId, shiftId, body, auth.userId);
     return NextResponse.json({ shift });
   } catch (err) {
     console.error("[admin/scheduling/week PATCH]", err);

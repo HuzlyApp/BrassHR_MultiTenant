@@ -56,6 +56,11 @@ import ScheduleBulkBar from "@/app/admin_recruiter/scheduling/ScheduleBulkBar";
 import ScheduleSearchModal from "@/app/admin_recruiter/scheduling/ScheduleSearchModal";
 import ScheduleMoreMenu, { type ScheduleMoreAction } from "@/app/admin_recruiter/scheduling/ScheduleMoreMenu";
 import {
+  ScheduleEligibilityConfigModal,
+  ScheduleNotifyEligibleModal,
+  SchedulePostOpenShiftModal,
+} from "@/app/admin_recruiter/scheduling/ScheduleOpenShiftModals";
+import {
   ScheduleAvailabilityModal,
   ScheduleBudgetModal,
   SchedulePublishModal,
@@ -141,8 +146,11 @@ import {
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
   type EmployeeScheduleWeekResponse,
+  type FacilityDepartmentRow,
+  type PositionRequiredCredential,
   type ScheduleWeeklyBudget,
   type ScheduleWorkerAvailability,
+  type WorkerQualificationRecord,
 } from "@/lib/scheduling/employee-schedule";
 import {
   EMPTY_SCHEDULE_FILTERS,
@@ -427,8 +435,11 @@ export default function SchedulePageClient() {
   const [selectMode, setSelectMode] = useState(false);
   const [displayPrefs, setDisplayPrefs] = useState<ScheduleDisplayPrefs>(DEFAULT_SCHEDULE_DISPLAY);
   const [morePanel, setMorePanel] = useState<
-    null | "open" | "autofill" | "clear" | "display" | "shortcuts" | "print" | "preview" | "publish" | "availability" | "save-template" | "apply-template" | "budget"
+    null | "open" | "autofill" | "clear" | "display" | "shortcuts" | "print" | "preview" | "publish" | "availability" | "save-template" | "apply-template" | "budget" | "eligibility"
   >(null);
+  const [postOpenModalShift, setPostOpenModalShift] = useState<EmployeeScheduleShift | null>(null);
+  const [notifyModalShift, setNotifyModalShift] = useState<EmployeeScheduleShift | null>(null);
+  const [savedViewsPersisted, setSavedViewsPersisted] = useState(false);
   const [autoFillProposals, setAutoFillProposals] = useState<AutoFillProposal[]>([]);
   const [clearKeepConfirmed, setClearKeepConfirmed] = useState(true);
   const [previewWorkerId, setPreviewWorkerId] = useState("");
@@ -478,6 +489,9 @@ export default function SchedulePageClient() {
   const [facilities, setFacilities] = useState<Array<{ id: string; name: string; clientId: string | null }>>([]);
   const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
+  const [facilityDepartments, setFacilityDepartments] = useState<FacilityDepartmentRow[]>([]);
+  const [positionRequiredCredentials, setPositionRequiredCredentials] = useState<PositionRequiredCredential[]>([]);
+  const [qualifications, setQualifications] = useState<WorkerQualificationRecord[]>([]);
   const [addShiftOpen, setAddShiftOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<QuickAddDraft | null>(null);
   const [quickAddBusy, setQuickAddBusy] = useState(false);
@@ -680,6 +694,18 @@ export default function SchedulePageClient() {
         );
         const loadedShifts = data.shifts ?? [];
         setShifts(loadedShifts);
+        const byId = new Map(loadedShifts.map((s) => [s.id, s]));
+        setCellDrawer((current) =>
+          current
+            ? {
+                ...current,
+                shifts: current.shifts.map((item) => byId.get(item.id) ?? item),
+              }
+            : null,
+        );
+        if (Array.isArray(data.facilityDepartments)) {
+          setFacilityDepartments(data.facilityDepartments);
+        }
         setCachedWeekShifts((prev) => {
           const map = new Map(prev.map((s) => [s.id, s]));
           for (const s of loadedShifts) map.set(s.id, s);
@@ -708,6 +734,12 @@ export default function SchedulePageClient() {
         );
         setAvailability(data.availability ?? []);
         setBudgets(data.budgets ?? []);
+        if (Array.isArray(data.positionRequiredCredentials)) {
+          setPositionRequiredCredentials(data.positionRequiredCredentials);
+        }
+        if (Array.isArray(data.qualifications)) {
+          setQualifications(data.qualifications);
+        }
       })
       .catch(() => {
         if (seq === scheduleLoadSeq.current) {
@@ -758,8 +790,22 @@ export default function SchedulePageClient() {
 
   useEffect(() => {
     setCoverageSummaryOn(readCoverageSummaryPreference());
-    setCustomSavedViews(readCustomSavedScheduleViews());
     setDisplayPrefs(readScheduleDisplayPrefs());
+    const localViews = readCustomSavedScheduleViews();
+    setCustomSavedViews(localViews);
+    void fetch("/api/admin/scheduling/saved-views")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const payload = (await res.json().catch(() => ({}))) as {
+          views?: SavedScheduleView[];
+          persisted?: boolean;
+        };
+        if (payload.persisted) {
+          setSavedViewsPersisted(true);
+          setCustomSavedViews(Array.isArray(payload.views) ? payload.views : []);
+        }
+      })
+      .catch(() => undefined);
   }, []);
 
   const setCoverageSummary = useCallback((on: boolean) => {
@@ -972,8 +1018,11 @@ export default function SchedulePageClient() {
         clients,
         groupByClient: !isSmb,
         groupByDepartment: isSmb ? true : groupByDepartment,
+        facilityDepartments: hasActiveScheduleFilters(scheduleFilters, openOnly)
+          ? undefined
+          : facilityDepartments,
       }),
-    [coverageShifts, facilities, clients, isSmb, groupByDepartment]
+    [coverageShifts, facilities, clients, isSmb, groupByDepartment, facilityDepartments, scheduleFilters, openOnly]
   );
   const visibleCoverageGroups = useMemo(() => {
     if (!displayPrefs.hideEmptyWorkers) return coverageGroups;
@@ -1448,11 +1497,24 @@ export default function SchedulePageClient() {
     }
   };
 
-  const patchShift = async (shift: EmployeeScheduleShift, workerId: string | null) => {
+  const patchShift = async (
+    shift: EmployeeScheduleShift,
+    workerId: string | null,
+    override?: { credentialOverride: boolean; credentialOverrideReason?: string | null },
+  ) => {
     const res = await fetch("/api/admin/scheduling/week", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: shift.id, ...shiftMutationPayload(shift, { workerId: workerId ?? "" }) }),
+      body: JSON.stringify({
+        id: shift.id,
+        ...shiftMutationPayload(shift, { workerId: workerId ?? "" }),
+        ...(override?.credentialOverride
+          ? {
+              credentialOverride: true,
+              credentialOverrideReason: override.credentialOverrideReason ?? null,
+            }
+          : {}),
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -1501,10 +1563,14 @@ export default function SchedulePageClient() {
     void executePaste();
   };
 
-  const handleAssignWorker = async (shift: EmployeeScheduleShift, workerId: string | null) => {
+  const handleAssignWorker = async (
+    shift: EmployeeScheduleShift,
+    workerId: string | null,
+    override?: { credentialOverride: boolean; credentialOverrideReason?: string | null },
+  ) => {
     setDrawerBusy(true);
     try {
-      await patchShift(shift, workerId);
+      await patchShift(shift, workerId, override);
       const updatedShift: EmployeeScheduleShift = { ...shift, workerId: workerId ?? "" };
       setShifts((current) => current.map((item) => (item.id === shift.id ? updatedShift : item)));
       setCellDrawer((current) =>
@@ -1519,7 +1585,7 @@ export default function SchedulePageClient() {
       );
       if (workerId) {
         const workerName = employees.find((e) => e.id === workerId)?.name || "Employee";
-        toast.success(`Assigned ${workerName}.`);
+        toast.success(override?.credentialOverride ? `Assigned ${workerName} (with override).` : `Assigned ${workerName}.`);
       } else {
         toast.success("Moved shift back to open.");
       }
@@ -1529,6 +1595,131 @@ export default function SchedulePageClient() {
     } finally {
       setDrawerBusy(false);
     }
+  };
+
+  const handleSaveOpenShiftRules = async (payload: {
+    shiftId: string;
+    action: "post" | "draft";
+    pickupRule: "auto_confirm" | "approval";
+    incentiveAmount: number | null;
+    incentiveLabel: string | null;
+    claimDeadline: string | null;
+    notes: string | null;
+  }) => {
+    setDrawerBusy(true);
+    try {
+      const res = await fetch("/api/admin/scheduling/open-shifts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Failed to save open shift.");
+      setPostOpenModalShift(null);
+      toast.success(payload.action === "draft" ? "Open shift draft saved." : "Open shift posted.");
+      await loadSchedule();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save open shift.");
+    } finally {
+      setDrawerBusy(false);
+    }
+  };
+
+  const handleSendNotifyEligible = async (shiftId: string, workerIds: string[]) => {
+    setDrawerBusy(true);
+    try {
+      const res = await fetch("/api/admin/scheduling/open-shifts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "notify", shiftId, workerIds }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { notifiedCount?: number; error?: string };
+      if (!res.ok) throw new Error(json.error || "Failed to notify eligible workers.");
+      setNotifyModalShift(null);
+      const count = json.notifiedCount ?? workerIds.length;
+      toast.success(`Notified ${count} eligible worker${count === 1 ? "" : "s"}.`);
+      await loadSchedule();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to notify eligible workers.");
+    } finally {
+      setDrawerBusy(false);
+    }
+  };
+
+  const handleOfferShift = async (shift: EmployeeScheduleShift, mode: "top_3" | "team") => {
+    setDrawerBusy(true);
+    try {
+      const res = await fetch("/api/admin/scheduling/offers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shiftId: shift.id, mode }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { sentCount?: number; error?: string };
+      if (!res.ok) throw new Error(json.error || "Failed to send shift offer.");
+      const count = json.sentCount ?? 0;
+      toast.success(`Offer sent to ${count} worker${count === 1 ? "" : "s"}.`);
+      await loadSchedule();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to send shift offer.");
+    } finally {
+      setDrawerBusy(false);
+    }
+  };
+
+  const handleCloseOrReopenOpenShift = async (
+    shift: EmployeeScheduleShift,
+    action: "close" | "reopen",
+  ) => {
+    setDrawerBusy(true);
+    try {
+      const res = await fetch("/api/admin/scheduling/open-shifts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, shiftId: shift.id }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Failed to update open shift.");
+      toast.success(action === "reopen" ? "Open shift reopened for pickup." : "Open shift closed.");
+      await loadSchedule();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to update open shift.");
+    } finally {
+      setDrawerBusy(false);
+    }
+  };
+
+  const handleReviewClaim = async (claimId: string, decision: "approved" | "declined") => {
+    setDrawerBusy(true);
+    try {
+      const res = await fetch(`/api/admin/scheduling/claims/${encodeURIComponent(claimId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Failed to review claim.");
+      toast.success(decision === "approved" ? "Claim approved and worker assigned." : "Claim declined.");
+      await Promise.all([loadSchedule(), loadAttention()]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to review claim.");
+    } finally {
+      setDrawerBusy(false);
+    }
+  };
+
+  const handleApproveAllClaims = () => {
+    void runBulk(async () => {
+      const res = await fetch("/api/admin/scheduling/claims", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "approve_all" }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { approvedCount?: number; skippedCount?: number; error?: string };
+      if (!res.ok) throw new Error(json.error || "Failed to approve claims.");
+      const approved = json.approvedCount ?? 0;
+      toast.success(approved ? `Approved ${approved} claim${approved === 1 ? "" : "s"}.` : "No pending claims could be approved.");
+      await loadAttention();
+    });
   };
 
   const handleTransitionShiftStatus = async (
@@ -1813,7 +2004,11 @@ export default function SchedulePageClient() {
       const assigned = shifts.slice();
       let filled = 0;
       for (const shift of open) {
-        const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned, availability);
+        const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned, availability, {
+          isSmb,
+          facilityClientId: shift.facilityId ? facilityClientId.get(shift.facilityId) ?? null : null,
+          requiredCredentials: positionRequiredCredentials,
+        });
         if (!workerId) continue;
         await patchShift(shift, workerId);
         assigned.push({ ...shift, workerId });
@@ -1845,7 +2040,11 @@ export default function SchedulePageClient() {
       const assigned = attentionShifts.slice();
       let filled = 0;
       for (const shift of open) {
-        const workerId = pickAutoFillWorker(shift, pool, assigned, availability);
+        const workerId = pickAutoFillWorker(shift, pool, assigned, availability, {
+          isSmb,
+          facilityClientId: shift.facilityId ? facilityClientId.get(shift.facilityId) ?? null : null,
+          requiredCredentials: positionRequiredCredentials,
+        });
         if (!workerId) continue;
         await patchShift(shift, workerId);
         assigned.push({ ...shift, workerId });
@@ -1924,17 +2123,55 @@ export default function SchedulePageClient() {
   };
 
   const saveCurrentView = (name: string) => {
-    const view: SavedScheduleView = {
+    const draftView: SavedScheduleView = {
       id: `custom-${Date.now()}`,
       name,
       filters: cloneScheduleFilters(scheduleFilters),
       gaps: openOnly,
       range: calendarRangeView === "day" ? "day" : "week",
     };
-    const next = [...customSavedViews.filter((item) => item.name !== name), view];
-    setCustomSavedViews(next);
-    writeCustomSavedScheduleViews(next);
+    const optimistic = [...customSavedViews.filter((item) => item.name !== name), draftView];
+    setCustomSavedViews(optimistic);
+    if (!savedViewsPersisted) {
+      writeCustomSavedScheduleViews(optimistic);
+    }
     setActiveViewName(name);
+    void fetch("/api/admin/scheduling/saved-views", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        filters: draftView.filters,
+        gaps: draftView.gaps,
+        range: draftView.range,
+      }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const payload = (await res.json().catch(() => ({}))) as {
+          view?: SavedScheduleView | null;
+          persisted?: boolean;
+        };
+        if (payload.persisted && payload.view) {
+          setSavedViewsPersisted(true);
+          setCustomSavedViews((cur) => [...cur.filter((item) => item.name !== name && item.id !== payload.view!.id), payload.view!]);
+        }
+      })
+      .catch(() => undefined);
+  };
+
+  const deleteSavedView = (view: SavedScheduleView) => {
+    const next = customSavedViews.filter((item) => item.id !== view.id && item.name !== view.name);
+    setCustomSavedViews(next);
+    if (!savedViewsPersisted) {
+      writeCustomSavedScheduleViews(next);
+    }
+    if (activeViewName === view.name) setActiveViewName("All coverage");
+    if (savedViewsPersisted || !view.id.startsWith("custom-")) {
+      void fetch(`/api/admin/scheduling/saved-views?id=${encodeURIComponent(view.id)}`, {
+        method: "DELETE",
+      }).catch(() => undefined);
+    }
   };
 
   const toggleOpenOnly = () => {
@@ -2006,7 +2243,11 @@ export default function SchedulePageClient() {
     const assigned = coverageShifts.slice();
     const proposals: AutoFillProposal[] = [];
     for (const shift of open) {
-      const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned, availability);
+      const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned, availability, {
+        isSmb,
+        facilityClientId: shift.facilityId ? facilityClientId.get(shift.facilityId) ?? null : null,
+        requiredCredentials: positionRequiredCredentials,
+      });
       const workerName = filteredEmployees.find((employee) => employee.id === workerId)?.name ?? "Worker";
       proposals.push({ shift, workerId, workerName });
       if (workerId) {
@@ -2135,6 +2376,10 @@ export default function SchedulePageClient() {
     }
     if (action === "edit-availability") {
       setMorePanel("availability");
+      return;
+    }
+    if (action === "eligibility-config") {
+      setMorePanel("eligibility");
       return;
     }
     if (action === "toggle-costs") {
@@ -2404,6 +2649,8 @@ export default function SchedulePageClient() {
           departmentId: value.departmentId,
           startTime: value.startTime,
           endTime: value.endTime,
+          pickupRule: value.pickupRule,
+          incentiveLabel: value.incentiveLabel,
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string; shifts?: EmployeeScheduleShift[] };
@@ -2613,10 +2860,20 @@ export default function SchedulePageClient() {
     () => collectDepartmentOptions(departments, shifts),
     [departments, shifts],
   );
-  const positionOptions = useMemo(
-    () => collectPositionOptions(employees, shifts),
-    [employees, shifts],
-  );
+  const positionOptions = useMemo(() => {
+    const base = collectPositionOptions(employees, shifts);
+    const seen = new Set(base.map((item) => item.label.toLowerCase()));
+    const extra: typeof base = [];
+    for (const fd of facilityDepartments) {
+      for (const pos of fd.positions) {
+        const clean = pos.trim();
+        if (!clean || seen.has(clean.toLowerCase())) continue;
+        seen.add(clean.toLowerCase());
+        extra.push({ value: clean, label: clean });
+      }
+    }
+    return [...base, ...extra].sort((a, b) => a.label.localeCompare(b.label));
+  }, [employees, shifts, facilityDepartments]);
   const tagOptions = useMemo(() => collectTagOptions(shifts), [shifts]);
   const savedViews = useMemo(
     () => [...defaultSavedScheduleViews(isSmb), ...customSavedViews],
@@ -2881,6 +3138,7 @@ export default function SchedulePageClient() {
               onToggleCoverage={() => setCoverageSummary(!coverageSummaryOn)}
               onApplyView={applySavedView}
               onSaveView={saveCurrentView}
+              onDeleteView={deleteSavedView}
               onClearFilters={clearAllFilters}
             />
 
@@ -4603,6 +4861,13 @@ export default function SchedulePageClient() {
           offRecords={offRecords}
           availability={availability}
           siteLabel={siteTerms.one}
+          isSmb={isSmb}
+          facilityClientId={
+            cellDrawer.facilityId
+              ? facilities.find((f) => f.id === cellDrawer.facilityId)?.clientId ?? null
+              : null
+          }
+          requiredCredentials={positionRequiredCredentials}
           busy={drawerBusy}
           onClose={() => setCellDrawer(null)}
           onAddShift={() => {
@@ -4617,6 +4882,11 @@ export default function SchedulePageClient() {
           onAssignWorker={handleAssignWorker}
           onDeleteShift={async (shift) => handleDrawerDeleteShift(shift)}
           onTransitionStatus={handleTransitionShiftStatus}
+          onOpenPostModal={(shift) => setPostOpenModalShift(shift)}
+          onOpenNotifyModal={(shift) => setNotifyModalShift(shift)}
+          onOfferShift={handleOfferShift}
+          onCloseOrReopenOpenShift={handleCloseOrReopenOpenShift}
+          onReviewClaim={handleReviewClaim}
         />
       ) : null}
       {attentionOpen ? (
@@ -4653,6 +4923,10 @@ export default function SchedulePageClient() {
             await handleTransitionShiftStatus(shift, "request_confirmation");
             await loadAttention();
           }}
+          onApproveClaim={async (claimId) => {
+            await handleReviewClaim(claimId, "approved");
+          }}
+          onApproveAllClaims={handleApproveAllClaims}
           onAutoFillUnfilled={handleAttentionAutoFill}
           onRequestAllConfirmations={handleRequestAllConfirmations}
         />
@@ -4933,6 +5207,37 @@ export default function SchedulePageClient() {
           workerId={previewWorkerId}
           onWorkerChange={setPreviewWorkerId}
           onClose={() => setMorePanel(null)}
+        />
+      ) : null}
+      {morePanel === "eligibility" ? (
+        <ScheduleEligibilityConfigModal
+          isSmb={isSmb}
+          employees={employees}
+          clients={clients}
+          facilities={facilities}
+          positions={positionOptions.map((o) => o.label)}
+          qualifications={qualifications}
+          requiredCredentials={positionRequiredCredentials}
+          onClose={() => setMorePanel(null)}
+          onChanged={async () => {
+            await loadSchedule();
+          }}
+        />
+      ) : null}
+      {postOpenModalShift ? (
+        <SchedulePostOpenShiftModal
+          shift={postOpenModalShift}
+          busy={drawerBusy}
+          onClose={() => setPostOpenModalShift(null)}
+          onSubmit={handleSaveOpenShiftRules}
+        />
+      ) : null}
+      {notifyModalShift ? (
+        <ScheduleNotifyEligibleModal
+          shift={notifyModalShift}
+          busy={drawerBusy}
+          onClose={() => setNotifyModalShift(null)}
+          onSend={handleSendNotifyEligible}
         />
       ) : null}
       <BulkDeleteConfirmModal

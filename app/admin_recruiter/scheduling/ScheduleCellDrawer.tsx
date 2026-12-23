@@ -3,17 +3,22 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Bell,
   CheckCircle2,
   ChevronRight,
   Clock,
+  Lock,
   MapPin,
   MoreHorizontal,
   Pencil,
   PhoneOff,
   Plus,
   Search,
+  Send,
+  ShieldAlert,
   Tag,
   Trash2,
+  Unlock,
   User,
   UserMinus,
   X,
@@ -26,6 +31,7 @@ import {
   shiftIntervalMinutes,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
+  type PositionRequiredCredential,
   type ScheduleWorkerAvailability,
   type ShiftStatus,
 } from "@/lib/scheduling/employee-schedule";
@@ -62,17 +68,29 @@ type ScheduleCellDrawerProps = {
   offRecords: MatchOffRecord[];
   availability?: ScheduleWorkerAvailability[];
   siteLabel: string;
+  isSmb?: boolean;
+  facilityClientId?: string | null;
+  requiredCredentials?: PositionRequiredCredential[];
   busy?: boolean;
   onClose: () => void;
   onAddShift: () => void;
   onEditShift: (shift: EmployeeScheduleShift) => void;
-  onAssignWorker: (shift: EmployeeScheduleShift, workerId: string | null) => Promise<void>;
+  onAssignWorker: (
+    shift: EmployeeScheduleShift,
+    workerId: string | null,
+    override?: { credentialOverride: boolean; credentialOverrideReason?: string | null },
+  ) => Promise<void>;
   onDeleteShift: (shift: EmployeeScheduleShift) => Promise<void>;
   onTransitionStatus?: (
     shift: EmployeeScheduleShift,
     action: ShiftStatusAction,
     reason?: string | null,
   ) => Promise<void>;
+  onOpenPostModal?: (shift: EmployeeScheduleShift) => void;
+  onOpenNotifyModal?: (shift: EmployeeScheduleShift) => void;
+  onOfferShift?: (shift: EmployeeScheduleShift, mode: "top_3" | "team") => Promise<void>;
+  onCloseOrReopenOpenShift?: (shift: EmployeeScheduleShift, action: "close" | "reopen") => Promise<void>;
+  onReviewClaim?: (claimId: string, decision: "approved" | "declined") => Promise<void>;
 };
 
 const BRAND_SECONDARY = "var(--brand-secondary,#012352)";
@@ -121,6 +139,9 @@ export default function ScheduleCellDrawer({
   offRecords,
   availability = [],
   siteLabel,
+  isSmb = false,
+  facilityClientId = null,
+  requiredCredentials = [],
   busy = false,
   onClose,
   onAddShift,
@@ -128,6 +149,11 @@ export default function ScheduleCellDrawer({
   onAssignWorker,
   onDeleteShift,
   onTransitionStatus,
+  onOpenPostModal,
+  onOpenNotifyModal,
+  onOfferShift,
+  onCloseOrReopenOpenShift,
+  onReviewClaim,
 }: ScheduleCellDrawerProps) {
   const orderedShifts = useMemo(
     () =>
@@ -192,8 +218,11 @@ export default function ScheduleCellDrawer({
       shifts: allShifts,
       offRecords,
       availability,
+      isSmb,
+      facilityClientId,
+      requiredCredentials,
     });
-  }, [activeShift, findOpen, employees, allShifts, offRecords, availability]);
+  }, [activeShift, findOpen, employees, allShifts, offRecords, availability, isSmb, facilityClientId, requiredCredentials]);
 
   const eligibleMatches = rankedMatches.filter((item) => !item.blocked);
   const visibleMatches = showAllMatches ? rankedMatches : eligibleMatches.slice(0, 3);
@@ -359,6 +388,24 @@ export default function ScheduleCellDrawer({
                       {activeBadge.label}
                     </span>
                   ) : null}
+                  {activeShift.openShift ? (
+                    <span className="rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold capitalize text-[#1D4ED8]">
+                      Open: {activeShift.openShift.state}
+                    </span>
+                  ) : null}
+                  {activeShift.openShift?.incentiveLabel ? (
+                    <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#B45309]">
+                      {activeShift.openShift.incentiveLabel}
+                    </span>
+                  ) : null}
+                  {activeShift.credentialOverride ? (
+                    <span
+                      title={activeShift.credentialOverrideReason || "Credential override"}
+                      className="rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]"
+                    >
+                      Credential override
+                    </span>
+                  ) : null}
                   {activeShift.repeatRule ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10.5px] font-semibold text-[#475569]">
                       <Clock className="h-3 w-3" aria-hidden />
@@ -497,6 +544,119 @@ export default function ScheduleCellDrawer({
                     <MoreHorizontal className="h-4 w-4" aria-hidden />
                   </button>
                 </div>
+
+                {/* Open-shift workflow action bar */}
+                {!isShiftFilled(activeShift) && (onOpenPostModal || onOpenNotifyModal || onOfferShift) ? (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#F1F5F9] pt-2.5">
+                    {onOpenPostModal ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onOpenPostModal(activeShift)}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9] disabled:opacity-50"
+                      >
+                        <Clock className="h-3 w-3 text-[#64748B]" aria-hidden />
+                        {activeShift.openShift ? "Pickup settings" : "Post as open shift"}
+                      </button>
+                    ) : null}
+                    {onOpenNotifyModal ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onOpenNotifyModal(activeShift)}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] border border-[#BFDBFE] bg-[#EFF6FF] px-2 text-[11px] font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] disabled:opacity-50"
+                      >
+                        <Bell className="h-3 w-3" aria-hidden />
+                        Notify eligible
+                      </button>
+                    ) : null}
+                    {onOfferShift ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void onOfferShift(activeShift, isSmb ? "team" : "top_3")}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] border border-[#C7D2FE] bg-[#EEF2FF] px-2 text-[11px] font-semibold text-[#4338CA] hover:bg-[#E0E7FF] disabled:opacity-50"
+                      >
+                        <Send className="h-3 w-3" aria-hidden />
+                        {isSmb ? "Offer to team" : "Offer to top 3"}
+                      </button>
+                    ) : null}
+                    {onCloseOrReopenOpenShift && activeShift.openShift ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void onCloseOrReopenOpenShift(
+                            activeShift,
+                            activeShift.openShift?.state === "filled" || activeShift.openShift?.state === "expired"
+                              ? "reopen"
+                              : "close",
+                          )
+                        }
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] border border-[#E2E8F0] bg-white px-2 text-[11px] font-semibold text-[#475569] hover:bg-[#F8FAFC] disabled:opacity-50"
+                      >
+                        {activeShift.openShift.state === "filled" || activeShift.openShift.state === "expired" ? (
+                          <>
+                            <Unlock className="h-3 w-3" aria-hidden /> Reopen
+                          </>
+                        ) : (
+                          <>
+                            <Lock className="h-3 w-3" aria-hidden /> Close pickup
+                          </>
+                        )}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {/* Pending worker claims for this open shift */}
+                {activeShift.pendingClaims && activeShift.pendingClaims.length > 0 ? (
+                  <div className="mt-2.5 space-y-1.5 rounded-[10px] border border-[#FDE68A] bg-[#FFFBEB] p-2.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-[#B45309]">
+                      Pending worker claims ({activeShift.pendingClaims.length})
+                    </div>
+                    {activeShift.pendingClaims.map((claim) => (
+                      <div
+                        key={claim.id}
+                        className="flex items-center justify-between gap-2 rounded-[8px] border border-[#FDE68A] bg-white px-2.5 py-1.5"
+                      >
+                        <div className="min-w-0">
+                          <b className="block truncate text-xs text-[#0F172A]">{claim.workerName}</b>
+                          {claim.note ? (
+                            <span className="block truncate text-[11px] text-[#64748B]">{claim.note}</span>
+                          ) : null}
+                        </div>
+                        {onReviewClaim ? (
+                          <div className="flex shrink-0 gap-1">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void onReviewClaim(claim.id, "approved")}
+                              className="h-6 cursor-pointer rounded bg-[#047857] px-2 text-[10.5px] font-semibold text-white hover:brightness-95 disabled:opacity-50"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void onReviewClaim(claim.id, "declined")}
+                              className="h-6 cursor-pointer rounded border border-[#E2E8F0] bg-white px-2 text-[10.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+                            >
+                              Decline
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                {/* Active offers summary */}
+                {activeShift.activeOffers && activeShift.activeOffers.length > 0 ? (
+                  <div className="mt-2 rounded-[8px] border border-[#C7D2FE] bg-[#EEF2FF]/60 px-2.5 py-1.5 text-[11px] text-[#3730A3]">
+                    Sent offers: {activeShift.activeOffers.map((o) => `${o.workerName} (${o.status})`).join(", ")}
+                  </div>
+                ) : null}
 
                 {/* Inline call-out reason form */}
                 {calloutOpen && onTransitionStatus && isShiftFilled(activeShift) ? (
@@ -735,15 +895,35 @@ export default function ScheduleCellDrawer({
                             >
                               {match.score}
                             </span>
-                            <button
-                              type="button"
-                              disabled={busy || match.blocked}
-                              onClick={() => void onAssignWorker(activeShift, match.employee.id)}
-                              style={match.blocked ? undefined : { backgroundColor: BRAND_PRIMARY }}
-                              className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-[7px] px-2.5 text-xs font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[#CBD5E1]"
-                            >
-                              {isShiftFilled(activeShift) ? "Reassign" : "Assign"}
-                            </button>
+                            {match.requiresOverride ? (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                title={`Override ${!match.credentialOk ? match.credentialLabel : match.qualificationLabel} & assign`}
+                                onClick={() =>
+                                  void onAssignWorker(activeShift, match.employee.id, {
+                                    credentialOverride: true,
+                                    credentialOverrideReason: !match.credentialOk
+                                      ? `Override: ${match.credentialLabel}`
+                                      : `Override: ${match.qualificationLabel}`,
+                                  })
+                                }
+                                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-[7px] border border-[#F59E0B] bg-[#FFFBEB] px-2 text-[11px] font-semibold text-[#B45309] transition hover:bg-[#FEF3C7] disabled:opacity-50"
+                              >
+                                <ShieldAlert className="h-3 w-3" aria-hidden />
+                                Override
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busy || match.blocked}
+                                onClick={() => void onAssignWorker(activeShift, match.employee.id)}
+                                style={match.blocked ? undefined : { backgroundColor: BRAND_PRIMARY }}
+                                className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-[7px] px-2.5 text-xs font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[#CBD5E1]"
+                              >
+                                {isShiftFilled(activeShift) ? "Reassign" : "Assign"}
+                              </button>
+                            )}
                           </div>
 
                           <button
@@ -806,6 +986,30 @@ export default function ScheduleCellDrawer({
                                   {match.projectedOvertime > 0
                                     ? `+${match.projectedOvertime}h OT`
                                     : `${match.weeklyHours}h week`}
+                                </div>
+                              </div>
+                              <div className="rounded-[8px] bg-[#F8FAFC] p-1.5">
+                                <div className="text-[9.5px] font-semibold uppercase text-[#64748B]">
+                                  {isSmb ? "Location training" : "Client clearance"}
+                                </div>
+                                <div
+                                  className={`truncate font-bold ${
+                                    match.qualificationOk ? "text-[#047857]" : "text-[#B45309]"
+                                  }`}
+                                >
+                                  {match.qualificationLabel}
+                                </div>
+                              </div>
+                              <div className="col-span-2 rounded-[8px] bg-[#F8FAFC] p-1.5">
+                                <div className="text-[9.5px] font-semibold uppercase text-[#64748B]">
+                                  Credentials
+                                </div>
+                                <div
+                                  className={`truncate font-bold ${
+                                    match.credentialOk ? "text-[#047857]" : "text-[#B91C1C]"
+                                  }`}
+                                >
+                                  {match.credentialLabel}
                                 </div>
                               </div>
                             </div>

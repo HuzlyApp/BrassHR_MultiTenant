@@ -18,6 +18,15 @@ import {
   type ShiftRepeatRule,
   type ShiftStatus,
 } from "./employee-schedule";
+import {
+  evaluateWorkerEligibilityForShift,
+  loadTenantSchedulingEligibilityData,
+  recordCredentialOverrideAudit,
+} from "./eligibility-service";
+import {
+  loadOpenShiftMetadataForShifts,
+  loadTenantFacilityDepartments,
+} from "./open-shifts-loader";
 import { defaultAvailabilityDays } from "./schedule-availability";
 import {
   parseQuickAddBatchInput,
@@ -86,11 +95,14 @@ type ShiftRow = {
   series_id?: string | null;
   timezone?: string | null;
   version?: number | null;
+  credential_override?: boolean | null;
+  credential_override_reason?: string | null;
 };
 
 const SHIFT_SELECT_BASE =
   "id,worker_id,facility_id,department_id,work_date,start_time,end_time,title,rate_per_hour,notes,status,confirmation_requested_at,confirmed_at,callout_by,callout_at,callout_reason,tags,unpaid_break_minutes,repeat_rule,repeat_days,repeat_weeks,bill_rate_per_hour,is_published,is_dirty,group_id,series_id,timezone,version";
-const SHIFT_SELECT_COLUMNS = `${SHIFT_SELECT_BASE},tasks,color`;
+const SHIFT_SELECT_CHECKLIST = `${SHIFT_SELECT_BASE},tasks,color`;
+const SHIFT_SELECT_COLUMNS = `${SHIFT_SELECT_CHECKLIST},credential_override,credential_override_reason`;
 
 type NamedRow = {
   id: string;
@@ -165,6 +177,8 @@ function mapShift(
     seriesId: row.series_id ?? null,
     timezone: row.timezone ?? "America/New_York",
     version: typeof row.version === "number" ? row.version : 1,
+    credentialOverride: Boolean(row.credential_override),
+    credentialOverrideReason: row.credential_override_reason ?? null,
   };
 }
 
@@ -175,23 +189,27 @@ function isMissingRelationError(error: unknown): boolean {
   return code === "42P01" || code === "PGRST205" || code === "42703" || /does not exist|schema cache/i.test(message);
 }
 
-function isMissingShiftChecklistColumn(error: unknown): boolean {
+function isMissingShiftExtraColumn(error: unknown): boolean {
   if (!isMissingRelationError(error)) return false;
   const message = String((error as { message?: string }).message ?? "");
-  return /\btasks\b|\bcolor\b/i.test(message);
+  return /\btasks\b|\bcolor\b|\bcredential_override/i.test(message);
 }
 
 async function withShiftColumns(
   run: (columns: string) => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null; count?: number | null }>
 ) {
   const full = await run(SHIFT_SELECT_COLUMNS);
-  if (full.error && isMissingShiftChecklistColumn(full.error)) {
-    return run(SHIFT_SELECT_BASE);
+  if (full.error && isMissingShiftExtraColumn(full.error)) {
+    const checklist = await run(SHIFT_SELECT_CHECKLIST);
+    if (checklist.error && isMissingShiftExtraColumn(checklist.error)) {
+      return run(SHIFT_SELECT_BASE);
+    }
+    return checklist;
   }
   return full;
 }
 
-async function recordScheduleChange(
+export async function recordScheduleChange(
   supabase: SupabaseClient,
   tenantId: string,
   input: {
@@ -422,7 +440,8 @@ async function loadShiftWorkerLabels(
 async function loadEnrichedEmployees(
   supabase: SupabaseClient,
   tenantId: string,
-  workerRows: WorkerRow[]
+  workerRows: WorkerRow[],
+  eligibility?: Awaited<ReturnType<typeof loadTenantSchedulingEligibilityData>>
 ): Promise<EmployeeScheduleEmployee[]> {
   const workerIds = workerRows.map((row) => row.id).filter(Boolean);
   const sourceApplicationIds = [
@@ -485,6 +504,8 @@ async function loadEnrichedEmployees(
         reliabilityScore: typeof row.reliability_score === "number" ? row.reliability_score : 80,
         attendanceScore: typeof row.attendance_score === "number" ? row.attendance_score : 80,
         primaryPosition: row.primary_position?.trim() || jobRole,
+        qualifications: eligibility?.qualificationsByWorkerId.get(row.id),
+        credentials: eligibility?.credentialsByWorkerId.get(row.id),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -499,6 +520,12 @@ function weekResponse(input: {
   shifts: EmployeeScheduleShift[];
   availability?: EmployeeScheduleWeekResponse["availability"];
   budgets?: EmployeeScheduleWeekResponse["budgets"];
+  facilityDepartments?: EmployeeScheduleWeekResponse["facilityDepartments"];
+  positionRequiredCredentials?: EmployeeScheduleWeekResponse["positionRequiredCredentials"];
+  claims?: EmployeeScheduleWeekResponse["claims"];
+  offers?: EmployeeScheduleWeekResponse["offers"];
+  openShifts?: EmployeeScheduleWeekResponse["openShifts"];
+  qualifications?: EmployeeScheduleWeekResponse["qualifications"];
 }): EmployeeScheduleWeekResponse {
   return {
     employees: input.employees,
@@ -506,6 +533,12 @@ function weekResponse(input: {
     availability: input.availability ?? [],
     budgets: input.budgets ?? [],
     unpublishedCount: input.shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length,
+    facilityDepartments: input.facilityDepartments ?? [],
+    positionRequiredCredentials: input.positionRequiredCredentials ?? [],
+    claims: input.claims ?? [],
+    offers: input.offers ?? [],
+    openShifts: input.openShifts ?? [],
+    qualifications: input.qualifications ?? [],
     meta: {
       tenantId: input.tenantId,
       start: input.startDate,
@@ -523,17 +556,37 @@ async function loadWeekGrid(
   endDate: string,
   facilityId?: string | null
 ): Promise<EmployeeScheduleWeekResponse> {
-  const shifts = await loadShiftRows(supabase, tenantId, startDate, endDate, facilityId);
+  const [shifts, facilityDepartments] = await Promise.all([
+    loadShiftRows(supabase, tenantId, startDate, endDate, facilityId),
+    loadTenantFacilityDepartments(supabase, tenantId),
+  ]);
   const mappedShifts = await mapWeekShifts(supabase, tenantId, shifts);
   const workerIds = [...new Set(shifts.map((row) => row.worker_id).filter((id): id is string => Boolean(id)))];
   const employees = await loadShiftWorkerLabels(supabase, tenantId, workerIds);
+  const workerNamesById = new Map(employees.map((e) => [e.id, e.name]));
+  const openShiftMeta = await loadOpenShiftMetadataForShifts(
+    supabase,
+    tenantId,
+    mappedShifts.map((s) => s.id),
+    workerNamesById,
+  );
+  const enrichedShifts = mappedShifts.map((shift) => ({
+    ...shift,
+    openShift: openShiftMeta.openShiftByShiftId.get(shift.id) ?? null,
+    pendingClaims: openShiftMeta.claimsByShiftId.get(shift.id) ?? [],
+    activeOffers: openShiftMeta.offersByShiftId.get(shift.id) ?? [],
+  }));
   return weekResponse({
     tenantId,
     startDate,
     endDate,
     scope: "grid",
     employees,
-    shifts: mappedShifts,
+    shifts: enrichedShifts,
+    facilityDepartments,
+    claims: Array.from(openShiftMeta.claimsByShiftId.values()).flat(),
+    offers: Array.from(openShiftMeta.offersByShiftId.values()).flat(),
+    openShifts: Array.from(openShiftMeta.openShiftByShiftId.values()),
   });
 }
 
@@ -544,15 +597,16 @@ async function loadWeekWorkers(
   endDate: string,
   facilityId?: string | null
 ): Promise<EmployeeScheduleWeekResponse> {
-  const [{ data: workerData, error: workerError }, facilityIds] = await Promise.all([
+  const [{ data: workerData, error: workerError }, facilityIds, eligibility] = await Promise.all([
     tenantWorkerDirectoryQuery(supabase, tenantId),
     loadShiftFacilityIds(supabase, tenantId, startDate, endDate, facilityId),
+    loadTenantSchedulingEligibilityData(supabase, tenantId),
   ]);
   if (workerError) throw workerError;
   const workerRows = (workerData ?? []) as WorkerRow[];
   const workerIds = workerRows.map((row) => row.id).filter(Boolean);
   const [employees, availability, budgets] = await Promise.all([
-    loadEnrichedEmployees(supabase, tenantId, workerRows),
+    loadEnrichedEmployees(supabase, tenantId, workerRows, eligibility),
     loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate),
     loadWeekBudgets(supabase, tenantId, startDate, facilityIds),
   ]);
@@ -565,6 +619,8 @@ async function loadWeekWorkers(
     shifts: [],
     availability,
     budgets,
+    positionRequiredCredentials: eligibility.requiredCredentials,
+    qualifications: eligibility.qualifications,
   });
 }
 
@@ -592,14 +648,31 @@ export async function loadEmployeeScheduleWeek(
   const workerRows = (workerResult.data ?? []) as WorkerRow[];
   const workerIds = workerRows.map((row) => row.id).filter(Boolean);
   const facilityIds = [...new Set(shifts.map((row) => row.facility_id).filter(Boolean))] as string[];
+  const [eligibility, facilityDepartments] = await Promise.all([
+    loadTenantSchedulingEligibilityData(supabase, tenantId, workerRows),
+    loadTenantFacilityDepartments(supabase, tenantId),
+  ]);
   const [employees, mappedShifts] = await Promise.all([
-    loadEnrichedEmployees(supabase, tenantId, workerRows),
+    loadEnrichedEmployees(supabase, tenantId, workerRows, eligibility),
     mapWeekShifts(supabase, tenantId, shifts),
   ]);
-  const [availability, budgets] = await Promise.all([
+  const workerNamesById = new Map(employees.map((e) => [e.id, e.name]));
+  const shiftIds = mappedShifts.map((s) => s.id);
+  const [availability, budgets, openShiftMeta] = await Promise.all([
     loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate),
     loadWeekBudgets(supabase, tenantId, startDate, facilityIds),
+    loadOpenShiftMetadataForShifts(supabase, tenantId, shiftIds, workerNamesById),
   ]);
+
+  const enrichedShifts = mappedShifts.map((shift) => ({
+    ...shift,
+    openShift: openShiftMeta.openShiftByShiftId.get(shift.id) ?? null,
+    pendingClaims: openShiftMeta.claimsByShiftId.get(shift.id) ?? [],
+    activeOffers: openShiftMeta.offersByShiftId.get(shift.id) ?? [],
+  }));
+  const allClaims = Array.from(openShiftMeta.claimsByShiftId.values()).flat();
+  const allOffers = Array.from(openShiftMeta.offersByShiftId.values()).flat();
+  const allOpenShifts = Array.from(openShiftMeta.openShiftByShiftId.values());
 
   return weekResponse({
     tenantId,
@@ -607,9 +680,15 @@ export async function loadEmployeeScheduleWeek(
     endDate,
     scope: "full",
     employees,
-    shifts: mappedShifts,
+    shifts: enrichedShifts,
     availability,
     budgets,
+    facilityDepartments,
+    positionRequiredCredentials: eligibility.requiredCredentials,
+    claims: allClaims,
+    offers: allOffers,
+    openShifts: allOpenShifts,
+    qualifications: eligibility.qualifications,
   });
 }
 
@@ -731,7 +810,7 @@ async function loadWeekBudgets(
   }));
 }
 
-async function assertNoWorkerShiftOverlap(
+export async function assertNoWorkerShiftOverlap(
   supabase: SupabaseClient,
   tenantId: string,
   value: ParsedEmployeeScheduleShift,
@@ -872,7 +951,7 @@ export async function createEmployeeScheduleShift(
   let inserted = await withShiftColumns((columns) =>
     supabase.from("employee_schedule_shifts").insert(insertRow).select(columns).single()
   );
-  if (inserted.error && isMissingShiftChecklistColumn(inserted.error)) {
+  if (inserted.error && isMissingShiftExtraColumn(inserted.error)) {
     if (extras.tasks.length > 0 || extras.color) {
       throw new Error("Shift checklist columns are not available yet. Apply the shift tasks and color migration.");
     }
@@ -1026,7 +1105,8 @@ export async function updateEmployeeScheduleShift(
   supabase: SupabaseClient,
   tenantId: string,
   shiftId: string,
-  input: CreateEmployeeScheduleShiftInput
+  input: CreateEmployeeScheduleShiftInput,
+  actorUserId?: string | null
 ) {
   const id = shiftId.trim();
   if (!id) {
@@ -1062,6 +1142,47 @@ export async function updateEmployeeScheduleShift(
 
   const prevWorkerId = (existing as ShiftRow).worker_id ?? null;
   const workerChanged = prevWorkerId !== value.workerId;
+  let overrideApplied = Boolean(input.credentialOverride);
+  let overrideAuditPayload: {
+    missingCredentials: string[];
+    expiredCredentials: string[];
+    qualificationStatus: string;
+  } | null = null;
+
+  if (value.workerId && (workerChanged || input.credentialOverride)) {
+    const eligibility = await loadTenantSchedulingEligibilityData(supabase, tenantId);
+    const evalResult = evaluateWorkerEligibilityForShift({
+      employee: {
+        id: value.workerId,
+        qualifications: eligibility.qualificationsByWorkerId.get(value.workerId),
+        credentials: eligibility.credentialsByWorkerId.get(value.workerId),
+      },
+      shift: { title: value.title, facilityId: value.facilityId },
+      requiredCredentials: eligibility.requiredCredentials,
+    });
+    if (!evalResult.credentialOk) {
+      if (!input.credentialOverride) {
+        const missingList = [...evalResult.missingCredentials, ...evalResult.expiredCredentials].join(", ");
+        throw new EmployeeScheduleConflictError(
+          `Missing required credential(s) for ${value.title}: ${missingList}. Use Credential Override to proceed.`,
+          "MISSING_CREDENTIALS",
+        );
+      }
+      overrideApplied = true;
+      overrideAuditPayload = {
+        missingCredentials: evalResult.missingCredentials,
+        expiredCredentials: evalResult.expiredCredentials,
+        qualificationStatus: evalResult.qualificationStatus,
+      };
+    } else if (!evalResult.qualificationOk && input.credentialOverride) {
+      overrideApplied = true;
+      overrideAuditPayload = {
+        missingCredentials: [],
+        expiredCredentials: [],
+        qualificationStatus: evalResult.qualificationStatus,
+      };
+    }
+  }
   let nextStatus: ShiftStatus = ((existing as ShiftRow).status ?? (prevWorkerId ? "confirmed" : "open")) as ShiftStatus;
   let nextConfirmedAt = (existing as ShiftRow).confirmed_at ?? null;
   let nextConfirmReqAt = (existing as ShiftRow).confirmation_requested_at ?? null;
@@ -1116,6 +1237,18 @@ export async function updateEmployeeScheduleShift(
   updatePayload.is_dirty = true;
   updatePayload.is_published = false;
   updatePayload.timezone = await facilityTimezone(supabase, tenantId, value.facilityId);
+  if (overrideApplied && value.workerId) {
+    updatePayload.credential_override = true;
+    updatePayload.credential_override_by = actorUserId ?? null;
+    updatePayload.credential_override_at = new Date().toISOString();
+    updatePayload.credential_override_reason =
+      input.credentialOverrideReason?.trim() || "Admin credential override";
+  } else if (workerChanged) {
+    updatePayload.credential_override = false;
+    updatePayload.credential_override_by = null;
+    updatePayload.credential_override_at = null;
+    updatePayload.credential_override_reason = null;
+  }
 
   let updated: { data: unknown; error: { message?: string; code?: string } | null } = await withShiftColumns((columns) =>
     supabase
@@ -1126,12 +1259,16 @@ export async function updateEmployeeScheduleShift(
       .select(columns)
       .maybeSingle()
   );
-  if (updated.error && isMissingShiftChecklistColumn(updated.error)) {
+  if (updated.error && isMissingShiftExtraColumn(updated.error)) {
     if ((extras.tasks.length > 0 && input.tasks !== undefined) || (extras.color && input.color !== undefined)) {
       throw new Error("Shift checklist columns are not available yet. Apply the shift tasks and color migration.");
     }
     delete updatePayload.tasks;
     delete updatePayload.color;
+    delete updatePayload.credential_override;
+    delete updatePayload.credential_override_by;
+    delete updatePayload.credential_override_at;
+    delete updatePayload.credential_override_reason;
     updated = await supabase
       .from("employee_schedule_shifts")
       .update(updatePayload)
@@ -1146,6 +1283,18 @@ export async function updateEmployeeScheduleShift(
   if (error) throw error;
   if (!data) {
     throw new Error("Shift not found.");
+  }
+
+  if (overrideAuditPayload && value.workerId) {
+    await recordCredentialOverrideAudit(supabase, tenantId, actorUserId, {
+      shiftId: id,
+      workerId: value.workerId,
+      positionTitle: value.title,
+      missingCredentials: overrideAuditPayload.missingCredentials,
+      expiredCredentials: overrideAuditPayload.expiredCredentials,
+      qualificationStatus: overrideAuditPayload.qualificationStatus,
+      reason: input.credentialOverrideReason?.trim() || null,
+    });
   }
 
   const { facilityName, departmentName } = await resolveFacilityAndDepartmentNames(

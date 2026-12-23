@@ -19,6 +19,7 @@ import {
   shiftsOverlap,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
+  type FacilityDepartmentRow,
 } from "@/lib/scheduling/employee-schedule";
 
 export type CoverageLevel = "full" | "partial" | "gap" | "empty";
@@ -233,6 +234,8 @@ export function buildCoverageGroups(input: {
   groupByClient: boolean;
   /** When false, rows under each location are shown without department sub-headers. */
   groupByDepartment?: boolean;
+  /** Configured location departments & positions from facility_departments. */
+  facilityDepartments?: ReadonlyArray<FacilityDepartmentRow>;
 }): CoverageGroup[] {
   const facilityById = new Map(input.facilities.map((facility) => [facility.id, facility]));
   const clientById = new Map(input.clients.map((client) => [client.id, client]));
@@ -272,6 +275,38 @@ export function buildCoverageGroups(input: {
     const cell = row.cells.get(dateKey) ?? [];
     cell.push(shift);
     row.cells.set(dateKey, cell);
+  }
+
+  if (input.facilityDepartments?.length) {
+    const useDepartment = input.groupByDepartment !== false;
+    for (const fd of input.facilityDepartments) {
+      const fac = facilityById.get(fd.facilityId);
+      if (!fac) continue;
+      let location = locations.get(fd.facilityId);
+      if (!location) {
+        location = { facilityId: fd.facilityId, name: fac.name || "Location", rows: new Map() };
+        locations.set(fd.facilityId, location);
+      }
+      const departmentId = useDepartment ? fd.departmentId : null;
+      const departmentName = useDepartment ? fd.departmentName : null;
+      for (const pos of fd.positions) {
+        const position = pos.trim();
+        if (!position) continue;
+        const rowKey = `${fd.facilityId}|${departmentId ?? ""}|${position.toLowerCase()}`;
+        if (!location.rows.has(rowKey)) {
+          location.rows.set(rowKey, {
+            key: rowKey,
+            position,
+            abbreviation: positionAbbreviation(position),
+            departmentId,
+            department: departmentName,
+            facilityId: fd.facilityId,
+            cells: new Map(),
+            stats: coverageStats([]),
+          });
+        }
+      }
+    }
   }
 
   const builtLocations: Array<CoverageLocation & { clientId: string | null }> = [];
@@ -581,6 +616,30 @@ export function computeScheduleAttentionItems(input: {
     const dateKey = shift.workDate.slice(0, 10);
     if (dateKey < todayKey || dateKey > windowEndKey) continue;
     const placeLabel = attentionPlaceLabel(shift, clientNameByFacilityId);
+
+    if (Array.isArray(shift.pendingClaims) && shift.pendingClaims.length > 0 && !isShiftFilled(shift)) {
+      const firstClaim = shift.pendingClaims[0];
+      const claimant = firstClaim.workerName || nameFor(firstClaim.workerId, "Worker");
+      const moreCount = shift.pendingClaims.length - 1;
+      items.push(
+        buildAttentionItem({
+          id: `claim:${firstClaim.id}`,
+          category: "claim",
+          priority: 1,
+          shift,
+          workerName: claimant,
+          title: `Claim · ${claimant}`,
+          reason:
+            moreCount > 0
+              ? `Requested pickup (+${moreCount} other claim${moreCount === 1 ? "" : "s"})`
+              : "Requested open shift pickup",
+          placeLabel,
+          primaryAction: "approve",
+          primaryLabel: "Approve",
+          detail: firstClaim.note || undefined,
+        }),
+      );
+    }
 
     if (status === "callout") {
       const callerName = shift.calloutBy ? nameFor(shift.calloutBy, "Assigned worker") : null;

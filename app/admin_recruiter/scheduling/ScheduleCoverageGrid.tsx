@@ -244,6 +244,7 @@ export default function ScheduleCoverageGrid({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [dragSelect, setDragSelect] = useState<DragSelectState | null>(null);
   const suppressNextEmptyClickRef = useRef(false);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const compact = forceCompact || days.length > 7;
   const todayKey = easternDateString(new Date());
@@ -289,7 +290,10 @@ export default function ScheduleCoverageGrid({
 
   useEffect(() => {
     if (!contextMenu) return;
-    const close = () => setContextMenu(null);
+    const close = (event: MouseEvent) => {
+      if (contextMenuRef.current?.contains(event.target as Node)) return;
+      setContextMenu(null);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setContextMenu(null);
     };
@@ -687,6 +691,7 @@ export default function ScheduleCoverageGrid({
       {/* Right-click context menu (prototype ctx) */}
       {contextMenu ? (
         <div
+          ref={contextMenuRef}
           role="menu"
           aria-label="Cell actions"
           onMouseDown={(event) => event.stopPropagation()}
@@ -1235,14 +1240,36 @@ function CoverageDayCell({
                         style={{ backgroundColor: customColor }}
                         title="Shift color"
                       />
+                    ) : shift.openShift?.state ? (
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor:
+                            shift.openShift.state === "claimed"
+                              ? "#D97706"
+                              : shift.openShift.state === "notified"
+                                ? "#2563EB"
+                                : shift.openShift.state === "draft"
+                                  ? "#94A3B8"
+                                  : "#DC2626",
+                        }}
+                        title={`Open shift: ${shift.openShift.state}`}
+                      />
                     ) : null}
                     1{" "}
                     {shiftStatus === "callout" || /call[\s-]?out/i.test(shift.notes ?? "")
                       ? "call-out"
                       : shiftStatus === "offered"
                         ? "offered"
-                        : "open"}{" "}
+                        : shift.openShift?.state === "claimed"
+                          ? "claimed"
+                          : "open"}{" "}
                     · {shortShiftRange(shift.startTime, shift.endTime)}
+                    {shift.openShift?.incentiveLabel ? (
+                      <span className="ml-0.5 rounded bg-[#FEF3C7] px-1 text-[9.5px] font-bold text-[#B45309]">
+                        {shift.openShift.incentiveLabel}
+                      </span>
+                    ) : null}
                   </span>
                 );
               })}
