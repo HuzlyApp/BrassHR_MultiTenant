@@ -131,6 +131,16 @@ async function loadPhoneLookupRows<T extends { phone?: string | null }>(
   return rows;
 }
 
+/** Preserve mixed case; initials need a period for shared two-character validation. */
+function normalizeInboundName(value: string): string {
+  const name = value.trim();
+  if (/^\p{L}$/u.test(name)) return `${name.toUpperCase()}.`;
+  if (name.length > 1 && (name === name.toUpperCase() || name === name.toLowerCase())) {
+    return name.toLowerCase().replace(/(^|[\s'’\-.])\p{L}/gu, (part) => part.toUpperCase());
+  }
+  return name;
+}
+
 async function findProfileByEmailOrPhone(
   supabase: SupabaseClient,
   tenantId: string,
@@ -589,6 +599,9 @@ export async function uploadInboundApplicantResume(
     tenantId: string;
     actorUserId: string | null;
     file: File;
+    firstName?: string | null;
+    lastName?: string | null;
+    fullName?: string | null;
     jobId?: string | null;
     externalReqId?: string | null;
     source?: string | null;
@@ -630,6 +643,13 @@ export async function uploadInboundApplicantResume(
     aiTimeoutMs: INBOUND_RESUME_AI_TIMEOUT_MS,
   });
   const identity = resolveAdminCandidateIdentity(prepared.parsed, {});
+  const fullNameParts = input.fullName?.trim().split(/\s+/) ?? [];
+  const fallbackFirst = input.firstName?.trim() || fullNameParts[0] || "";
+  const fallbackLast = input.lastName?.trim() || fullNameParts.slice(1).join(" ");
+  const parsedFirst = normalizeInboundName(identity.firstName);
+  const parsedLast = normalizeInboundName(identity.lastName);
+  identity.firstName = validatePersonName(parsedFirst).ok ? parsedFirst : normalizeInboundName(fallbackFirst);
+  identity.lastName = validatePersonName(parsedLast).ok ? parsedLast : normalizeInboundName(fallbackLast);
   const warnings: string[] = [];
 
   if (!prepared.qualityOk && prepared.qualityMessage) {
