@@ -128,7 +128,7 @@ export function workerProfileApiUrl(workerId: string, applicationId?: string | n
 export function prefetchCandidateProfile(workerId: string): void {
   const id = workerId.trim();
   if (!id) return;
-  prefetchStaffDetail(candidateProfileApiUrl(id));
+  prefetchStaffDetail(candidateProfileApiUrl(id, "applications"));
 }
 
 export function prefetchWorkerProfile(workerId: string): void {

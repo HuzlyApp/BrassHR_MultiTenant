@@ -1,0 +1,65 @@
+{
+  "fullSuite": {
+    "passed": 5215,
+    "failed": 0,
+    "skipped": 23,
+    "success": true,
+    "files": 866,
+    "startedAt": "2026-12-23T02:18:32.169Z",
+    "note": "Complete run before two added route-shell regressions; those passed in the 26-case focused run. Final complete run is in progress before merge."
+  },
+  "securitySuite": {
+    "passed": 62,
+    "failed": 0,
+    "skipped": 23,
+    "success": true,
+    "note": "Subset of the full suite; counts are not additive. Live database tests remain gated."
+  },
+  "build": {
+    "status": "passed",
+    "typeScript": "passed",
+    "staticPagesGenerated": 413,
+    "warning": "Existing preferredRegion route configuration deprecation; deployed region is independently checked."
+  },
+  "changedSourceLint": {
+    "errors": 0,
+    "warnings": 5,
+    "note": "Existing unused variables in JobCandidateReviewClient and worker-profile."
+  },
+  "secretScan": [
+    {
+      "name": "never puts the service role key on NEXT_PUBLIC_ / VITE_PUBLIC_ / EXPO_PUBLIC_",
+      "status": "passed",
+      "durationMs": 2471.5795
+    },
+    {
+      "name": "never imports createServiceRoleClient from client components",
+      "status": "passed",
+      "durationMs": 175.11039999999775
+    },
+    {
+      "name": "browser supabase helpers use the anon key, not the service role",
+      "status": "passed",
+      "durationMs": 0.9619999999995343
+    },
+    {
+      "name": "createServiceRoleClient is marked server-only",
+      "status": "passed",
+      "durationMs": 0.4041999999972177
+    }
+  ],
+  "localRlsAttempt": {
+    "status": "blocked",
+    "cliVersion": "3.8.0",
+    "configFix": "Renamed inbucket to local_smtp; CLI config loaded successfully.",
+    "blocker": "DockerLifecycleInspectError: Docker Desktop Linux engine API returned 500.",
+    "cleanup": "Stopped the Docker Desktop runtime started for this attempt.",
+    "hostedFixtureWrites": false
+  },
+  "routeFocused": {
+    "passed": 26,
+    "failed": 0,
+    "files": 4,
+    "note": "Overlaps the full suite; counts are not additive."
+  }
+}

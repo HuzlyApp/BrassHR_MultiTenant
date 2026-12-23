@@ -1,0 +1,86 @@
+{
+  "deploymentSha": "8f6a77de30252c69b5c6ac2ff850175985495ce6",
+  "note": "Three diagnostic same-session samples, not latency percentiles.",
+  "capturedAt": "2026-12-23T02:29:33.190Z",
+  "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile",
+  "results": [
+    {
+      "label": "header",
+      "samples": [
+        {
+          "status": 200,
+          "ms": 2499,
+          "bytes": 1474,
+          "resumeSigned": true,
+          "error": null
+        },
+        {
+          "status": 200,
+          "ms": 2136,
+          "bytes": 1474,
+          "resumeSigned": true,
+          "error": null
+        },
+        {
+          "status": 200,
+          "ms": 2268,
+          "bytes": 1474,
+          "resumeSigned": true,
+          "error": null
+        }
+      ]
+    },
+    {
+      "label": "applications",
+      "samples": [
+        {
+          "status": 200,
+          "ms": 2040,
+          "bytes": 1953,
+          "resumeSigned": false,
+          "error": null
+        },
+        {
+          "status": 200,
+          "ms": 2110,
+          "bytes": 1953,
+          "resumeSigned": false,
+          "error": null
+        },
+        {
+          "status": 200,
+          "ms": 1906,
+          "bytes": 1953,
+          "resumeSigned": false,
+          "error": null
+        }
+      ]
+    },
+    {
+      "label": "full-candidate",
+      "samples": [
+        {
+          "status": 200,
+          "ms": 2070,
+          "bytes": 10919,
+          "resumeSigned": false,
+          "error": null
+        },
+        {
+          "status": 200,
+          "ms": 2034,
+          "bytes": 10919,
+          "resumeSigned": false,
+          "error": null
+        },
+        {
+          "status": 200,
+          "ms": 1940,
+          "bytes": 10919,
+          "resumeSigned": false,
+          "error": null
+        }
+      ]
+    }
+  ]
+}

@@ -69,7 +69,7 @@ export default function CandidateDetailApplicationsPage() {
     setError(null);
     try {
       const profileResult = await fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(
-        candidateProfileApiUrl(applicantId)
+        candidateProfileApiUrl(applicantId, "applications")
       );
 
       if (!chromeActive) {

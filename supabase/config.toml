@@ -41,7 +41,8 @@ enabled = true
 port = 54323
 api_url = "http://127.0.0.1"
 
-[inbucket]
+# Supabase CLI >= 2.108 uses local_smtp (including CLI v3).
+[local_smtp]
 enabled = true
 port = 54324
 

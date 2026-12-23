@@ -70,8 +70,9 @@ const evidence = routes.map(file => {
     modules: [...dependencies].filter(dependency => readModule(dependency).calls.length).map(relative),
   };
 });
-fs.mkdirSync("docs/performance-audit", { recursive: true });
-fs.writeFileSync("docs/performance-audit/current-route-source-evidence.json", JSON.stringify({ routes: evidence,
+const outputFile = process.argv[2] ?? "docs/performance-audit/current-route-source-evidence.json";
+fs.mkdirSync(path.dirname(outputFile), { recursive: true });
+fs.writeFileSync(outputFile, JSON.stringify({ routes: evidence,
   modules: Object.fromEntries([...modules].map(([file, module]) => [relative(file), module.calls]).filter(([, calls]) => calls.length)) }, null, 2));
 console.log(JSON.stringify({ pages: evidence.filter(route => route.kind === "page").length,
   handlers: evidence.filter(route => route.kind === "handler").length,

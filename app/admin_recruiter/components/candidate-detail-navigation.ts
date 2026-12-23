@@ -54,6 +54,9 @@ export function parseCandidateDetailRoute(
 ): ParsedCandidateDetailRoute | null {
   const path = pathname.replace(/\/$/, "") || "/";
 
+  // These static shells have no applicant id; do not fetch candidates named notes/resume.
+  if (/^\/admin_recruiter\/new\/profile\/(?:resume|notes)$/i.test(path)) return null;
+
   const profileNested = path.match(
     /^\/admin_recruiter\/new\/profile\/(resume|notes)\/([^/]+)/i
   );

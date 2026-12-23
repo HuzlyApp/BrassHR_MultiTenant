@@ -54,7 +54,10 @@
         "line": 40,
         "text": "{activeTab === \"call\" ? <CallSettingsPanel /> : null}"
       }
-    ]
+    ],
+    "sourceSha256": "fc8e7297a4e4cf19b8ec6c9beaf27593e85669803e4f86a0fa4f37727df4559a",
+    "review": "Only the selected account panel mounts; security aliases redirect to the canonical tab.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/account/[tab]/page.tsx",
@@ -66,14 +69,20 @@
         "line": 22,
         "text": "return <AccountPageClient activeTab={tab} />;"
       }
-    ]
+    ],
+    "sourceSha256": "fc8d829bdd1acb00348a17a4655c3979c1d7e314786f9cd06440cbec7ec28bc9",
+    "review": "Route wrapper passes the selected account slug; imported panel evidence is separate.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/account/components/AccountSettingsBillingPanel.tsx",
     "effects": [],
     "queries": [],
     "requests": [],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "7d385b705faedc39a111851993142c3009f1b06797844ac29bde6e6ad2b98cfd",
+    "review": "Billing presentation has no mount-time requests of its own.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/account/components/AccountTabNav.tsx",
@@ -97,7 +106,10 @@
         "line": 14,
         "text": ": activeTab;"
       }
-    ]
+    ],
+    "sourceSha256": "75bfe02407d68275ce786c02eb150ac2f740adf08ccdef1ad256bde0c69d1658",
+    "review": "Navigation only; does not mount inactive account panels.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/applications/AddCandidateModal.tsx",
@@ -112,7 +124,7 @@
       },
       {
         "line": 456,
-        "body": "useEffect(() => {\r\n    setJobLocationError(null);\r\n    if (!open || !effectiveJobId) {\r\n      if (!effectiveJobId) {\r\n        jobWorkLocationRef.current = null;\r\n        setWorkCity(\"\");\r\n        setWorkState(\"\");\r\n        setWorkPostalCode(\"\");\r\n      }\r\n      setJobLocationLoading(false);\r\n      return;\r\n    }\r\n\r\n    let active = true;\r\n    const controller = new AbortController();\r\n    setJobLocationLoading(true);\r\n    void (async () => {\r\n      try {\r\n        const response = await fetch(`/api/admin/jobs/${encodeURIComponent(effectiveJobId)}`, {\r\n          cache: \"no-store\",\r\n          credentials: \"include\",\r\n          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),\r\n        });\r\n        const payload = (await response.json().catch(() => ({}))) as {\r\n          job?: JobLocationSource;\r\n        };\r\n        if (!active) return;\r\n        const fallbackLocation = String(jobLocation ?? \"\").trim();\r\n        if (response.ok && payload.job) {\r\n          applyJobWorkLocation({\r\n            ...payload.job,\r\n            location: payload.job.location || fallbackLo"
+        "body": "useEffect(() => {\r\n    setJobLocationError(null);\r\n    if (!open || !effectiveJobId) {\r\n      if (!effectiveJobId) {\r\n        jobWorkLocationRef.current = null;\r\n        setWorkCity(\"\");\r\n        setWorkState(\"\");\r\n        setWorkPostalCode(\"\");\r\n      }\r\n      setJobLocationLoading(false);\r\n      return;\r\n    }\r\n\r\n    let active = true;\r\n    const controller = new AbortController();\r\n    setJobLocationLoading(true);\r\n    void (async () => {\r\n      try {\r\n        const response = await fetch(`/api/admin/jobs/${encodeURIComponent(effectiveJobId)}`, {\r\n          cache: \"no-store\",\r\n          credentials: \"include\",\r\n          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),\r\n        });\r\n        const payload = (await response.json().catch(() => ({}))) as {\r\n          job?: JobLocationSource;\r\n        };\r\n        if (!active) return;\r\n        const fallbackLocation = String(jobLocation ?? \"\").trim();\r\n        if (response.ok && payload.job) {\r\n          applyJobWorkLocation({\r\n            ...payload.job,\r\n            location: payload.job.location || fallbackLocation || null,\r\n          });\r\n        } else if (fallbackLocation) {\r\n          applyJobWorkLocation({ location: fallbackLocation });\r\n        }\r\n        if (!response.ok || !payload.job) {\r\n          setJobLocationError(\"Could not load the job location. Confirm the work state and city below.\");\r\n        }\r\n      } catch {\r\n        // Keep manual entry available if job location cannot be loaded.\r\n        const fallbackLocation = String(jobLocation ?? \"\").trim();\r\n        if (active && fallbackLocation) applyJobWorkLocation({ location: fallbackLocation });\r\n        if (active) setJobLocationError(\"Could not load the job location. Confirm the work state and city below.\");\r\n      } finally {\r\n        if (active) setJobLocationLoading(false);\r\n      }\r\n    })();\r\n\r\n    return () => {\r\n      active = false;\r\n      controller.abort();\r\n    };\r\n  }, [open, effectiveJobId, jobLocation, applyJobWorkLocation])"
       },
       {
         "line": 631,
@@ -127,23 +139,32 @@
         "body": "useEffect(() => {\r\n    if (!open || !showIdentityFields || workLocationPreview.loading) return;\r\n    const message = workLocationPreview.message?.trim();\r\n    if (!message) return;\r\n\r\n    const scrollToAlert = () => {\r\n      const alertEl = workLocationAlertRef.current;\r\n      const bodyEl = modalBodyRef.current;\r\n      if (bodyEl && alertEl) {\r\n        const top =\r\n          alertEl.offsetTop - Math.max(16, bodyEl.clientHeight - alertEl.offsetHeight - 32);\r\n        bodyEl.scrollTo({ top: Math.max(0, top), behavior: \"smooth\" });\r\n        return;\r\n      }\r\n      if (bodyEl) {\r\n        bodyEl.scrollTo({ top: bodyEl.scrollHeight, behavior: \"smooth\" });\r\n      }\r\n    };\r\n\r\n    let timeoutId = 0;\r\n    const frame = window.requestAnimationFrame(() => {\r\n      scrollToAlert();\r\n      timeoutId = window.setTimeout(scrollToAlert, 50);\r\n    });\r\n    return () => {\r\n      window.cancelAnimationFrame(frame);\r\n      if (timeoutId) window.clearTimeout(timeoutId);\r\n    };\r\n  }, [\r\n    open,\r\n    showIdentityFields,\r\n    workLocationPreview.loading,\r\n    workLocationPreview.message,\r\n  ])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 386,
+        "body": "supabaseBrowser\r\n          .from(\"signup_us_states\")"
+      },
+      {
+        "line": 431,
+        "body": "supabaseBrowser\r\n          .from(\"signup_us_cities\")"
+      }
+    ],
     "requests": [
       {
         "line": 315,
-        "call": "fetch(\"/api/admin/add-candidate-from-resume/upload\", {\r\n      method: \"POST\", credentials: \"include\", headers: { \"Content-Type\": \"application/json\" },\r\n      body: JSON.stringify({ fileName: file.name, fileSizeBytes: fil"
+        "body": "fetch(\"/api/admin/add-candidate-from-resume/upload\", {\r\n      method: \"POST\", credentials: \"include\", headers: { \"Content-Type\": \"application/json\" },\r\n      body: JSON.stringify({ fileName: file.name, fileSizeBytes: file.size, contentType: file.type }),\r\n    })"
       },
       {
         "line": 474,
-        "call": "fetch(`/api/admin/jobs/${encodeURIComponent(effectiveJobId)}`, {\r\n          cache: \"no-store\",\r\n          credentials: \"include\",\r\n          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),\r\n    "
+        "body": "fetch(`/api/admin/jobs/${encodeURIComponent(effectiveJobId)}`, {\r\n          cache: \"no-store\",\r\n          credentials: \"include\",\r\n          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),\r\n        })"
       },
       {
         "line": 576,
-        "call": "fetch(\"/api/admin/add-candidate-from-resume/parse\", {\r\n          method: \"POST\",\r\n          credentials: \"include\",\r\n          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),\r\n          body: fo"
+        "body": "fetch(\"/api/admin/add-candidate-from-resume/parse\", {\r\n          method: \"POST\",\r\n          credentials: \"include\",\r\n          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),\r\n          body: form,\r\n        })"
       },
       {
         "line": 815,
-        "call": "fetch(\"/api/admin/add-candidate-from-resume\", {\r\n        method: \"POST\",\r\n        body: form,\r\n      })"
+        "body": "fetch(\"/api/admin/add-candidate-from-resume\", {\r\n        method: \"POST\",\r\n        body: form,\r\n      })"
       }
     ],
     "tabSignals": [
@@ -175,7 +196,10 @@
         "line": 1064,
         "text": "{activeTab === \"files\" ? ("
       }
-    ]
+    ],
+    "sourceSha256": "95f6e20327c442ba8779b771335b6eec6caf4309152fb0d341b4d544e528303f",
+    "review": "Closed modal skips state, city and job requests; visible job location lookup is abortable.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/applications/ImportCandidatesModal.tsx",
@@ -194,25 +218,33 @@
       },
       {
         "line": 219,
-        "body": "useEffect(() => {\r\n    if (!open || !jobId) return;\r\n    let cancelled = false;\r\n    async function load() {\r\n      setLoading(true);\r\n      setError(null);\r\n      try {\r\n        const params = new URLSearchParams();\r\n        params.set(\"tab\", tab);\r\n        params.set(\"page\", String(page));\r\n        params.set(\"pageSize\", String(IMPORT_PAGE_SIZE_DEFAULT));\r\n        params.set(\"minMatch\", String(filters.minMatch));\r\n        if (debouncedQ) params.set(\"q\", debouncedQ);\r\n        if (debouncedEmail) params.set(\"email\", debouncedEmail);\r\n        if (filters.role) params.set(\"role\", filters.role);\r\n        if (filters.location) params.set(\"location\", filters.location);\r\n        if (filters.experience) params.set(\"experience\", filters.experience);\r\n        if (filters.status) params.set(\"status\", filters.status);\r\n        if (filters.previousTitle) params.set(\"previousTitle\", filters.previousTitle);\r\n        if (filters.skills.length) params.set(\"skills\", filters.skills.join(\",\"));\r\n        if (filters.tags.length) params.set(\"tags\", filters.tags.join(\",\"));\r\n        if (filters.source) pa"
+        "body": "useEffect(() => {\r\n    if (!open || !jobId) return;\r\n    let cancelled = false;\r\n    async function load() {\r\n      setLoading(true);\r\n      setError(null);\r\n      try {\r\n        const params = new URLSearchParams();\r\n        params.set(\"tab\", tab);\r\n        params.set(\"page\", String(page));\r\n        params.set(\"pageSize\", String(IMPORT_PAGE_SIZE_DEFAULT));\r\n        params.set(\"minMatch\", String(filters.minMatch));\r\n        if (debouncedQ) params.set(\"q\", debouncedQ);\r\n        if (debouncedEmail) params.set(\"email\", debouncedEmail);\r\n        if (filters.role) params.set(\"role\", filters.role);\r\n        if (filters.location) params.set(\"location\", filters.location);\r\n        if (filters.experience) params.set(\"experience\", filters.experience);\r\n        if (filters.status) params.set(\"status\", filters.status);\r\n        if (filters.previousTitle) params.set(\"previousTitle\", filters.previousTitle);\r\n        if (filters.skills.length) params.set(\"skills\", filters.skills.join(\",\"));\r\n        if (filters.tags.length) params.set(\"tags\", filters.tags.join(\",\"));\r\n        if (filters.source) params.set(\"source\", filters.source);\r\n\r\n        const response = await fetch(\r\n          `/api/admin/jobs/${encodeURIComponent(jobId)}/candidates/import?${params.toString()}`,\r\n          { credentials: \"include\" }\r\n        );\r\n        const json = (await response.json().catch(() => null)) as\r\n          | ImportSearchResponse\r\n          | { error?: string }\r\n          | null;\r\n        if (!response.ok) {\r\n          throw new Error(\r\n            json && \"error\" in json && json.error ? json.error : \"Failed to search candidates\"\r\n          );\r\n        }\r\n        if (cancelled) return;\r\n        const data = json as ImportSearchResponse;\r\n        setPayload(data);\r\n        if (tab === \"recommended\") setCachedRecommendedTotal(data.recommendedTotal);\r\n      } catch (loadError) {\r\n        if (!cancelled) {\r\n          setPayload(null);\r\n          setError(loadError instanceof Error ? loadError.message : \"Failed to search candidates\");\r\n        }\r\n      } finally {\r\n        if (!cancelled) setLoading(false);\r\n      }\r\n    }\r\n    void load();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [open, jobId, queryKey, tab, page, debouncedQ, debouncedEmail, filters])"
       },
       {
         "line": 291,
         "body": "useEffect(() => {\r\n    if (!open) return;\r\n    function onKeyDown(event: KeyboardEvent) {\r\n      if (event.key === \"Escape\") {\r\n        event.preventDefault();\r\n        closeModal();\r\n      }\r\n    }\r\n    window.addEventListener(\"keydown\", onKeyDown);\r\n    return () => window.removeEventListener(\"keydown\", onKeyDown);\r\n  }, [open, closeModal])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 336,
+        "body": "Array.from(new Set([...current, ...selectableIds]))"
+      }
+    ],
     "requests": [
       {
         "line": 242,
-        "call": "fetch(\r\n          `/api/admin/jobs/${encodeURIComponent(jobId)}/candidates/import?${params.toString()}`,\r\n          { credentials: \"include\" }\r\n        )"
+        "body": "fetch(\r\n          `/api/admin/jobs/${encodeURIComponent(jobId)}/candidates/import?${params.toString()}`,\r\n          { credentials: \"include\" }\r\n        )"
       },
       {
         "line": 351,
-        "call": "fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}/candidates/import`, {\r\n        method: \"POST\",\r\n        credentials: \"include\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify("
+        "body": "fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}/candidates/import`, {\r\n        method: \"POST\",\r\n        credentials: \"include\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ candidateIds }),\r\n      })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "b98eef267b4f81a12b036f2d760628d3d5b7ee551ad43a527f5165132df2d6fa",
+    "review": "Open-only debounced paginated search; stale search results are disregarded.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/applications/JobCandidateReviewClient.tsx",
@@ -251,7 +283,7 @@
       },
       {
         "line": 620,
-        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    async function run() {\r\n      setLoading(true);\r\n      try {\r\n        const response = await fetch(\r\n          isAllJobs\r\n            ? \"/api/admin/job-applications\"\r\n            : `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,\r\n          { cache: \"no-store\" }\r\n        );\r\n        const payload = await response.json();\r\n        if (cancelled) return;\r\n        if (!response.ok) throw new Error(payload.error || \"Failed to load applications\");\r\n        const rawApplications = (payload.applications ?? []) as ApplicationRow[];\r\n        const applications = isAllJobs\r\n          ? rawApplications\r\n          : rawApplications.filter((row) => row.job_requisition_id === jobId);\r\n        setRows(applications);\r\n        setError(\"\");\r\n        if (!applicationId && applications[0]) {\r\n          setApplicationId(applications[0].id);\r\n        }\r\n      } catch (loadError) {\r\n        if (cancelled) return;\r\n        setError(loadError instanceof Error ? loadError.message : \"Failed to load applications\");\r\n        setRows([]);\r\n     "
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    async function run() {\r\n      setLoading(true);\r\n      try {\r\n        const response = await fetch(\r\n          isAllJobs\r\n            ? \"/api/admin/job-applications\"\r\n            : `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,\r\n          { cache: \"no-store\" }\r\n        );\r\n        const payload = await response.json();\r\n        if (cancelled) return;\r\n        if (!response.ok) throw new Error(payload.error || \"Failed to load applications\");\r\n        const rawApplications = (payload.applications ?? []) as ApplicationRow[];\r\n        const applications = isAllJobs\r\n          ? rawApplications\r\n          : rawApplications.filter((row) => row.job_requisition_id === jobId);\r\n        setRows(applications);\r\n        setError(\"\");\r\n        if (!applicationId && applications[0]) {\r\n          setApplicationId(applications[0].id);\r\n        }\r\n      } catch (loadError) {\r\n        if (cancelled) return;\r\n        setError(loadError instanceof Error ? loadError.message : \"Failed to load applications\");\r\n        setRows([]);\r\n      } finally {\r\n        if (!cancelled) setLoading(false);\r\n      }\r\n    }\r\n    void run();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [jobId, isAllJobs])"
       },
       {
         "line": 657,
@@ -259,7 +291,7 @@
       },
       {
         "line": 690,
-        "body": "useEffect(() => {\r\n    if (!workerId) {\r\n      setWorkerApplications([]);\r\n      setWorkerApplicationsLoading(false);\r\n      return;\r\n    }\r\n    let cancelled = false;\r\n    setWorkerApplicationsLoading(true);\r\n    void (async () => {\r\n      try {\r\n        const { ok, payload } = await fetchStaffDetailJson<{\r\n          applications?: CandidateProfileApplication[];\r\n          error?: string;\r\n        }>(candidateProfileApiUrl(workerId));\r\n        if (cancelled) return;\r\n        if (!ok) throw new Error(payload.error || \"Failed to load applications\");\r\n        setWorkerApplications(payload.applications ?? []);\r\n      } catch {\r\n        if (!cancelled) setWorkerApplications([]);\r\n      } finally {\r\n        if (!cancelled) setWorkerApplicationsLoading(false);\r\n      }\r\n    })();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [workerId])"
+        "body": "useEffect(() => {\r\n    if (!workerId) {\r\n      setWorkerApplications([]);\r\n      setWorkerApplicationsLoading(false);\r\n      return;\r\n    }\r\n    let cancelled = false;\r\n    setWorkerApplicationsLoading(true);\r\n    void (async () => {\r\n      try {\r\n        const { ok, payload } = await fetchStaffDetailJson<{\r\n          applications?: CandidateProfileApplication[];\r\n          error?: string;\r\n        }>(candidateProfileApiUrl(workerId, \"applications\"));\r\n        if (cancelled) return;\r\n        if (!ok) throw new Error(payload.error || \"Failed to load applications\");\r\n        setWorkerApplications(payload.applications ?? []);\r\n      } catch {\r\n        if (!cancelled) setWorkerApplications([]);\r\n      } finally {\r\n        if (!cancelled) setWorkerApplicationsLoading(false);\r\n      }\r\n    })();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [workerId])"
       },
       {
         "line": 718,
@@ -267,7 +299,7 @@
       },
       {
         "line": 956,
-        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    async function run() {\r\n      if (!workerId) {\r\n        setUpcomingInterview(null);\r\n        setUpcomingInterviewLoading(false);\r\n        return;\r\n      }\r\n      setUpcomingInterviewLoading(true);\r\n      try {\r\n        const response = await fetch(\r\n          `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? \"\")}`,\r\n          { cache: \"no-store\" }\r\n        );\r\n        const payload = (await response.json()) as {\r\n          error?: string;\r\n          interviews?: AdminInterviewItem[];\r\n        };\r\n        if (cancelled) return;\r\n        if (!response.ok) throw new Error(payload.error || \"Failed to load interviews\");\r\n        const interviews = payload.interviews ?? [];\r\n        setUpcomingInterview(interviews[0] ?? null);\r\n      } catch {\r\n        if (!cancelled) setUpcomingInterview(null);\r\n      } finally {\r\n        if (!cancelled) setUpcomingInterviewLoading(false);\r\n      }\r\n    }\r\n    void run();\r\n    return () => {\r\n      cancelled = true;\r"
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    async function run() {\r\n      if (!workerId) {\r\n        setUpcomingInterview(null);\r\n        setUpcomingInterviewLoading(false);\r\n        return;\r\n      }\r\n      setUpcomingInterviewLoading(true);\r\n      try {\r\n        const response = await fetch(\r\n          `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? \"\")}`,\r\n          { cache: \"no-store\" }\r\n        );\r\n        const payload = (await response.json()) as {\r\n          error?: string;\r\n          interviews?: AdminInterviewItem[];\r\n        };\r\n        if (cancelled) return;\r\n        if (!response.ok) throw new Error(payload.error || \"Failed to load interviews\");\r\n        const interviews = payload.interviews ?? [];\r\n        setUpcomingInterview(interviews[0] ?? null);\r\n      } catch {\r\n        if (!cancelled) setUpcomingInterview(null);\r\n      } finally {\r\n        if (!cancelled) setUpcomingInterviewLoading(false);\r\n      }\r\n    }\r\n    void run();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [workerId, selected?.id])"
       },
       {
         "line": 990,
@@ -282,115 +314,146 @@
     "requests": [
       {
         "line": 580,
-        "call": "fetch(\"/api/admin/jobs\", { cache: \"no-store\" })"
+        "body": "fetch(\"/api/admin/jobs\", { cache: \"no-store\" })"
       },
       {
         "line": 598,
-        "call": "fetchStaffDetailJson<{\r\n          publicJobPath?: string;\r\n          error?: string;\r\n        }>(jobDetailsApiUrl(effectivePublicJobId))"
+        "body": "fetchStaffDetailJson<{\r\n          publicJobPath?: string;\r\n          error?: string;\r\n        }>(jobDetailsApiUrl(effectivePublicJobId))"
       },
       {
         "line": 625,
-        "call": "fetch(\r\n          isAllJobs\r\n            ? \"/api/admin/job-applications\"\r\n            : `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,\r\n          { cache: \"no-store\" }\r\n        )"
+        "body": "fetch(\r\n          isAllJobs\r\n            ? \"/api/admin/job-applications\"\r\n            : `/api/admin/job-applications?jobId=${encodeURIComponent(jobId)}`,\r\n          { cache: \"no-store\" }\r\n        )"
       },
       {
         "line": 670,
-        "call": "fetch(\r\n          `/api/admin/worker-profile?workerId=${encodeURIComponent(workerId)}${applicationQuery}`,\r\n          { cache: \"no-store\" }\r\n        )"
+        "body": "fetch(\r\n          `/api/admin/worker-profile?workerId=${encodeURIComponent(workerId)}${applicationQuery}`,\r\n          { cache: \"no-store\" }\r\n        )"
       },
       {
         "line": 700,
-        "call": "fetchStaffDetailJson<{\r\n          applications?: CandidateProfileApplication[];\r\n          error?: string;\r\n        }>(candidateProfileApiUrl(workerId))"
+        "body": "fetchStaffDetailJson<{\r\n          applications?: CandidateProfileApplication[];\r\n          error?: string;\r\n        }>(candidateProfileApiUrl(workerId, \"applications\"))"
       },
       {
         "line": 728,
-        "call": "fetch(\r\n      `/api/admin/worker-profile?workerId=${encodeURIComponent(targetWorkerId)}${applicationQuery}`,\r\n      { cache: \"no-store\" }\r\n    )"
+        "body": "fetch(\r\n      `/api/admin/worker-profile?workerId=${encodeURIComponent(targetWorkerId)}${applicationQuery}`,\r\n      { cache: \"no-store\" }\r\n    )"
       },
       {
         "line": 756,
-        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(applicationIdForHistory)}/resume-history`,\r\n        { cache: \"no-store\" }\r\n      )"
+        "body": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(applicationIdForHistory)}/resume-history`,\r\n        { cache: \"no-store\" }\r\n      )"
       },
       {
         "line": 804,
-        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(selected.id)}/resumes/${encodeURIComponent(resumeId)}/parse`,\r\n        { method: \"POST\" }\r\n      )"
+        "body": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(selected.id)}/resumes/${encodeURIComponent(resumeId)}/parse`,\r\n        { method: \"POST\" }\r\n      )"
       },
       {
         "line": 833,
-        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(applicationIdForDelete)}/resumes/${encodeURIComponent(resumeId)}`,\r\n        { method: \"DELETE\" }\r\n      )"
+        "body": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(applicationIdForDelete)}/resumes/${encodeURIComponent(resumeId)}`,\r\n        { method: \"DELETE\" }\r\n      )"
       },
       {
         "line": 966,
-        "call": "fetch(\r\n          `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? \"\")}`,\r\n          { cache: \"no-store\" }\r\n        )"
+        "body": "fetch(\r\n          `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? \"\")}`,\r\n          { cache: \"no-store\" }\r\n        )"
       },
       {
         "line": 993,
-        "call": "fetch(\"/api/admin/application-statuses?activeOnly=1\", {\r\n          cache: \"no-store\",\r\n        })"
+        "body": "fetch(\"/api/admin/application-statuses?activeOnly=1\", {\r\n          cache: \"no-store\",\r\n        })"
       },
       {
         "line": 1017,
-        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(appId)}/status-history`,\r\n        { cache: \"no-store\" }\r\n      )"
+        "body": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(appId)}/status-history`,\r\n        { cache: \"no-store\" }\r\n      )"
       },
       {
         "line": 1070,
-        "call": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(selected.id)}/status`,\r\n        {\r\n          method: \"PATCH\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify("
+        "body": "fetch(\r\n        `/api/admin/job-applications/${encodeURIComponent(selected.id)}/status`,\r\n        {\r\n          method: \"PATCH\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({\r\n            statusId: pendingStatus.id,\r\n            note: statusChangeNote.trim() || undefined,\r\n          }),\r\n        }\r\n      )"
       },
       {
         "line": 1129,
-        "call": "fetch(\"/api/admin/worker-notes\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ workerId, body, applicationId: selected?.id }),\r\n      })"
+        "body": "fetch(\"/api/admin/worker-notes\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ workerId, body, applicationId: selected?.id }),\r\n      })"
       },
       {
         "line": 1153,
-        "call": "fetch(`/api/admin/job-applications/${encodeURIComponent(selected.id)}/remove`, {\r\n        method: \"DELETE\",\r\n        credentials: \"include\",\r\n      })"
+        "body": "fetch(`/api/admin/job-applications/${encodeURIComponent(selected.id)}/remove`, {\r\n        method: \"DELETE\",\r\n        credentials: \"include\",\r\n      })"
       },
       {
         "line": 1173,
-        "call": "fetch(\r\n      `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? \"\")}`,\r\n      { cache: \"no-store\" }\r\n    )"
+        "body": "fetch(\r\n      `/api/admin/applicant-appointments?tab=upcoming&workerId=${encodeURIComponent(workerId)}&applicationId=${encodeURIComponent(selected?.id ?? \"\")}`,\r\n      { cache: \"no-store\" }\r\n    )"
       },
       {
         "line": 1192,
-        "call": "fetch(\r\n        isEdit\r\n          ? `/api/admin/applicant-appointments/${encodeURIComponent(editingInterviewId as string)}`\r\n          : \"/api/admin/applicant-appointments\",\r\n        {\r\n          method: isEdit ? \"PATCH\""
+        "body": "fetch(\r\n        isEdit\r\n          ? `/api/admin/applicant-appointments/${encodeURIComponent(editingInterviewId as string)}`\r\n          : \"/api/admin/applicant-appointments\",\r\n        {\r\n          method: isEdit ? \"PATCH\" : \"POST\",\r\n          credentials: \"include\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({\r\n            ...payload,\r\n            applicationId: selected.id,\r\n            jobId: jobId || selected.job_requisition_id,\r\n          }),\r\n        }\r\n      )"
       },
       {
         "line": 1247,
-        "call": "fetch(\r\n        `/api/admin/applicant-appointments/${encodeURIComponent(upcomingInterview.id)}`,\r\n        { method: \"DELETE\", credentials: \"include\" }\r\n      )"
+        "body": "fetch(\r\n        `/api/admin/applicant-appointments/${encodeURIComponent(upcomingInterview.id)}`,\r\n        { method: \"DELETE\", credentials: \"include\" }\r\n      )"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "ea92b52a85fcab6d464264d5c9883f3dec8d6e8dbd22f8943c09c3bf46dfac09",
+    "review": "Applications summary is projected. Full review profile is retained because its GET can promote workflow status; a smaller read requires isolated lifecycle regression evidence.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/applications/page.tsx",
     "effects": [],
     "queries": [],
     "requests": [],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "3736456cd8e26d287c766d179e9c8b15ddc71930b3257cf2c486282a4ed5af0f",
+    "review": "Applications route delegates to JobApplicationsClient; wrapper alone does not prove data behavior.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/calendar/components/InterviewsPageClient.tsx",
     "effects": [
       {
-        "line": 637,
-        "body": "useEffect(() => {\r\n    void loadInterviews(tab);\r\n  }, [tab, loadInterviews])"
+        "line": 642,
+        "body": "useEffect(() => {\r\n    void loadInterviews(tab, false);\r\n    return () => requestRef.current?.abort();\r\n  }, [tab, loadInterviews])"
       },
       {
-        "line": 641,
+        "line": 647,
+        "body": "useEffect(() => {\r\n    const reset = () => {\r\n      tabCache.current.clear();\r\n      setApplicants([]);\r\n      setCounts({ upcoming: 0, recent: 0 });\r\n      void loadInterviews(tab, true);\r\n    };\r\n    window.addEventListener(STAFF_DETAIL_CACHE_RESET_EVENT, reset);\r\n    return () => window.removeEventListener(STAFF_DETAIL_CACHE_RESET_EVENT, reset);\r\n  }, [tab, loadInterviews])"
+      },
+      {
+        "line": 658,
         "body": "useEffect(() => {\r\n    setCalendarWeekAnchor(getDefaultCalendarAnchor(interviews));\r\n  }, [interviews])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 160,
+        "body": "Array.from({ length: 7 })"
+      },
+      {
+        "line": 169,
+        "body": "Array.from({ length: 6 })"
+      },
+      {
+        "line": 177,
+        "body": "Array.from({ length: 7 })"
+      },
+      {
+        "line": 202,
+        "body": "Array.from({ length: 4 })"
+      },
+      {
+        "line": 270,
+        "body": "Array.from(map.entries())"
+      },
+      {
+        "line": 364,
+        "body": "Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))"
+      },
+      {
+        "line": 1018,
+        "body": "Array.from({ length: 4 })"
+      }
+    ],
     "requests": [
       {
-        "line": 590,
-        "call": "fetch(\"/api/admin/applicant-appointments?tab=upcoming\", { credentials: \"include\" })"
+        "line": 613,
+        "body": "fetch(`/api/admin/applicant-appointments?${params}`, {\r\n        credentials: \"include\",\r\n        signal: controller.signal,\r\n      })"
       },
       {
-        "line": 591,
-        "call": "fetch(\"/api/admin/applicant-appointments?tab=recent\", { credentials: \"include\" })"
-      },
-      {
-        "line": 616,
-        "call": "fetch(`/api/admin/applicant-appointments?tab=${activeTab}`, {\r\n        credentials: \"include\",\r\n      })"
-      },
-      {
-        "line": 707,
-        "call": "fetch(\r\n        isEdit\r\n          ? `/api/admin/applicant-appointments/${encodeURIComponent(editingInterviewId as string)}`\r\n          : \"/api/admin/applicant-appointments\",\r\n        {\r\n          method: isEdit ? \"PATCH\""
+        "line": 724,
+        "body": "fetch(\r\n        isEdit\r\n          ? `/api/admin/applicant-appointments/${encodeURIComponent(editingInterviewId as string)}`\r\n          : \"/api/admin/applicant-appointments\",\r\n        {\r\n          method: isEdit ? \"PATCH\" : \"POST\",\r\n          credentials: \"include\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify(payload),\r\n        }\r\n      )"
       }
     ],
     "tabSignals": [
@@ -406,25 +469,33 @@
         "line": 616,
         "text": "const res = await fetch(`/api/admin/applicant-appointments?tab=${activeTab}`, {"
       }
-    ]
+    ],
+    "sourceSha256": "2e31f527c5a63a672f74507c421c27d1285c6492b5822380c6cd0f61b69c9a54",
+    "review": "Selected Upcoming or Recent dataset only; tenant-aware cache clears on session reset.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/candidates/[workerId]/CandidateProfileClient.tsx",
     "effects": [
       {
-        "line": 508,
+        "line": 507,
         "body": "useEffect(() => {\r\n    const id = workerId.trim();\r\n    if (!id || !candidateName) return;\r\n    const params = new URLSearchParams();\r\n    if (from) params.set(\"from\", from);\r\n    if (jobId) params.set(\"jobId\", jobId);\r\n    const query = params.toString();\r\n    recordRecentBreadcrumb({\r\n      key: `candidate:${id}`,\r\n      label: candidateName,\r\n      sublabel: \"Candidate\",\r\n      href: `/admin_recruiter/candidates/${encodeURIComponent(id)}${query ? `?${query}` : \"\"}`,\r\n      kind: \"applicant\",\r\n    });\r\n  }, [candidateName, from, jobId, workerId])"
       },
       {
-        "line": 549,
-        "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
+        "line": 551,
+        "body": "useEffect(() => {\r\n    void load();\r\n    return () => { requestGenerationRef.current += 1; };\r\n  }, [load])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 566,
+        "body": "Array.from(new Set(applications.map((row) => row.workType.trim()).filter(Boolean)))"
+      }
+    ],
     "requests": [
       {
         "line": 535,
-        "call": "fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(\r\n        candidateProfileApiUrl(id)\r\n      )"
+        "body": "fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(\r\n        candidateProfileApiUrl(id, activeTab)\r\n      )"
       }
     ],
     "tabSignals": [
@@ -452,7 +523,10 @@
         "line": 1161,
         "text": "{activeTab === \"activity\" ? ("
       }
-    ]
+    ],
+    "sourceSha256": "bc7f5835beda94922c05e377b4deb063e6de20b7915e5d945f165cae5ea87b71",
+    "review": "Selected profile projection only; local loading and mutation invalidation preserve navigation.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/candidates/[workerId]/hire-journey/HireJourneyClient.tsx",
@@ -478,11 +552,11 @@
     "requests": [
       {
         "line": 133,
-        "call": "fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(\r\n        profileUrl,\r\n        { bust }\r\n      )"
+        "body": "fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(\r\n        profileUrl,\r\n        { bust }\r\n      )"
       },
       {
         "line": 137,
-        "call": "fetchStaffDetailJson<CandidateWorkflowPhaseView & { error?: string }>(\r\n        phaseUrl,\r\n        { bust }\r\n      )"
+        "body": "fetchStaffDetailJson<CandidateWorkflowPhaseView & { error?: string }>(\r\n        phaseUrl,\r\n        { bust }\r\n      )"
       }
     ],
     "tabSignals": [
@@ -498,7 +572,10 @@
         "line": 367,
         "text": "const active = activeTab === item.id;"
       }
-    ]
+    ],
+    "sourceSha256": "ef1413c0c5c55433ed79788a1b6ea75e3ee0b63b624cd774a958e75f6c15f522",
+    "review": "Journey-only profile projection skips documents and activity. Shared phase status supports Pre/Post navigation; visible polling remains for workflow changes.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/components/CandidateDetailChrome.tsx",
@@ -521,14 +598,14 @@
       },
       {
         "line": 260,
-        "body": "useEffect(() => {\r\n    if (loading || !profile?.worker) return;\r\n    if (breadcrumbPage === \"hiring-journey\") {\r\n      recordRecentBreadcrumb({\r\n        key: `hiring-journey:${applicantId}`,\r\n        label: name,\r\n        sublabel: \"Hiring Journey\",\r\n        href: candidateDetailPreHireHref(applicantId, effectiveNavContext),\r\n        kind: \"hiring-journey\",\r\n        replaceGroup: `candidate-detail:${applicantId}`,\r\n      });\r\n      return;\r\n    }\r\n    if (breadcrumbPage === \"ai-analysis\") {\r\n      recordRecentBreadcrumb({\r\n        key: `ai-analysis:${applicantId}`,\r\n        label: name,\r\n        sublabel: \"AI Analysis\",\r\n        href: candidateDetailAiAnalysisHref(applicantId, effectiveNavContext),\r\n        kind: \"ai-analysis\",\r\n        replaceGroup: `candidate-detail:${applicantId}`,\r\n      });\r\n      return;\r\n    }\r\n    recordRecentBreadcrumb({\r\n      key: `applicant:${applicantId}`,\r\n      label: name,\r\n      sublabel: contextJobTitle || \"Applicant\",\r\n      href: candidateApplicantProfileHref(applicantId, effectiveNavContext),\r\n      kind: \"applicant\",\r\n      replaceGroup: `candid"
+        "body": "useEffect(() => {\r\n    if (loading || !profile?.worker) return;\r\n    if (breadcrumbPage === \"hiring-journey\") {\r\n      recordRecentBreadcrumb({\r\n        key: `hiring-journey:${applicantId}`,\r\n        label: name,\r\n        sublabel: \"Hiring Journey\",\r\n        href: candidateDetailPreHireHref(applicantId, effectiveNavContext),\r\n        kind: \"hiring-journey\",\r\n        replaceGroup: `candidate-detail:${applicantId}`,\r\n      });\r\n      return;\r\n    }\r\n    if (breadcrumbPage === \"ai-analysis\") {\r\n      recordRecentBreadcrumb({\r\n        key: `ai-analysis:${applicantId}`,\r\n        label: name,\r\n        sublabel: \"AI Analysis\",\r\n        href: candidateDetailAiAnalysisHref(applicantId, effectiveNavContext),\r\n        kind: \"ai-analysis\",\r\n        replaceGroup: `candidate-detail:${applicantId}`,\r\n      });\r\n      return;\r\n    }\r\n    recordRecentBreadcrumb({\r\n      key: `applicant:${applicantId}`,\r\n      label: name,\r\n      sublabel: contextJobTitle || \"Applicant\",\r\n      href: candidateApplicantProfileHref(applicantId, effectiveNavContext),\r\n      kind: \"applicant\",\r\n      replaceGroup: `candidate-detail:${applicantId}`,\r\n    });\r\n  }, [\r\n    applicantId,\r\n    breadcrumbPage,\r\n    contextJobTitle,\r\n    effectiveNavContext,\r\n    loading,\r\n    name,\r\n    profile?.worker,\r\n  ])"
       }
     ],
     "queries": [],
     "requests": [
       {
         "line": 174,
-        "call": "fetchStaffDetailJson<ChromeProfilePayload>(\r\n          workerProfileApiUrl(applicantId),\r\n          // After Mark as complete / pipeline refresh, skip the 30s TTL cache.\r\n          refreshToken > 0 ? { bust: true } : und"
+        "body": "fetchStaffDetailJson<ChromeProfilePayload>(\r\n          workerProfileApiUrl(applicantId),\r\n          // After Mark as complete / pipeline refresh, skip the 30s TTL cache.\r\n          refreshToken > 0 ? { bust: true } : undefined\r\n        )"
       }
     ],
     "tabSignals": [
@@ -576,7 +653,10 @@
         "line": 426,
         "text": "activeTab={parsed.activeTab}"
       }
-    ]
+    ],
+    "sourceSha256": "f41d79b88047f7675496790d589e071ff415b0bcbce5af0e5c98bc9212b16f8e",
+    "review": "Persistent header still needs broad workflow progress from full profile. Further safe server projection remains open.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/components/CandidatesSubTabs.tsx",
@@ -592,35 +672,16 @@
         "line": 15,
         "text": "const isActive = activeTab === tab.id;"
       }
-    ]
+    ],
+    "sourceSha256": "da471f8c27d2c4076632dc296fe1076da54d1489b2a436130295b586be972c67",
+    "review": "Navigation-only subtab component.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/components/DetailedTabs.tsx",
-    "effects": [
-      {
-        "line": 122,
-        "body": "useEffect(() => {\r\n    if (workerStatus != null) {\r\n      const onboarded = isCandidateAlreadyConverted({ status: workerStatus });\r\n      setIsOnboarded(onboarded);\r\n      if (applicantId) writeOnboardedCache(applicantId, onboarded);\r\n    }\r\n\r\n    if (!applicantId) {\r\n      if (workerStatus == null) setIsOnboarded(false);\r\n      setProfilePayload(null);\r\n      setFetchedChecklist(null);\r\n      setFetchedWorkflowView(null);\r\n      return;\r\n    }\r\n\r\n    if (workerStatus == null && readOnboardedCache(applicantId)) {\r\n      setIsOnboarded(true);\r\n    }\r\n\r\n    // Pipeline / journey chrome above tabs is currently hidden (Figma).\r\n    // When the parent already supplied workerStatus, skip the heavy remount fetches.\r\n    if (workerStatus != null && !checklistPayload && !workflowView) {\r\n      setProfilePayload(null);\r\n      setFetchedChecklist(null);\r\n      setFetchedWorkflowView(null);\r\n      return;\r\n    }\r\n\r\n    let cancelled = false;\r\n    const skipChecklistFetch = hasLiveChecklistRef.current;\r\n\r\n    void Promise.all([\r\n      fetchStaffDetailJson<CandidatePipelineProfilePayload>(workerPr"
-      },
-      {
-        "line": 203,
-        "body": "useEffect(() => {\r\n    if (!applicantId) return;\r\n\r\n    function handlePipelineRefresh(event: Event) {\r\n      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;\r\n      if (detail?.workerId === applicantId) {\r\n        refreshPipelineData();\r\n      }\r\n    }\r\n\r\n    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    return () => {\r\n      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    };\r\n  }, [applicantId, refreshPipelineData])"
-      }
-    ],
+    "effects": [],
     "queries": [],
-    "requests": [
-      {
-        "line": 154,
-        "call": "fetchStaffDetailJson<CandidatePipelineProfilePayload>(workerProfileApiUrl(applicantId))"
-      },
-      {
-        "line": 157,
-        "call": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          })"
-      },
-      {
-        "line": 162,
-        "call": "fetchStaffDetailJson<CandidateWorkflowPhaseView & { error?: string }>(\r\n            `/api/admin/candidates/${encodeURIComponent(applicantId)}/workflow-phases`\r\n          )"
-      }
-    ],
+    "requests": [],
     "tabSignals": [
       {
         "line": 35,
@@ -638,7 +699,10 @@
         "line": 256,
         "text": "const isActive = activeTab != null && tab === activeTab;"
       }
-    ]
+    ],
+    "sourceSha256": "3f2bc6e3b4b049c293b80b716bdfcbaba09340f12dbbe4297776c6ab61418228",
+    "review": "Navigation-only; disabled pipeline widgets no longer fetch.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/components/MailComposeCandidateDropdown.tsx",
@@ -679,7 +743,10 @@
         "line": 236,
         "text": "<li key={`${activeTab}-${option.value}`} role=\"presentation\">"
       }
-    ]
+    ],
+    "sourceSha256": "e2294deaf7ccf7749a7983c72ef70a95241e02ae5b9d8a029ac76765e09a3041",
+    "review": "Dropdown filters passed applicant and worker options; it has no independent mount-time requests.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/components/ProfileSubTabs.tsx",
@@ -704,7 +771,10 @@
         "line": 73,
         "text": "const isActive = tab === activeTab;"
       }
-    ]
+    ],
+    "sourceSha256": "94cd9f19c94a4590805ff7a5b0d6fc8b35d38ae93cfe7d582bf85da1f5cd1e20",
+    "review": "Navigation-only; records breadcrumb context without loading tab data.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/components/RecruiterTemplateFolderDetail.tsx",
@@ -716,7 +786,10 @@
     ],
     "queries": [],
     "requests": [],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "810bc41d2cf339dd7fa7ccd170f4d987a132e5e54f167d6018e46a5f3bc2db54",
+    "review": "Folder metadata and template list both support visible folder content; no inactive child panels mount here.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/components/RecruiterTemplatesList.tsx",
@@ -732,7 +805,10 @@
     ],
     "queries": [],
     "requests": [],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "a0738f8229f84ed3fd1acdfa1340bab20759d374e142850c54a2bf31c572fd6f",
+    "review": "Template list is requested on mount; folder navigation is read from tenant-scoped local storage, without a second HTTP dataset.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/components/UnderlineTabBar.tsx",
@@ -752,7 +828,10 @@
         "line": 41,
         "text": "className={underlineTabButtonClass(activeTab === id)}"
       }
-    ]
+    ],
+    "sourceSha256": "098ebd407d316df6fdee0bf9f66a6a98979e70689c3a56ab058acf91ef7c0872",
+    "review": "Navigation-only tab bar.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/dashboard/workflows/WorkflowsHubClient.tsx",
@@ -796,7 +875,10 @@
         "line": 243,
         "text": "{activeTab === \"mappings\" ? ("
       }
-    ]
+    ],
+    "sourceSha256": "a8cc6c77c9659fed008ab85fde084a84f1d34ead54b200add0a2b78b500ab88e",
+    "review": "Workflow hub uses route-selected children rather than fetching from this wrapper.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/facilities/FacilityRoster.tsx",
@@ -810,66 +892,75 @@
     "requests": [
       {
         "line": 29,
-        "call": "fetch(endpoint, { cache: \"no-store\", signal })"
+        "body": "fetch(endpoint, { cache: \"no-store\", signal })"
       },
       {
         "line": 58,
-        "call": "fetch(endpoint, { method, headers: { \"Content-Type\": \"application/json\" }, body: JSON.stringify(body) })"
+        "body": "fetch(endpoint, { method, headers: { \"Content-Type\": \"application/json\" }, body: JSON.stringify(body) })"
       },
       {
         "line": 71,
-        "call": "fetch(`${endpoint}${endpoint.includes(\"?\") ? \"&\" : \"?\"}options=1`, { cache: \"no-store\" })"
+        "body": "fetch(`${endpoint}${endpoint.includes(\"?\") ? \"&\" : \"?\"}options=1`, { cache: \"no-store\" })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "3747bfebea27154792428e268b9d8ac00b0825c3ad526aaaba8ddeafd77db0fd",
+    "review": "Roster still bundles people and manager/client counts; safe API splitting remains open, retaining fresh authorization checks.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/jobs/page.tsx",
     "effects": [],
     "queries": [],
     "requests": [],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "15b5a3540eb9874ff40c3263809b166d5d9fe1b6c7830143d19090646bad13e3",
+    "review": "Jobs route wrapper delegates to the jobs client; list and shared counts remain separate source dependencies.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/launch-pad/steps/LogoStepPanel.tsx",
     "effects": [
       {
         "line": 78,
-        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    (async () => {\r\n      try {\r\n        const response = await fetch(\"/api/admin/branding\", { cache: \"no-store\" });\r\n        const payload = (await response.json().catch(() => ({}))) as {\r\n          branding?: {\r\n            logoUrl?: string | null;\r\n            faviconUrl?: string | null;\r\n            headline?: string | null;\r\n            subtitle?: string | null;\r\n            companyName?: string | null;\r\n          };\r\n        };\r\n        if (!response.ok || cancelled) return;\r\n        const branding = payload.branding;\r\n        if (!branding) return;\r\n        const logoUrl = String(branding.logoUrl ?? \"\").trim();\r\n        const faviconUrl = String(branding.faviconUrl ?? \"\").trim();\r\n        if (logoUrl) {\r\n          setSavedLogoUrl(logoUrl);\r\n          setLogoPreview(logoUrl);\r\n        }\r\n        // Only hydrate a real tenant favicon — never mirror logo or platform default.\r\n        const isPlatformFavicon =\r\n          faviconUrl === BRAAS_PLATFORM_FAVICON ||\r\n          faviconUrl.endsWith(\"brassHR favicon 2.svg\");\r\n        if (favi"
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n    (async () => {\r\n      try {\r\n        const response = await fetch(\"/api/admin/branding\", { cache: \"no-store\" });\r\n        const payload = (await response.json().catch(() => ({}))) as {\r\n          branding?: {\r\n            logoUrl?: string | null;\r\n            faviconUrl?: string | null;\r\n            headline?: string | null;\r\n            subtitle?: string | null;\r\n            companyName?: string | null;\r\n          };\r\n        };\r\n        if (!response.ok || cancelled) return;\r\n        const branding = payload.branding;\r\n        if (!branding) return;\r\n        const logoUrl = String(branding.logoUrl ?? \"\").trim();\r\n        const faviconUrl = String(branding.faviconUrl ?? \"\").trim();\r\n        if (logoUrl) {\r\n          setSavedLogoUrl(logoUrl);\r\n          setLogoPreview(logoUrl);\r\n        }\r\n        // Only hydrate a real tenant favicon — never mirror logo or platform default.\r\n        const isPlatformFavicon =\r\n          faviconUrl === BRAAS_PLATFORM_FAVICON ||\r\n          faviconUrl.endsWith(\"brassHR favicon 2.svg\");\r\n        if (faviconUrl && faviconUrl !== logoUrl && !isPlatformFavicon) {\r\n          setSavedFaviconUrl(faviconUrl);\r\n          setFaviconPreview(faviconUrl);\r\n        }\r\n        if (branding.headline?.trim() && branding.headline.trim() !== `Welcome to ${branding.companyName ?? \"\"}`.trim()) {\r\n          setLogoName(branding.headline.trim());\r\n        }\r\n        if (branding.subtitle?.trim()) setTagline(branding.subtitle.trim());\r\n      } catch {\r\n        // Keep empty local state if branding cannot be loaded.\r\n      } finally {\r\n        if (!cancelled) setLoadingSaved(false);\r\n      }\r\n    })();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [])"
       }
     ],
     "queries": [],
     "requests": [
       {
         "line": 67,
-        "call": "fetch(\"/api/admin/branding\", { cache: \"no-store\" })"
+        "body": "fetch(\"/api/admin/branding\", { cache: \"no-store\" })"
       },
       {
         "line": 82,
-        "call": "fetch(\"/api/admin/branding\", { cache: \"no-store\" })"
+        "body": "fetch(\"/api/admin/branding\", { cache: \"no-store\" })"
       },
       {
         "line": 187,
-        "call": "fetch(\"/api/admin/branding\", {\r\n          method: \"PUT\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ logoUrl: \"\" }),\r\n        })"
+        "body": "fetch(\"/api/admin/branding\", {\r\n          method: \"PUT\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ logoUrl: \"\" }),\r\n        })"
       },
       {
         "line": 200,
-        "call": "fetch(\"/api/admin/branding\", {\r\n          method: \"PUT\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ faviconUrl: \"\" }),\r\n        })"
+        "body": "fetch(\"/api/admin/branding\", {\r\n          method: \"PUT\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ faviconUrl: \"\" }),\r\n        })"
       },
       {
         "line": 237,
-        "call": "fetch(\"/api/admin/branding/logo\", { method: \"POST\", body: form })"
+        "body": "fetch(\"/api/admin/branding/logo\", { method: \"POST\", body: form })"
       },
       {
         "line": 251,
-        "call": "fetch(\"/api/admin/branding/logo\", { method: \"POST\", body: form })"
+        "body": "fetch(\"/api/admin/branding/logo\", { method: \"POST\", body: form })"
       },
       {
         "line": 262,
-        "call": "fetch(\"/api/admin/branding\", {\r\n          method: \"PUT\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({\r\n            welcomeHeadline: logoName.trim() || undefined,\r\n        "
+        "body": "fetch(\"/api/admin/branding\", {\r\n          method: \"PUT\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({\r\n            welcomeHeadline: logoName.trim() || undefined,\r\n            welcomeSubtitle: tagline.trim() || undefined,\r\n          }),\r\n        })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "fba5809e57ffd0d5bbc912b089394c654ebb924718235361473ff187bfde4455",
+    "review": "Branding is loaded when this launch-pad step mounts; upload requests are user initiated.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/managers/page.tsx",
@@ -891,56 +982,72 @@
         "body": "useEffect(() => {\r\n    setCurrentPage(1);\r\n  }, [managerTab, roleFilter, departmentFilter, dateFilter, appliedQuery])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 201,
+        "body": "Array.from(s)"
+      },
+      {
+        "line": 209,
+        "body": "Array.from(s)"
+      },
+      {
+        "line": 434,
+        "body": "Array.from({ length: 5 }, (_, index) => (\r\n                        <div key={index} className=\"h-8 animate-pulse rounded bg-slate-200\" />\r\n                      ))"
+      }
+    ],
     "requests": [
       {
         "line": 107,
-        "call": "fetch(\r\n        \"/api/admin/employment-workers?directoryRole=manager&tab=all\",\r\n        { cache: \"no-store\" }\r\n      )"
+        "body": "fetch(\r\n        \"/api/admin/employment-workers?directoryRole=manager&tab=all\",\r\n        { cache: \"no-store\" }\r\n      )"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "db2f46695ea03e5952329d3310619cf17ebfe74618457904e5c58a39c9ecacaf",
+    "review": "Manager status tabs filter an already-loaded list; server-side pagination is a remaining scaling opportunity.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/messages/AdminRecruiterMessagesClient.tsx",
     "effects": [
       {
-        "line": 141,
+        "line": 144,
         "body": "useEffect(() => {\r\n    setPinnedWorkerIds(readPinnedWorkerIds());\r\n  }, [])"
       },
       {
-        "line": 145,
+        "line": 148,
         "body": "useEffect(() => {\r\n    if (!selectedWorkerId || activeTab !== \"worker\") return;\r\n    void markConversationRead(selectedWorkerId);\r\n  }, [selectedWorkerId, activeTab, markConversationRead])"
       },
       {
-        "line": 193,
+        "line": 198,
         "body": "useEffect(() => {\r\n    if (initialWorkerId) {\r\n      setSelectedWorkerId(initialWorkerId);\r\n      setActiveTab(\"worker\");\r\n    }\r\n  }, [initialWorkerId])"
       },
       {
-        "line": 200,
-        "body": "useEffect(() => {\r\n    const tab = searchParams.get(\"tab\")?.trim().toLowerCase();\r\n    const ticketId = searchParams.get(\"ticket\")?.trim();\r\n    const workerId = searchParams.get(\"workerId\")?.trim();\r\n    const groupId = searchParams.get(\"group\")?.trim();\r\n    if (workerId) {\r\n      setActiveTab(\"worker\");\r\n      setSelectedWorkerId(workerId);\r\n      setSelectedGroupId(null);\r\n    }\r\n    if (groupId) {\r\n      setActiveTab(\"group\");\r\n      setSelectedGroupId(groupId);\r\n      setSelectedWorkerId(null);\r\n    }\r\n    if (tab === \"support\" || ticketId) {\r\n      setActiveTab(\"support\");\r\n    }\r\n    if (ticketId) {\r\n      setSelectedSupportTicketId(ticketId);\r\n      setSelectedWorkerId(null);\r\n      setSelectedGroupId(null);\r\n    }\r\n  }, [searchParams])"
+        "line": 205,
+        "body": "useEffect(() => {\r\n    const tab = searchParams.get(\"tab\")?.trim().toLowerCase();\r\n    const ticketId = searchParams.get(\"ticket\")?.trim();\r\n    const workerId = searchParams.get(\"workerId\")?.trim();\r\n    const groupId = searchParams.get(\"group\")?.trim();\r\n    if (workerId) {\r\n      setActiveTab(\"worker\");\r\n      setSelectedWorkerId(workerId);\r\n      setSelectedGroupId(null);\r\n    }\r\n    if (groupId || tab === \"group\") {\r\n      setActiveTab(\"group\");\r\n      setSelectedGroupId(groupId ?? null);\r\n      setSelectedWorkerId(null);\r\n    }\r\n    if (tab === \"support\" || ticketId) {\r\n      setActiveTab(\"support\");\r\n    }\r\n    if (ticketId) {\r\n      setSelectedSupportTicketId(ticketId);\r\n      setSelectedWorkerId(null);\r\n      setSelectedGroupId(null);\r\n    }\r\n  }, [searchParams])"
       },
       {
-        "line": 225,
+        "line": 230,
         "body": "useEffect(() => {\r\n    if (conversationsLoading) return;\r\n    setSelectedWorkerId((current) => current ?? conversations[0]?.workerId ?? null);\r\n    setLoading(false);\r\n  }, [conversations, conversationsLoading])"
       },
       {
-        "line": 231,
-        "body": "useEffect(() => {\r\n    if (activeTab !== \"group\") return;\r\n    void loadGroups().catch((err) => {\r\n      setError(err instanceof Error ? err.message : \"Could not load groups.\");\r\n    });\r\n  }, [activeTab, loadGroups])"
+        "line": 236,
+        "body": "useEffect(() => {\r\n    if (activeTab !== \"group\") return;\r\n    const controller = new AbortController();\r\n    void loadGroups(controller.signal).catch((err) => {\r\n      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : \"Could not load groups.\");\r\n    });\r\n    return () => controller.abort();\r\n  }, [activeTab, loadGroups])"
       },
       {
-        "line": 238,
-        "body": "useEffect(() => {\r\n    if (activeTab !== \"support\") return;\r\n    void loadSupportTickets()\r\n      .then((items) => {\r\n        setSelectedSupportTicketId((current) => current ?? items[0]?.id ?? null);\r\n      })\r\n      .catch((err) => {\r\n        setError(err instanceof Error ? err.message : \"Could not load support tickets.\");\r\n      });\r\n  }, [activeTab, loadSupportTickets])"
+        "line": 245,
+        "body": "useEffect(() => {\r\n    if (activeTab !== \"support\") return;\r\n    const controller = new AbortController();\r\n    void loadSupportTickets(controller.signal)\r\n      .then((items) => {\r\n        if (!controller.signal.aborted) setSelectedSupportTicketId((current) => current ?? items[0]?.id ?? null);\r\n      })\r\n      .catch((err) => {\r\n        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : \"Could not load support tickets.\");\r\n      });\r\n    return () => controller.abort();\r\n  }, [activeTab, loadSupportTickets])"
       }
     ],
     "queries": [],
     "requests": [
       {
-        "line": 161,
-        "call": "fetch(\"/api/admin/messages/groups\", { cache: \"no-store\" })"
+        "line": 165,
+        "body": "fetch(\"/api/admin/messages/groups\", { cache: \"no-store\", signal })"
       },
       {
-        "line": 174,
-        "call": "safeFetchJson<{ tickets?: SupportTicketConversationItem[] }>(\r\n        \"/api/support-tickets\",\r\n        { cache: \"no-store\", credentials: \"include\" }\r\n      )"
+        "line": 179,
+        "body": "safeFetchJson<{ tickets?: SupportTicketConversationItem[] }>(\r\n        \"/api/support-tickets\",\r\n        { cache: \"no-store\", credentials: \"include\", signal }\r\n      )"
       }
     ],
     "tabSignals": [
@@ -1008,54 +1115,60 @@
         "line": 544,
         "text": "{activeTab === \"worker\" && selectedWorkerId && selectedConversation ? ("
       }
-    ]
+    ],
+    "sourceSha256": "a4ce607d76dfd343f9618f20065299f3a885ac8e6f6eb2e611ca847b4192497f",
+    "review": "Worker, Group and Support requests are enabled only for the active section; obsolete group/support requests abort.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/my-facilities/FacilityPersonProfile.tsx",
     "effects": [
       {
-        "line": 15,
-        "body": "useEffect(() => {\r\n    const controller = new AbortController();\r\n    let generation = 0;\r\n    async function load() {\r\n      const current = ++generation;\r\n      try {\r\n        const response = await fetch(endpoint, { cache: \"no-store\", signal: controller.signal });\r\n        const payload = await response.json();\r\n        if (!response.ok) throw new Error(payload.error || \"Unable to load profile\");\r\n        if (!controller.signal.aborted && current === generation) { setData(payload); setError(\"\"); }\r\n      } catch (e) {\r\n        if (!controller.signal.aborted && current === generation) { setData(null); setError(e instanceof Error ? e.message : \"Unable to load profile\"); }\r\n      }\r\n    }\r\n    void load();\r\n    const refresh = () => { if (document.visibilityState !== \"hidden\") void load(); };\r\n    window.addEventListener(\"focus\", refresh);\r\n    document.addEventListener(\"visibilitychange\", refresh);\r\n    const interval = window.setInterval(refresh, 30000);\r\n    return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener(\"focus\", refresh); document.re"
+        "line": 17,
+        "body": "useEffect(() => {\r\n    const controller = new AbortController();\r\n    let generation = 0;\r\n    async function load() {\r\n      const current = ++generation;\r\n      setTabLoading(true);\r\n      try {\r\n        const response = await fetch(`${endpoint}&personView=${personView}`, { cache: \"no-store\", signal: controller.signal });\r\n        const payload = await response.json();\r\n        if (!response.ok) throw new Error(payload.error || \"Unable to load profile\");\r\n        if (!controller.signal.aborted && current === generation) { setData(payload); setError(\"\"); }\r\n      } catch (e) {\r\n        if (!controller.signal.aborted && current === generation) { setData(null); setError(e instanceof Error ? e.message : \"Unable to load profile\"); }\r\n      } finally {\r\n        if (!controller.signal.aborted && current === generation) setTabLoading(false);\r\n      }\r\n    }\r\n    void load();\r\n    const refresh = () => { if (document.visibilityState !== \"hidden\") void load(); };\r\n    window.addEventListener(\"focus\", refresh);\r\n    document.addEventListener(\"visibilitychange\", refresh);\r\n    const interval = window.setInterval(refresh, 30000);\r\n    return () => { controller.abort(); window.clearInterval(interval); window.removeEventListener(\"focus\", refresh); document.removeEventListener(\"visibilitychange\", refresh); };\r\n  }, [endpoint, personView])"
       }
     ],
     "queries": [],
     "requests": [
       {
-        "line": 21,
-        "call": "fetch(endpoint, { cache: \"no-store\", signal: controller.signal })"
+        "line": 24,
+        "body": "fetch(`${endpoint}&personView=${personView}`, { cache: \"no-store\", signal: controller.signal })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "6ce9a8dfa69f1cc1e575e24589adaaf5f88d3ca68a4b082353ea772f8cc384c6",
+    "review": "Profile, Resume and Documents sections request only their projection; each refresh rechecks roster authorization.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/activities/[id]/page.tsx",
     "effects": [
       {
-        "line": 106,
+        "line": 117,
         "body": "useEffect(() => { const timer = setInterval(() => setRelativeNow(Date.now()), 60_000); return () => clearInterval(timer); }, [])"
       },
       {
-        "line": 139,
-        "body": "useEffect(() => {\r\n    void reloadProfile();\r\n  }, [reloadProfile])"
+        "line": 155,
+        "body": "useEffect(() => {\r\n    const requests = profileRequests;\r\n    void reloadProfile();\r\n    return () => { ++requests.current; };\r\n  }, [reloadProfile])"
       },
       {
-        "line": 143,
-        "body": "useEffect(() => {\r\n    if (!applicantId) return;\r\n    function handlePipelineRefresh(event: Event) {\r\n      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;\r\n      if (detail?.workerId !== applicantId) return;\r\n      void reloadProfile({ silent: true });\r\n    }\r\n    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    return () => {\r\n      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    };\r\n  }, [applicantId, reloadProfile])"
+        "line": 161,
+        "body": "useEffect(() => {\r\n    if (!applicantId) return;\r\n    function handlePipelineRefresh(event: Event) {\r\n      const detail = (event as CustomEvent<CandidatePipelineRefreshDetail>).detail;\r\n      if (detail?.workerId !== applicantId) return;\r\n      void reloadProfile({ silent: true, bust: true });\r\n    }\r\n    window.addEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    return () => {\r\n      window.removeEventListener(CANDIDATE_PIPELINE_REFRESH_EVENT, handlePipelineRefresh);\r\n    };\r\n  }, [applicantId, reloadProfile])"
       },
       {
-        "line": 185,
-        "body": "useEffect(() => {\r\n    void reloadCallLogs();\r\n  }, [reloadCallLogs])"
+        "line": 207,
+        "body": "useEffect(() => {\r\n    const requests = callRequests;\r\n    if (active !== \"Calls\" || leftNav !== \"Recent Logs\") return;\r\n    void reloadCallLogs();\r\n    return () => { ++requests.current; };\r\n  }, [reloadCallLogs, active, leftNav])"
       }
     ],
     "queries": [],
     "requests": [
       {
-        "line": 119,
-        "call": "fetchStaffDetailJson<WorkerProfileResponse & { error?: string }>(\r\n        workerProfileApiUrl(applicantId),\r\n        { bust: true }\r\n      )"
+        "line": 133,
+        "body": "fetchStaffDetailJson<WorkerProfileResponse & { error?: string }>(\r\n        workerProfileApiUrl(applicantId, null, needsHistory ? undefined : \"header\"),\r\n        options?.bust ? { bust: true } : undefined\r\n      )"
       },
       {
-        "line": 171,
-        "call": "fetchStaffDetailJson<{ callLogs?: WorkerCallLog[]; error?: string }>(\r\n        `/api/admin/worker-call-logs?workerId=${encodeURIComponent(applicantId)}`, { ttlMs: 0, bust: true }\r\n      )"
+        "line": 191,
+        "body": "fetchStaffDetailJson<{ callLogs?: WorkerCallLog[]; error?: string }>(\r\n        `/api/admin/worker-call-logs?workerId=${encodeURIComponent(applicantId)}`, bust ? { bust: true } : undefined\r\n      )"
       }
     ],
     "tabSignals": [
@@ -1063,7 +1176,10 @@
         "line": 354,
         "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Activities\" />"
       }
-    ]
+    ],
+    "sourceSha256": "716ffea9a39069634368bc656f8c1f672a98264dcb70f85e2577298445f4ab4b",
+    "review": "Active Calls, Inbox or Interview view only; call logs load for Recent Logs; header omits resume work.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/agreement/[id]/page.tsx",
@@ -1077,11 +1193,11 @@
     "requests": [
       {
         "line": 192,
-        "call": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+        "body": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
       },
       {
         "line": 195,
-        "call": "fetch(`/api/admin/worker-agreement?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+        "body": "fetch(`/api/admin/worker-agreement?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
       }
     ],
     "tabSignals": [
@@ -1089,7 +1205,10 @@
         "line": 539,
         "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Agreement\" />"
       }
-    ]
+    ],
+    "sourceSha256": "b25347f962bd3b7eb525ad116f60fe6dfe7d67bf13d64bcf4b1826f8c0ba37e7",
+    "review": "Agreement page requires signed agreement data on its visible surface; broad profile dependency remains.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/ai-analysis/[id]/page.tsx",
@@ -1103,7 +1222,7 @@
     "requests": [
       {
         "line": 66,
-        "call": "fetchStaffDetailJson<ProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
+        "body": "fetchStaffDetailJson<ProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
       }
     ],
     "tabSignals": [
@@ -1111,7 +1230,10 @@
         "line": 150,
         "text": "activeTab=\"AI Analysis\""
       }
-    ]
+    ],
+    "sourceSha256": "82f4a3930aabfc9d42566a05d231f27f77937a8a6b9a7ca2cab29d547f0faf3d",
+    "review": "Standalone AI header retains the full profile GET and its existing lifecycle behavior; embedded analysis requests its own dataset.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/applications/[id]/page.tsx",
@@ -1125,15 +1247,15 @@
     "requests": [
       {
         "line": 71,
-        "call": "fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(\r\n        candidateProfileApiUrl(applicantId)\r\n      )"
+        "body": "fetchStaffDetailJson<CandidateProfilePayload & { error?: string }>(\r\n        candidateProfileApiUrl(applicantId, \"applications\")\r\n      )"
       },
       {
         "line": 76,
-        "call": "fetchStaffDetailJson<WorkerProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
+        "body": "fetchStaffDetailJson<WorkerProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
       },
       {
         "line": 124,
-        "call": "fetch(\"/api/admin/applicant-appointments\", {\r\n        method: \"POST\",\r\n        credentials: \"include\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          ...payload,\r\n   "
+        "body": "fetch(\"/api/admin/applicant-appointments\", {\r\n        method: \"POST\",\r\n        credentials: \"include\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          ...payload,\r\n          applicationId: interviewTarget.id,\r\n        }),\r\n      })"
       }
     ],
     "tabSignals": [
@@ -1141,7 +1263,10 @@
         "line": 245,
         "text": "activeTab=\"Applications\""
       }
-    ]
+    ],
+    "sourceSha256": "12339cfcd6a37a34402719aaa352ffee364ef962d1182b5575a916101237154e",
+    "review": "Applications view requests only application data. Optional header fallback retains the full profile GET to preserve workflow status behavior.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/attachments/[id]/page.tsx",
@@ -1155,35 +1280,40 @@
         "body": "useEffect(() => {\r\n    setDateDrafts((current) => {\r\n      const next = { ...current };\r\n      for (const row of attachmentRows) {\r\n        if (!row.hasExpiration) continue;\r\n        if (next[row.key]?.issuedDate || next[row.key]?.expiryDate) continue;\r\n        if (!row.issuedDate && !row.expiryDate) continue;\r\n        next[row.key] = {\r\n          issuedDate: row.issuedDate ?? \"\",\r\n          expiryDate: row.expiryDate ?? \"\",\r\n        };\r\n      }\r\n      return next;\r\n    });\r\n  }, [attachmentRows])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 318,
+        "body": "Array.from(fileList ?? [])"
+      }
+    ],
     "requests": [
       {
         "line": 144,
-        "call": "fetchStaffDetailJson<WorkerProfileResponse & { error?: string }>(\r\n        workerProfileApiUrl(applicantId),\r\n        quiet ? { bust: true } : undefined\r\n      )"
+        "body": "fetchStaffDetailJson<WorkerProfileResponse & { error?: string }>(\r\n        workerProfileApiUrl(applicantId),\r\n        quiet ? { bust: true } : undefined\r\n      )"
       },
       {
         "line": 164,
-        "call": "fetch(\r\n      `/api/admin/profession-documents?workerId=${encodeURIComponent(applicantId)}`\r\n    )"
+        "body": "fetch(\r\n      `/api/admin/profession-documents?workerId=${encodeURIComponent(applicantId)}`\r\n    )"
       },
       {
         "line": 213,
-        "call": "fetch(\"/api/admin/profession-documents\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          fileName,\r\n     "
+        "body": "fetch(\"/api/admin/profession-documents\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          fileName,\r\n          professionUploadId: file.id.startsWith(\"legacy\") ? undefined : file.id,\r\n          professionDocumentId: row.requiredDocumentId,\r\n          submittedDocumentId: row.submittedDocumentId,\r\n        }),\r\n      })"
       },
       {
         "line": 250,
-        "call": "fetch(\"/api/admin/profession-documents\", {\r\n        method: \"DELETE\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          professionUploa"
+        "body": "fetch(\"/api/admin/profession-documents\", {\r\n        method: \"DELETE\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          professionUploadId: file.id.startsWith(\"legacy\") ? undefined : file.id,\r\n          submittedDocumentId: row.submittedDocumentId,\r\n        }),\r\n      })"
       },
       {
         "line": 353,
-        "call": "fetch(\"/api/admin/worker-attachment-upload\", {\r\n          method: \"POST\",\r\n          body: fd,\r\n        })"
+        "body": "fetch(\"/api/admin/worker-attachment-upload\", {\r\n          method: \"POST\",\r\n          body: fd,\r\n        })"
       },
       {
         "line": 566,
-        "call": "fetch(\"/api/admin/worker-attachment-upload\", {\r\n          method: \"POST\",\r\n          body: fd,\r\n        })"
+        "body": "fetch(\"/api/admin/worker-attachment-upload\", {\r\n          method: \"POST\",\r\n          body: fd,\r\n        })"
       },
       {
         "line": 600,
-        "call": "fetch(\"/api/admin/worker-attachment-upload\", { method: \"POST\", body: fd })"
+        "body": "fetch(\"/api/admin/worker-attachment-upload\", { method: \"POST\", body: fd })"
       }
     ],
     "tabSignals": [
@@ -1191,7 +1321,10 @@
         "line": 674,
         "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Attachments\" />"
       }
-    ]
+    ],
+    "sourceSha256": "443a5e829bf0a61ed3bf0c342aaeb84d66ee90c71ecc94eb718065af9ec70c72",
+    "review": "Attachments page requires document data and settings; broad profile transport remains a projection opportunity.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/authorization/[id]/page.tsx",
@@ -1201,19 +1334,24 @@
         "body": "useEffect(() => {\r\n    void fetchApplicant();\r\n  }, [fetchApplicant])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 186,
+        "body": "Array.from(new Set(validWorkers))"
+      }
+    ],
     "requests": [
       {
         "line": 176,
-        "call": "fetch(\"/api/workers\", { cache: \"no-store\" })"
+        "body": "fetch(\"/api/workers\", { cache: \"no-store\" })"
       },
       {
         "line": 202,
-        "call": "fetch(\r\n        `/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`\r\n      )"
+        "body": "fetch(\r\n        `/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`\r\n      )"
       },
       {
         "line": 261,
-        "call": "fetch(\"/api/admin/worker-attachment-upload\", {\r\n        method: \"POST\",\r\n        body: fd,\r\n      })"
+        "body": "fetch(\"/api/admin/worker-attachment-upload\", {\r\n        method: \"POST\",\r\n        body: fd,\r\n      })"
       }
     ],
     "tabSignals": [
@@ -1221,7 +1359,10 @@
         "line": 516,
         "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Authorization\" />"
       }
-    ]
+    ],
+    "sourceSha256": "22aa667291ac28dbf8a86101ac9d6da7f28ded50bc5bae8706fe6f1c1153de82",
+    "review": "Authorization page needs compliance documents; broad profile transport remains a projection opportunity.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/checklist/[id]/page.tsx",
@@ -1235,11 +1376,11 @@
     "requests": [
       {
         "line": 292,
-        "call": "fetch(\"/api/admin/worker-checklist/items\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          itemKey: row.i"
+        "body": "fetch(\"/api/admin/worker-checklist/items\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          itemKey: row.id,\r\n          completed: nextCompleted,\r\n        }),\r\n      })"
       },
       {
         "line": 345,
-        "call": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n        cache: \"no-store\",\r\n      })"
+        "body": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n        cache: \"no-store\",\r\n      })"
       }
     ],
     "tabSignals": [
@@ -1247,7 +1388,10 @@
         "line": 385,
         "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Checklist\" checklistPayload={data} />"
       }
-    ]
+    ],
+    "sourceSha256": "7a8b7a76ffd52e9eb914f3eeedf8c9d8ad72a5c59c367154cb29990ede19777c",
+    "review": "Checklist page requests visible requirement state; scope helper authorizes the worker before details.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/facility-assignments/[id]/page.tsx",
@@ -1265,15 +1409,15 @@
     "requests": [
       {
         "line": 268,
-        "call": "fetch(\r\n          `/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`\r\n        )"
+        "body": "fetch(\r\n          `/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`\r\n        )"
       },
       {
         "line": 294,
-        "call": "fetch(\r\n        `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n        { cache: \"no-store\" }\r\n      )"
+        "body": "fetch(\r\n        `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n        { cache: \"no-store\" }\r\n      )"
       },
       {
         "line": 558,
-        "call": "fetch(\"/api/admin/facility-assignments\", {\r\n              method: \"POST\",\r\n              headers: { \"Content-Type\": \"application/json\" },\r\n              body: JSON.stringify({ workerId: applicantId, facilityId }),\r\n     "
+        "body": "fetch(\"/api/admin/facility-assignments\", {\r\n              method: \"POST\",\r\n              headers: { \"Content-Type\": \"application/json\" },\r\n              body: JSON.stringify({ workerId: applicantId, facilityId }),\r\n            })"
       }
     ],
     "tabSignals": [
@@ -1285,7 +1429,10 @@
         "line": 508,
         "text": "activeTab={activeFacilityTab}"
       }
-    ]
+    ],
+    "sourceSha256": "2f33c0e98090912949af8d99426394821093084f74a36e5512c4712e1a7cc302",
+    "review": "Facility assignments retain the existing profile GET because it can promote lifecycle state; shared assignment data supports visible counts.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/facility-assignments/page.tsx",
@@ -1297,25 +1444,28 @@
         "line": 199,
         "text": "activeTab={activeFacilityTab}"
       }
-    ]
+    ],
+    "sourceSha256": "bdd0600f0536fc351e5d33063b5fce3d66c40d84296734e5bd1c7569e3db4b1f",
+    "review": "Route wrapper delegates to assignments; wrapper is not a separate data loader.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/history/[id]/page.tsx",
     "effects": [
       {
         "line": 165,
-        "body": "useEffect(() => {\r\n    async function fetchApplicant() {\r\n      if (!applicantId) return;\r\n      setLoading(true);\r\n      setLoadError(null);\r\n      try {\r\n        const [profileRes, checklistRes] = await Promise.all([\r\n          fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          }),\r\n          fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          }),\r\n        ]);\r\n\r\n        const profileJson = (await profileRes.json()) as ProfilePayload;\r\n        const checklistJson = (await checklistRes.json()) as ChecklistPayload;\r\n\r\n        if (!profileRes.ok) {\r\n          throw new Error(profileJson.error || `Failed to load profile (${profileRes.status})`);\r\n        }\r\n        if (!checklistRes.ok) {\r\n          throw new Error(checklistJson.error || `Failed to load checklist (${checklistRes.status})`);\r\n        }\r\n\r\n        setProfile(profileJson);\r\n        setChecklist(checklistJson);\r\n      } catch (error) {\r\n        const message = error instanceof E"
+        "body": "useEffect(() => {\r\n    async function fetchApplicant() {\r\n      if (!applicantId) return;\r\n      setLoading(true);\r\n      setLoadError(null);\r\n      try {\r\n        const [profileRes, checklistRes] = await Promise.all([\r\n          fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          }),\r\n          fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          }),\r\n        ]);\r\n\r\n        const profileJson = (await profileRes.json()) as ProfilePayload;\r\n        const checklistJson = (await checklistRes.json()) as ChecklistPayload;\r\n\r\n        if (!profileRes.ok) {\r\n          throw new Error(profileJson.error || `Failed to load profile (${profileRes.status})`);\r\n        }\r\n        if (!checklistRes.ok) {\r\n          throw new Error(checklistJson.error || `Failed to load checklist (${checklistRes.status})`);\r\n        }\r\n\r\n        setProfile(profileJson);\r\n        setChecklist(checklistJson);\r\n      } catch (error) {\r\n        const message = error instanceof Error ? error.message : \"Failed to load history\";\r\n        setLoadError(message);\r\n        setProfile(null);\r\n        setChecklist(null);\r\n      } finally {\r\n        setLoading(false);\r\n      }\r\n    }\r\n\r\n    void fetchApplicant();\r\n  }, [applicantId])"
       }
     ],
     "queries": [],
     "requests": [
       {
         "line": 172,
-        "call": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          })"
+        "body": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          })"
       },
       {
         "line": 175,
-        "call": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          })"
+        "body": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n            cache: \"no-store\",\r\n          })"
       }
     ],
     "tabSignals": [
@@ -1323,7 +1473,10 @@
         "line": 222,
         "text": "<DetailedTabs applicantId={applicantId} activeTab=\"History\" />"
       }
-    ]
+    ],
+    "sourceSha256": "b40d119a41f04296dc8b3252d4400ece843aaedaa387c7b2da7194d2ca6b642e",
+    "review": "History requires timeline and checklist context; broad profile response still includes unused fields.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/licenses/[id]/page.tsx",
@@ -1335,7 +1488,10 @@
         "line": 46,
         "text": "activeTab=\"Licenses & Certifications\""
       }
-    ]
+    ],
+    "sourceSha256": "0252f90608b3e9f17168bc724a99a8eb688723e7aed94f427270c081af504004",
+    "review": "Licenses route delegates to attachments behavior; not independently certified by the wrapper.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/onboard-applicant/[id]/page.tsx",
@@ -1349,11 +1505,11 @@
     "requests": [
       {
         "line": 76,
-        "call": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+        "body": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
       },
       {
         "line": 79,
-        "call": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+        "body": "fetch(`/api/admin/worker-checklist?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
       }
     ],
     "tabSignals": [
@@ -1361,7 +1517,10 @@
         "line": 120,
         "text": "activeTab=\"Onboarded Applicant\""
       }
-    ]
+    ],
+    "sourceSha256": "cc491c7ad33e147d5d20bcb2c1d12c5c31b764ace28649cb4a325c750784b090",
+    "review": "Onboard page requires current workflow state; broad profile transport remains.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/post-hire/[id]/page.tsx",
@@ -1379,11 +1538,11 @@
     "requests": [
       {
         "line": 44,
-        "call": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
+        "body": "fetch(`/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`, {\r\n          cache: \"no-store\",\r\n        })"
       },
       {
         "line": 47,
-        "call": "fetch(\r\n          `/api/admin/candidates/${encodeURIComponent(applicantId)}/workflow-phases?phase=post_hire`,\r\n          { cache: \"no-store\" }\r\n        )"
+        "body": "fetch(\r\n          `/api/admin/candidates/${encodeURIComponent(applicantId)}/workflow-phases?phase=post_hire`,\r\n          { cache: \"no-store\" }\r\n        )"
       }
     ],
     "tabSignals": [
@@ -1391,7 +1550,10 @@
         "line": 101,
         "text": "activeTab=\"Post-Hire\""
       }
-    ]
+    ],
+    "sourceSha256": "35a986b20d283e3d18053a1f743ba839bab37b3faefca4c153454480d54581e2",
+    "review": "Post-Hire needs workflow progress; persistent broad profile dependency remains.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/pre-hire/[id]/page.tsx",
@@ -1405,7 +1567,7 @@
     "requests": [
       {
         "line": 53,
-        "call": "fetchStaffDetailJson<ProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
+        "body": "fetchStaffDetailJson<ProfilePayload>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
       }
     ],
     "tabSignals": [
@@ -1413,7 +1575,10 @@
         "line": 126,
         "text": "activeTab=\"Pre-Hire\""
       }
-    ]
+    ],
+    "sourceSha256": "ec8814ed726adf2c891ff115472f03acd6026a0635282f0adf11edc4433a0883",
+    "review": "Standalone Pre-Hire header retains lifecycle behavior of the full GET; embedded journey controls phase rendering.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/profile/[id]/page.tsx",
@@ -1436,50 +1601,50 @@
       },
       {
         "line": 590,
-        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n\r\n    async function loadFieldOptions() {\r\n      if (!applicantId) return;\r\n      try {\r\n        const res = await fetch(\r\n          `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}`\r\n        );\r\n        const json = (await res.json()) as {\r\n          states?: SelectOption[];\r\n          cities?: SelectOption[];\r\n          alliedHealthRoles?: SelectOption[];\r\n          licenseTypes?: SelectOption[];\r\n          workerStateCode?: string;\r\n          workerStateName?: string;\r\n          error?: string;\r\n        };\r\n        if (!res.ok || cancelled) return;\r\n        setFieldOptions({\r\n          states: json.states ?? [],\r\n          cities: json.cities ?? [],\r\n          alliedHealthRoles: json.alliedHealthRoles ?? [],\r\n          licenseTypes: json.licenseTypes ?? [],\r\n          workerStateCode: json.workerStateCode ?? \"\",\r\n          workerStateName: json.workerStateName ?? \"\",\r\n        });\r\n        setCityOptions(json.cities ?? []);\r\n      } catch (e) {\r\n        console.error(e);\r\n      }\r\n    }\r\n\r\n    void l"
+        "body": "useEffect(() => {\r\n    let cancelled = false;\r\n\r\n    async function loadFieldOptions() {\r\n      if (!applicantId) return;\r\n      try {\r\n        const res = await fetch(\r\n          `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}`\r\n        );\r\n        const json = (await res.json()) as {\r\n          states?: SelectOption[];\r\n          cities?: SelectOption[];\r\n          alliedHealthRoles?: SelectOption[];\r\n          licenseTypes?: SelectOption[];\r\n          workerStateCode?: string;\r\n          workerStateName?: string;\r\n          error?: string;\r\n        };\r\n        if (!res.ok || cancelled) return;\r\n        setFieldOptions({\r\n          states: json.states ?? [],\r\n          cities: json.cities ?? [],\r\n          alliedHealthRoles: json.alliedHealthRoles ?? [],\r\n          licenseTypes: json.licenseTypes ?? [],\r\n          workerStateCode: json.workerStateCode ?? \"\",\r\n          workerStateName: json.workerStateName ?? \"\",\r\n        });\r\n        setCityOptions(json.cities ?? []);\r\n      } catch (e) {\r\n        console.error(e);\r\n      }\r\n    }\r\n\r\n    void loadFieldOptions();\r\n    return () => {\r\n      cancelled = true;\r\n    };\r\n  }, [applicantId, data?.worker?.state, data?.worker?.job_role])"
       }
     ],
     "queries": [],
     "requests": [
       {
         "line": 386,
-        "call": "fetchStaffDetailJson<ProfilePayload & { error?: string }>(\r\n      workerProfileApiUrl(applicantId),\r\n      { bust: true }\r\n    )"
+        "body": "fetchStaffDetailJson<ProfilePayload & { error?: string }>(\r\n      workerProfileApiUrl(applicantId),\r\n      { bust: true }\r\n    )"
       },
       {
         "line": 398,
-        "call": "fetch(\r\n        `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n        { cache: \"no-store\" }\r\n      )"
+        "body": "fetch(\r\n        `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n        { cache: \"no-store\" }\r\n      )"
       },
       {
         "line": 423,
-        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field,\r\n          valu"
+        "body": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field,\r\n          value,\r\n          expectedUpdatedAt: profileExpectedUpdatedAt(),\r\n        }),\r\n      })"
       },
       {
         "line": 453,
-        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field: \"pay_rate\",\r\n  "
+        "body": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field: \"pay_rate\",\r\n          value,\r\n          expectedUpdatedAt: profileExpectedUpdatedAt(),\r\n        }),\r\n      })"
       },
       {
         "line": 482,
-        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field: \"reference\",\r\n "
+        "body": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field: \"reference\",\r\n          referenceIndex,\r\n          value,\r\n          expectedUpdatedAt: profileExpectedUpdatedAt(),\r\n        }),\r\n      })"
       },
       {
         "line": 520,
-        "call": "fetchStaffDetailJson<ProfilePayload & { error?: string }>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
+        "body": "fetchStaffDetailJson<ProfilePayload & { error?: string }>(\r\n          workerProfileApiUrl(applicantId)\r\n        )"
       },
       {
         "line": 562,
-        "call": "fetch(\r\n          `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n          { cache: \"no-store\" }\r\n        )"
+        "body": "fetch(\r\n          `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,\r\n          { cache: \"no-store\" }\r\n        )"
       },
       {
         "line": 596,
-        "call": "fetch(\r\n          `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}`\r\n        )"
+        "body": "fetch(\r\n          `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}`\r\n        )"
       },
       {
         "line": 637,
-        "call": "fetch(\r\n          `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}&stateCode=${encodeURIComponent(stateCode)}`\r\n        )"
+        "body": "fetch(\r\n          `/api/admin/worker-profile/field-options?workerId=${encodeURIComponent(applicantId)}&stateCode=${encodeURIComponent(stateCode)}`\r\n        )"
       },
       {
         "line": 653,
-        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field: \"city_with_stat"
+        "body": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          workerId: applicantId,\r\n          field: \"city_with_state\",\r\n          value: { city, state: stateCode },\r\n          expectedUpdatedAt: profileExpectedUpdatedAt(),\r\n        }),\r\n      })"
       }
     ],
     "tabSignals": [
@@ -1491,7 +1656,10 @@
         "line": 989,
         "text": "<ProfileSubTabs applicantId={applicantId} activeTab=\"Details\" />"
       }
-    ]
+    ],
+    "sourceSha256": "1dbda91ac2c5babfe23573b8f3540f9cc95edbec9dc248a4e832e7fa1913a2aa",
+    "review": "Full profile editor consumes broad editable fields, location options and facility counts. Child-only document projections remain a scaling opportunity.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/profile/notes/[id]/page.tsx",
@@ -1507,7 +1675,10 @@
         "line": 40,
         "text": "<ProfileSubTabs applicantId={id} activeTab=\"Notes\" />"
       }
-    ]
+    ],
+    "sourceSha256": "d369cddf2a96759b35a0c7538cd81b6db10bfd4e222c1dc239ba8f6ef7bff99a",
+    "review": "Notes route delegates to profile; source review does not make it a lightweight notes-only query.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/profile/resume/[id]/page.tsx",
@@ -1529,7 +1700,7 @@
     "requests": [
       {
         "line": 81,
-        "call": "fetchStaffDetailJson<WorkerProfilePayload>(\r\n          workerProfileApiUrl(applicantId, null, \"resume\")\r\n        )"
+        "body": "fetchStaffDetailJson<WorkerProfilePayload>(\r\n          workerProfileApiUrl(applicantId, null, \"resume\")\r\n        )"
       }
     ],
     "tabSignals": [
@@ -1541,7 +1712,10 @@
         "line": 271,
         "text": "{/* <ProfileSubTabs applicantId={applicantId} activeTab=\"Resume\" /> */}"
       }
-    ]
+    ],
+    "sourceSha256": "a2d1831e0edc4ad006781c317d41b085f0ceb51315406a8ec31cee423cdfdd31",
+    "review": "Resume-only profile view preserves application resume semantics; other document/workflow scans are skipped.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/new/skill-assessments/[id]/page.tsx",
@@ -1555,27 +1729,32 @@
         "body": "useEffect(() => {\r\n    async function fetchAssessmentList() {\r\n      if (!applicantId) return;\r\n      setLoading(true);\r\n      setLoadError(null);\r\n      try {\r\n        const res = await fetch(\r\n          `/api/admin/skill-assessment-results?workerId=${encodeURIComponent(applicantId)}`\r\n        );\r\n        const json = (await res.json()) as AssessmentListResponse & { error?: string };\r\n        if (!res.ok) {\r\n          throw new Error(json.error || `Failed to load skill assessments (${res.status})`);\r\n        }\r\n        setApplicant(json.worker ?? null);\r\n        setAssessments(Array.isArray(json.skill_assessments) ? json.skill_assessments : []);\r\n        if (applicantId) {\r\n          dispatchCandidatePipelineRefresh(applicantId);\r\n        }\r\n      } catch (e) {\r\n        const msg = e instanceof Error ? e.message : String(e);\r\n        setLoadError(msg);\r\n        setApplicant(null);\r\n        setAssessments([]);\r\n      } finally {\r\n        setLoading(false);\r\n      }\r\n    }\r\n\r\n    void fetchAssessmentList();\r\n  }, [applicantId])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 323,
+        "body": "Array.from(selected)"
+      }
+    ],
     "requests": [
       {
         "line": 289,
-        "call": "fetch(\r\n      `/api/admin/skill-assessment-pdf?workerId=${encodeURIComponent(applicantId)}`,\r\n      { cache: \"no-store\" }\r\n    )"
+        "body": "fetch(\r\n      `/api/admin/skill-assessment-pdf?workerId=${encodeURIComponent(applicantId)}`,\r\n      { cache: \"no-store\" }\r\n    )"
       },
       {
         "line": 311,
-        "call": "fetch(\r\n      `/api/admin/worker-account-files?workerId=${encodeURIComponent(applicantId)}&source=portal&id=${encodeURIComponent(fileId)}`\r\n    )"
+        "body": "fetch(\r\n      `/api/admin/worker-account-files?workerId=${encodeURIComponent(applicantId)}&source=portal&id=${encodeURIComponent(fileId)}`\r\n    )"
       },
       {
         "line": 335,
-        "call": "fetch(\"/api/admin/skill-assessment-pdf\", { method: \"POST\", body: form })"
+        "body": "fetch(\"/api/admin/skill-assessment-pdf\", { method: \"POST\", body: form })"
       },
       {
         "line": 354,
-        "call": "fetch(\r\n          `/api/admin/skill-assessment-results?workerId=${encodeURIComponent(applicantId)}`\r\n        )"
+        "body": "fetch(\r\n          `/api/admin/skill-assessment-results?workerId=${encodeURIComponent(applicantId)}`\r\n        )"
       },
       {
         "line": 381,
-        "call": "fetch(\r\n      `/api/admin/skill-assessment-results?workerId=${encodeURIComponent(applicantId)}&assessmentId=${encodeURIComponent(assessmentId)}`\r\n    )"
+        "body": "fetch(\r\n      `/api/admin/skill-assessment-results?workerId=${encodeURIComponent(applicantId)}&assessmentId=${encodeURIComponent(assessmentId)}`\r\n    )"
       }
     ],
     "tabSignals": [
@@ -1583,7 +1762,10 @@
         "line": 629,
         "text": "<DetailedTabs applicantId={applicantId} activeTab=\"Skill Assessments\" />"
       }
-    ]
+    ],
+    "sourceSha256": "2db9370e8dee5fc932848934510861af6681278865b9136e8af3f5312ab50bdc",
+    "review": "Assessment list and PDFs both support visible page content; stale-selection cancellation and projections need follow-up.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/settings/AdminConsolePanel.tsx",
@@ -1605,30 +1787,42 @@
         "body": "useEffect(() => {\r\n    void load();\r\n  }, [load])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 186,
+        "body": "Array.from({ length: total }, (_, index) => index + 1)"
+      },
+      {
+        "line": 188,
+        "body": "Array.from({ length: 5 }, (_, index) => start + index)"
+      }
+    ],
     "requests": [
       {
         "line": 530,
-        "call": "fetch(\"/api/admin/users\")"
+        "body": "fetch(\"/api/admin/users\")"
       },
       {
         "line": 635,
-        "call": "fetch(\"/api/admin/users\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          firstName,\r\n          lastName,\r\n          email,\r\n          role,"
+        "body": "fetch(\"/api/admin/users\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          firstName,\r\n          lastName,\r\n          email,\r\n          role,\r\n          userCategory,\r\n          ...(userCategory === \"external\"\r\n            ? {\r\n                externalRoleType,\r\n                externalFirmName: externalFirmName.trim(),\r\n                accessExpiresAt: accessExpiresAt || null,\r\n                externalScopes,\r\n              }\r\n            : {}),\r\n          ...(isFacilityPortalRole(role) ? { facilityAccess } : {}),\r\n          requirePasswordChange: true,\r\n          origin: window.location.origin,\r\n        }),\r\n      })"
       },
       {
         "line": 688,
-        "call": "fetch(path, {\r\n        ...init,\r\n        headers: { \"Content-Type\": \"application/json\", ...(init.headers ?? {}) },\r\n      })"
+        "body": "fetch(path, {\r\n        ...init,\r\n        headers: { \"Content-Type\": \"application/json\", ...(init.headers ?? {}) },\r\n      })"
       },
       {
         "line": 760,
-        "call": "fetch(path, {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          action: \"update_name\",\r\n          firstName: nextFirst,\r\n          lastName: ne"
+        "body": "fetch(path, {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          action: \"update_name\",\r\n          firstName: nextFirst,\r\n          lastName: nextLast,\r\n        }),\r\n      })"
       },
       {
         "line": 1552,
-        "call": "fetch(`/api/admin/users/${editExternalRow.userId}`, {\r\n                  method: \"PATCH\",\r\n                  headers: { \"Content-Type\": \"application/json\" },\r\n                  body: JSON.stringify({\r\n                   "
+        "body": "fetch(`/api/admin/users/${editExternalRow.userId}`, {\r\n                  method: \"PATCH\",\r\n                  headers: { \"Content-Type\": \"application/json\" },\r\n                  body: JSON.stringify({\r\n                    action: \"update_external_access\",\r\n                    externalRoleType: editExternalRoleType,\r\n                    externalFirmName: editExternalFirmName.trim(),\r\n                    accessExpiresAt: editExternalExpiresAt || null,\r\n                    externalScopes: editExternalScopes,\r\n                  }),\r\n                })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "ce3229b154da1d3893736aaa62366186e6175600e3578b6f56aefff8eba9b74b",
+    "review": "Admin console loads the mounted section catalog; closed dropdown effects do not fetch.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/settings/BrandingSettingsPanel.tsx",
@@ -1674,22 +1868,25 @@
     "requests": [
       {
         "line": 420,
-        "call": "fetch(\"/api/admin/branding/logo\", {\r\n    method: \"POST\",\r\n    ...(await staffFetchInit()),\r\n    body: formData,\r\n  })"
+        "body": "fetch(\"/api/admin/branding/logo\", {\r\n    method: \"POST\",\r\n    ...(await staffFetchInit()),\r\n    body: formData,\r\n  })"
       },
       {
         "line": 546,
-        "call": "fetch(\"/api/admin/branding\", {\r\n        ...(await staffFetchInit()),\r\n        cache: \"no-store\",\r\n      })"
+        "body": "fetch(\"/api/admin/branding\", {\r\n        ...(await staffFetchInit()),\r\n        cache: \"no-store\",\r\n      })"
       },
       {
         "line": 734,
-        "call": "fetch(\"/api/admin/branding/background\", {\r\n          method: \"POST\",\r\n          ...(await staffFetchInit()),\r\n          body: bgFormData,\r\n        })"
+        "body": "fetch(\"/api/admin/branding/background\", {\r\n          method: \"POST\",\r\n          ...(await staffFetchInit()),\r\n          body: bgFormData,\r\n        })"
       },
       {
         "line": 751,
-        "call": "fetch(\"/api/admin/branding\", {\r\n        method: \"PUT\",\r\n        ...saveInit,\r\n        body: JSON.stringify({\r\n          primaryColor: primaryHex,\r\n          secondaryColor: secondaryHex,\r\n          accentColor: accentHex"
+        "body": "fetch(\"/api/admin/branding\", {\r\n        method: \"PUT\",\r\n        ...saveInit,\r\n        body: JSON.stringify({\r\n          primaryColor: primaryHex,\r\n          secondaryColor: secondaryHex,\r\n          accentColor: accentHex,\r\n          welcomeHeadline: headline,\r\n          welcomeSubtitle: subtitle,\r\n          signupHeadline,\r\n          signupSubheadline,\r\n          authBackgroundImageUrl: nextBackgroundUrl,\r\n          logoUrl: nextLogoUrl,\r\n          loginLogoUrl: nextLoginLogoUrl,\r\n          signupLogoUrl: nextSignupLogoUrl,\r\n          faviconUrl: nextFaviconUrl,\r\n          primaryFont: primaryFontId,\r\n          headingFont: headingFontId,\r\n          bodyFont: bodyFontId,\r\n          baseFontSize: baseFontSizeId,\r\n          fontColor,\r\n          headingColor,\r\n          mutedTextColor,\r\n          buttonText,\r\n          buttonColor,\r\n        }),\r\n      })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "c4f179407adf23acaf3794329822d7ae8f7d423e893211d55dfc0860ea602037",
+    "review": "Branding preview tabs share the same editable branding payload; object URLs are revoked.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/settings/IntegrationsSettingsPanel.tsx",
@@ -1703,15 +1900,15 @@
     "requests": [
       {
         "line": 309,
-        "call": "fetch(\"/api/admin/integrations/api-keys\", { cache: \"no-store\" })"
+        "body": "fetch(\"/api/admin/integrations/api-keys\", { cache: \"no-store\" })"
       },
       {
         "line": 333,
-        "call": "fetch(\"/api/admin/integrations/api-keys\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ name: trimmed }),\r\n      })"
+        "body": "fetch(\"/api/admin/integrations/api-keys\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ name: trimmed }),\r\n      })"
       },
       {
         "line": 358,
-        "call": "fetch(`/api/admin/integrations/api-keys/${keyId}`, {\r\n        method: \"DELETE\",\r\n      })"
+        "body": "fetch(`/api/admin/integrations/api-keys/${keyId}`, {\r\n        method: \"DELETE\",\r\n      })"
       }
     ],
     "tabSignals": [
@@ -1739,7 +1936,10 @@
         "line": 597,
         "text": "{activeTab === \"all\" ? ("
       }
-    ]
+    ],
+    "sourceSha256": "578975341a5ec1c260b2e7ff4d2f4cee17d6b3ef06d3693b821b442eaeadca00",
+    "review": "Integration keys load only when this settings panel mounts; mutations are explicit user actions.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/settings/NotificationsSettingsPanel.tsx",
@@ -1757,14 +1957,17 @@
     "requests": [
       {
         "line": 133,
-        "call": "fetch(\"/api/admin/notification-settings\", { ...(await staffFetchInit()), cache: \"no-store\" })"
+        "body": "fetch(\"/api/admin/notification-settings\", { ...(await staffFetchInit()), cache: \"no-store\" })"
       },
       {
         "line": 204,
-        "call": "fetch(\"/api/admin/notification-settings\", {\r\n        ...(await staffFetchInit({ \"Content-Type\": \"application/json\" })), method: \"PUT\", body: JSON.stringify(draft),\r\n      })"
+        "body": "fetch(\"/api/admin/notification-settings\", {\r\n        ...(await staffFetchInit({ \"Content-Type\": \"application/json\" })), method: \"PUT\", body: JSON.stringify(draft),\r\n      })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "768abe71fdedc18e6255355877f11fb693424d5d104ead2fab7af2ab11730d91",
+    "review": "Notification settings load on panel mount; stale response is ignored and failed hydration disables Save.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/settings/ProfessionDocumentsPanel.tsx",
@@ -1814,66 +2017,74 @@
         "body": "useEffect(() => {\r\n    setResponsibleDraft(selectedDetailProfession?.responsibleParty ?? EMPTY_RESPONSIBLE_PARTY);\r\n  }, [selectedDetailProfession])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 1135,
+        "body": "Array.from(byKey.values())"
+      }
+    ],
     "requests": [
       {
         "line": 633,
-        "call": "fetch(\"/api/admin/profession-documents\", { cache: \"no-store\" })"
+        "body": "fetch(\"/api/admin/profession-documents\", { cache: \"no-store\" })"
       },
       {
         "line": 690,
-        "call": "fetch(\"/api/admin/assessment-settings\", { cache: \"no-store\" })"
+        "body": "fetch(\"/api/admin/assessment-settings\", { cache: \"no-store\" })"
       },
       {
         "line": 946,
-        "call": "fetch(\"/api/admin/tenant-industries\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ industryKey: industryToAdd, ...(options?.metadata ? { description"
+        "body": "fetch(\"/api/admin/tenant-industries\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ industryKey: industryToAdd, ...(options?.metadata ? { description: options.metadata.description, iconId: options.metadata.iconId } : {}) }),\r\n      })"
       },
       {
         "line": 980,
-        "call": "fetch(\"/api/admin/professions\", {\r\n      method: \"POST\",\r\n      headers: { \"Content-Type\": \"application/json\" },\r\n      body: JSON.stringify(body),\r\n    })"
+        "body": "fetch(\"/api/admin/professions\", {\r\n      method: \"POST\",\r\n      headers: { \"Content-Type\": \"application/json\" },\r\n      body: JSON.stringify(body),\r\n    })"
       },
       {
         "line": 1011,
-        "call": "fetch(\"/api/admin/professions\", {\r\n          method: \"POST\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ name, industryKey: value.industryKey }),\r\n        })"
+        "body": "fetch(\"/api/admin/professions\", {\r\n          method: \"POST\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ name, industryKey: value.industryKey }),\r\n        })"
       },
       {
         "line": 1054,
-        "call": "fetch(`/api/admin/tenant-industries?industryKey=${encodeURIComponent(key)}`, { method: \"DELETE\" })"
+        "body": "fetch(`/api/admin/tenant-industries?industryKey=${encodeURIComponent(key)}`, { method: \"DELETE\" })"
       },
       {
         "line": 1073,
-        "call": "fetch(\"/api/admin/tenant-industries\", {\r\n        method: \"PATCH\", headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ industryKey: value.industryKey, description: value.description, iconId: v"
+        "body": "fetch(\"/api/admin/tenant-industries\", {\r\n        method: \"PATCH\", headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ industryKey: value.industryKey, description: value.description, iconId: value.iconId }),\r\n      })"
       },
       {
         "line": 1189,
-        "call": "fetch(\"/api/admin/professions\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify(body),\r\n      })"
+        "body": "fetch(\"/api/admin/professions\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify(body),\r\n      })"
       },
       {
         "line": 1265,
-        "call": "fetch(\"/api/admin/assessment-settings\", {\r\n      method: \"PUT\",\r\n      headers: { \"Content-Type\": \"application/json\" },\r\n      body: JSON.stringify({ catalog: nextCatalog }),\r\n    })"
+        "body": "fetch(\"/api/admin/assessment-settings\", {\r\n      method: \"PUT\",\r\n      headers: { \"Content-Type\": \"application/json\" },\r\n      body: JSON.stringify({ catalog: nextCatalog }),\r\n    })"
       },
       {
         "line": 1313,
-        "call": "fetch(\"/api/admin/professions\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          name: value.name,\r\n          industryKey: industryKeyForCrea"
+        "body": "fetch(\"/api/admin/professions\", {\r\n        method: \"POST\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          name: value.name,\r\n          industryKey: industryKeyForCreate,\r\n        }),\r\n      })"
       },
       {
         "line": 1367,
-        "call": "fetch(`/api/admin/professions/${editingProfessionId}`, {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ name }),\r\n      })"
+        "body": "fetch(`/api/admin/professions/${editingProfessionId}`, {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ name }),\r\n      })"
       },
       {
         "line": 1390,
-        "call": "fetch(`/api/admin/professions/${profession.id}`, { method: \"DELETE\" })"
+        "body": "fetch(`/api/admin/professions/${profession.id}`, { method: \"DELETE\" })"
       },
       {
         "line": 1478,
-        "call": "fetch(\r\n        `/api/admin/professions/${encodeURIComponent(selectedDetailProfession.id)}`,\r\n        {\r\n          method: \"PATCH\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.string"
+        "body": "fetch(\r\n        `/api/admin/professions/${encodeURIComponent(selectedDetailProfession.id)}`,\r\n        {\r\n          method: \"PATCH\",\r\n          headers: { \"Content-Type\": \"application/json\" },\r\n          body: JSON.stringify({ responsibleParty: responsibleDraft }),\r\n        }\r\n      )"
       },
       {
         "line": 1513,
-        "call": "fetch(\"/api/admin/profession-documents\", {\r\n        method: \"PUT\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          professionId: selectedId,\r\n          documents: docu"
+        "body": "fetch(\"/api/admin/profession-documents\", {\r\n        method: \"PUT\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({\r\n          professionId: selectedId,\r\n          documents: documents.map((doc) => ({\r\n            id: doc.id,\r\n            name: doc.name,\r\n            documentKind: doc.documentKind,\r\n            isRequired: doc.isRequired,\r\n            hasExpiration: doc.hasExpiration,\r\n          })),\r\n        }),\r\n      })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "36c04f0d83b98c0b85bc4df017de12e8472d96717b85dd842d3fc3b842c8ebcd",
+    "review": "Assessment options support the visible linked-assessment column and editor, so the shared catalog is retained.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/tickets/TicketsSubNav.tsx",
@@ -1889,7 +2100,10 @@
         "line": 37,
         "text": "<Link key={tab.id} href={tab.href} className={tabClass(activeTab === tab.id)}>"
       }
-    ]
+    ],
+    "sourceSha256": "229ab414f544bad1bcf1043a55b3b668f2524d30bf020aab6664daa5d6893a74",
+    "review": "Ticket sub-navigation has no requests of its own.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/workers/[id]/profile/AdminWorkerProfileClient.tsx",
@@ -1899,27 +2113,27 @@
         "body": "useEffect(() => {\r\n    if (open) setValue(initialValue);\r\n  }, [open, initialValue])"
       },
       {
-        "line": 352,
-        "body": "useEffect(() => {\r\n    let alive = true;\r\n    setLoading(true);\r\n    setError(null);\r\n    void (async () => {\r\n      try {\r\n        await load();\r\n      } catch (err) {\r\n        if (alive) setError(err instanceof Error ? err.message : \"Could not load worker profile.\");\r\n      } finally {\r\n        if (alive) setLoading(false);\r\n      }\r\n    })();\r\n    return () => {\r\n      alive = false;\r\n    };\r\n  }, [load])"
+        "line": 367,
+        "body": "useEffect(() => {\r\n    const generation = loadGeneration;\r\n    let alive = true;\r\n    setLoading(true);\r\n    setError(null);\r\n    void (async () => {\r\n      try {\r\n        await load();\r\n      } catch (err) {\r\n        if (alive) setError(err instanceof Error ? err.message : \"Could not load worker profile.\");\r\n      } finally {\r\n        if (alive) setLoading(false);\r\n      }\r\n    })();\r\n    return () => {\r\n      alive = false;\r\n      ++generation.current;\r\n    };\r\n  }, [load])"
       }
     ],
     "queries": [],
     "requests": [
       {
         "line": 248,
-        "call": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ workerId, field: \"about_me\", value: value.trim() }),\r\n      })"
+        "body": "fetch(\"/api/admin/worker-profile\", {\r\n        method: \"PATCH\",\r\n        headers: { \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ workerId, field: \"about_me\", value: value.trim() }),\r\n      })"
       },
       {
-        "line": 329,
-        "call": "fetchStaffDetailJson<WorkerProfilePayload & { error?: string }>(\r\n        workerProfileApiUrl(workerId),\r\n        bust ? { bust: true } : undefined\r\n      )"
+        "line": 332,
+        "body": "fetchStaffDetailJson<WorkerProfilePayload & { error?: string }>(\r\n        workerProfileApiUrl(workerId),\r\n        bust ? { bust: true } : undefined\r\n      )"
       },
       {
-        "line": 333,
-        "call": "fetchStaffDetailJson<WorkerAccountOverviewPayload & { error?: string }>(\r\n        `/api/admin/worker-account-overview?workerId=${encodeURIComponent(workerId)}`,\r\n        { ttlMs: 0, bust }\r\n      )"
+        "line": 339,
+        "body": "fetchStaffDetailJson<WorkerAccountOverviewPayload & { error?: string }>(\r\n        `/api/admin/worker-account-overview?workerId=${encodeURIComponent(workerId)}`,\r\n        { bust }\r\n      )"
       },
       {
-        "line": 337,
-        "call": "fetchStaffDetailJson<{ workers?: EmploymentWorkerRecord[] }>(\r\n        `/api/admin/employment-workers?candidateId=${encodeURIComponent(workerId)}`,\r\n        { ttlMs: 0, bust }\r\n      )"
+        "line": 343,
+        "body": "fetchStaffDetailJson<{ workers?: EmploymentWorkerRecord[] }>(\r\n        `/api/admin/employment-workers?candidateId=${encodeURIComponent(workerId)}`,\r\n        { bust }\r\n      )"
       }
     ],
     "tabSignals": [
@@ -1959,7 +2173,10 @@
         "line": 1007,
         "text": "{activeTab === \"activity\" ? ("
       }
-    ]
+    ],
+    "sourceSha256": "ca728b08b9fbbce47dcc9d4b01e91116b452fd3cf9d0c24341e929201b35f0d9",
+    "review": "Core worker profile renders independently of optional overview/employment requests; localized summary failures.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/admin_recruiter/workers/components/AdminWorkerAccountShell.tsx",
@@ -1973,7 +2190,7 @@
     "requests": [
       {
         "line": 24,
-        "call": "fetch(\r\n      `/api/admin/worker-account-overview?workerId=${encodeURIComponent(workerId)}`,\r\n      { cache: \"no-store\" }\r\n    )"
+        "body": "fetch(\r\n      `/api/admin/worker-account-overview?workerId=${encodeURIComponent(workerId)}`,\r\n      { cache: \"no-store\" }\r\n    )"
       }
     ],
     "tabSignals": [
@@ -1981,7 +2198,10 @@
         "line": 66,
         "text": "activeTab=\"overview\""
       }
-    ]
+    ],
+    "sourceSha256": "7e3d1da75d673e63268a254ec6f1debf73f50e1bc696a493cd200cd661a18de0",
+    "review": "Account shell shares overview across its visible layout; broad overview and stale-response generation handling remain open.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/applicant-dashboard/(worker-account)/layout.tsx",
@@ -1997,7 +2217,10 @@
         "line": 29,
         "text": "return <WorkerAccountShell activeTab={activeTab}>{children}</WorkerAccountShell>;"
       }
-    ]
+    ],
+    "sourceSha256": "e1642a16d382358c8afdaa2183aee575871a4a25bff9c54444263edaf7c0f2e0",
+    "review": "Worker-account layout composes shared shell; positive worker-role runtime unavailable.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/applicant-dashboard/schedule/page.tsx",
@@ -2012,34 +2235,34 @@
       },
       {
         "line": 156,
-        "body": "useEffect(() => {\r\n    if (!sessionReady || !session) return;\r\n    const controller = new AbortController();\r\n    setError(null);\r\n    const calendarOnly = activeTab === \"schedule\" && scheduleView === \"calendar\";\r\n    setDataLoading(!calendarOnly);\r\n    if (calendarOnly) return () => controller.abort();\r\n\r\n    void (async () => {\r\n      try {\r\n        const headers = await authHeaders();\r\n        if (!headers || controller.signal.aborted) return;\r\n        if (activeTab === \"notes\") {\r\n          await loadNotes(headers, controller.signal);\r\n        } else if (activeTab === \"timesheets\") {\r\n          await loadAttendance(headers, controller.signal);\r\n        } else {\r\n          await Promise.all([\r\n            loadAppointments(headers, controller.signal),\r\n            loadAttendance(headers, controller.signal),\r\n          ]);\r\n        }\r\n      } catch (err) {\r\n        if (!controller.signal.aborted) {\r\n          setError(err instanceof Error ? err.message : \"Could not load schedule.\");\r\n        }\r\n      } finally {\r\n        if (!controller.signal.aborted) setDataLoading(false);\r\n      "
+        "body": "useEffect(() => {\r\n    if (!sessionReady || !session) return;\r\n    const controller = new AbortController();\r\n    setError(null);\r\n    const calendarOnly = activeTab === \"schedule\" && scheduleView === \"calendar\";\r\n    setDataLoading(!calendarOnly);\r\n    if (calendarOnly) return () => controller.abort();\r\n\r\n    void (async () => {\r\n      try {\r\n        const headers = await authHeaders();\r\n        if (!headers || controller.signal.aborted) return;\r\n        if (activeTab === \"notes\") {\r\n          await loadNotes(headers, controller.signal);\r\n        } else if (activeTab === \"timesheets\") {\r\n          await loadAttendance(headers, controller.signal);\r\n        } else {\r\n          await Promise.all([\r\n            loadAppointments(headers, controller.signal),\r\n            loadAttendance(headers, controller.signal),\r\n          ]);\r\n        }\r\n      } catch (err) {\r\n        if (!controller.signal.aborted) {\r\n          setError(err instanceof Error ? err.message : \"Could not load schedule.\");\r\n        }\r\n      } finally {\r\n        if (!controller.signal.aborted) setDataLoading(false);\r\n      }\r\n    })();\r\n    return () => controller.abort();\r\n  }, [authHeaders, session, sessionReady, activeTab, scheduleView, loadAppointments, loadNotes, loadAttendance])"
       }
     ],
     "queries": [],
     "requests": [
       {
         "line": 108,
-        "call": "fetch(\"/api/applicant-portal/appointments\", {\r\n      headers,\r\n      cache: \"no-store\",\r\n      signal,\r\n    })"
+        "body": "fetch(\"/api/applicant-portal/appointments\", {\r\n      headers,\r\n      cache: \"no-store\",\r\n      signal,\r\n    })"
       },
       {
         "line": 125,
-        "call": "fetch(\"/api/applicant-portal/notes\", {\r\n        headers,\r\n        cache: \"no-store\",\r\n        signal,\r\n      })"
+        "body": "fetch(\"/api/applicant-portal/notes\", {\r\n        headers,\r\n        cache: \"no-store\",\r\n        signal,\r\n      })"
       },
       {
         "line": 143,
-        "call": "fetch(\"/api/applicant-portal/attendance\", {\r\n      headers,\r\n      cache: \"no-store\",\r\n      signal,\r\n    })"
+        "body": "fetch(\"/api/applicant-portal/attendance\", {\r\n      headers,\r\n      cache: \"no-store\",\r\n      signal,\r\n    })"
       },
       {
         "line": 199,
-        "call": "fetch(\"/api/applicant-portal/appointments\", {\r\n        method: \"POST\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ slotId: selectedSlotId }),\r\n      })"
+        "body": "fetch(\"/api/applicant-portal/appointments\", {\r\n        method: \"POST\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ slotId: selectedSlotId }),\r\n      })"
       },
       {
         "line": 228,
-        "call": "fetch(\"/api/applicant-portal/appointments\", {\r\n        method: \"PATCH\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ appointmentId: appointment.id, reason: resched"
+        "body": "fetch(\"/api/applicant-portal/appointments\", {\r\n        method: \"PATCH\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ appointmentId: appointment.id, reason: rescheduleReason }),\r\n      })"
       },
       {
         "line": 297,
-        "call": "fetch(\"/api/applicant-portal/attendance\", {\r\n        method: \"POST\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ action, location }),\r\n      })"
+        "body": "fetch(\"/api/applicant-portal/attendance\", {\r\n        method: \"POST\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ action, location }),\r\n      })"
       }
     ],
     "tabSignals": [
@@ -2087,7 +2310,10 @@
         "line": 362,
         "text": ") : activeTab === \"timesheets\" ? ("
       }
-    ]
+    ],
+    "sourceSha256": "13a76de7970470a7f1021749b0ae6e6f6da01a7a07c3b4d3563c65b18568edf1",
+    "review": "Schedule notes, timesheets and calendar branches load only active data; requests abort on tab change.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/components/applicant-portal/ApplicantChatClient.tsx",
@@ -2098,7 +2324,7 @@
       },
       {
         "line": 114,
-        "body": "useEffect(() => {\r\n    if (directOnly || !sessionReady || !applicantWorkerId || activeTab !== \"group\") return;\r\n\r\n    let alive = true;\r\n    const controller = new AbortController();\r\n    setGroupsLoading(true);\r\n    setGroupsError(null);\r\n\r\n    void (async () => {\r\n      try {\r\n        const headers = await authHeaders();\r\n        if (!headers || !alive) return;\r\n        const res = await fetch(\"/api/applicant-portal/groups\", { headers, cache: \"no-store\", signal: controller.signal });\r\n        const payload = (await res.json().catch(() => ({}))) as {\r\n          groups?: AssignedGroup[];\r\n          error?: string;\r\n        };\r\n        if (!res.ok) throw new Error(payload.error || \"Could not load group chats.\");\r\n        if (!alive) return;\r\n        const items = payload.groups ?? [];\r\n        setGroups(items);\r\n        setSelectedGroupId((current) => current ?? items[0]?.id ?? null);\r\n      } catch (err) {\r\n        if (alive) setGroupsError(err instanceof Error ? err.message : \"Could not load group chats.\");\r\n      } finally {\r\n        if (alive) setGroupsLoading(false);\r\n      }\r\n  "
+        "body": "useEffect(() => {\r\n    if (directOnly || !sessionReady || !applicantWorkerId || activeTab !== \"group\") return;\r\n\r\n    let alive = true;\r\n    const controller = new AbortController();\r\n    setGroupsLoading(true);\r\n    setGroupsError(null);\r\n\r\n    void (async () => {\r\n      try {\r\n        const headers = await authHeaders();\r\n        if (!headers || !alive) return;\r\n        const res = await fetch(\"/api/applicant-portal/groups\", { headers, cache: \"no-store\", signal: controller.signal });\r\n        const payload = (await res.json().catch(() => ({}))) as {\r\n          groups?: AssignedGroup[];\r\n          error?: string;\r\n        };\r\n        if (!res.ok) throw new Error(payload.error || \"Could not load group chats.\");\r\n        if (!alive) return;\r\n        const items = payload.groups ?? [];\r\n        setGroups(items);\r\n        setSelectedGroupId((current) => current ?? items[0]?.id ?? null);\r\n      } catch (err) {\r\n        if (alive) setGroupsError(err instanceof Error ? err.message : \"Could not load group chats.\");\r\n      } finally {\r\n        if (alive) setGroupsLoading(false);\r\n      }\r\n    })();\r\n\r\n    return () => {\r\n      alive = false;\r\n      controller.abort();\r\n    };\r\n  }, [applicantWorkerId, authHeaders, directOnly, sessionReady, activeTab])"
       },
       {
         "line": 149,
@@ -2109,7 +2335,7 @@
     "requests": [
       {
         "line": 126,
-        "call": "fetch(\"/api/applicant-portal/groups\", { headers, cache: \"no-store\", signal: controller.signal })"
+        "body": "fetch(\"/api/applicant-portal/groups\", { headers, cache: \"no-store\", signal: controller.signal })"
       }
     ],
     "tabSignals": [
@@ -2145,7 +2371,10 @@
         "line": 295,
         "text": "{activeTab === \"recruiter\" ? ("
       }
-    ]
+    ],
+    "sourceSha256": "03c4e83e7c8793cbb78a6d5bd1f8052bf90ff0055de0368616325afd37176741",
+    "review": "Applicant Group chat fetches only for active Group; direct-only mode skips it and cleanup aborts.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/components/applicant-portal/ApplicantPortalSidebar.tsx",
@@ -2167,9 +2396,17 @@
         "body": "useEffect(() => {\r\n    if (!mobileOpen) setSidebarHovered(false);\r\n  }, [mobileOpen])"
       }
     ],
-    "queries": [],
+    "queries": [
+      {
+        "line": 233,
+        "body": "Array.from(new Set([...prev, ...activeParents]))"
+      }
+    ],
     "requests": [],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "fc1afc3b1546a06ba6c4d39ee57c6a2d6718e5a294925758701032209de48fc1",
+    "review": "Sidebar navigation derives visibility from portal context; no independent tab dataset loader.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/components/applicant-portal/ApplicantPortalTabs.tsx",
@@ -2189,7 +2426,10 @@
         "line": 22,
         "text": "const active = activeTab === tab.id;"
       }
-    ]
+    ],
+    "sourceSha256": "18ae50d1386818fa5d888d4d6a108a8e9f086887150c208492e57b3090ad567f",
+    "review": "Tab navigation only; content behavior belongs to routed children.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/components/applicant-portal/ApplicantProfileTab.tsx",
@@ -2225,7 +2465,10 @@
         "line": 54,
         "text": "if (activeTab === \"account\") {"
       }
-    ]
+    ],
+    "sourceSha256": "0e3bd0bb6e25fb1975dbd35a931d99458d33541e4d466bc77728df7be68e500b",
+    "review": "Profile tab consumes its supplied profile; no independent fetch in this component.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/components/applicant-portal/WorkerAccountShell.tsx",
@@ -2239,7 +2482,7 @@
     "requests": [
       {
         "line": 23,
-        "call": "fetch(\"/api/applicant-portal/account-overview\", {\r\n      headers,\r\n      cache: \"no-store\",\r\n    })"
+        "body": "fetch(\"/api/applicant-portal/account-overview\", {\r\n      headers,\r\n      cache: \"no-store\",\r\n    })"
       }
     ],
     "tabSignals": [
@@ -2255,7 +2498,10 @@
         "line": 81,
         "text": "activeTab={activeTab}"
       }
-    ]
+    ],
+    "sourceSha256": "f0c134e9537bdcd22e77c1eeebc0e71a7235fa06d1fc7fbaa4b88d8d71aa384a",
+    "review": "Shared account overview is retained across tab navigation; account/session switching needs a verified worker-role scenario.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/components/applicant-portal/WorkerAccountShellLayout.tsx",
@@ -2275,7 +2521,10 @@
         "line": 88,
         "text": "<WorkerAccountTabNav activeTab={activeTab} />"
       }
-    ]
+    ],
+    "sourceSha256": "d36f4e88316823c83c2ed13f6b41fcd09a34711f58abb1e0a7dd83d4621c7c8f",
+    "review": "Layout presentation consumes shared overview; no separate query.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/components/applicant-portal/WorkerAccountTabNav.tsx",
@@ -2295,7 +2544,10 @@
         "line": 29,
         "text": ": activeTab;"
       }
-    ]
+    ],
+    "sourceSha256": "0d89fe05a6bded49b1176517219fde0e213963445c03484411cbe1b9378a23b4",
+    "review": "Navigation-only account tab links.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/components/applicant-portal/WorkerJobsTab.tsx",
@@ -2317,18 +2569,21 @@
     "requests": [
       {
         "line": 624,
-        "call": "fetch(`/api/public/jobs?${params}`, { cache: \"no-store\" })"
+        "body": "fetch(`/api/public/jobs?${params}`, { cache: \"no-store\" })"
       },
       {
         "line": 625,
-        "call": "fetch(applicantPortalApiPath(\"/api/applicant-portal/applications\"), {\r\n          headers,\r\n          cache: \"no-store\",\r\n        })"
+        "body": "fetch(applicantPortalApiPath(\"/api/applicant-portal/applications\"), {\r\n          headers,\r\n          cache: \"no-store\",\r\n        })"
       },
       {
         "line": 795,
-        "call": "fetch(applicantPortalApiPath(\"/api/applicant-portal/jobs/apply\"), {\r\n        method: \"POST\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ jobToken: applyJob.token,"
+        "body": "fetch(applicantPortalApiPath(\"/api/applicant-portal/jobs/apply\"), {\r\n        method: \"POST\",\r\n        headers: { ...headers, \"Content-Type\": \"application/json\" },\r\n        body: JSON.stringify({ jobToken: applyJob.token, workLocation: applyLocation }),\r\n      })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "801a272f280c700640177cab8e4347a97d0b0779cc09d3cf99812f6bfb1f8f6e",
+    "review": "Jobs and own applications jointly support visible Applied labels and cards; retaining both preserves behavior.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/application/components/applicant-portal/WorkerTicketsSubNav.tsx",
@@ -2344,14 +2599,20 @@
         "line": 38,
         "text": "<Link key={tab.id} href={tab.href} className={tabClass(activeTab === tab.id)}>"
       }
-    ]
+    ],
+    "sourceSha256": "6df3e9ae33822869e19ceb5dad113c937e062297694db51ac45fa16725187828",
+    "review": "Worker ticket navigation only.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/braas-hr/dashboard/onboarding-flows/page.tsx",
     "effects": [],
     "queries": [],
     "requests": [],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "4860a69330294d7fa978236b9da7ec8e8682dca1eb2f4e738adeec3d27bbd5db",
+    "review": "Onboarding-flows route delegates to the extracted OnboardingFlowsPage client; wrapper alone is not a pass.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/components/workflow-builder/StepsSettingsPanel.tsx",
@@ -2367,7 +2628,10 @@
     ],
     "queries": [],
     "requests": [],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "a05b08105aa271cc8071357549be5757413a448dca2a6105ae7f01d1e954a81f",
+    "review": "Local workflow field drafts; no network activity in these effects.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/components/workflow-builder/step-preview/preview-ui.tsx",
@@ -2379,7 +2643,10 @@
     ],
     "queries": [],
     "requests": [],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "9c73cc26db33df9cc3eed8016da9f8b5c41a6ead370da7b8e3731e6a4502104e",
+    "review": "Local preview phase selection; no network activity in this component.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   },
   {
     "file": "app/godadmin/industry-prompts/[industryKey]/page.tsx",
@@ -2397,13 +2664,16 @@
     "requests": [
       {
         "line": 146,
-        "call": "fetch(\r\n        `/api/godadmin/industry-prompts?industryKey=${encodeURIComponent(industryKey)}&variantKey=${encodeURIComponent(variantKey)}`,\r\n        { cache: \"no-store\", headers: await authHeaders() }\r\n      )"
+        "body": "fetch(\r\n        `/api/godadmin/industry-prompts?industryKey=${encodeURIComponent(industryKey)}&variantKey=${encodeURIComponent(variantKey)}`,\r\n        { cache: \"no-store\", headers: await authHeaders() }\r\n      )"
       },
       {
         "line": 223,
-        "call": "fetch(\"/api/godadmin/industry-prompts\", {\r\n        method: \"POST\",\r\n        headers: {\r\n          ...(await authHeaders()),\r\n          \"Content-Type\": \"application/json\",\r\n        },\r\n        body: JSON.stringify({ actio"
+        "body": "fetch(\"/api/godadmin/industry-prompts\", {\r\n        method: \"POST\",\r\n        headers: {\r\n          ...(await authHeaders()),\r\n          \"Content-Type\": \"application/json\",\r\n        },\r\n        body: JSON.stringify({ action, ...extra }),\r\n      })"
       }
     ],
-    "tabSignals": []
+    "tabSignals": [],
+    "sourceSha256": "06dae4577c5eaad840f556aa91e9c59f2588db58fe0df5dfc0cdac3eb3b41bb9",
+    "review": "God Admin industry prompts load only on this route; positive God Admin runtime unavailable.",
+    "reviewScope": "Source dependency review; runtime outcomes recorded separately. This does not certify every interaction or role."
   }
 ]
