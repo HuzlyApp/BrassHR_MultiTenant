@@ -1,4 +1,6 @@
 "use client";
+
+import { useRememberCachedRoute } from "@/lib/caching/cached-route";
 import { usePageScroll } from "@/lib/caching/use-page-scroll";
 import { ApiQueryError, fetchQueryJson, useApplicationQuery, useCachedPageState, useInvalidateApplicationResource } from "@/lib/caching/application-query";
 
@@ -258,6 +260,7 @@ const departmentsQuery = useApplicationQuery<{ departments?: Array<{ id: string;
     return result.workers ?? [];
   }, !activeSearch && !showArchived ? initialWorkers ?? undefined : undefined);
   const workers = useMemo(() => directoryQuery.data?.map(mapApiWorkerToRow) ?? [], [directoryQuery.data]);
+  useRememberCachedRoute("workers", directoryKey, WorkersPageClient);
   const loading = directoryQuery.isLoading;
   const loadWorkers = useInvalidateApplicationResource("workers");
   usePageScroll(Boolean(directoryQuery.data));

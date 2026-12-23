@@ -1,5 +1,7 @@
 "use client";
 
+import { useRememberCachedRoute } from "@/lib/caching/cached-route";
+
 import { useEffect, useMemo, useState } from "react";
 import { useApplicationQuery, useCachedPageState, useInvalidateApplicationResource } from "@/lib/caching/application-query";
 import { usePageScroll } from "@/lib/caching/use-page-scroll";
@@ -355,6 +357,7 @@ export default function FacilitiesPage() {
   if (clientId) facilityParams.set("client", clientId);
   if (showArchived) facilityParams.set("archived", "1");
   const facilityQuery = useApplicationQuery<{ facilities?: FacilityManagementItem[] }>("facilities", `/api/admin/facilities?${facilityParams}`);
+  useRememberCachedRoute("facilities", `/api/admin/facilities?${facilityParams}`, FacilitiesPage);
   const facilities = useMemo(() => facilityQuery.data?.facilities ?? [], [facilityQuery.data?.facilities]);
   const loadingFacilities = facilityQuery.isLoading;
   usePageScroll(Boolean(facilityQuery.data));
