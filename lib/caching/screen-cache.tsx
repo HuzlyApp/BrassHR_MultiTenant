@@ -207,7 +207,10 @@ export function useScreenState<T>(
   }, [client, enabled, key]);
   const set = useCallback(
     (next: SetStateAction<T>) => {
-      if (!mounted.current || (enabled && generation !== readGeneration()))
+      if (
+        !mounted.current ||
+        (data && enabled && generation !== readGeneration())
+      )
         return;
       if (!enabled) {
         setLocal(next);

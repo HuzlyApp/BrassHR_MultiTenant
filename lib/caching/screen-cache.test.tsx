@@ -227,6 +227,9 @@ it("observes only successful same-origin writes and leaves read-only search POST
     await window.fetch("/api/admin/jobs/one", { method: "PATCH" });
     await window.fetch("/api/search-workers", { method: "POST" });
     await window.fetch("/api/admin/jobs");
+    await window.fetch("/api/admin/reports/team-productivity/sessions", {
+      method: "POST",
+    });
     await window.fetch("https://example.com/api/admin/jobs", {
       method: "POST",
     });
@@ -298,4 +301,26 @@ it("accepts newer server seed on the real page without replaying older captured 
     wrapper,
   });
   expect(screen.getByText("New seed")).toBeTruthy();
+});
+
+it("does not drop UI input when a read-generation invalidation has just occurred", async () => {
+  const { invalidateApplicationResources } =
+    await import("./application-query");
+  let change!: (value: string) => void;
+  function Filter() {
+    const [value, setValue] = useScreenState("Filter.value", "");
+    useEffect(() => {
+      change = setValue;
+    }, [setValue]);
+    return <p>{value || "Empty filter"}</p>;
+  }
+  const FilterPage = withScreenCache("reports", Filter, null);
+  const { client, wrapper } = setup();
+  render(<FilterPage />, { wrapper });
+  const prior = change;
+  await act(async () => {
+    await invalidateApplicationResources(client, testScope, "reports", false);
+    prior("Typed filter");
+  });
+  expect(screen.getByText("Typed filter")).toBeTruthy();
 });
