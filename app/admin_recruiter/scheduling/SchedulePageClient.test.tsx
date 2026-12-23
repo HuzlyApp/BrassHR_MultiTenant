@@ -860,8 +860,8 @@ it("shows every created shift field in View Shift and Edit Shift", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Edit Shift" }));
   expect(screen.getByRole("heading", { name: "Edit Shift" })).toBeInTheDocument();
   expect(screen.getByDisplayValue("Night RN")).toBeInTheDocument();
-  expect(screen.getByDisplayValue("32")).toBeInTheDocument();
-  expect(screen.getByDisplayValue("58")).toBeInTheDocument();
+  expect(screen.queryByDisplayValue("32")).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue("58")).not.toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Unpaid break" })).toHaveValue("30");
   expect(screen.getByLabelText("Paid hours")).toHaveTextContent("8.5 h");
   expect(screen.getByRole("button", { name: "Mon" })).toHaveAttribute("aria-pressed", "true");
@@ -879,8 +879,8 @@ it("shows every created shift field in View Shift and Edit Shift", async () => {
   expect(within(view).getByText("ICU")).toBeInTheDocument();
   expect(within(view).getByText("30 min")).toBeInTheDocument();
   expect(within(view).getByText("8.5 h")).toBeInTheDocument();
-  expect(within(view).getByText("$32/hr")).toBeInTheDocument();
-  expect(within(view).getByText("$58/hr")).toBeInTheDocument();
+  expect(within(view).queryByText("$32/hr")).not.toBeInTheDocument();
+  expect(within(view).queryByText("$58/hr")).not.toBeInTheDocument();
   expect(within(view).getByText("Weekly")).toBeInTheDocument();
   expect(within(view).getByText("Mon, Wed")).toBeInTheDocument();
   expect(within(view).getByText("Next 4 weeks")).toBeInTheDocument();
@@ -911,7 +911,7 @@ it("shows every created shift field in View Shift and Edit Shift", async () => {
   });
 });
 
-it("stores create-shift details including break, tags, rates, and repeat", async () => {
+it("stores create-shift details including break, tags, and repeat without rate inputs", async () => {
   render(<SchedulePageClient />);
   await screen.findByRole("status");
   fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
@@ -934,8 +934,8 @@ it("stores create-shift details including break, tags, rates, and repeat", async
   fireEvent.keyDown(taskInput, { key: "Enter" });
   fireEvent.click(screen.getByRole("radio", { name: "Blue shift color" }));
   fireEvent.change(screen.getByPlaceholderText("Optional shift notes"), { target: { value: "Park in lot B" } });
-  fireEvent.change(screen.getByPlaceholderText("e.g. 25.00"), { target: { value: "28" } });
-  fireEvent.change(screen.getByPlaceholderText("e.g. 58.00"), { target: { value: "46" } });
+  expect(screen.queryByPlaceholderText("e.g. 25.00")).not.toBeInTheDocument();
+  expect(screen.queryByPlaceholderText("e.g. 58.00")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Create Shift" }));
 
   await waitFor(() => {
@@ -951,8 +951,6 @@ it("stores create-shift details including break, tags, rates, and repeat", async
       tasks: ["Report to the charge nurse on arrival"],
       color: "#155dfc",
       notes: "Park in lot B",
-      ratePerHour: 28,
-      billRatePerHour: 46,
     });
   });
 });

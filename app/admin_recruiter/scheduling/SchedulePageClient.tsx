@@ -280,11 +280,6 @@ function formatShiftDateLabel(value: string): string {
   });
 }
 
-function formatPayRate(rate: number | null): string {
-  if (rate == null || !Number.isFinite(rate)) return "—";
-  return `$${rate.toFixed(rate % 1 === 0 ? 0 : 2)}/hr`;
-}
-
 function formatListDayLabel(day: Date): string {
   const parts = getEasternParts(day);
   const month = formatEastern(day, { month: "short" }).toUpperCase();
@@ -518,8 +513,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [newShiftSlots, setNewShiftSlots] = useState(1);
   const [newShiftStartTime, setNewShiftStartTime] = useState("08:00");
   const [newShiftEndTime, setNewShiftEndTime] = useState("17:00");
-  const [newShiftRate, setNewShiftRate] = useState("");
-  const [newShiftBillRate, setNewShiftBillRate] = useState("");
   const [newShiftUnpaidBreak, setNewShiftUnpaidBreak] = useState<number>(0);
   const [newShiftRepeatRule, setNewShiftRepeatRule] = useState<ShiftRepeatRule | "">("");
   const [newShiftRepeatDays, setNewShiftRepeatDays] = useState<number[]>([]);
@@ -539,8 +532,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [editShiftDate, setEditShiftDate] = useState("");
   const [editShiftStartTime, setEditShiftStartTime] = useState("08:00");
   const [editShiftEndTime, setEditShiftEndTime] = useState("17:00");
-  const [editShiftRate, setEditShiftRate] = useState("");
-  const [editShiftBillRate, setEditShiftBillRate] = useState("");
   const [editShiftUnpaidBreak, setEditShiftUnpaidBreak] = useState<number>(0);
   const [editShiftRepeatRule, setEditShiftRepeatRule] = useState<ShiftRepeatRule | "">("");
   const [editShiftRepeatDays, setEditShiftRepeatDays] = useState<number[]>([]);
@@ -1328,9 +1319,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     setNewShiftTitle(prefill?.title ?? "");
     setNewShiftStartTime(prefill?.startTime ?? "08:00");
     setNewShiftEndTime(prefill?.endTime ?? "17:00");
-    setNewShiftRate("");
     setNewShiftNotes("");
-    setNewShiftBillRate("");
     setNewShiftUnpaidBreak(0);
     setNewShiftRepeatRule("");
     setNewShiftRepeatDays([]);
@@ -2524,7 +2513,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             ...baseInput,
             workDate: date,
             workerId: workerForSlot,
-            billRatePerHour: newShiftBillRate ? Number(newShiftBillRate) : null,
             unpaidBreakMinutes: newShiftUnpaidBreak,
             repeatRule: newShiftRepeatRule || (newShiftRepeatDays.length > 0 ? "Weekly" : null),
             repeatDays: newShiftRepeatDays,
@@ -2557,8 +2545,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       setAddShiftOpen(false);
       setNewShiftTitle("");
       setNewShiftNotes("");
-      setNewShiftRate("");
-      setNewShiftBillRate("");
       setNewShiftUnpaidBreak(0);
       setNewShiftRepeatRule("");
       setNewShiftRepeatDays([]);
@@ -2590,7 +2576,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       workDate: targetDates[0],
       startTime: newShiftStartTime,
       endTime: newShiftEndTime,
-      ratePerHour: newShiftRate ? Number(newShiftRate) : null,
+      ratePerHour: null,
       notes: newShiftNotes.trim() || null,
     };
     const validation = parseEmployeeScheduleShiftInput(baseInput);
@@ -2708,8 +2694,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     setEditShiftDate(shift.workDate.slice(0, 10));
     setEditShiftStartTime(toTimeInputValue(shift.startTime));
     setEditShiftEndTime(toTimeInputValue(shift.endTime));
-    setEditShiftRate(shift.ratePerHour == null ? "" : String(shift.ratePerHour));
-    setEditShiftBillRate(shift.billRatePerHour == null ? "" : String(shift.billRatePerHour));
     setEditShiftUnpaidBreak(shift.unpaidBreakMinutes ?? 0);
     setEditShiftRepeatRule(shift.repeatRule ?? "");
     setEditShiftRepeatDays(Array.isArray(shift.repeatDays) ? shift.repeatDays : []);
@@ -2772,7 +2756,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       workDate: editShiftDate,
       startTime: editShiftStartTime,
       endTime: editShiftEndTime,
-      ratePerHour: editShiftRate ? Number(editShiftRate) : null,
+      ratePerHour: selectedShift.ratePerHour ?? null,
       notes: editShiftNotes.trim() || null,
     };
     const validation = parseEmployeeScheduleShiftInput(input);
@@ -2825,7 +2809,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         body: JSON.stringify({
           id: selectedShift.id,
           ...input,
-          billRatePerHour: editShiftBillRate ? Number(editShiftBillRate) : null,
+          billRatePerHour: selectedShift.billRatePerHour ?? null,
           unpaidBreakMinutes: editShiftUnpaidBreak,
           repeatRule: editShiftRepeatRule || (editShiftRepeatDays.length > 0 ? "Weekly" : null),
           repeatDays: editShiftRepeatDays,
@@ -3840,24 +3824,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                   </div>
                   <div>
                     <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-                      Pay Rate
-                    </dt>
-                    <dd className="mt-1 text-sm font-medium text-[#0F172A]">
-                      {formatPayRate(selectedShift.ratePerHour)}
-                    </dd>
-                  </div>
-                  {!isSmb && canViewBilling ? (
-                    <div>
-                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
-                        Client bill rate
-                      </dt>
-                      <dd className="mt-1 text-sm font-medium text-[#0F172A]">
-                        {formatPayRate(selectedShift.billRatePerHour ?? null)}
-                      </dd>
-                    </div>
-                  ) : null}
-                  <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
                       Repeat rule
                     </dt>
                     <dd className="mt-1 text-sm font-medium text-[#0F172A]">
@@ -4112,38 +4078,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                   </div>
                 </div>
 
-                <div className={`grid grid-cols-1 gap-4 ${isSmb ? "" : "sm:grid-cols-2"}`}>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#334155]">
-                      Rate per Hour ($)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="e.g. 25.00"
-                      value={editShiftRate}
-                      onChange={(e) => setEditShiftRate(e.target.value)}
-                      className={modalTextFieldClassName}
-                    />
-                  </div>
-                  {!isSmb && canViewBilling ? (
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-[#334155]">
-                        Client bill rate ($/h)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="e.g. 58.00"
-                        value={editShiftBillRate}
-                        onChange={(e) => setEditShiftBillRate(e.target.value)}
-                        className={modalTextFieldClassName}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-
                 <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3">
                   <div className="text-xs font-semibold text-[#0F172A]">Repeat</div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -4297,7 +4231,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
               <div>
                 <h3 className="text-lg font-bold text-[#0F172A]">Post a Shift</h3>
                 <p className="text-xs text-[#64748B]">
-                  Just the essentials. Add repeat, notes, tags, or rates only if you need them.
+                  Just the essentials. Add repeat, notes, tags, tasks, or color only if you need them.
                 </p>
               </div>
               <button
@@ -4584,7 +4518,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                   <div>
                     <div className="text-xs font-semibold text-[#0F172A]">Add more shift details</div>
                     <div className="text-[11px] text-[#64748B]">
-                      Repeat days, notes, tags, tasks, color, pay &amp; bill rate overrides
+                      Repeat days, notes, tags, tasks, and color
                     </div>
                   </div>
                 </button>
@@ -4757,40 +4691,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                       onTaskDraftChange={setNewShiftTaskDraft}
                       onColorChange={setNewShiftColor}
                     />
-
-                    {/* Pay rate override + Bill rate override */}
-                    <div className={`grid grid-cols-1 gap-4 ${isSmb ? "" : "sm:grid-cols-2"}`}>
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-[#334155]">
-                          Rate per Hour ($)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          placeholder="e.g. 25.00"
-                          value={newShiftRate}
-                          onChange={(e) => setNewShiftRate(e.target.value)}
-                          className={modalTextFieldClassName}
-                        />
-                      </div>
-                      {!isSmb && canViewBilling ? (
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-[#334155]">
-                            Client bill rate ($/h)
-                          </label>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            placeholder="e.g. 58.00"
-                            value={newShiftBillRate}
-                            onChange={(e) => setNewShiftBillRate(e.target.value)}
-                            className={modalTextFieldClassName}
-                          />
-                        </div>
-                      ) : null}
-                    </div>
                   </div>
                 ) : null}
               </div>
@@ -4874,7 +4774,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           availability={availability}
           siteLabel={siteTerms.one}
           isSmb={isSmb}
-          canViewBilling={canViewBilling}
           facilityClientId={
             cellDrawer.facilityId
               ? facilities.find((f) => f.id === cellDrawer.facilityId)?.clientId ?? null

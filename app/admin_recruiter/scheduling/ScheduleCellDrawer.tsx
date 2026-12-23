@@ -128,11 +128,6 @@ function formatPaidHours(shift: EmployeeScheduleShift): string {
   return `${hours} h`;
 }
 
-function formatPayRate(rate: number | null): string {
-  if (rate == null || !Number.isFinite(rate)) return "—";
-  return `$${rate.toFixed(rate % 1 === 0 ? 0 : 2)}/hr`;
-}
-
 export default function ScheduleCellDrawer({
   target,
   employees,
@@ -141,7 +136,6 @@ export default function ScheduleCellDrawer({
   availability = [],
   siteLabel,
   isSmb = false,
-  canViewBilling = false,
   facilityClientId = null,
   requiredCredentials = [],
   busy = false,
@@ -792,7 +786,7 @@ export default function ScheduleCellDrawer({
                   <span>Shift details</span>
                   {!detailsOpen ? (
                     <span className="ml-auto font-normal text-[#94A3B8]">
-                      Paid hours, pay rate, notes
+                      Paid hours, repeat, notes
                     </span>
                   ) : null}
                 </button>
@@ -805,18 +799,6 @@ export default function ScheduleCellDrawer({
                     <dd className="font-medium text-[#0F172A]">
                       {activeShift.unpaidBreakMinutes ? `${activeShift.unpaidBreakMinutes} min` : "None"}
                     </dd>
-                    <dt className="text-[#64748B]">Pay rate</dt>
-                    <dd className="font-medium text-[#0F172A]">
-                      {formatPayRate(activeShift.ratePerHour)}
-                    </dd>
-                    {!isSmb && canViewBilling ? (
-                      <>
-                        <dt className="text-[#64748B]">Bill rate</dt>
-                        <dd className="font-medium text-[#0F172A]">
-                          {formatPayRate(activeShift.billRatePerHour ?? null)}
-                        </dd>
-                      </>
-                    ) : null}
                     <dt className="text-[#64748B]">Repeat</dt>
                     <dd className="font-medium text-[#0F172A]">
                       {activeShift.repeatRule || "Does not repeat"}
