@@ -8,7 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useCallback, useEffect } from "react";
 import { CachedRouteContent } from "./cached-route";
 import {
@@ -26,6 +26,7 @@ import {
 } from "./screen-cache-policy";
 
 const route = "/admin_recruiter/reports";
+beforeEach(() => vi.stubGlobal("BroadcastChannel", undefined));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

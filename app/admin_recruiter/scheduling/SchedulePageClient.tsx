@@ -97,7 +97,8 @@ import {
   coverageCellKey,
   coverageStats,
   estimatedBillingAndMargin,
-  estimatedPayrollCost,
+  estimatedLaborCost,
+  formatScheduleMoney,
   overtimeHours,
   readCoverageSummaryPreference,
   scheduledHours as sumScheduledHours,
@@ -433,7 +434,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [activeViewName, setActiveViewName] = useState("All coverage");
   const [customSavedViews, setCustomSavedViews] = useState<SavedScheduleView[]>([]);
   const [coverageSummaryOn, setCoverageSummaryOn] = useState(false);
-  const [groupByDepartment, setGroupByDepartment] = useState(true);
+  const [groupByDepartment, setGroupByDepartment] = useState(false);
   const [statusKeyOpen, setStatusKeyOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [displayPrefs, setDisplayPrefs] = useState<ScheduleDisplayPrefs>(DEFAULT_SCHEDULE_DISPLAY);
@@ -485,6 +486,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [shifts, setShifts] = useScreenState<EmployeeScheduleShift[]>("SchedulePageClient.shifts", [], true);
   const [availability, setAvailability] = useState<ScheduleWorkerAvailability[]>([]);
   const [budgets, setBudgets] = useState<ScheduleWeeklyBudget[]>([]);
+  const [canViewBilling, setCanViewBilling] = useState(false);
   const [offRecords, setOffRecords] = useScreenState<OffRecord[]>("SchedulePageClient.offRecords", [], true);
   const [attentionShifts, setAttentionShifts] = useState<EmployeeScheduleShift[]>([]);
   const [attentionOffRecords, setAttentionOffRecords] = useState<OffRecord[]>([]);
@@ -692,6 +694,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       } else {
         const data = (await weekRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
         if (seq !== scheduleLoadSeq.current) return;
+        setCanViewBilling(!isSmb && data.meta?.canViewBilling === true);
         setEmployees(
           (data.employees ?? []).map((employee) => ({
             ...employee,
@@ -732,6 +735,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         if (!workersRes.ok) return;
         const data = (await workersRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
         if (seq !== scheduleLoadSeq.current) return;
+        if (data.meta?.canViewBilling === true) setCanViewBilling(!isSmb);
         setEmployees(
           (data.employees ?? []).map((employee) => ({
             ...employee,
@@ -788,7 +792,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       });
 
     void loadAttention();
-  }, [setLoading, startDateStr, endDateStr, screenFetch, loadAttention, setEmployees, setShifts, setFacilityDepartments, setOffRecords, setDayNotes]);
+  }, [setLoading, startDateStr, endDateStr, screenFetch, loadAttention, setEmployees, setShifts, setFacilityDepartments, setOffRecords, setDayNotes, isSmb]);
   useScreenRefresh(loadSchedule);
 
   useEffect(() => {
@@ -1078,7 +1082,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       ...coverageStats(coverageShifts),
       hours: sumScheduledHours(coverageShifts),
       overtime: overtimeHours(coverageShifts),
-      payroll: estimatedPayrollCost(coverageShifts),
+      payroll: estimatedLaborCost(coverageShifts),
       billing: estimatedBillingAndMargin(coverageShifts),
     }),
     [coverageShifts]
@@ -3551,6 +3555,9 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                 hasActiveFilters={filtersAreActive}
                 dayNoteCountByDate={dayNoteCountByDate}
                 onOpenDayNotes={(dateKey) => setDayNotesDate(dateKey)}
+                showCosts={displayPrefs.showCosts}
+                canViewBilling={canViewBilling}
+                budgets={budgets}
               />
             )}
           </div>
@@ -3624,9 +3631,9 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             </span>
             {displayPrefs.showCosts && coverageSummary.payroll.ratedCount > 0 ? (
               <span className="inline-flex items-baseline gap-1.5">
-                <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Est. payroll</small>
+                <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Labor cost</small>
                 <b className="text-[15px] text-[#0F172A]">
-                  ${coverageSummary.payroll.total.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+                  {formatScheduleMoney(coverageSummary.payroll.total)}
                 </b>
               </span>
             ) : null}
@@ -3644,25 +3651,23 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                 </b>
               </button>
             ) : null}
-            {displayPrefs.showCosts && coverageSummary.billing.billedCount > 0 ? (
+            {displayPrefs.showCosts && !isSmb && canViewBilling ? (
               <>
                 <span className="inline-flex items-baseline gap-1.5">
-                  <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Est. billed</small>
+                  <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Billed</small>
                   <b className="text-[15px] text-[#0F172A]">
-                    ${coverageSummary.billing.billTotal.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+                    {formatScheduleMoney(coverageSummary.billing.billTotal)}
                   </b>
                 </span>
-                {coverageSummary.billing.marginPct !== null ? (
-                  <span className="inline-flex items-baseline gap-1.5">
-                    <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Margin</small>
-                    <b
-                      className="text-[15px]"
-                      style={{ color: coverageSummary.billing.marginTotal >= 0 ? "#047857" : "#B91C1C" }}
-                    >
-                      {coverageSummary.billing.marginPct}%
-                    </b>
-                  </span>
-                ) : null}
+                <span className="inline-flex items-baseline gap-1.5">
+                  <small className="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#64748B]">Margin</small>
+                  <b
+                    className="text-[15px]"
+                    style={{ color: coverageSummary.billing.marginTotal >= 0 ? "#047857" : "#B91C1C" }}
+                  >
+                    {coverageSummary.billing.marginPct ?? 0}%
+                  </b>
+                </span>
               </>
             ) : null}
             <div className="ml-auto flex items-center gap-4">
@@ -3841,7 +3846,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                       {formatPayRate(selectedShift.ratePerHour)}
                     </dd>
                   </div>
-                  {!isSmb ? (
+                  {!isSmb && canViewBilling ? (
                     <div>
                       <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]">
                         Client bill rate
@@ -4121,7 +4126,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                       className={modalTextFieldClassName}
                     />
                   </div>
-                  {!isSmb ? (
+                  {!isSmb && canViewBilling ? (
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-[#334155]">
                         Client bill rate ($/h)
@@ -4769,7 +4774,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                           className={modalTextFieldClassName}
                         />
                       </div>
-                      {!isSmb ? (
+                      {!isSmb && canViewBilling ? (
                         <div>
                           <label className="mb-1 block text-xs font-semibold text-[#334155]">
                             Client bill rate ($/h)
@@ -4869,6 +4874,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           availability={availability}
           siteLabel={siteTerms.one}
           isSmb={isSmb}
+          canViewBilling={canViewBilling}
           facilityClientId={
             cellDrawer.facilityId
               ? facilities.find((f) => f.id === cellDrawer.facilityId)?.clientId ?? null

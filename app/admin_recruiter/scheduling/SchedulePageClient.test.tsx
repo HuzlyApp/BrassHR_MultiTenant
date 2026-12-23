@@ -11,7 +11,7 @@ vi.mock("@/app/admin_recruiter/settings/SettingsSelect", () => ({ default: (prop
 beforeEach(() => {
   mocks.params = new URLSearchParams();
   mocks.router.replace.mockClear();
-  mocks.fetch.mockReset().mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("who-is-off") ? { records: [] } : url.includes("/facilities") ? { facilities: [] } : url.includes("/departments") ? { departments: [] } : { employees: [{ id: "employee-a", name: "Test Worker", jobRole: "Nurse" }], shifts: [], meta: {} } }));
+  mocks.fetch.mockReset().mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("who-is-off") ? { records: [] } : url.includes("/facilities") ? { facilities: [] } : url.includes("/departments") ? { departments: [] } : { employees: [{ id: "employee-a", name: "Test Worker", jobRole: "Nurse" }], shifts: [], meta: { canViewBilling: true } } }));
   vi.stubGlobal("fetch", mocks.fetch);
   localStorage.clear();
 });
@@ -295,7 +295,7 @@ describe("coverage grid (Week View)", () => {
       shifts: [
         { id: "rn-1", workerId: "employee-a", workDate: today, startTime: "06:00", endTime: "14:00", title: "Registered Nurse", facilityId: "fac-1", facility: "Raleigh Main Campus", departmentId: null, department: null, ratePerHour: null, notes: null },
         { id: "rn-2", workerId: "", workDate: today, startTime: "14:00", endTime: "22:00", title: "Registered Nurse", facilityId: "fac-1", facility: "Raleigh Main Campus", departmentId: null, department: null, ratePerHour: null, notes: null },
-      ], meta: {},
+      ], meta: { canViewBilling: true },
     } }));
   });
 
@@ -312,6 +312,95 @@ describe("coverage grid (Week View)", () => {
     expect(screen.queryByText("Coverage", { selector: "div" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Coverage" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: /% filled · .*click to show the Coverage row/ })).toBeInTheDocument();
+  });
+
+  it("shows Staffing billed and margin after Show costs when billing is allowed", async () => {
+    mocks.fetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () =>
+        url.includes("who-is-off")
+          ? { records: [] }
+          : url.includes("/departments")
+            ? { departments: [] }
+            : url.includes("/facilities")
+              ? {
+                  clients: [{ id: "client-1", name: "Oakridge Regional Health" }],
+                  facilities: [{ id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" }],
+                }
+              : {
+                  employees: [{ id: "employee-a", name: "Maria Lopez", jobRole: "Registered Nurse" }],
+                  shifts: [
+                    {
+                      id: "rn-1",
+                      workerId: "employee-a",
+                      workDate: today,
+                      startTime: "06:00",
+                      endTime: "14:00",
+                      title: "Registered Nurse",
+                      facilityId: "fac-1",
+                      facility: "Raleigh Main Campus",
+                      departmentId: null,
+                      department: null,
+                      ratePerHour: 40,
+                      billRatePerHour: 60,
+                      notes: null,
+                    },
+                  ],
+                  budgets: [{ facilityId: "fac-1", facilityName: "Raleigh Main Campus", timezone: "America/New_York", weeklyBudgetAmount: 800, weekAmount: 800 }],
+                  meta: { canViewBilling: true },
+                },
+    }));
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    expect(screen.queryByText(/Billed/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Show costs & budget/ }));
+    expect(await screen.findByText("Billed $480")).toBeInTheDocument();
+    expect(screen.getByText("Labor cost $320")).toBeInTheDocument();
+    expect(screen.getByText("33% margin")).toBeInTheDocument();
+    expect(screen.getByLabelText("Schedule summary")).toHaveTextContent("Billed");
+    expect(screen.getByLabelText("Schedule summary")).toHaveTextContent("33%");
+  });
+
+  it("omits billed and margin for a Scheduler without View billing", async () => {
+    mocks.fetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () =>
+        url.includes("who-is-off")
+          ? { records: [] }
+          : url.includes("/departments")
+            ? { departments: [] }
+            : url.includes("/facilities")
+              ? {
+                  clients: [{ id: "client-1", name: "Oakridge Regional Health" }],
+                  facilities: [{ id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" }],
+                }
+              : {
+                  employees: [{ id: "employee-a", name: "Maria Lopez", jobRole: "Registered Nurse" }],
+                  shifts: [
+                    {
+                      id: "rn-1",
+                      workerId: "employee-a",
+                      workDate: today,
+                      startTime: "06:00",
+                      endTime: "14:00",
+                      title: "Registered Nurse",
+                      facilityId: "fac-1",
+                      facility: "Raleigh Main Campus",
+                      ratePerHour: 40,
+                      notes: null,
+                    },
+                  ],
+                  meta: { canViewBilling: false },
+                },
+    }));
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Show costs & budget/ }));
+    expect(await screen.findByText("Labor cost $320")).toBeInTheDocument();
+    expect(screen.queryByText(/Billed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/margin/i)).not.toBeInTheDocument();
   });
 
   it("keeps the Coverage summary hidden until the scheduler turns it on", async () => {
@@ -761,7 +850,7 @@ it("shows every created shift field in View Shift and Edit Shift", async () => {
                       notes: "Bring badge",
                     },
                   ],
-                  meta: {},
+                  meta: { canViewBilling: true },
                 },
     };
   });

@@ -21,6 +21,12 @@ import {
 import { postOrUpdateOpenShift } from "@/lib/scheduling/open-shifts-service";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { QuickAddValidationError, type QuickAddBatchInput } from "@/lib/scheduling/quick-add";
+import {
+  omitShiftBillRate,
+  omitWeekBillRates,
+  resolveScheduleBillingAccess,
+} from "@/lib/scheduling/schedule-billing-access";
+import type { EmployeeScheduleShift, EmployeeScheduleWeekResponse } from "@/lib/scheduling/employee-schedule";
 
 export const runtime = "nodejs";
 
@@ -92,8 +98,14 @@ export async function GET(req: NextRequest) {
       req.nextUrl.searchParams.get("facilityId"),
       weekScope
     );
+    const billing = await resolveScheduleBillingAccess({
+      supabase,
+      tenantId: scope.tenantId,
+      role: auth.role,
+      godAdmin: auth.godAdmin,
+    });
 
-    return NextResponse.json(data);
+    return NextResponse.json(omitWeekBillRates(data as EmployeeScheduleWeekResponse, billing.canViewBilling));
   } catch (err) {
     console.error("[admin/scheduling/week GET]", err);
     return NextResponse.json({ error: "Failed to load the schedule." }, { status: 500 });
@@ -136,7 +148,14 @@ export async function POST(req: NextRequest) {
           { status: 409 }
         );
       }
-      const shifts = await createEmployeeScheduleQuickAdd(supabase, scope.tenantId, body);
+      const created = await createEmployeeScheduleQuickAdd(supabase, scope.tenantId, body);
+      const billing = await resolveScheduleBillingAccess({
+        supabase,
+        tenantId: scope.tenantId,
+        role: auth.role,
+        godAdmin: auth.godAdmin,
+      });
+      const shifts = billing.canViewBilling ? created : created.map((shift) => omitShiftBillRate(shift));
       if (
         body.pickupRule ||
         body.incentiveAmount != null ||
@@ -160,7 +179,14 @@ export async function POST(req: NextRequest) {
     if (body.workDate && body.workDate < today && body.confirmPastDate !== true) {
       return NextResponse.json({ error: "Shift date is in the past. Confirm to continue.", code: "PAST_SHIFT_DATE" }, { status: 409 });
     }
-    const shift = await createEmployeeScheduleShift(supabase, scope.tenantId, body);
+    const created = await createEmployeeScheduleShift(supabase, scope.tenantId, body);
+    const billing = await resolveScheduleBillingAccess({
+      supabase,
+      tenantId: scope.tenantId,
+      role: auth.role,
+      godAdmin: auth.godAdmin,
+    });
+    const shift = billing.canViewBilling ? created : omitShiftBillRate(created as EmployeeScheduleShift);
     return NextResponse.json({ shift }, { status: 201 });
   } catch (err) {
     console.error("[admin/scheduling/week POST]", err);
@@ -211,17 +237,31 @@ export async function PATCH(req: NextRequest) {
       ) {
         return NextResponse.json({ error: "Invalid status action." }, { status: 400 });
       }
-      const shift = await transitionEmployeeScheduleShiftStatus(
+      const updated = await transitionEmployeeScheduleShiftStatus(
         supabase,
         scope.tenantId,
         shiftId,
         action,
         body.reason ?? null,
       );
+      const billing = await resolveScheduleBillingAccess({
+        supabase,
+        tenantId: scope.tenantId,
+        role: auth.role,
+        godAdmin: auth.godAdmin,
+      });
+      const shift = billing.canViewBilling ? updated : omitShiftBillRate(updated as EmployeeScheduleShift);
       return NextResponse.json({ shift });
     }
 
-    const shift = await updateEmployeeScheduleShift(supabase, scope.tenantId, shiftId, body, auth.userId);
+    const updated = await updateEmployeeScheduleShift(supabase, scope.tenantId, shiftId, body, auth.userId);
+    const billing = await resolveScheduleBillingAccess({
+      supabase,
+      tenantId: scope.tenantId,
+      role: auth.role,
+      godAdmin: auth.godAdmin,
+    });
+    const shift = billing.canViewBilling ? updated : omitShiftBillRate(updated as EmployeeScheduleShift);
     return NextResponse.json({ shift });
   } catch (err) {
     console.error("[admin/scheduling/week PATCH]", err);

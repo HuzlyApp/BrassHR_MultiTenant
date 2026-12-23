@@ -275,6 +275,8 @@ export type EmployeeScheduleWeekResponse = {
     end: string;
     total: number;
     scope?: "full" | "grid" | "workers";
+    /** Staffing Admin/Manager, or Scheduler with View billing. Omitted when unknown. */
+    canViewBilling?: boolean;
   };
 };
 

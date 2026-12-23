@@ -220,6 +220,99 @@ describe("calm week cells", () => {
     expect(screen.getByLabelText(/open · .*notified/i)).toBeInTheDocument();
   });
 
+  it("shows Staffing Client billed, labor cost, and margin when costs are on", () => {
+    const groups = buildCoverageGroups({
+      shifts: [
+        {
+          id: "rn-1",
+          workerId: "w1",
+          workDate: "2026-12-24",
+          startTime: "06:00",
+          endTime: "14:00",
+          title: "Registered Nurse",
+          facilityId: "fac-1",
+          facility: "Main",
+          departmentId: null,
+          department: null,
+          ratePerHour: 40,
+          billRatePerHour: 60,
+          notes: null,
+          status: "confirmed",
+        },
+      ],
+      facilities: [{ id: "fac-1", name: "Main", clientId: "client-1" }],
+      clients: [{ id: "client-1", name: "Oakridge" }],
+      groupByClient: true,
+      groupByDepartment: false,
+    });
+    render(
+      <ScheduleCoverageGrid
+        days={[easternWallClockToDate(2026, 12, 24)]}
+        groups={groups}
+        employees={[{ id: "w1", name: "Maria Lopez", jobRole: "Registered Nurse" }]}
+        gapsOnly={false}
+        siteLabel="Location"
+        isSmb={false}
+        showCosts
+        canViewBilling
+        budgets={[{ facilityId: "fac-1", facilityName: "Main", timezone: "America/New_York", weeklyBudgetAmount: 800, weekAmount: 800 }]}
+        onOpenCell={vi.fn()}
+        onAddShift={vi.fn()}
+      />,
+    );
+    const clientBand = screen.getByRole("button", { name: /Oakridge/ });
+    expect(clientBand).toHaveTextContent("Client · 1 location");
+    expect(clientBand).toHaveTextContent("Billed $480");
+    expect(clientBand).toHaveTextContent("Labor cost $320");
+    expect(clientBand).toHaveTextContent("33% margin");
+    expect(screen.getByRole("button", { name: /Main/ })).toHaveTextContent("$320 / $800");
+  });
+
+  it("omits billed and margin from the Staffing Client band when billing is hidden", () => {
+    const groups = buildCoverageGroups({
+      shifts: [
+        {
+          id: "rn-1",
+          workerId: "w1",
+          workDate: "2026-12-24",
+          startTime: "06:00",
+          endTime: "14:00",
+          title: "Registered Nurse",
+          facilityId: "fac-1",
+          facility: "Main",
+          departmentId: null,
+          department: null,
+          ratePerHour: 40,
+          billRatePerHour: 60,
+          notes: null,
+          status: "confirmed",
+        },
+      ],
+      facilities: [{ id: "fac-1", name: "Main", clientId: "client-1" }],
+      clients: [{ id: "client-1", name: "Oakridge" }],
+      groupByClient: true,
+      groupByDepartment: false,
+    });
+    render(
+      <ScheduleCoverageGrid
+        days={[easternWallClockToDate(2026, 12, 24)]}
+        groups={groups}
+        employees={[{ id: "w1", name: "Maria Lopez", jobRole: "Registered Nurse" }]}
+        gapsOnly={false}
+        siteLabel="Location"
+        isSmb={false}
+        showCosts
+        canViewBilling={false}
+        onOpenCell={vi.fn()}
+        onAddShift={vi.fn()}
+      />,
+    );
+    const clientBand = screen.getByRole("button", { name: /Oakridge/ });
+    expect(clientBand).toHaveTextContent("Labor cost $320");
+    expect(clientBand).not.toHaveTextContent("Billed");
+    expect(clientBand).not.toHaveTextContent("margin");
+  });
+
   it("keeps 2-week compact cells calm with status dots", () => {
     renderCalmGrid({ isSmb: true, compact: true });
     const cell = screen.getByRole("button", { name: /Registered Nurse, .*2 of 4 filled, 2 open/ });

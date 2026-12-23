@@ -9,6 +9,7 @@ import {
   coverageStats,
   coverageSummaryLabel,
   estimatedBillingAndMargin,
+  estimatedLaborCost,
   estimatedPayrollCost,
   filterCoverageGaps,
   NO_LOCATION_ID,
@@ -168,16 +169,32 @@ describe("hours", () => {
   });
 
   it("subtracts unpaid break minutes and computes billing and margin", () => {
-    const s1 = shift({ id: "b1", startTime: "07:00", endTime: "15:30", unpaidBreakMinutes: 30, ratePerHour: 40, billRatePerHour: 60 });
+    const s1 = shift({
+      id: "b1",
+      workerId: "w1",
+      startTime: "07:00",
+      endTime: "15:30",
+      unpaidBreakMinutes: 30,
+      ratePerHour: 40,
+      billRatePerHour: 60,
+    });
     expect(scheduledHours([s1])).toBe(8);
     expect(estimatedPayrollCost([s1])).toEqual({ total: 320, ratedCount: 1 });
+    expect(estimatedLaborCost([s1])).toEqual({ total: 320, ratedCount: 1 });
     expect(estimatedBillingAndMargin([s1])).toEqual({
       billTotal: 480,
       payTotal: 320,
       marginTotal: 160,
-      marginPct: 33.3,
+      marginPct: 33,
       billedCount: 1,
     });
+  });
+
+  it("counts billed and labor cost on filled shifts only", () => {
+    const filled = shift({ id: "filled", workerId: "w1", ratePerHour: 40, billRatePerHour: 60 });
+    const open = shift({ id: "open", workerId: "", ratePerHour: 40, billRatePerHour: 60 });
+    expect(estimatedLaborCost([filled, open])).toEqual({ total: 320, ratedCount: 1 });
+    expect(estimatedBillingAndMargin([filled, open])).toMatchObject({ billTotal: 480, billedCount: 1, marginPct: 33 });
   });
 
   it("prioritizes call-outs, urgent gaps, and unconfirmed shifts in attention items", () => {

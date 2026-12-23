@@ -6,6 +6,7 @@ import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
 import {
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
+  type ScheduleWeeklyBudget,
 } from "@/lib/scheduling/employee-schedule";
 import {
   calmWeekCellLines,
@@ -20,7 +21,12 @@ import {
   coverageStats,
   coverageSummaryLabel,
   coverageCellKey,
+  coverageGroupShifts,
+  coverageLocationShifts,
+  estimatedBillingAndMargin,
+  estimatedLaborCost,
   filterCoverageGaps,
+  formatScheduleMoney,
   isShiftFilled,
   NO_LOCATION_ID,
   parseCoverageCellKey,
@@ -142,6 +148,9 @@ type ScheduleCoverageGridProps = {
   onOpenDayNotes?: (dateKey: string) => void;
   forceCompact?: boolean;
   highlightUnconfirmed?: boolean;
+  showCosts?: boolean;
+  canViewBilling?: boolean;
+  budgets?: ScheduleWeeklyBudget[];
 };
 
 export function CoverageToggle({
@@ -236,6 +245,9 @@ export default function ScheduleCoverageGrid({
   onOpenDayNotes,
   forceCompact = false,
   highlightUnconfirmed = true,
+  showCosts = false,
+  canViewBilling = false,
+  budgets = [],
 }: ScheduleCoverageGridProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -366,8 +378,9 @@ export default function ScheduleCoverageGrid({
 
   const cornerLabel = isSmb ? "Location › Dept" : `Client › ${siteLabel}`;
   const cornerTitle = isSmb
-    ? `${siteLabel} › Department › Position`
-    : `Client › ${siteLabel} › Position`;
+    ? `${siteLabel} · Department · Position`
+    : `Client · ${siteLabel} · Position`;
+  const budgetByFacilityId = new Map(budgets.map((item) => [item.facilityId, item.weekAmount]));
   const summaryVisible = Boolean(showCoverageToggle && coverageSummaryOn);
   const miniBarsVisible = Boolean(showCoverageToggle && !coverageSummaryOn);
   const headerStickyTop = summaryVisible ? "top-[84px]" : "top-0";
@@ -570,6 +583,19 @@ export default function ScheduleCoverageGrid({
                   filled={group.stats.filled}
                   need={group.stats.need}
                   pct={group.stats.pct}
+                  showLaborCost={showCosts}
+                  laborCost={estimatedLaborCost(coverageGroupShifts(group)).total}
+                  billed={
+                    showCosts && canViewBilling
+                      ? estimatedBillingAndMargin(coverageGroupShifts(group)).billTotal
+                      : null
+                  }
+                  marginPct={
+                    showCosts && canViewBilling
+                      ? estimatedBillingAndMargin(coverageGroupShifts(group)).marginPct
+                      : null
+                  }
+                  costKind="client"
                 />
               ) : null}
               {groupCollapsed
@@ -598,6 +624,12 @@ export default function ScheduleCoverageGrid({
                           filled={location.stats.filled}
                           need={location.stats.need}
                           pct={location.stats.pct}
+                          showLaborCost={showCosts}
+                          laborCost={estimatedLaborCost(coverageLocationShifts(location)).total}
+                          budget={
+                            location.facilityId ? budgetByFacilityId.get(location.facilityId) ?? null : null
+                          }
+                          costKind="location"
                         />
                         {locationCollapsed
                           ? null
@@ -802,6 +834,12 @@ function BandButton({
   need,
   pct,
   showPin = true,
+  showLaborCost = false,
+  laborCost = 0,
+  billed = null,
+  marginPct = null,
+  budget = null,
+  costKind = "location",
 }: {
   level: "client" | "location";
   collapsed: boolean;
@@ -812,6 +850,12 @@ function BandButton({
   need: number;
   pct: number;
   showPin?: boolean;
+  showLaborCost?: boolean;
+  laborCost?: number;
+  billed?: number | null;
+  marginPct?: number | null;
+  budget?: number | null;
+  costKind?: "client" | "location";
 }) {
   const isBand = level === "client";
   const badge = pctBadge(pct);
@@ -861,6 +905,24 @@ function BandButton({
         >
           {pct}%
         </span>
+        {showLaborCost && costKind === "client" && billed != null ? (
+          <span>Billed {formatScheduleMoney(billed)}</span>
+        ) : null}
+        {showLaborCost ? (
+          <span>
+            {costKind === "client" ? "Labor cost " : ""}
+            {formatScheduleMoney(laborCost)}
+            {costKind === "location" ? ` / ${budget != null ? formatScheduleMoney(budget) : "—"}` : ""}
+          </span>
+        ) : null}
+        {showLaborCost && costKind === "client" && billed != null ? (
+          <span
+            className="rounded-[6px] px-1.5 py-0.5 text-[11px] font-semibold"
+            style={{ backgroundColor: "rgba(255,255,255,0.92)", color: "#047857" }}
+          >
+            {marginPct ?? 0}% margin
+          </span>
+        ) : null}
       </span>
     </button>
   );

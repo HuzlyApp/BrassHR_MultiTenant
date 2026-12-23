@@ -69,6 +69,7 @@ type ScheduleCellDrawerProps = {
   availability?: ScheduleWorkerAvailability[];
   siteLabel: string;
   isSmb?: boolean;
+  canViewBilling?: boolean;
   facilityClientId?: string | null;
   requiredCredentials?: PositionRequiredCredential[];
   busy?: boolean;
@@ -140,6 +141,7 @@ export default function ScheduleCellDrawer({
   availability = [],
   siteLabel,
   isSmb = false,
+  canViewBilling = false,
   facilityClientId = null,
   requiredCredentials = [],
   busy = false,
@@ -807,10 +809,14 @@ export default function ScheduleCellDrawer({
                     <dd className="font-medium text-[#0F172A]">
                       {formatPayRate(activeShift.ratePerHour)}
                     </dd>
-                    <dt className="text-[#64748B]">Bill rate</dt>
-                    <dd className="font-medium text-[#0F172A]">
-                      {formatPayRate(activeShift.billRatePerHour ?? null)}
-                    </dd>
+                    {!isSmb && canViewBilling ? (
+                      <>
+                        <dt className="text-[#64748B]">Bill rate</dt>
+                        <dd className="font-medium text-[#0F172A]">
+                          {formatPayRate(activeShift.billRatePerHour ?? null)}
+                        </dd>
+                      </>
+                    ) : null}
                     <dt className="text-[#64748B]">Repeat</dt>
                     <dd className="font-medium text-[#0F172A]">
                       {activeShift.repeatRule || "Does not repeat"}
