@@ -302,6 +302,7 @@ const AUTOMATION_ACTIVE_PREFIXES = [
 
 export const CLIENTS_ROUTE = "/admin_recruiter/clients";
 export const FACILITIES_ROUTE = "/admin_recruiter/facilities";
+export const ASSIGNMENTS_ROUTE = "/admin_recruiter/assignments";
 
 export const CLIENT_CHILDREN: SidebarLink[] = [
   {
@@ -316,9 +317,8 @@ export const CLIENT_CHILDREN: SidebarLink[] = [
   },
   {
     label: "Assignments",
-    href: "#",
-    matchPrefixes: [],
-    disabled: true,
+    href: ASSIGNMENTS_ROUTE,
+    matchPrefixes: [ASSIGNMENTS_ROUTE],
   },
 ];
 
@@ -581,7 +581,7 @@ export const CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = [
     href: "#",
     resourceKey: "organization",
     iconType: ICON.clients,
-    matchPrefixes: [CLIENTS_ROUTE, FACILITIES_ROUTE],
+    matchPrefixes: [CLIENTS_ROUTE, FACILITIES_ROUTE, ASSIGNMENTS_ROUTE],
     children: CLIENT_CHILDREN,
   },
   {
@@ -642,10 +642,22 @@ const STAFFING_ONLY_SIDEBAR_LABELS = new Set(["Clients", "Mail"]);
 
 const SMB_WORK_SITES_SECTION: SidebarSection = {
   label: "Work Sites",
-  href: FACILITIES_ROUTE,
+  href: "#",
   resourceKey: "organization",
   iconType: ICON.organization,
-  matchPrefixes: [FACILITIES_ROUTE, "/admin_recruiter/my-facilities"],
+  matchPrefixes: [FACILITIES_ROUTE, "/admin_recruiter/my-facilities", ASSIGNMENTS_ROUTE],
+  children: [
+    {
+      label: "Locations",
+      href: FACILITIES_ROUTE,
+      matchPrefixes: [FACILITIES_ROUTE, "/admin_recruiter/my-facilities"],
+    },
+    {
+      label: "Assignments",
+      href: ASSIGNMENTS_ROUTE,
+      matchPrefixes: [ASSIGNMENTS_ROUTE],
+    },
+  ],
 };
 
 /**
@@ -702,12 +714,12 @@ export const GOD_ADMIN_SIDEBAR_SECTIONS: SidebarSection[] = [
     label: "Clients",
     href: "#",
     iconType: ICON.clients,
-    matchPrefixes: ["/godadmin/tenants", "/godadmin", CLIENTS_ROUTE, FACILITIES_ROUTE],
+    matchPrefixes: ["/godadmin/tenants", "/godadmin", CLIENTS_ROUTE, FACILITIES_ROUTE, ASSIGNMENTS_ROUTE],
     children: [
       { label: "All Clients", href: "/godadmin/tenants", matchPrefixes: ["/godadmin/tenants", "/godadmin"] },
       { label: "Clients", href: CLIENTS_ROUTE, matchPrefixes: [CLIENTS_ROUTE] },
       { label: "Locations", href: FACILITIES_ROUTE, matchPrefixes: [FACILITIES_ROUTE] },
-      { label: "Assignments", href: "#", matchPrefixes: [], disabled: true },
+      { label: "Assignments", href: ASSIGNMENTS_ROUTE, matchPrefixes: [ASSIGNMENTS_ROUTE] },
     ],
   },
   {

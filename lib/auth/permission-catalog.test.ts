@@ -165,6 +165,14 @@ describe("permission catalog", () => {
       kind: "resource",
       resourceKey: "organization",
     });
+    expect(classifyProtectedPath("/api/admin/assignments")).toMatchObject({
+      kind: "resource",
+      resourceKey: "organization",
+    });
+    expect(classifyProtectedPath("/admin_recruiter/assignments")).toMatchObject({
+      kind: "resource",
+      resourceKey: "organization",
+    });
     expect(classifyProtectedPath("/api/admin/timesheets")).toMatchObject({
       kind: "resource",
       resourceKey: "scheduling",
