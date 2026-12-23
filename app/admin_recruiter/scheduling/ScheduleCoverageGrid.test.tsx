@@ -79,3 +79,153 @@ describe("coverage grid context menu", () => {
     expect(onAddShift).toHaveBeenCalled();
   });
 });
+
+function renderCalmGrid(options?: { isSmb?: boolean; compact?: boolean }) {
+  const isSmb = options?.isSmb ?? true;
+  const groups = buildCoverageGroups({
+    shifts: [
+      {
+        id: "rn-1",
+        workerId: "w1",
+        workDate: "2026-12-24",
+        startTime: "06:00",
+        endTime: "14:00",
+        title: "Registered Nurse",
+        facilityId: "fac-1",
+        facility: "Main",
+        departmentId: "dept-1",
+        department: "Nursing",
+        ratePerHour: null,
+        notes: null,
+        status: "unconfirmed",
+        isDirty: true,
+        isPublished: false,
+      },
+      {
+        id: "rn-2",
+        workerId: "",
+        workDate: "2026-12-24",
+        startTime: "14:00",
+        endTime: "22:00",
+        title: "Registered Nurse",
+        facilityId: "fac-1",
+        facility: "Main",
+        departmentId: "dept-1",
+        department: "Nursing",
+        ratePerHour: null,
+        notes: null,
+        status: "open",
+        openShift: {
+          id: "os-2",
+          shiftId: "rn-2",
+          groupId: null,
+          pickupRule: "approval",
+          incentiveAmount: 5,
+          incentiveLabel: "+$5/h",
+          claimDeadline: null,
+          state: "notified",
+          notifiedWorkerIds: ["w2"],
+          notifiedAt: null,
+          postedAt: null,
+          closedAt: null,
+          notes: null,
+        },
+      },
+      {
+        id: "rn-3",
+        workerId: "w2",
+        workDate: "2026-12-24",
+        startTime: "22:00",
+        endTime: "06:00",
+        title: "Registered Nurse",
+        facilityId: "fac-1",
+        facility: "Main",
+        departmentId: "dept-1",
+        department: "Nursing",
+        ratePerHour: null,
+        notes: null,
+        status: "confirmed",
+      },
+      {
+        id: "rn-4",
+        workerId: "",
+        workDate: "2026-12-24",
+        startTime: "08:00",
+        endTime: "16:00",
+        title: "Registered Nurse",
+        facilityId: "fac-1",
+        facility: "Main",
+        departmentId: "dept-1",
+        department: "Nursing",
+        ratePerHour: null,
+        notes: null,
+        status: "callout",
+      },
+    ],
+    facilities: [{ id: "fac-1", name: "Main", clientId: isSmb ? null : "client-1" }],
+    clients: isSmb ? [] : [{ id: "client-1", name: "Oakridge" }],
+    groupByClient: !isSmb,
+    facilityDepartments: [
+      {
+        facilityId: "fac-1",
+        id: "fd-1",
+        departmentId: "dept-1",
+        departmentName: "Nursing",
+        positions: ["Registered Nurse"],
+      },
+    ],
+  });
+
+  render(
+    <ScheduleCoverageGrid
+      days={[easternWallClockToDate(2026, 12, 24)]}
+      groups={groups}
+      employees={[
+        { id: "w1", name: "Maria Lopez", jobRole: "Registered Nurse" },
+        { id: "w2", name: "James Cole", jobRole: "Registered Nurse" },
+      ]}
+      gapsOnly={false}
+      siteLabel="Location"
+      isSmb={isSmb}
+      forceCompact={options?.compact}
+      highlightUnconfirmed
+      onOpenCell={vi.fn()}
+      onAddShift={vi.fn()}
+      onToggleSelect={vi.fn()}
+    />,
+  );
+}
+
+describe("calm week cells", () => {
+  it("shows calm SMB week cell content from live shift flags", () => {
+    renderCalmGrid({ isSmb: true });
+    const cell = screen.getByRole("button", { name: /Registered Nurse, .*2 of 4 filled, 2 open/ });
+    expect(cell).toHaveTextContent("2/4");
+    expect(cell).toHaveTextContent("Maria");
+    expect(cell).toHaveTextContent("1 open · 2p–10p");
+    expect(screen.getByLabelText("Unpublished change")).toBeInTheDocument();
+    expect(screen.getByLabelText(/open · .*notified/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Call-out")).toBeInTheDocument();
+    expect(screen.getByTitle("Unconfirmed")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/24-hour coverage/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("+$5/h")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+1 more" })).toBeInTheDocument();
+  });
+
+  it("uses the same calm cell for Staffing week view", () => {
+    renderCalmGrid({ isSmb: false });
+    const cell = screen.getByRole("button", { name: /Registered Nurse, .*2 of 4 filled, 2 open/ });
+    expect(cell).toHaveTextContent("Maria");
+    expect(screen.getByLabelText("Unpublished change")).toBeInTheDocument();
+    expect(screen.getByLabelText(/open · .*notified/i)).toBeInTheDocument();
+  });
+
+  it("keeps 2-week compact cells calm with status dots", () => {
+    renderCalmGrid({ isSmb: true, compact: true });
+    const cell = screen.getByRole("button", { name: /Registered Nurse, .*2 of 4 filled, 2 open/ });
+    expect(cell).toHaveTextContent("Maria +1");
+    expect(screen.getByLabelText("Unpublished change")).toBeInTheDocument();
+    expect(screen.getByLabelText(/open · .*notified/i)).toBeInTheDocument();
+    expect(screen.queryByText("Maria 6a–2p")).not.toBeInTheDocument();
+  });
+});
