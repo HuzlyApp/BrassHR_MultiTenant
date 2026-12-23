@@ -45,6 +45,14 @@ describe("parseCityStateLocation", () => {
     expect(withCountry.zipCode).toBe("04032");
   });
 
+  it("does not treat a 5-digit street number as the ZIP", () => {
+    const parsed = parseCityStateLocation("13216 North 7th Street, Phoenix, Arizona 85022");
+    expect(parsed.city).toBe("Phoenix");
+    expect(parsed.stateCode).toBe("AZ");
+    expect(parsed.zipCode).toBe("85022");
+    expect(parsed.display).toBe("Phoenix, AZ");
+  });
+
   it("strips Hybrid / Remote / On-site work-type noise from location", () => {
     expect(formatCityState("Edison, NJ (On-site)")).toBe("Edison, NJ");
     expect(formatCityState("Dallas, Texas - Remote")).toBe("Dallas, TX");
@@ -122,6 +130,12 @@ describe("parseCityStateLocation", () => {
     expect(normalizeJobFormLocationForStorage("Dallas, Texas")).toEqual({
       location: "Dallas, Texas",
       zipCode: null,
+    });
+    expect(
+      normalizeJobFormLocationForStorage("13216 North 7th Street, Phoenix, Arizona 85022")
+    ).toEqual({
+      location: "13216 North 7th Street, Phoenix, Arizona",
+      zipCode: "85022",
     });
   });
 
