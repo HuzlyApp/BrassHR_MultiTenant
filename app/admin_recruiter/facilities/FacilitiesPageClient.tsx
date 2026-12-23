@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useApplicationQuery, useCachedPageState, useInvalidateApplicationResource } from "@/lib/caching/application-query";
+import { usePageScroll } from "@/lib/caching/use-page-scroll";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -324,24 +326,23 @@ function AssignedCandidateCard({ worker }: { worker: FacilityAssignedWorker }) {
 }
 
 export default function FacilitiesPage() {
-  const clientId = useSearchParams().get("client")?.trim() || "";
+  const searchParams = useSearchParams();
+  const clientId = searchParams.get("client")?.trim() || "";
+  const requestedFacilityId = searchParams.get("facility")?.trim() || null;
   const { canEdit: canEditOrganization, canDelete: canDeleteOrganization, edition } = useModulePermission("organization");
   const isSmb = edition === "smb";
-  const [facilities, setFacilities] = useState<FacilityManagementItem[]>([]);
-  const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
-  const [clientFilter, setClientFilter] = useState(clientId || "all");
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-  const [loadingFacilities, setLoadingFacilities] = useState(true);
-  const [facilitiesError, setFacilitiesError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(null);
-  const [assignedWorkers, setAssignedWorkers] = useState<FacilityAssignedWorker[]>([]);
+
+  const [clientFilter, setClientFilter] = useCachedPageState("facilities.clientFilter", clientId || "all");
+  const [collapsedGroups, setCollapsedGroups] = useCachedPageState<Record<string, boolean>>("facilities.collapsedGroups", {});
+
+  const [searchQuery, setSearchQuery] = useCachedPageState("facilities.search", "");
+  const [selectedFacilityId, setSelectedFacilityId] = useCachedPageState<string | null>(`facilities.selected:${clientId}:${requestedFacilityId ?? ""}`, requestedFacilityId);
+
   const [assignmentToRemove, setAssignmentToRemove] = useState("");
   const [unassigning, setUnassigning] = useState(false);
-  const [loadingAssignments, setLoadingAssignments] = useState(false);
-  const [assignmentsError, setAssignmentsError] = useState<string | null>(null);
+
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, setShowArchived] = useCachedPageState("facilities.archived", false);
   const [editingFacility, setEditingFacility] = useState(false);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
@@ -352,68 +353,28 @@ export default function FacilitiesPage() {
   const [mutationBusy, setMutationBusy] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [showAssignCandidateModal, setShowAssignCandidateModal] = useState(false);
-  const [assignedCandidatesView, setAssignedCandidatesView] = useState<"card" | "list">("card");
+  const [assignedCandidatesView, setAssignedCandidatesView] = useCachedPageState<"card" | "list">("facilities.view", "card");
 
-  const loadFacilities = useCallback(async () => {
-    setLoadingFacilities(true);
-    setFacilitiesError(null);
-    try {
-      const query = new URLSearchParams();
-      if (clientId) query.set("client", clientId);
-      if (showArchived) query.set("archived", "1");
-      const res = await fetch(`/api/admin/facilities?${query}`, { cache: "no-store" });
-      const json = (await res.json()) as {
-        facilities?: FacilityManagementItem[];
-        clients?: Array<{ id: string; name: string }>;
-        error?: string;
-      };
-      if (!res.ok) throw new Error(json.error || "Unable to load locations.");
-      setFacilities(json.facilities ?? []);
-      setClients(json.clients ?? []);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to load locations.";
-      console.error("[FacilitiesPage] load facilities failed", error);
-      setFacilitiesError(message);
-      setFacilities([]);
-    } finally {
-      setLoadingFacilities(false);
-    }
-  }, [clientId, showArchived]);
+  const facilityParams = new URLSearchParams();
+  if (clientId) facilityParams.set("client", clientId);
+  if (showArchived) facilityParams.set("archived", "1");
+  const facilityQuery = useApplicationQuery<{ facilities?: FacilityManagementItem[]; clients?: Array<{ id: string; name: string }> }>("facilities", `/api/admin/facilities?${facilityParams}`);
+  const facilities = useMemo(() => facilityQuery.data?.facilities ?? [], [facilityQuery.data?.facilities]);
+  const loadingFacilities = facilityQuery.isLoading;
+  usePageScroll(Boolean(facilityQuery.data));
+  const facilitiesError = facilityQuery.error?.message ?? null;
+  const loadFacilities = useInvalidateApplicationResource("facilities");
 
-  const loadAssignments = useCallback(async (facilityId: string) => {
-    setLoadingAssignments(true);
-    setAssignmentsError(null);
-    try {
-      const res = await fetch(`/api/admin/facilities/${encodeURIComponent(facilityId)}/assignments`, {
-        cache: "no-store",
-      });
-      const json = (await res.json()) as { workers?: FacilityAssignedWorker[]; error?: string };
-      if (!res.ok) throw new Error(json.error || "Unable to load assigned candidates.");
-      setAssignedWorkers(json.workers ?? []);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to load assigned candidates.";
-      console.error("[FacilitiesPage] load assignments failed", error);
-      setAssignmentsError(message);
-      setAssignedWorkers([]);
-    } finally {
-      setLoadingAssignments(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadFacilities();
-  }, [loadFacilities]);
+  const assignments = useApplicationQuery<{ workers?: FacilityAssignedWorker[] }>("facilities", `/api/admin/facilities/${encodeURIComponent(selectedFacilityId ?? "")}/assignments`, Boolean(selectedFacilityId));
+  const assignedWorkers = assignments.data?.workers ?? [];
+  const loadingAssignments = assignments.isLoading;
+  const assignmentsError = assignments.error?.message ?? null;
 
   useEffect(() => {
     setAssignmentToRemove("");
-    if (!selectedFacilityId) {
-      setAssignedWorkers([]);
-      setAssignmentsError(null);
-      return;
-    }
-    void loadAssignments(selectedFacilityId);
-  }, [selectedFacilityId, loadAssignments]);
+  }, [selectedFacilityId]);
 
+  const clients = useMemo(() => facilityQuery.data?.clients ?? [], [facilityQuery.data?.clients]);
   const filteredFacilities = useMemo(() => {
     const searched = filterFacilitiesBySearch(facilities, searchQuery);
     if (isSmb || clientFilter === "all") return searched;
@@ -452,7 +413,7 @@ export default function FacilitiesPage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not unassign worker.");
       setAssignmentToRemove("");
-      await Promise.all([loadFacilities(), loadAssignments(selectedFacilityId)]);
+      await loadFacilities();
       toast.success("Worker unassigned from facility.");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not unassign worker."); }
     finally { setUnassigning(false); }
@@ -497,7 +458,7 @@ export default function FacilitiesPage() {
     if (selectedFacilityId && !facilities.some((facility) => facility.id === selectedFacilityId)) {
       setSelectedFacilityId(null);
     }
-  }, [facilities, selectedFacilityId]);
+  }, [facilities, selectedFacilityId, setSelectedFacilityId]);
 
   const facilitiesEmptyMessage = useMemo(() => {
     if (facilities.length === 0) {
@@ -912,7 +873,7 @@ export default function FacilitiesPage() {
           facilityName={selectedFacility.name}
           onClose={() => setShowAssignCandidateModal(false)}
           onAssigned={async () => {
-            await Promise.all([loadFacilities(), loadAssignments(selectedFacility.id)]);
+            await loadFacilities();
           }}
         />
       ) : null}

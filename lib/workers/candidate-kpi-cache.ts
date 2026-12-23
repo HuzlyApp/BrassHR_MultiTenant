@@ -1,6 +1,7 @@
 import "server-only";
 
 import { buildCacheKey, invalidateTenantCache } from "@/lib/cache";
+import { invalidateDashboardCaches } from "@/lib/caching/invalidate-server";
 
 /** Tenant-wide counts only. The payload has no user id, name, or email. */
 export const CANDIDATE_KPI_CACHE_TTL_SECONDS = 120;
@@ -15,5 +16,5 @@ export function candidateKpiCacheKey(tenantId: string, pipelineStatus: string | 
 export async function invalidateCandidateKpiCache(tenantId: string): Promise<void> {
   const id = tenantId.trim();
   if (!id) return;
-  await invalidateTenantCache(TABLE, id);
+  await Promise.all([invalidateTenantCache(TABLE, id), invalidateDashboardCaches(id)]);
 }

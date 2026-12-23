@@ -1,6 +1,8 @@
+import { createCacheTestWrapper } from "@/lib/caching/test-wrapper";
+const render: typeof baseRender = (ui, options) => baseRender(ui, { wrapper: createCacheTestWrapper(), ...options });
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render as baseRender, screen, waitFor } from "@testing-library/react";
 import WorkersPage from "./WorkersPageClient";
 import { defaultTenantBranding } from "@/lib/tenant/tenant-branding";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), edition: "staffing", params: new URLSearchParams(), router: { push: vi.fn(), replace: vi.fn() } }));
@@ -17,7 +19,7 @@ describe("worker directory states", () => {
     mocks.fetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url.includes("/departments") ? { departments: [{ id: "department-a", name: "Bakery" }] } : { workers: [] } }));
     render(<WorkersPage />);
     await waitFor(() => expect(screen.getByText("By Department").parentElement).toHaveTextContent("1"));
-    expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/employment-workers/departments", { cache: "no-store" });
+    expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/employment-workers/departments", expect.objectContaining({ cache: "no-store" }));
     mocks.edition = "staffing";
   });
   it("offers the onboarding-gated applicant path and exports the filtered directory without selecting rows", async () => {
@@ -40,7 +42,7 @@ describe("worker directory states", () => {
     render(<WorkersPage />);
     await waitFor(() => expect(screen.getAllByText("Onboarding Person").length).toBeGreaterThan(0));
     fireEvent.click(screen.getByRole("button", { name: "Show archived workers" }));
-    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/employment-workers?directoryRole=worker&tab=all&archived=1", { cache: "no-store" }));
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/employment-workers?directoryRole=worker&tab=all&archived=1", expect.objectContaining({ cache: "no-store" })));
     expect(screen.getByRole("button", { name: "Show current workers" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -88,5 +90,5 @@ it("keeps server workers visible on mount without repeating the directory reques
 it("loads archived rows through the API after starting with server workers", async () => {
   render(<WorkersPage initialWorkers={[]} />);
   fireEvent.click(screen.getByRole("button", { name: "Show archived workers" }));
-  await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/employment-workers?directoryRole=worker&tab=all&archived=1", { cache: "no-store" }));
+  await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/api/admin/employment-workers?directoryRole=worker&tab=all&archived=1", expect.objectContaining({ cache: "no-store" })));
 });

@@ -1,3 +1,4 @@
+import { invalidateDashboardCaches } from "@/lib/caching/invalidate-server";
 import { validateClientCompanyName } from "@/lib/clients/validation";
 import { phoneValidationMessage } from "@/lib/tenant/business-info-validation";
 import { FacilityValidationError } from "./errors";
@@ -363,6 +364,7 @@ export async function assignFacilityToWorker(
     .single();
 
   if (createAssignmentError) throw createAssignmentError;
+  await invalidateDashboardCaches(tenantId);
   return { assignmentId: String(createdAssignment.id), alreadyAssigned: false };
 }
 
@@ -478,6 +480,7 @@ export async function createFacility(
     assignmentId = assignment.assignmentId;
   }
 
+  await invalidateDashboardCaches(tenantId);
   return {
     facility: facility as CreateFacilityResult["facility"],
     assigned,
@@ -553,5 +556,6 @@ export async function unassignWorkerFromFacility(supabase: SupabaseClient, tenan
     .update({ status: "cancelled" }).eq("tenant_id", tenantId).eq("worker_id", assignment.worker_id)
     .in("shift_id", shiftIds).neq("status", "cancelled").select("id");
   if (updateError) throw updateError;
+  await invalidateDashboardCaches(tenantId);
   return cancelled?.length ?? 0;
 }

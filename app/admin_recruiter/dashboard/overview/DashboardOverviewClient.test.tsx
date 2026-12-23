@@ -1,6 +1,8 @@
+import { createCacheTestWrapper } from "@/lib/caching/test-wrapper";
+const render: typeof baseRender = (ui, options) => baseRender(ui, { wrapper: createCacheTestWrapper(), ...options });
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render as baseRender, screen } from "@testing-library/react";
 import DashboardOverviewClient from "./DashboardOverviewClient";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 

@@ -9,7 +9,7 @@ vi.mock("next/navigation",()=>({redirect:mocks.redirect}));
 vi.mock("@/app/admin_recruiter/dashboard/overview/DashboardOverviewClient",()=>({default:()=>null}));
 import Page from "./page";
 beforeEach(()=>{vi.resetAllMocks();mocks.auth.mockResolvedValue({authUser:{id:"user-a"},userId:"user-a",role:"admin",godAdmin:false});mocks.scope.mockResolvedValue({mode:"scoped",tenantId:"tenant-a"});mocks.smb.mockResolvedValue(false);mocks.load.mockResolvedValue({greeting:"Hello"});});
-it("loads only the authenticated server tenant and user",async()=>{await Page();expect(mocks.load).toHaveBeenCalledWith("tenant-a","2026-12-16","user-a");});
+it("loads only the authenticated server tenant, user and role",async()=>{await Page();expect(mocks.load).toHaveBeenCalledWith("tenant-a","2026-12-16","user-a","admin");});
 it("does not load data for rejected sessions",async()=>{mocks.auth.mockResolvedValue(NextResponse.json({error:"Unauthorized"},{status:401}));await Page();expect(mocks.load).not.toHaveBeenCalled();});
 it("does not seed data without a selected tenant",async()=>{mocks.scope.mockResolvedValue({mode:"all"});await Page();expect(mocks.load).not.toHaveBeenCalled();});
 it("keeps the existing SMB dashboard loader",async()=>{mocks.smb.mockResolvedValue(true);await Page();expect(mocks.load).not.toHaveBeenCalled();});

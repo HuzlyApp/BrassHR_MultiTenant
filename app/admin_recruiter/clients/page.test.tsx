@@ -1,6 +1,8 @@
+import { createCacheTestWrapper } from "@/lib/caching/test-wrapper";
+const render: typeof baseRender = (ui, options) => baseRender(ui, { wrapper: createCacheTestWrapper(), ...options });
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render as baseRender, screen, waitFor } from "@testing-library/react";
 import ClientsPage from "./ClientsPageClient";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), canManage: true }));
 vi.mock("@/lib/admin/hooks/use-staff-module-access", () => ({ useModulePermission: () => ({ canEdit: mocks.canManage }) }));

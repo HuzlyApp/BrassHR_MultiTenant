@@ -7,6 +7,7 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantId } from "@/lib/jobs/tenant";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
+import { invalidateDashboardCaches } from "@/lib/caching/invalidate-server";
 
 export async function PATCH(req: NextRequest, context: { params: Promise<{ workerId: string }> }) {
   const auth = await requireStaffApiSession();
@@ -33,6 +34,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ worke
       .maybeSingle();
     if (error) return NextResponse.json({ error: "Could not update the worker archive." }, { status: 500 });
     if (!data) return NextResponse.json({ error: "Worker not found" }, { status: 404 });
+    await invalidateDashboardCaches(tenantId);
     return NextResponse.json({ worker: data });
   }
 
@@ -50,6 +52,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ worke
       return NextResponse.json({ error: "Could not update the worker role." }, { status: 500 });
     }
     if (!data) return NextResponse.json({ error: "Worker not found" }, { status: 404 });
+    await invalidateDashboardCaches(tenantId);
     return NextResponse.json({ worker: data });
   }
 

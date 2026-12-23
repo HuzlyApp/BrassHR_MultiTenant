@@ -610,7 +610,7 @@ async function buildFacilityWorkersForDate(
 }
 
 /** Tenant and user must come from the authenticated server scope. */
-export async function loadDashboardOverviewData(tenantId: string, selectedDate: string, userId: string) {
- const cacheKey = buildCacheKey("dashboard_overview_v2", ["tenant", tenantId], {date: selectedDate, user: userId});
+export async function loadDashboardOverviewData(tenantId: string, selectedDate: string, userId: string, role = "authorized") {
+ const cacheKey = buildCacheKey("dashboard_overview_v2", ["tenant", tenantId, "user", userId, "role", role], {date: selectedDate, user: userId});
  return getOrSetCache(cacheKey, () => buildDashboardOverviewPayload(tenantId, selectedDate, userId), CACHE_TTL_SECONDS.dashboards);
 }

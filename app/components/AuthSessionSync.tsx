@@ -72,6 +72,8 @@ export default function AuthSessionSync() {
       const path = pathnameRef.current;
 
       if (result.status === "rejected") {
+        clearStaffListSessionCache();
+        queryClient.clear();
         lastUserIdRef.current = null;
         await clearInvalidSession();
         if (cancelled) return;
@@ -85,6 +87,7 @@ export default function AuthSessionSync() {
 
       if (result.status === "signed_out") {
         clearStaffListSessionCache();
+        queryClient.clear();
         const wasSignedIn = Boolean(lastUserIdRef.current);
         lastUserIdRef.current = null;
         if (source === "remote" || wasSignedIn) {
@@ -186,9 +189,7 @@ export default function AuthSessionSync() {
           lastUserIdRef.current !== nextUserId)
       ) {
         clearStaffListSessionCache();
-        if (lastUserIdRef.current !== nextUserId) {
-          queryClient.clear();
-        }
+        queryClient.clear();
       }
 
       lastUserIdRef.current = nextUserId;
