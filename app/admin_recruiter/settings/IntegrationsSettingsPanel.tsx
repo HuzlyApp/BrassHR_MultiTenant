@@ -7,6 +7,7 @@ import {
   Check,
   CircleHelp,
   Copy,
+  Eye,
   KeyRound,
   Link2,
   MoreHorizontal,
@@ -14,6 +15,7 @@ import {
   Trash2,
   Webhook,
 } from "lucide-react";
+import ApiKeyViewModal from "@/app/admin_recruiter/settings/ApiKeyViewModal";
 import IntegrationsApiDocs from "@/app/admin_recruiter/settings/IntegrationsApiDocs";
 import { IntegrationBrandIcon } from "@/app/admin_recruiter/settings/integration-icons";
 
@@ -301,7 +303,10 @@ function ApiDocumentationTab() {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const [replacingId, setReplacingId] = useState<string | null>(null);
+  const [revealedById, setRevealedById] = useState<Record<string, string>>({});
+  const [viewingKey, setViewingKey] = useState<ApiKeyRow | null>(null);
+  const [viewingCreated, setViewingCreated] = useState(false);
 
   const loadKeys = useCallback(async () => {
     setLoading(true);
@@ -328,24 +333,91 @@ function ApiDocumentationTab() {
       return;
     }
     setCreating(true);
-    setRevealedKey(null);
     try {
-      const response = await fetch("/api/admin/integrations/api-keys", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmed }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || "Could not create API key");
-      const apiKey = String(payload.key?.apiKey ?? "");
+      const created = await createKeyRequest(trimmed);
       setName("");
-      setRevealedKey(apiKey || null);
       toast.success("API key created");
       await loadKeys();
+      openCreatedKey(created);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not create API key");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function createKeyRequest(keyName: string): Promise<ApiKeyRow & { apiKey: string }> {
+    const response = await fetch("/api/admin/integrations/api-keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: keyName }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "Could not create API key");
+    const created = payload.key ?? {};
+    const apiKey = String(created.apiKey ?? "");
+    if (!created.id || !apiKey) throw new Error("Could not create API key");
+    return {
+      id: String(created.id),
+      name: String(created.name ?? keyName),
+      keyPrefix: String(created.keyPrefix ?? ""),
+      scopes: Array.isArray(created.scopes) ? created.scopes : ["inbound"],
+      lastUsedAt: created.lastUsedAt ?? null,
+      revokedAt: created.revokedAt ?? null,
+      createdAt: String(created.createdAt ?? new Date().toISOString()),
+      apiKey,
+    };
+  }
+
+  function openCreatedKey(created: ApiKeyRow & { apiKey: string }) {
+    const row: ApiKeyRow = {
+      id: created.id,
+      name: created.name,
+      keyPrefix: created.keyPrefix,
+      scopes: created.scopes,
+      lastUsedAt: created.lastUsedAt,
+      revokedAt: created.revokedAt,
+      createdAt: created.createdAt,
+    };
+    setRevealedById((current) => ({ ...current, [row.id]: created.apiKey }));
+    setViewingKey(row);
+    setViewingCreated(true);
+  }
+
+  function openViewKey(key: ApiKeyRow) {
+    setViewingKey(key);
+    setViewingCreated(false);
+  }
+
+  async function replaceKey(key: ApiKeyRow) {
+    if (
+      !window.confirm(
+        `Create a replacement for "${key.name}"? The current key will be revoked and integrations using it must be updated.`
+      )
+    ) {
+      return;
+    }
+    setReplacingId(key.id);
+    try {
+      const created = await createKeyRequest(key.name);
+      const revokeResponse = await fetch(`/api/admin/integrations/api-keys/${key.id}`, {
+        method: "DELETE",
+      });
+      const revokePayload = await revokeResponse.json().catch(() => ({}));
+      await loadKeys();
+      openCreatedKey(created);
+      if (!revokeResponse.ok) {
+        toast.error(
+          revokePayload.error ||
+            "Replacement key created, but the previous key could not be revoked. Revoke it manually."
+        );
+        return;
+      }
+      toast.success("Replacement API key created");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not create replacement API key");
+    } finally {
+      setReplacingId(null);
     }
   }
 
@@ -376,6 +448,15 @@ function ApiDocumentationTab() {
     } catch {
       toast.error("Could not copy");
     }
+  }
+
+  function copyListedKey(key: ApiKeyRow) {
+    const secret = revealedById[key.id];
+    if (secret) {
+      void copyKey(secret);
+      return;
+    }
+    openViewKey(key);
   }
 
   const activeKeys = keys.filter((key) => !key.revokedAt);
@@ -424,27 +505,6 @@ function ApiDocumentationTab() {
             {creating ? "Creating…" : "Create API key"}
           </button>
         </div>
-
-        {revealedKey ? (
-          <div className="mt-4 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3">
-            <p className="text-xs font-medium text-[#92400E]">
-              Copy this key now. It will not be shown again.
-            </p>
-            <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-              <code className="block min-w-0 flex-1 break-all rounded-md bg-white px-3 py-2 text-xs text-[#111827]">
-                {revealedKey}
-              </code>
-              <button
-                type="button"
-                onClick={() => void copyKey(revealedKey)}
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827]"
-              >
-                <Copy className="h-4 w-4" aria-hidden />
-                Copy
-              </button>
-            </div>
-          </div>
-        ) : null}
       </section>
 
       <section className="rounded-xl border border-[#E5E7EB] bg-white p-5">
@@ -467,15 +527,35 @@ function ApiDocumentationTab() {
                     {formatDate(key.lastUsedAt)}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void revokeKey(key.id)}
-                  disabled={revokingId === key.id}
-                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#FECACA] px-3 text-sm text-[#B91C1C] disabled:opacity-50"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden />
-                  {revokingId === key.id ? "Revoking…" : "Revoke"}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openViewKey(key)}
+                    className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] px-3 text-sm text-[#111827]"
+                    aria-label={`View ${key.name}`}
+                  >
+                    <Eye className="h-4 w-4" aria-hidden />
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copyListedKey(key)}
+                    className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] px-3 text-sm text-[#111827]"
+                    aria-label={`Copy ${key.name}`}
+                  >
+                    <Copy className="h-4 w-4" aria-hidden />
+                    Copy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void revokeKey(key.id)}
+                    disabled={revokingId === key.id}
+                    className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#FECACA] px-3 text-sm text-[#B91C1C] disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                    {revokingId === key.id ? "Revoking…" : "Revoke"}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -487,11 +567,25 @@ function ApiDocumentationTab() {
           <h2 className="text-sm font-semibold text-[#111827]">Revoked keys</h2>
           <ul className="mt-3 divide-y divide-[#E5E7EB]">
             {revokedKeys.map((key) => (
-              <li key={key.id} className="py-3">
-                <p className="text-sm text-[#6B7280]">{key.name}</p>
-                <p className="mt-1 text-[11px] text-[#9CA3AF]">
-                  {key.keyPrefix}… · Revoked {formatDate(key.revokedAt)}
-                </p>
+              <li
+                key={key.id}
+                className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm text-[#6B7280]">{key.name}</p>
+                  <p className="mt-1 text-[11px] text-[#9CA3AF]">
+                    {key.keyPrefix}… · Revoked {formatDate(key.revokedAt)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openViewKey(key)}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] px-3 text-sm text-[#111827]"
+                  aria-label={`View ${key.name}`}
+                >
+                  <Eye className="h-4 w-4" aria-hidden />
+                  View
+                </button>
               </li>
             ))}
           </ul>
@@ -499,6 +593,27 @@ function ApiDocumentationTab() {
       ) : null}
 
       <IntegrationsApiDocs />
+
+      <ApiKeyViewModal
+        open={Boolean(viewingKey)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setViewingKey(null);
+            setViewingCreated(false);
+          }
+        }}
+        apiKey={viewingKey}
+        secret={viewingKey ? revealedById[viewingKey.id] ?? null : null}
+        created={viewingCreated}
+        replacing={Boolean(viewingKey && replacingId === viewingKey.id)}
+        onCopy={(value) => void copyKey(value)}
+        onReplace={
+          viewingKey && !viewingKey.revokedAt
+            ? () => void replaceKey(viewingKey)
+            : undefined
+        }
+        formatDate={formatDate}
+      />
     </div>
   );
 }

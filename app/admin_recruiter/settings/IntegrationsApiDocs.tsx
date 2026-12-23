@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import toast from "react-hot-toast";
-import { BookOpen, ChevronDown, Copy } from "lucide-react";
+import { BookOpen, ChevronDown, Copy, Eye, X } from "lucide-react";
 
 const SAMPLE_CREATE_JOB_MSP = `{
   "source_type": "MSP",
@@ -160,6 +161,50 @@ const SAMPLE_SEARCH_JOB_CURL = `curl "https://YOUR_DOMAIN/api/v1/jobs/search?ext
 const SAMPLE_SEARCH_APPLICANT_CURL = `curl "https://YOUR_DOMAIN/api/v1/applicants/search?email=jane.doe%40example.com" \\
   -H "Authorization: Bearer YOUR_API_KEY"`;
 
+type ApiEndpointId = "create-job" | "search-job" | "create-candidate" | "search-applicant";
+
+const API_ENDPOINTS: Array<{
+  id: ApiEndpointId;
+  method: "GET" | "POST";
+  path: string;
+  title: string;
+  summary: string;
+  copyValue: string;
+}> = [
+  {
+    id: "create-job",
+    method: "POST",
+    path: "/api/v1/jobs",
+    title: "Create a job",
+    summary: "Create a job requisition. Idempotent on external_req_id.",
+    copyValue: SAMPLE_CREATE_JOB_CURL,
+  },
+  {
+    id: "search-job",
+    method: "GET",
+    path: "/api/v1/jobs/search",
+    title: "Search a job",
+    summary: "Find one job by id, external_req_id, or title.",
+    copyValue: SAMPLE_SEARCH_JOB_CURL,
+  },
+  {
+    id: "create-candidate",
+    method: "POST",
+    path: "/api/v1/applicants/resume",
+    title: "Create a candidate",
+    summary: "Upload a resume to create or update a candidate.",
+    copyValue: SAMPLE_CREATE_CANDIDATE_CURL,
+  },
+  {
+    id: "search-applicant",
+    method: "GET",
+    path: "/api/v1/applicants/search",
+    title: "Search an applicant",
+    summary: "Find one applicant by email or phone.",
+    copyValue: SAMPLE_SEARCH_APPLICANT_CURL,
+  },
+];
+
 async function copyText(value: string) {
   try {
     await navigator.clipboard.writeText(value);
@@ -226,6 +271,86 @@ function DocSection({
   );
 }
 
+function FullApiModal({
+  endpoint,
+  onClose,
+  children,
+}: {
+  endpoint: (typeof API_ENDPOINTS)[number] | null;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Dialog.Root open={Boolean(endpoint)} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[200] bg-black/40" />
+        <Dialog.Content className="fixed inset-x-0 bottom-0 z-[201] flex max-h-[min(92dvh,100dvh)] w-full flex-col overflow-hidden rounded-t-2xl border border-[#E5E7EB] bg-white shadow-xl outline-none min-[700px]:inset-x-auto min-[700px]:bottom-auto min-[700px]:left-1/2 min-[700px]:top-1/2 min-[700px]:max-h-[92dvh] min-[700px]:w-[min(760px,calc(100vw-48px))] min-[700px]:-translate-x-1/2 min-[700px]:-translate-y-1/2 min-[700px]:rounded-2xl">
+          <div className="relative flex items-start gap-3 px-5 pb-3 pt-5 pr-14">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#012352]">
+              <BookOpen className="h-5 w-5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <Dialog.Title className="text-sm font-semibold text-[#111827]">
+                {endpoint ? `View full API — ${endpoint.title}` : "View full API"}
+              </Dialog.Title>
+              <Dialog.Description className="mt-0.5 text-xs leading-5 text-[#64748B]">
+                {endpoint
+                  ? `${endpoint.method} ${endpoint.path}. Replace YOUR_DOMAIN and YOUR_API_KEY before calling this endpoint.`
+                  : "Full documentation for this BrassHR API."}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close
+              type="button"
+              className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#1D2739] text-white transition hover:opacity-90"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" strokeWidth={2.5} />
+            </Dialog.Close>
+          </div>
+
+          {endpoint ? (
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-4 text-xs leading-5 text-[#4B5563]">
+              <div className="flex flex-col gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-3 sm:flex-row sm:items-center sm:justify-between">
+                <code className="break-all text-xs font-medium text-[#111827]">
+                  {endpoint.method} {endpoint.path}
+                </code>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void copyText(`${endpoint.method} ${endpoint.path}`)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-[11px] text-[#111827]"
+                  >
+                    <Copy className="h-3 w-3" aria-hidden />
+                    Copy path
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyText(endpoint.copyValue)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E5E7EB] bg-white px-2.5 text-[11px] text-[#111827]"
+                  >
+                    <Copy className="h-3 w-3" aria-hidden />
+                    Copy curl
+                  </button>
+                </div>
+              </div>
+              {children}
+            </div>
+          ) : null}
+
+          <div className="flex justify-end border-t border-[#F1F5F9] px-5 py-4">
+            <Dialog.Close
+              type="button"
+              className="inline-flex h-9 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-4 text-sm font-medium text-[#111827]"
+            >
+              Close
+            </Dialog.Close>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 function FieldTable({
   rows,
 }: {
@@ -257,71 +382,10 @@ function FieldTable({
   );
 }
 
-export default function IntegrationsApiDocs() {
-  return (
-    <section className="rounded-xl border border-[#E5E7EB] bg-white p-5">
-      <div className="mb-2 flex items-start gap-3">
-        <div className="mt-0.5 rounded-lg bg-[#F3F4F6] p-2 text-[#012352]">
-          <BookOpen className="h-4 w-4" aria-hidden />
-        </div>
-        <div>
-          <h2 className="text-sm font-semibold text-[#111827]">Inbound API documentation</h2>
-          <p className="mt-1 text-xs leading-5 text-[#6B7280]">
-            Use these endpoints to create and look up jobs and candidates. Replace{" "}
-            <code className="rounded bg-[#F3F4F6] px-1 py-0.5 text-[11px]">YOUR_DOMAIN</code> with
-            your BrassHR host and{" "}
-            <code className="rounded bg-[#F3F4F6] px-1 py-0.5 text-[11px]">YOUR_API_KEY</code> with a
-            key created above.
-          </p>
-        </div>
-      </div>
-
-      <DocSection id="docs-auth" title="1. Authentication" defaultOpen>
-        <p>
-          Every request must include your inbound API key in one of these headers:
-        </p>
-        <ul className="list-disc space-y-1 pl-5">
-          <li>
-            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">Authorization: Bearer YOUR_API_KEY</code>
-          </li>
-          <li>
-            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">X-API-Key: YOUR_API_KEY</code>
-          </li>
-        </ul>
-        <p>
-          Keys are tenant-scoped. Create a key above, copy it once, then store it in your MSP or
-          ATS integration. Revoking a key immediately blocks further calls.
-        </p>
-      </DocSection>
-
-      <DocSection id="docs-endpoints" title="2. Endpoints overview" defaultOpen>
-        <FieldTable
-          rows={[
-            {
-              field: "POST /api/v1/jobs",
-              required: "JSON",
-              notes: "Create a job requisition (idempotent on external_req_id).",
-            },
-            {
-              field: "GET /api/v1/jobs/search",
-              required: "Query",
-              notes: "Find one job by id, external_req_id, or title. Listing all jobs is not supported.",
-            },
-            {
-              field: "POST /api/v1/applicants/resume",
-              required: "multipart",
-              notes: "Upload a resume to create/update a candidate; optionally link to a job.",
-            },
-            {
-              field: "GET /api/v1/applicants/search",
-              required: "Query",
-              notes: "Find one applicant by email or phone.",
-            },
-          ]}
-        />
-      </DocSection>
-
-      <DocSection id="docs-create-job" title="3. Create a job — POST /api/v1/jobs" defaultOpen>
+function EndpointDocs({ id }: { id: ApiEndpointId }) {
+  if (id === "create-job") {
+    return (
+      <>
         <p>
           Content-Type: <code className="rounded bg-[#F3F4F6] px-1 py-0.5">application/json</code>.
           Default <code className="rounded bg-[#F3F4F6] px-1 py-0.5">source_type</code> is{" "}
@@ -342,18 +406,18 @@ export default function IntegrationsApiDocs() {
           </li>
           <li>
             Omit <code className="rounded bg-[#F3F4F6] px-1 py-0.5">status</code> or send{" "}
-            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "draft"</code> to create a{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">{'"status": "draft"'}</code> to create a{" "}
             <strong className="font-medium text-[#111827]">draft</strong> with the minimal fields.
           </li>
           <li>
             To create the job as <strong className="font-medium text-[#111827]">open</strong>, send{" "}
-            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "open"</code> plus the
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">{'"status": "open"'}</code> plus the
             publish fields below.
           </li>
           <li>
             To open a job that was already created as a draft, POST again with the same{" "}
             <code className="rounded bg-[#F3F4F6] px-1 py-0.5">external_req_id</code> and{" "}
-            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">"status": "open"</code>. BrassHR
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">{'"status": "open"'}</code>. BrassHR
             reuses the stored draft fields and applies any publish fields sent on that call.
           </li>
           <li>
@@ -487,9 +551,13 @@ export default function IntegrationsApiDocs() {
         <CodeBlock title="curl example — create open job" code={SAMPLE_CREATE_JOB_CURL} />
         <CodeBlock title="Example success response — draft" code={SAMPLE_CREATE_JOB_RESPONSE_DRAFT} />
         <CodeBlock title="Example success response — open" code={SAMPLE_CREATE_JOB_RESPONSE} />
-      </DocSection>
+      </>
+    );
+  }
 
-      <DocSection id="docs-search-job" title="4. Search a job — GET /api/v1/jobs/search">
+  if (id === "search-job") {
+    return (
+      <>
         <p>
           Provide <strong className="font-medium text-[#111827]">exactly one</strong> query
           parameter:
@@ -524,9 +592,13 @@ export default function IntegrationsApiDocs() {
           literal match. Text that cannot be a stored requisition id, including injection-style
           values, returns 404 <code className="rounded bg-[#F3F4F6] px-1 py-0.5">found: false</code>.
         </p>
-      </DocSection>
+      </>
+    );
+  }
 
-      <DocSection id="docs-create-candidate" title="5. Create a candidate — POST /api/v1/applicants/resume" defaultOpen>
+  if (id === "create-candidate") {
+    return (
+      <>
         <p>
           Content-Type:{" "}
           <code className="rounded bg-[#F3F4F6] px-1 py-0.5">multipart/form-data</code> (not JSON).
@@ -579,21 +651,156 @@ export default function IntegrationsApiDocs() {
         <CodeBlock title="Form fields (JSON representation)" code={SAMPLE_CREATE_CANDIDATE_FIELDS} />
         <CodeBlock title="curl test example" code={SAMPLE_CREATE_CANDIDATE_CURL} />
         <CodeBlock title="Example success response" code={SAMPLE_CREATE_CANDIDATE_RESPONSE} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <p>
+        Provide <strong className="font-medium text-[#111827]">exactly one</strong> of{" "}
+        <code className="rounded bg-[#F3F4F6] px-1 py-0.5">email</code> or{" "}
+        <code className="rounded bg-[#F3F4F6] px-1 py-0.5">phone</code>.
+      </p>
+      <p>
+        If multiple applicants share a phone number, the API returns 409 CONFLICT
+        instead of choosing one. Search by the applicant’s email to identify the
+        correct record. Phone matching ignores formatting and a leading US country code.
+      </p>
+      <CodeBlock title="curl example" code={SAMPLE_SEARCH_APPLICANT_CURL} />
+      <CodeBlock title="Example found response" code={SAMPLE_SEARCH_APPLICANT_RESPONSE} />
+    </>
+  );
+}
+
+export default function IntegrationsApiDocs() {
+  const [selectedApiId, setSelectedApiId] = useState<ApiEndpointId | null>(null);
+  const selectedApi = API_ENDPOINTS.find((endpoint) => endpoint.id === selectedApiId) ?? null;
+
+  return (
+    <section className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+      <div className="mb-2 flex items-start gap-3">
+        <div className="mt-0.5 rounded-lg bg-[#F3F4F6] p-2 text-[#012352]">
+          <BookOpen className="h-4 w-4" aria-hidden />
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold text-[#111827]">Inbound API documentation</h2>
+          <p className="mt-1 text-xs leading-5 text-[#6B7280]">
+            Use these endpoints to create and look up jobs and candidates. Replace{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5 text-[11px]">YOUR_DOMAIN</code> with
+            your BrassHR host and{" "}
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5 text-[11px]">YOUR_API_KEY</code> with a
+            key created above.
+          </p>
+        </div>
+      </div>
+
+      <div className="mb-4 mt-4 overflow-hidden rounded-xl border border-[#E5E7EB]">
+        <div className="border-b border-[#E5E7EB] bg-[#F8FAFC] px-4 py-3">
+          <h3 className="text-sm font-semibold text-[#111827]">Available APIs</h3>
+          <p className="mt-0.5 text-xs text-[#6B7280]">
+            Open the full documentation for an endpoint, or copy its curl example.
+          </p>
+        </div>
+        <ul className="divide-y divide-[#E5E7EB]">
+          {API_ENDPOINTS.map((endpoint) => (
+            <li
+              key={endpoint.id}
+              className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[#111827]">
+                  <span className="mr-2 rounded bg-[#EEF2FF] px-1.5 py-0.5 text-[11px] font-semibold text-[#012352]">
+                    {endpoint.method}
+                  </span>
+                  {endpoint.path}
+                </p>
+                <p className="mt-1 text-xs text-[#6B7280]">{endpoint.summary}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedApiId(endpoint.id)}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] px-3 text-sm text-[#111827]"
+                  aria-label={`View full API ${endpoint.method} ${endpoint.path}`}
+                >
+                  <Eye className="h-4 w-4" aria-hidden />
+                  View full API
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copyText(endpoint.copyValue)}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] px-3 text-sm text-[#111827]"
+                  aria-label={`Copy ${endpoint.method} ${endpoint.path}`}
+                >
+                  <Copy className="h-4 w-4" aria-hidden />
+                  Copy
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <DocSection id="docs-auth" title="1. Authentication" defaultOpen>
+        <p>
+          Every request must include your inbound API key in one of these headers:
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">Authorization: Bearer YOUR_API_KEY</code>
+          </li>
+          <li>
+            <code className="rounded bg-[#F3F4F6] px-1 py-0.5">X-API-Key: YOUR_API_KEY</code>
+          </li>
+        </ul>
+        <p>
+          Keys are tenant-scoped. Create a key above, copy it once, then store it in your MSP or
+          ATS integration. Revoking a key immediately blocks further calls.
+        </p>
+      </DocSection>
+
+      <DocSection id="docs-endpoints" title="2. Endpoints overview" defaultOpen>
+        <FieldTable
+          rows={[
+            {
+              field: "POST /api/v1/jobs",
+              required: "JSON",
+              notes: "Create a job requisition (idempotent on external_req_id).",
+            },
+            {
+              field: "GET /api/v1/jobs/search",
+              required: "Query",
+              notes: "Find one job by id, external_req_id, or title. Listing all jobs is not supported.",
+            },
+            {
+              field: "POST /api/v1/applicants/resume",
+              required: "multipart",
+              notes: "Upload a resume to create/update a candidate; optionally link to a job.",
+            },
+            {
+              field: "GET /api/v1/applicants/search",
+              required: "Query",
+              notes: "Find one applicant by email or phone.",
+            },
+          ]}
+        />
+      </DocSection>
+
+      <DocSection id="docs-create-job" title="3. Create a job — POST /api/v1/jobs" defaultOpen>
+        <EndpointDocs id="create-job" />
+      </DocSection>
+
+      <DocSection id="docs-search-job" title="4. Search a job — GET /api/v1/jobs/search">
+        <EndpointDocs id="search-job" />
+      </DocSection>
+
+      <DocSection id="docs-create-candidate" title="5. Create a candidate — POST /api/v1/applicants/resume" defaultOpen>
+        <EndpointDocs id="create-candidate" />
       </DocSection>
 
       <DocSection id="docs-search-applicant" title="6. Search an applicant — GET /api/v1/applicants/search">
-        <p>
-          Provide <strong className="font-medium text-[#111827]">exactly one</strong> of{" "}
-          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">email</code> or{" "}
-          <code className="rounded bg-[#F3F4F6] px-1 py-0.5">phone</code>.
-        </p>
-        <p>
-          If multiple applicants share a phone number, the API returns 409 CONFLICT
-          instead of choosing one. Search by the applicant’s email to identify the
-          correct record. Phone matching ignores formatting and a leading US country code.
-        </p>
-        <CodeBlock title="curl example" code={SAMPLE_SEARCH_APPLICANT_CURL} />
-        <CodeBlock title="Example found response" code={SAMPLE_SEARCH_APPLICANT_RESPONSE} />
+        <EndpointDocs id="search-applicant" />
       </DocSection>
 
       <DocSection id="docs-errors" title="7. Common errors">
@@ -627,6 +834,10 @@ export default function IntegrationsApiDocs() {
           ]}
         />
       </DocSection>
+
+      <FullApiModal endpoint={selectedApi} onClose={() => setSelectedApiId(null)}>
+        {selectedApi ? <EndpointDocs id={selectedApi.id} /> : null}
+      </FullApiModal>
     </section>
   );
 }
