@@ -1,14 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { DELETE, PATCH, POST } from "./route";
-const mocks = vi.hoisted(() => ({ create: vi.fn(), remove: vi.fn(), transition: vi.fn(), sb: {} }));
-vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => ({ authUser: { id: "staff" } }) }));
+import { DELETE, GET, PATCH, POST } from "./route";
+import { loadEmployeeScheduleWeek } from "@/lib/scheduling/employee-schedule-service";
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  remove: vi.fn(),
+  transition: vi.fn(),
+  sb: {},
+  auth: { authUser: { id: "staff" }, role: "admin", godAdmin: false },
+  billing: { canViewBilling: true, edition: "staffing" as "smb" | "staffing" },
+}));
+vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => mocks.auth }));
 vi.mock("@/lib/auth/staff-tenant-scope", () => ({ resolveStaffTenantScope: async () => ({ mode: "scoped", tenantId: "tenant-a" }) }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => mocks.sb }));
-vi.mock("@/lib/scheduling/employee-schedule-service", () => ({ createEmployeeScheduleShift: mocks.create, deleteEmployeeScheduleShift: mocks.remove, loadEmployeeScheduleWeek: vi.fn(), updateEmployeeScheduleShift: vi.fn(), transitionEmployeeScheduleShiftStatus: mocks.transition }));
+vi.mock("@/lib/scheduling/employee-schedule-service", () => ({ createEmployeeScheduleShift: mocks.create, deleteEmployeeScheduleShift: mocks.remove, loadEmployeeScheduleWeek: vi.fn(), updateEmployeeScheduleShift: vi.fn(), transitionEmployeeScheduleShiftStatus: mocks.transition, parseScheduleWeekScope: (value: string | null) => value || "full" }));
+vi.mock("@/lib/scheduling/schedule-billing-access", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/scheduling/schedule-billing-access")>("@/lib/scheduling/schedule-billing-access");
+  return { ...actual, resolveScheduleBillingAccess: async () => mocks.billing };
+});
 const id = "123e4567-e89b-42d3-a456-426614174000";
 function request(method: string, body: unknown) { return new NextRequest("http://localhost/api/admin/scheduling/week", { method, body: JSON.stringify(body) }); }
-beforeEach(() => { vi.clearAllMocks(); mocks.create.mockResolvedValue({ id }); mocks.remove.mockResolvedValue(true); mocks.transition.mockResolvedValue({ id, status: "callout" }); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.auth = { authUser: { id: "staff" }, role: "admin", godAdmin: false };
+  mocks.billing = { canViewBilling: true, edition: "staffing" };
+  mocks.create.mockResolvedValue({ id, billRatePerHour: 58 });
+  mocks.remove.mockResolvedValue(true);
+  mocks.transition.mockResolvedValue({ id, status: "callout", billRatePerHour: 58 });
+});
 describe("schedule mutations", () => {
   it("requires explicit confirmation before creating a past shift", async () => {
     const response = await POST(request("POST", { workDate: "2000-01-01" }));
@@ -38,5 +57,33 @@ describe("schedule mutations", () => {
   it("rejects invalid shift status actions", async () => {
     expect((await PATCH(request("PATCH", { id, action: "unknown_action" }))).status).toBe(400);
     expect(mocks.transition).not.toHaveBeenCalled();
+  });
+});
+
+describe("schedule week billing visibility", () => {
+  it("keeps bill rates for Admin on a Staffing week payload", async () => {
+    vi.mocked(loadEmployeeScheduleWeek).mockResolvedValue({
+      employees: [],
+      shifts: [{ id, billRatePerHour: 58 } as never],
+      meta: { tenantId: "tenant-a", start: "2026-12-21", end: "2026-12-27", total: 1 },
+    });
+    const response = await GET(new NextRequest("http://localhost/api/admin/scheduling/week?start=2026-12-21&end=2026-12-27"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      shifts: [{ id, billRatePerHour: 58 }],
+      meta: { canViewBilling: true },
+    });
+  });
+
+  it("omits bill rates when the signed-in role cannot view billing", async () => {
+    mocks.billing = { canViewBilling: false, edition: "staffing" };
+    vi.mocked(loadEmployeeScheduleWeek).mockResolvedValue({
+      employees: [],
+      shifts: [{ id, billRatePerHour: 58 } as never],
+      meta: { tenantId: "tenant-a", start: "2026-12-21", end: "2026-12-27", total: 1 },
+    });
+    const payload = await (await GET(new NextRequest("http://localhost/api/admin/scheduling/week?start=2026-12-21&end=2026-12-27"))).json();
+    expect(payload.meta.canViewBilling).toBe(false);
+    expect(payload.shifts[0].billRatePerHour).toBeUndefined();
   });
 });

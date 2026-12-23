@@ -442,6 +442,44 @@ export function estimatedPayrollCost(shifts: ReadonlyArray<EmployeeScheduleShift
   return { total: Math.round(total * 100) / 100, ratedCount };
 }
 
+function workerWeekKey(shift: EmployeeScheduleShift): string | null {
+  const day = shift.workDate.slice(0, 10);
+  const [year, month, date] = day.split("-").map(Number);
+  if (!year || !month || !date || !shift.workerId?.trim()) return null;
+  const weekKey = easternDateString(startOfEasternWeek(new Date(Date.UTC(year, month - 1, date, 17))));
+  return `${shift.workerId}|${weekKey}`;
+}
+
+/** Labor cost of filled shifts, including the overtime premium of 0.5 × pay rate. */
+export function estimatedLaborCost(
+  shifts: ReadonlyArray<EmployeeScheduleShift>,
+  weeklyLimitHours = 40
+): { total: number; ratedCount: number } {
+  const filled = [...shifts]
+    .filter(isShiftFilled)
+    .sort(
+      (a, b) =>
+        a.workDate.localeCompare(b.workDate) || a.startTime.localeCompare(b.startTime) || a.id.localeCompare(b.id)
+    );
+  const minutesByWorkerWeek = new Map<string, number>();
+  let total = 0;
+  let ratedCount = 0;
+  for (const shift of filled) {
+    if (shift.ratePerHour == null || !Number.isFinite(shift.ratePerHour)) continue;
+    const minutes = shiftMinutes(shift);
+    ratedCount += 1;
+    total += (minutes / 60) * shift.ratePerHour;
+    const key = workerWeekKey(shift);
+    if (!key) continue;
+    const previous = minutesByWorkerWeek.get(key) ?? 0;
+    const next = previous + minutes;
+    const overtimeMinutes = Math.max(0, next - weeklyLimitHours * 60) - Math.max(0, previous - weeklyLimitHours * 60);
+    if (overtimeMinutes > 0) total += (overtimeMinutes / 60) * shift.ratePerHour * 0.5;
+    minutesByWorkerWeek.set(key, next);
+  }
+  return { total: Math.round(total * 100) / 100, ratedCount };
+}
+
 export function estimatedBillingAndMargin(shifts: ReadonlyArray<EmployeeScheduleShift>): {
   billTotal: number;
   payTotal: number;
@@ -450,21 +488,18 @@ export function estimatedBillingAndMargin(shifts: ReadonlyArray<EmployeeSchedule
   billedCount: number;
 } {
   let billTotal = 0;
-  let payForBilled = 0;
   let billedCount = 0;
   for (const shift of shifts) {
+    if (!isShiftFilled(shift)) continue;
     if (shift.billRatePerHour == null || !Number.isFinite(shift.billRatePerHour)) continue;
-    const hours = shiftMinutes(shift) / 60;
     billedCount += 1;
-    billTotal += hours * shift.billRatePerHour;
-    if (shift.ratePerHour != null && Number.isFinite(shift.ratePerHour)) {
-      payForBilled += hours * shift.ratePerHour;
-    }
+    billTotal += (shiftMinutes(shift) / 60) * shift.billRatePerHour;
   }
+  const labor = estimatedLaborCost(shifts);
   const roundedBill = Math.round(billTotal * 100) / 100;
-  const roundedPay = Math.round(payForBilled * 100) / 100;
+  const roundedPay = labor.total;
   const marginTotal = Math.round((roundedBill - roundedPay) * 100) / 100;
-  const marginPct = roundedBill > 0 ? Math.round((marginTotal / roundedBill) * 1000) / 10 : null;
+  const marginPct = roundedBill > 0 ? Math.round((marginTotal / roundedBill) * 100) : null;
   return {
     billTotal: roundedBill,
     payTotal: roundedPay,
@@ -472,6 +507,20 @@ export function estimatedBillingAndMargin(shifts: ReadonlyArray<EmployeeSchedule
     marginPct,
     billedCount,
   };
+}
+
+export function formatScheduleMoney(value: number): string {
+  return `$${Math.round(value).toLocaleString("en-US")}`;
+}
+
+export function coverageGroupShifts(group: CoverageGroup): EmployeeScheduleShift[] {
+  return group.locations.flatMap((location) => coverageLocationShifts(location));
+}
+
+export function coverageLocationShifts(location: CoverageLocation): EmployeeScheduleShift[] {
+  return location.departments.flatMap((department) =>
+    department.rows.flatMap((row) => [...row.cells.values()].flat())
+  );
 }
 
 export type ScheduleAttentionCategory =
