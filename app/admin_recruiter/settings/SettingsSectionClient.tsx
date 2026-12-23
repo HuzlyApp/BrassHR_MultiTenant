@@ -1,4 +1,6 @@
 "use client";
+
+import { withScreenCache } from "@/lib/caching/screen-cache";
 import type { RoleRow } from "./RolePermissionsPanel";
 
 import dynamic from "next/dynamic";
@@ -83,7 +85,7 @@ function resourceKeyForSection(section: SettingsSectionSlug): string {
   }
 }
 
-export default function SettingsSectionClient({ section, initialRoles = null }: SettingsSectionClientProps) {
+  function SettingsSectionClient({ section, initialRoles = null }: SettingsSectionClientProps) {
   const meta = SETTINGS_SECTION_META[section];
   const resourceKey = resourceKeyForSection(section);
   const { canView, canEdit, canDelete, loading } = useModulePermission(resourceKey);
@@ -183,3 +185,5 @@ export default function SettingsSectionClient({ section, initialRoles = null }: 
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof SettingsSectionClient>[0]>>("settings", SettingsSectionClient, null);

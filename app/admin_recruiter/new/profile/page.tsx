@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -41,14 +43,15 @@ const sidebarItems = [
   { label: "Schedule", href: "/admin_recruiter/schedule", icon: Calendar },
 ] as const;
 
-export default function ProfileIndexPage() {
+  function ProfileIndexPage() {
+  const screenFetch = useScreenFetch();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "ProfileIndexPage.workers");
   const [error, setError] = useState<string | null>(null);
-  const [workers, setWorkers] = useState<WorkerRow[]>([]);
-  const [query, setQuery] = useState("");
-  const [listMode, setListMode] = useState<"new" | "all">("new");
+  const [workers, setWorkers] = useScreenState<WorkerRow[]>("ProfileIndexPage.workers", [], true);
+  const [query, setQuery] = useScreenState("ProfileIndexPage.query", "");
+  const [listMode, setListMode] = useScreenState<"new" | "all">("ProfileIndexPage.listMode", "new");
 
   useEffect(() => {
     let cancelled = false;
@@ -57,7 +60,7 @@ export default function ProfileIndexPage() {
       setError(null);
       try {
         const url = listMode === "new" ? "/api/workers?status=new" : "/api/workers";
-        const res = await fetch(url);
+        const res = await screenFetch(url);
         const json = (await res.json()) as { workers?: WorkerRow[]; error?: string };
         if (!res.ok) throw new Error(json.error || "Failed to load workers");
         if (!cancelled) setWorkers(Array.isArray(json.workers) ? json.workers : []);
@@ -74,7 +77,7 @@ export default function ProfileIndexPage() {
     return () => {
       cancelled = true;
     };
-  }, [listMode]);
+  }, [listMode, screenFetch, setLoading, setWorkers]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -181,7 +184,7 @@ export default function ProfileIndexPage() {
                 onClick={() => {
                   setLoading(true);
                   const url = listMode === "new" ? "/api/workers?status=new" : "/api/workers";
-                  fetch(url)
+                  screenFetch(url)
                     .then((r) => r.json())
                     .then((json: { workers?: WorkerRow[] }) =>
                       setWorkers(Array.isArray(json.workers) ? json.workers : [])
@@ -302,3 +305,5 @@ export default function ProfileIndexPage() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", ProfileIndexPage, "ProfileIndexPage.workers");

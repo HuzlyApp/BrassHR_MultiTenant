@@ -1,4 +1,6 @@
 "use client";
+
+import { withScreenCache } from "@/lib/caching/screen-cache";
 import { usePageScroll } from "@/lib/caching/use-page-scroll";
 import { useApplicationQuery } from "@/lib/caching/application-query";
 
@@ -418,7 +420,7 @@ function QuickActionsPanel({ isSmb }: { isSmb: boolean }) {
 }
 
 /** SMB tenants get their own owner dashboard; Staffing keeps the original view below. */
-export default function DashboardOverviewClient({initialData}: {initialData?: DashboardOverviewData | null} = {}) {
+  function DashboardOverviewClient({initialData}: {initialData?: DashboardOverviewData | null} = {}) {
   const isSmb = useSeededTenantEdition() === "smb";
   return isSmb ? <SmbDashboardClient /> : <StaffingDashboardOverview initialData={initialData} />;
 }
@@ -534,3 +536,5 @@ function StaffingDashboardOverview({initialData}: {initialData?: DashboardOvervi
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof DashboardOverviewClient>[0]>>("dashboard", DashboardOverviewClient, null);

@@ -194,3 +194,55 @@ stale period or shared HTTP cache for protected pages is enabled.
 This makes cached directory data visible during the route fallback; the normal
 server page still takes over when ready. It does not keep every page mounted or
 preserve unsaved modal/form drafts across that handoff.
+
+## Shared staff-screen rollout
+
+`withScreenCache` now connects the staff page entry components and shared
+pipeline/settings views to the same scope and route fallback. `useScreenState`
+retains audited read-model fields and navigation selectors in QueryClient;
+read-model entries have active observers while mounted. Filter/search/page/tab
+state and scroll positions survive sidebar revisits. Render descriptors contain
+the original props and exact route; replay does not recursively re-register its
+own renderer. No DOM snapshot, persistent browser storage or second data store
+is used.
+
+The legacy-loader adapter `useScreenFetch` caches only successful same-origin
+JSON GET responses, deduplicates concurrent reads, and preserves each module's
+existing mapping, error handling and real-time subscriptions. A repeat loader
+call deliberately refreshes; remounts reuse fresh reads and refresh stale data
+while mapped rows remain visible. `useScreenRefresh` refreshes audited loaders
+on visible-tab focus, a visible 60-second interval and relevant invalidation.
+Existing faster polling is retained. Scheduling/attendance/timesheet transport
+reads always revalidate; their cached display is a previous read, never authority
+for a transactional decision.
+
+Successful same-origin writes are observed inside `ApplicationCacheScope` and
+invalidate the affected resource graph locally and across tabs. Payloads are
+neither inspected nor broadcast. The read-only worker-search POST is excluded.
+The query generation advances before cancellation, so a mapped result from an
+older loader cannot replace a newer edit. Late setters after unmount are ignored.
+Rejected reads hide the affected cached screen, and scope/logout cleanup removes
+read snapshots, route descriptors, denial and generation records. The database
+and server-side authorization remain authoritative.
+
+Coverage includes applicants/job review and pipeline lists, jobs and details,
+assignments, attendance, timesheets, managers, interviews, scheduling and time-off
+lists, both dashboards and analytics, reports, mail/chat lists, support and
+knowledgebase, workflows/templates, legal-document lists and applicable settings
+views. Shared components cover route aliases. The original client/location/worker
+query integrations continue to use their existing cache hooks.
+
+Security/role/user-management pages, billing, integrations, account security,
+signing, compose, credential/compliance submission steps, exports/downloads,
+uploads, drafts and non-JSON/external reads retain fresh transport or their
+existing dedicated behavior. Unsaved form fields, mutation progress and secrets
+are not migrated to shared state. Public/applicant signing flows and platform
+God Admin controls are not made into shared staff-data caches. A Settings shell
+may be reused while its sensitive child panel validates afresh.
+
+For a new read view, use `useApplicationQuery` and `useCachedPageState` when
+possible. Existing loaders can adopt the screen adapter explicitly: identify
+read-model fields separately from form drafts and mutation flags, register a
+primary loaded field, and wrap the page entry with the correct resource. Add
+resource dependencies and keep the server API's authorization and tenant filters.
+Do not apply caching by intercepting arbitrary GET traffic globally.

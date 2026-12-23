@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -41,16 +43,17 @@ type WorkerProfilePayload = {
   error?: string;
 };
 
-export default function CandidateDetailApplicationsPage() {
+  function CandidateDetailApplicationsPage() {
+  const screenFetch = useScreenFetch();
   const params = useParams<{ id: string }>();
   const applicantId = params?.id?.trim() ?? "";
   const chromeActive = useCandidateDetailChromeActive();
   const chrome = useCandidateDetailChrome();
 
   const [headerProfile, setHeaderProfile] = useState<WorkerProfilePayload | null>(null);
-  const [applications, setApplications] = useState<CandidateProfileApplication[]>([]);
+  const [applications, setApplications] = useScreenState<CandidateProfileApplication[]>("CandidateDetailApplicationsPage.applications", [], true);
   const [matchApplicationId, setMatchApplicationId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "CandidateDetailApplicationsPage.applications");
   const [error, setError] = useState<string | null>(null);
 
   const [interviewOpen, setInterviewOpen] = useState(false);
@@ -96,7 +99,7 @@ export default function CandidateDetailApplicationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [applicantId, chromeActive]);
+  }, [applicantId, chromeActive, setApplications, setLoading]);
 
   useEffect(() => {
     void load();
@@ -121,7 +124,7 @@ export default function CandidateDetailApplicationsPage() {
     setInterviewSubmitting(true);
     setInterviewError(null);
     try {
-      const response = await fetch("/api/admin/applicant-appointments", {
+      const response = await screenFetch("/api/admin/applicant-appointments", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -261,3 +264,5 @@ export default function CandidateDetailApplicationsPage() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", CandidateDetailApplicationsPage, "CandidateDetailApplicationsPage.applications");

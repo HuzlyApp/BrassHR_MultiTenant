@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Bell } from "lucide-react";
 import toast from "react-hot-toast";
@@ -110,11 +112,12 @@ function CategoryCard({
   );
 }
 
-export default function NotificationsSettingsPanel() {
+  function NotificationsSettingsPanel() {
+  const screenFetch = useScreenFetch();
   const edition = useSeededTenantEdition();
   const defaults = useMemo(() => createDefaultNotificationSettings(), []);
   const [hydrated, setHydrated] = useState(false);
-  const [tab, setTab] = useState<NotificationChannelTab>("in_app");
+  const [tab, setTab] = useScreenState<NotificationChannelTab>("NotificationsSettingsPanel.tab", "in_app");
   const [draft, setDraft] = useState<NotificationSettingsState>(defaults);
   const [baseline, setBaseline] = useState<NotificationSettingsState>(defaults);
   const [saving, setSaving] = useState(false);
@@ -130,7 +133,7 @@ export default function NotificationsSettingsPanel() {
     setHydrated(false);
     void (async () => {
       try {
-        const response = await fetch("/api/admin/notification-settings", { ...(await staffFetchInit()), cache: "no-store" });
+        const response = await screenFetch("/api/admin/notification-settings", { ...(await staffFetchInit()), cache: "no-store" });
         const payload = await response.json();
         const settings = parseNotificationSettings(payload.settings);
         if (!response.ok || !settings) throw new Error("Could not load notification preferences");
@@ -142,7 +145,7 @@ export default function NotificationsSettingsPanel() {
       }
     })();
     return () => { active = false; };
-  }, [loadAttempt]);
+  }, [loadAttempt, screenFetch]);
 
   const channel = tab === "in_app" ? draft.inApp : draft.push;
   const visibleCategories = notificationCategoriesForEdition(edition);
@@ -201,7 +204,7 @@ export default function NotificationsSettingsPanel() {
     }
     setSaving(true);
     try {
-      const response = await fetch("/api/admin/notification-settings", {
+      const response = await screenFetch("/api/admin/notification-settings", {
         ...(await staffFetchInit({ "Content-Type": "application/json" })), method: "PUT", body: JSON.stringify(draft),
       });
       const payload = await response.json();
@@ -464,3 +467,5 @@ export default function NotificationsSettingsPanel() {
     </div>
   );
 }
+
+export default withScreenCache("settings", NotificationsSettingsPanel, null);

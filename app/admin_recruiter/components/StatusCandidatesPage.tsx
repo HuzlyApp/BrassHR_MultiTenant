@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CandidatesListShell } from "./CandidatesListShell";
@@ -217,10 +219,11 @@ function mapWorkerMatchFields(item: WorkerProfile) {
   };
 }
 
-export function StatusCandidatesPage({ fetchUrl, statusLabel, emptyMessage }: StatusCandidatesPageProps) {
+ function StatusCandidatesPageContent({ fetchUrl, statusLabel, emptyMessage }: StatusCandidatesPageProps) {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const [analysisProvider, setAnalysisProvider] = useMatchAnalysisProvider();
-  const [candidates, setCandidates] = useState<CandidateRow[]>([]);
+  const [candidates, setCandidates] = useScreenState<CandidateRow[]>("StatusCandidatesPage.candidates", [], true);
   const {
     statusOptions: progressStatusOptions,
     statusMenu: progressStatusMenu,
@@ -228,24 +231,24 @@ export function StatusCandidatesPage({ fetchUrl, statusLabel, emptyMessage }: St
     statusBusyWorkerId,
     progressStatusUi,
   } = useCandidateProgressStatus(candidates, setCandidates);
-  const [totalFromApi, setTotalFromApi] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [jobRoleFilter, setJobRoleFilter] = useState("");
-  const [locationFilter, setLocationFilter] = useState("");
-  const [appliedDateFrom, setAppliedDateFrom] = useState("");
-  const [appliedDateTo, setAppliedDateTo] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [progressStatusFilter, setProgressStatusFilter] = useState("");
-  const [matchScoreFilter, setMatchScoreFilter] = useState("");
-  const [assigneeFilter, setAssigneeFilter] = useState("");
-  const [view, setView] = useState<"card" | "list">("list");
+  const [totalFromApi, setTotalFromApi] = useScreenState<number | null>("StatusCandidatesPage.totalFromApi", null, true);
+  const [loading, setLoading] = useScreenLoading(true, "StatusCandidatesPage.candidates");
+  const [query, setQuery] = useScreenState("StatusCandidatesPage.query", "");
+  const [debouncedQuery, setDebouncedQuery] = useScreenState("StatusCandidatesPage.debouncedQuery", "");
+  const [jobRoleFilter, setJobRoleFilter] = useScreenState("StatusCandidatesPage.jobRoleFilter", "");
+  const [locationFilter, setLocationFilter] = useScreenState("StatusCandidatesPage.locationFilter", "");
+  const [appliedDateFrom, setAppliedDateFrom] = useScreenState("StatusCandidatesPage.appliedDateFrom", "");
+  const [appliedDateTo, setAppliedDateTo] = useScreenState("StatusCandidatesPage.appliedDateTo", "");
+  const [statusFilter, setStatusFilter] = useScreenState("StatusCandidatesPage.statusFilter", "");
+  const [progressStatusFilter, setProgressStatusFilter] = useScreenState("StatusCandidatesPage.progressStatusFilter", "");
+  const [matchScoreFilter, setMatchScoreFilter] = useScreenState("StatusCandidatesPage.matchScoreFilter", "");
+  const [assigneeFilter, setAssigneeFilter] = useScreenState("StatusCandidatesPage.assigneeFilter", "");
+  const [view, setView] = useScreenState<"card" | "list">("StatusCandidatesPage.view", "list");
   const [cardBulkSelectMode, setCardBulkSelectMode] = useState(false);
   const [listColumnOrder, setListColumnOrder] = useState<CandidateColumnId[]>(DEFAULT_CANDIDATE_COLUMNS);
   const [editColumnsOpen, setEditColumnsOpen] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [page, setPage] = useScreenState("StatusCandidatesPage.page", 1);
+  const [pageSize, setPageSize] = useScreenState("StatusCandidatesPage.pageSize", DEFAULT_PAGE_SIZE);
   const loadAbortRef = useRef<AbortController | null>(null);
   const pipelineStatus = useMemo(() => {
     try {
@@ -282,7 +285,7 @@ export function StatusCandidatesPage({ fetchUrl, statusLabel, emptyMessage }: St
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, setDebouncedQuery]);
 
   const loadCandidates = useCallback(async () => {
     loadAbortRef.current?.abort();
@@ -368,20 +371,7 @@ export function StatusCandidatesPage({ fetchUrl, statusLabel, emptyMessage }: St
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [
-    fetchUrl,
-    statusLabel,
-    page,
-    pageSize,
-    debouncedQuery,
-    jobRoleFilter,
-    locationFilter,
-    appliedDateFrom,
-    appliedDateTo,
-    matchScoreFilter,
-    progressStatusFilter,
-    assigneeFilter,
-  ]);
+  }, [setLoading, fetchUrl, page, pageSize, debouncedQuery, jobRoleFilter, locationFilter, appliedDateFrom, appliedDateTo, matchScoreFilter, progressStatusFilter, assigneeFilter, setTotalFromApi, setCandidates, statusLabel]);
 
   useEffect(() => {
     void loadCandidates();
@@ -446,18 +436,7 @@ export function StatusCandidatesPage({ fetchUrl, statusLabel, emptyMessage }: St
 
   useEffect(() => {
     setPage(1);
-  }, [
-    debouncedQuery,
-    jobRoleFilter,
-    statusFilter,
-    progressStatusFilter,
-    matchScoreFilter,
-    locationFilter,
-    assigneeFilter,
-    appliedDateFrom,
-    appliedDateTo,
-    pageSize,
-  ]);
+  }, [debouncedQuery, jobRoleFilter, statusFilter, progressStatusFilter, matchScoreFilter, locationFilter, assigneeFilter, appliedDateFrom, appliedDateTo, pageSize, setPage]);
 
   const paginated = useMemo(
     () =>
@@ -589,7 +568,7 @@ export function StatusCandidatesPage({ fetchUrl, statusLabel, emptyMessage }: St
     setDeleteBusy(true);
     setDeleteError(null);
     try {
-      const response = await fetch("/api/admin/workers", {
+      const response = await screenFetch("/api/admin/workers", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: idsToDelete }),
@@ -638,7 +617,7 @@ export function StatusCandidatesPage({ fetchUrl, statusLabel, emptyMessage }: St
     const candidate = candidates.find((row) => row.matchApplicationId === applicationId);
     setMatchAnalyzingApplicationIds((current) => new Set(current).add(applicationId));
     try {
-      const response = await fetch(`/api/admin/job-applications/${applicationId}/match-analysis`, {
+      const response = await screenFetch(`/api/admin/job-applications/${applicationId}/match-analysis`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -1086,3 +1065,5 @@ export function StatusCandidatesPage({ fetchUrl, statusLabel, emptyMessage }: St
     </>
   );
 }
+
+export const StatusCandidatesPage = withScreenCache<NonNullable<Parameters<typeof StatusCandidatesPageContent>[0]>>("candidates", StatusCandidatesPageContent, "StatusCandidatesPage.candidates");

@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -84,7 +86,7 @@ function initials(name: string) {
   return (first + last).toUpperCase();
 }
 
-export default function NewApplicantActivitiesPage() {
+  function NewApplicantActivitiesPage() {
   return <Suspense fallback={<CandidateDetailLoader />}><ApplicantActivitiesContent /></Suspense>;
 }
 
@@ -702,3 +704,5 @@ function ApplicantActivitiesContent() {
   );
 }
 
+
+export default withScreenCache("candidates", NewApplicantActivitiesPage, null);

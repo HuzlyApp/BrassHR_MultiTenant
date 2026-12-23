@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -37,11 +39,11 @@ type CallLog = {
   attempt: string;
 };
 
-export default function NewApplicantActivitiesDemoPage() {
+  function NewApplicantActivitiesDemoPage() {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [active, setActive] = useState<ActivityTab>("Calls");
-  const [leftNav, setLeftNav] = useState<"Recent Logs" | "History">("Recent Logs");
+  const [active, setActive] = useScreenState<ActivityTab>("NewApplicantActivitiesDemoPage.active", "Calls");
+  const [leftNav, setLeftNav] = useScreenState<"Recent Logs" | "History">("NewApplicantActivitiesDemoPage.leftNav", "Recent Logs");
 
   const candidateName = "John Doe";
   const candidateRole = "Licensed Practical Nurse, LPN";
@@ -366,3 +368,5 @@ export default function NewApplicantActivitiesDemoPage() {
   );
 }
 
+
+export default withScreenCache("candidates", NewApplicantActivitiesDemoPage, null);

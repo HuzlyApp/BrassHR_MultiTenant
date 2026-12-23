@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import { useParams } from "next/navigation";
 import DetailedCandidateHeader from "../../../../components/DetailedCandidateHeader";
 import DetailedTabs from "../../../../components/DetailedTabs";
@@ -9,7 +11,7 @@ import { CandidateStatusHistoryPanel } from "../../../../components/CandidateApp
 import CandidateNotesPanel from "../../../../components/CandidateNotesPanel";
 import { useCandidateHeader } from "../../../../hooks/useCandidateHeader";
 
-export default function NewApplicantProfileNotesPage() {
+  function NewApplicantProfileNotesPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
 
@@ -54,3 +56,5 @@ export default function NewApplicantProfileNotesPage() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", NewApplicantProfileNotesPage, null);

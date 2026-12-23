@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, Link2 } from "lucide-react";
@@ -108,28 +110,29 @@ function SidebarFilterButton({
   );
 }
 
-export default function SupportTicketsClient() {
+  function SupportTicketsClient() {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const searchParams = useSearchParams();
   const branding = useTenantBranding();
   const secondaryColor = branding.secondaryHex || "#012352";
-  const [tickets, setTickets] = useState<SupportTicketListItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [tickets, setTickets] = useScreenState<SupportTicketListItem[]>("SupportTicketsClient.tickets", [], true);
+  const [loading, setLoading] = useScreenLoading(true, "SupportTicketsClient.tickets");
   const [error, setError] = useState<string | null>(null);
-  const [sidebarFilter, setSidebarFilter] = useState<SidebarFilter>("open");
+  const [sidebarFilter, setSidebarFilter] = useScreenState<SidebarFilter>("SupportTicketsClient.sidebarFilter", "open");
   const [selectedTicket, setSelectedTicket] = useState<SupportTicketListItem | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [defaultCategory, setDefaultCategory] = useState("general");
   const [closing, setClosing] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useScreenState("SupportTicketsClient.page", 1);
+  const [pageSize, setPageSize] = useScreenState("SupportTicketsClient.pageSize", 10);
 
   const loadTickets = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/support-tickets", { cache: "no-store", credentials: "include" });
+      const res = await screenFetch("/api/support-tickets", { cache: "no-store", credentials: "include" });
       const payload = (await res.json().catch(() => ({}))) as {
         tickets?: SupportTicketListItem[];
         error?: string;
@@ -144,7 +147,8 @@ export default function SupportTicketsClient() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setLoading, setTickets]);
+  useScreenRefresh(loadTickets);
 
   useEffect(() => {
     void loadTickets();
@@ -161,7 +165,7 @@ export default function SupportTicketsClient() {
     if (status === "closed") setSidebarFilter("closed");
     else if (status === "resolved") setSidebarFilter("archived");
     else setSidebarFilter("open");
-  }, [searchParams, tickets]);
+  }, [searchParams, setSidebarFilter, tickets]);
 
   const filteredTickets = useMemo(
     () => tickets.filter((ticket) => matchesSidebarFilter(ticket, sidebarFilter)),
@@ -170,7 +174,7 @@ export default function SupportTicketsClient() {
 
   useEffect(() => {
     setPage(1);
-  }, [sidebarFilter, pageSize]);
+  }, [sidebarFilter, pageSize, setPage]);
 
   const totalPages = Math.max(1, Math.ceil(filteredTickets.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -204,7 +208,7 @@ export default function SupportTicketsClient() {
     setClosing(true);
     setError(null);
     try {
-      const res = await fetch(`/api/support-tickets/${encodeURIComponent(selectedTicket.id)}/close`, {
+      const res = await screenFetch(`/api/support-tickets/${encodeURIComponent(selectedTicket.id)}/close`, {
         method: "PATCH",
         credentials: "include",
       });
@@ -232,7 +236,7 @@ export default function SupportTicketsClient() {
     setClosing(true);
     setError(null);
     try {
-      const res = await fetch(
+      const res = await screenFetch(
         `/api/support-tickets/${encodeURIComponent(selectedTicket.id)}/archive`,
         { method: "PATCH", credentials: "include" }
       );
@@ -261,7 +265,7 @@ export default function SupportTicketsClient() {
     setClosing(true);
     setError(null);
     try {
-      const res = await fetch(
+      const res = await screenFetch(
         `/api/support-tickets/${encodeURIComponent(selectedTicket.id)}/reopen`,
         { method: "PATCH", credentials: "include" }
       );
@@ -504,3 +508,5 @@ export default function SupportTicketsClient() {
     </div>
   );
 }
+
+export default withScreenCache("support", SupportTicketsClient, "SupportTicketsClient.tickets");

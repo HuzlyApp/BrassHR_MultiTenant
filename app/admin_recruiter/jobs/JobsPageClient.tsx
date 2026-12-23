@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { BulkImportJobsModal } from "@/app/admin_recruiter/components/BulkDataImport";
 import { FileSpreadsheet } from "lucide-react";
 import Link from "next/link";
@@ -829,7 +831,8 @@ export type JobsInitialData = {
   edition?: "smb" | "staffing" | null;
 };
 
-export default function JobsPageClient({ initialData = null }: { initialData?: JobsInitialData | null }) {
+  function JobsPageClient({ initialData = null }: { initialData?: JobsInitialData | null }) {
+  const screenFetch = useScreenFetch();
   const branding = useTenantBranding();
   const brandStyle = brandingToCssVars(branding);
   const router = useRouter();
@@ -841,7 +844,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
   const canEditJobs = canEdit("jobs");
   const canDeleteJobs = canDelete("jobs");
 
-  const [jobs, setJobs] = useState<JobListRow[]>(initialData?.jobs ?? []);
+  const [jobs, setJobs] = useScreenState<JobListRow[]>("JobsPageClient.jobs", initialData?.jobs ?? [], true, Boolean(initialData));
   const [totalCandidateCount, setTotalCandidateCount] = useState<number | null>(initialData?.totalCandidateCount ?? null);
   const [tenantSlug, setTenantSlug] = useState<string | null>(initialData?.tenantSlug ?? null);
   const { userId: currentUserId, tenantId: currentTenantId } = useAdminHeaderData();
@@ -875,12 +878,12 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     () => (isSmb ? JOB_TABS.filter((tab) => tab.id !== "internal" && tab.id !== "msp") : JOB_TABS),
     [isSmb]
   );
-  const [loading, setLoading] = useState(!initialData);
+  const [loading, setLoading] = useScreenLoading(!initialData, "JobsPageClient.jobs");
   const [error, setError] = useState("");
   const [actionErrorModal, setActionErrorModal] = useState<JobActionErrorModalState | null>(null);
   const [actionSuccessModal, setActionSuccessModal] = useState<JobActionSuccessModalState | null>(null);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useScreenState("JobsPageClient.page", 1);
+  const [pageSize, setPageSize] = useScreenState("JobsPageClient.pageSize", 10);
   const [showStarredOnly, setShowStarredOnly] = useState(false);
   const [listColumnOrder, setListColumnOrder] = useState<JobColumnId[]>(DEFAULT_JOB_COLUMNS);
   const [editColumnsOpen, setEditColumnsOpen] = useState(false);
@@ -912,16 +915,16 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
   const [duplicateBusyId, setDuplicateBusyId] = useState<string | null>(null);
 
   const [professionFilter, setProfessionFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useScreenState("JobsPageClient.statusFilter", "");
   /** Employment Type filter (shift_type) — kept name for existing inline filter bar. */
   const [placementTypeFilter, setPlacementTypeFilter] = useState("");
-  const [locationFilter, setLocationFilter] = useState("");
+  const [locationFilter, setLocationFilter] = useScreenState("JobsPageClient.locationFilter", "");
   const [locationTypeFilter, setLocationTypeFilter] = useState("");
   const [specialtyFilter, setSpecialtyFilter] = useState("");
   const [contractGroupFilter, setContractGroupFilter] = useState("");
   const [w2TypeFilter, setW2TypeFilter] = useState("");
   const [sourceTypeFilter, setSourceTypeFilter] = useState("");
-  const [workflowFilter, setWorkflowFilter] = useState("");
+  const [workflowFilter, setWorkflowFilter] = useScreenState("JobsPageClient.workflowFilter", "");
   const [payRateFilter, setPayRateFilter] = useState("");
   const [datePostedFilter, setDatePostedFilter] = useState("");
   const [searchTags, setSearchTags] = useState<string[]>(() => {
@@ -932,8 +935,8 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
   const [editFiltersOpen, setEditFiltersOpen] = useState(false);
   const [importJobsOpen, setImportJobsOpen] = useState(false);
   const [filtersBarOpen, setFiltersBarOpen] = useState(false);
-  const [sortField, setSortField] = useState<JobSortField | null>(null);
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [sortField, setSortField] = useScreenState<JobSortField | null>("JobsPageClient.sortField", null);
+  const [sortDirection, setSortDirection] = useScreenState<SortDirection>("JobsPageClient.sortDirection", "asc");
   const [listingView, setListingView] = useState<JobsListingView>("list");
   const [listingCardBulkSelectMode, setListingCardBulkSelectMode] = useState(false);
 
@@ -947,7 +950,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
       return field;
     });
     setPage(1);
-  }, []);
+  }, [setPage, setSortDirection, setSortField]);
 
   const handleListingViewChange = useCallback((next: JobsListingView) => {
     setListingView(next);
@@ -974,7 +977,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
       const qs = params.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [pathname, router, searchParams]
+    [pathname, router, searchParams, setStatusFilter]
   );
 
   useEffect(() => {
@@ -994,7 +997,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     setLoading(false);
     setError("");
     return true;
-  }, []);
+  }, [setJobs, setLoading]);
 
   useLayoutEffect(() => {
     const scope =
@@ -1021,7 +1024,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     }
     const cacheGeneration = getStaffListCacheGeneration("jobs");
     try {
-      const response = await fetch("/api/admin/jobs", { cache: "no-store" });
+      const response = await screenFetch("/api/admin/jobs", { cache: "no-store" });
       const payload = await response.json();
       if (requestId !== jobsRequestRef.current) return;
       if (cacheGeneration !== getStaffListCacheGeneration("jobs")) return;
@@ -1063,7 +1066,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     } finally {
       if (requestId === jobsRequestRef.current) setLoading(false);
     }
-  }, [applyJobsCache]);
+  }, [applyJobsCache, screenFetch, setJobs, setLoading]);
 
   useEffect(() => {
     if (initialJobsAvailable.current) return;
@@ -1092,25 +1095,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
 
   useEffect(() => {
     setPage(1);
-  }, [
-    jobTab,
-    professionFilter,
-    statusFilter,
-    placementTypeFilter,
-    locationFilter,
-    locationTypeFilter,
-    specialtyFilter,
-    contractGroupFilter,
-    w2TypeFilter,
-    sourceTypeFilter,
-    workflowFilter,
-    payRateFilter,
-    datePostedFilter,
-    searchTags,
-    industryFilter,
-    showStarredOnly,
-    pageSize,
-  ]);
+  }, [jobTab, professionFilter, statusFilter, placementTypeFilter, locationFilter, locationTypeFilter, specialtyFilter, contractGroupFilter, w2TypeFilter, sourceTypeFilter, workflowFilter, payRateFilter, datePostedFilter, searchTags, industryFilter, showStarredOnly, pageSize, setPage]);
 
   async function transition(
     jobId: string,
@@ -1121,7 +1106,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     const job = jobs.find((item) => item.id === jobId);
     const jobTitle = job ? jobListDisplayTitle(job) : "Job";
     try {
-      const response = await fetch("/api/admin/jobs", {
+      const response = await screenFetch("/api/admin/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
@@ -1405,7 +1390,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     setDeleteBusy(true);
     setDeleteError(null);
     try {
-      const response = await fetch("/api/admin/jobs", {
+      const response = await screenFetch("/api/admin/jobs", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: idsToDelete }),
@@ -1467,7 +1452,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
   async function loadTeamMembersForAssign() {
     setTeamMembersLoading(true);
     try {
-      const response = await fetch("/api/admin/team-members", { cache: "no-store" });
+      const response = await screenFetch("/api/admin/team-members", { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(
@@ -1498,7 +1483,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     setTagsBusy(true);
     setTagsError(null);
     try {
-      const response = await fetch(`/api/admin/jobs/${encodeURIComponent(tagsJob.id)}`, {
+      const response = await screenFetch(`/api/admin/jobs/${encodeURIComponent(tagsJob.id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tags: nextTags }),
@@ -1524,7 +1509,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     setAssignBusy(true);
     setAssignError(null);
     try {
-      const response = await fetch(`/api/admin/jobs/${encodeURIComponent(assignJob.id)}`, {
+      const response = await screenFetch(`/api/admin/jobs/${encodeURIComponent(assignJob.id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ assignee: assigneeUserId }),
@@ -1555,7 +1540,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     if (duplicateBusyId) return;
     setDuplicateBusyId(job.id);
     try {
-      const response = await fetch(`/api/admin/jobs/${encodeURIComponent(job.id)}/duplicate`, {
+      const response = await screenFetch(`/api/admin/jobs/${encodeURIComponent(job.id)}/duplicate`, {
         method: "POST",
       });
       const payload = await response.json().catch(() => ({}));
@@ -1596,7 +1581,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     let successCount = 0;
     try {
       for (const job of targets) {
-        const response = await fetch("/api/admin/jobs", {
+        const response = await screenFetch("/api/admin/jobs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ jobId: job.id, action: "archive" }),
@@ -1864,17 +1849,17 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     setDatePostedFilter(next.datePosted);
     setIndustryFilter(next.industry);
     setPage(1);
-  }, []);
+  }, [setLocationFilter, setPage, setStatusFilter, setWorkflowFilter]);
 
   const handleApplyJobsSearch = useCallback((tags: string[]) => {
     setSearchTags(tags.map((tag) => tag.trim()).filter(Boolean));
     setPage(1);
-  }, []);
+  }, [setPage]);
 
   const handleResetJobsSearch = useCallback(() => {
     setSearchTags([]);
     setPage(1);
-  }, []);
+  }, [setPage]);
 
   const handleResetFilters = useCallback(() => {
     handleSaveEditFilters(EMPTY_JOBS_EXTENDED_FILTERS);
@@ -1899,7 +1884,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
       );
 
       try {
-        const response = await fetch(`/api/admin/jobs/${encodeURIComponent(jobId)}`, {
+        const response = await screenFetch(`/api/admin/jobs/${encodeURIComponent(jobId)}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ is_hot: nextHot }),
@@ -1925,7 +1910,7 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
         });
       }
     },
-    [hotBusyIds, jobs]
+    [hotBusyIds, jobs, screenFetch, setJobs]
   );
 
   const jobListCellContext = useMemo((): JobListCellContext => {
@@ -2685,3 +2670,5 @@ export default function JobsPageClient({ initialData = null }: { initialData?: J
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof JobsPageClient>[0]>>("jobs", JobsPageClient, "JobsPageClient.jobs");

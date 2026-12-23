@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
@@ -15,17 +17,18 @@ function formatCategory(value: string): string {
   return text || "General";
 }
 
-export default function KnowledgebaseClient() {
-  const [faqs, setFaqs] = useState<FaqListItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  function KnowledgebaseClient() {
+  const screenFetch = useScreenFetch();
+  const [faqs, setFaqs] = useScreenState<FaqListItem[]>("KnowledgebaseClient.faqs", [], true);
+  const [loading, setLoading] = useScreenLoading(true, "KnowledgebaseClient.faqs");
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useScreenState("KnowledgebaseClient.search", "");
 
   const loadFaqs = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/faqs?manage=1", {
+      const res = await screenFetch("/api/admin/faqs?manage=1", {
         cache: "no-store",
         credentials: "include",
       });
@@ -41,7 +44,8 @@ export default function KnowledgebaseClient() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setFaqs, setLoading]);
+  useScreenRefresh(loadFaqs);
 
   useEffect(() => {
     void loadFaqs();
@@ -161,3 +165,5 @@ export default function KnowledgebaseClient() {
     </div>
   );
 }
+
+export default withScreenCache("support", KnowledgebaseClient, "KnowledgebaseClient.faqs");

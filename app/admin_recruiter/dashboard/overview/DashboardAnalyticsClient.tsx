@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import AnalyticsChartFrame from "@/app/components/charts/AnalyticsChartFrame";
@@ -388,17 +390,18 @@ type DashboardAnalyticsClientProps = {
   focusSection?: DashboardAnalyticsFocusSection;
 };
 
-export default function DashboardAnalyticsClient({ focusSection }: DashboardAnalyticsClientProps) {
+  function DashboardAnalyticsClient({ focusSection }: DashboardAnalyticsClientProps) {
+  const screenFetch = useScreenFetch();
   const compactCharts = useCompactCharts();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "DashboardAnalyticsClient.data");
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<DashboardAnalyticsData | null>(null);
+  const [data, setData] = useScreenState<DashboardAnalyticsData | null>("DashboardAnalyticsClient.data", null, true);
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/dashboard-analytics", { cache: "no-store" });
+      const res = await screenFetch("/api/admin/dashboard-analytics", { cache: "no-store" });
       const json = (await res.json().catch(() => ({}))) as DashboardAnalyticsData & { error?: string };
       if (!res.ok) throw new Error(json.error || "Failed to load analytics");
       setData(json);
@@ -408,7 +411,8 @@ export default function DashboardAnalyticsClient({ focusSection }: DashboardAnal
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setData, setLoading]);
+  useScreenRefresh(loadAnalytics);
 
   useEffect(() => {
     void loadAnalytics();
@@ -727,3 +731,5 @@ export default function DashboardAnalyticsClient({ focusSection }: DashboardAnal
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof DashboardAnalyticsClient>[0]>>("dashboard", DashboardAnalyticsClient, "DashboardAnalyticsClient.data");

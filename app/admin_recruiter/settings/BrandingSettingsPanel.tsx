@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import {
   FormEvent,
   useCallback,
@@ -431,11 +433,12 @@ async function uploadLogo(field: LogoField, file: File): Promise<string> {
   return uploadPayload.logoUrl;
 }
 
-export default function BrandingSettingsPanel({
+  function BrandingSettingsPanel({
   initialMainTab = "branding",
 }: {
   initialMainTab?: BrandingMainTab;
 }) {
+  const screenFetch = useScreenFetch();
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -543,7 +546,7 @@ export default function BrandingSettingsPanel({
     setLoadError(null);
     setError(null);
     try {
-      const res = await fetch("/api/admin/branding", {
+      const res = await screenFetch("/api/admin/branding", {
         ...(await staffFetchInit()),
         cache: "no-store",
       });
@@ -563,7 +566,8 @@ export default function BrandingSettingsPanel({
       setLoadError(err instanceof Error ? err.message : "Could not load branding.");
       setPhase("error");
     }
-  }, [applyBranding, queryClient]);
+  }, [applyBranding, queryClient, screenFetch]);
+  useScreenRefresh(loadBranding);
 
   useEffect(() => {
     void loadBranding();
@@ -731,7 +735,7 @@ export default function BrandingSettingsPanel({
       if (backgroundFile) {
         const bgFormData = new FormData();
         bgFormData.append("file", backgroundFile);
-        const bgUploadRes = await fetch("/api/admin/branding/background", {
+        const bgUploadRes = await screenFetch("/api/admin/branding/background", {
           method: "POST",
           ...(await staffFetchInit()),
           body: bgFormData,
@@ -748,7 +752,7 @@ export default function BrandingSettingsPanel({
         setBackgroundFile(null);
       }
 
-      const res = await fetch("/api/admin/branding", {
+      const res = await screenFetch("/api/admin/branding", {
         method: "PUT",
         ...saveInit,
         body: JSON.stringify({
@@ -1279,3 +1283,5 @@ export default function BrandingSettingsPanel({
     </form>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof BrandingSettingsPanel>[0]>>("settings", BrandingSettingsPanel, null);

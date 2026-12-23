@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render as baseRender, screen, waitFor } from "@testing-library/react";
+import { createCacheTestWrapper } from "@/lib/caching/test-wrapper";
+const render: typeof baseRender = (ui, options) => baseRender(ui, { wrapper: createCacheTestWrapper(), ...options });
 import type { SmbDashboardPayload } from "@/lib/dashboard/smb-dashboard";
 
 const edition = vi.hoisted(() => ({ value: "smb" as "smb" | "staffing" | null }));
@@ -89,7 +91,7 @@ it("renders the SMB dashboard from /api/admin/smb-dashboard", async () => {
   render(<DashboardOverviewClient />);
 
   expect(await screen.findByText("Carlos Joe!")).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledWith("/api/admin/smb-dashboard", { cache: "no-store" });
+  expect(fetchMock).toHaveBeenCalledWith("/api/admin/smb-dashboard", expect.objectContaining({ cache: "no-store" }));
   // FSD H2 default KPI set (BUG-534).
   for (const label of ["Active Workers", "New Candidates", "Newly Onboarded", "Hired"]) {
     expect(screen.getByText(label)).toBeInTheDocument();
@@ -112,7 +114,7 @@ it("shows SMB Quick Actions and the Needs Attention list (BUG-539)", async () =>
 
   render(<DashboardOverviewClient />);
 
-  expect(await screen.findByText("Maria Lopez")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText("Maria Lopez")).toBeInTheDocument());
   expect(screen.getByText("Started onboarding 3 days ago").closest("a")).toHaveAttribute(
     "href",
     "/admin_recruiter/new/profile/cand-1"

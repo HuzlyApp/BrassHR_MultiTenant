@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { ArrowRight, FileSignature, Mail, Workflow } from "lucide-react";
 
@@ -36,7 +38,7 @@ const TEMPLATE_CARDS: TemplateHubCard[] = [
   },
 ];
 
-export default function TemplatesSettingsPanel() {
+  function TemplatesSettingsPanel() {
   return (
     <div className="flex flex-col gap-4">
       
@@ -67,3 +69,5 @@ export default function TemplatesSettingsPanel() {
     </div>
   );
 }
+
+export default withScreenCache("settings", TemplatesSettingsPanel, null);

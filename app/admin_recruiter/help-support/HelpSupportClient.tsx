@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronRight, Plus, Search } from "lucide-react";
@@ -73,7 +75,8 @@ function HelpSupportActionRow({
   );
 }
 
-export default function HelpSupportClient() {
+  function HelpSupportClient() {
+  const screenFetch = useScreenFetch();
   const branding = useTenantBranding();
   const secondaryColor = branding.secondaryHex || "#012352";
   const { displayName } = useAdminHeaderData();
@@ -123,7 +126,7 @@ export default function HelpSupportClient() {
     try {
       if (editorMode === "edit") {
         if (!editingFaq) return;
-        const res = await fetch(`/api/admin/faqs/${encodeURIComponent(editingFaq.id)}`, {
+        const res = await screenFetch(`/api/admin/faqs/${encodeURIComponent(editingFaq.id)}`, {
           method: "PATCH",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
@@ -133,7 +136,7 @@ export default function HelpSupportClient() {
         if (!res.ok) throw new Error(payload.error || "Could not save FAQ.");
         toast.success("FAQ updated");
       } else {
-        const res = await fetch("/api/admin/faqs", {
+        const res = await screenFetch("/api/admin/faqs", {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
@@ -169,7 +172,7 @@ export default function HelpSupportClient() {
     if (!confirmed) return;
     setDeletingFaqId(faq.id);
     try {
-      const res = await fetch(`/api/admin/faqs/${encodeURIComponent(faq.id)}`, {
+      const res = await screenFetch(`/api/admin/faqs/${encodeURIComponent(faq.id)}`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -294,3 +297,5 @@ export default function HelpSupportClient() {
     </div>
   );
 }
+
+export default withScreenCache("settings", HelpSupportClient, null);
