@@ -12,10 +12,25 @@ export type SearchableDropdownOption = {
   searchText?: string;
 };
 
-type Props = {
+type SingleProps = {
+  multiple?: false;
+  value: string;
+  values?: never;
+  onChange: (value: string) => void;
+  onMultiChange?: never;
+};
+
+type MultiProps = {
+  multiple: true;
+  value?: never;
+  values: string[];
+  onChange?: never;
+  onMultiChange: (values: string[]) => void;
+};
+
+type Props = (SingleProps | MultiProps) & {
   id?: string;
   label?: string;
-  value: string;
   options: SearchableDropdownOption[];
   placeholder?: string;
   searchPlaceholder?: string;
@@ -23,7 +38,6 @@ type Props = {
   disabled?: boolean;
   allowClear?: boolean;
   clearLabel?: string;
-  onChange: (value: string) => void;
   className?: string;
 };
 
@@ -40,29 +54,42 @@ function badgeClass(tone: SearchableDropdownOption["badgeTone"]): string {
   }
 }
 
-export default function SearchableDropdown({
-  id,
-  label,
-  value,
-  options,
-  placeholder = "Select an option",
-  searchPlaceholder = "Type to search...",
-  emptyText = "No matching options",
-  disabled = false,
-  allowClear = false,
-  clearLabel = "All",
-  onChange,
-  className = "",
-}: Props) {
+export default function SearchableDropdown(props: Props) {
+  const {
+    id,
+    label,
+    options,
+    placeholder = "Select an option",
+    searchPlaceholder = "Type to search...",
+    emptyText = "No matching options",
+    disabled = false,
+    allowClear = false,
+    clearLabel = "All",
+    className = "",
+  } = props;
+  const isMultiple = props.multiple === true;
+  const singleValue = isMultiple ? "" : props.value;
+  const rawMultiValues = props.multiple === true ? props.values : null;
+  const multiValues = useMemo(
+    () => rawMultiValues ?? [],
+    [rawMultiValues]
+  );
+
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const selected = useMemo(
-    () => options.find((opt) => opt.value === value) ?? null,
-    [options, value]
+    () => (isMultiple ? null : options.find((opt) => opt.value === singleValue) ?? null),
+    [isMultiple, options, singleValue]
   );
+
+  const selectedMultiOptions = useMemo(() => {
+    if (!isMultiple) return [];
+    const set = new Set(multiValues);
+    return options.filter((opt) => set.has(opt.value));
+  }, [isMultiple, multiValues, options]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -97,6 +124,27 @@ export default function SearchableDropdown({
     };
   }, [open]);
 
+  const toggleMultiValue = (optionValue: string) => {
+    if (!props.multiple) return;
+    const exists = props.values.includes(optionValue);
+    const next = exists
+      ? props.values.filter((v) => v !== optionValue)
+      : [...props.values, optionValue];
+    props.onMultiChange(next);
+  };
+
+  const triggerLabel = isMultiple
+    ? selectedMultiOptions.length === 0
+      ? placeholder
+      : selectedMultiOptions.length === 1
+        ? selectedMultiOptions[0].label
+        : `${selectedMultiOptions.length} workers selected (${selectedMultiOptions[0].label} +${selectedMultiOptions.length - 1})`
+    : selected
+      ? selected.label
+      : placeholder;
+
+  const hasSelection = isMultiple ? selectedMultiOptions.length > 0 : Boolean(selected);
+
   return (
     <div ref={rootRef} className={`relative ${className}`}>
       <button
@@ -109,35 +157,40 @@ export default function SearchableDropdown({
         onClick={() => !disabled && setOpen((cur) => !cur)}
         className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#D8E0EA] bg-white px-3 text-left text-sm text-[#0F172A] outline-none transition hover:border-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_16%,transparent)] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
       >
-        <span className={`min-w-0 flex-1 truncate ${selected ? "text-[#0F172A]" : "text-[#64748B]"}`}>
-          {selected ? selected.label : placeholder}
+        <span className={`min-w-0 flex-1 truncate ${hasSelection ? "font-medium text-[#0F172A]" : "text-[#64748B]"}`}>
+          {triggerLabel}
         </span>
-        {selected?.subtitle ? (
+        {!isMultiple && selected?.subtitle ? (
           <span className="hidden max-w-[140px] truncate text-xs text-[#64748B] sm:inline">
             {selected.subtitle}
           </span>
         ) : null}
-        {allowClear && value && value !== "all" ? (
+        {allowClear && !isMultiple && singleValue && singleValue !== "all" ? (
           <span
             role="button"
             tabIndex={0}
             aria-label="Clear selection"
             onClick={(e) => {
               e.stopPropagation();
-              onChange("all");
+              props.onChange("all");
               setOpen(false);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 e.stopPropagation();
-                onChange("all");
+                props.onChange("all");
                 setOpen(false);
               }
             }}
             className="rounded p-0.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
           >
             <X className="h-3.5 w-3.5" />
+          </span>
+        ) : null}
+        {isMultiple && selectedMultiOptions.length > 0 ? (
+          <span className="shrink-0 rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+            {selectedMultiOptions.length}
           </span>
         ) : null}
         <ChevronDown
@@ -150,9 +203,10 @@ export default function SearchableDropdown({
         <div
           role="listbox"
           aria-label={label || placeholder}
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-[0_14px_32px_rgba(15,23,42,0.14)]"
+          aria-multiselectable={isMultiple || undefined}
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl border border-[#CBD5E1] bg-white shadow-[0_18px_36px_rgba(15,23,42,0.18)]"
         >
-          <div className="border-b border-[#F1F5F9] p-2">
+          <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
               <input
@@ -161,29 +215,71 @@ export default function SearchableDropdown({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="h-8 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] pl-8 pr-2.5 text-xs text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:bg-white"
+                className="h-8 w-full rounded-md border border-[#D8E0EA] bg-white pl-8 pr-2.5 text-xs text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
               />
             </div>
+            {isMultiple && options.length > 0 ? (
+              <div className="mt-2 flex items-center justify-between gap-2 px-0.5 text-[11px]">
+                <span className="font-medium text-[#64748B]">
+                  {selectedMultiOptions.length} of {options.length} selected
+                </span>
+                <div className="flex items-center gap-2.5">
+                  {filtered.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!props.multiple) return;
+                        const next = Array.from(
+                          new Set([...props.values, ...filtered.map((opt) => opt.value)])
+                        );
+                        props.onMultiChange(next);
+                      }}
+                      className="cursor-pointer font-semibold text-[color:var(--brand-secondary,#012352)] hover:underline"
+                    >
+                      Select {query.trim() ? "matching" : "all"} ({filtered.length})
+                    </button>
+                  ) : null}
+                  {selectedMultiOptions.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (props.multiple) props.onMultiChange([]);
+                      }}
+                      className="cursor-pointer font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline"
+                    >
+                      Clear
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="cursor-pointer rounded bg-[#0F172A] px-2 py-0.5 font-semibold text-white hover:bg-[#1E293B]"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
 
-          <div className="max-h-64 overflow-y-auto py-1">
-            {allowClear ? (
+          <div className="max-h-56 overflow-y-auto py-1">
+            {allowClear && !isMultiple ? (
               <button
                 type="button"
                 role="option"
-                aria-selected={value === "all" || value === ""}
+                aria-selected={singleValue === "all" || singleValue === ""}
                 onClick={() => {
-                  onChange("all");
+                  props.onChange("all");
                   setOpen(false);
                 }}
                 className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${
-                  value === "all" || value === ""
+                  singleValue === "all" || singleValue === ""
                     ? "bg-[color:color-mix(in_srgb,var(--brand-primary)_10%,white)] font-medium text-[#0F172A]"
                     : "text-[#334155] hover:bg-[#F8FAFC]"
                 }`}
               >
                 <span className="min-w-0 flex-1 truncate">{clearLabel}</span>
-                {value === "all" || value === "" ? (
+                {singleValue === "all" || singleValue === "" ? (
                   <Check className="h-4 w-4 shrink-0 text-[color:var(--brand-primary)]" />
                 ) : null}
               </button>
@@ -193,7 +289,9 @@ export default function SearchableDropdown({
               <div className="px-3 py-4 text-center text-xs text-[#64748B]">{emptyText}</div>
             ) : (
               filtered.map((opt) => {
-                const isSelected = opt.value === value;
+                const isSelected = isMultiple
+                  ? multiValues.includes(opt.value)
+                  : opt.value === singleValue;
                 return (
                   <button
                     key={opt.value}
@@ -201,8 +299,12 @@ export default function SearchableDropdown({
                     role="option"
                     aria-selected={isSelected}
                     onClick={() => {
-                      onChange(opt.value);
-                      setOpen(false);
+                      if (isMultiple) {
+                        toggleMultiValue(opt.value);
+                      } else {
+                        props.onChange(opt.value);
+                        setOpen(false);
+                      }
                     }}
                     className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition ${
                       isSelected
@@ -210,6 +312,18 @@ export default function SearchableDropdown({
                         : "text-[#1E293B] hover:bg-[#F8FAFC]"
                     }`}
                   >
+                    {isMultiple ? (
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
+                          isSelected
+                            ? "border-[color:var(--brand-primary)] bg-[color:var(--brand-primary)] text-white"
+                            : "border-[#CBD5E1] bg-white text-transparent"
+                        }`}
+                        aria-hidden
+                      >
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </span>
+                    ) : null}
                     <div className="min-w-0 flex-1">
                       <div className={`truncate ${isSelected ? "font-semibold" : "font-medium"}`}>
                         {opt.label}
@@ -225,7 +339,7 @@ export default function SearchableDropdown({
                         {opt.badge}
                       </span>
                     ) : null}
-                    {isSelected ? (
+                    {!isMultiple && isSelected ? (
                       <Check className="h-4 w-4 shrink-0 text-[color:var(--brand-primary)]" />
                     ) : null}
                   </button>

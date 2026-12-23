@@ -615,26 +615,54 @@ async function resolveDepartmentId(
   return String(created.id);
 }
 
-export async function createTenantAssignment(
+export async function createTenantAssignments(
   supabase: SupabaseClient,
   tenantId: string,
   input: CreateAssignmentInput
-): Promise<{ assignmentId: string; shiftId: string }> {
+): Promise<{
+  assignmentId: string;
+  shiftId: string;
+  createdCount: number;
+  assignments: Array<{ workerId: string; assignmentId: string; shiftId: string }>;
+}> {
   const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+  const workerIds = Array.from(
+    new Set([
+      ...(input.workerId?.trim() ? [input.workerId.trim()] : []),
+      ...(Array.isArray(input.workerIds)
+        ? input.workerIds.map((id) => id.trim()).filter(Boolean)
+        : []),
+    ])
+  );
+  if (workerIds.length === 0) {
+    throw new FacilityValidationError("Select at least one worker.", 422);
+  }
 
-  // 1. Validate converted worker in tenant
-  const { data: employmentWorker, error: ewError } = await supabase
+  // 1. Validate converted workers in tenant
+  const { data: employmentWorkers, error: ewError } = await supabase
     .from("workers")
-    .select("id, candidate_id")
+    .select("id, candidate_id, primary_position, job_role")
     .eq("tenant_id", tenantId)
-    .eq("candidate_id", input.workerId)
+    .in("candidate_id", workerIds)
     .eq("conversion_status", "converted")
-    .is("archived_at", null)
-    .maybeSingle();
+    .is("archived_at", null);
   if (ewError) throw ewError;
-  if (!employmentWorker?.id) {
+  const workerRoleByCandidateId = new Map<string, string>();
+  const convertedSet = new Set<string>();
+  for (const w of (employmentWorkers ?? []) as Array<{
+    id: string;
+    candidate_id: string | null;
+    primary_position: string | null;
+    job_role: string | null;
+  }>) {
+    if (!w.candidate_id) continue;
+    convertedSet.add(w.candidate_id);
+    const role = w.primary_position?.trim() || w.job_role?.trim() || "";
+    if (role) workerRoleByCandidateId.set(w.candidate_id, role);
+  }
+  if (workerIds.some((id) => !convertedSet.has(id))) {
     throw new FacilityValidationError(
-      "Worker must be converted and active in People → Workers before creating an assignment.",
+      "Every selected worker must be converted and active in People → Workers before creating an assignment.",
       409
     );
   }
@@ -713,80 +741,113 @@ export async function createTenantAssignment(
     input.departmentName
   );
 
-  // 6. Optionally end previous active assignment when redeploying
-  if (input.endPreviousAssignmentId) {
-    await updateTenantAssignment(supabase, tenantId, input.endPreviousAssignmentId, {
+  // 6. Optionally end previous active assignments when redeploying
+  const endPrevIds = Array.from(
+    new Set([
+      ...(input.endPreviousAssignmentId ? [input.endPreviousAssignmentId] : []),
+      ...(input.endPreviousAssignmentIds ?? []),
+    ])
+  );
+  for (const prevId of endPrevIds) {
+    await updateTenantAssignment(supabase, tenantId, prevId, {
       action: "end_today",
     });
   }
 
-  // 7. Create a dedicated placement shift so multiple assignments/redeployments never collide on (tenant_id, shift_id, worker_id)
-  const position = input.position.trim();
+  // 7. Create dedicated placement shift + assignment rows for each selected worker
+  const explicitPosition = input.position?.trim() || null;
+  const resolvedSource = input.source?.trim() || (smb ? "Hire" : "Placement");
   const shiftDescription = encodeFallbackShiftDescription({
     shiftPattern: input.shiftPattern,
-    source: input.source ?? (smb ? "Hire" : "Placement"),
+    source: resolvedSource,
     notes: input.notes,
   });
 
-  const { data: createdShift, error: shiftErr } = await supabase
-    .from("shifts")
-    .insert({
-      tenant_id: tenantId,
-      client_id: resolvedClientId,
-      facility_id: facility.id,
-      department_id: resolvedDeptId,
-      is_internal: smb,
-      title: `${position} - ${facility.name?.trim() || "Location"}`,
-      description: shiftDescription,
-    })
-    .select("id")
-    .single();
-  if (shiftErr) throw shiftErr;
-
-  const shiftId = String(createdShift.id);
-  const basePayload = {
-    tenant_id: tenantId,
-    shift_id: shiftId,
-    worker_id: input.workerId,
-    status: "confirmed",
-    facility_id: facility.id,
-    client_id: resolvedClientId,
-    job_role: position,
-    start_date: input.startDate,
-    end_date: input.endDate || null,
-    pay_rate: input.payRate ?? null,
-    bill_rate: smb ? null : (input.billRate ?? null),
-  };
-
-  const extendedPayload = {
-    ...basePayload,
-    department_id: resolvedDeptId,
-    shift_pattern: input.shiftPattern?.trim() || null,
-    source: input.source?.trim() || (smb ? "Hire" : "Placement"),
-    notes: input.notes?.trim() || null,
-  };
-
-  let createdAsg = await supabase
-    .from("worker_shift_assignments")
-    .insert(extendedPayload)
-    .select("id")
-    .single();
-
-  if (createdAsg.error && isMissingColumnError(createdAsg.error)) {
-    createdAsg = await supabase
-      .from("worker_shift_assignments")
-      .insert(basePayload)
+  const created: Array<{ workerId: string; assignmentId: string; shiftId: string }> = [];
+  for (const targetWorkerId of workerIds) {
+    const position = explicitPosition || workerRoleByCandidateId.get(targetWorkerId) || null;
+    const shiftTitle = position
+      ? `${position} - ${facility.name?.trim() || "Location"}`
+      : facility.name?.trim() || "Location Assignment";
+    const { data: createdShift, error: shiftErr } = await supabase
+      .from("shifts")
+      .insert({
+        tenant_id: tenantId,
+        client_id: resolvedClientId,
+        facility_id: facility.id,
+        department_id: resolvedDeptId,
+        is_internal: smb,
+        title: shiftTitle,
+        description: shiftDescription,
+      })
       .select("id")
       .single();
+    if (shiftErr) throw shiftErr;
+
+    const shiftId = String(createdShift.id);
+    const basePayload = {
+      tenant_id: tenantId,
+      shift_id: shiftId,
+      worker_id: targetWorkerId,
+      status: "confirmed",
+      facility_id: facility.id,
+      client_id: resolvedClientId,
+      job_role: position,
+      start_date: input.startDate,
+      end_date: input.endDate || null,
+      pay_rate: input.payRate ?? null,
+      bill_rate: smb ? null : (input.billRate ?? null),
+    };
+
+    const extendedPayload = {
+      ...basePayload,
+      department_id: resolvedDeptId,
+      shift_pattern: input.shiftPattern?.trim() || null,
+      source: resolvedSource,
+      notes: input.notes?.trim() || null,
+    };
+
+    let createdAsg = await supabase
+      .from("worker_shift_assignments")
+      .insert(extendedPayload)
+      .select("id")
+      .single();
+
+    if (createdAsg.error && isMissingColumnError(createdAsg.error)) {
+      createdAsg = await supabase
+        .from("worker_shift_assignments")
+        .insert(basePayload)
+        .select("id")
+        .single();
+    }
+
+    if (createdAsg.error) {
+      await supabase.from("shifts").delete().eq("tenant_id", tenantId).eq("id", shiftId);
+      throw createdAsg.error;
+    }
+
+    created.push({
+      workerId: targetWorkerId,
+      assignmentId: String(createdAsg.data.id),
+      shiftId,
+    });
   }
 
-  if (createdAsg.error) {
-    // Clean up orphaned placement shift on failure
-    await supabase.from("shifts").delete().eq("tenant_id", tenantId).eq("id", shiftId);
-    throw createdAsg.error;
-  }
+  return {
+    assignmentId: created[0].assignmentId,
+    shiftId: created[0].shiftId,
+    createdCount: created.length,
+    assignments: created,
+  };
+}
 
-  return { assignmentId: String(createdAsg.data.id), shiftId };
+export async function createTenantAssignment(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: CreateAssignmentInput
+): Promise<{ assignmentId: string; shiftId: string }> {
+  const res = await createTenantAssignments(supabase, tenantId, input);
+  return { assignmentId: res.assignmentId, shiftId: res.shiftId };
 }
 
 export async function updateTenantAssignment(

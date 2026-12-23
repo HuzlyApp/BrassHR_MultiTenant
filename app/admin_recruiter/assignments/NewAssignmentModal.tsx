@@ -6,9 +6,6 @@ import { AlertTriangle, ArrowRight, ShieldAlert, X } from "lucide-react";
 import {
   addIsoDays,
   formatCompactDate,
-  SHIFT_PATTERN_OPTIONS,
-  SMB_ASSIGNMENT_SOURCES,
-  STAFFING_ASSIGNMENT_SOURCES,
   todayEasternIso,
 } from "@/lib/assignments/status";
 import type { AssignmentsMetadataPayload } from "@/lib/assignments/types";
@@ -40,20 +37,13 @@ export default function NewAssignmentModal({
 }: Props) {
   const isSmb = edition === "smb";
   const today = useMemo(() => todayEasternIso(), []);
-  const sourceOptions = isSmb ? SMB_ASSIGNMENT_SOURCES : STAFFING_ASSIGNMENT_SOURCES;
 
-  const [workerId, setWorkerId] = useState("");
+  const [workerIds, setWorkerIds] = useState<string[]>([]);
   const [clientId, setClientId] = useState("");
   const [facilityId, setFacilityId] = useState("");
   const [departmentKey, setDepartmentKey] = useState("");
-  const [position, setPosition] = useState("");
-  const [customPosition, setCustomPosition] = useState("");
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState("");
-  const [shiftPattern, setShiftPattern] = useState<string>(SHIFT_PATTERN_OPTIONS[0]);
-  const [source, setSource] = useState<string>(sourceOptions[0]);
-  const [payRate, setPayRate] = useState("");
-  const [billRate, setBillRate] = useState("");
   const [notes, setNotes] = useState("");
   const [endPreviousOnCreate, setEndPreviousOnCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -63,25 +53,19 @@ export default function NewAssignmentModal({
     if (!open) return;
     const defaultStart = today;
     const defaultEnd = isSmb ? "" : addIsoDays(defaultStart, 91);
-    setWorkerId(initialWorkerId || "");
+    setWorkerIds(initialWorkerId ? [initialWorkerId] : []);
     const preLoc = initialFacilityId
       ? metadata.locations.find((l) => l.id === initialFacilityId)
       : null;
     setClientId(initialClientId || preLoc?.clientId || "");
     setFacilityId(initialFacilityId || "");
     setDepartmentKey("");
-    setPosition("");
-    setCustomPosition("");
     setStartDate(defaultStart);
     setEndDate(defaultEnd);
-    setShiftPattern(SHIFT_PATTERN_OPTIONS[0]);
-    setSource(initialSource || sourceOptions[0]);
-    setPayRate("");
-    setBillRate("");
     setNotes("");
     setEndPreviousOnCreate(false);
     setError(null);
-  }, [open, initialWorkerId, initialClientId, initialFacilityId, initialSource, isSmb, metadata.locations, sourceOptions, today]);
+  }, [open, initialWorkerId, initialClientId, initialFacilityId, isSmb, metadata.locations, today]);
 
   // Esc to close
   useEffect(() => {
@@ -93,10 +77,10 @@ export default function NewAssignmentModal({
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  const selectedWorker = useMemo(
-    () => metadata.workers.find((w) => w.workerId === workerId) ?? null,
-    [metadata.workers, workerId]
-  );
+  const selectedWorkers = useMemo(() => {
+    const selectedSet = new Set(workerIds);
+    return metadata.workers.filter((w) => selectedSet.has(w.workerId));
+  }, [metadata.workers, workerIds]);
 
   // Active locations filtered by selected client (Staffing)
   const availableLocations = useMemo(() => {
@@ -136,36 +120,9 @@ export default function NewAssignmentModal({
     [departmentOptions, departmentKey]
   );
 
-  // Positions cascading from selected Department -> Location -> Tenant catalog + worker primary position
-  const positionOptions = useMemo(() => {
-    const set = new Set<string>();
-    if (selectedDepartment?.positions.length) {
-      for (const p of selectedDepartment.positions) set.add(p);
-    } else if (selectedLocation?.departments.length) {
-      for (const d of selectedLocation.departments) {
-        for (const p of d.positions) set.add(p);
-      }
-    }
-    if (set.size === 0) {
-      for (const p of metadata.positions) set.add(p);
-    }
-    if (selectedWorker?.primaryPosition) {
-      set.add(selectedWorker.primaryPosition);
-    }
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [selectedDepartment, selectedLocation, metadata.positions, selectedWorker]);
-
-  // Auto-select position when worker changes and position is empty
-  const handleWorkerChange = (nextWorkerId: string) => {
-    setWorkerId(nextWorkerId);
+  const handleWorkersChange = (nextWorkerIds: string[]) => {
+    setWorkerIds(nextWorkerIds);
     setEndPreviousOnCreate(false);
-    const w = metadata.workers.find((item) => item.workerId === nextWorkerId);
-    if (w?.primaryPosition && !position) {
-      setPosition(w.primaryPosition);
-    }
-    if (w?.availableFrom && startDate <= today && w.availableFrom > startDate) {
-      // Keep user's date, show warning instead of silently shifting unexpectedly
-    }
   };
 
   const handleClientChange = (nextClientId: string) => {
@@ -235,21 +192,25 @@ export default function NewAssignmentModal({
     [availableLocations, isSmb]
   );
 
-  const hasOverlapConflict = Boolean(
-    selectedWorker &&
-      !endPreviousOnCreate &&
-      (selectedWorker.hasOngoingAssignment ||
-        (selectedWorker.availableFrom && startDate < selectedWorker.availableFrom))
+  const overlappingWorkers = useMemo(
+    () =>
+      selectedWorkers.filter(
+        (w) => w.hasOngoingAssignment || (w.availableFrom && startDate < w.availableFrom)
+      ),
+    [selectedWorkers, startDate]
   );
-
-  const resolvedPosition = position === "__custom__" ? customPosition.trim() : position.trim();
+  const credentialFlaggedWorkers = useMemo(
+    () => selectedWorkers.filter((w) => w.missingCredentialsCount > 0),
+    [selectedWorkers]
+  );
+  const hasOverlapConflict = Boolean(!endPreviousOnCreate && overlappingWorkers.length > 0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!workerId) {
-      setError("Please select a worker.");
+    if (workerIds.length === 0) {
+      setError("Please select at least one worker.");
       return;
     }
     if (!isSmb && !clientId && !selectedLocation?.clientId) {
@@ -258,10 +219,6 @@ export default function NewAssignmentModal({
     }
     if (!facilityId) {
       setError("Please select a location.");
-      return;
-    }
-    if (!resolvedPosition) {
-      setError("Please select or enter a position.");
       return;
     }
     if (!startDate) {
@@ -273,37 +230,39 @@ export default function NewAssignmentModal({
       return;
     }
 
+    const endPrevIds = endPreviousOnCreate
+      ? overlappingWorkers
+          .map((w) => w.activeAssignmentId)
+          .filter((id): id is string => Boolean(id))
+      : [];
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/admin/assignments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          workerId,
+          workerIds,
           clientId: isSmb ? null : clientId || selectedLocation?.clientId || null,
           facilityId,
           departmentId: selectedDepartment?.departmentId ?? null,
           departmentName: selectedDepartment?.name ?? null,
-          position: resolvedPosition,
           startDate,
           endDate: endDate || null,
-          shiftPattern: shiftPattern || null,
-          source: source || null,
-          payRate: payRate !== "" ? Number(payRate) : null,
-          billRate: !isSmb && billRate !== "" ? Number(billRate) : null,
+          source: initialSource || null,
           notes: notes.trim() || null,
-          endPreviousAssignmentId:
-            endPreviousOnCreate && selectedWorker?.activeAssignmentId
-              ? selectedWorker.activeAssignmentId
-              : null,
+          endPreviousAssignmentIds: endPrevIds,
         }),
       });
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      const json = (await res.json().catch(() => ({}))) as { error?: string; createdCount?: number };
       if (!res.ok) {
         throw new Error(readServiceAreaApiMessage(json, "Could not create assignment."));
       }
+      const createdCount = json.createdCount ?? selectedWorkers.length;
       toast.success(
-        `${selectedWorker?.name || "Worker"} assigned to ${selectedLocation?.name || "location"}.`
+        createdCount === 1
+          ? `${selectedWorkers[0]?.name || "Worker"} assigned to ${selectedLocation?.name || "location"}.`
+          : `${createdCount} workers assigned to ${selectedLocation?.name || "location"}.`
       );
       await onCreated();
       onClose();
@@ -337,8 +296,8 @@ export default function NewAssignmentModal({
             </h2>
             <p className="mt-0.5 text-xs text-[#64748B]">
               {isSmb
-                ? "Select worker, location, department, position, and dates."
-                : "Select worker, client, location, department, position, and dates."}
+                ? "Select workers, location, department, and dates."
+                : "Select workers, client, location, department, and dates."}
             </p>
           </div>
           <button
@@ -354,21 +313,58 @@ export default function NewAssignmentModal({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5 sm:px-7">
-            {/* Worker Dropdown */}
+            {/* Worker Multi-Select Dropdown */}
             <div>
-              <label htmlFor="asg-worker-select" className="mb-1.5 block text-sm font-medium text-[#1E293B]">
-                {isSmb ? "Employee / Worker" : "Worker"} <span className="text-red-500">*</span>
+              <label htmlFor="asg-worker-select" className="mb-1.5 flex items-center justify-between text-sm font-medium text-[#1E293B]">
+                <span>
+                  {isSmb ? "Employees / Workers" : "Workers"} <span className="text-red-500">*</span>
+                </span>
+                {selectedWorkers.length > 0 ? (
+                  <span className="text-xs font-normal text-[#64748B]">
+                    {selectedWorkers.length} selected
+                  </span>
+                ) : null}
               </label>
               <SearchableDropdown
                 id="asg-worker-select"
                 label="Worker"
-                value={workerId}
+                multiple
+                values={workerIds}
                 options={workerDropdownOptions}
-                placeholder={`Choose from ${metadata.workers.length} converted workers`}
+                placeholder={`Choose one or more from ${metadata.workers.length} converted workers`}
                 searchPlaceholder="Search by name, email, or position..."
                 emptyText="No converted workers available"
-                onChange={handleWorkerChange}
+                onMultiChange={handleWorkersChange}
               />
+              {selectedWorkers.length > 0 ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {selectedWorkers.map((sw) => (
+                    <span
+                      key={sw.workerId}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] py-0.5 pl-2.5 pr-1.5 text-xs font-medium text-[#0F172A]"
+                    >
+                      <span>{sw.name}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${sw.name}`}
+                        onClick={() => handleWorkersChange(workerIds.filter((id) => id !== sw.workerId))}
+                        className="cursor-pointer rounded-full p-0.5 text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#0F172A]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                  {selectedWorkers.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleWorkersChange([])}
+                      className="cursor-pointer px-1.5 py-0.5 text-xs font-medium text-[#64748B] hover:text-[#0F172A] hover:underline"
+                    >
+                      Clear all
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
             {/* Client (Staffing) & Location Dropdowns */}
@@ -414,64 +410,26 @@ export default function NewAssignmentModal({
               </div>
             </div>
 
-            {/* Department & Position Dropdowns */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="asg-dept-select" className="mb-1.5 block text-sm font-medium text-[#1E293B]">
-                  Department
-                </label>
-                <select
-                  id="asg-dept-select"
-                  value={departmentKey}
-                  onChange={(e) => {
-                    const nextKey = e.target.value;
-                    setDepartmentKey(nextKey);
-                    const dept = departmentOptions.find((d) => d.key === nextKey);
-                    if (dept?.positions.length && !dept.positions.includes(position)) {
-                      setPosition(dept.positions[0]);
-                    }
-                  }}
-                  className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_16%,transparent)]"
-                >
-                  <option value="">
-                    {departmentOptions.length ? "Select department (optional)" : "No departments configured"}
+            {/* Department Dropdown */}
+            <div>
+              <label htmlFor="asg-dept-select" className="mb-1.5 block text-sm font-medium text-[#1E293B]">
+                Department
+              </label>
+              <select
+                id="asg-dept-select"
+                value={departmentKey}
+                onChange={(e) => setDepartmentKey(e.target.value)}
+                className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_16%,transparent)]"
+              >
+                <option value="">
+                  {departmentOptions.length ? "Select department (optional)" : "No departments configured"}
+                </option>
+                {departmentOptions.map((dept) => (
+                  <option key={dept.key} value={dept.key}>
+                    {dept.name}
                   </option>
-                  {departmentOptions.map((dept) => (
-                    <option key={dept.key} value={dept.key}>
-                      {dept.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="asg-position-select" className="mb-1.5 block text-sm font-medium text-[#1E293B]">
-                  Position <span className="text-red-500">*</span>
-                </label>
-                <select
-                  id="asg-position-select"
-                  value={position}
-                  onChange={(e) => setPosition(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_16%,transparent)]"
-                >
-                  <option value="">Select position</option>
-                  {positionOptions.map((pos) => (
-                    <option key={pos} value={pos}>
-                      {pos}
-                    </option>
-                  ))}
-                  <option value="__custom__">Other / Enter custom position…</option>
-                </select>
-                {position === "__custom__" ? (
-                  <input
-                    type="text"
-                    value={customPosition}
-                    onChange={(e) => setCustomPosition(e.target.value)}
-                    placeholder="Enter position title (e.g. RN, CNA)"
-                    className="mt-2 h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)]"
-                  />
-                ) : null}
-              </div>
+                ))}
+              </select>
             </div>
 
             {/* Dates + Quick Duration Chips */}
@@ -534,118 +492,47 @@ export default function NewAssignmentModal({
               </div>
             </div>
 
-            {/* Shift Pattern & Source Dropdowns */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="asg-pattern-select" className="mb-1.5 block text-sm font-medium text-[#1E293B]">
-                  Shift pattern
-                </label>
-                <select
-                  id="asg-pattern-select"
-                  value={shiftPattern}
-                  onChange={(e) => setShiftPattern(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)]"
-                >
-                  {SHIFT_PATTERN_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="asg-source-select" className="mb-1.5 block text-sm font-medium text-[#1E293B]">
-                  Source
-                </label>
-                <select
-                  id="asg-source-select"
-                  value={source}
-                  onChange={(e) => setSource(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)]"
-                >
-                  {sourceOptions.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Optional Rates & Notes */}
-            <div className={`grid grid-cols-1 gap-4 ${isSmb ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
-              <div>
-                <label htmlFor="asg-pay-rate" className="mb-1.5 block text-xs font-medium text-[#334155]">
-                  Pay rate ($/hr)
-                </label>
-                <input
-                  id="asg-pay-rate"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={payRate}
-                  onChange={(e) => setPayRate(e.target.value)}
-                  placeholder="Optional"
-                  className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)]"
-                />
-              </div>
-              {isSmb ? null : (
-                <div>
-                  <label htmlFor="asg-bill-rate" className="mb-1.5 block text-xs font-medium text-[#334155]">
-                    Bill rate ($/hr)
-                  </label>
-                  <input
-                    id="asg-bill-rate"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={billRate}
-                    onChange={(e) => setBillRate(e.target.value)}
-                    placeholder="Optional"
-                    className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)]"
-                  />
-                </div>
-              )}
-              <div>
-                <label htmlFor="asg-notes" className="mb-1.5 block text-xs font-medium text-[#334155]">
-                  Notes
-                </label>
-                <input
-                  id="asg-notes"
-                  type="text"
-                  maxLength={500}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional placement note"
-                  className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)]"
-                />
-              </div>
+            {/* Optional Notes */}
+            <div>
+              <label htmlFor="asg-notes" className="mb-1.5 block text-xs font-medium text-[#334155]">
+                Notes
+              </label>
+              <input
+                id="asg-notes"
+                type="text"
+                maxLength={500}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Optional placement note"
+                className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)]"
+              />
             </div>
 
             {/* Availability / Overlap Warning */}
-            {selectedWorker &&
-            (selectedWorker.hasOngoingAssignment ||
-              (selectedWorker.availableFrom && startDate < selectedWorker.availableFrom)) ? (
+            {overlappingWorkers.length > 0 ? (
               <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-xs text-[#92400E]">
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
                   <div className="min-w-0 flex-1 space-y-2">
                     <p>
                       <span className="font-semibold">
-                        {selectedWorker.availableFrom
-                          ? `Not available until ${formatCompactDate(selectedWorker.availableFrom)}.`
-                          : "Currently on an active assignment."}
+                        {overlappingWorkers.length === 1
+                          ? overlappingWorkers[0].availableFrom
+                            ? `Not available until ${formatCompactDate(overlappingWorkers[0].availableFrom)}.`
+                            : "Currently on an active assignment."
+                          : `${overlappingWorkers.length} selected workers have existing active assignments.`}
                       </span>{" "}
-                      {selectedWorker.name} is assigned at{" "}
-                      <span className="font-medium">
-                        {selectedWorker.activeAssignmentFacilityName || "another location"}
-                      </span>
-                      {selectedWorker.activeAssignmentEndDate
-                        ? ` through ${formatCompactDate(selectedWorker.activeAssignmentEndDate)}`
-                        : " (ongoing)"}
-                      . Move the start date or end the current assignment first.
+                      {overlappingWorkers.length === 1
+                        ? `${overlappingWorkers[0].name} is assigned at ${
+                            overlappingWorkers[0].activeAssignmentFacilityName || "another location"
+                          }${
+                            overlappingWorkers[0].activeAssignmentEndDate
+                              ? ` through ${formatCompactDate(overlappingWorkers[0].activeAssignmentEndDate)}`
+                              : " (ongoing)"
+                          }.`
+                        : overlappingWorkers.map((w) => w.name).join(", ")}
                     </p>
-                    {selectedWorker.activeAssignmentId ? (
+                    {overlappingWorkers.some((w) => w.activeAssignmentId) ? (
                       <label className="flex cursor-pointer items-center gap-2 font-medium text-[#78350F]">
                         <input
                           type="checkbox"
@@ -653,7 +540,9 @@ export default function NewAssignmentModal({
                           onChange={(e) => setEndPreviousOnCreate(e.target.checked)}
                           className="h-4 w-4 rounded border-[#D97706] accent-[#D97706]"
                         />
-                        End current assignment today and transition to this placement
+                        {overlappingWorkers.length === 1
+                          ? "End current assignment today and transition to this placement"
+                          : `End ${overlappingWorkers.filter((w) => w.activeAssignmentId).length} active assignments today and transition`}
                       </label>
                     ) : null}
                   </div>
@@ -662,28 +551,33 @@ export default function NewAssignmentModal({
             ) : null}
 
             {/* Credential Flag Notice */}
-            {selectedWorker && selectedWorker.missingCredentialsCount > 0 ? (
+            {credentialFlaggedWorkers.length > 0 ? (
               <div className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs text-[#991B1B]">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
                 <div>
                   <span className="font-semibold">Credential flag:</span>{" "}
-                  {selectedWorker.missingCredentialNames.join(", ")} pending or expired. They may not
-                  be schedulable on shifts until approved.
+                  {credentialFlaggedWorkers
+                    .map((w) => `${w.name} (${w.missingCredentialNames.join(", ")})`)
+                    .join("; ")}{" "}
+                  pending or expired. They may not be schedulable on shifts until approved.
                 </div>
               </div>
             ) : null}
 
             {/* Live Summary Bar */}
-            {selectedWorker && selectedLocation ? (
+            {selectedWorkers.length > 0 && selectedLocation ? (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-xs text-[#334155]">
-                <span className="font-semibold text-[#0F172A]">{selectedWorker.name}</span>
+                <span className="font-semibold text-[#0F172A]">
+                  {selectedWorkers.length === 1
+                    ? selectedWorkers[0].name
+                    : `${selectedWorkers.length} workers (${selectedWorkers[0].name} +${selectedWorkers.length - 1})`}
+                </span>
                 <ArrowRight className="h-3.5 w-3.5 text-[#94A3B8]" />
                 <span>
                   {[
                     !isSmb ? selectedLocation.clientName : null,
                     selectedLocation.name,
                     selectedDepartment?.name,
-                    resolvedPosition || null,
                   ]
                     .filter(Boolean)
                     .join(" › ")}
@@ -717,7 +611,11 @@ export default function NewAssignmentModal({
                 disabled={submitting}
                 className="h-10 rounded-lg bg-[color:var(--brand-primary)] px-5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
               >
-                {submitting ? "Creating..." : "Create Assignment"}
+                {submitting
+                  ? "Creating..."
+                  : workerIds.length > 1
+                    ? `Create ${workerIds.length} Assignments`
+                    : "Create Assignment"}
               </button>
             </div>
           </div>

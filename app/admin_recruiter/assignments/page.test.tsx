@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import AssignmentsPage from "./page";
 import AssignmentsPageClient from "./AssignmentsPageClient";
 import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
+import { createAssignmentSchema } from "@/lib/assignments/validation";
 
 const mocks = vi.hoisted(() => ({
   authState: { role: "admin", godAdmin: false },
@@ -148,6 +149,20 @@ const SAMPLE_PAYLOAD = {
         missingCredentialsCount: 0,
         missingCredentialNames: [],
       },
+      {
+        workerId: "w-4",
+        employmentWorkerId: "ew-4",
+        name: "Devon Brooks",
+        email: "devon@example.com",
+        primaryPosition: "RN",
+        availableFrom: null,
+        hasOngoingAssignment: false,
+        activeAssignmentFacilityName: null,
+        activeAssignmentEndDate: null,
+        activeAssignmentId: null,
+        missingCredentialsCount: 0,
+        missingCredentialNames: [],
+      },
     ],
   },
 };
@@ -200,6 +215,71 @@ describe("Assignments page & client", () => {
     expect(modal.getByLabelText(/^Client/i)).toBeInTheDocument();
     expect(modal.getByLabelText(/^Location/i)).toBeInTheDocument();
     expect(modal.getByLabelText(/^Department/i)).toBeInTheDocument();
-    expect(modal.getByLabelText(/^Position/i)).toBeInTheDocument();
+    expect(modal.getByLabelText(/^Notes/i)).toBeInTheDocument();
+    expect(modal.queryByLabelText(/^Position/i)).not.toBeInTheDocument();
+    expect(modal.queryByLabelText(/Shift pattern/i)).not.toBeInTheDocument();
+    expect(modal.queryByLabelText(/^Source/i)).not.toBeInTheDocument();
+    expect(modal.queryByLabelText(/Pay rate/i)).not.toBeInTheDocument();
+    expect(modal.queryByLabelText(/Bill rate/i)).not.toBeInTheDocument();
+  });
+
+  it("supports multi-selecting workers in New Assignment modal and submitting workerIds", async () => {
+    render(<AssignmentsPageClient />);
+    await waitFor(() => expect(screen.getByText("Brian Wong")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: /New assignment/i }));
+    const dialog = screen.getByRole("dialog", { name: /New Assignment/i });
+    const modal = within(dialog);
+
+    // Open multi-select Worker dropdown
+    fireEvent.click(modal.getByRole("button", { name: /Worker/i }));
+    fireEvent.click(modal.getByRole("option", { name: /Keisha Brooks/i }));
+    fireEvent.click(modal.getByRole("option", { name: /Devon Brooks/i }));
+    fireEvent.click(modal.getByRole("button", { name: /^Done$/i }));
+
+    expect(modal.getByText(/2 selected/i)).toBeInTheDocument();
+    expect(modal.getByRole("button", { name: /Create 2 Assignments/i })).toBeInTheDocument();
+
+    // Select Location (auto-selects client) and submit
+    fireEvent.click(modal.getByRole("button", { name: /Location/i }));
+    fireEvent.click(modal.getByRole("option", { name: /Garner Care Center/i }));
+
+    fireEvent.click(modal.getByRole("button", { name: /Create 2 Assignments/i }));
+
+    await waitFor(() => {
+      const postCall = mocks.fetch.mock.calls.find(
+        ([url, init]) => url === "/api/admin/assignments" && (init as RequestInit | undefined)?.method === "POST"
+      );
+      expect(postCall).toBeDefined();
+      const body = JSON.parse(String((postCall![1] as RequestInit).body));
+      expect(body.workerIds).toEqual(["w-3", "w-4"]);
+      expect(body.facilityId).toBe("loc-1");
+    });
+  });
+
+  it("validates createAssignmentSchema without requiring position and supports single/multi workers", () => {
+    const base = {
+      facilityId: "11111111-1111-4111-8111-111111111111",
+      startDate: "2026-12-23",
+    };
+
+    expect(
+      createAssignmentSchema.safeParse({
+        ...base,
+        workerIds: [
+          "22222222-2222-4222-8222-222222222222",
+          "33333333-3333-4333-8333-333333333333",
+        ],
+      }).success
+    ).toBe(true);
+
+    expect(
+      createAssignmentSchema.safeParse({
+        ...base,
+        workerId: "22222222-2222-4222-8222-222222222222",
+      }).success
+    ).toBe(true);
+
+    expect(createAssignmentSchema.safeParse(base).success).toBe(false);
   });
 });

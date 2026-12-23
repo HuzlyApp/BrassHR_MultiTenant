@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createTenantAssignment, listTenantAssignments } from "@/lib/assignments/assignment-service";
+import { createTenantAssignments, listTenantAssignments } from "@/lib/assignments/assignment-service";
 import { createAssignmentSchema } from "@/lib/assignments/validation";
 import { FacilityValidationError } from "@/lib/facilities/errors";
 import { resolveStaffFacilityTenantContext } from "@/lib/facilities/staff-tenant-access";
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await createTenantAssignment(resolved.supabase, resolved.tenantId, parsed.data);
+    const result = await createTenantAssignments(resolved.supabase, resolved.tenantId, parsed.data);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof FacilityValidationError) {

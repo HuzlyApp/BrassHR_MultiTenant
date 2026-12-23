@@ -126,12 +126,13 @@ export type AssignmentsListResponse = {
 };
 
 export type CreateAssignmentInput = {
-  workerId: string;
+  workerId?: string | null;
+  workerIds?: string[];
   clientId?: string | null;
   facilityId: string;
   departmentId?: string | null;
   departmentName?: string | null;
-  position: string;
+  position?: string | null;
   startDate: string;
   endDate?: string | null;
   shiftPattern?: string | null;
@@ -140,6 +141,7 @@ export type CreateAssignmentInput = {
   billRate?: number | null;
   notes?: string | null;
   endPreviousAssignmentId?: string | null;
+  endPreviousAssignmentIds?: string[];
 };
 
 export type UpdateAssignmentInput =
