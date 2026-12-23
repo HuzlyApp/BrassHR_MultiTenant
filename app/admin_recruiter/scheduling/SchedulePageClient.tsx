@@ -219,12 +219,12 @@ type DepartmentOption = {
   const pathname = usePathname() ?? "/admin_recruiter/calendar/shifts";
   const searchParams = useSearchParams();
   const urlView: ScheduleViewMode = searchParams.get("view") === "list" ? "list" : "calendar";
-  const [scheduleView, setScheduleView] = useState<ScheduleViewMode>(urlView);
+  const [scheduleView, setScheduleView] = useScreenState<ScheduleViewMode>("SchedulePageClient.scheduleView", urlView);
   const initialRange = useMemo(() => defaultWeekRange(), []);
-  const [rangeStart, setRangeStart] = useState<Date>(() => initialRange.start);
-  const [rangeEnd, setRangeEnd] = useState<Date>(() => initialRange.end);
-  const [rangePreset, setRangePreset] = useState<RangePreset>("this_week");
-  const [calendarRangeView, setCalendarRangeView] = useState<CalendarRangeView>("week");
+  const [rangeStart, setRangeStart] = useScreenState<Date>("SchedulePageClient.rangeStart", () => initialRange.start);
+  const [rangeEnd, setRangeEnd] = useScreenState<Date>("SchedulePageClient.rangeEnd", () => initialRange.end);
+  const [rangePreset, setRangePreset] = useScreenState<RangePreset>("SchedulePageClient.rangePreset", "this_week");
+  const [calendarRangeView, setCalendarRangeView] = useScreenState<CalendarRangeView>("SchedulePageClient.calendarRangeView", "week");
   const [employeeFilters, setEmployeeFilters] = useState<ScheduleEmployeeFilters>({ worker: "all", client: "all", position: "all", location: "all", status: "all" });
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
@@ -381,7 +381,7 @@ type DepartmentOption = {
 
   useEffect(() => {
     setScheduleView(urlView);
-  }, [urlView]);
+  }, [urlView, setScheduleView]);
 
   const handleScheduleViewChange = useCallback(
     (view: ScheduleViewMode) => {
@@ -392,7 +392,7 @@ type DepartmentOption = {
       const query = params.toString();
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     },
-    [pathname, router, searchParams]
+    [pathname, router, searchParams, setScheduleView]
   );
 
   useEffect(() => {
@@ -576,7 +576,7 @@ type DepartmentOption = {
     setDraftEnd(easternDateString(normalizedEnd));
     setRangeMenuOpen(false);
     return true;
-  }, []);
+  }, [setCalendarRangeView, setRangeEnd, setRangePreset, setRangeStart]);
 
   const applyCalendarView = (view: Exclude<CalendarRangeView, "custom">, anchor = rangeStart) => {
     const range = calendarViewRange(view, anchor);

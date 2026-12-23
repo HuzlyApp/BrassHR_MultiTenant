@@ -578,7 +578,7 @@ type InterviewsPageClientProps = {
   const [invitationNotice, setInvitationNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
-  const [calendarWeekAnchor, setCalendarWeekAnchor] = useState<Date | null>(null);
+  const [calendarWeekAnchor, setCalendarWeekAnchor] = useScreenState<Date | null>("InterviewsPageClient.calendarWeekAnchor", null);
   const [selectedInterview, setSelectedInterview] = useState<AdminInterviewItem | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [editingInterviewId, setEditingInterviewId] = useState<string | null>(null);
@@ -643,7 +643,7 @@ type InterviewsPageClientProps = {
 
   useEffect(() => {
     setCalendarWeekAnchor(getDefaultCalendarAnchor(interviews));
-  }, [interviews]);
+  }, [interviews, setCalendarWeekAnchor]);
 
   const anchorDate = calendarWeekAnchor ?? new Date();
 

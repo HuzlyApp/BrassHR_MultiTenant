@@ -52,7 +52,7 @@ export function observeScreenMutations(
       !["GET", "HEAD", "OPTIONS"].includes(method) &&
       url.origin === window.location.origin &&
       url.pathname.startsWith("/api/") &&
-      !["/api/search-workers"].includes(url.pathname)
+      !["/api/search-workers", "/api/admin/reports/team-productivity/sessions"].includes(url.pathname)
     ) {
       const resource = screenResourceForApi(url.pathname);
       if (resource) await invalidate(resource, url.pathname);
