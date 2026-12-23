@@ -21,6 +21,8 @@ type ScheduleAttentionDrawerProps = {
   onClose: () => void;
   onOpenShiftCell: (shift: EmployeeScheduleShift, findOpen: boolean) => void;
   onRequestConfirmation: (shift: EmployeeScheduleShift) => Promise<void>;
+  onApproveClaim?: (claimId: string) => Promise<void>;
+  onApproveAllClaims?: () => void;
   onAutoFillUnfilled?: () => void;
   onRequestAllConfirmations?: () => void;
 };
@@ -50,6 +52,8 @@ export default function ScheduleAttentionDrawer({
   onClose,
   onOpenShiftCell,
   onRequestConfirmation,
+  onApproveClaim,
+  onApproveAllClaims,
   onAutoFillUnfilled,
   onRequestAllConfirmations,
 }: ScheduleAttentionDrawerProps) {
@@ -156,6 +160,17 @@ export default function ScheduleAttentionDrawer({
 
           {showBulk ? (
             <div className="mt-3 flex flex-wrap gap-1.5">
+              {claimCount > 0 && onApproveAllClaims ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onApproveAllClaims}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#047857] px-2.5 text-[11.5px] font-semibold text-white hover:brightness-95 disabled:opacity-50"
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden />
+                  Approve {claimCount} claim{claimCount === 1 ? "" : "s"}
+                </button>
+              ) : null}
               {unfilledCount > 0 && onAutoFillUnfilled ? (
                 <button
                   type="button"
@@ -222,6 +237,10 @@ export default function ScheduleAttentionDrawer({
                           onClick={() => {
                             if (item.primaryAction === "request_confirmation") {
                               void onRequestConfirmation(item.shift);
+                              return;
+                            }
+                            if (item.primaryAction === "approve" && onApproveClaim && item.id.startsWith("claim:")) {
+                              void onApproveClaim(item.id.slice("claim:".length));
                               return;
                             }
                             onOpenShiftCell(

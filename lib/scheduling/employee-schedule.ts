@@ -9,6 +9,21 @@ export function calendarViewRange(view: Exclude<CalendarRangeView, "custom">, an
   return { start: easternWallClockToDate(year, month, 1), end: addEasternDays(easternWallClockToDate(year, month + 1, 1), -1) };
 }
 
+export type EmployeeQualificationSummary = {
+  clearedClientIds: string[];
+  pendingClientIds: string[];
+  revokedClientIds: string[];
+  clearedFacilityIds: string[];
+  pendingFacilityIds: string[];
+  revokedFacilityIds: string[];
+};
+
+export type EmployeeCredentialSummary = {
+  approvedNames: string[];
+  pendingNames: string[];
+  expiredNames: string[];
+};
+
 export type EmployeeScheduleEmployee = {
   id: string;
   /** Candidate record used by worker profile routes; schedule mutations keep the employment ID. */
@@ -24,6 +39,8 @@ export type EmployeeScheduleEmployee = {
   reliabilityScore?: number;
   attendanceScore?: number;
   primaryPosition?: string | null;
+  qualifications?: EmployeeQualificationSummary;
+  credentials?: EmployeeCredentialSummary;
 };
 
 export type ScheduleEmployeeFilters = { worker: string; client: string; position: string; location: string; status: string };
@@ -88,6 +105,85 @@ export const SHIFT_REPEAT_OPTIONS: ReadonlyArray<ShiftRepeatRule> = [
 
 export const UNPAID_BREAK_OPTIONS = [0, 15, 30, 45, 60] as const;
 
+export type OpenShiftPickupRule = "auto_confirm" | "approval";
+
+export type OpenShiftState = "draft" | "posted" | "notified" | "claimed" | "filled" | "expired";
+
+export type ShiftClaimStatus = "pending" | "approved" | "declined" | "withdrawn";
+
+export type ShiftOfferStatus = "sent" | "accepted" | "declined" | "expired" | "withdrawn";
+
+export type ShiftOfferMode = "top_3" | "team" | "direct";
+
+export type ScheduleOpenShiftMeta = {
+  id: string;
+  shiftId: string;
+  groupId: string | null;
+  pickupRule: OpenShiftPickupRule;
+  incentiveAmount: number | null;
+  incentiveLabel: string | null;
+  claimDeadline: string | null;
+  state: OpenShiftState;
+  notifiedWorkerIds: string[];
+  notifiedAt: string | null;
+  postedAt: string | null;
+  closedAt: string | null;
+  notes: string | null;
+};
+
+export type ScheduleShiftClaim = {
+  id: string;
+  openShiftId: string | null;
+  shiftId: string;
+  workerId: string;
+  workerName: string;
+  status: ShiftClaimStatus;
+  note: string | null;
+  decisionNote: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+};
+
+export type ScheduleShiftOffer = {
+  id: string;
+  shiftId: string;
+  workerId: string;
+  workerName: string;
+  offerBatchId: string;
+  mode: ShiftOfferMode;
+  status: ShiftOfferStatus;
+  message: string | null;
+  expiresAt: string | null;
+  respondedAt: string | null;
+  createdAt: string;
+};
+
+export type WorkerQualificationRecord = {
+  id: string;
+  workerId: string;
+  clientId: string | null;
+  facilityId: string | null;
+  status: "cleared" | "pending" | "revoked";
+  clearedAt: string | null;
+  notes: string | null;
+};
+
+export type PositionRequiredCredential = {
+  id: string;
+  facilityId: string | null;
+  positionTitle: string;
+  credentialName: string;
+  isMandatory: boolean;
+};
+
+export type FacilityDepartmentRow = {
+  id: string;
+  facilityId: string;
+  departmentId: string;
+  departmentName: string;
+  positions: string[];
+};
+
 export type EmployeeScheduleShift = {
   id: string;
   /** Empty for an open shift that has not been assigned yet. */
@@ -122,6 +218,11 @@ export type EmployeeScheduleShift = {
   seriesId?: string | null;
   timezone?: string | null;
   version?: number;
+  openShift?: ScheduleOpenShiftMeta | null;
+  pendingClaims?: ScheduleShiftClaim[];
+  activeOffers?: ScheduleShiftOffer[];
+  credentialOverride?: boolean;
+  credentialOverrideReason?: string | null;
 };
 
 export function shiftHasUnpublishedChange(shift: Pick<EmployeeScheduleShift, "isDirty" | "isPublished">): boolean {
@@ -162,6 +263,12 @@ export type EmployeeScheduleWeekResponse = {
   availability?: ScheduleWorkerAvailability[];
   budgets?: ScheduleWeeklyBudget[];
   unpublishedCount?: number;
+  facilityDepartments?: FacilityDepartmentRow[];
+  positionRequiredCredentials?: PositionRequiredCredential[];
+  claims?: ScheduleShiftClaim[];
+  offers?: ScheduleShiftOffer[];
+  openShifts?: ScheduleOpenShiftMeta[];
+  qualifications?: WorkerQualificationRecord[];
   meta: {
     tenantId: string;
     start: string;
@@ -192,6 +299,8 @@ export type CreateEmployeeScheduleShiftInput = {
   billRatePerHour?: number | string | null;
   seriesId?: string | null;
   groupId?: string | null;
+  credentialOverride?: boolean;
+  credentialOverrideReason?: string | null;
 };
 
 export const SHIFT_REPEAT_WEEK_OPTIONS = [2, 4, 6, 8] as const;
@@ -457,11 +566,12 @@ export type ShiftTimeWindow = {
 
 export class EmployeeScheduleConflictError extends Error {
   readonly status = 409;
-  readonly code = "SHIFT_OVERLAP";
+  readonly code: string;
 
-  constructor(message: string) {
+  constructor(message: string, code = "SHIFT_OVERLAP") {
     super(message);
     this.name = "EmployeeScheduleConflictError";
+    this.code = code;
   }
 }
 

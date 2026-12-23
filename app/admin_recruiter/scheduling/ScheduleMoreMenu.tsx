@@ -14,6 +14,7 @@ import {
   Plus,
   Printer,
   Settings,
+  ShieldCheck,
   Smartphone,
   Trash2,
   Wand2,
@@ -35,6 +36,7 @@ export type ScheduleMoreAction =
   | "clear-schedule"
   | "add-time-off"
   | "edit-availability"
+  | "eligibility-config"
   | "toggle-costs"
   | "display-options"
   | "group-department"
@@ -243,6 +245,10 @@ export default function ScheduleMoreMenu({
               <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("edit-availability")}>
                 <Clock className={ICON} aria-hidden />
                 Edit availability
+              </button>
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("eligibility-config")}>
+                <ShieldCheck className={ICON} aria-hidden />
+                {isSmb ? "Location training & credentials…" : "Client clearances & credentials…"}
               </button>
 
               <div className="my-1.5 border-t border-[#F1F5F9]" />

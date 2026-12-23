@@ -21,6 +21,7 @@ import {
   Grid3x3,
   MapPin,
   SquareCheck,
+  Trash2,
   X,
 } from "lucide-react";
 import { ListTableCheckbox } from "@/app/admin_recruiter/components/ListTableCheckbox";
@@ -53,6 +54,7 @@ function useFixedMenuPosition(
   open: boolean,
   triggerRef: RefObject<HTMLElement | null>,
   width: number,
+  alignRight = false,
 ): MenuPosition | null {
   const [position, setPosition] = useState<MenuPosition | null>(null);
   useLayoutEffect(() => {
@@ -64,7 +66,8 @@ function useFixedMenuPosition(
       const trigger = triggerRef.current;
       if (!trigger) return;
       const rect = trigger.getBoundingClientRect();
-      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+      const rawLeft = alignRight ? rect.right - width : rect.left;
+      const left = Math.max(8, Math.min(rawLeft, window.innerWidth - width - 8));
       setPosition({ top: rect.bottom + 6, left, width });
     };
     update();
@@ -74,7 +77,7 @@ function useFixedMenuPosition(
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
     };
-  }, [open, triggerRef, width]);
+  }, [open, triggerRef, width, alignRight]);
   return position;
 }
 
@@ -289,6 +292,7 @@ export function ScheduleFiltersControl({
   onToggleCoverage,
   onApplyView,
   onSaveView,
+  onDeleteView,
   onClearFilters,
 }: {
   isSmb: boolean;
@@ -314,6 +318,7 @@ export function ScheduleFiltersControl({
   onToggleCoverage: () => void;
   onApplyView: (view: SavedScheduleView) => void;
   onSaveView: (name: string) => void;
+  onDeleteView?: (view: SavedScheduleView) => void;
   onClearFilters: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -326,7 +331,7 @@ export function ScheduleFiltersControl({
   const viewsRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const chipRefs = useRef<Partial<Record<ChecklistKind, HTMLButtonElement | null>>>({});
-  const position = useFixedMenuPosition(open, triggerRef, FILTER_MENU_WIDTH);
+  const position = useFixedMenuPosition(open, triggerRef, FILTER_MENU_WIDTH, true);
   const [listPosition, setListPosition] = useState<MenuPosition | null>(null);
   const saveTitleId = useId();
   const activeCount = countActiveScheduleFilters(filters, gaps);
@@ -430,13 +435,7 @@ export function ScheduleFiltersControl({
               style={{
                 position: "fixed",
                 top: position.top,
-                left: Math.max(
-                  8,
-                  Math.min(
-                    (triggerRef.current?.getBoundingClientRect().right ?? position.left + FILTER_MENU_WIDTH) - FILTER_MENU_WIDTH,
-                    window.innerWidth - FILTER_MENU_WIDTH - 8,
-                  ),
-                ),
+                left: position.left,
                 width: `min(calc(100vw - 16px), max(${FILTER_MENU_WIDTH}px, calc(${FILTER_MENU_WIDTH}px + var(--brand-font-delta, 0px) * 8)))`,
                 zIndex: 310,
               }}
@@ -465,20 +464,34 @@ export function ScheduleFiltersControl({
                     className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 overflow-hidden rounded-[10px] border border-[#E2E8F0] bg-white py-1 shadow-lg"
                   >
                     {savedViews.map((view) => (
-                      <button
-                        key={view.id}
-                        type="button"
-                        role="option"
-                        aria-selected={view.name === activeViewName}
-                        onClick={() => {
-                          onApplyView(view);
-                          setViewsOpen(false);
-                        }}
-                        className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-[13px] text-[#0F172A] hover:bg-[#F8FAFC]"
-                      >
-                        <span className="min-w-0 flex-1 truncate">{view.name}</span>
-                        {view.name === activeViewName ? <Check className="h-3.5 w-3.5" style={{ color: BRAND_SECONDARY }} aria-hidden /> : null}
-                      </button>
+                      <div key={view.id} className="flex items-center hover:bg-[#F8FAFC]">
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={view.name === activeViewName}
+                          onClick={() => {
+                            onApplyView(view);
+                            setViewsOpen(false);
+                          }}
+                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-[13px] text-[#0F172A]"
+                        >
+                          <span className="min-w-0 flex-1 truncate">{view.name}</span>
+                          {view.name === activeViewName ? <Check className="h-3.5 w-3.5 shrink-0" style={{ color: BRAND_SECONDARY }} aria-hidden /> : null}
+                        </button>
+                        {!view.builtin && onDeleteView ? (
+                          <button
+                            type="button"
+                            aria-label={`Delete view ${view.name}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onDeleteView(view);
+                            }}
+                            className="mr-1.5 cursor-pointer rounded p-1 text-[#94A3B8] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden />
+                          </button>
+                        ) : null}
+                      </div>
                     ))}
                     <button
                       type="button"

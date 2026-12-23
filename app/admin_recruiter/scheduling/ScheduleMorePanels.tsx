@@ -62,15 +62,42 @@ export function ScheduleOpenShiftsPanel({
   const nameById = new Map(employees.map((employee) => [employee.id, employee.name]));
   const callouts = shifts.filter((shift) => effectiveShiftStatus(shift) === "callout");
   const openShifts = shifts.filter((shift) => !shift.workerId?.trim() && effectiveShiftStatus(shift) !== "callout");
+  const shiftById = new Map(shifts.map((shift) => [shift.id, shift]));
   const [requests, setRequests] = useState<SwapDropState>({ swaps: [], drops: [] });
+  const [claims, setClaims] = useState<
+    Array<{ id: string; shiftId: string; workerId: string; workerName: string; note: string | null }>
+  >(() =>
+    shifts.flatMap((s) =>
+      (s.pendingClaims ?? []).map((c) => ({
+        id: c.id,
+        shiftId: s.id,
+        workerId: c.workerId,
+        workerName: c.workerName,
+        note: c.note,
+      })),
+    ),
+  );
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const reloadClaimsAndRequests = () => {
     void fetch("/api/admin/scheduling/swap-drop")
       .then(async (response) => {
         const data = (await response.json().catch(() => ({}))) as SwapDropState;
         if (response.ok) setRequests({ swaps: data.swaps ?? [], drops: data.drops ?? [] });
       })
       .catch(() => undefined);
+    void fetch("/api/admin/scheduling/claims")
+      .then(async (response) => {
+        const data = (await response.json().catch(() => ({}))) as {
+          claims?: Array<{ id: string; shiftId: string; workerId: string; workerName: string; note: string | null }>;
+        };
+        if (response.ok && Array.isArray(data.claims)) setClaims(data.claims);
+      })
+      .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    reloadClaimsAndRequests();
   }, []);
 
   const pendingSwaps = requests.swaps.filter((item) => item.status === "pending");
@@ -83,10 +110,39 @@ export function ScheduleOpenShiftsPanel({
       body: JSON.stringify({ id, kind, decision }),
     }).then(async (response) => {
       if (!response.ok) return;
-      const data = (await (await fetch("/api/admin/scheduling/swap-drop")).json().catch(() => ({}))) as SwapDropState;
-      setRequests({ swaps: data.swaps ?? [], drops: data.drops ?? [] });
+      reloadClaimsAndRequests();
       onReviewed?.();
     });
+  };
+
+  const reviewClaim = (claimId: string, decision: "approved" | "declined") => {
+    setBusyId(claimId);
+    void fetch(`/api/admin/scheduling/claims/${encodeURIComponent(claimId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision }),
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        reloadClaimsAndRequests();
+        onReviewed?.();
+      })
+      .finally(() => setBusyId(null));
+  };
+
+  const approveAllClaims = () => {
+    setBusyId("__all__");
+    void fetch("/api/admin/scheduling/claims", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "approve_all" }),
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        reloadClaimsAndRequests();
+        onReviewed?.();
+      })
+      .finally(() => setBusyId(null));
   };
 
   return (
@@ -105,7 +161,7 @@ export function ScheduleOpenShiftsPanel({
                 Open shifts
               </h2>
               <p className="mt-0.5 text-xs text-white" style={{ color: "#ffffff" }}>
-                {openShifts.length} open · {callouts.length} need direct cover
+                {openShifts.length} open · {claims.length} claim{claims.length === 1 ? "" : "s"} · {callouts.length} call-out{callouts.length === 1 ? "" : "s"}
               </p>
             </div>
             <button type="button" onClick={onClose} aria-label="Close" className="cursor-pointer text-white">
@@ -114,26 +170,104 @@ export function ScheduleOpenShiftsPanel({
           </div>
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+          {claims.length > 0 ? (
+            <section>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-[#B45309]">
+                  Claims awaiting approval · {claims.length}
+                </h3>
+                <button
+                  type="button"
+                  disabled={busyId === "__all__"}
+                  onClick={approveAllClaims}
+                  className="h-6 cursor-pointer rounded bg-[#047857] px-2 text-[10.5px] font-semibold text-white hover:brightness-95 disabled:opacity-50"
+                >
+                  Approve all
+                </button>
+              </div>
+              {claims.map((claim) => {
+                const shift = shiftById.get(claim.shiftId);
+                return (
+                  <div key={claim.id} className="mb-2 rounded-[10px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <b className="truncate text-xs text-[#0F172A]">{claim.workerName}</b>
+                      {shift ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenShift(shift)}
+                          className="cursor-pointer text-[11px] font-semibold text-[#1D4ED8] hover:underline"
+                        >
+                          View shift
+                        </button>
+                      ) : null}
+                    </div>
+                    {shift ? (
+                      <span className="block text-[11px] text-[#475569]">
+                        {shift.title} · {shift.workDate.slice(0, 10)} · {shortShiftRange(shift.startTime, shift.endTime)}
+                      </span>
+                    ) : null}
+                    {claim.note ? <span className="block text-[11px] text-[#64748B]">{claim.note}</span> : null}
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === claim.id}
+                        onClick={() => reviewClaim(claim.id, "approved")}
+                        className="h-7 cursor-pointer rounded-[6px] bg-[#047857] px-2.5 text-[11px] font-semibold text-white disabled:opacity-50"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === claim.id}
+                        onClick={() => reviewClaim(claim.id, "declined")}
+                        className="h-7 cursor-pointer rounded-[6px] border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold disabled:opacity-50"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          ) : null}
+
           <section>
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#64748B]">Open shifts · {openShifts.length}</h3>
             {openShifts.length === 0 ? (
               <p className="text-xs text-[#64748B]">No open shifts in this range.</p>
             ) : (
-              openShifts.map((shift) => (
-                <button
-                  key={shift.id}
-                  type="button"
-                  onClick={() => onOpenShift(shift)}
-                  className="mb-2 flex w-full cursor-pointer flex-col rounded-[10px] border border-[#E2E8F0] px-3 py-2 text-left hover:bg-[#F8FAFC]"
-                >
-                  <b className="text-xs text-[#0F172A]">
-                    {shift.title} · {shortShiftRange(shift.startTime, shift.endTime)}
-                  </b>
-                  <span className="text-[11px] text-[#64748B]">
-                    {shift.workDate.slice(0, 10)} · {shift.facility || "No location"}
-                  </span>
-                </button>
-              ))
+              openShifts.map((shift) => {
+                const openState = shift.openShift?.state;
+                const offersCount = shift.activeOffers?.filter((o) => o.status === "sent").length ?? 0;
+                return (
+                  <button
+                    key={shift.id}
+                    type="button"
+                    onClick={() => onOpenShift(shift)}
+                    className="mb-2 flex w-full cursor-pointer flex-col rounded-[10px] border border-[#E2E8F0] px-3 py-2 text-left hover:bg-[#F8FAFC]"
+                  >
+                    <div className="flex w-full items-center gap-1.5">
+                      <b className="truncate text-xs text-[#0F172A]">
+                        {shift.title} · {shortShiftRange(shift.startTime, shift.endTime)}
+                      </b>
+                      {openState ? (
+                        <span className="ml-auto shrink-0 rounded-full bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-bold capitalize text-[#1D4ED8]">
+                          {openState}
+                        </span>
+                      ) : null}
+                      {shift.openShift?.incentiveLabel ? (
+                        <span className="shrink-0 rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#B45309]">
+                          {shift.openShift.incentiveLabel}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="text-[11px] text-[#64748B]">
+                      {shift.workDate.slice(0, 10)} · {shift.facility || "No location"}
+                      {offersCount > 0 ? ` · ${offersCount} offer${offersCount === 1 ? "" : "s"} sent` : ""}
+                    </span>
+                  </button>
+                );
+              })
             )}
           </section>
           <section>

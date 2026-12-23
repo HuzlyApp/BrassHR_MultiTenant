@@ -3,7 +3,13 @@
  * Pure helpers only — the page posts/patches through `/api/admin/scheduling/week`.
  */
 import { addEasternDays, easternDateString, easternWallClockToDate } from "@/lib/datetime/eastern";
-import { shiftsOverlap, type EmployeeScheduleEmployee, type EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
+import {
+  shiftsOverlap,
+  type EmployeeScheduleEmployee,
+  type EmployeeScheduleShift,
+  type PositionRequiredCredential,
+} from "@/lib/scheduling/employee-schedule";
+import { evaluateWorkerEligibilityForShift } from "@/lib/scheduling/eligibility-service";
 import {
   coverageCellKey,
   isShiftFilled,
@@ -121,7 +127,12 @@ export function pickAutoFillWorker(
   shift: EmployeeScheduleShift,
   employees: ReadonlyArray<EmployeeScheduleEmployee>,
   assigned: ReadonlyArray<EmployeeScheduleShift>,
-  availability: ReadonlyArray<{ workerId: string; maxHoursPerWeek: number; days: Array<{ weekday: number; morning: boolean; afternoon: boolean; evening: boolean; overnight: boolean }>; unavailableDates: string[] }> = []
+  availability: ReadonlyArray<{ workerId: string; maxHoursPerWeek: number; days: Array<{ weekday: number; morning: boolean; afternoon: boolean; evening: boolean; overnight: boolean }>; unavailableDates: string[] }> = [],
+  eligibilityOptions?: {
+    isSmb?: boolean;
+    facilityClientId?: string | null;
+    requiredCredentials?: ReadonlyArray<PositionRequiredCredential>;
+  },
 ): string | null {
   if (isShiftFilled(shift)) return null;
   const availabilityByWorker = new Map(availability.map((item) => [item.workerId, item]));
@@ -129,6 +140,14 @@ export function pickAutoFillWorker(
     if (shift.calloutBy && employee.id === shift.calloutBy) continue;
     if (!rolesMatch(employee.jobRole, shift.title)) continue;
     if (workerHasOverlap(employee.id, shift, assigned)) continue;
+    const evalResult = evaluateWorkerEligibilityForShift({
+      employee,
+      shift,
+      isSmb: eligibilityOptions?.isSmb,
+      facilityClientId: eligibilityOptions?.facilityClientId,
+      requiredCredentials: eligibilityOptions?.requiredCredentials,
+    });
+    if (!evalResult.credentialOk || !evalResult.qualificationOk) continue;
     const weeklyHours = assigned
       .filter((item) => item.workerId === employee.id)
       .reduce((sum, item) => {

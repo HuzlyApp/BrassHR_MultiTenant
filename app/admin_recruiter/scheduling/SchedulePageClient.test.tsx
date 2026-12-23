@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { easternDateString, formatEastern, getEasternParts } from "@/lib/datetime/eastern";
 import SchedulePageClient from "./SchedulePageClient";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), router: { replace: vi.fn(), push: vi.fn() }, params: new URLSearchParams() }));
@@ -323,6 +324,18 @@ describe("coverage grid (Week View)", () => {
     expect(localStorage.getItem("brasshr.cov")).toBe("1");
     fireEvent.click(screen.getByRole("button", { name: "Coverage" }));
     expect(screen.queryByText("to cover")).not.toBeInTheDocument();
+  });
+
+  it("opens Quick add from the coverage cell right-click menu", async () => {
+    const user = userEvent.setup();
+    render(<SchedulePageClient />);
+    await screen.findByText("Oakridge Regional Health");
+    const emptyCell = screen.getAllByRole("button", { name: /Add Registered Nurse shift on/ })[0];
+    fireEvent.contextMenu(emptyCell);
+    await user.click(screen.getByRole("menuitem", { name: /Add shift here/i }));
+    const quickAdd = screen.getByRole("dialog", { name: "Quick add" });
+    expect(within(quickAdd).getByRole("combobox", { name: "Facility" })).toHaveValue("fac-1");
+    expect(within(quickAdd).getByRole("combobox", { name: "Position" })).toHaveValue("Registered Nurse");
   });
 
   it("lists every shift of a multi-shift cell and opens Quick add from an empty-cell add", async () => {

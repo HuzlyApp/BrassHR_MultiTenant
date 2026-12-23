@@ -4,15 +4,18 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Check, ChevronDown, Copy, List, MapPin, Phone, Plus, SquareCheck, StickyNote, User } from "lucide-react";
 import { easternDateString, formatEastern } from "@/lib/datetime/eastern";
 import {
-  effectiveShiftStatus,
-  shiftAccentColor,
-  shiftHasUnpublishedChange,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
 } from "@/lib/scheduling/employee-schedule";
 import {
-  coverage24Label,
-  coverage24Runs,
+  calmWeekCellLines,
+  cellHasCallout,
+  cellHasUnpublishedChange,
+  compactCellName,
+  coverageCellSummary,
+  openShiftDotForCell,
+} from "@/lib/scheduling/calm-week-cell";
+import {
   coverageLevel,
   coverageStats,
   coverageSummaryLabel,
@@ -21,7 +24,6 @@ import {
   isShiftFilled,
   NO_LOCATION_ID,
   parseCoverageCellKey,
-  shortShiftRange,
   type CoverageGroup,
   type CoverageLevel,
   type CoverageRow,
@@ -33,9 +35,10 @@ import { takeVisibleLocations, useLazyReveal } from "@/lib/scheduling/use-lazy-r
 export { coverageCellKey, parseCoverageCellKey };
 
 /**
- * Coverage grid (reference: docs/BrassHR_Final_Prototype.html → Schedule, Week).
- * Rows are Client → Location → Department → Position; each day cell shows filled/needed,
- * stacked shift lines, a 24-hour coverage bar, hover quick actions, and context menu.
+ * Coverage grid (FSD VIEW-006 / VIEW-009 / VIEW-010; prototype Schedule Week).
+ * Rows are Client → Location → Department → Position. Week and 2 Weeks cells are calm:
+ * filled/needed, name/time or open-slot lines, 3 px status edge, open-shift dot,
+ * call-out glyph, unpublished mark. Hover actions and the context menu stay available.
  * Status colours are semantic (green / amber / red); structural accents use tenant brand CSS vars.
  */
 
@@ -68,12 +71,6 @@ const MINI_BAR: Record<CoverageLevel, string> = {
   partial: "#C2410C",
   gap: "#B91C1C",
   empty: "#94A3B8",
-};
-
-const C24_FILL: Record<"c" | "o" | "g", string> = {
-  c: "#047857",
-  o: "#B91C1C",
-  g: "repeating-linear-gradient(90deg,#F59E0B 0 2px,transparent 2px 4px)",
 };
 
 function pctColor(pct: number): string {
@@ -244,6 +241,7 @@ export default function ScheduleCoverageGrid({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [dragSelect, setDragSelect] = useState<DragSelectState | null>(null);
   const suppressNextEmptyClickRef = useRef(false);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const compact = forceCompact || days.length > 7;
   const todayKey = easternDateString(new Date());
@@ -289,7 +287,10 @@ export default function ScheduleCoverageGrid({
 
   useEffect(() => {
     if (!contextMenu) return;
-    const close = () => setContextMenu(null);
+    const close = (event: MouseEvent) => {
+      if (contextMenuRef.current?.contains(event.target as Node)) return;
+      setContextMenu(null);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setContextMenu(null);
     };
@@ -617,6 +618,7 @@ export default function ScheduleCoverageGrid({
                                   <RowCells
                                     key={row.key}
                                     row={row}
+                                    locationName={location.name}
                                     dayKeys={dayKeys}
                                     days={days}
                                     compact={compact}
@@ -687,6 +689,7 @@ export default function ScheduleCoverageGrid({
       {/* Right-click context menu (prototype ctx) */}
       {contextMenu ? (
         <div
+          ref={contextMenuRef}
           role="menu"
           aria-label="Cell actions"
           onMouseDown={(event) => event.stopPropagation()}
@@ -865,6 +868,7 @@ function BandButton({
 
 function RowCells({
   row,
+  locationName,
   days,
   dayKeys,
   compact,
@@ -882,6 +886,7 @@ function RowCells({
   onAddCell,
 }: {
   row: CoverageRow;
+  locationName: string;
   days: Date[];
   dayKeys: string[];
   compact: boolean;
@@ -984,6 +989,7 @@ function RowCells({
           <CoverageDayCell
             key={dateKey}
             row={row}
+            locationName={locationName}
             shifts={shifts}
             compact={compact}
             highlightUnconfirmed={highlightUnconfirmed}
@@ -1010,6 +1016,7 @@ function RowCells({
 
 function CoverageDayCell({
   row,
+  locationName,
   shifts,
   compact,
   highlightUnconfirmed,
@@ -1025,6 +1032,7 @@ function CoverageDayCell({
   onAddCell,
 }: {
   row: CoverageRow;
+  locationName: string;
   shifts: EmployeeScheduleShift[];
   compact: boolean;
   highlightUnconfirmed: boolean;
@@ -1043,30 +1051,27 @@ function CoverageDayCell({
   const need = shifts.length;
   const filled = shifts.filter(isShiftFilled).length;
   const open = need - filled;
-  const level = coverageLevel(need, filled);
+  const hasCallout = cellHasCallout(shifts);
+  const hasUnpublished = cellHasUnpublishedChange(shifts);
+  const level = hasCallout ? "gap" : coverageLevel(need, filled);
   const assigned = shifts.filter(isShiftFilled);
-  const hasCallout = shifts.some(
-    (shift) => effectiveShiftStatus(shift) === "callout" || /call[\s-]?out/i.test(shift.notes ?? ""),
-  );
-  const hasUnpublished = shifts.some((shift) => shiftHasUnpublishedChange(shift));
-  const compactName = assigned.length
-    ? `${firstNameById.get(assigned[0].workerId) ?? "Assigned"}${
-        assigned.length > 1 ? ` +${assigned.length - 1}` : ""
-      }`
-    : `${open} open`;
-  const ordered = shifts
-    .slice()
-    .sort((a, b) => a.startTime.localeCompare(b.startTime) || a.id.localeCompare(b.id));
-  const visible = expanded || ordered.length <= 4 ? ordered : ordered.slice(0, 3);
-  const runs = coverage24Runs(ordered);
-  const coverageLabel = coverage24Label(runs);
+  const compactName = compactCellName(shifts, firstNameById);
+  const lines = calmWeekCellLines(shifts, firstNameById);
+  const visible = expanded || lines.length <= 3 ? lines : lines.slice(0, 3);
+  const openDot = openShiftDotForCell(shifts);
+  const summary = coverageCellSummary({
+    position: row.position,
+    locationName,
+    dayLabel,
+    shifts,
+  });
 
   return (
     <div className={cellBorder} onContextMenu={onContextMenu}>
       <div
         className={`group relative flex w-full min-w-0 flex-col justify-start gap-0.5 overflow-hidden rounded-[8px] border bg-white text-left transition hover:border-[color:var(--brand-primary,#BC8B41)] hover:shadow-[0_2px_8px_rgba(15,23,42,0.08)] ${
           selected ? "ring-2" : "border-[#F1F5F9]"
-        } ${compact ? "h-[46px]" : "min-h-16 pb-3"}`}
+        } ${compact ? "h-[46px]" : "min-h-16"}`}
         style={{
           borderLeftWidth: "3px",
           borderLeftStyle: "solid",
@@ -1081,6 +1086,14 @@ function CoverageDayCell({
             : null),
         }}
       >
+        {hasUnpublished ? (
+          <span
+            className="absolute right-1.5 top-1.5 z-[1] h-[7px] w-[7px] rounded-full bg-[color:var(--brand-primary,#BC8B41)]"
+            title="Unpublished change"
+            aria-label="Unpublished change"
+          />
+        ) : null}
+
         {/* Hover quick-action toolbar (prototype .hx) */}
         {!compact && !selectMode ? (
           <div className="pointer-events-none absolute right-1 top-1 z-10 hidden items-center gap-0.5 rounded-[7px] border border-[#E2E8F0] bg-white/95 p-0.5 shadow-sm group-hover:pointer-events-auto group-hover:flex">
@@ -1161,30 +1174,26 @@ function CoverageDayCell({
           aria-label={`${row.position}, ${dayLabel}: ${filled} of ${need} filled${
             open ? `, ${open} open` : ""
           }`}
-          title={ordered
-            .map(
-              (shift) =>
-                `${shortShiftRange(shift.startTime, shift.endTime)} · ${
-                  isShiftFilled(shift)
-                    ? firstNameById.get(shift.workerId) ?? "Assigned"
-                    : "Open"
-                }`
-            )
-            .join("\n")}
+          title={summary}
           className="flex w-full min-w-0 cursor-pointer flex-col justify-start gap-0.5 px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-primary,#BC8B41)]"
         >
-          <span className="flex items-baseline gap-1.5">
+          <span className={`flex items-baseline gap-1.5 ${hasUnpublished ? "pr-3" : ""}`}>
             <b
               className="text-[13px] font-bold leading-none"
               style={{ color: LEVEL_TEXT[level] }}
             >
               {filled}/{need}
             </b>
+            {openDot ? (
+              <span
+                className="h-2 w-2 self-center rounded-full"
+                style={{ backgroundColor: openDot.color }}
+                title={openDot.title}
+                aria-label={openDot.title}
+              />
+            ) : null}
             {hasCallout ? (
               <Phone className="h-3 w-3 self-center text-[#B91C1C]" aria-label="Call-out" />
-            ) : null}
-            {hasUnpublished ? (
-              <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#012352]" title="Unpublished" aria-label="Unpublished" />
             ) : null}
           </span>
           {compact ? (
@@ -1198,58 +1207,41 @@ function CoverageDayCell({
             </span>
           ) : (
             <span className="flex min-w-0 flex-col text-[11.5px] leading-[1.3] text-[#0F172A]">
-              {visible.map((shift) => {
-                const shiftStatus = effectiveShiftStatus(shift);
-                const customColor = shiftAccentColor(shift);
-                return isShiftFilled(shift) ? (
-                  <span key={shift.id} className="inline-flex min-w-0 items-center gap-1 truncate">
-                    {customColor ? (
+              {visible.map((line) =>
+                line.kind === "assigned" ? (
+                  <span key={line.key} className="inline-flex min-w-0 items-center gap-1 truncate">
+                    {line.color ? (
                       <span
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: customColor }}
+                        style={{ backgroundColor: line.color }}
                         title="Shift color"
                       />
                     ) : null}
-                    {highlightUnconfirmed && shiftStatus === "unconfirmed" ? (
+                    {highlightUnconfirmed && line.unconfirmed ? (
                       <span
-                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"
+                        className="h-2 w-2 shrink-0 rounded-full border-2 border-[#F59E0B]"
                         title="Unconfirmed"
                       />
                     ) : null}
                     <span className="truncate">
-                      {firstNameById.get(shift.workerId) ?? "Assigned"}{" "}
-                      <i className="not-italic text-[10.5px] text-[#94A3B8]">
-                        {shortShiftRange(shift.startTime, shift.endTime)}
-                      </i>
+                      {line.label}{" "}
+                      <i className="not-italic text-[10.5px] text-[#94A3B8]">{line.time}</i>
                     </span>
                   </span>
                 ) : (
                   <span
-                    key={shift.id}
+                    key={line.key}
                     className="inline-flex min-w-0 items-center gap-1 truncate font-semibold"
                     style={{ color: LEVEL_TEXT[level] }}
                   >
-                    {customColor ? (
-                      <span
-                        className="h-1.5 w-1.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: customColor }}
-                        title="Shift color"
-                      />
-                    ) : null}
-                    1{" "}
-                    {shiftStatus === "callout" || /call[\s-]?out/i.test(shift.notes ?? "")
-                      ? "call-out"
-                      : shiftStatus === "offered"
-                        ? "offered"
-                        : "open"}{" "}
-                    · {shortShiftRange(shift.startTime, shift.endTime)}
+                    {line.label} · {line.time}
                   </span>
-                );
-              })}
+                ),
+              )}
             </span>
           )}
         </button>
-        {!compact && ordered.length > 4 ? (
+        {!compact && lines.length > 3 ? (
           <button
             type="button"
             style={{ color: BRAND_SECONDARY }}
@@ -1257,27 +1249,8 @@ function CoverageDayCell({
             aria-expanded={expanded}
             onClick={() => setExpanded((current) => !current)}
           >
-            {expanded ? "Show less" : `+${ordered.length - 3} more`}
+            {expanded ? "Show less" : `+${lines.length - 3} more`}
           </button>
-        ) : null}
-        {!compact && runs.length ? (
-          <span
-            className="absolute bottom-1 left-2 right-2 h-1 overflow-hidden rounded-[2px] bg-[#F1F5F9]"
-            title={coverageLabel}
-            aria-label={coverageLabel}
-          >
-            {runs.map((run) => (
-              <i
-                key={`${run.kind}-${run.start}`}
-                className="absolute bottom-0 top-0"
-                style={{
-                  left: `${(run.start / 24) * 100}%`,
-                  width: `${((run.end - run.start) / 24) * 100}%`,
-                  background: C24_FILL[run.kind],
-                }}
-              />
-            ))}
-          </span>
         ) : null}
       </div>
     </div>

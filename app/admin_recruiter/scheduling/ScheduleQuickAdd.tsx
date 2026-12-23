@@ -10,6 +10,7 @@ import {
   easternWeekdayIndex,
   formatEastern,
 } from "@/lib/datetime/eastern";
+import type { OpenShiftPickupRule } from "@/lib/scheduling/employee-schedule";
 import { quickAddDurationMinutes, QUICK_ADD_MAX_MINUTES, QUICK_ADD_MAX_SLOTS } from "@/lib/scheduling/quick-add";
 import type { CoverageGroup } from "@/lib/scheduling/schedule-coverage";
 
@@ -29,6 +30,8 @@ export type QuickAddSubmit = {
   title: string;
   startTime: string;
   endTime: string;
+  pickupRule?: OpenShiftPickupRule;
+  incentiveLabel?: string | null;
 };
 
 const PRESETS = [
@@ -207,6 +210,9 @@ export default function ScheduleQuickAdd({
   const [endTime, setEndTime] = useState("15:00");
   const [slots, setSlots] = useState(1);
   const [days, setDays] = useState<string[]>(initialDays.length > 0 ? initialDays : []);
+  const [pickupRule, setPickupRule] = useState<OpenShiftPickupRule>("approval");
+  const [incentiveLabel, setIncentiveLabel] = useState("");
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   const chipDates = useMemo(() => weekKeys(draft.date), [draft.date]);
   const positions = useMemo(
@@ -245,6 +251,8 @@ export default function ScheduleQuickAdd({
     title,
     startTime,
     endTime,
+    pickupRule,
+    incentiveLabel: incentiveLabel.trim() || null,
   });
 
   const toggleDay = (dateKey: string) => {
@@ -444,6 +452,43 @@ export default function ScheduleQuickAdd({
             {error}
           </p>
         ) : null}
+
+        <div>
+          <button
+            type="button"
+            onClick={() => setRulesOpen((open) => !open)}
+            className="cursor-pointer text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A]"
+          >
+            {rulesOpen ? "− Hide open-shift pickup rules" : "+ Pickup rule & incentive"}
+          </button>
+          {rulesOpen ? (
+            <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+              <label className="block text-[10.5px] font-semibold text-[#475569]">
+                Pickup rule
+                <select
+                  aria-label="Open shift pickup rule"
+                  value={pickupRule}
+                  onChange={(e) => setPickupRule(e.target.value as OpenShiftPickupRule)}
+                  className="mt-1 h-8 w-full rounded border border-[#CBD5E1] bg-white px-2 text-xs"
+                >
+                  <option value="approval">Approval required</option>
+                  <option value="auto_confirm">Auto-confirm</option>
+                </select>
+              </label>
+              <label className="block text-[10.5px] font-semibold text-[#475569]">
+                Incentive tag
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={incentiveLabel}
+                  onChange={(e) => setIncentiveLabel(e.target.value)}
+                  placeholder="+$5/hr"
+                  className="mt-1 h-8 w-full rounded border border-[#CBD5E1] bg-white px-2 text-xs"
+                />
+              </label>
+            </div>
+          ) : null}
+        </div>
 
         <div className="flex gap-2">
           <button

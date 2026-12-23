@@ -1,0 +1,873 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  formatShiftRange,
+  type EmployeeScheduleShift,
+  type OpenShiftPickupRule,
+  type OpenShiftState,
+  type ScheduleOpenShiftMeta,
+  type ScheduleShiftClaim,
+  type ScheduleShiftOffer,
+  type ShiftClaimStatus,
+  type ShiftOfferMode,
+  type ShiftOfferStatus,
+} from "@/lib/scheduling/employee-schedule";
+import {
+  evaluateWorkerEligibilityForShift,
+  isSchedulingRelationMissing,
+  loadTenantSchedulingEligibilityData,
+} from "@/lib/scheduling/eligibility-service";
+import {
+  assertNoWorkerShiftOverlap,
+  loadEmployeeScheduleWeek,
+  recordScheduleChange,
+} from "@/lib/scheduling/employee-schedule-service";
+import {
+  mapOpenShiftRow,
+  type OpenShiftDbRow,
+} from "@/lib/scheduling/open-shifts-loader";
+import { rankWorkersForShift, type MatchOffRecord } from "@/lib/scheduling/schedule-match";
+
+type ShiftClaimRow = {
+  id: string;
+  open_shift_id: string | null;
+  shift_id: string;
+  worker_id: string;
+  status: ShiftClaimStatus;
+  note: string | null;
+  decision_note: string | null;
+  decided_at: string | null;
+  created_at: string;
+};
+
+type ShiftOfferRow = {
+  id: string;
+  shift_id: string;
+  worker_id: string;
+  offer_batch_id: string;
+  mode: ShiftOfferMode;
+  status: ShiftOfferStatus;
+  message: string | null;
+  expires_at: string | null;
+  responded_at: string | null;
+  created_at: string;
+};
+
+export async function postOrUpdateOpenShift(
+  supabase: SupabaseClient,
+  tenantId: string,
+  userId: string,
+  input: {
+    shiftId: string;
+    pickupRule?: OpenShiftPickupRule;
+    incentiveAmount?: number | null;
+    incentiveLabel?: string | null;
+    claimDeadline?: string | null;
+    state?: "draft" | "posted";
+    notes?: string | null;
+  },
+): Promise<ScheduleOpenShiftMeta> {
+  const { data: shiftRow, error: shiftErr } = await supabase
+    .from("employee_schedule_shifts")
+    .select("id, worker_id, title, facility_id, department_id, work_date, status, group_id")
+    .eq("tenant_id", tenantId)
+    .eq("id", input.shiftId)
+    .maybeSingle();
+
+  if (shiftErr) throw shiftErr;
+  if (!shiftRow) throw new Error("Shift not found.");
+
+  const state: OpenShiftState = input.state === "draft" ? "draft" : "posted";
+  const pickupRule: OpenShiftPickupRule =
+    input.pickupRule === "auto_confirm" ? "auto_confirm" : "approval";
+  const incentiveAmount =
+    typeof input.incentiveAmount === "number" && Number.isFinite(input.incentiveAmount) && input.incentiveAmount >= 0
+      ? Math.round(input.incentiveAmount * 100) / 100
+      : null;
+  const incentiveLabel = input.incentiveLabel?.trim()
+    ? input.incentiveLabel.trim().slice(0, 80)
+    : incentiveAmount != null && incentiveAmount > 0
+      ? `+$${incentiveAmount}/hr`
+      : null;
+  const claimDeadline = input.claimDeadline?.trim() ? input.claimDeadline.trim() : null;
+  const nowIso = new Date().toISOString();
+
+  if (shiftRow.worker_id || shiftRow.status !== "open") {
+    const { error: updateShiftErr } = await supabase
+      .from("employee_schedule_shifts")
+      .update({
+        worker_id: null,
+        status: "open",
+        confirmed_at: null,
+        confirmation_requested_at: null,
+        callout_by: null,
+        callout_at: null,
+        callout_reason: null,
+        is_dirty: true,
+        is_published: false,
+      })
+      .eq("tenant_id", tenantId)
+      .eq("id", input.shiftId);
+    if (updateShiftErr) throw updateShiftErr;
+  }
+
+  const existing = await supabase
+    .from("schedule_open_shifts")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("shift_id", input.shiftId)
+    .maybeSingle();
+  if (existing.error) {
+    if (isSchedulingRelationMissing(existing.error)) {
+      throw new Error("Open shifts table is not migrated on this database yet.");
+    }
+    throw existing.error;
+  }
+
+  const payload = {
+    tenant_id: tenantId,
+    shift_id: input.shiftId,
+    group_id: shiftRow.group_id ?? null,
+    pickup_rule: pickupRule,
+    incentive_amount: incentiveAmount,
+    incentive_label: incentiveLabel,
+    claim_deadline: claimDeadline,
+    state,
+    posted_by: userId,
+    posted_at: state === "posted" ? nowIso : null,
+    closed_at: null,
+    notes: input.notes?.trim() || null,
+  };
+
+  const res = existing.data?.id
+    ? await supabase
+        .from("schedule_open_shifts")
+        .update(payload)
+        .eq("tenant_id", tenantId)
+        .eq("id", existing.data.id)
+        .select(
+          "id, shift_id, group_id, pickup_rule, incentive_amount, incentive_label, claim_deadline, state, notified_worker_ids, notified_at, posted_at, closed_at, notes",
+        )
+        .single()
+    : await supabase
+        .from("schedule_open_shifts")
+        .insert(payload)
+        .select(
+          "id, shift_id, group_id, pickup_rule, incentive_amount, incentive_label, claim_deadline, state, notified_worker_ids, notified_at, posted_at, closed_at, notes",
+        )
+        .single();
+
+  if (res.error) throw res.error;
+
+  await recordScheduleChange(supabase, tenantId, {
+    shiftId: input.shiftId,
+    changeType: state === "draft" ? "edited" : "added",
+    summary:
+      state === "draft"
+        ? `Saved ${shiftRow.title} as draft open shift`
+        : `Posted ${shiftRow.title} open shift (${pickupRule === "auto_confirm" ? "auto-confirm" : "approval required"})`,
+    facilityId: shiftRow.facility_id,
+    departmentId: shiftRow.department_id,
+    workDate: shiftRow.work_date,
+    previousWorkerId: shiftRow.worker_id ?? null,
+  });
+
+  return mapOpenShiftRow(res.data as OpenShiftDbRow);
+}
+
+export async function transitionOpenShiftState(
+  supabase: SupabaseClient,
+  tenantId: string,
+  shiftId: string,
+  action: "close" | "reopen" | "expire",
+): Promise<ScheduleOpenShiftMeta | null> {
+  const existing = await supabase
+    .from("schedule_open_shifts")
+    .select("id, state")
+    .eq("tenant_id", tenantId)
+    .eq("shift_id", shiftId)
+    .maybeSingle();
+
+  if (existing.error) {
+    if (isSchedulingRelationMissing(existing.error)) return null;
+    throw existing.error;
+  }
+  if (!existing.data?.id) {
+    if (action === "reopen") {
+      return postOrUpdateOpenShift(supabase, tenantId, "", { shiftId, state: "posted" });
+    }
+    return null;
+  }
+
+  const nowIso = new Date().toISOString();
+  const nextState: OpenShiftState =
+    action === "reopen" ? "posted" : action === "close" ? "filled" : "expired";
+
+  if (action === "close" || action === "expire") {
+    await supabase
+      .from("schedule_shift_claims")
+      .update({ status: "declined", decision_note: `Open shift ${nextState}`, decided_at: nowIso })
+      .eq("tenant_id", tenantId)
+      .eq("shift_id", shiftId)
+      .eq("status", "pending");
+  }
+
+  const { data, error } = await supabase
+    .from("schedule_open_shifts")
+    .update({
+      state: nextState,
+      closed_at: action === "reopen" ? null : nowIso,
+    })
+    .eq("tenant_id", tenantId)
+    .eq("id", existing.data.id)
+    .select(
+      "id, shift_id, group_id, pickup_rule, incentive_amount, incentive_label, claim_deadline, state, notified_worker_ids, notified_at, posted_at, closed_at, notes",
+    )
+    .single();
+  if (error) throw error;
+  return mapOpenShiftRow(data as OpenShiftDbRow);
+}
+
+async function loadShiftRankingContext(
+  supabase: SupabaseClient,
+  tenantId: string,
+  shiftId: string,
+): Promise<{
+  shift: EmployeeScheduleShift;
+  ranked: ReturnType<typeof rankWorkersForShift>;
+}> {
+  const { data: rawShift, error: rawErr } = await supabase
+    .from("employee_schedule_shifts")
+    .select("id, work_date")
+    .eq("tenant_id", tenantId)
+    .eq("id", shiftId)
+    .maybeSingle();
+  if (rawErr) throw rawErr;
+  if (!rawShift) throw new Error("Shift not found.");
+
+  const workDate = String(rawShift.work_date).slice(0, 10);
+  const week = await loadEmployeeScheduleWeek(supabase, tenantId, workDate, workDate, null, "full");
+  const shift = week.shifts.find((s) => s.id === shiftId);
+  if (!shift) throw new Error("Shift not found.");
+
+  let facilityClientId: string | null = null;
+  if (shift.facilityId) {
+    const { data: fac } = await supabase
+      .from("facility")
+      .select("client_id")
+      .eq("tenant_id", tenantId)
+      .eq("id", shift.facilityId)
+      .maybeSingle();
+    facilityClientId = (fac as { client_id?: string | null } | null)?.client_id ?? null;
+  }
+
+  const { data: offRows } = await supabase
+    .from("worker_time_off")
+    .select("id, worker_id, off_type, start_date, end_date")
+    .eq("tenant_id", tenantId)
+    .eq("status", "approved")
+    .lte("start_date", workDate)
+    .gte("end_date", workDate);
+
+  const offRecords: MatchOffRecord[] = ((offRows ?? []) as Array<{
+    id: string;
+    worker_id: string;
+    off_type: string | null;
+    start_date: string;
+    end_date: string;
+  }>).map((r) => ({
+    id: r.id,
+    workerId: r.worker_id,
+    offType: r.off_type ?? undefined,
+    startDate: r.start_date,
+    endDate: r.end_date,
+  }));
+
+  const isSmbRes = await supabase
+    .from("tenant_product_editions")
+    .select("edition_key")
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  const isSmb = String((isSmbRes.data as { edition_key?: string } | null)?.edition_key ?? "").toLowerCase() === "smb";
+
+  const ranked = rankWorkersForShift({
+    shift,
+    employees: week.employees,
+    shifts: week.shifts,
+    offRecords,
+    availability: week.availability ?? [],
+    isSmb,
+    facilityClientId,
+    requiredCredentials: week.positionRequiredCredentials ?? [],
+  });
+
+  return { shift, ranked };
+}
+
+export async function previewEligibleWorkersForShift(
+  supabase: SupabaseClient,
+  tenantId: string,
+  shiftId: string,
+) {
+  const { shift, ranked } = await loadShiftRankingContext(supabase, tenantId, shiftId);
+  const eligible = ranked.filter((m) => m.eligibleToNotify);
+  const excluded = {
+    onTimeOff: ranked.filter((m) => m.onTimeOff).length,
+    conflict: ranked.filter((m) => Boolean(m.conflict)).length,
+    missingQualification: ranked.filter((m) => !m.qualificationOk).length,
+    missingCredential: ranked.filter((m) => !m.credentialOk).length,
+    roleMismatch: ranked.filter((m) => !m.roleMatches).length,
+  };
+
+  return {
+    shift,
+    eligibleWorkers: eligible.map((m) => ({
+      workerId: m.employee.id,
+      name: m.employee.name,
+      jobRole: m.employee.jobRole,
+      score: m.score,
+      weeklyHours: m.weeklyHours,
+      projectedOvertime: m.projectedOvertime,
+      qualificationLabel: m.qualificationLabel,
+      credentialLabel: m.credentialLabel,
+      summaryLine: m.summaryLine,
+    })),
+    excluded,
+  };
+}
+
+export async function notifyEligibleForOpenShift(
+  supabase: SupabaseClient,
+  tenantId: string,
+  userId: string,
+  shiftId: string,
+  explicitWorkerIds?: string[],
+): Promise<{ notifiedCount: number; openShift: ScheduleOpenShiftMeta }> {
+  const preview = await previewEligibleWorkersForShift(supabase, tenantId, shiftId);
+  const targetWorkerIds =
+    explicitWorkerIds && explicitWorkerIds.length > 0
+      ? explicitWorkerIds
+      : preview.eligibleWorkers.map((w) => w.workerId);
+
+  const nowIso = new Date().toISOString();
+  const existing = await supabase
+    .from("schedule_open_shifts")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("shift_id", shiftId)
+    .maybeSingle();
+
+  if (existing.error) {
+    if (isSchedulingRelationMissing(existing.error)) {
+      throw new Error("Open shifts table is not migrated on this database yet.");
+    }
+    throw existing.error;
+  }
+
+  const upsertPayload = {
+    tenant_id: tenantId,
+    shift_id: shiftId,
+    group_id: preview.shift.groupId ?? null,
+    state: "notified" as const,
+    notified_worker_ids: targetWorkerIds,
+    notified_at: nowIso,
+    posted_by: userId,
+    posted_at: nowIso,
+  };
+
+  const res = existing.data?.id
+    ? await supabase
+        .from("schedule_open_shifts")
+        .update(upsertPayload)
+        .eq("tenant_id", tenantId)
+        .eq("id", existing.data.id)
+        .select(
+          "id, shift_id, group_id, pickup_rule, incentive_amount, incentive_label, claim_deadline, state, notified_worker_ids, notified_at, posted_at, closed_at, notes",
+        )
+        .single()
+    : await supabase
+        .from("schedule_open_shifts")
+        .insert(upsertPayload)
+        .select(
+          "id, shift_id, group_id, pickup_rule, incentive_amount, incentive_label, claim_deadline, state, notified_worker_ids, notified_at, posted_at, closed_at, notes",
+        )
+        .single();
+
+  if (res.error) throw res.error;
+
+  await recordScheduleChange(supabase, tenantId, {
+    shiftId,
+    changeType: "edited",
+    summary: `Notified ${targetWorkerIds.length} eligible worker${targetWorkerIds.length === 1 ? "" : "s"} for open ${preview.shift.title} shift (${preview.shift.workDate.slice(0, 10)} ${formatShiftRange(preview.shift.startTime, preview.shift.endTime)})`,
+    facilityId: preview.shift.facilityId,
+    departmentId: preview.shift.departmentId,
+    workDate: preview.shift.workDate,
+  });
+
+  return {
+    notifiedCount: targetWorkerIds.length,
+    openShift: mapOpenShiftRow(res.data as OpenShiftDbRow),
+  };
+}
+
+export async function createShiftOffers(
+  supabase: SupabaseClient,
+  tenantId: string,
+  userId: string,
+  input: {
+    shiftId: string;
+    mode: ShiftOfferMode;
+    workerIds?: string[];
+    message?: string | null;
+    expiresInHours?: number;
+  },
+): Promise<{ sentCount: number; offers: ScheduleShiftOffer[] }> {
+  const { shift, ranked } = await loadShiftRankingContext(supabase, tenantId, input.shiftId);
+  let targetMatches = ranked.filter((m) => m.eligibleToNotify);
+  if (targetMatches.length === 0) {
+    targetMatches = ranked.filter((m) => !m.blocked);
+  }
+
+  let selectedIds: string[];
+  if (input.mode === "direct" && input.workerIds?.length) {
+    selectedIds = Array.from(new Set(input.workerIds));
+  } else if (input.mode === "top_3") {
+    selectedIds = targetMatches.slice(0, 3).map((m) => m.employee.id);
+  } else {
+    selectedIds = targetMatches.map((m) => m.employee.id);
+  }
+
+  if (selectedIds.length === 0) {
+    throw new Error("No eligible workers available to receive an offer for this shift.");
+  }
+
+  const batchId = crypto.randomUUID();
+  const expiresHours =
+    typeof input.expiresInHours === "number" && input.expiresInHours > 0
+      ? Math.min(168, input.expiresInHours)
+      : 12;
+  const expiresAt = new Date(Date.now() + expiresHours * 3600_000).toISOString();
+
+  // Withdraw previous active offers for the same shift+workers before creating fresh batch
+  await supabase
+    .from("schedule_shift_offers")
+    .update({ status: "withdrawn" })
+    .eq("tenant_id", tenantId)
+    .eq("shift_id", input.shiftId)
+    .eq("status", "sent");
+
+  const rows = selectedIds.map((workerId) => ({
+    tenant_id: tenantId,
+    shift_id: input.shiftId,
+    worker_id: workerId,
+    offer_batch_id: batchId,
+    mode: input.mode,
+    status: "sent" as const,
+    message: input.message?.trim() || null,
+    expires_at: expiresAt,
+    offered_by: userId,
+  }));
+
+  const insertRes = await supabase
+    .from("schedule_shift_offers")
+    .insert(rows)
+    .select("id, shift_id, worker_id, offer_batch_id, mode, status, message, expires_at, responded_at, created_at");
+
+  if (insertRes.error) {
+    if (isSchedulingRelationMissing(insertRes.error)) {
+      throw new Error("Shift offers table is not migrated on this database yet.");
+    }
+    throw insertRes.error;
+  }
+
+  await supabase
+    .from("employee_schedule_shifts")
+    .update({
+      worker_id: null,
+      status: "offered",
+      is_dirty: true,
+      is_published: false,
+    })
+    .eq("tenant_id", tenantId)
+    .eq("id", input.shiftId);
+
+  const workerNamesById = new Map(ranked.map((r) => [r.employee.id, r.employee.name]));
+  const offers: ScheduleShiftOffer[] = ((insertRes.data ?? []) as ShiftOfferRow[]).map((row) => ({
+    id: row.id,
+    shiftId: row.shift_id,
+    workerId: row.worker_id,
+    workerName: workerNamesById.get(row.worker_id) ?? "Worker",
+    offerBatchId: row.offer_batch_id,
+    mode: row.mode,
+    status: row.status,
+    message: row.message,
+    expiresAt: row.expires_at,
+    respondedAt: row.responded_at,
+    createdAt: row.created_at,
+  }));
+
+  await recordScheduleChange(supabase, tenantId, {
+    shiftId: input.shiftId,
+    changeType: "edited",
+    summary: `Offered ${shift.title} shift to ${offers.length} worker${offers.length === 1 ? "" : "s"} (${input.mode === "top_3" ? "Top 3 matches" : input.mode === "team" ? "Eligible team" : "Direct"})`,
+    facilityId: shift.facilityId,
+    departmentId: shift.departmentId,
+    workDate: shift.workDate,
+  });
+
+  return { sentCount: offers.length, offers };
+}
+
+export async function listPendingShiftClaims(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<ScheduleShiftClaim[]> {
+  const { data, error } = await supabase
+    .from("schedule_shift_claims")
+    .select("id, open_shift_id, shift_id, worker_id, status, note, decision_note, decided_at, created_at")
+    .eq("tenant_id", tenantId)
+    .eq("status", "pending")
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    if (isSchedulingRelationMissing(error)) return [];
+    throw error;
+  }
+  const rows = (data ?? []) as ShiftClaimRow[];
+  const workerIds = [...new Set(rows.map((r) => r.worker_id))];
+  const names = new Map<string, string>();
+  if (workerIds.length) {
+    const { data: workers } = await supabase
+      .from("workers")
+      .select("id, first_name, last_name")
+      .eq("tenant_id", tenantId)
+      .in("id", workerIds);
+    for (const w of (workers ?? []) as Array<{ id: string; first_name: string | null; last_name: string | null }>) {
+      const n = `${w.first_name ?? ""} ${w.last_name ?? ""}`.trim();
+      if (n) names.set(w.id, n);
+    }
+  }
+  return rows.map((row) => ({
+    id: row.id,
+    openShiftId: row.open_shift_id,
+    shiftId: row.shift_id,
+    workerId: row.worker_id,
+    workerName: names.get(row.worker_id) ?? "Worker",
+    status: row.status,
+    note: row.note,
+    decisionNote: row.decision_note,
+    decidedAt: row.decided_at,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function reviewShiftClaim(
+  supabase: SupabaseClient,
+  tenantId: string,
+  userId: string,
+  claimId: string,
+  decision: "approved" | "declined",
+  decisionNote?: string | null,
+): Promise<{ claimId: string; status: ShiftClaimStatus; shiftId: string; workerId: string }> {
+  const { data: claim, error: claimErr } = await supabase
+    .from("schedule_shift_claims")
+    .select("id, open_shift_id, shift_id, worker_id, status")
+    .eq("tenant_id", tenantId)
+    .eq("id", claimId)
+    .maybeSingle();
+
+  if (claimErr) {
+    if (isSchedulingRelationMissing(claimErr)) {
+      throw new Error("Shift claims table is not migrated on this database yet.");
+    }
+    throw claimErr;
+  }
+  if (!claim) throw new Error("Shift claim not found.");
+  if (claim.status !== "pending") {
+    throw new Error("This claim has already been reviewed.");
+  }
+
+  const nowIso = new Date().toISOString();
+  const cleanNote = decisionNote?.trim() || null;
+
+  if (decision === "declined") {
+    const { error: decErr } = await supabase
+      .from("schedule_shift_claims")
+      .update({
+        status: "declined",
+        decision_note: cleanNote,
+        decided_by: userId,
+        decided_at: nowIso,
+      })
+      .eq("tenant_id", tenantId)
+      .eq("id", claimId);
+    if (decErr) throw decErr;
+
+    return { claimId, status: "declined", shiftId: claim.shift_id, workerId: claim.worker_id };
+  }
+
+  const { data: shiftRow, error: shiftErr } = await supabase
+    .from("employee_schedule_shifts")
+    .select("id, title, facility_id, department_id, work_date, start_time, end_time, rate_per_hour, notes, worker_id")
+    .eq("tenant_id", tenantId)
+    .eq("id", claim.shift_id)
+    .maybeSingle();
+
+  if (shiftErr) throw shiftErr;
+  if (!shiftRow) throw new Error("Associated shift not found.");
+  if (shiftRow.worker_id) {
+    throw new Error("This shift has already been assigned to another worker.");
+  }
+
+  await assertNoWorkerShiftOverlap(
+    supabase,
+    tenantId,
+    {
+      workerId: claim.worker_id,
+      facilityId: shiftRow.facility_id,
+      departmentId: shiftRow.department_id,
+      workDate: String(shiftRow.work_date).slice(0, 10),
+      startTime: String(shiftRow.start_time),
+      endTime: String(shiftRow.end_time),
+      title: String(shiftRow.title),
+      ratePerHour: shiftRow.rate_per_hour == null ? null : Number(shiftRow.rate_per_hour),
+      notes: shiftRow.notes,
+    },
+    claim.shift_id,
+  );
+
+  const openRes = await supabase
+    .from("schedule_open_shifts")
+    .select("pickup_rule")
+    .eq("tenant_id", tenantId)
+    .eq("shift_id", claim.shift_id)
+    .maybeSingle();
+
+  const pickupRule =
+    (openRes.data as { pickup_rule?: OpenShiftPickupRule } | null)?.pickup_rule ?? "approval";
+  const nextShiftStatus = pickupRule === "auto_confirm" ? "confirmed" : "unconfirmed";
+
+  const { error: assignErr } = await supabase
+    .from("employee_schedule_shifts")
+    .update({
+      worker_id: claim.worker_id,
+      status: nextShiftStatus,
+      confirmed_at: nextShiftStatus === "confirmed" ? nowIso : null,
+      callout_by: null,
+      callout_at: null,
+      callout_reason: null,
+      is_dirty: true,
+      is_published: false,
+    })
+    .eq("tenant_id", tenantId)
+    .eq("id", claim.shift_id);
+  if (assignErr) throw assignErr;
+
+  const { error: approveErr } = await supabase
+    .from("schedule_shift_claims")
+    .update({
+      status: "approved",
+      decision_note: cleanNote,
+      decided_by: userId,
+      decided_at: nowIso,
+    })
+    .eq("tenant_id", tenantId)
+    .eq("id", claimId);
+  if (approveErr) throw approveErr;
+
+  await supabase
+    .from("schedule_shift_claims")
+    .update({
+      status: "declined",
+      decision_note: "Shift filled by another claim",
+      decided_by: userId,
+      decided_at: nowIso,
+    })
+    .eq("tenant_id", tenantId)
+    .eq("shift_id", claim.shift_id)
+    .eq("status", "pending")
+    .neq("id", claimId);
+
+  await supabase
+    .from("schedule_open_shifts")
+    .update({ state: "filled", closed_at: nowIso })
+    .eq("tenant_id", tenantId)
+    .eq("shift_id", claim.shift_id);
+
+  await supabase
+    .from("schedule_shift_offers")
+    .update({ status: "withdrawn" })
+    .eq("tenant_id", tenantId)
+    .eq("shift_id", claim.shift_id)
+    .eq("status", "sent");
+
+  await recordScheduleChange(supabase, tenantId, {
+    shiftId: claim.shift_id,
+    changeType: "assigned",
+    summary: `Approved shift claim for ${shiftRow.title}`,
+    facilityId: shiftRow.facility_id,
+    departmentId: shiftRow.department_id,
+    workDate: shiftRow.work_date,
+    workerId: claim.worker_id,
+  });
+
+  return { claimId, status: "approved", shiftId: claim.shift_id, workerId: claim.worker_id };
+}
+
+export async function approveAllPendingShiftClaims(
+  supabase: SupabaseClient,
+  tenantId: string,
+  userId: string,
+): Promise<{ approvedCount: number; skippedCount: number; errors: string[] }> {
+  const pending = await listPendingShiftClaims(supabase, tenantId);
+  const handledShifts = new Set<string>();
+  let approvedCount = 0;
+  let skippedCount = 0;
+  const errors: string[] = [];
+
+  for (const claim of pending) {
+    if (handledShifts.has(claim.shiftId)) {
+      continue;
+    }
+    try {
+      await reviewShiftClaim(supabase, tenantId, userId, claim.id, "approved");
+      handledShifts.add(claim.shiftId);
+      approvedCount += 1;
+    } catch (err) {
+      skippedCount += 1;
+      errors.push(err instanceof Error ? err.message : "Could not approve claim.");
+    }
+  }
+
+  return { approvedCount, skippedCount, errors };
+}
+
+export async function submitWorkerShiftClaim(
+  supabase: SupabaseClient,
+  tenantId: string,
+  workerId: string,
+  shiftId: string,
+  note?: string | null,
+): Promise<{ claimId: string; status: ShiftClaimStatus; autoConfirmed: boolean }> {
+  const { data: shiftRow, error: shiftErr } = await supabase
+    .from("employee_schedule_shifts")
+    .select("id, worker_id, title, facility_id, department_id, work_date, start_time, end_time, rate_per_hour, notes")
+    .eq("tenant_id", tenantId)
+    .eq("id", shiftId)
+    .maybeSingle();
+
+  if (shiftErr) throw shiftErr;
+  if (!shiftRow) throw new Error("Shift not found.");
+  if (shiftRow.worker_id) throw new Error("This shift has already been filled.");
+
+  await assertNoWorkerShiftOverlap(
+    supabase,
+    tenantId,
+    {
+      workerId,
+      facilityId: shiftRow.facility_id,
+      departmentId: shiftRow.department_id,
+      workDate: String(shiftRow.work_date).slice(0, 10),
+      startTime: String(shiftRow.start_time),
+      endTime: String(shiftRow.end_time),
+      title: String(shiftRow.title),
+      ratePerHour: shiftRow.rate_per_hour == null ? null : Number(shiftRow.rate_per_hour),
+      notes: shiftRow.notes,
+    },
+    shiftId,
+  );
+
+  const openRes = await supabase
+    .from("schedule_open_shifts")
+    .select("id, pickup_rule, state, claim_deadline")
+    .eq("tenant_id", tenantId)
+    .eq("shift_id", shiftId)
+    .maybeSingle();
+  if (openRes.error && !isSchedulingRelationMissing(openRes.error)) throw openRes.error;
+  if (openRes.error && isSchedulingRelationMissing(openRes.error)) {
+    throw new Error("Open shifts table is not migrated on this database yet.");
+  }
+
+  const openMeta = openRes.data as {
+    id: string;
+    pickup_rule: OpenShiftPickupRule;
+    state: OpenShiftState;
+    claim_deadline: string | null;
+  } | null;
+
+  if (openMeta?.claim_deadline && new Date(openMeta.claim_deadline).getTime() < Date.now()) {
+    throw new Error("The claim deadline for this open shift has passed.");
+  }
+  if (openMeta && (openMeta.state === "expired" || openMeta.state === "filled")) {
+    throw new Error("This open shift is no longer open for claims.");
+  }
+
+  // Verify credentials if required for position
+  const eligibilityData = await loadTenantSchedulingEligibilityData(supabase, tenantId);
+  const evalResult = evaluateWorkerEligibilityForShift({
+    employee: {
+      id: workerId,
+      qualifications: eligibilityData.qualificationsByWorkerId.get(workerId),
+      credentials: eligibilityData.credentialsByWorkerId.get(workerId),
+    },
+    shift: {
+      title: String(shiftRow.title),
+      facilityId: shiftRow.facility_id,
+    },
+    requiredCredentials: eligibilityData.requiredCredentials,
+  });
+  if (!evalResult.credentialOk) {
+    throw new Error(`Cannot claim shift: ${evalResult.credentialLabel}`);
+  }
+
+  const nowIso = new Date().toISOString();
+  const isAuto = openMeta?.pickup_rule === "auto_confirm";
+
+  const { data: inserted, error: insErr } = await supabase
+    .from("schedule_shift_claims")
+    .insert({
+      tenant_id: tenantId,
+      open_shift_id: openMeta?.id ?? null,
+      shift_id: shiftId,
+      worker_id: workerId,
+      status: isAuto ? "approved" : "pending",
+      note: note?.trim() || null,
+      decided_at: isAuto ? nowIso : null,
+      decision_note: isAuto ? "Auto-confirmed per open shift rule" : null,
+    })
+    .select("id, status")
+    .single();
+  if (insErr) throw insErr;
+
+  if (isAuto) {
+    await supabase
+      .from("employee_schedule_shifts")
+      .update({
+        worker_id: workerId,
+        status: "confirmed",
+        confirmed_at: nowIso,
+        is_dirty: true,
+        is_published: false,
+      })
+      .eq("tenant_id", tenantId)
+      .eq("id", shiftId);
+    if (openMeta?.id) {
+      await supabase
+        .from("schedule_open_shifts")
+        .update({ state: "filled", closed_at: nowIso })
+        .eq("tenant_id", tenantId)
+        .eq("id", openMeta.id);
+    }
+  } else if (openMeta?.id) {
+    await supabase
+      .from("schedule_open_shifts")
+      .update({ state: "claimed" })
+      .eq("tenant_id", tenantId)
+      .eq("id", openMeta.id);
+  }
+
+  return {
+    claimId: String(inserted.id),
+    status: inserted.status as ShiftClaimStatus,
+    autoConfirmed: isAuto,
+  };
+}
