@@ -36,8 +36,11 @@ type Props = (SingleProps | MultiProps) & {
   searchPlaceholder?: string;
   emptyText?: string;
   disabled?: boolean;
+  searchable?: boolean;
   allowClear?: boolean;
   clearLabel?: string;
+  clearValue?: string;
+  buttonClassName?: string;
   className?: string;
 };
 
@@ -63,8 +66,11 @@ export default function SearchableDropdown(props: Props) {
     searchPlaceholder = "Type to search...",
     emptyText = "No matching options",
     disabled = false,
+    searchable = true,
     allowClear = false,
     clearLabel = "All",
+    clearValue = "all",
+    buttonClassName = "",
     className = "",
   } = props;
   const isMultiple = props.multiple === true;
@@ -108,7 +114,22 @@ export default function SearchableDropdown(props: Props) {
       setQuery("");
       return;
     }
-    const timer = window.setTimeout(() => searchRef.current?.focus(), 20);
+    if (searchable) {
+      const timer = window.setTimeout(() => searchRef.current?.focus(), 20);
+      const onPointerDown = (event: MouseEvent) => {
+        if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      };
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") setOpen(false);
+      };
+      document.addEventListener("mousedown", onPointerDown);
+      document.addEventListener("keydown", onKeyDown);
+      return () => {
+        window.clearTimeout(timer);
+        document.removeEventListener("mousedown", onPointerDown);
+        document.removeEventListener("keydown", onKeyDown);
+      };
+    }
     const onPointerDown = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -118,11 +139,10 @@ export default function SearchableDropdown(props: Props) {
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      window.clearTimeout(timer);
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open]);
+  }, [open, searchable]);
 
   const toggleMultiValue = (optionValue: string) => {
     if (!props.multiple) return;
@@ -155,48 +175,50 @@ export default function SearchableDropdown(props: Props) {
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => !disabled && setOpen((cur) => !cur)}
-        className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#D8E0EA] bg-white px-3 text-left text-sm text-[#0F172A] outline-none transition hover:border-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_16%,transparent)] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+        className={`flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-[#D8E0EA] bg-white pl-3.5 pr-3.5 text-left text-sm text-[#0F172A] outline-none transition hover:border-[#94A3B8] focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_16%,transparent)] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8] ${buttonClassName}`}
       >
         <span className={`min-w-0 flex-1 truncate ${hasSelection ? "font-medium text-[#0F172A]" : "text-[#64748B]"}`}>
           {triggerLabel}
         </span>
-        {!isMultiple && selected?.subtitle ? (
-          <span className="hidden max-w-[140px] truncate text-xs text-[#64748B] sm:inline">
-            {selected.subtitle}
-          </span>
-        ) : null}
-        {allowClear && !isMultiple && singleValue && singleValue !== "all" ? (
-          <span
-            role="button"
-            tabIndex={0}
-            aria-label="Clear selection"
-            onClick={(e) => {
-              e.stopPropagation();
-              props.onChange("all");
-              setOpen(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
+        <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
+          {!isMultiple && selected?.subtitle ? (
+            <span className="hidden max-w-[140px] truncate text-xs text-[#64748B] sm:inline">
+              {selected.subtitle}
+            </span>
+          ) : null}
+          {allowClear && !isMultiple && singleValue && singleValue !== clearValue ? (
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label="Clear selection"
+              onClick={(e) => {
                 e.stopPropagation();
-                props.onChange("all");
+                props.onChange(clearValue);
                 setOpen(false);
-              }
-            }}
-            className="rounded p-0.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-          >
-            <X className="h-3.5 w-3.5" />
-          </span>
-        ) : null}
-        {isMultiple && selectedMultiOptions.length > 0 ? (
-          <span className="shrink-0 rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
-            {selectedMultiOptions.length}
-          </span>
-        ) : null}
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 text-[#64748B] transition ${open ? "rotate-180" : ""}`}
-          aria-hidden
-        />
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  props.onChange(clearValue);
+                  setOpen(false);
+                }
+              }}
+              className="rounded p-0.5 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </span>
+          ) : null}
+          {isMultiple && selectedMultiOptions.length > 0 ? (
+            <span className="shrink-0 rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+              {selectedMultiOptions.length}
+            </span>
+          ) : null}
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-[#64748B] transition ${open ? "rotate-180" : ""}`}
+            aria-hidden
+          />
+        </span>
       </button>
 
       {open ? (
@@ -206,80 +228,84 @@ export default function SearchableDropdown(props: Props) {
           aria-multiselectable={isMultiple || undefined}
           className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl border border-[#CBD5E1] bg-white shadow-[0_18px_36px_rgba(15,23,42,0.18)]"
         >
-          <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
-              <input
-                ref={searchRef}
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={searchPlaceholder}
-                className="h-8 w-full rounded-md border border-[#D8E0EA] bg-white pl-8 pr-2.5 text-xs text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
-              />
-            </div>
-            {isMultiple && options.length > 0 ? (
-              <div className="mt-2 flex items-center justify-between gap-2 px-0.5 text-[11px]">
-                <span className="font-medium text-[#64748B]">
-                  {selectedMultiOptions.length} of {options.length} selected
-                </span>
-                <div className="flex items-center gap-2.5">
-                  {filtered.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!props.multiple) return;
-                        const next = Array.from(
-                          new Set([...props.values, ...filtered.map((opt) => opt.value)])
-                        );
-                        props.onMultiChange(next);
-                      }}
-                      className="cursor-pointer font-semibold text-[color:var(--brand-secondary,#012352)] hover:underline"
-                    >
-                      Select {query.trim() ? "matching" : "all"} ({filtered.length})
-                    </button>
-                  ) : null}
-                  {selectedMultiOptions.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (props.multiple) props.onMultiChange([]);
-                      }}
-                      className="cursor-pointer font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline"
-                    >
-                      Clear
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    className="cursor-pointer rounded bg-[#0F172A] px-2 py-0.5 font-semibold text-white hover:bg-[#1E293B]"
-                  >
-                    Done
-                  </button>
+          {searchable || isMultiple ? (
+            <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+              {searchable ? (
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+                  <input
+                    ref={searchRef}
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={searchPlaceholder}
+                    className="h-8 w-full rounded-md border border-[#D8E0EA] bg-white pl-8 pr-2.5 text-xs text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)]"
+                  />
                 </div>
-              </div>
-            ) : null}
-          </div>
+              ) : null}
+              {isMultiple && options.length > 0 ? (
+                <div className={`${searchable ? "mt-2" : ""} flex items-center justify-between gap-2 px-0.5 text-[11px]`}>
+                  <span className="font-medium text-[#64748B]">
+                    {selectedMultiOptions.length} of {options.length} selected
+                  </span>
+                  <div className="flex items-center gap-2.5">
+                    {filtered.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!props.multiple) return;
+                          const next = Array.from(
+                            new Set([...props.values, ...filtered.map((opt) => opt.value)])
+                          );
+                          props.onMultiChange(next);
+                        }}
+                        className="cursor-pointer font-semibold text-[color:var(--brand-secondary,#012352)] hover:underline"
+                      >
+                        Select {query.trim() ? "matching" : "all"} ({filtered.length})
+                      </button>
+                    ) : null}
+                    {selectedMultiOptions.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (props.multiple) props.onMultiChange([]);
+                        }}
+                        className="cursor-pointer font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline"
+                      >
+                        Clear
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      className="cursor-pointer rounded bg-[#0F172A] px-2 py-0.5 font-semibold text-white hover:bg-[#1E293B]"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="max-h-56 overflow-y-auto py-1">
             {allowClear && !isMultiple ? (
               <button
                 type="button"
                 role="option"
-                aria-selected={singleValue === "all" || singleValue === ""}
+                aria-selected={singleValue === clearValue || singleValue === ""}
                 onClick={() => {
-                  props.onChange("all");
+                  props.onChange(clearValue);
                   setOpen(false);
                 }}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm ${
-                  singleValue === "all" || singleValue === ""
+                className={`flex w-full items-center gap-2 px-3.5 py-2 text-left text-sm ${
+                  singleValue === clearValue || singleValue === ""
                     ? "bg-[color:color-mix(in_srgb,var(--brand-primary)_10%,white)] font-medium text-[#0F172A]"
                     : "text-[#334155] hover:bg-[#F8FAFC]"
                 }`}
               >
                 <span className="min-w-0 flex-1 truncate">{clearLabel}</span>
-                {singleValue === "all" || singleValue === "" ? (
+                {singleValue === clearValue || singleValue === "" ? (
                   <Check className="h-4 w-4 shrink-0 text-[color:var(--brand-primary)]" />
                 ) : null}
               </button>

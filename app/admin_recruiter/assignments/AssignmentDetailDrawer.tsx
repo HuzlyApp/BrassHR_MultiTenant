@@ -18,6 +18,7 @@ import type {
   AssignmentRecord,
   AssignmentsMetadataPayload,
 } from "@/lib/assignments/types";
+import SearchableDropdown from "./SearchableDropdown";
 
 type Props = {
   assignment: AssignmentRecord | null;
@@ -245,21 +246,21 @@ export default function AssignmentDetailDrawer({
             <div className="space-y-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
               <div className="text-sm font-semibold text-[#0F172A]">Edit Assignment Details</div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="block text-xs font-medium text-[#334155]">
-                  Department
-                  <select
+                <div className="block text-xs font-medium text-[#334155]">
+                  <span className="mb-1 block">Department</span>
+                  <SearchableDropdown
+                    label="Department"
                     value={editDeptId}
-                    onChange={(e) => setEditDeptId(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A]"
-                  >
-                    <option value="">None</option>
-                    {metadata.departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={metadata.departments.map((d) => ({ value: d.id, label: d.name }))}
+                    placeholder="None"
+                    searchPlaceholder="Search departments..."
+                    allowClear
+                    clearLabel="None"
+                    clearValue=""
+                    buttonClassName="h-9 text-sm"
+                    onChange={setEditDeptId}
+                  />
+                </div>
                 <label className="block text-xs font-medium text-[#334155]">
                   Position
                   <input
@@ -291,34 +292,28 @@ export default function AssignmentDetailDrawer({
                 </label>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="block text-xs font-medium text-[#334155]">
-                  Shift pattern
-                  <select
+                <div className="block text-xs font-medium text-[#334155]">
+                  <span className="mb-1 block">Shift pattern</span>
+                  <SearchableDropdown
+                    label="Shift pattern"
                     value={editShiftPattern}
-                    onChange={(e) => setEditShiftPattern(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A]"
-                  >
-                    {SHIFT_PATTERN_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-xs font-medium text-[#334155]">
-                  Source
-                  <select
+                    searchable={false}
+                    options={SHIFT_PATTERN_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
+                    buttonClassName="h-9 text-sm"
+                    onChange={setEditShiftPattern}
+                  />
+                </div>
+                <div className="block text-xs font-medium text-[#334155]">
+                  <span className="mb-1 block">Source</span>
+                  <SearchableDropdown
+                    label="Source"
                     value={editSource}
-                    onChange={(e) => setEditSource(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A]"
-                  >
-                    {sourceOptions.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    searchable={false}
+                    options={sourceOptions.map((opt) => ({ value: opt, label: opt }))}
+                    buttonClassName="h-9 text-sm"
+                    onChange={setEditSource}
+                  />
+                </div>
               </div>
               <div className={`grid grid-cols-1 gap-3 ${isSmb ? "" : "sm:grid-cols-2"}`}>
                 <label className="block text-xs font-medium text-[#334155]">

@@ -410,26 +410,27 @@ export default function NewAssignmentModal({
               </div>
             </div>
 
-            {/* Department Dropdown */}
+            {/* Department Dropdown (SaaS style matching Worker/Client/Location) */}
             <div>
               <label htmlFor="asg-dept-select" className="mb-1.5 block text-sm font-medium text-[#1E293B]">
                 Department
               </label>
-              <select
+              <SearchableDropdown
                 id="asg-dept-select"
+                label="Department"
                 value={departmentKey}
-                onChange={(e) => setDepartmentKey(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-primary)_16%,transparent)]"
-              >
-                <option value="">
-                  {departmentOptions.length ? "Select department (optional)" : "No departments configured"}
-                </option>
-                {departmentOptions.map((dept) => (
-                  <option key={dept.key} value={dept.key}>
-                    {dept.name}
-                  </option>
-                ))}
-              </select>
+                options={departmentOptions.map((dept) => ({
+                  value: dept.key,
+                  label: dept.name,
+                }))}
+                placeholder={departmentOptions.length ? "Select department (optional)" : "No departments configured"}
+                searchPlaceholder="Search departments..."
+                emptyText="No departments configured"
+                allowClear
+                clearLabel="Select department (optional)"
+                clearValue=""
+                onChange={setDepartmentKey}
+              />
             </div>
 
             {/* Dates + Quick Duration Chips */}

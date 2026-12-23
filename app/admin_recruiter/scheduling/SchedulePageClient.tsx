@@ -498,6 +498,12 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [quickAddError, setQuickAddError] = useState<string | null>(null);
   const [savingShift, setSavingShift] = useState(false);
   const [createShiftError, setCreateShiftError] = useState<string | null>(null);
+  const [createShiftFieldErrors, setCreateShiftFieldErrors] = useState<{
+    date?: string;
+    time?: string;
+    title?: string;
+    notes?: string;
+  }>({});
   const [deletingShift, setDeletingShift] = useState(false);
   const [selectedShift, setSelectedShift] = useState<EmployeeScheduleShift | null>(null);
   const [shiftModalMode, setShiftModalMode] = useState<"view" | "edit">("view");
@@ -1330,6 +1336,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     setNewShiftColor("");
     setNewShiftMoreOpen(false);
     setCreateShiftError(null);
+    setCreateShiftFieldErrors({});
     setAddShiftOpen(true);
   }, [startDateStr]);
 
@@ -2556,6 +2563,8 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       setNewShiftMoreOpen(false);
       setNewShiftDates([]);
       setNewShiftSlots(1);
+      setCreateShiftError(null);
+      setCreateShiftFieldErrors({});
       await loadSchedule();
     } catch (err) {
       setCreateShiftError(err instanceof Error ? err.message : "Error creating shift.");
@@ -2579,8 +2588,51 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       ratePerHour: null,
       notes: newShiftNotes.trim() || null,
     };
+    const fieldErrors: { date?: string; time?: string; title?: string; notes?: string } = {};
+    const trimmedTitle = baseInput.title;
+    if (!trimmedTitle) {
+      fieldErrors.title = "Shift title is required.";
+    } else if (trimmedTitle.length > 120) {
+      fieldErrors.title = "Shift title must be 120 characters or fewer.";
+    } else if (/<\/?[a-z][^>]*>/i.test(trimmedTitle)) {
+      fieldErrors.title = "Shift title must be plain text without HTML tags.";
+    }
+
+    const firstDate = baseInput.workDate?.trim() ?? "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDate)) {
+      fieldErrors.date = "A valid shift date is required.";
+    }
+
+    const startTrim = baseInput.startTime?.trim() ?? "";
+    const endTrim = baseInput.endTime?.trim() ?? "";
+    const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/;
+    if (!timeRegex.test(startTrim) || !timeRegex.test(endTrim)) {
+      fieldErrors.time = "Start and end times are required.";
+    } else if (startTrim.slice(0, 5) === endTrim.slice(0, 5)) {
+      fieldErrors.time = "Start and end times must be different.";
+    }
+
+    if (baseInput.notes) {
+      if (baseInput.notes.length > 2000) {
+        fieldErrors.notes = "Notes must be 2000 characters or fewer.";
+      } else if (/<\/?[a-z][^>]*>/i.test(baseInput.notes)) {
+        fieldErrors.notes = "Notes must be plain text without HTML tags.";
+      }
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      setCreateShiftFieldErrors(fieldErrors);
+      setCreateShiftError(null);
+      if (fieldErrors.notes && !newShiftMoreOpen) setNewShiftMoreOpen(true);
+      return;
+    }
+
     const validation = parseEmployeeScheduleShiftInput(baseInput);
-    if (!validation.ok) { setCreateShiftError(validation.error); return; }
+    if (!validation.ok) {
+      setCreateShiftError(validation.error);
+      return;
+    }
+    setCreateShiftFieldErrors({});
     let tasksForCreate = newShiftTasks;
     if (newShiftTaskDraft.trim()) {
       const committed = commitShiftTaskDraft(newShiftTasks, newShiftTaskDraft);
@@ -4342,67 +4394,98 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
               ) : null}
 
               {/* Row 2: Date + Start + End + Unpaid break + Live Paid hours */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.25fr_1fr_1fr_1.15fr_auto] sm:items-end">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#334155]">
-                    Date <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={newShiftDate}
-                    onChange={(e) => {
-                      setNewShiftDate(e.target.value);
-                      if (newShiftDates.length > 1) setNewShiftDates([]);
-                    }}
-                    className={modalPickerFieldClassName}
-                  />
-                </div>
+              <div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.25fr_1fr_1fr_1.15fr_auto] sm:items-start">
+                  <div>
+                    <label htmlFor="post-shift-date" className="mb-1 block text-xs font-semibold text-[#334155]">
+                      Date <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      id="post-shift-date"
+                      type="date"
+                      required
+                      aria-invalid={Boolean(createShiftFieldErrors.date) || undefined}
+                      value={newShiftDate}
+                      onChange={(e) => {
+                        setNewShiftDate(e.target.value);
+                        if (newShiftDates.length > 1) setNewShiftDates([]);
+                        setCreateShiftFieldErrors((cur) => (cur.date ? { ...cur, date: undefined } : cur));
+                      }}
+                      className={`${modalPickerFieldClassName} ${
+                        createShiftFieldErrors.date ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""
+                      }`}
+                    />
+                    {createShiftFieldErrors.date ? (
+                      <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                        {createShiftFieldErrors.date}
+                      </p>
+                    ) : null}
+                  </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#334155]">Start Time</label>
-                  <input
-                    type="time"
-                    value={newShiftStartTime}
-                    onChange={(e) => setNewShiftStartTime(e.target.value)}
-                    className={`${modalPickerFieldClassName} [&::-webkit-calendar-picker-indicator]:cursor-pointer`}
-                  />
-                </div>
+                  <div>
+                    <label htmlFor="post-shift-start-time" className="mb-1 block text-xs font-semibold text-[#334155]">Start Time</label>
+                    <input
+                      id="post-shift-start-time"
+                      type="time"
+                      aria-invalid={Boolean(createShiftFieldErrors.time) || undefined}
+                      value={newShiftStartTime}
+                      onChange={(e) => {
+                        setNewShiftStartTime(e.target.value);
+                        setCreateShiftFieldErrors((cur) => (cur.time ? { ...cur, time: undefined } : cur));
+                      }}
+                      className={`${modalPickerFieldClassName} [&::-webkit-calendar-picker-indicator]:cursor-pointer ${
+                        createShiftFieldErrors.time ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""
+                      }`}
+                    />
+                  </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#334155]">End Time</label>
-                  <input
-                    type="time"
-                    value={newShiftEndTime}
-                    onChange={(e) => setNewShiftEndTime(e.target.value)}
-                    className={`${modalPickerFieldClassName} [&::-webkit-calendar-picker-indicator]:cursor-pointer`}
-                  />
-                </div>
+                  <div>
+                    <label htmlFor="post-shift-end-time" className="mb-1 block text-xs font-semibold text-[#334155]">End Time</label>
+                    <input
+                      id="post-shift-end-time"
+                      type="time"
+                      aria-invalid={Boolean(createShiftFieldErrors.time) || undefined}
+                      value={newShiftEndTime}
+                      onChange={(e) => {
+                        setNewShiftEndTime(e.target.value);
+                        setCreateShiftFieldErrors((cur) => (cur.time ? { ...cur, time: undefined } : cur));
+                      }}
+                      className={`${modalPickerFieldClassName} [&::-webkit-calendar-picker-indicator]:cursor-pointer ${
+                        createShiftFieldErrors.time ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""
+                      }`}
+                    />
+                  </div>
 
-                <div>
-                  <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
-                    Unpaid break
-                  </label>
-                  <SettingsSelect
-                    aria-label="Unpaid break"
-                    value={String(newShiftUnpaidBreak)}
-                    onChange={(val) => setNewShiftUnpaidBreak(Number(val))}
-                    triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
-                    options={UNPAID_BREAK_OPTIONS.map((mins) => ({
-                      value: String(mins),
-                      label: mins === 0 ? "No break" : `${mins} min`,
-                    }))}
-                  />
-                </div>
+                  <div>
+                    <label className="mb-1 block whitespace-nowrap text-xs font-semibold text-[#334155]">
+                      Unpaid break
+                    </label>
+                    <SettingsSelect
+                      aria-label="Unpaid break"
+                      value={String(newShiftUnpaidBreak)}
+                      onChange={(val) => setNewShiftUnpaidBreak(Number(val))}
+                      triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
+                      options={UNPAID_BREAK_OPTIONS.map((mins) => ({
+                        value: String(mins),
+                        label: mins === 0 ? "No break" : `${mins} min`,
+                      }))}
+                    />
+                  </div>
 
-                <div className="flex h-10 flex-col justify-center rounded-[8px] bg-[#F8FAFC] px-3 text-right">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
-                    Paid hours
-                  </span>
-                  <b className="text-sm font-bold text-[#0F172A] whitespace-nowrap" aria-label="Paid hours">
-                    {newShiftPaidHoursLabel}
-                  </b>
+                  <div className="mt-5 flex h-10 flex-col justify-center rounded-[8px] bg-[#F8FAFC] px-3 text-right">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      Paid hours
+                    </span>
+                    <b className="text-sm font-bold text-[#0F172A] whitespace-nowrap" aria-label="Paid hours">
+                      {newShiftPaidHoursLabel}
+                    </b>
+                  </div>
                 </div>
+                {createShiftFieldErrors.time ? (
+                  <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                    {createShiftFieldErrors.time}
+                  </p>
+                ) : null}
               </div>
 
               {/* Quick presets */}
@@ -4489,17 +4572,29 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#334155]">
+                  <label htmlFor="post-shift-title" className="mb-1 block text-xs font-semibold text-[#334155]">
                     Shift Title / Position <span className="text-rose-500">*</span>
                   </label>
                   <input
+                    id="post-shift-title"
                     type="text"
                     required
+                    aria-invalid={Boolean(createShiftFieldErrors.title) || undefined}
                     placeholder="e.g. Warehouse Staff, Morning Shift"
                     value={newShiftTitle}
-                    onChange={(e) => setNewShiftTitle(e.target.value)}
-                    className={modalTextFieldClassName}
+                    onChange={(e) => {
+                      setNewShiftTitle(e.target.value);
+                      setCreateShiftFieldErrors((cur) => (cur.title ? { ...cur, title: undefined } : cur));
+                    }}
+                    className={`${modalTextFieldClassName} ${
+                      createShiftFieldErrors.title ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""
+                    }`}
                   />
+                  {createShiftFieldErrors.title ? (
+                    <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                      {createShiftFieldErrors.title}
+                    </p>
+                  ) : null}
                 </div>
               </div>
 
@@ -4631,9 +4726,21 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                         rows={2}
                         placeholder="Optional shift notes"
                         value={newShiftNotes}
-                        onChange={(e) => setNewShiftNotes(e.target.value)}
-                        className="w-full cursor-text rounded-[8px] border border-[#CBD5E1] bg-white p-3 text-sm text-[#0F172A] outline-none transition focus:border-[color:var(--brand-primary,#012352)] focus:ring-1 focus:ring-[color:var(--brand-primary,#012352)]"
+                        onChange={(e) => {
+                          setNewShiftNotes(e.target.value);
+                          setCreateShiftFieldErrors((cur) => (cur.notes ? { ...cur, notes: undefined } : cur));
+                        }}
+                        className={`w-full cursor-text rounded-[8px] border bg-white p-3 text-sm text-[#0F172A] outline-none transition focus:ring-1 ${
+                          createShiftFieldErrors.notes
+                            ? "border-red-500 focus:border-red-500 focus:ring-red-500/20"
+                            : "border-[#CBD5E1] focus:border-[color:var(--brand-primary,#012352)] focus:ring-[color:var(--brand-primary,#012352)]"
+                        }`}
                       />
+                      {createShiftFieldErrors.notes ? (
+                        <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                          {createShiftFieldErrors.notes}
+                        </p>
+                      ) : null}
                     </div>
 
                     {/* TAGS */}

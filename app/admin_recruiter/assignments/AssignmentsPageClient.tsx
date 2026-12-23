@@ -455,19 +455,16 @@ function AssignmentsSkeleton() {
           </div>
 
           <div className="lg:col-span-2">
-            <select
-              aria-label="Position"
+            <SearchableDropdown
+              label="Position"
               value={positionFilter}
-              onChange={(e) => setPositionFilter(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#D8E0EA] bg-white px-3 text-sm text-[#0F172A] outline-none transition hover:border-[#94A3B8] focus:border-[color:var(--brand-primary)]"
-            >
-              <option value="all">All positions</option>
-              {metadata.positions.map((pos) => (
-                <option key={pos} value={pos}>
-                  {pos}
-                </option>
-              ))}
-            </select>
+              options={metadata.positions.map((pos) => ({ value: pos, label: pos }))}
+              placeholder="All positions"
+              searchPlaceholder="Search positions..."
+              allowClear
+              clearLabel="All positions"
+              onChange={setPositionFilter}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-2 lg:col-span-3">
