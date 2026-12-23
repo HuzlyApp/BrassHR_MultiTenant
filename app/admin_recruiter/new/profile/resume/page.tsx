@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -121,7 +123,7 @@ function ResumeViewer() {
   );
 }
 
-export default function NewApplicantProfileResumeDemoPage() {
+  function NewApplicantProfileResumeDemoPage() {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -314,3 +316,5 @@ export default function NewApplicantProfileResumeDemoPage() {
   );
 }
 
+
+export default withScreenCache("candidates", NewApplicantProfileResumeDemoPage, null);

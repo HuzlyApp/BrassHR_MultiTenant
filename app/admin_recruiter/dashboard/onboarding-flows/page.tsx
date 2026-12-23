@@ -1,7 +1,11 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import WorkflowsHubClient from "@/app/admin_recruiter/dashboard/workflows/WorkflowsHubClient";
 
-export default function AdminRecruiterOnboardingFlowsPage() {
+  function AdminRecruiterOnboardingFlowsPage() {
   return <WorkflowsHubClient />;
 }
+
+export default withScreenCache("workflows", AdminRecruiterOnboardingFlowsPage, null);

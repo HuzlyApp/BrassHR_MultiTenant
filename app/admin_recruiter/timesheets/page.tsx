@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
@@ -41,42 +43,43 @@ function statusBadge(status: string) {
   }
 }
 
-export default function TimesheetsPage() {
+  function TimesheetsPage() {
+  const screenFetch = useScreenFetch();
   const { canEdit } = useModulePermission("scheduling");
   const terms = editionTerms(useSeededTenantEdition());
   const approvingRef = useRef(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "TimesheetsPage.rows");
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadRequestRef = useRef<AbortController | null>(null);
-  const [rows, setRows] = useState<TimesheetRow[]>([]);
-  const [totalResults, setTotalResults] = useState(0);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
-  const [totalPages, setTotalPages] = useState(1);
+  const [rows, setRows] = useScreenState<TimesheetRow[]>("TimesheetsPage.rows", [], true);
+  const [totalResults, setTotalResults] = useScreenState("TimesheetsPage.totalResults", 0, true);
+  const [page, setPage] = useScreenState("TimesheetsPage.page", 1);
+  const [pageSize, setPageSize] = useScreenState("TimesheetsPage.pageSize", 5);
+  const [totalPages, setTotalPages] = useScreenState("TimesheetsPage.totalPages", 1, true);
 
   // Filters
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
-  const [selectedFacility, setSelectedFacility] = useState("all");
-  const [selectedDepartment, setSelectedDepartment] = useState("all");
-  const [selectedJobTitle, setSelectedJobTitle] = useState("all");
+  const [searchInput, setSearchInput] = useScreenState("TimesheetsPage.searchInput", "");
+  const [appliedSearch, setAppliedSearch] = useScreenState("TimesheetsPage.appliedSearch", "");
+  const [selectedFacility, setSelectedFacility] = useScreenState("TimesheetsPage.selectedFacility", "all");
+  const [selectedDepartment, setSelectedDepartment] = useScreenState("TimesheetsPage.selectedDepartment", "all");
+  const [selectedJobTitle, setSelectedJobTitle] = useScreenState("TimesheetsPage.selectedJobTitle", "all");
 
   // Filter options
-  const [facilities, setFacilities] = useState<string[]>([]);
-  const [departments, setDepartments] = useState<string[]>([]);
-  const [jobTitles, setJobTitles] = useState<string[]>([]);
+  const [facilities, setFacilities] = useScreenState<string[]>("TimesheetsPage.facilities", [], true);
+  const [departments, setDepartments] = useScreenState<string[]>("TimesheetsPage.departments", [], true);
+  const [jobTitles, setJobTitles] = useScreenState<string[]>("TimesheetsPage.jobTitles", [], true);
 
   // Metrics
-  const [metrics, setMetrics] = useState<TimesheetMetrics>({
+  const [metrics, setMetrics] = useScreenState<TimesheetMetrics>("TimesheetsPage.metrics", {
     totalHours: "0h",
     employees: 0,
     withOvertime: 0,
     incomplete: 0,
-  });
+  }, true);
 
   // Week navigation
-  const [weekOffset, setWeekOffset] = useState(0);
+  const [weekOffset, setWeekOffset] = useScreenState("TimesheetsPage.weekOffset", 0);
   const weekDates = useMemo(() => {
     const today = new Date();
     const weekday = easternWeekdayIndex(today);
@@ -102,8 +105,8 @@ export default function TimesheetsPage() {
   }, [weekDates]);
 
   // Sorting
-  const [sortField, setSortField] = useState<keyof TimesheetRow>("name");
-  const [sortAsc, setSortAsc] = useState(true);
+  const [sortField, setSortField] = useScreenState<keyof TimesheetRow>("TimesheetsPage.sortField", "name");
+  const [sortAsc, setSortAsc] = useScreenState("TimesheetsPage.sortAsc", true);
 
   // Detail Modal / Row selection
   const [selectedTimesheet, setSelectedTimesheet] = useState<TimesheetRow | null>(null);
@@ -128,7 +131,7 @@ export default function TimesheetsPage() {
       if (selectedDepartment && selectedDepartment !== "all") params.set("department", selectedDepartment);
       if (selectedJobTitle && selectedJobTitle !== "all") params.set("jobTitle", selectedJobTitle);
 
-      const res = await fetch(`/api/admin/timesheets?${params.toString()}`, {
+      const res = await screenFetch(`/api/admin/timesheets?${params.toString()}`, {
         ...(await staffFetchInit()), cache: "no-store",
         signal,
       });
@@ -155,7 +158,8 @@ export default function TimesheetsPage() {
     } finally {
       if (loadRequestRef.current === controller) setLoading(false);
     }
-  }, [page, pageSize, appliedSearch, selectedFacility, selectedDepartment, selectedJobTitle, weekDates]);
+  }, [setLoading, page, pageSize, weekDates, appliedSearch, selectedFacility, selectedDepartment, selectedJobTitle, screenFetch, setRows, setTotalResults, setTotalPages, setMetrics, setFacilities, setDepartments, setJobTitles]);
+  useScreenRefresh(loadData);
 
   const refreshRef = useRef(loadData);
   useEffect(() => {
@@ -247,7 +251,7 @@ export default function TimesheetsPage() {
     approvingRef.current = true;
     setApprovingId(row.timesheetId);
     try {
-      const res = await fetch(`/api/v1/timesheets/${encodeURIComponent(row.timesheetId)}/approve`, {
+      const res = await screenFetch(`/api/v1/timesheets/${encodeURIComponent(row.timesheetId)}/approve`, {
         ...(await staffFetchInit({ "Content-Type": "application/json" })),
         method: "POST",
         body: JSON.stringify({}),
@@ -881,3 +885,5 @@ export default function TimesheetsPage() {
   );
 }
 
+
+export default withScreenCache("timesheets", TimesheetsPage, "TimesheetsPage.rows");

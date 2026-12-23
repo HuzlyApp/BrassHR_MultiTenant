@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { interpolateTemplate } from "@/lib/email-templates/interpolation";
 import { sanitizeEmailHtml } from "@/lib/email-templates/sanitize-html";
@@ -35,13 +37,14 @@ function InfoBanner({ title, body }: { title: string; body: string }) {
   );
 }
 
-export default function EmailTemplatesPanel() {
+  function EmailTemplatesPanel() {
+  const screenFetch = useScreenFetch();
   const edition = useSeededTenantEdition();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "EmailTemplatesPanel.templates");
   const [saving, setSaving] = useState(false);
   const [tenantName, setTenantName] = useState<string | null>(null);
   const [tenantMissing, setTenantMissing] = useState(false);
-  const [templates, setTemplates] = useState<AdminEmailTemplateItem[]>([]);
+  const [templates, setTemplates] = useScreenState<AdminEmailTemplateItem[]>("EmailTemplatesPanel.templates", [], true);
   const [selectedKey, setSelectedKey] = useState("welcome");
   const [subject, setSubject] = useState("");
   const [bodyHtml, setBodyHtml] = useState("");
@@ -106,7 +109,7 @@ export default function EmailTemplatesPanel() {
     setMessage(null);
     setTenantMissing(false);
     try {
-      const res = await fetch("/api/admin/email-templates", {
+      const res = await screenFetch("/api/admin/email-templates", {
         cache: "no-store",
         headers: await authHeaders(),
       });
@@ -133,7 +136,7 @@ export default function EmailTemplatesPanel() {
     } finally {
       setLoading(false);
     }
-  }, [applySelection]);
+  }, [applySelection, screenFetch, setLoading, setTemplates]);
 
   useEffect(() => {
     void load();
@@ -152,7 +155,7 @@ export default function EmailTemplatesPanel() {
       if (!subject.trim()) throw new Error("Subject is required.");
       if (!bodyHtml.trim()) throw new Error("Email body is required.");
 
-      const res = await fetch("/api/admin/email-templates", {
+      const res = await screenFetch("/api/admin/email-templates", {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -483,3 +486,5 @@ export default function EmailTemplatesPanel() {
     </div>
   );
 }
+
+export default withScreenCache("templates", EmailTemplatesPanel, "EmailTemplatesPanel.templates");

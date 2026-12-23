@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { ApiQueryError, useApplicationQuery, useInvalidateApplicationResource } from "@/lib/caching/application-query";
 
 import Link from "next/link";
@@ -46,7 +48,8 @@ function formatClientAddress(client: Client) {
   return [client.address, client.city, client.state, client.zip_code].filter(Boolean).join(", ");
 }
 
-export default function ClientDetailPage() {
+  function ClientDetailPage() {
+  const screenFetch = useScreenFetch();
   const { clientId } = useParams<{ clientId: string }>();
   const { canEdit } = useModulePermission("organization");
 
@@ -87,7 +90,7 @@ export default function ClientDetailPage() {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/admin/clients/${encodeURIComponent(clientId)}`, {
+      const response = await screenFetch(`/api/admin/clients/${encodeURIComponent(clientId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, companyName: action === "edit" ? name : client.company_name, expectedUpdatedAt: client.updated_at }),
@@ -335,3 +338,5 @@ export default function ClientDetailPage() {
     </div>
   );
 }
+
+export default withScreenCache("clients", ClientDetailPage, null);

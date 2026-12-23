@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -49,17 +51,18 @@ type DetailPayload = {
   kpiExplanations: Array<{ key: string; explanation: string; value: string }>;
 };
 
-export default function EmployeeDetailClient({ employeeId }: { employeeId: string }) {
+  function EmployeeDetailClient({ employeeId }: { employeeId: string }) {
+  const screenFetch = useScreenFetch();
   const searchParams = useSearchParams();
-  const [data, setData] = useState<DetailPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useScreenState<DetailPayload | null>("EmployeeDetailClient.data", null, true);
+  const [loading, setLoading] = useScreenLoading(true, "EmployeeDetailClient.data");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     const qs = searchParams.toString();
-    fetch(`/api/admin/reports/team-productivity/employees/${employeeId}?${qs}`)
+    screenFetch(`/api/admin/reports/team-productivity/employees/${employeeId}?${qs}`)
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Failed to load employee");
@@ -74,7 +77,7 @@ export default function EmployeeDetailClient({ employeeId }: { employeeId: strin
     return () => {
       cancelled = true;
     };
-  }, [employeeId, searchParams]);
+  }, [employeeId, screenFetch, searchParams, setData, setLoading]);
 
   if (loading) {
     return (
@@ -276,3 +279,5 @@ export default function EmployeeDetailClient({ employeeId }: { employeeId: strin
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof EmployeeDetailClient>[0]>>("reports", EmployeeDetailClient, "EmployeeDetailClient.data");

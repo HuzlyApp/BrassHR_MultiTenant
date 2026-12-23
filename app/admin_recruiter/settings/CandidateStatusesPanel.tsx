@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StageConfigModal, stageSummary, StatusCountPills } from "./StageConfigModal";
 import { buildPreHireStageDraft, type StageConfigDraft } from "./pre-hire-stage-draft";
@@ -148,18 +150,19 @@ function mapStageNotes(rows: unknown): StageNote[] {
 
 
 
-export default function CandidateStatusesPanel() {
+  function CandidateStatusesPanel() {
+  const screenFetch = useScreenFetch();
   // SMB tenants configure their own stages only (no Submission) under SMB names.
   // Stored stage keys and saved status lanes are the same for both editions.
   const edition = useSeededTenantEdition();
-  const [statuses, setStatuses] = useState<StatusItem[]>([]);
+  const [statuses, setStatuses] = useScreenState<StatusItem[]>("CandidateStatusesPanel.statuses", [], true);
   const [savedLanes, setSavedLanes] = useState<SavedLane[]>([]);
   const [reasonCodes, setReasonCodes] = useState<ReasonCodeRow[]>([]);
   const [stageNotes, setStageNotes] = useState<StageNote[]>([]);
-  const [workflows, setWorkflows] = useState<WorkflowOption[]>([]);
+  const [workflows, setWorkflows] = useScreenState<WorkflowOption[]>("CandidateStatusesPanel.workflows", [], true);
   const [workflowScopeId, setWorkflowScopeId] = useState("");
-  const [canManage, setCanManage] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [canManage, setCanManage] = useScreenState("CandidateStatusesPanel.canManage", false, true);
+  const [loading, setLoading] = useScreenLoading(true, "CandidateStatusesPanel.workflows");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ type: "success" | "error"; text: string } | null>(
@@ -173,8 +176,8 @@ export default function CandidateStatusesPanel() {
     setLoadError(null);
     try {
       const [statusRes, assignRes] = await Promise.all([
-        fetch("/api/admin/application-statuses", { cache: "no-store" }),
-        fetch("/api/admin/application-status-stage-assignments", { cache: "no-store" }),
+        screenFetch("/api/admin/application-statuses", { cache: "no-store" }),
+        screenFetch("/api/admin/application-status-stage-assignments", { cache: "no-store" }),
       ]);
       const statusPayload = await statusRes.json().catch(() => ({}));
       const assignPayload = await assignRes.json().catch(() => ({}));
@@ -210,7 +213,7 @@ export default function CandidateStatusesPanel() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setCanManage, setLoading, setStatuses, setWorkflows]);
 
   useEffect(() => {
     void load();
@@ -274,7 +277,7 @@ export default function CandidateStatusesPanel() {
   ): Promise<boolean> {
     if (!options?.nested) setSaving(true);
     try {
-      const response = await fetch("/api/admin/application-status-stage-assignments", {
+      const response = await screenFetch("/api/admin/application-status-stage-assignments", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -312,7 +315,7 @@ export default function CandidateStatusesPanel() {
   ): Promise<boolean> {
     if (!options?.nested) setSaving(true);
     try {
-      const response = await fetch("/api/admin/application-status-stage-assignments", {
+      const response = await screenFetch("/api/admin/application-status-stage-assignments", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -360,7 +363,7 @@ export default function CandidateStatusesPanel() {
       }
     }
     for (const status of pending) {
-      const response = await fetch(`/api/admin/application-statuses/${status.id}`, {
+      const response = await screenFetch(`/api/admin/application-statuses/${status.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: status.name }),
@@ -379,7 +382,7 @@ export default function CandidateStatusesPanel() {
   }
 
   async function loadStatusAudit(statusId: string) {
-    const response = await fetch(`/api/admin/application-statuses/${statusId}`, { cache: "no-store" });
+    const response = await screenFetch(`/api/admin/application-statuses/${statusId}`, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Failed to load status details");
     const versions = Array.isArray(payload.versions) ? payload.versions : [];
@@ -391,7 +394,7 @@ export default function CandidateStatusesPanel() {
   }
 
   async function deleteCatalogStatus(statusId: string) {
-    const response = await fetch(`/api/admin/application-statuses/${statusId}`, { method: "DELETE" });
+    const response = await screenFetch(`/api/admin/application-statuses/${statusId}`, { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Failed to delete status");
     setStatuses((rows) => rows.filter((row) => row.id !== statusId));
@@ -414,7 +417,7 @@ export default function CandidateStatusesPanel() {
             idByTemp.set(status.id, existing.id);
             continue;
           }
-          const response = await fetch("/api/admin/application-statuses", {
+          const response = await screenFetch("/api/admin/application-statuses", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name }),
@@ -625,3 +628,5 @@ export default function CandidateStatusesPanel() {
     </section>
   );
 }
+
+export default withScreenCache("settings", CandidateStatusesPanel, "CandidateStatusesPanel.workflows");

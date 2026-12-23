@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Suspense, useCallback, useMemo, useState } from "react";
@@ -256,7 +258,7 @@ function WorkflowsHubContent() {
   );
 }
 
-export default function WorkflowsHubClient() {
+  function WorkflowsHubClient() {
   return (
     <Suspense
       fallback={
@@ -274,3 +276,5 @@ export function workflowsHubHref(tab: WorkflowsHubTab = "workflows"): string {
   if (tab === "workflows") return WORKFLOWS_HREF;
   return `${WORKFLOWS_HREF}?tab=${tab}`;
 }
+
+export default withScreenCache("workflows", WorkflowsHubClient, null);

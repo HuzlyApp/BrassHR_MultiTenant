@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import {
   useCallback,
   useEffect,
@@ -412,7 +414,8 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   return Math.max(0, interval.end - interval.start - breakMins) / 60;
 }
 
-export default function SchedulePageClient() {
+  function SchedulePageClient() {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const isSmb = useSeededTenantEdition() === "smb";
   const siteTerms = SCHEDULE_SITE_TERMS[isSmb ? "smb" : "staffing"];
@@ -450,7 +453,7 @@ export default function SchedulePageClient() {
   const [drawerBusy, setDrawerBusy] = useState(false);
   const [attentionOpen, setAttentionOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [dayNotes, setDayNotes] = useState<ScheduleDayNote[]>([]);
+  const [dayNotes, setDayNotes] = useScreenState<ScheduleDayNote[]>("SchedulePageClient.dayNotes", [], true);
   const [dayNotesDate, setDayNotesDate] = useState<string | null>(null);
   const [newDayNoteText, setNewDayNoteText] = useState("");
   const [savingDayNote, setSavingDayNote] = useState(false);
@@ -475,21 +478,21 @@ export default function SchedulePageClient() {
   const rangeMenuRef = useRef<HTMLDivElement>(null);
   const rangeListId = useId();
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "SchedulePageClient.shifts");
   const [workersLoading, setWorkersLoading] = useState(true);
   const scheduleLoadSeq = useRef(0);
-  const [employees, setEmployees] = useState<EmployeeScheduleEmployee[]>([]);
-  const [shifts, setShifts] = useState<EmployeeScheduleShift[]>([]);
+  const [employees, setEmployees] = useScreenState<EmployeeScheduleEmployee[]>("SchedulePageClient.employees", [], true);
+  const [shifts, setShifts] = useScreenState<EmployeeScheduleShift[]>("SchedulePageClient.shifts", [], true);
   const [availability, setAvailability] = useState<ScheduleWorkerAvailability[]>([]);
   const [budgets, setBudgets] = useState<ScheduleWeeklyBudget[]>([]);
-  const [offRecords, setOffRecords] = useState<OffRecord[]>([]);
+  const [offRecords, setOffRecords] = useScreenState<OffRecord[]>("SchedulePageClient.offRecords", [], true);
   const [attentionShifts, setAttentionShifts] = useState<EmployeeScheduleShift[]>([]);
   const [attentionOffRecords, setAttentionOffRecords] = useState<OffRecord[]>([]);
   const [attentionEmployees, setAttentionEmployees] = useState<EmployeeScheduleEmployee[]>([]);
-  const [facilities, setFacilities] = useState<Array<{ id: string; name: string; clientId: string | null }>>([]);
-  const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
-  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
-  const [facilityDepartments, setFacilityDepartments] = useState<FacilityDepartmentRow[]>([]);
+  const [facilities, setFacilities] = useScreenState<Array<{ id: string; name: string; clientId: string | null }>>("SchedulePageClient.facilities", [], true);
+  const [clients, setClients] = useScreenState<Array<{ id: string; name: string }>>("SchedulePageClient.clients", [], true);
+  const [departments, setDepartments] = useScreenState<DepartmentOption[]>("SchedulePageClient.departments", [], true);
+  const [facilityDepartments, setFacilityDepartments] = useScreenState<FacilityDepartmentRow[]>("SchedulePageClient.facilityDepartments", [], true);
   const [positionRequiredCredentials, setPositionRequiredCredentials] = useState<PositionRequiredCredential[]>([]);
   const [qualifications, setQualifications] = useState<WorkerQualificationRecord[]>([]);
   const [addShiftOpen, setAddShiftOpen] = useState(false);
@@ -564,7 +567,7 @@ export default function SchedulePageClient() {
   // Load facilities for dropdown
   const loadFacilities = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/facilities");
+      const res = await screenFetch("/api/admin/facilities");
       if (!res.ok) return;
       const data = await res.json();
       const rawFacilities: unknown[] = Array.isArray(data?.facilities)
@@ -594,11 +597,12 @@ export default function SchedulePageClient() {
     } catch (e) {
       console.error("[Schedule] error loading facilities", e);
     }
-  }, [newShiftFacilityId]);
+  }, [newShiftFacilityId, screenFetch, setClients, setFacilities]);
+  useScreenRefresh(loadFacilities);
 
   const loadDepartments = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/departments");
+      const res = await screenFetch("/api/admin/departments");
       if (!res.ok) return;
       const data = await res.json();
       const list = (data?.departments ?? []).map((department: { id: string; name: string }) => ({
@@ -609,7 +613,8 @@ export default function SchedulePageClient() {
     } catch (e) {
       console.error("[Schedule] error loading departments", e);
     }
-  }, []);
+  }, [screenFetch, setDepartments]);
+  useScreenRefresh(loadDepartments);
 
   const loadAttention = useCallback(async () => {
     const { start, end } = attentionWindowKeys();
@@ -618,9 +623,9 @@ export default function SchedulePageClient() {
       const workerParams = new URLSearchParams({ start, end, scope: "workers" });
       const offParams = new URLSearchParams({ start, end, page: "1", limit: "200" });
       const [weekRes, workersRes, offRes] = await Promise.all([
-        fetch(`/api/admin/scheduling/week?${params.toString()}`),
-        fetch(`/api/admin/scheduling/week?${workerParams.toString()}`),
-        fetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`),
+        screenFetch(`/api/admin/scheduling/week?${params.toString()}`),
+        screenFetch(`/api/admin/scheduling/week?${workerParams.toString()}`),
+        screenFetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`),
       ]);
       let gridEmployees: EmployeeScheduleEmployee[] = [];
       if (weekRes.ok) {
@@ -657,7 +662,8 @@ export default function SchedulePageClient() {
       setAttentionEmployees([]);
       setAttentionOffRecords([]);
     }
-  }, []);
+  }, [screenFetch]);
+  useScreenRefresh(loadAttention);
 
   const loadSchedule = useCallback(async () => {
     const seq = ++scheduleLoadSeq.current;
@@ -672,10 +678,10 @@ export default function SchedulePageClient() {
       limit: "200",
     });
 
-    const gridPromise = fetch(`/api/admin/scheduling/week?${params.toString()}`);
-    const workersPromise = fetch(`/api/admin/scheduling/week?${workerParams.toString()}`);
-    const offPromise = fetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`);
-    const notesPromise = fetch(`/api/admin/scheduling/day-notes?${params.toString()}`).catch(() => null);
+    const gridPromise = screenFetch(`/api/admin/scheduling/week?${params.toString()}`);
+    const workersPromise = screenFetch(`/api/admin/scheduling/week?${workerParams.toString()}`);
+    const offPromise = screenFetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`);
+    const notesPromise = screenFetch(`/api/admin/scheduling/day-notes?${params.toString()}`).catch(() => null);
 
     try {
       const weekRes = await gridPromise;
@@ -782,7 +788,8 @@ export default function SchedulePageClient() {
       });
 
     void loadAttention();
-  }, [loadAttention, startDateStr, endDateStr]);
+  }, [setLoading, startDateStr, endDateStr, screenFetch, loadAttention, setEmployees, setShifts, setFacilityDepartments, setOffRecords, setDayNotes]);
+  useScreenRefresh(loadSchedule);
 
   useEffect(() => {
     setScheduleView(urlView);
@@ -793,7 +800,7 @@ export default function SchedulePageClient() {
     setDisplayPrefs(readScheduleDisplayPrefs());
     const localViews = readCustomSavedScheduleViews();
     setCustomSavedViews(localViews);
-    void fetch("/api/admin/scheduling/saved-views")
+    void screenFetch("/api/admin/scheduling/saved-views")
       .then(async (res) => {
         if (!res.ok) return;
         const payload = (await res.json().catch(() => ({}))) as {
@@ -806,7 +813,7 @@ export default function SchedulePageClient() {
         }
       })
       .catch(() => undefined);
-  }, []);
+  }, [screenFetch]);
 
   const setCoverageSummary = useCallback((on: boolean) => {
     setCoverageSummaryOn(on);
@@ -1486,7 +1493,7 @@ export default function SchedulePageClient() {
       ...shiftMutationPayload(shift, { workDate, workerId: workerId ?? "" }),
       confirmPastDate: workDate < easternDateString(new Date()) ? true : undefined,
     };
-    const res = await fetch("/api/admin/scheduling/week", {
+    const res = await screenFetch("/api/admin/scheduling/week", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -1502,7 +1509,7 @@ export default function SchedulePageClient() {
     workerId: string | null,
     override?: { credentialOverride: boolean; credentialOverrideReason?: string | null },
   ) => {
-    const res = await fetch("/api/admin/scheduling/week", {
+    const res = await screenFetch("/api/admin/scheduling/week", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1608,7 +1615,7 @@ export default function SchedulePageClient() {
   }) => {
     setDrawerBusy(true);
     try {
-      const res = await fetch("/api/admin/scheduling/open-shifts", {
+      const res = await screenFetch("/api/admin/scheduling/open-shifts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -1628,7 +1635,7 @@ export default function SchedulePageClient() {
   const handleSendNotifyEligible = async (shiftId: string, workerIds: string[]) => {
     setDrawerBusy(true);
     try {
-      const res = await fetch("/api/admin/scheduling/open-shifts", {
+      const res = await screenFetch("/api/admin/scheduling/open-shifts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "notify", shiftId, workerIds }),
@@ -1649,7 +1656,7 @@ export default function SchedulePageClient() {
   const handleOfferShift = async (shift: EmployeeScheduleShift, mode: "top_3" | "team") => {
     setDrawerBusy(true);
     try {
-      const res = await fetch("/api/admin/scheduling/offers", {
+      const res = await screenFetch("/api/admin/scheduling/offers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ shiftId: shift.id, mode }),
@@ -1672,7 +1679,7 @@ export default function SchedulePageClient() {
   ) => {
     setDrawerBusy(true);
     try {
-      const res = await fetch("/api/admin/scheduling/open-shifts", {
+      const res = await screenFetch("/api/admin/scheduling/open-shifts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, shiftId: shift.id }),
@@ -1691,7 +1698,7 @@ export default function SchedulePageClient() {
   const handleReviewClaim = async (claimId: string, decision: "approved" | "declined") => {
     setDrawerBusy(true);
     try {
-      const res = await fetch(`/api/admin/scheduling/claims/${encodeURIComponent(claimId)}`, {
+      const res = await screenFetch(`/api/admin/scheduling/claims/${encodeURIComponent(claimId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ decision }),
@@ -1709,7 +1716,7 @@ export default function SchedulePageClient() {
 
   const handleApproveAllClaims = () => {
     void runBulk(async () => {
-      const res = await fetch("/api/admin/scheduling/claims", {
+      const res = await screenFetch("/api/admin/scheduling/claims", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "approve_all" }),
@@ -1729,7 +1736,7 @@ export default function SchedulePageClient() {
   ) => {
     setDrawerBusy(true);
     try {
-      const response = await fetch("/api/admin/scheduling/week", {
+      const response = await screenFetch("/api/admin/scheduling/week", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: shift.id, action, reason: reason ?? null }),
@@ -1777,7 +1784,7 @@ export default function SchedulePageClient() {
     }
     setSavingDayNote(true);
     try {
-      const response = await fetch("/api/admin/scheduling/day-notes", {
+      const response = await screenFetch("/api/admin/scheduling/day-notes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1805,7 +1812,7 @@ export default function SchedulePageClient() {
 
   const handleDeleteDayNote = async (noteId: string) => {
     try {
-      const response = await fetch("/api/admin/scheduling/day-notes", {
+      const response = await screenFetch("/api/admin/scheduling/day-notes", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: noteId }),
@@ -1831,7 +1838,7 @@ export default function SchedulePageClient() {
       onConfirm: async () => {
         setDrawerBusy(true);
         try {
-          const response = await fetch("/api/admin/scheduling/week", {
+          const response = await screenFetch("/api/admin/scheduling/week", {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id: shift.id }),
@@ -1885,7 +1892,7 @@ export default function SchedulePageClient() {
       return;
     }
     try {
-      const res = await fetch("/api/admin/scheduling/week", {
+      const res = await screenFetch("/api/admin/scheduling/week", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2060,7 +2067,7 @@ export default function SchedulePageClient() {
     if (!pending.length) return;
     void runBulk(async () => {
       for (const item of pending) {
-        const response = await fetch("/api/admin/scheduling/week", {
+        const response = await screenFetch("/api/admin/scheduling/week", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id: item.shift.id, action: "request_confirmation", reason: null }),
@@ -2136,7 +2143,7 @@ export default function SchedulePageClient() {
       writeCustomSavedScheduleViews(optimistic);
     }
     setActiveViewName(name);
-    void fetch("/api/admin/scheduling/saved-views", {
+    void screenFetch("/api/admin/scheduling/saved-views", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -2168,7 +2175,7 @@ export default function SchedulePageClient() {
     }
     if (activeViewName === view.name) setActiveViewName("All coverage");
     if (savedViewsPersisted || !view.id.startsWith("custom-")) {
-      void fetch(`/api/admin/scheduling/saved-views?id=${encodeURIComponent(view.id)}`, {
+      void screenFetch(`/api/admin/scheduling/saved-views?id=${encodeURIComponent(view.id)}`, {
         method: "DELETE",
       }).catch(() => undefined);
     }
@@ -2265,7 +2272,7 @@ export default function SchedulePageClient() {
     const previousStartKey = easternDateString(previousStart);
     const previousEndKey = easternDateString(addEasternDays(rangeEnd, -rangeLength));
     void runBulk(async () => {
-      const response = await fetch(`/api/admin/scheduling/week?start=${previousStartKey}&end=${previousEndKey}&scope=grid`);
+      const response = await screenFetch(`/api/admin/scheduling/week?start=${previousStartKey}&end=${previousEndKey}&scope=grid`);
       if (!response.ok) throw new Error("Failed to load the previous range.");
       const data = (await response.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
       const previous = (data.shifts ?? []).filter(
@@ -2525,7 +2532,7 @@ export default function SchedulePageClient() {
             color,
             confirmPastDate: date < todayIso,
           };
-          const res = await fetch("/api/admin/scheduling/week", {
+          const res = await screenFetch("/api/admin/scheduling/week", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
@@ -2637,7 +2644,7 @@ export default function SchedulePageClient() {
     setQuickAddBusy(true);
     setQuickAddError(null);
     try {
-      const res = await fetch("/api/admin/scheduling/week", {
+      const res = await screenFetch("/api/admin/scheduling/week", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2729,7 +2736,7 @@ export default function SchedulePageClient() {
       onConfirm: async () => {
         setDeletingShift(true);
         try {
-          const response = await fetch("/api/admin/scheduling/week", {
+          const response = await screenFetch("/api/admin/scheduling/week", {
             method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: shiftToDelete.id }),
           });
           const payload = await response.json().catch(() => ({}));
@@ -2808,7 +2815,7 @@ export default function SchedulePageClient() {
 
     setSavingEditShift(true);
     try {
-      const res = await fetch("/api/admin/scheduling/week", {
+      const res = await screenFetch("/api/admin/scheduling/week", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -5263,3 +5270,5 @@ export default function SchedulePageClient() {
     </div>
   );
 }
+
+export default withScreenCache("scheduling", SchedulePageClient, "SchedulePageClient.shifts");

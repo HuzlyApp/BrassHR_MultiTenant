@@ -1,4 +1,6 @@
 "use client";
+
+import { withScreenCache, useScreenState, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
 import { dispatchCandidatePipelineRefresh } from "@/lib/admin/candidate-pipeline-events";
 import { invalidateStaffDetailCache } from "@/lib/admin/staff-detail-fetch-cache";
 
@@ -37,14 +39,15 @@ function formatNoteDate(value: string): string {
   });
 }
 
-export default function CandidateNotesPanel({
+  function CandidateNotesPanel({
   workerId,
   candidateName,
   layout = "sidebar",
 }: CandidateNotesPanelProps) {
+  const screenFetch = useScreenFetch();
   const [showNotePopup, setShowNotePopup] = useState(false);
-  const [notes, setNotes] = useState<WorkerNoteDto[]>([]);
-  const [applications, setApplications] = useState<Array<{ id: string; label: string }>>([]);
+  const [notes, setNotes] = useScreenState<WorkerNoteDto[]>("CandidateNotesPanel.notes", [], true);
+  const [applications, setApplications] = useScreenState<Array<{ id: string; label: string }>>("CandidateNotesPanel.applications", [], true);
   const [applicationId, setApplicationId] = useState("");
   const [notesLoading, setNotesLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -66,7 +69,7 @@ export default function CandidateNotesPanel({
     setNotesLoading(true);
     setActionError(null);
     try {
-      const res = await fetch(`/api/admin/worker-notes?workerId=${encodeURIComponent(workerId)}`, {
+      const res = await screenFetch(`/api/admin/worker-notes?workerId=${encodeURIComponent(workerId)}`, {
         cache: "no-store",
       });
       const json = (await res.json()) as { notes?: WorkerNoteDto[]; applications?: Array<{ id: string; label: string }>; error?: string };
@@ -81,7 +84,8 @@ export default function CandidateNotesPanel({
     } finally {
       setNotesLoading(false);
     }
-  }, [workerId]);
+  }, [screenFetch, setApplications, setNotes, workerId]);
+  useScreenRefresh(loadNotes);
 
   useEffect(() => {
     void loadNotes();
@@ -120,7 +124,7 @@ export default function CandidateNotesPanel({
     setSaving(true);
     setActionError(null);
     try {
-      const res = await fetch("/api/admin/worker-notes", {
+      const res = await screenFetch("/api/admin/worker-notes", {
         method: editingNoteId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workerId, body, ...(!editingNoteId && applicationId ? { applicationId } : {}), ...(editingNoteId ? { noteId: editingNoteId } : {}) }),
@@ -159,7 +163,7 @@ export default function CandidateNotesPanel({
     setSaving(true);
     setActionError(null);
     try {
-      const response = await fetch("/api/admin/worker-notes", {
+      const response = await screenFetch("/api/admin/worker-notes", {
         method: "DELETE", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workerId, noteId: note.id }),
       });
@@ -391,3 +395,5 @@ function NotesList({ notes, compact = false, onEdit, onDelete, busy }: { notes: 
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof CandidateNotesPanel>[0]>>("candidates", CandidateNotesPanel, "CandidateNotesPanel.applications");

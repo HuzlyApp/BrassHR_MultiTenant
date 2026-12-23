@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading } from "@/lib/caching/screen-cache";
+
 import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -43,13 +45,13 @@ function AiAnalysisTabContent({ applicantId }: { applicantId: string }) {
   );
 }
 
-export default function CandidateDetailAiAnalysisPage() {
+  function CandidateDetailAiAnalysisPage() {
   const params = useParams<{ id: string }>();
   const applicantId = params?.id?.trim() ?? "";
   const chromeActive = useCandidateDetailChromeActive();
   const chrome = useCandidateDetailChrome();
-  const [profile, setProfile] = useState<ProfilePayload | null>(null);
-  const [loading, setLoading] = useState(!chromeActive);
+  const [profile, setProfile] = useScreenState<ProfilePayload | null>("CandidateDetailAiAnalysisPage.profile", null, true);
+  const [loading, setLoading] = useScreenLoading(!chromeActive, "CandidateDetailAiAnalysisPage.profile");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export default function CandidateDetailAiAnalysisPage() {
     return () => {
       cancelled = true;
     };
-  }, [applicantId, chromeActive]);
+  }, [applicantId, chromeActive, setLoading, setProfile]);
 
   const worker = chromeActive ? chrome?.profile?.worker : profile?.worker;
   const name = `${worker?.first_name ?? ""} ${worker?.last_name ?? ""}`.trim();
@@ -157,3 +159,5 @@ export default function CandidateDetailAiAnalysisPage() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", CandidateDetailAiAnalysisPage, "CandidateDetailAiAnalysisPage.profile");

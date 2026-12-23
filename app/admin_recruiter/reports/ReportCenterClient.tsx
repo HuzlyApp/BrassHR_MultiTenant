@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowRight, ChevronRight, Search } from "lucide-react";
@@ -113,10 +115,10 @@ function CategoryNavItem({
   );
 }
 
-export default function ReportCenterClient() {
-  const [activeCategory, setActiveCategory] = useState<ReportCategoryId>("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [includePlanned, setIncludePlanned] = useState(false);
+  function ReportCenterClient() {
+  const [activeCategory, setActiveCategory] = useScreenState<ReportCategoryId>("ReportCenterClient.activeCategory", "all");
+  const [searchQuery, setSearchQuery] = useScreenState("ReportCenterClient.searchQuery", "");
+  const [includePlanned, setIncludePlanned] = useScreenState("ReportCenterClient.includePlanned", false);
   const edition = useSeededTenantEdition();
   const categories = useMemo(() => reportCategoriesForEdition(edition), [edition]);
 
@@ -196,3 +198,5 @@ export default function ReportCenterClient() {
     </div>
   );
 }
+
+export default withScreenCache("reports", ReportCenterClient, null);

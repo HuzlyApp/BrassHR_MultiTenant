@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -107,15 +109,16 @@ function readPinnedWorkerIds(): string[] {
   }
 }
 
-export default function AdminRecruiterMessagesClient({
+  function AdminRecruiterMessagesClient({
   initialWorkerId,
 }: {
   initialWorkerId?: string | null;
 }) {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { canEdit: canEditChat } = useModulePermission("chat");
-  const [activeTab, setActiveTab] = useState<ChatTab>(() =>
+  const [activeTab, setActiveTab] = useScreenState<ChatTab>("AdminRecruiterMessagesClient.activeTab", () =>
     searchParams.get("tab") === "support" || searchParams.get("ticket") ? "support" :
       searchParams.get("tab") === "group" || searchParams.get("group") ? "group" : "worker"
   );
@@ -126,19 +129,19 @@ export default function AdminRecruiterMessagesClient({
     refetch: refetchConversations,
   } = useStaffConversations(activeTab === "worker");
   const markConversationRead = useMarkConversationRead();
-  const [groups, setGroups] = useState<StaffGroupConversation[]>([]);
-  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(initialWorkerId ?? null);
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [groups, setGroups] = useScreenState<StaffGroupConversation[]>("AdminRecruiterMessagesClient.groups", [], true);
+  const [selectedWorkerId, setSelectedWorkerId] = useScreenState<string | null>("AdminRecruiterMessagesClient.selectedWorkerId", initialWorkerId ?? null);
+  const [selectedGroupId, setSelectedGroupId] = useScreenState<string | null>("AdminRecruiterMessagesClient.selectedGroupId", null);
   const [loading, setLoading] = useState(true);
   const [groupsLoading, setGroupsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useScreenState("AdminRecruiterMessagesClient.searchQuery", "");
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showCreateTicket, setShowCreateTicket] = useState(false);
   const [pendingTicketNavId, setPendingTicketNavId] = useState<string | null>(null);
   const [pinnedWorkerIds, setPinnedWorkerIds] = useState<string[]>([]);
-  const [supportTickets, setSupportTickets] = useState<SupportTicketConversationItem[]>([]);
-  const [selectedSupportTicketId, setSelectedSupportTicketId] = useState<string | null>(null);
+  const [supportTickets, setSupportTickets] = useScreenState<SupportTicketConversationItem[]>("AdminRecruiterMessagesClient.supportTickets", [], true);
+  const [selectedSupportTicketId, setSelectedSupportTicketId] = useScreenState<string | null>("AdminRecruiterMessagesClient.selectedSupportTicketId", null);
   const [supportLoading, setSupportLoading] = useState(false);
 
   useEffect(() => {
@@ -155,14 +158,14 @@ export default function AdminRecruiterMessagesClient({
       setSelectedWorkerId(workerId);
       setSelectedGroupId(null);
     },
-    []
+    [setSelectedGroupId, setSelectedWorkerId]
   );
 
   const loadGroups = useCallback(async (signal?: AbortSignal) => {
     setError(null);
     setGroupsLoading(true);
     try {
-      const res = await fetch("/api/admin/messages/groups", { cache: "no-store", signal });
+      const res = await screenFetch("/api/admin/messages/groups", { cache: "no-store", signal });
       const payload = (await res.json().catch(() => ({}))) as GroupsResponse;
       if (!res.ok) throw new Error(payload.error || "Could not load groups.");
       if (!signal?.aborted) setGroups(payload.groups ?? []);
@@ -170,7 +173,8 @@ export default function AdminRecruiterMessagesClient({
     } finally {
       if (!signal?.aborted) setGroupsLoading(false);
     }
-  }, []);
+  }, [screenFetch, setGroups]);
+  useScreenRefresh(loadGroups);
 
   const loadSupportTickets = useCallback(async (signal?: AbortSignal) => {
     setError(null);
@@ -187,7 +191,7 @@ export default function AdminRecruiterMessagesClient({
     } finally {
       if (!signal?.aborted) setSupportLoading(false);
     }
-  }, []);
+  }, [setSupportTickets]);
 
   const handleRealtimeInsert = useCallback(() => {
     void refetchConversations();
@@ -200,7 +204,7 @@ export default function AdminRecruiterMessagesClient({
       setSelectedWorkerId(initialWorkerId);
       setActiveTab("worker");
     }
-  }, [initialWorkerId]);
+  }, [initialWorkerId, setActiveTab, setSelectedWorkerId]);
 
   useEffect(() => {
     const tab = searchParams.get("tab")?.trim().toLowerCase();
@@ -225,13 +229,13 @@ export default function AdminRecruiterMessagesClient({
       setSelectedWorkerId(null);
       setSelectedGroupId(null);
     }
-  }, [searchParams]);
+  }, [searchParams, setActiveTab, setSelectedGroupId, setSelectedSupportTicketId, setSelectedWorkerId]);
 
   useEffect(() => {
     if (conversationsLoading) return;
     setSelectedWorkerId((current) => current ?? conversations[0]?.workerId ?? null);
     setLoading(false);
-  }, [conversations, conversationsLoading]);
+  }, [conversations, conversationsLoading, setSelectedWorkerId]);
 
   useEffect(() => {
     if (activeTab !== "group") return;
@@ -253,7 +257,7 @@ export default function AdminRecruiterMessagesClient({
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not load support tickets.");
       });
     return () => controller.abort();
-  }, [activeTab, loadSupportTickets]);
+  }, [activeTab, loadSupportTickets, setSelectedSupportTicketId]);
 
   function handleTicketCreated(ticket: SupportTicketListItem) {
     const conversationItem: SupportTicketConversationItem = {
@@ -846,3 +850,5 @@ function SupportTicketListItem({
     </button>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof AdminRecruiterMessagesClient>[0]>>("communications", AdminRecruiterMessagesClient, null);

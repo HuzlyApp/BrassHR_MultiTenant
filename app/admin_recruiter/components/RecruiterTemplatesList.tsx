@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,18 +42,18 @@ type ListResponse = {
 
 type DocumentTemplateTab = "all" | "esign" | "normal";
 
-export default function RecruiterTemplatesList() {
+  function RecruiterTemplatesList() {
   const router = useRouter();
   const branding = useTenantBranding();
   const primary = branding.primaryHex || NAVY;
   const folderScope = resolveFolderStorageScope(branding.id, branding.slug);
 
-  const [loading, setLoading] = useState(true);
-  const [templates, setTemplates] = useState<RecruiterTemplateListItem[]>([]);
-  const [folders, setFolders] = useState<RecruiterTemplateFolder[]>([]);
+  const [loading, setLoading] = useScreenLoading(true, "RecruiterTemplatesList.templates");
+  const [templates, setTemplates] = useScreenState<RecruiterTemplateListItem[]>("RecruiterTemplatesList.templates", [], true);
+  const [folders, setFolders] = useScreenState<RecruiterTemplateFolder[]>("RecruiterTemplatesList.folders", [], true);
   const [tenantMissing, setTenantMissing] = useState(false);
-  const [search, setSearch] = useState("");
-  const [documentTab, setDocumentTab] = useState<DocumentTemplateTab>("all");
+  const [search, setSearch] = useScreenState("RecruiterTemplatesList.search", "");
+  const [documentTab, setDocumentTab] = useScreenState<DocumentTemplateTab>("RecruiterTemplatesList.documentTab", "all");
   const [actionId, setActionId] = useState<string | null>(null);
 
   const [createFolderOpen, setCreateFolderOpen] = useState(false);
@@ -63,7 +65,7 @@ export default function RecruiterTemplatesList() {
 
   const refreshFolders = useCallback(() => {
     setFolders(readTemplateFolders(folderScope));
-  }, [folderScope]);
+  }, [folderScope, setFolders]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -85,7 +87,7 @@ export default function RecruiterTemplatesList() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setLoading, setTemplates]);
 
   useEffect(() => {
     void load();
@@ -462,3 +464,5 @@ export default function RecruiterTemplatesList() {
     </div>
   );
 }
+
+export default withScreenCache("templates", RecruiterTemplatesList, "RecruiterTemplatesList.templates");

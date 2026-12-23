@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -243,17 +245,18 @@ function FacilityCard({
   );
 }
 
-export default function NewApplicantFacilityAssignmentsPage() {
+  function NewApplicantFacilityAssignmentsPage() {
+  const screenFetch = useScreenFetch();
   const pathname = usePathname();
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "NewApplicantFacilityAssignmentsPage.profile");
   const [facilitiesLoading, setFacilitiesLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [facilitiesError, setFacilitiesError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<WorkerProfileResponse | null>(null);
+  const [profile, setProfile] = useScreenState<WorkerProfileResponse | null>("NewApplicantFacilityAssignmentsPage.profile", null, true);
   const [assignments, setAssignments] = useState<FacilityAssignmentsResponse>(EMPTY_ASSIGNMENTS);
   const [activeFacilityTab, setActiveFacilityTab] = useState<FacilityTab>("active");
   const [showAssignFacilityModal, setShowAssignFacilityModal] = useState(false);
@@ -265,7 +268,7 @@ export default function NewApplicantFacilityAssignmentsPage() {
       setLoading(true);
       setLoadError(null);
       try {
-        const res = await fetch(
+        const res = await screenFetch(
           `/api/admin/worker-profile?workerId=${encodeURIComponent(applicantId)}`
         );
         const json = (await res.json()) as WorkerProfileResponse & { error?: string };
@@ -284,14 +287,14 @@ export default function NewApplicantFacilityAssignmentsPage() {
     }
 
     fetchApplicant();
-  }, [applicantId]);
+  }, [applicantId, screenFetch, setLoading, setProfile]);
 
   const loadFacilities = useCallback(async () => {
     if (!applicantId) return;
     setFacilitiesLoading(true);
     setFacilitiesError(null);
     try {
-      const res = await fetch(
+      const res = await screenFetch(
         `/api/admin/facility-assignments?workerId=${encodeURIComponent(applicantId)}`,
         { cache: "no-store" }
       );
@@ -319,7 +322,8 @@ export default function NewApplicantFacilityAssignmentsPage() {
     } finally {
       setFacilitiesLoading(false);
     }
-  }, [applicantId]);
+  }, [applicantId, screenFetch]);
+  useScreenRefresh(loadFacilities);
 
   useEffect(() => {
     void loadFacilities();
@@ -555,7 +559,7 @@ export default function NewApplicantFacilityAssignmentsPage() {
             setActiveFacilityTab(assigned ? "active" : "potential");
           }}
           onAssignExisting={async (facilityId) => {
-            const res = await fetch("/api/admin/facility-assignments", {
+            const res = await screenFetch("/api/admin/facility-assignments", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ workerId: applicantId, facilityId }),
@@ -592,3 +596,5 @@ export default function NewApplicantFacilityAssignmentsPage() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", NewApplicantFacilityAssignmentsPage, "NewApplicantFacilityAssignmentsPage.profile");

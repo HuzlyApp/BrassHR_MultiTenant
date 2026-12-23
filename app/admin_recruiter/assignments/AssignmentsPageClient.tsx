@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, Clock, Plus, Search, X } from "lucide-react";
@@ -48,28 +50,29 @@ function AssignmentsSkeleton() {
   );
 }
 
-export default function AssignmentsPageClient() {
+  function AssignmentsPageClient() {
+  const screenFetch = useScreenFetch();
   const searchParams = useSearchParams();
   const initialFacilityParam = searchParams.get("facility")?.trim() || "all";
   const initialClientParam = searchParams.get("client")?.trim() || "all";
 
   const { canEdit: canEditOrg, edition: hookEdition } = useModulePermission("organization");
 
-  const [data, setData] = useState<AssignmentsListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useScreenState<AssignmentsListResponse | null>("AssignmentsPageClient.data", null, true);
+  const [loading, setLoading] = useScreenLoading(true, "AssignmentsPageClient.data");
   const [error, setError] = useState<string | null>(null);
 
   // Filters
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [clientFilter, setClientFilter] = useState<string>(initialClientParam);
-  const [locationFilter, setLocationFilter] = useState<string>(initialFacilityParam);
-  const [positionFilter, setPositionFilter] = useState<string>("all");
-  const [fromDate, setFromDate] = useState<string>("");
-  const [toDate, setToDate] = useState<string>("");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useScreenState<StatusFilter>("AssignmentsPageClient.statusFilter", "all");
+  const [clientFilter, setClientFilter] = useScreenState<string>("AssignmentsPageClient.clientFilter", initialClientParam);
+  const [locationFilter, setLocationFilter] = useScreenState<string>("AssignmentsPageClient.locationFilter", initialFacilityParam);
+  const [positionFilter, setPositionFilter] = useScreenState<string>("AssignmentsPageClient.positionFilter", "all");
+  const [fromDate, setFromDate] = useScreenState<string>("AssignmentsPageClient.fromDate", "");
+  const [toDate, setToDate] = useScreenState<string>("AssignmentsPageClient.toDate", "");
+  const [searchQuery, setSearchQuery] = useScreenState<string>("AssignmentsPageClient.searchQuery", "");
 
   // Collapsible group state
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = useScreenState<Record<string, boolean>>("AssignmentsPageClient.collapsed", {});
 
   // Modals / Drawers
   const [newModalOpen, setNewModalOpen] = useState(false);
@@ -86,7 +89,7 @@ export default function AssignmentsPageClient() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/assignments", { cache: "no-store" });
+      const res = await screenFetch("/api/admin/assignments", { cache: "no-store" });
       const json = (await res.json()) as AssignmentsListResponse & { error?: string };
       if (!res.ok) {
         throw new Error(json.error || "Unable to load assignments.");
@@ -98,7 +101,8 @@ export default function AssignmentsPageClient() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setData, setLoading]);
+  useScreenRefresh(loadAssignments);
 
   useEffect(() => {
     void loadAssignments();
@@ -800,3 +804,5 @@ export default function AssignmentsPageClient() {
     </div>
   );
 }
+
+export default withScreenCache("assignments", AssignmentsPageClient, "AssignmentsPageClient.data");

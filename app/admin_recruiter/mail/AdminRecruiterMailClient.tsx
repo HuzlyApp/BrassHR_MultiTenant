@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Archive, Mail } from "lucide-react";
@@ -49,7 +51,8 @@ function formatMailTime(iso: string) {
   });
 }
 
-export default function AdminRecruiterMailClient() {
+  function AdminRecruiterMailClient() {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { canEdit: canEditMail, canDelete: canDeleteMail } = useModulePermission("mail");
@@ -57,14 +60,14 @@ export default function AdminRecruiterMailClient() {
   const composeFromUrl =
     searchParams.get("compose") === "1" || searchParams.get("compose") === "true";
 
-  const [folder, setFolder] = useState<EmailInboxFolder>(() =>
+  const [folder, setFolder] = useScreenState<EmailInboxFolder>("AdminRecruiterMailClient.folder", () =>
     composeFromUrl && workerFromUrl ? "compose" : "inbox"
   );
-  const [items, setItems] = useState<TenantMailInboxItem[]>([]);
-  const [emailConfigured, setEmailConfigured] = useState<boolean | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useScreenState<TenantMailInboxItem[]>("AdminRecruiterMailClient.items", [], true);
+  const [emailConfigured, setEmailConfigured] = useScreenState<boolean | null>("AdminRecruiterMailClient.emailConfigured", null, true);
+  const [loading, setLoading] = useScreenLoading(true, "AdminRecruiterMailClient.items");
   const [error, setError] = useState<string | null>(null);
-  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(workerFromUrl);
+  const [selectedWorkerId, setSelectedWorkerId] = useScreenState<string | null>("AdminRecruiterMailClient.selectedWorkerId", workerFromUrl);
   const [composeWorkerId, setComposeWorkerId] = useState<string | null>(
     composeFromUrl && workerFromUrl ? workerFromUrl : null
   );
@@ -72,12 +75,12 @@ export default function AdminRecruiterMailClient() {
   const [drafts, setDrafts] = useState<MailDraftListItem[]>([]);
   const [draftsLoading, setDraftsLoading] = useState(false);
   const [deletingDraftId, setDeletingDraftId] = useState<string | null>(null);
-  const [workerThreads, setWorkerThreads] = useState<CommunicationThread[]>([]);
-  const [workerContact, setWorkerContact] = useState<{
+  const [workerThreads, setWorkerThreads] = useScreenState<CommunicationThread[]>("AdminRecruiterMailClient.workerThreads", [], true);
+  const [workerContact, setWorkerContact] = useScreenState<{
     name: string;
     email: string | null;
     phone: string | null;
-  } | null>(null);
+  } | null>("AdminRecruiterMailClient.workerContact", null, true);
   const [workerLoading, setWorkerLoading] = useState(false);
   const [workerError, setWorkerError] = useState<string | null>(null);
 
@@ -85,7 +88,7 @@ export default function AdminRecruiterMailClient() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/mail", {
+      const res = await screenFetch("/api/admin/mail", {
         cache: "no-store",
         headers: await authHeaders(),
       });
@@ -105,13 +108,14 @@ export default function AdminRecruiterMailClient() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setEmailConfigured, setItems, setLoading]);
+  useScreenRefresh(loadInbox);
 
   const loadWorkerMail = useCallback(async (workerId: string) => {
     setWorkerLoading(true);
     setWorkerError(null);
     try {
-      const res = await fetch(
+      const res = await screenFetch(
         `/api/admin/candidates/${encodeURIComponent(workerId)}/communications`,
         { cache: "no-store", headers: await authHeaders() }
       );
@@ -138,14 +142,14 @@ export default function AdminRecruiterMailClient() {
     } finally {
       setWorkerLoading(false);
     }
-  }, []);
+  }, [screenFetch, setWorkerContact, setWorkerThreads]);
 
   const activeWorkerId = selectedWorkerId;
 
   const loadDrafts = useCallback(async () => {
     setDraftsLoading(true);
     try {
-      const res = await fetch("/api/admin/mail/drafts", {
+      const res = await screenFetch("/api/admin/mail/drafts", {
         cache: "no-store",
         headers: await authHeaders(),
       });
@@ -163,7 +167,8 @@ export default function AdminRecruiterMailClient() {
     } finally {
       setDraftsLoading(false);
     }
-  }, []);
+  }, [screenFetch]);
+  useScreenRefresh(loadDrafts);
 
   const refreshMail = useCallback(async () => {
     await loadInbox();
@@ -184,7 +189,7 @@ export default function AdminRecruiterMailClient() {
       return;
     }
     void loadWorkerMail(selectedWorkerId);
-  }, [selectedWorkerId, loadWorkerMail]);
+  }, [selectedWorkerId, loadWorkerMail, setWorkerThreads, setWorkerContact]);
 
   useEffect(() => {
     if (!workerFromUrl) return;
@@ -193,13 +198,13 @@ export default function AdminRecruiterMailClient() {
       setFolder("compose");
       setComposeWorkerId(workerFromUrl);
     }
-  }, [workerFromUrl, composeFromUrl]);
+  }, [workerFromUrl, composeFromUrl, setSelectedWorkerId, setFolder]);
 
   useEffect(() => {
     if (emailConfigured === false && folder !== "integration") {
       setFolder("integration");
     }
-  }, [emailConfigured, folder]);
+  }, [emailConfigured, folder, setFolder]);
 
   const inboxCount = useMemo(() => countInboundMessages(items), [items]);
   const sentCount = useMemo(() => countOutboundMessages(items), [items]);
@@ -261,7 +266,7 @@ export default function AdminRecruiterMailClient() {
 
       setDeletingDraftId(draft.id);
       try {
-        const res = await fetch("/api/admin/mail/drafts", {
+        const res = await screenFetch("/api/admin/mail/drafts", {
           method: "DELETE",
           headers: {
             ...(await authHeaders()),
@@ -287,7 +292,7 @@ export default function AdminRecruiterMailClient() {
         setDeletingDraftId(null);
       }
     },
-    [activeDraft?.id, folder]
+    [activeDraft, folder, screenFetch, setFolder]
   );
 
   const mainContent = (() => {
@@ -504,3 +509,5 @@ export default function AdminRecruiterMailClient() {
     </div>
   );
 }
+
+export default withScreenCache("communications", AdminRecruiterMailClient, "AdminRecruiterMailClient.items");
