@@ -15,6 +15,7 @@ export type PublishChangeReview = {
   departmentName: string | null;
   notifyCount: number;
   notifyWorkerIds: string[];
+  previousWorkerId?: string | null;
   synthetic: boolean;
 };
 
@@ -80,6 +81,43 @@ export function changeMatchesScope(
   if (scope === "department") return change.departmentId === scopeValue;
   if (scope === "day") return (change.workDate ?? "").slice(0, 10) === scopeValue;
   return true;
+}
+
+/** Live open-shift alerts and confirmation requests are not unpublished schedule edits. */
+export function isLiveScheduleAction(summary: string, previousWorkerId?: string | null): boolean {
+  const text = summary.trim();
+  if (/^Notified \d+ eligible worker/i.test(text)) return true;
+  if (/^Posted .+ open shift/i.test(text) && !previousWorkerId) return true;
+  if (/confirmation requested/i.test(text)) return true;
+  return false;
+}
+
+/**
+ * Notify a person only when the published result changes their assignment.
+ * Assigned and then unassigned in the same unpublished batch sends nothing.
+ */
+export function collapsePublishNotifications(
+  changes: Array<Pick<PublishChangeReview, "shiftId" | "notifyWorkerIds" | "changeType">>,
+  currentWorkerByShift: ReadonlyMap<string, string | null>,
+  previousWorkerByShift: ReadonlyMap<string, string | null>
+): string[] {
+  const notify = new Set<string>();
+  for (const change of changes) {
+    for (const workerId of change.notifyWorkerIds) notify.add(workerId);
+  }
+  const shifts = new Set(changes.map((change) => change.shiftId).filter((id): id is string => Boolean(id)));
+  for (const workerId of [...notify]) {
+    let stillRelevant = false;
+    for (const shiftId of shifts) {
+      const before = previousWorkerByShift.get(shiftId) ?? null;
+      const after = currentWorkerByShift.has(shiftId) ? currentWorkerByShift.get(shiftId) ?? null : before;
+      if (after === workerId) stillRelevant = true;
+      if (before === workerId && before !== after) stillRelevant = true;
+    }
+    const removedOnly = changes.some((change) => !change.shiftId && change.notifyWorkerIds.includes(workerId));
+    if (!stillRelevant && !removedOnly) notify.delete(workerId);
+  }
+  return [...notify];
 }
 
 export function tallyPublishChanges(changes: Array<Pick<PublishChangeReview, "changeType">>) {

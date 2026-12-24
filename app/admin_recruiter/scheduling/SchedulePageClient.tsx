@@ -446,6 +446,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [clipboard, setClipboard] = useState<ScheduleClipboard | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [cellDrawer, setCellDrawer] = useState<ScheduleCellDrawerTarget | null>(null);
+  const [unpublishedChangeCount, setUnpublishedChangeCount] = useState(0);
   const [drawerBusy, setDrawerBusy] = useState(false);
   const [attentionOpen, setAttentionOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -786,6 +787,21 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       })
       .catch(() => {
         if (seq === scheduleLoadSeq.current) setDayNotes([]);
+      });
+
+    void screenFetch(`/api/admin/scheduling/changes?start=${startDateStr}&end=${endDateStr}`)
+      .then(async (changesRes) => {
+        if (seq !== scheduleLoadSeq.current) return;
+        if (!changesRes.ok) {
+          setUnpublishedChangeCount(0);
+          return;
+        }
+        const changesData = (await changesRes.json().catch(() => ({}))) as { changes?: unknown[] };
+        if (seq !== scheduleLoadSeq.current) return;
+        setUnpublishedChangeCount(Array.isArray(changesData.changes) ? changesData.changes.length : 0);
+      })
+      .catch(() => {
+        if (seq === scheduleLoadSeq.current) setUnpublishedChangeCount(0);
       });
 
     void loadAttention();
@@ -3232,14 +3248,12 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
               type="button"
               onClick={() => setMorePanel("publish")}
               className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] px-3 text-sm font-semibold transition ${
-                (shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length > 0)
+                unpublishedChangeCount > 0
                   ? "bg-[color:var(--brand-secondary,#012352)] text-white"
                   : "border border-[#E2E8F0] bg-white text-[#475569]"
               }`}
             >
-              {shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length > 0
-                ? `Publish ${shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length}`
-                : "Published"}
+              {unpublishedChangeCount > 0 ? `Publish ${unpublishedChangeCount}` : "Published"}
             </button>
 
             <button
@@ -5110,7 +5124,8 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         <SchedulePublishModal
           start={startDateStr}
           end={endDateStr}
-          unpublishedCount={shifts.filter((shift) => shift.isDirty || shift.isPublished === false).length}
+          unpublishedCount={unpublishedChangeCount}
+          isSmb={isSmb}
           onClose={() => setMorePanel(null)}
           onPublished={(message) => {
             setMorePanel(null);

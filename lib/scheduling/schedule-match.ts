@@ -27,7 +27,10 @@ export type RankedWorkerMatch = {
   timeOffLabel: string | null;
   conflict: EmployeeScheduleShift | null;
   weeklyHours: number;
+  projectedHours: number;
   projectedOvertime: number;
+  distanceMiles: number | null;
+  availabilityLabel: string;
   blocked: boolean;
   score: number;
   summaryLine: string;
@@ -42,6 +45,35 @@ export type RankedWorkerMatch = {
   requiresOverride: boolean;
   eligibleToNotify: boolean;
 };
+
+/** Great-circle distance in miles. Returns null when either point is missing. */
+export function milesBetween(
+  fromLat: number | null | undefined,
+  fromLng: number | null | undefined,
+  toLat: number | null | undefined,
+  toLng: number | null | undefined
+): number | null {
+  if (
+    typeof fromLat !== "number" ||
+    typeof fromLng !== "number" ||
+    typeof toLat !== "number" ||
+    typeof toLng !== "number" ||
+    !Number.isFinite(fromLat) ||
+    !Number.isFinite(fromLng) ||
+    !Number.isFinite(toLat) ||
+    !Number.isFinite(toLng)
+  ) {
+    return null;
+  }
+  const toRad = (degrees: number) => (degrees * Math.PI) / 180;
+  const earthMiles = 3958.8;
+  const dLat = toRad(toLat - fromLat);
+  const dLng = toRad(toLng - fromLng);
+  const hav =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(fromLat)) * Math.cos(toRad(toLat)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * earthMiles * Math.asin(Math.min(1, Math.sqrt(hav))) * 10) / 10;
+}
 
 const BADGE_PALETTE = [
   { bg: "#EFF6FF", text: "#1D4ED8" },
@@ -116,9 +148,26 @@ function weekKeyForDate(isoDate: string): string {
   return easternDateString(startOfEasternWeek(new Date(Date.UTC(year, month - 1, day, 17))));
 }
 
+function overtimeScore(projectedHours: number): number {
+  if (projectedHours > 40) return 20;
+  if (projectedHours >= 36) return 60;
+  return 100;
+}
+
+function distanceScore(miles: number | null): number {
+  if (miles == null) return 100;
+  return 100 - (Math.min(miles, 45) / 45) * 100;
+}
+
+function reliabilityWord(score: number): string | null {
+  if (score >= 96) return "very reliable";
+  if (score >= 88) return "reliable";
+  return null;
+}
+
 /**
- * Ranks available employees for assigning/reassigning a shift using loaded week shifts
- * and approved time-off records (mirrors prototype `rep5` scoring without extra DB tables).
+ * Ranks workers for a shift using credentials, clearance or training, availability,
+ * hours, overlap and time off. Score follows FSD 5.3.3.
  */
 export function rankWorkersForShift(input: {
   shift: EmployeeScheduleShift;
@@ -129,6 +178,7 @@ export function rankWorkersForShift(input: {
   isSmb?: boolean;
   facilityClientId?: string | null;
   requiredCredentials?: ReadonlyArray<PositionRequiredCredential>;
+  distanceMilesByWorkerId?: ReadonlyMap<string, number | null> | Record<string, number | null>;
 }): RankedWorkerMatch[] {
   const {
     shift,
@@ -139,11 +189,23 @@ export function rankWorkersForShift(input: {
     isSmb = false,
     facilityClientId = null,
     requiredCredentials = [],
+    distanceMilesByWorkerId,
   } = input;
   const availabilityByWorker = new Map(availability.map((item) => [item.workerId, item]));
   const dateKey = shift.workDate.slice(0, 10);
   const targetWeekKey = weekKeyForDate(dateKey);
   const thisShiftHours = shiftHours(shift);
+  const distanceOf = (workerId: string): number | null => {
+    if (!distanceMilesByWorkerId) return null;
+    if (distanceMilesByWorkerId instanceof Map) return distanceMilesByWorkerId.get(workerId) ?? null;
+    return (distanceMilesByWorkerId as Record<string, number | null>)[workerId] ?? null;
+  };
+
+  const positionOf = (employee: EmployeeScheduleEmployee) =>
+    employee.primaryPosition?.trim() || employee.jobRole;
+  const positionMatched = employees.filter((employee) => rolesMatch(positionOf(employee), shift.title));
+  // Free-text shift titles that match nobody still need an assignable pool.
+  const candidates = positionMatched.length ? positionMatched : employees;
 
   const targetId = isSmb ? shift.facilityId : (facilityClientId || shift.facilityId);
   const usingFacility = Boolean(isSmb || (!facilityClientId && shift.facilityId));
@@ -165,11 +227,11 @@ export function rankWorkersForShift(input: {
   }
 
   const results: RankedWorkerMatch[] = [];
-  for (const employee of employees) {
-    if (shift.workerId && employee.id === shift.workerId) continue;
+  for (const employee of candidates) {
+    if (shift.workerId && employee.id === shift.workerId && isShiftFilled(shift)) continue;
     if (shift.calloutBy && employee.id === shift.calloutBy) continue;
 
-    const roleMatches = rolesMatch(employee.jobRole, shift.title);
+    const roleMatches = rolesMatch(positionOf(employee), shift.title);
     const workerIds = new Set([employee.id, employee.profileId].filter(Boolean));
     const offMatch = offRecords.find(
       (record) =>
@@ -197,44 +259,43 @@ export function rankWorkersForShift(input: {
     });
 
     const weeklyHours = Math.round((hoursByWorker.get(employee.id) ?? 0) * 10) / 10;
-    const maxHours = employee.maxHoursPerWeek ?? 40;
-    const projectedOvertime = Math.max(0, Math.round((weeklyHours + thisShiftHours - maxHours) * 10) / 10);
+    const maxHours = Math.min(40, employee.maxHoursPerWeek ?? 40);
+    const projectedHours = Math.round((weeklyHours + thisShiftHours) * 10) / 10;
+    const projectedOvertime = Math.max(0, Math.round((projectedHours - maxHours) * 10) / 10);
     const availabilityFit = availabilityFitForShift(availabilityByWorker.get(employee.id), shift);
     const unavailable = availabilityFit.fit === "unavailable";
-    const overHours = weeklyHours + thisShiftHours > maxHours;
     const hardBlocked = onTimeOff || Boolean(conflict) || unavailable;
     const blocked = hardBlocked || !eligibility.credentialOk || !eligibility.qualificationOk;
-    const eligibleToNotify = !hardBlocked && roleMatches && eligibility.credentialOk && eligibility.qualificationOk;
+    const eligibleToNotify =
+      !hardBlocked && roleMatches && eligibility.credentialOk && eligibility.qualificationOk && projectedHours <= maxHours;
 
-    let score = 40 + Math.round((employee.reliabilityScore ?? employee.attendanceScore ?? 80) * 0.3);
-    if (roleMatches) score += 20;
-    if (eligibility.qualificationStatus === "cleared") score += 8;
-    if (eligibility.requiredCredentials.length > 0 && eligibility.credentialOk) score += 6;
-    if (projectedOvertime === 0) score += 12;
-    else score -= Math.min(20, Math.round(projectedOvertime * 2));
-    if (weeklyHours < Math.max(24, maxHours - 8)) score += 5;
-    if (onTimeOff) score -= 45;
-    if (conflict) score -= 45;
-    if (unavailable) score -= 40;
-    if (!eligibility.qualificationOk) score -= 30;
-    if (!eligibility.credentialOk) score -= 35;
-    if (availabilityFit.fit === "partial") score = Math.round(score * 0.6);
-    if (overHours) score -= 10;
-    score = Math.max(blocked ? 10 : 1, Math.min(99, score));
+    const reliability = isSmb
+      ? (employee.attendanceScore ?? employee.reliabilityScore ?? 80)
+      : (employee.reliabilityScore ?? employee.attendanceScore ?? 80);
+    const miles = isSmb ? null : distanceOf(employee.id);
+    const oS = overtimeScore(projectedHours);
+    const rawScore = isSmb
+      ? 0.4 * reliability + 0.35 * oS + 0.25 * (blocked ? 0 : 100)
+      : 0.4 * reliability + 0.25 * distanceScore(miles) + 0.2 * oS + 0.15 * (blocked ? 0 : 100);
+    let score = Math.round(rawScore);
+    score = Math.max(1, Math.min(99, score));
     if (blocked) score = Math.min(score, 49);
 
     const parts: string[] = [];
-    if (onTimeOff) parts.push(`Time off (${offMatch?.offType || "PTO"})`);
-    else if (conflict) parts.push(`Conflict ${formatShiftRange(conflict.startTime, conflict.endTime)}`);
-    else if (unavailable) parts.push(availabilityFit.reason || "Unavailable");
+    if (!eligibility.qualificationOk) parts.push(eligibility.qualificationLabel);
     else if (!eligibility.credentialOk) parts.push(eligibility.credentialLabel);
-    else if (!eligibility.qualificationOk) parts.push(eligibility.qualificationLabel);
-    else if (availabilityFit.reason) parts.push(availabilityFit.reason);
-    else parts.push("Free");
-
-    if (!roleMatches && employee.jobRole) parts.push(`Role: ${employee.jobRole}`);
-    parts.push(`Reliability ${employee.reliabilityScore ?? employee.attendanceScore ?? 80}`);
-    parts.push(projectedOvertime > 0 ? `+${projectedOvertime}h overtime` : `${maxHours}h limit`);
+    else if (unavailable) parts.push(availabilityFit.reason || "Unavailable");
+    else if (onTimeOff) parts.push(`On time off (${offMatch?.offType || "PTO"})`);
+    else if (conflict) parts.push(`Already booked ${formatShiftRange(conflict.startTime, conflict.endTime)}`);
+    else if (!roleMatches) parts.push(`Role: ${positionOf(employee) || "Other"}`);
+    else {
+      parts.push("Free");
+      parts.push(projectedOvertime > 0 ? `+${projectedOvertime}h overtime` : "no overtime");
+      if (!isSmb && miles != null) parts.push(`${miles} mi`);
+      const word = reliabilityWord(reliability);
+      if (word) parts.push(word);
+    }
+    if (availabilityFit.fit === "partial" && !blocked && availabilityFit.reason) parts.push(availabilityFit.reason);
 
     results.push({
       employee,
@@ -243,7 +304,18 @@ export function rankWorkersForShift(input: {
       timeOffLabel: offMatch?.offType || (onTimeOff ? "Time off" : null),
       conflict,
       weeklyHours,
+      projectedHours,
       projectedOvertime,
+      distanceMiles: miles,
+      availabilityLabel: onTimeOff
+        ? offMatch?.offType || "Time off"
+        : conflict
+          ? "Conflict"
+          : unavailable
+            ? "Unavailable"
+            : availabilityFit.fit === "partial"
+              ? "Partial"
+              : "Free",
       blocked,
       score,
       summaryLine: parts.join(" · "),
@@ -255,7 +327,7 @@ export function rankWorkersForShift(input: {
       expiredCredentials: eligibility.expiredCredentials,
       credentialOk: eligibility.credentialOk,
       credentialLabel: eligibility.credentialLabel,
-      requiresOverride: !hardBlocked && eligibility.requiresOverride,
+      requiresOverride: !hardBlocked && roleMatches && eligibility.requiresOverride,
       eligibleToNotify,
     });
   }
@@ -263,7 +335,6 @@ export function rankWorkersForShift(input: {
   return results.sort(
     (a, b) =>
       Number(a.blocked) - Number(b.blocked) ||
-      Number(b.roleMatches) - Number(a.roleMatches) ||
       b.score - a.score ||
       a.weeklyHours - b.weeklyHours ||
       a.employee.name.localeCompare(b.employee.name)

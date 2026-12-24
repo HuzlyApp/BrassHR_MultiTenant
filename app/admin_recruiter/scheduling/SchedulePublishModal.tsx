@@ -35,12 +35,14 @@ function scopeKey(scope: PublishScope, value: string | null) {
 export function SchedulePublishModal({
   start,
   end,
+  isSmb = false,
   onClose,
   onPublished,
 }: {
   start: string;
   end: string;
   unpublishedCount?: number;
+  isSmb?: boolean;
   onClose: () => void;
   onPublished: (message: string) => void;
 }) {
@@ -56,7 +58,7 @@ export function SchedulePublishModal({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    void fetch(`/api/admin/scheduling/publish?start=${start}&end=${end}`)
+    void fetch(`/api/admin/scheduling/changes?start=${start}&end=${end}`)
       .then(async (response) => {
         const data = (await response.json().catch(() => ({}))) as PublishReviewPayload & { error?: string };
         if (!response.ok) throw new Error(data.error || "Failed to load changes.");
@@ -278,8 +280,9 @@ export function SchedulePublishModal({
 
         <div className="flex flex-col gap-3 border-t border-[#F1F5F9] px-6 py-4 sm:flex-row sm:items-center">
           <p className="text-sm text-[#64748B]">
-            {selectedChanges.length} of {review.changes.length} selected · {notifyCount} worker
-            {notifyCount === 1 ? "" : "s"} will be notified
+            {selectedChanges.length} of {review.changes.length} selected · {notifyCount}{" "}
+            {isSmb ? (notifyCount === 1 ? "employee" : "employees") : notifyCount === 1 ? "worker" : "workers"} will be
+            notified
           </p>
           <div className="flex justify-end gap-2 sm:ml-auto">
             <button

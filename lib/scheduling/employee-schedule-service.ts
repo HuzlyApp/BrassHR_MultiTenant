@@ -692,7 +692,7 @@ export async function loadEmployeeScheduleWeek(
   });
 }
 
-async function loadWeekAvailability(
+export async function loadWeekAvailability(
   supabase: SupabaseClient,
   tenantId: string,
   workerIds: string[],
@@ -913,6 +913,16 @@ export async function createEmployeeScheduleShift(
   const extras = parsedExtras.value;
   await assertSmbScheduleWorkerApproved(supabase, tenantId, value.workerId);
   await assertNoWorkerShiftOverlap(supabase, tenantId, value);
+  if (value.workerId) {
+    const { workerTimeOffReason } = await import("./schedule-ranking-service");
+    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate);
+    if (offReason) {
+      throw new EmployeeScheduleConflictError(
+        `This worker is on approved time off (${offReason}) that day.`,
+        "TIME_OFF",
+      );
+    }
+  }
 
   const initialStatus: ShiftStatus = value.workerId
     ? extras.status === "confirmed"
@@ -1139,6 +1149,16 @@ export async function updateEmployeeScheduleShift(
   const extras = parsedExtras.value;
   await assertSmbScheduleWorkerApproved(supabase, tenantId, value.workerId);
   await assertNoWorkerShiftOverlap(supabase, tenantId, value, id);
+  if (value.workerId) {
+    const { workerTimeOffReason } = await import("./schedule-ranking-service");
+    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate);
+    if (offReason) {
+      throw new EmployeeScheduleConflictError(
+        `This worker is on approved time off (${offReason}) that day.`,
+        "TIME_OFF",
+      );
+    }
+  }
 
   const prevWorkerId = (existing as ShiftRow).worker_id ?? null;
   const workerChanged = prevWorkerId !== value.workerId;
@@ -1378,8 +1398,11 @@ export async function transitionEmployeeScheduleShiftStatus(
   } else {
     throw new Error("Invalid shift action.");
   }
-  updatePayload.is_dirty = true;
-  updatePayload.is_published = false;
+  const liveConfirmation = action === "confirm" || action === "request_confirmation";
+  if (!liveConfirmation || row.is_published === false || row.is_dirty === true) {
+    updatePayload.is_dirty = true;
+    updatePayload.is_published = false;
+  }
 
   const updatedStatus = await withShiftColumns((columns) =>
     supabase
@@ -1401,16 +1424,23 @@ export async function transitionEmployeeScheduleShiftStatus(
     data.facility_id,
     data.department_id
   );
-  await recordScheduleChange(supabase, tenantId, {
-    shiftId: data.id,
-    changeType: action === "callout" ? "call_out" : "edited",
-    summary: action === "callout" ? `Call-out recorded for ${row.title}` : `Updated ${row.title} status`,
-    facilityId: data.facility_id,
-    departmentId: data.department_id,
-    workDate: data.work_date,
-    workerId: action === "callout" ? null : row.worker_id,
-    previousWorkerId: action === "callout" ? row.worker_id : null,
-  });
+  if (!liveConfirmation || row.is_published === false || row.is_dirty === true) {
+    await recordScheduleChange(supabase, tenantId, {
+      shiftId: data.id,
+      changeType: action === "callout" ? "call_out" : "edited",
+      summary:
+        action === "callout"
+          ? `Call-out recorded for ${row.title}`
+          : action === "request_confirmation"
+            ? `Confirmation requested for ${row.title}`
+            : `Updated ${row.title} status`,
+      facilityId: data.facility_id,
+      departmentId: data.department_id,
+      workDate: data.work_date,
+      workerId: action === "callout" ? null : row.worker_id,
+      previousWorkerId: action === "callout" ? row.worker_id : null,
+    });
+  }
   return mapShift(data as ShiftRow, facilityName, departmentName);
 }
 
