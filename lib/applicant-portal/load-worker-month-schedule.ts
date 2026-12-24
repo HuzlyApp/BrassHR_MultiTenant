@@ -150,7 +150,7 @@ export async function loadWorkerMonthSchedule(
   }
   if (shiftResult.error) throw shiftResult.error;
 
-  const shifts = (shiftResult.data ?? []) as ShiftRow[];
+  const shifts = (shiftResult.data ?? []) as unknown as ShiftRow[];
   const facilityIds = [...new Set(shifts.map((row) => row.facility_id).filter(Boolean))] as string[];
 
   const { data: facilityData, error: facilityError } = facilityIds.length

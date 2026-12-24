@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { queryInChunks } from "@/lib/supabase/chunked-in-query";
-import { getApplicationAppliedJobsByWorker } from "@/lib/workers/worker-application-job-titles";
+import {
+  getApplicationAppliedJobsByWorker,
+  type WorkerAppliedJob,
+} from "@/lib/workers/worker-application-job-titles";
 import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import {
   addDaysToIsoDate,
@@ -463,7 +466,7 @@ async function loadEnrichedEmployees(
   const [appliedJobsByWorker, sourceAppResult] = await Promise.all([
     fallbackWorkerIds.length
       ? getApplicationAppliedJobsByWorker(supabase, { tenantId, workerIds: fallbackWorkerIds })
-      : Promise.resolve(new Map()),
+      : Promise.resolve(new Map<string, WorkerAppliedJob[]>()),
     sourceApplicationIds.length
       ? queryInChunks<SourceAppRow>(sourceApplicationIds, (chunk) =>
           supabase
