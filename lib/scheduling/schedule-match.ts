@@ -267,7 +267,12 @@ export function rankWorkersForShift(input: {
     const hardBlocked = onTimeOff || Boolean(conflict) || unavailable;
     const blocked = hardBlocked || !eligibility.credentialOk || !eligibility.qualificationOk;
     const eligibleToNotify =
-      !hardBlocked && roleMatches && eligibility.credentialOk && eligibility.qualificationOk && projectedHours <= maxHours;
+      !hardBlocked &&
+      availabilityFit.fit === "available" &&
+      roleMatches &&
+      eligibility.credentialOk &&
+      eligibility.qualificationOk &&
+      projectedHours <= maxHours;
 
     const reliability = isSmb
       ? (employee.attendanceScore ?? employee.reliabilityScore ?? 80)
@@ -278,6 +283,7 @@ export function rankWorkersForShift(input: {
       ? 0.4 * reliability + 0.35 * oS + 0.25 * (blocked ? 0 : 100)
       : 0.4 * reliability + 0.25 * distanceScore(miles) + 0.2 * oS + 0.15 * (blocked ? 0 : 100);
     let score = Math.round(rawScore);
+    if (availabilityFit.fit === "partial" && !blocked) score = Math.round(score * 0.6);
     score = Math.max(1, Math.min(99, score));
     if (blocked) score = Math.min(score, 49);
 

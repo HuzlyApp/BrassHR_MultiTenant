@@ -15,6 +15,8 @@ export type WorkerScheduleEvent = {
   kind: WorkerScheduleEventKind;
   /** Stable 0–3 index for work-shift color variants in the Figma legend. */
   colorIndex: number;
+  status?: string | null;
+  confirmationRequestedAt?: string | null;
 };
 
 export type WorkerMonthSchedulePayload = {
@@ -41,6 +43,8 @@ type ShiftRow = {
   end_time: string;
   title: string;
   notes: string | null;
+  status?: string | null;
+  confirmation_requested_at?: string | null;
 };
 
 type NamedRow = {
@@ -126,20 +130,27 @@ export async function loadWorkerMonthSchedule(
     };
   }
 
-  const { data: shiftData, error: shiftError } = await supabase
-    .from("employee_schedule_shifts")
-    .select("id, worker_id, facility_id, work_date, start_time, end_time, title, notes")
-    .eq("tenant_id", tenantId)
-    .eq("worker_id", employmentWorkerId)
-    .eq("is_published", true)
-    .gte("work_date", startDate)
-    .lte("work_date", endDate)
-    .order("work_date", { ascending: true })
-    .order("start_time", { ascending: true });
+  const shiftQuery = (columns: string) =>
+    supabase
+      .from("employee_schedule_shifts")
+      .select(columns)
+      .eq("tenant_id", tenantId)
+      .eq("worker_id", employmentWorkerId)
+      .eq("is_published", true)
+      .gte("work_date", startDate)
+      .lte("work_date", endDate)
+      .order("work_date", { ascending: true })
+      .order("start_time", { ascending: true });
 
-  if (shiftError) throw shiftError;
+  let shiftResult = await shiftQuery(
+    "id, worker_id, facility_id, work_date, start_time, end_time, title, notes, status, confirmation_requested_at",
+  );
+  if (shiftResult.error && /status|confirmation_requested_at/i.test(shiftResult.error.message)) {
+    shiftResult = await shiftQuery("id, worker_id, facility_id, work_date, start_time, end_time, title, notes");
+  }
+  if (shiftResult.error) throw shiftResult.error;
 
-  const shifts = (shiftData ?? []) as ShiftRow[];
+  const shifts = (shiftResult.data ?? []) as ShiftRow[];
   const facilityIds = [...new Set(shifts.map((row) => row.facility_id).filter(Boolean))] as string[];
 
   const { data: facilityData, error: facilityError } = facilityIds.length
@@ -170,6 +181,8 @@ export async function loadWorkerMonthSchedule(
       facility,
       kind,
       colorIndex: colorIndexFor(`${facility ?? ""}:${title}`),
+      status: row.status ?? null,
+      confirmationRequestedAt: row.confirmation_requested_at ?? null,
     };
   });
 

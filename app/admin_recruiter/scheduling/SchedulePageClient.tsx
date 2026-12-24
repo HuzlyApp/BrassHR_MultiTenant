@@ -487,6 +487,8 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [attentionShifts, setAttentionShifts] = useState<EmployeeScheduleShift[]>([]);
   const [attentionOffRecords, setAttentionOffRecords] = useState<OffRecord[]>([]);
   const [attentionEmployees, setAttentionEmployees] = useState<EmployeeScheduleEmployee[]>([]);
+  const [attentionAvailability, setAttentionAvailability] = useState<ScheduleWorkerAvailability[]>([]);
+  const [attentionKeeps, setAttentionKeeps] = useState<Array<{ shiftId: string; workerId: string; workDate: string; startTime: string; endTime: string }>>([]);
   const [facilities, setFacilities] = useScreenState<Array<{ id: string; name: string; clientId: string | null }>>("SchedulePageClient.facilities", [], true);
   const [clients, setClients] = useScreenState<Array<{ id: string; name: string }>>("SchedulePageClient.clients", [], true);
   const [departments, setDepartments] = useScreenState<DepartmentOption[]>("SchedulePageClient.departments", [], true);
@@ -628,9 +630,11 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         screenFetch(`/api/admin/scheduling/who-is-off?${offParams.toString()}`),
       ]);
       let gridEmployees: EmployeeScheduleEmployee[] = [];
+      let loadedShifts: EmployeeScheduleShift[] = [];
       if (weekRes.ok) {
         const data = (await weekRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
-        setAttentionShifts(data.shifts ?? []);
+        loadedShifts = data.shifts ?? [];
+        setAttentionShifts(loadedShifts);
         gridEmployees = data.employees ?? [];
       } else {
         setAttentionShifts([]);
@@ -643,6 +647,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             jobId: employee.jobId ?? null,
           })),
         );
+        setAttentionAvailability(workerData.availability ?? []);
       } else {
         setAttentionEmployees(
           gridEmployees.map((employee) => ({
@@ -650,6 +655,23 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             jobId: employee.jobId ?? null,
           })),
         );
+        setAttentionAvailability([]);
+      }
+      const publishedIds = loadedShifts.map((shift) => shift.id).slice(0, 200);
+      if (publishedIds.length) {
+        const keepRes = await screenFetch(
+          `/api/admin/scheduling/availability?keptShiftIds=${encodeURIComponent(publishedIds.join(","))}`,
+        );
+        if (keepRes.ok) {
+          const keepData = (await keepRes.json().catch(() => ({}))) as {
+            keeps?: Array<{ shiftId: string; workerId: string; workDate: string; startTime: string; endTime: string }>;
+          };
+          setAttentionKeeps(Array.isArray(keepData.keeps) ? keepData.keeps : []);
+        } else {
+          setAttentionKeeps([]);
+        }
+      } else {
+        setAttentionKeeps([]);
       }
       if (offRes.ok) {
         const offData = (await offRes.json().catch(() => ({}))) as { records?: OffRecord[] };
@@ -661,6 +683,8 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       setAttentionShifts([]);
       setAttentionEmployees([]);
       setAttentionOffRecords([]);
+      setAttentionAvailability([]);
+      setAttentionKeeps([]);
     }
   }, [screenFetch]);
   useScreenRefresh(loadAttention);
@@ -1115,9 +1139,11 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         shifts: attentionShifts,
         employees: attentionEmployees.length > 0 ? attentionEmployees : employees,
         offRecords: attentionOffRecords,
+        availability: attentionAvailability,
+        availabilityKeeps: attentionKeeps,
         clientNameByFacilityId,
       }),
-    [attentionEmployees, attentionOffRecords, attentionShifts, clientNameByFacilityId, employees],
+    [attentionAvailability, attentionEmployees, attentionKeeps, attentionOffRecords, attentionShifts, clientNameByFacilityId, employees],
   );
   const attentionUnfilledCount = useMemo(
     () => countUnfilledAttentionShifts(attentionShifts),
@@ -1515,7 +1541,21 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
+      const err = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+      if (err.code === "AVAILABILITY_WARNING" && workerId) {
+        const proceed = window.confirm(`${err.error || "This worker is unavailable at this time (set by worker)."}\n\nAssign anyway?`);
+        if (!proceed) throw new Error("Assignment cancelled.");
+        const retry = await screenFetch("/api/admin/scheduling/week", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...payload, availabilityOverride: true }),
+        });
+        if (!retry.ok) {
+          const retryErr = (await retry.json().catch(() => ({}))) as { error?: string };
+          throw new Error(retryErr.error || "Failed to create shift.");
+        }
+        return;
+      }
       throw new Error(err.error || "Failed to create shift.");
     }
   };
@@ -1523,7 +1563,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const patchShift = async (
     shift: EmployeeScheduleShift,
     workerId: string | null,
-    override?: { credentialOverride: boolean; credentialOverrideReason?: string | null },
+    override?: { credentialOverride?: boolean; credentialOverrideReason?: string | null; availabilityOverride?: boolean },
   ) => {
     const res = await screenFetch("/api/admin/scheduling/week", {
       method: "PATCH",
@@ -1537,10 +1577,17 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
               credentialOverrideReason: override.credentialOverrideReason ?? null,
             }
           : {}),
+        ...(override?.availabilityOverride ? { availabilityOverride: true } : {}),
       }),
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
+      const err = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+      if (err.code === "AVAILABILITY_WARNING" && workerId && !override?.availabilityOverride) {
+        const proceed = window.confirm(`${err.error || "This worker is unavailable at this time (set by worker)."}\n\nAssign anyway?`);
+        if (!proceed) throw new Error("Assignment cancelled.");
+        await patchShift(shift, workerId, { ...override, availabilityOverride: true });
+        return;
+      }
       throw new Error(err.error || "Failed to update shift.");
     }
   };
@@ -1589,7 +1636,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const handleAssignWorker = async (
     shift: EmployeeScheduleShift,
     workerId: string | null,
-    override?: { credentialOverride: boolean; credentialOverrideReason?: string | null },
+    override?: { credentialOverride: boolean; credentialOverrideReason?: string | null; availabilityOverride?: boolean },
   ) => {
     setDrawerBusy(true);
     try {
@@ -1777,12 +1824,13 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         action === "confirm"
           ? "Shift marked confirmed."
           : action === "request_confirmation"
-            ? "Shift marked unconfirmed."
+            ? `Confirmation request sent to ${employees.find((employee) => employee.id === shift.workerId)?.name || "the worker"}.`
             : action === "callout"
               ? "Call-out recorded and shift reopened."
               : "Call-out cleared.";
       toast.success(label);
       await loadSchedule();
+      await loadAttention();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to update shift status.");
     } finally {
@@ -4962,6 +5010,20 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           onApproveAllClaims={handleApproveAllClaims}
           onAutoFillUnfilled={handleAttentionAutoFill}
           onRequestAllConfirmations={handleRequestAllConfirmations}
+          onKeepAssigned={async (shift) => {
+            const response = await screenFetch("/api/admin/scheduling/availability", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "keep_assigned", shiftId: shift.id }),
+            });
+            const payload = (await response.json().catch(() => ({}))) as { error?: string };
+            if (!response.ok) {
+              toast.error(payload.error || "Could not keep this assignment.");
+              return;
+            }
+            toast.success("Shift kept assigned.");
+            await loadAttention();
+          }}
         />
       ) : null}
       {dayNotesDate ? (
@@ -5139,10 +5201,15 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           employees={employees}
           availability={availability}
           onClose={() => setMorePanel(null)}
+          onAddTimeOff={() => {
+            setMorePanel(null);
+            router.push("/admin_recruiter/scheduling/who-is-off");
+          }}
           onSaved={() => {
             setMorePanel(null);
             toast.success("Availability saved");
             void loadSchedule();
+            void loadAttention();
           }}
         />
       ) : null}

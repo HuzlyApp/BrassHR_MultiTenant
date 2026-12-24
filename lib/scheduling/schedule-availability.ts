@@ -3,12 +3,22 @@ import type { EmployeeScheduleShift, ScheduleAvailabilityDay, ScheduleWorkerAvai
 export const AVAILABILITY_BANDS = ["morning", "afternoon", "evening", "overnight"] as const;
 export type AvailabilityBand = (typeof AVAILABILITY_BANDS)[number];
 
+/** Until part-of-day slots are saved, a day counts as available all day, including overnight. */
 export const DEFAULT_AVAILABILITY_DAY: Omit<ScheduleAvailabilityDay, "weekday"> = {
   morning: true,
   afternoon: true,
   evening: true,
-  overnight: false,
+  overnight: true,
 };
+
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+export function availabilityDateLabel(isoDate: string): string {
+  const [year, month, day] = isoDate.slice(0, 10).split("-").map(Number);
+  const weekday = WEEKDAY_SHORT[new Date(Date.UTC(year, (month || 1) - 1, day || 1)).getUTCDay()] ?? "Day";
+  return `${weekday} ${MONTH_SHORT[(month || 1) - 1] ?? ""} ${day || ""}`.trim();
+}
 
 export function defaultAvailabilityDays(): ScheduleAvailabilityDay[] {
   return Array.from({ length: 7 }, (_, weekday) => ({ weekday, ...DEFAULT_AVAILABILITY_DAY }));
@@ -50,8 +60,13 @@ export function availabilityFitForShift(
   shift: Pick<EmployeeScheduleShift, "workDate" | "startTime" | "endTime">
 ): { fit: AvailabilityFit; reason: string | null } {
   const dateKey = shift.workDate.slice(0, 10);
+  const label = availabilityDateLabel(dateKey);
   if (availability?.unavailableDates.includes(dateKey)) {
-    return { fit: "unavailable", reason: `Unavailable ${dateKey} (set by worker)` };
+    const note = availability.unavailableDateNotes?.find((item) => item.date === dateKey)?.note?.trim();
+    return {
+      fit: "unavailable",
+      reason: note ? `Unavailable ${label} (set by worker · ${note})` : `Unavailable ${label} (set by worker)`,
+    };
   }
   const weekday = weekdayIndex(dateKey);
   const day = availability?.days.find((item) => item.weekday === weekday) ?? {
@@ -61,13 +76,24 @@ export function availabilityFitForShift(
   const needed = bandsForShift(shift);
   const open = needed.filter((band) => day[band]);
   if (open.length === 0) {
-    return { fit: "unavailable", reason: `Unavailable ${dateKey} (set by worker)` };
+    return { fit: "unavailable", reason: `Unavailable ${label} (set by worker)` };
   }
   if (open.length < needed.length) {
     const closed = needed.filter((band) => !day[band]);
-    return { fit: "partial", reason: `Unavailable for ${closed.join(", ")}` };
+    const afterNoon = closed.includes("afternoon") || closed.includes("evening") || closed.includes("overnight");
+    const reason = afterNoon && !closed.includes("morning")
+      ? `Unavailable ${WEEKDAY_SHORT[weekday]} after 12 pm`
+      : `Unavailable ${WEEKDAY_SHORT[weekday]} for ${closed.join(", ")}`;
+    return { fit: "partial", reason };
   }
   return { fit: "available", reason: null };
+}
+
+export function workerAvailableForWholeShift(
+  availability: ScheduleWorkerAvailability | undefined,
+  shift: Pick<EmployeeScheduleShift, "workDate" | "startTime" | "endTime">,
+): boolean {
+  return availabilityFitForShift(availability, shift).fit === "available";
 }
 
 export function paidShiftHours(shift: Pick<EmployeeScheduleShift, "startTime" | "endTime" | "unpaidBreakMinutes">): number {

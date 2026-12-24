@@ -709,7 +709,7 @@ export async function loadWeekAvailability(
         .in("worker_id", workerIds),
       supabase
         .from("worker_unavailable_dates")
-        .select("worker_id, unavailable_date")
+        .select("worker_id, unavailable_date, note")
         .eq("tenant_id", tenantId)
         .in("worker_id", workerIds)
         .gte("unavailable_date", startDate)
@@ -717,7 +717,22 @@ export async function loadWeekAvailability(
       supabase.from("workers").select("id, max_hours_per_week").eq("tenant_id", tenantId).in("id", workerIds),
     ]);
   if (weeklyError && !isMissingRelationError(weeklyError)) throw weeklyError;
-  if (unavailableError && !isMissingRelationError(unavailableError)) throw unavailableError;
+  let unavailableRows: Array<{ worker_id: string; unavailable_date: string; note?: string | null }> | null =
+    (unavailable ?? null) as Array<{ worker_id: string; unavailable_date: string; note?: string | null }> | null;
+  if (unavailableError) {
+    if (!isMissingRelationError(unavailableError) && !/note/i.test(String((unavailableError as { message?: string }).message ?? ""))) {
+      throw unavailableError;
+    }
+    const retry = await supabase
+      .from("worker_unavailable_dates")
+      .select("worker_id, unavailable_date")
+      .eq("tenant_id", tenantId)
+      .in("worker_id", workerIds)
+      .gte("unavailable_date", startDate)
+      .lte("unavailable_date", endDate);
+    if (retry.error && !isMissingRelationError(retry.error)) throw retry.error;
+    unavailableRows = (retry.data ?? null) as Array<{ worker_id: string; unavailable_date: string; note?: string | null }> | null;
+  }
   if (workersError && !isMissingRelationError(workersError)) throw workersError;
 
   const hoursByWorker = new Map(
@@ -746,10 +761,15 @@ export async function loadWeekAvailability(
     daysByWorker.set(row.worker_id, days);
   }
   const datesByWorker = new Map<string, string[]>();
-  for (const row of (unavailable ?? []) as Array<{ worker_id: string; unavailable_date: string }>) {
+  const notesByWorker = new Map<string, Array<{ date: string; note: string | null }>>();
+  for (const row of (unavailableRows ?? []) as Array<{ worker_id: string; unavailable_date: string; note?: string | null }>) {
+    const date = String(row.unavailable_date).slice(0, 10);
     const dates = datesByWorker.get(row.worker_id) ?? [];
-    dates.push(String(row.unavailable_date).slice(0, 10));
+    dates.push(date);
     datesByWorker.set(row.worker_id, dates);
+    const notes = notesByWorker.get(row.worker_id) ?? [];
+    notes.push({ date, note: row.note?.trim() ? row.note.trim() : null });
+    notesByWorker.set(row.worker_id, notes);
   }
 
   return workerIds.map((workerId) => ({
@@ -757,6 +777,7 @@ export async function loadWeekAvailability(
     maxHoursPerWeek: hoursByWorker.get(workerId) ?? 40,
     days: daysByWorker.get(workerId) ?? defaultAvailabilityDays(),
     unavailableDates: datesByWorker.get(workerId) ?? [],
+    unavailableDateNotes: notesByWorker.get(workerId) ?? [],
   }));
 }
 
@@ -922,6 +943,14 @@ export async function createEmployeeScheduleShift(
         "TIME_OFF",
       );
     }
+    const { assertAvailabilityAssignment } = await import("./schedule-admin-service");
+    await assertAvailabilityAssignment(supabase, tenantId, {
+      workerId: value.workerId,
+      workDate: value.workDate,
+      startTime: value.startTime,
+      endTime: value.endTime,
+      availabilityOverride: Boolean(input.availabilityOverride),
+    });
   }
 
   const initialStatus: ShiftStatus = value.workerId
@@ -1158,6 +1187,23 @@ export async function updateEmployeeScheduleShift(
         "TIME_OFF",
       );
     }
+    const scheduleChanged =
+      ((existing as ShiftRow).worker_id ?? null) !== value.workerId ||
+      String((existing as ShiftRow).work_date).slice(0, 10) !== value.workDate ||
+      String((existing as ShiftRow).start_time).slice(0, 5) !== value.startTime ||
+      String((existing as ShiftRow).end_time).slice(0, 5) !== value.endTime;
+    if (scheduleChanged || input.availabilityOverride) {
+      const { assertAvailabilityAssignment } = await import("./schedule-admin-service");
+      await assertAvailabilityAssignment(supabase, tenantId, {
+        workerId: value.workerId,
+        workDate: value.workDate,
+        startTime: value.startTime,
+        endTime: value.endTime,
+        availabilityOverride: Boolean(input.availabilityOverride),
+        actorUserId,
+        shiftId: id,
+      });
+    }
   }
 
   const prevWorkerId = (existing as ShiftRow).worker_id ?? null;
@@ -1376,7 +1422,19 @@ export async function transitionEmployeeScheduleShiftStatus(
     updatePayload = { status: "confirmed", confirmed_at: nowIso };
   } else if (action === "request_confirmation") {
     if (!row.worker_id) throw new Error("Assign an employee before requesting confirmation.");
-    updatePayload = { status: "unconfirmed", confirmation_requested_at: nowIso };
+    if ((row.status ?? "unconfirmed") !== "unconfirmed") {
+      throw new Error("Request confirmation is only available on unconfirmed shifts.");
+    }
+    if (row.confirmation_requested_at) {
+      const { facilityName, departmentName } = await resolveFacilityAndDepartmentNames(
+        supabase,
+        tenantId,
+        row.facility_id,
+        row.department_id,
+      );
+      return mapShift(row, facilityName, departmentName);
+    }
+    updatePayload = { confirmation_requested_at: nowIso };
   } else if (action === "callout") {
     if (!row.worker_id) throw new Error("Only an assigned shift can be marked as a call-out.");
     updatePayload = {
@@ -1441,7 +1499,78 @@ export async function transitionEmployeeScheduleShiftStatus(
       previousWorkerId: action === "callout" ? row.worker_id : null,
     });
   }
+  if (action === "request_confirmation" && row.worker_id) {
+    await notifyWorkerConfirmationRequest(supabase, tenantId, row.worker_id, data as ShiftRow, facilityName);
+  }
   return mapShift(data as ShiftRow, facilityName, departmentName);
+}
+
+async function notifyWorkerConfirmationRequest(
+  supabase: SupabaseClient,
+  tenantId: string,
+  workerId: string,
+  shift: ShiftRow,
+  facilityName: string,
+) {
+  try {
+    const { data: worker } = await supabase
+      .from("workers")
+      .select("candidate_id, first_name")
+      .eq("tenant_id", tenantId)
+      .eq("id", workerId)
+      .maybeSingle();
+    const candidateId = (worker as { candidate_id?: string | null } | null)?.candidate_id;
+    if (!candidateId) return;
+    const { data: applicant } = await supabase
+      .from("worker")
+      .select("user_id")
+      .eq("id", candidateId)
+      .maybeSingle();
+    const userId = (applicant as { user_id?: string | null } | null)?.user_id?.trim();
+    if (!userId) return;
+    const { createNotification } = await import("@/lib/notifications/create-notification");
+    const when = `${String(shift.work_date).slice(0, 10)} ${String(shift.start_time).slice(0, 5)}–${String(shift.end_time).slice(0, 5)}`;
+    await createNotification(supabase, {
+      tenantId,
+      userId,
+      type: "schedule_confirmation_requested",
+      title: "Please confirm your shift",
+      body: `${shift.title} · ${when} · ${facilityName}`,
+      link: "/application/applicant-dashboard/schedule",
+    });
+  } catch (error) {
+    console.error("[scheduling] confirmation request notification failed", error);
+  }
+}
+
+export async function confirmWorkerScheduleShift(
+  supabase: SupabaseClient,
+  tenantId: string,
+  employmentWorkerId: string,
+  shiftId: string,
+): Promise<EmployeeScheduleShift> {
+  const id = shiftId.trim();
+  if (!id) throw new Error("Shift id is required.");
+  const { data: existing, error } = await withShiftColumns((columns) =>
+    supabase
+      .from("employee_schedule_shifts")
+      .select(columns)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle(),
+  );
+  if (error) throw error;
+  const row = existing as ShiftRow | null;
+  if (!row || row.worker_id !== employmentWorkerId) throw new Error("Shift not found.");
+  if (row.is_published === false) throw new Error("This shift is not published yet.");
+  if ((row.status ?? "unconfirmed") === "confirmed") {
+    const names = await resolveFacilityAndDepartmentNames(supabase, tenantId, row.facility_id, row.department_id);
+    return mapShift(row, names.facilityName, names.departmentName);
+  }
+  if ((row.status ?? "unconfirmed") !== "unconfirmed") {
+    throw new Error("Only an unconfirmed shift can be confirmed.");
+  }
+  return transitionEmployeeScheduleShiftStatus(supabase, tenantId, id, "confirm");
 }
 
 export async function deleteEmployeeScheduleShift(supabase: SupabaseClient, tenantId: string, shiftId: string): Promise<boolean> {

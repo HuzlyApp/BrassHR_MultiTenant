@@ -535,7 +535,9 @@ describe("coverage grid (Week View)", () => {
     const drawer = screen.getByRole("dialog");
     expect(drawer).toHaveTextContent("Open shift");
     fireEvent.click(within(drawer).getByRole("button", { name: "Assign someone" }));
-    expect(drawer).toHaveTextContent("Best fit");
+    await waitFor(() => {
+      expect(drawer).toHaveTextContent("Best fit");
+    });
     fireEvent.click(within(drawer).getByRole("button", { name: "Assign" }));
     await waitFor(() => {
       const patchCall = mocks.fetch.mock.calls.find(([, options]) => options?.method === "PATCH");

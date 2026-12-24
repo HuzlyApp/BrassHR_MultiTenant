@@ -251,7 +251,8 @@ export default function ScheduleCellDrawer({
         };
         if (!response.ok) throw new Error(data.error || "Failed to rank workers.");
         if (cancelled) return;
-        const mapped = (data.matches ?? []).map((match) => ({
+        if (!Array.isArray(data.matches)) throw new Error("Failed to rank workers.");
+        const mapped = data.matches.map((match) => ({
           ...match,
           conflict: match.conflict
             ? ({
@@ -289,7 +290,7 @@ export default function ScheduleCellDrawer({
     };
   }, [activeShift, findOpen, isSmb]);
 
-  const rankedMatches = serverMatches ?? (matchesError ? fallbackMatches : []);
+  const rankedMatches = serverMatches ?? fallbackMatches;
 
   const eligibleMatches = rankedMatches.filter((item) => !item.blocked);
   const visibleMatches = showAllMatches ? rankedMatches : eligibleMatches.slice(0, 3);
@@ -455,6 +456,11 @@ export default function ScheduleCellDrawer({
                       {activeBadge.label}
                     </span>
                   ) : null}
+                  {activeShift.confirmationRequestedAt && activeStatus === "unconfirmed" ? (
+                    <span className="rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
+                      Confirmation requested
+                    </span>
+                  ) : null}
                   {activeShift.openShift ? (
                     <span className="rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold capitalize text-[#1D4ED8]">
                       Open: {activeShift.openShift.state}
@@ -595,6 +601,20 @@ export default function ScheduleCellDrawer({
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
                       Mark confirmed
+                    </button>
+                  ) : null}
+                  {onTransitionStatus &&
+                  isShiftFilled(activeShift) &&
+                  activeStatus === "unconfirmed" &&
+                  !activeShift.confirmationRequestedAt ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onTransitionStatus(activeShift, "request_confirmation")}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 text-xs font-semibold text-[#1D4ED8] transition hover:bg-[#DBEAFE] disabled:opacity-50"
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden />
+                      Request confirmation
                     </button>
                   ) : null}
 
@@ -772,7 +792,7 @@ export default function ScheduleCellDrawer({
                   <div className="mt-2 rounded-[10px] border border-[#E2E8F0] bg-white p-1">
                     {onTransitionStatus && isShiftFilled(activeShift) ? (
                       <>
-                        {activeStatus === "confirmed" ? (
+                        {activeStatus === "unconfirmed" && !activeShift.confirmationRequestedAt ? (
                           <button
                             type="button"
                             disabled={busy}
@@ -780,10 +800,10 @@ export default function ScheduleCellDrawer({
                               setMoreOpen(false);
                               void onTransitionStatus(activeShift, "request_confirmation");
                             }}
-                            className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-xs font-medium text-[#B45309] hover:bg-[#FFFBEB] disabled:opacity-50"
+                            className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-xs font-medium text-[#1D4ED8] hover:bg-[#EFF6FF] disabled:opacity-50"
                           >
-                            <Clock className="h-3.5 w-3.5" aria-hidden />
-                            Mark unconfirmed
+                            <Send className="h-3.5 w-3.5" aria-hidden />
+                            Request confirmation
                           </button>
                         ) : null}
                         <button
@@ -906,7 +926,7 @@ export default function ScheduleCellDrawer({
                   {matchesError ? (
                     <p className="text-[11px] text-[#B45309]">Live ranking was unavailable, showing the loaded week instead.</p>
                   ) : null}
-                  {matchesLoading ? (
+                  {matchesLoading && visibleMatches.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center text-xs text-[#64748B]">
                       Ranking eligible {isSmb ? "employees" : "workers"}…
                     </div>
@@ -989,7 +1009,17 @@ export default function ScheduleCellDrawer({
                             ) : (
                               <button
                                 type="button"
-                                disabled={busy || match.blocked}
+                                disabled={
+                                  busy ||
+                                  (match.blocked &&
+                                    !(
+                                      match.availabilityLabel === "Unavailable" &&
+                                      !match.onTimeOff &&
+                                      !match.conflict &&
+                                      match.credentialOk &&
+                                      match.qualificationOk
+                                    ))
+                                }
                                 onClick={() => void onAssignWorker(activeShift, match.employee.id)}
                                 style={match.blocked ? undefined : { backgroundColor: BRAND_PRIMARY }}
                                 className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-[7px] px-2.5 text-xs font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[#CBD5E1]"

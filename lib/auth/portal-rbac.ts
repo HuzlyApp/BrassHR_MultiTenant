@@ -7,6 +7,7 @@ const CANDIDATE_PAGE_PREFIXES = ["/application/candidate"];
 const WORKER_API_PREFIXES = [
   "/api/applicant-portal/attendance",
   "/api/applicant-portal/schedule",
+  "/api/applicant-portal/availability",
   "/api/applicant-portal/appointments",
   "/api/applicant-portal/account-overview",
   "/api/applicant-portal/notes",

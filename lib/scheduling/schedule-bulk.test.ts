@@ -63,4 +63,23 @@ describe("schedule bulk helpers", () => {
     expect(pickAutoFillWorker(open, employees, shifts)).toBe("w1");
     expect(pickAutoFillWorker(shifts[0], employees, shifts)).toBeNull();
   });
+
+  it("skips a worker who is unavailable for part of the shift", () => {
+    const open = shifts[1];
+    const employees = [{ id: "w1", name: "Maria", jobRole: "Registered Nurse", jobId: null }];
+    const days = [
+      { weekday: 0, morning: true, afternoon: true, evening: true, overnight: true },
+      { weekday: 1, morning: true, afternoon: true, evening: true, overnight: true },
+      { weekday: 2, morning: true, afternoon: false, evening: true, overnight: true },
+      { weekday: 3, morning: true, afternoon: true, evening: true, overnight: true },
+      { weekday: 4, morning: true, afternoon: true, evening: true, overnight: true },
+      { weekday: 5, morning: true, afternoon: true, evening: true, overnight: true },
+      { weekday: 6, morning: true, afternoon: true, evening: true, overnight: true },
+    ];
+    expect(
+      pickAutoFillWorker(open, employees, shifts, [
+        { workerId: "w1", maxHoursPerWeek: 40, days, unavailableDates: [] },
+      ]),
+    ).toBeNull();
+  });
 });

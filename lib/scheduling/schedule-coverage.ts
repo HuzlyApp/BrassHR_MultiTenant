@@ -20,7 +20,9 @@ import {
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
   type FacilityDepartmentRow,
+  type ScheduleWorkerAvailability,
 } from "@/lib/scheduling/employee-schedule";
+import { availabilityFitForShift } from "@/lib/scheduling/schedule-availability";
 
 export type CoverageLevel = "full" | "partial" | "gap" | "empty";
 
@@ -528,9 +530,18 @@ export type ScheduleAttentionCategory =
   | "claim"
   | "unfilled_urgent"
   | "conflict"
-  | "unconfirmed_urgent";
+  | "unconfirmed_urgent"
+  | "availability_conflict";
 
-export type ScheduleAttentionAction = "find" | "notify" | "fix" | "request_confirmation" | "approve";
+export type ScheduleAttentionAction = "find" | "notify" | "fix" | "request_confirmation" | "approve" | "keep_assigned";
+
+export type ScheduleAttentionKeep = {
+  shiftId: string;
+  workerId: string;
+  workDate: string;
+  startTime: string;
+  endTime: string;
+};
 
 export type ScheduleAttentionOffRecord = {
   workerId: string;
@@ -639,10 +650,21 @@ export function computeScheduleAttentionItems(input: {
   shifts: ReadonlyArray<EmployeeScheduleShift>;
   employees: ReadonlyArray<Pick<EmployeeScheduleEmployee, "id" | "name" | "profileId">>;
   offRecords?: ReadonlyArray<ScheduleAttentionOffRecord>;
+  availability?: ReadonlyArray<ScheduleWorkerAvailability>;
+  availabilityKeeps?: ReadonlyArray<ScheduleAttentionKeep>;
   clientNameByFacilityId?: ReadonlyMap<string, string>;
   referenceNow?: Date;
 }): ScheduleAttentionItem[] {
-  const { shifts, employees, offRecords = [], clientNameByFacilityId, referenceNow = new Date() } = input;
+  const {
+    shifts,
+    employees,
+    offRecords = [],
+    availability = [],
+    availabilityKeeps = [],
+    clientNameByFacilityId,
+    referenceNow = new Date(),
+  } = input;
+  const availabilityByWorker = new Map(availability.map((item) => [item.workerId, item]));
   const employeeNameById = new Map<string, string>();
   const workerIdsByEmployee = new Map<string, Set<string>>();
   for (const employee of employees) {
@@ -759,7 +781,36 @@ export function computeScheduleAttentionItems(input: {
         dateKey <= record.endDate.slice(0, 10),
     );
 
-    if (overlap || offHit) {
+    const kept = availabilityKeeps.some(
+      (keep) =>
+        keep.shiftId === shift.id &&
+        keep.workerId === shift.workerId &&
+        keep.workDate === dateKey &&
+        keep.startTime === shift.startTime.slice(0, 5) &&
+        keep.endTime === shift.endTime.slice(0, 5),
+    );
+    const availabilityFit = availabilityFitForShift(availabilityByWorker.get(shift.workerId), shift);
+    if (
+      !kept &&
+      shift.isPublished !== false &&
+      availabilityFit.fit !== "available"
+    ) {
+      const wName = nameFor(shift.workerId, "Worker");
+      items.push(
+        buildAttentionItem({
+          id: `availability:${shift.id}`,
+          category: "availability_conflict",
+          priority: 2,
+          shift,
+          workerName: wName,
+          title: `Availability conflict · ${wName}`,
+          reason: availabilityFit.reason || "Unavailable (set by worker)",
+          placeLabel,
+          primaryAction: "find",
+          primaryLabel: "Find replacement",
+        }),
+      );
+    } else if (overlap || offHit) {
       const wName = nameFor(shift.workerId, "Worker");
       const reason = offHit
         ? `On approved ${offHit.offType || "time off"}`

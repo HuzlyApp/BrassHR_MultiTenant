@@ -25,6 +25,7 @@ type ScheduleAttentionDrawerProps = {
   onApproveAllClaims?: () => void;
   onAutoFillUnfilled?: () => void;
   onRequestAllConfirmations?: () => void;
+  onKeepAssigned?: (shift: EmployeeScheduleShift) => Promise<void>;
 };
 
 const FILTERS: Array<{ id: FilterTab; label: string }> = [
@@ -34,6 +35,7 @@ const FILTERS: Array<{ id: FilterTab; label: string }> = [
   { id: "unfilled_urgent", label: "Unfilled · next 48h" },
   { id: "conflict", label: "Conflicts" },
   { id: "unconfirmed_urgent", label: "Unconfirmed · next 48h" },
+  { id: "availability_conflict", label: "Availability conflicts" },
 ];
 
 const BAR_COLOR: Record<ScheduleAttentionCategory, string> = {
@@ -42,6 +44,7 @@ const BAR_COLOR: Record<ScheduleAttentionCategory, string> = {
   unfilled_urgent: "#F59E0B",
   conflict: "#EF4444",
   unconfirmed_urgent: "#3B82F6",
+  availability_conflict: "#EA580C",
 };
 
 export default function ScheduleAttentionDrawer({
@@ -56,6 +59,7 @@ export default function ScheduleAttentionDrawer({
   onApproveAllClaims,
   onAutoFillUnfilled,
   onRequestAllConfirmations,
+  onKeepAssigned,
 }: ScheduleAttentionDrawerProps) {
   const [tab, setTab] = useState<FilterTab>("all");
   const [visibleLimit, setVisibleLimit] = useState(60);
@@ -76,6 +80,7 @@ export default function ScheduleAttentionDrawer({
       unfilled_urgent: 0,
       conflict: 0,
       unconfirmed_urgent: 0,
+      availability_conflict: 0,
     };
     for (const item of items) next[item.category] += 1;
     return next;
@@ -256,6 +261,16 @@ export default function ScheduleAttentionDrawer({
                         >
                           {item.primaryLabel}
                         </button>
+                        {item.category === "availability_conflict" && onKeepAssigned ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void onKeepAssigned(item.shift)}
+                            className="cursor-pointer text-[11.5px] font-semibold text-[#C2410C] hover:underline disabled:opacity-50"
+                          >
+                            Keep assigned
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => onOpenShiftCell(item.shift, false)}
