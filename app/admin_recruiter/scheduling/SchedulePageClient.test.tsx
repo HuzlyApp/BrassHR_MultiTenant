@@ -966,3 +966,37 @@ it("loads coverage shifts before the worker directory", async () => {
     expect(mocks.fetch.mock.calls.some(([url]) => String(url).includes("scope=workers"))).toBe(true);
   });
 });
+
+it("avoids duplicate worker-scope loads and suppresses console.error on timed-out reference fetches", async () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    mocks.fetch.mockImplementation(async (url: string) => {
+      if (url.includes("/facilities") || url.includes("/departments")) {
+        throw new DOMException("signal timed out", "TimeoutError");
+      }
+      return {
+        ok: true,
+        json: async () =>
+          url.includes("who-is-off")
+            ? { records: [] }
+            : url.includes("day-notes")
+              ? { notes: [] }
+              : { employees: [{ id: "employee-a", name: "Test Worker", jobRole: "Nurse" }], shifts: [], meta: {} },
+      };
+    });
+
+    render(<SchedulePageClient />);
+    await screen.findByRole("status");
+    await waitFor(() => {
+      expect(mocks.fetch.mock.calls.some(([url]) => String(url).includes("scope=workers"))).toBe(true);
+    });
+
+    const calledUrls = mocks.fetch.mock.calls.map(([url]) => String(url));
+    expect(calledUrls.some((url) => url.includes("/api/admin/facilities?fields=reference"))).toBe(true);
+    expect(calledUrls.some((url) => url.includes("/api/admin/departments?fields=reference"))).toBe(true);
+    expect(calledUrls.filter((url) => url.includes("scope=workers"))).toHaveLength(1);
+    expect(consoleError).not.toHaveBeenCalled();
+  } finally {
+    consoleError.mockRestore();
+  }
+});

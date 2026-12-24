@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { queryInChunks } from "@/lib/supabase/chunked-in-query";
 import { getApplicationAppliedJobsByWorker } from "@/lib/workers/worker-application-job-titles";
 import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import {
@@ -443,7 +444,10 @@ async function loadEnrichedEmployees(
   workerRows: WorkerRow[],
   eligibility?: Awaited<ReturnType<typeof loadTenantSchedulingEligibilityData>>
 ): Promise<EmployeeScheduleEmployee[]> {
-  const workerIds = workerRows.map((row) => row.id).filter(Boolean);
+  const fallbackWorkerIds = workerRows
+    .filter((row) => !jobIdFromSnapshot(row.application_snapshot) && !row.source_job_application_id?.trim())
+    .map((row) => row.id)
+    .filter(Boolean);
   const sourceApplicationIds = [
     ...new Set(
       workerRows
@@ -451,17 +455,26 @@ async function loadEnrichedEmployees(
         .filter((id): id is string => Boolean(id))
     ),
   ];
+  type SourceAppRow = {
+    id: string;
+    job_requisition_id: string | null;
+    job_requisitions?: { msp_client?: string | null } | { msp_client?: string | null }[] | null;
+  };
   const [appliedJobsByWorker, sourceAppResult] = await Promise.all([
-    getApplicationAppliedJobsByWorker(supabase, { tenantId, workerIds }),
+    fallbackWorkerIds.length
+      ? getApplicationAppliedJobsByWorker(supabase, { tenantId, workerIds: fallbackWorkerIds })
+      : Promise.resolve(new Map()),
     sourceApplicationIds.length
-      ? supabase
-          .from("job_applications")
-          .select("id, job_requisition_id, job_requisitions(msp_client)")
-          .eq("tenant_id", tenantId)
-          .eq("job_requisitions.tenant_id", tenantId)
-          .in("id", sourceApplicationIds)
+      ? queryInChunks<SourceAppRow>(sourceApplicationIds, (chunk) =>
+          supabase
+            .from("job_applications")
+            .select("id, job_requisition_id, job_requisitions(msp_client)")
+            .eq("tenant_id", tenantId)
+            .eq("job_requisitions.tenant_id", tenantId)
+            .in("id", chunk)
+        )
       : Promise.resolve({
-          data: [] as Array<{ id: string; job_requisition_id: string | null }>,
+          data: [] as SourceAppRow[],
           error: null,
         }),
   ]);
@@ -469,7 +482,7 @@ async function loadEnrichedEmployees(
 
   const jobIdBySourceApplication = new Map<string, string>();
   const clientBySourceApplication = new Map<string, string>();
-  for (const row of (sourceAppResult.data ?? []) as Array<{ id: string; job_requisition_id: string | null; job_requisitions?: { msp_client?: string | null } | { msp_client?: string | null }[] | null }>) {
+  for (const row of sourceAppResult.data ?? []) {
     const jobId = row.job_requisition_id?.trim();
     if (row.id && jobId) jobIdBySourceApplication.set(row.id, jobId);
     const job = Array.isArray(row.job_requisitions) ? row.job_requisitions[0] : row.job_requisitions;
@@ -560,21 +573,27 @@ async function loadWeekGrid(
     loadShiftRows(supabase, tenantId, startDate, endDate, facilityId),
     loadTenantFacilityDepartments(supabase, tenantId),
   ]);
-  const mappedShifts = await mapWeekShifts(supabase, tenantId, shifts);
   const workerIds = [...new Set(shifts.map((row) => row.worker_id).filter((id): id is string => Boolean(id)))];
-  const employees = await loadShiftWorkerLabels(supabase, tenantId, workerIds);
+  const shiftIds = shifts.map((row) => row.id);
+  const [mappedShifts, employees, openShiftMeta] = await Promise.all([
+    mapWeekShifts(supabase, tenantId, shifts),
+    loadShiftWorkerLabels(supabase, tenantId, workerIds),
+    loadOpenShiftMetadataForShifts(supabase, tenantId, shiftIds, new Map()),
+  ]);
   const workerNamesById = new Map(employees.map((e) => [e.id, e.name]));
-  const openShiftMeta = await loadOpenShiftMetadataForShifts(
-    supabase,
-    tenantId,
-    mappedShifts.map((s) => s.id),
-    workerNamesById,
-  );
+  const hydrateWorkerName = (workerId: string, fallback: string) =>
+    workerNamesById.get(workerId) ?? fallback;
   const enrichedShifts = mappedShifts.map((shift) => ({
     ...shift,
     openShift: openShiftMeta.openShiftByShiftId.get(shift.id) ?? null,
-    pendingClaims: openShiftMeta.claimsByShiftId.get(shift.id) ?? [],
-    activeOffers: openShiftMeta.offersByShiftId.get(shift.id) ?? [],
+    pendingClaims: (openShiftMeta.claimsByShiftId.get(shift.id) ?? []).map((claim) => ({
+      ...claim,
+      workerName: hydrateWorkerName(claim.workerId, claim.workerName),
+    })),
+    activeOffers: (openShiftMeta.offersByShiftId.get(shift.id) ?? []).map((offer) => ({
+      ...offer,
+      workerName: hydrateWorkerName(offer.workerId, offer.workerName),
+    })),
   }));
   return weekResponse({
     tenantId,
@@ -584,8 +603,8 @@ async function loadWeekGrid(
     employees,
     shifts: enrichedShifts,
     facilityDepartments,
-    claims: Array.from(openShiftMeta.claimsByShiftId.values()).flat(),
-    offers: Array.from(openShiftMeta.offersByShiftId.values()).flat(),
+    claims: enrichedShifts.flatMap((shift) => shift.pendingClaims ?? []),
+    offers: enrichedShifts.flatMap((shift) => shift.activeOffers ?? []),
     openShifts: Array.from(openShiftMeta.openShiftByShiftId.values()),
   });
 }
@@ -597,19 +616,27 @@ async function loadWeekWorkers(
   endDate: string,
   facilityId?: string | null
 ): Promise<EmployeeScheduleWeekResponse> {
-  const [{ data: workerData, error: workerError }, facilityIds, eligibility] = await Promise.all([
+  const [{ data: workerData, error: workerError }, facilityIds] = await Promise.all([
     tenantWorkerDirectoryQuery(supabase, tenantId),
     loadShiftFacilityIds(supabase, tenantId, startDate, endDate, facilityId),
-    loadTenantSchedulingEligibilityData(supabase, tenantId),
   ]);
   if (workerError) throw workerError;
   const workerRows = (workerData ?? []) as WorkerRow[];
   const workerIds = workerRows.map((row) => row.id).filter(Boolean);
-  const [employees, availability, budgets] = await Promise.all([
-    loadEnrichedEmployees(supabase, tenantId, workerRows, eligibility),
-    loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate),
+  const maxHoursByWorkerId = new Map(
+    workerRows.map((row) => [row.id, toNumber(row.max_hours_per_week ?? 40) ?? 40])
+  );
+  const [eligibility, baseEmployees, availability, budgets] = await Promise.all([
+    loadTenantSchedulingEligibilityData(supabase, tenantId, workerRows),
+    loadEnrichedEmployees(supabase, tenantId, workerRows),
+    loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate, maxHoursByWorkerId),
     loadWeekBudgets(supabase, tenantId, startDate, facilityIds),
   ]);
+  const employees = baseEmployees.map((employee) => ({
+    ...employee,
+    qualifications: eligibility.qualificationsByWorkerId.get(employee.id),
+    credentials: eligibility.credentialsByWorkerId.get(employee.id),
+  }));
   return weekResponse({
     tenantId,
     startDate,
@@ -658,8 +685,11 @@ export async function loadEmployeeScheduleWeek(
   ]);
   const workerNamesById = new Map(employees.map((e) => [e.id, e.name]));
   const shiftIds = mappedShifts.map((s) => s.id);
+  const maxHoursByWorkerId = new Map(
+    workerRows.map((row) => [row.id, toNumber(row.max_hours_per_week ?? 40) ?? 40])
+  );
   const [availability, budgets, openShiftMeta] = await Promise.all([
-    loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate),
+    loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate, maxHoursByWorkerId),
     loadWeekBudgets(supabase, tenantId, startDate, facilityIds),
     loadOpenShiftMetadataForShifts(supabase, tenantId, shiftIds, workerNamesById),
   ]);
@@ -697,59 +727,82 @@ export async function loadWeekAvailability(
   tenantId: string,
   workerIds: string[],
   startDate: string,
-  endDate: string
+  endDate: string,
+  knownMaxHoursByWorkerId?: Map<string, number>
 ): Promise<ScheduleWorkerAvailability[]> {
   if (!workerIds.length) return [];
-  const [{ data: weekly, error: weeklyError }, { data: unavailable, error: unavailableError }, { data: workers, error: workersError }] =
-    await Promise.all([
-      supabase
-        .from("worker_weekly_availability")
-        .select("worker_id, weekday, morning, afternoon, evening, overnight")
-        .eq("tenant_id", tenantId)
-        .in("worker_id", workerIds),
-      supabase
-        .from("worker_unavailable_dates")
-        .select("worker_id, unavailable_date, note")
-        .eq("tenant_id", tenantId)
-        .in("worker_id", workerIds)
-        .gte("unavailable_date", startDate)
-        .lte("unavailable_date", endDate),
-      supabase.from("workers").select("id, max_hours_per_week").eq("tenant_id", tenantId).in("id", workerIds),
-    ]);
-  if (weeklyError && !isMissingRelationError(weeklyError)) throw weeklyError;
-  let unavailableRows: Array<{ worker_id: string; unavailable_date: string; note?: string | null }> | null =
-    (unavailable ?? null) as Array<{ worker_id: string; unavailable_date: string; note?: string | null }> | null;
-  if (unavailableError) {
-    if (!isMissingRelationError(unavailableError) && !/note/i.test(String((unavailableError as { message?: string }).message ?? ""))) {
-      throw unavailableError;
-    }
-    const retry = await supabase
-      .from("worker_unavailable_dates")
-      .select("worker_id, unavailable_date")
-      .eq("tenant_id", tenantId)
-      .in("worker_id", workerIds)
-      .gte("unavailable_date", startDate)
-      .lte("unavailable_date", endDate);
-    if (retry.error && !isMissingRelationError(retry.error)) throw retry.error;
-    unavailableRows = (retry.data ?? null) as Array<{ worker_id: string; unavailable_date: string; note?: string | null }> | null;
-  }
-  if (workersError && !isMissingRelationError(workersError)) throw workersError;
-
-  const hoursByWorker = new Map(
-    ((workers ?? []) as Array<{ id: string; max_hours_per_week?: number | string | null }>).map((row) => [
-      row.id,
-      toNumber(row.max_hours_per_week ?? 40) ?? 40,
-    ])
-  );
-  const daysByWorker = new Map<string, ScheduleWorkerAvailability["days"]>();
-  for (const row of (weekly ?? []) as Array<{
+  type WeeklyRow = {
     worker_id: string;
     weekday: number;
     morning: boolean;
     afternoon: boolean;
     evening: boolean;
     overnight: boolean;
-  }>) {
+  };
+  type UnavailableRow = { worker_id: string; unavailable_date: string; note?: string | null };
+  type WorkerHoursRow = { id: string; max_hours_per_week?: number | string | null };
+
+  const [weeklyRes, unavailableRes, workersRes] = await Promise.all([
+    queryInChunks<WeeklyRow>(workerIds, (chunk) =>
+      supabase
+        .from("worker_weekly_availability")
+        .select("worker_id, weekday, morning, afternoon, evening, overnight")
+        .eq("tenant_id", tenantId)
+        .in("worker_id", chunk)
+    ),
+    queryInChunks<UnavailableRow>(workerIds, (chunk) =>
+      supabase
+        .from("worker_unavailable_dates")
+        .select("worker_id, unavailable_date, note")
+        .eq("tenant_id", tenantId)
+        .in("worker_id", chunk)
+        .gte("unavailable_date", startDate)
+        .lte("unavailable_date", endDate)
+    ),
+    knownMaxHoursByWorkerId
+      ? Promise.resolve({ data: [] as WorkerHoursRow[], error: null })
+      : queryInChunks<WorkerHoursRow>(workerIds, (chunk) =>
+          supabase
+            .from("workers")
+            .select("id, max_hours_per_week")
+            .eq("tenant_id", tenantId)
+            .in("id", chunk)
+        ),
+  ]);
+
+  if (weeklyRes.error && !isMissingRelationError(weeklyRes.error)) throw weeklyRes.error;
+  let unavailableRows: UnavailableRow[] = unavailableRes.data ?? [];
+  if (unavailableRes.error) {
+    if (
+      !isMissingRelationError(unavailableRes.error) &&
+      !/note/i.test(String((unavailableRes.error as { message?: string }).message ?? ""))
+    ) {
+      throw unavailableRes.error;
+    }
+    const retry = await queryInChunks<UnavailableRow>(workerIds, (chunk) =>
+      supabase
+        .from("worker_unavailable_dates")
+        .select("worker_id, unavailable_date")
+        .eq("tenant_id", tenantId)
+        .in("worker_id", chunk)
+        .gte("unavailable_date", startDate)
+        .lte("unavailable_date", endDate)
+    );
+    if (retry.error && !isMissingRelationError(retry.error)) throw retry.error;
+    unavailableRows = retry.data ?? [];
+  }
+  if (workersRes.error && !isMissingRelationError(workersRes.error)) throw workersRes.error;
+
+  const hoursByWorker =
+    knownMaxHoursByWorkerId ??
+    new Map(
+      (workersRes.data ?? []).map((row) => [
+        row.id,
+        toNumber(row.max_hours_per_week ?? 40) ?? 40,
+      ])
+    );
+  const daysByWorker = new Map<string, ScheduleWorkerAvailability["days"]>();
+  for (const row of weeklyRes.data ?? []) {
     const days = daysByWorker.get(row.worker_id) ?? defaultAvailabilityDays();
     days[row.weekday] = {
       weekday: row.weekday,
@@ -762,7 +815,7 @@ export async function loadWeekAvailability(
   }
   const datesByWorker = new Map<string, string[]>();
   const notesByWorker = new Map<string, Array<{ date: string; note: string | null }>>();
-  for (const row of (unavailableRows ?? []) as Array<{ worker_id: string; unavailable_date: string; note?: string | null }>) {
+  for (const row of unavailableRows) {
     const date = String(row.unavailable_date).slice(0, 10);
     const dates = datesByWorker.get(row.worker_id) ?? [];
     dates.push(date);

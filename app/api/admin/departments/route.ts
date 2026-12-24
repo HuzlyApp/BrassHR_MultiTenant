@@ -3,6 +3,7 @@ import { departmentErrorStatus, requireDepartmentRead, requireDepartmentWrite } 
 import {
   assignDepartmentMembers,
   createDepartment,
+  listDepartmentReferences,
   listDepartments,
 } from "@/lib/departments/service";
 import type { DepartmentMemberKind, DepartmentMemberRef } from "@/lib/departments/types";
@@ -28,12 +29,16 @@ function parseMemberRefs(raw: unknown): DepartmentMemberRef[] {
   return members;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const resolved = await requireDepartmentRead();
   if (resolved instanceof NextResponse) return resolved;
 
   try {
-    const departments = await listDepartments(resolved.supabase, resolved.tenantId);
+    const fields = req.nextUrl.searchParams.get("fields")?.trim();
+    const departments =
+      fields === "reference"
+        ? await listDepartmentReferences(resolved.supabase, resolved.tenantId)
+        : await listDepartments(resolved.supabase, resolved.tenantId);
     return NextResponse.json({ departments });
   } catch (error) {
     console.error("[admin/departments GET]", error);

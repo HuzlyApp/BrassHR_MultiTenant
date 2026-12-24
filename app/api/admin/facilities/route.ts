@@ -2,7 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { FacilityValidationError } from "@/lib/facilities/errors";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { NextRequest, NextResponse } from "next/server";
-import { loadFacilitiesForTenant } from "@/lib/facilities/facility-management-service";
+import {
+  loadFacilitiesForTenant,
+  loadFacilityReferencesForTenant,
+} from "@/lib/facilities/facility-management-service";
 import { createFacility, ensureSmbCompanyClient, validateFacilityFormInput } from "@/lib/facilities/facility-service";
 import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import { verifyFacilityPostalCityMatch } from "@/lib/facilities/postal-verification";
@@ -47,7 +50,12 @@ export async function GET(req: NextRequest) {
 
     const clientId = req.nextUrl.searchParams.get("client")?.trim();
     if (clientId && !parseRequiredUuid(clientId, "client").ok) return NextResponse.json({ error: "Invalid client" }, { status: 400 });
-    const data = await loadFacilitiesForTenant(resolved.supabase, resolved.tenantId, clientId, req.nextUrl.searchParams.get("archived") === "1");
+    const archived = req.nextUrl.searchParams.get("archived") === "1";
+    const fields = req.nextUrl.searchParams.get("fields")?.trim();
+    const data =
+      fields === "reference"
+        ? await loadFacilityReferencesForTenant(resolved.supabase, resolved.tenantId, clientId, archived)
+        : await loadFacilitiesForTenant(resolved.supabase, resolved.tenantId, clientId, archived);
     return NextResponse.json(data);
   } catch (err) {
     console.error("[admin/facilities GET]", err);

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { queryInChunks } from "@/lib/supabase/chunked-in-query";
 import {
   addDaysToIsoDate,
   EmployeeScheduleConflictError,
@@ -232,15 +233,18 @@ export async function loadAvailabilityKeeps(
   shiftIds: string[],
 ): Promise<Array<{ shiftId: string; workerId: string; workDate: string; startTime: string; endTime: string }>> {
   if (!shiftIds.length) return [];
-  const { data, error } = await supabase
-    .from("analytics_audit_logs")
-    .select("resource_id, metadata")
-    .eq("tenant_id", tenantId)
-    .eq("action", "availability.keep_assigned")
-    .in("resource_id", shiftIds)
-    .limit(500);
+  type AuditRow = { resource_id?: string | null; metadata?: Record<string, unknown> | null };
+  const { data, error } = await queryInChunks<AuditRow>(shiftIds, (chunk) =>
+    supabase
+      .from("analytics_audit_logs")
+      .select("resource_id, metadata")
+      .eq("tenant_id", tenantId)
+      .eq("action", "availability.keep_assigned")
+      .in("resource_id", chunk)
+      .limit(500)
+  );
   if (error) return [];
-  return ((data ?? []) as Array<{ resource_id?: string | null; metadata?: Record<string, unknown> | null }>)
+  return (data ?? [])
     .map((row) => ({
       shiftId: String(row.resource_id ?? ""),
       workerId: String(row.metadata?.workerId ?? ""),

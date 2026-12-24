@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { queryInChunks } from "@/lib/supabase/chunked-in-query";
 import { parseFacilityTypeFromAbout } from "./address";
 import { logFacilityTenantDebug } from "./tenant-scope";
 import { loadFacilityDepartments } from "./location-service";
@@ -80,12 +81,16 @@ async function loadAssignmentCountsByFacility(
     if (shift.facility_id) shiftToFacility.set(shift.id, String(shift.facility_id));
   }
 
-  const { data: assignmentRows, error: assignmentError } = await supabase
-    .from("worker_shift_assignments")
-    .select("id, shift_id, worker_id")
-    .neq("status", "cancelled")
-    .eq("tenant_id", tenantId)
-    .in("shift_id", shiftIds);
+  const { data: assignmentRows, error: assignmentError } = await queryInChunks(
+    shiftIds,
+    (chunk) =>
+      supabase
+        .from("worker_shift_assignments")
+        .select("id, shift_id, worker_id")
+        .neq("status", "cancelled")
+        .eq("tenant_id", tenantId)
+        .in("shift_id", chunk)
+  );
   if (assignmentError) throw assignmentError;
 
   const counts = new Map<string, number>();
@@ -104,6 +109,61 @@ async function loadAssignmentCountsByFacility(
   }
 
   return counts;
+}
+
+export async function loadFacilityReferencesForTenant(
+  supabase: SupabaseClient,
+  tenantId: string,
+  clientId?: string,
+  archived = false
+) {
+  let query = supabase
+    .from("facility")
+    .select("id, client_id, name, archived_at")
+    .eq("tenant_id", tenantId)
+    .order("created_at", { ascending: false });
+  if (clientId) query = query.eq("client_id", clientId);
+
+  const clientResult = await supabase
+    .from("clients")
+    .select("id, company_name, archived_at")
+    .eq("tenant_id", tenantId)
+    .order("company_name");
+  if (clientResult.error) throw clientResult.error;
+
+  const activeClients = (clientResult.data ?? []).filter((client) => !client.archived_at);
+  const archivedClientIds = (clientResult.data ?? [])
+    .filter((client) => client.archived_at)
+    .map((client) => String(client.id));
+  const activeClientIds = new Set(activeClients.map((client) => String(client.id)));
+
+  query = archived
+    ? query.or(`archived_at.not.is.null${archivedClientIds.length ? `,client_id.in.(${archivedClientIds.join(",")})` : ""}`)
+    : query.is("archived_at", null);
+
+  const { data: facilityRows, error: facilityError } = await query;
+  if (facilityError) throw facilityError;
+
+  const visibleFacilityRows = archived
+    ? ((facilityRows ?? []) as Array<{ id: string; client_id: string | null; name: string | null; archived_at?: string | null }>).filter(
+        (row) => row.archived_at || (row.client_id ? archivedClientIds.includes(String(row.client_id)) : false)
+      )
+    : ((facilityRows ?? []) as Array<{ id: string; client_id: string | null; name: string | null; archived_at?: string | null }>).filter(
+        (row) => !row.client_id || activeClientIds.has(String(row.client_id))
+      );
+
+  return {
+    clients: activeClients.map((client) => ({
+      id: String(client.id),
+      name: String(client.company_name || "Client organization"),
+    })),
+    facilities: visibleFacilityRows.map((row) => ({
+      id: row.id,
+      clientId: row.client_id ?? null,
+      name: row.name?.trim() || "Unnamed facility",
+    })),
+    meta: { tenantId, total: visibleFacilityRows.length },
+  };
 }
 
 export async function loadFacilitiesForTenant(

@@ -73,4 +73,69 @@ describe("schedule week read performance", () => {
     expect(result.employees[0]).toMatchObject({ id: "worker-a", name: "Ann Lee" });
     expect(result.availability).toEqual([]);
   });
+
+  it("queries workers once and chunks availability filters in workers scope", async () => {
+    const workerQueries: string[] = [];
+    const inCalls: Array<{ table: string; column: string; size: number }> = [];
+    const manyWorkers = Array.from({ length: 95 }, (_, index) => ({
+      id: `worker-${index + 1}`,
+      candidate_id: `cand-${index + 1}`,
+      first_name: "Worker",
+      last_name: String(index + 1),
+      job_role: "Nurse",
+      location: null,
+      status: "active",
+      source_job_application_id: null,
+      application_snapshot: { jobRequisitionId: "job-1" },
+      max_hours_per_week: 36,
+      reliability_score: 90,
+      attendance_score: 95,
+      primary_position: "Nurse",
+    }));
+
+    const client = {
+      from: (table: string) => {
+        const query = {
+          select: (columns: string) => {
+            if (table === "workers") workerQueries.push(columns);
+            return query;
+          },
+          order: () => query,
+          limit: () => query,
+          range: () => query,
+          not: () => query,
+          is: () => query,
+          eq: () => query,
+          gte: () => query,
+          lte: () => query,
+          in: (column: string, values: unknown[]) => {
+            inCalls.push({ table, column, size: values.length });
+            return query;
+          },
+          then: (resolve: (value: unknown) => unknown) => {
+            const data = table === "workers" ? manyWorkers : [];
+            return Promise.resolve({ data, error: null }).then(resolve);
+          },
+        };
+        return query;
+      },
+    };
+
+    const result = await loadEmployeeScheduleWeek(
+      client as never,
+      "tenant-a",
+      "2026-11-23",
+      "2026-11-29",
+      null,
+      "workers",
+    );
+
+    expect(result.meta.scope).toBe("workers");
+    expect(result.employees).toHaveLength(95);
+    expect(result.availability).toHaveLength(95);
+    expect(result.availability[0]?.maxHoursPerWeek).toBe(36);
+    expect(workerQueries).toHaveLength(1);
+    expect(inCalls.filter((entry) => entry.table === "worker_weekly_availability").every((entry) => entry.size <= 80)).toBe(true);
+    expect(inCalls.filter((entry) => entry.table === "worker_unavailable_dates").every((entry) => entry.size <= 80)).toBe(true);
+  });
 });

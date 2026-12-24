@@ -209,6 +209,22 @@ function isMissingPrimaryContactColumn(error: unknown): boolean {
   );
 }
 
+export async function listDepartmentReferences(
+  supabase: SupabaseClient,
+  tenantId: string
+): Promise<Array<{ id: string; name: string }>> {
+  const { data, error } = await supabase
+    .from("departments")
+    .select("id, name")
+    .eq("tenant_id", tenantId)
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    name: String(row.name ?? ""),
+  }));
+}
+
 export async function listDepartments(
   supabase: SupabaseClient,
   tenantId: string
