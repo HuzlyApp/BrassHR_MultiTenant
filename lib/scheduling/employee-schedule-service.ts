@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { queryInChunks } from "@/lib/supabase/chunked-in-query";
 import { getApplicationAppliedJobsByWorker } from "@/lib/workers/worker-application-job-titles";
 import { isSmbTenant } from "@/lib/tenant/smb-gating";
 import {
@@ -443,7 +444,10 @@ async function loadEnrichedEmployees(
   workerRows: WorkerRow[],
   eligibility?: Awaited<ReturnType<typeof loadTenantSchedulingEligibilityData>>
 ): Promise<EmployeeScheduleEmployee[]> {
-  const workerIds = workerRows.map((row) => row.id).filter(Boolean);
+  const fallbackWorkerIds = workerRows
+    .filter((row) => !jobIdFromSnapshot(row.application_snapshot) && !row.source_job_application_id?.trim())
+    .map((row) => row.id)
+    .filter(Boolean);
   const sourceApplicationIds = [
     ...new Set(
       workerRows
@@ -451,17 +455,26 @@ async function loadEnrichedEmployees(
         .filter((id): id is string => Boolean(id))
     ),
   ];
+  type SourceAppRow = {
+    id: string;
+    job_requisition_id: string | null;
+    job_requisitions?: { msp_client?: string | null } | { msp_client?: string | null }[] | null;
+  };
   const [appliedJobsByWorker, sourceAppResult] = await Promise.all([
-    getApplicationAppliedJobsByWorker(supabase, { tenantId, workerIds }),
+    fallbackWorkerIds.length
+      ? getApplicationAppliedJobsByWorker(supabase, { tenantId, workerIds: fallbackWorkerIds })
+      : Promise.resolve(new Map()),
     sourceApplicationIds.length
-      ? supabase
-          .from("job_applications")
-          .select("id, job_requisition_id, job_requisitions(msp_client)")
-          .eq("tenant_id", tenantId)
-          .eq("job_requisitions.tenant_id", tenantId)
-          .in("id", sourceApplicationIds)
+      ? queryInChunks<SourceAppRow>(sourceApplicationIds, (chunk) =>
+          supabase
+            .from("job_applications")
+            .select("id, job_requisition_id, job_requisitions(msp_client)")
+            .eq("tenant_id", tenantId)
+            .eq("job_requisitions.tenant_id", tenantId)
+            .in("id", chunk)
+        )
       : Promise.resolve({
-          data: [] as Array<{ id: string; job_requisition_id: string | null }>,
+          data: [] as SourceAppRow[],
           error: null,
         }),
   ]);
@@ -469,7 +482,7 @@ async function loadEnrichedEmployees(
 
   const jobIdBySourceApplication = new Map<string, string>();
   const clientBySourceApplication = new Map<string, string>();
-  for (const row of (sourceAppResult.data ?? []) as Array<{ id: string; job_requisition_id: string | null; job_requisitions?: { msp_client?: string | null } | { msp_client?: string | null }[] | null }>) {
+  for (const row of sourceAppResult.data ?? []) {
     const jobId = row.job_requisition_id?.trim();
     if (row.id && jobId) jobIdBySourceApplication.set(row.id, jobId);
     const job = Array.isArray(row.job_requisitions) ? row.job_requisitions[0] : row.job_requisitions;
@@ -560,21 +573,27 @@ async function loadWeekGrid(
     loadShiftRows(supabase, tenantId, startDate, endDate, facilityId),
     loadTenantFacilityDepartments(supabase, tenantId),
   ]);
-  const mappedShifts = await mapWeekShifts(supabase, tenantId, shifts);
   const workerIds = [...new Set(shifts.map((row) => row.worker_id).filter((id): id is string => Boolean(id)))];
-  const employees = await loadShiftWorkerLabels(supabase, tenantId, workerIds);
+  const shiftIds = shifts.map((row) => row.id);
+  const [mappedShifts, employees, openShiftMeta] = await Promise.all([
+    mapWeekShifts(supabase, tenantId, shifts),
+    loadShiftWorkerLabels(supabase, tenantId, workerIds),
+    loadOpenShiftMetadataForShifts(supabase, tenantId, shiftIds, new Map()),
+  ]);
   const workerNamesById = new Map(employees.map((e) => [e.id, e.name]));
-  const openShiftMeta = await loadOpenShiftMetadataForShifts(
-    supabase,
-    tenantId,
-    mappedShifts.map((s) => s.id),
-    workerNamesById,
-  );
+  const hydrateWorkerName = (workerId: string, fallback: string) =>
+    workerNamesById.get(workerId) ?? fallback;
   const enrichedShifts = mappedShifts.map((shift) => ({
     ...shift,
     openShift: openShiftMeta.openShiftByShiftId.get(shift.id) ?? null,
-    pendingClaims: openShiftMeta.claimsByShiftId.get(shift.id) ?? [],
-    activeOffers: openShiftMeta.offersByShiftId.get(shift.id) ?? [],
+    pendingClaims: (openShiftMeta.claimsByShiftId.get(shift.id) ?? []).map((claim) => ({
+      ...claim,
+      workerName: hydrateWorkerName(claim.workerId, claim.workerName),
+    })),
+    activeOffers: (openShiftMeta.offersByShiftId.get(shift.id) ?? []).map((offer) => ({
+      ...offer,
+      workerName: hydrateWorkerName(offer.workerId, offer.workerName),
+    })),
   }));
   return weekResponse({
     tenantId,
@@ -584,8 +603,8 @@ async function loadWeekGrid(
     employees,
     shifts: enrichedShifts,
     facilityDepartments,
-    claims: Array.from(openShiftMeta.claimsByShiftId.values()).flat(),
-    offers: Array.from(openShiftMeta.offersByShiftId.values()).flat(),
+    claims: enrichedShifts.flatMap((shift) => shift.pendingClaims ?? []),
+    offers: enrichedShifts.flatMap((shift) => shift.activeOffers ?? []),
     openShifts: Array.from(openShiftMeta.openShiftByShiftId.values()),
   });
 }
@@ -597,19 +616,27 @@ async function loadWeekWorkers(
   endDate: string,
   facilityId?: string | null
 ): Promise<EmployeeScheduleWeekResponse> {
-  const [{ data: workerData, error: workerError }, facilityIds, eligibility] = await Promise.all([
+  const [{ data: workerData, error: workerError }, facilityIds] = await Promise.all([
     tenantWorkerDirectoryQuery(supabase, tenantId),
     loadShiftFacilityIds(supabase, tenantId, startDate, endDate, facilityId),
-    loadTenantSchedulingEligibilityData(supabase, tenantId),
   ]);
   if (workerError) throw workerError;
   const workerRows = (workerData ?? []) as WorkerRow[];
   const workerIds = workerRows.map((row) => row.id).filter(Boolean);
-  const [employees, availability, budgets] = await Promise.all([
-    loadEnrichedEmployees(supabase, tenantId, workerRows, eligibility),
-    loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate),
+  const maxHoursByWorkerId = new Map(
+    workerRows.map((row) => [row.id, toNumber(row.max_hours_per_week ?? 40) ?? 40])
+  );
+  const [eligibility, baseEmployees, availability, budgets] = await Promise.all([
+    loadTenantSchedulingEligibilityData(supabase, tenantId, workerRows),
+    loadEnrichedEmployees(supabase, tenantId, workerRows),
+    loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate, maxHoursByWorkerId),
     loadWeekBudgets(supabase, tenantId, startDate, facilityIds),
   ]);
+  const employees = baseEmployees.map((employee) => ({
+    ...employee,
+    qualifications: eligibility.qualificationsByWorkerId.get(employee.id),
+    credentials: eligibility.credentialsByWorkerId.get(employee.id),
+  }));
   return weekResponse({
     tenantId,
     startDate,
@@ -658,8 +685,11 @@ export async function loadEmployeeScheduleWeek(
   ]);
   const workerNamesById = new Map(employees.map((e) => [e.id, e.name]));
   const shiftIds = mappedShifts.map((s) => s.id);
+  const maxHoursByWorkerId = new Map(
+    workerRows.map((row) => [row.id, toNumber(row.max_hours_per_week ?? 40) ?? 40])
+  );
   const [availability, budgets, openShiftMeta] = await Promise.all([
-    loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate),
+    loadWeekAvailability(supabase, tenantId, workerIds, startDate, endDate, maxHoursByWorkerId),
     loadWeekBudgets(supabase, tenantId, startDate, facilityIds),
     loadOpenShiftMetadataForShifts(supabase, tenantId, shiftIds, workerNamesById),
   ]);
@@ -692,49 +722,87 @@ export async function loadEmployeeScheduleWeek(
   });
 }
 
-async function loadWeekAvailability(
+export async function loadWeekAvailability(
   supabase: SupabaseClient,
   tenantId: string,
   workerIds: string[],
   startDate: string,
-  endDate: string
+  endDate: string,
+  knownMaxHoursByWorkerId?: Map<string, number>
 ): Promise<ScheduleWorkerAvailability[]> {
   if (!workerIds.length) return [];
-  const [{ data: weekly, error: weeklyError }, { data: unavailable, error: unavailableError }, { data: workers, error: workersError }] =
-    await Promise.all([
-      supabase
-        .from("worker_weekly_availability")
-        .select("worker_id, weekday, morning, afternoon, evening, overnight")
-        .eq("tenant_id", tenantId)
-        .in("worker_id", workerIds),
-      supabase
-        .from("worker_unavailable_dates")
-        .select("worker_id, unavailable_date")
-        .eq("tenant_id", tenantId)
-        .in("worker_id", workerIds)
-        .gte("unavailable_date", startDate)
-        .lte("unavailable_date", endDate),
-      supabase.from("workers").select("id, max_hours_per_week").eq("tenant_id", tenantId).in("id", workerIds),
-    ]);
-  if (weeklyError && !isMissingRelationError(weeklyError)) throw weeklyError;
-  if (unavailableError && !isMissingRelationError(unavailableError)) throw unavailableError;
-  if (workersError && !isMissingRelationError(workersError)) throw workersError;
-
-  const hoursByWorker = new Map(
-    ((workers ?? []) as Array<{ id: string; max_hours_per_week?: number | string | null }>).map((row) => [
-      row.id,
-      toNumber(row.max_hours_per_week ?? 40) ?? 40,
-    ])
-  );
-  const daysByWorker = new Map<string, ScheduleWorkerAvailability["days"]>();
-  for (const row of (weekly ?? []) as Array<{
+  type WeeklyRow = {
     worker_id: string;
     weekday: number;
     morning: boolean;
     afternoon: boolean;
     evening: boolean;
     overnight: boolean;
-  }>) {
+  };
+  type UnavailableRow = { worker_id: string; unavailable_date: string; note?: string | null };
+  type WorkerHoursRow = { id: string; max_hours_per_week?: number | string | null };
+
+  const [weeklyRes, unavailableRes, workersRes] = await Promise.all([
+    queryInChunks<WeeklyRow>(workerIds, (chunk) =>
+      supabase
+        .from("worker_weekly_availability")
+        .select("worker_id, weekday, morning, afternoon, evening, overnight")
+        .eq("tenant_id", tenantId)
+        .in("worker_id", chunk)
+    ),
+    queryInChunks<UnavailableRow>(workerIds, (chunk) =>
+      supabase
+        .from("worker_unavailable_dates")
+        .select("worker_id, unavailable_date, note")
+        .eq("tenant_id", tenantId)
+        .in("worker_id", chunk)
+        .gte("unavailable_date", startDate)
+        .lte("unavailable_date", endDate)
+    ),
+    knownMaxHoursByWorkerId
+      ? Promise.resolve({ data: [] as WorkerHoursRow[], error: null })
+      : queryInChunks<WorkerHoursRow>(workerIds, (chunk) =>
+          supabase
+            .from("workers")
+            .select("id, max_hours_per_week")
+            .eq("tenant_id", tenantId)
+            .in("id", chunk)
+        ),
+  ]);
+
+  if (weeklyRes.error && !isMissingRelationError(weeklyRes.error)) throw weeklyRes.error;
+  let unavailableRows: UnavailableRow[] = unavailableRes.data ?? [];
+  if (unavailableRes.error) {
+    if (
+      !isMissingRelationError(unavailableRes.error) &&
+      !/note/i.test(String((unavailableRes.error as { message?: string }).message ?? ""))
+    ) {
+      throw unavailableRes.error;
+    }
+    const retry = await queryInChunks<UnavailableRow>(workerIds, (chunk) =>
+      supabase
+        .from("worker_unavailable_dates")
+        .select("worker_id, unavailable_date")
+        .eq("tenant_id", tenantId)
+        .in("worker_id", chunk)
+        .gte("unavailable_date", startDate)
+        .lte("unavailable_date", endDate)
+    );
+    if (retry.error && !isMissingRelationError(retry.error)) throw retry.error;
+    unavailableRows = retry.data ?? [];
+  }
+  if (workersRes.error && !isMissingRelationError(workersRes.error)) throw workersRes.error;
+
+  const hoursByWorker =
+    knownMaxHoursByWorkerId ??
+    new Map(
+      (workersRes.data ?? []).map((row) => [
+        row.id,
+        toNumber(row.max_hours_per_week ?? 40) ?? 40,
+      ])
+    );
+  const daysByWorker = new Map<string, ScheduleWorkerAvailability["days"]>();
+  for (const row of weeklyRes.data ?? []) {
     const days = daysByWorker.get(row.worker_id) ?? defaultAvailabilityDays();
     days[row.weekday] = {
       weekday: row.weekday,
@@ -746,10 +814,15 @@ async function loadWeekAvailability(
     daysByWorker.set(row.worker_id, days);
   }
   const datesByWorker = new Map<string, string[]>();
-  for (const row of (unavailable ?? []) as Array<{ worker_id: string; unavailable_date: string }>) {
+  const notesByWorker = new Map<string, Array<{ date: string; note: string | null }>>();
+  for (const row of unavailableRows) {
+    const date = String(row.unavailable_date).slice(0, 10);
     const dates = datesByWorker.get(row.worker_id) ?? [];
-    dates.push(String(row.unavailable_date).slice(0, 10));
+    dates.push(date);
     datesByWorker.set(row.worker_id, dates);
+    const notes = notesByWorker.get(row.worker_id) ?? [];
+    notes.push({ date, note: row.note?.trim() ? row.note.trim() : null });
+    notesByWorker.set(row.worker_id, notes);
   }
 
   return workerIds.map((workerId) => ({
@@ -757,6 +830,7 @@ async function loadWeekAvailability(
     maxHoursPerWeek: hoursByWorker.get(workerId) ?? 40,
     days: daysByWorker.get(workerId) ?? defaultAvailabilityDays(),
     unavailableDates: datesByWorker.get(workerId) ?? [],
+    unavailableDateNotes: notesByWorker.get(workerId) ?? [],
   }));
 }
 
@@ -913,6 +987,24 @@ export async function createEmployeeScheduleShift(
   const extras = parsedExtras.value;
   await assertSmbScheduleWorkerApproved(supabase, tenantId, value.workerId);
   await assertNoWorkerShiftOverlap(supabase, tenantId, value);
+  if (value.workerId) {
+    const { workerTimeOffReason } = await import("./schedule-ranking-service");
+    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate);
+    if (offReason) {
+      throw new EmployeeScheduleConflictError(
+        `This worker is on approved time off (${offReason}) that day.`,
+        "TIME_OFF",
+      );
+    }
+    const { assertAvailabilityAssignment } = await import("./schedule-admin-service");
+    await assertAvailabilityAssignment(supabase, tenantId, {
+      workerId: value.workerId,
+      workDate: value.workDate,
+      startTime: value.startTime,
+      endTime: value.endTime,
+      availabilityOverride: Boolean(input.availabilityOverride),
+    });
+  }
 
   const initialStatus: ShiftStatus = value.workerId
     ? extras.status === "confirmed"
@@ -1139,6 +1231,33 @@ export async function updateEmployeeScheduleShift(
   const extras = parsedExtras.value;
   await assertSmbScheduleWorkerApproved(supabase, tenantId, value.workerId);
   await assertNoWorkerShiftOverlap(supabase, tenantId, value, id);
+  if (value.workerId) {
+    const { workerTimeOffReason } = await import("./schedule-ranking-service");
+    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate);
+    if (offReason) {
+      throw new EmployeeScheduleConflictError(
+        `This worker is on approved time off (${offReason}) that day.`,
+        "TIME_OFF",
+      );
+    }
+    const scheduleChanged =
+      ((existing as ShiftRow).worker_id ?? null) !== value.workerId ||
+      String((existing as ShiftRow).work_date).slice(0, 10) !== value.workDate ||
+      String((existing as ShiftRow).start_time).slice(0, 5) !== value.startTime ||
+      String((existing as ShiftRow).end_time).slice(0, 5) !== value.endTime;
+    if (scheduleChanged || input.availabilityOverride) {
+      const { assertAvailabilityAssignment } = await import("./schedule-admin-service");
+      await assertAvailabilityAssignment(supabase, tenantId, {
+        workerId: value.workerId,
+        workDate: value.workDate,
+        startTime: value.startTime,
+        endTime: value.endTime,
+        availabilityOverride: Boolean(input.availabilityOverride),
+        actorUserId,
+        shiftId: id,
+      });
+    }
+  }
 
   const prevWorkerId = (existing as ShiftRow).worker_id ?? null;
   const workerChanged = prevWorkerId !== value.workerId;
@@ -1356,7 +1475,19 @@ export async function transitionEmployeeScheduleShiftStatus(
     updatePayload = { status: "confirmed", confirmed_at: nowIso };
   } else if (action === "request_confirmation") {
     if (!row.worker_id) throw new Error("Assign an employee before requesting confirmation.");
-    updatePayload = { status: "unconfirmed", confirmation_requested_at: nowIso };
+    if ((row.status ?? "unconfirmed") !== "unconfirmed") {
+      throw new Error("Request confirmation is only available on unconfirmed shifts.");
+    }
+    if (row.confirmation_requested_at) {
+      const { facilityName, departmentName } = await resolveFacilityAndDepartmentNames(
+        supabase,
+        tenantId,
+        row.facility_id,
+        row.department_id,
+      );
+      return mapShift(row, facilityName, departmentName);
+    }
+    updatePayload = { confirmation_requested_at: nowIso };
   } else if (action === "callout") {
     if (!row.worker_id) throw new Error("Only an assigned shift can be marked as a call-out.");
     updatePayload = {
@@ -1378,8 +1509,11 @@ export async function transitionEmployeeScheduleShiftStatus(
   } else {
     throw new Error("Invalid shift action.");
   }
-  updatePayload.is_dirty = true;
-  updatePayload.is_published = false;
+  const liveConfirmation = action === "confirm" || action === "request_confirmation";
+  if (!liveConfirmation || row.is_published === false || row.is_dirty === true) {
+    updatePayload.is_dirty = true;
+    updatePayload.is_published = false;
+  }
 
   const updatedStatus = await withShiftColumns((columns) =>
     supabase
@@ -1401,17 +1535,95 @@ export async function transitionEmployeeScheduleShiftStatus(
     data.facility_id,
     data.department_id
   );
-  await recordScheduleChange(supabase, tenantId, {
-    shiftId: data.id,
-    changeType: action === "callout" ? "call_out" : "edited",
-    summary: action === "callout" ? `Call-out recorded for ${row.title}` : `Updated ${row.title} status`,
-    facilityId: data.facility_id,
-    departmentId: data.department_id,
-    workDate: data.work_date,
-    workerId: action === "callout" ? null : row.worker_id,
-    previousWorkerId: action === "callout" ? row.worker_id : null,
-  });
+  if (!liveConfirmation || row.is_published === false || row.is_dirty === true) {
+    await recordScheduleChange(supabase, tenantId, {
+      shiftId: data.id,
+      changeType: action === "callout" ? "call_out" : "edited",
+      summary:
+        action === "callout"
+          ? `Call-out recorded for ${row.title}`
+          : action === "request_confirmation"
+            ? `Confirmation requested for ${row.title}`
+            : `Updated ${row.title} status`,
+      facilityId: data.facility_id,
+      departmentId: data.department_id,
+      workDate: data.work_date,
+      workerId: action === "callout" ? null : row.worker_id,
+      previousWorkerId: action === "callout" ? row.worker_id : null,
+    });
+  }
+  if (action === "request_confirmation" && row.worker_id) {
+    await notifyWorkerConfirmationRequest(supabase, tenantId, row.worker_id, data as ShiftRow, facilityName);
+  }
   return mapShift(data as ShiftRow, facilityName, departmentName);
+}
+
+async function notifyWorkerConfirmationRequest(
+  supabase: SupabaseClient,
+  tenantId: string,
+  workerId: string,
+  shift: ShiftRow,
+  facilityName: string,
+) {
+  try {
+    const { data: worker } = await supabase
+      .from("workers")
+      .select("candidate_id, first_name")
+      .eq("tenant_id", tenantId)
+      .eq("id", workerId)
+      .maybeSingle();
+    const candidateId = (worker as { candidate_id?: string | null } | null)?.candidate_id;
+    if (!candidateId) return;
+    const { data: applicant } = await supabase
+      .from("worker")
+      .select("user_id")
+      .eq("id", candidateId)
+      .maybeSingle();
+    const userId = (applicant as { user_id?: string | null } | null)?.user_id?.trim();
+    if (!userId) return;
+    const { createNotification } = await import("@/lib/notifications/create-notification");
+    const when = `${String(shift.work_date).slice(0, 10)} ${String(shift.start_time).slice(0, 5)}–${String(shift.end_time).slice(0, 5)}`;
+    await createNotification(supabase, {
+      tenantId,
+      userId,
+      type: "schedule_confirmation_requested",
+      title: "Please confirm your shift",
+      body: `${shift.title} · ${when} · ${facilityName}`,
+      link: "/application/applicant-dashboard/schedule",
+    });
+  } catch (error) {
+    console.error("[scheduling] confirmation request notification failed", error);
+  }
+}
+
+export async function confirmWorkerScheduleShift(
+  supabase: SupabaseClient,
+  tenantId: string,
+  employmentWorkerId: string,
+  shiftId: string,
+): Promise<EmployeeScheduleShift> {
+  const id = shiftId.trim();
+  if (!id) throw new Error("Shift id is required.");
+  const { data: existing, error } = await withShiftColumns((columns) =>
+    supabase
+      .from("employee_schedule_shifts")
+      .select(columns)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle(),
+  );
+  if (error) throw error;
+  const row = existing as ShiftRow | null;
+  if (!row || row.worker_id !== employmentWorkerId) throw new Error("Shift not found.");
+  if (row.is_published === false) throw new Error("This shift is not published yet.");
+  if ((row.status ?? "unconfirmed") === "confirmed") {
+    const names = await resolveFacilityAndDepartmentNames(supabase, tenantId, row.facility_id, row.department_id);
+    return mapShift(row, names.facilityName, names.departmentName);
+  }
+  if ((row.status ?? "unconfirmed") !== "unconfirmed") {
+    throw new Error("Only an unconfirmed shift can be confirmed.");
+  }
+  return transitionEmployeeScheduleShiftStatus(supabase, tenantId, id, "confirm");
 }
 
 export async function deleteEmployeeScheduleShift(supabase: SupabaseClient, tenantId: string, shiftId: string): Promise<boolean> {

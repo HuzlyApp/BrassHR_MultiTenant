@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  formatShiftRange,
   type EmployeeScheduleShift,
   type OpenShiftPickupRule,
   type OpenShiftState,
@@ -158,18 +157,20 @@ export async function postOrUpdateOpenShift(
 
   if (res.error) throw res.error;
 
-  await recordScheduleChange(supabase, tenantId, {
-    shiftId: input.shiftId,
-    changeType: state === "draft" ? "edited" : "added",
-    summary:
-      state === "draft"
-        ? `Saved ${shiftRow.title} as draft open shift`
-        : `Posted ${shiftRow.title} open shift (${pickupRule === "auto_confirm" ? "auto-confirm" : "approval required"})`,
-    facilityId: shiftRow.facility_id,
-    departmentId: shiftRow.department_id,
-    workDate: shiftRow.work_date,
-    previousWorkerId: shiftRow.worker_id ?? null,
-  });
+  if (state === "draft" || shiftRow.worker_id) {
+    await recordScheduleChange(supabase, tenantId, {
+      shiftId: input.shiftId,
+      changeType: state === "draft" ? "edited" : "unassigned",
+      summary:
+        state === "draft"
+          ? `Saved ${shiftRow.title} as draft open shift`
+          : `Unassigned ${shiftRow.title} and posted it as an open shift`,
+      facilityId: shiftRow.facility_id,
+      departmentId: shiftRow.department_id,
+      workDate: shiftRow.work_date,
+      previousWorkerId: shiftRow.worker_id ?? null,
+    });
+  }
 
   return mapOpenShiftRow(res.data as OpenShiftDbRow);
 }
@@ -393,15 +394,6 @@ export async function notifyEligibleForOpenShift(
         .single();
 
   if (res.error) throw res.error;
-
-  await recordScheduleChange(supabase, tenantId, {
-    shiftId,
-    changeType: "edited",
-    summary: `Notified ${targetWorkerIds.length} eligible worker${targetWorkerIds.length === 1 ? "" : "s"} for open ${preview.shift.title} shift (${preview.shift.workDate.slice(0, 10)} ${formatShiftRange(preview.shift.startTime, preview.shift.endTime)})`,
-    facilityId: preview.shift.facilityId,
-    departmentId: preview.shift.departmentId,
-    workDate: preview.shift.workDate,
-  });
 
   return {
     notifiedCount: targetWorkerIds.length,

@@ -242,11 +242,17 @@ export type ScheduleAvailabilityDay = {
   overnight: boolean;
 };
 
+export type ScheduleUnavailableDate = {
+  date: string;
+  note: string | null;
+};
+
 export type ScheduleWorkerAvailability = {
   workerId: string;
   maxHoursPerWeek: number;
   days: ScheduleAvailabilityDay[];
   unavailableDates: string[];
+  unavailableDateNotes?: ScheduleUnavailableDate[];
 };
 
 export type ScheduleWeeklyBudget = {
@@ -303,6 +309,7 @@ export type CreateEmployeeScheduleShiftInput = {
   groupId?: string | null;
   credentialOverride?: boolean;
   credentialOverrideReason?: string | null;
+  availabilityOverride?: boolean;
 };
 
 export const SHIFT_REPEAT_WEEK_OPTIONS = [2, 4, 6, 8] as const;

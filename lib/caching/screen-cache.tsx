@@ -389,9 +389,10 @@ export function useScreenFetch() {
         queryKey: key,
         retry: false,
         queryFn: async ({ signal }) => {
+          const timeoutMs = process.env.NODE_ENV === "production" ? 30000 : 60000;
           const response = await fetch(input, {
             ...init,
-            signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
             cache: "no-store",
           });
           if (

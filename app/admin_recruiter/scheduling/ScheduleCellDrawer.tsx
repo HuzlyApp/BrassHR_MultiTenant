@@ -47,6 +47,7 @@ import {
   workerAvatarColor,
   workerInitials,
   type MatchOffRecord,
+  type RankedWorkerMatch,
 } from "@/lib/scheduling/schedule-match";
 
 export type ScheduleCellDrawerTarget = {
@@ -174,6 +175,10 @@ export default function ScheduleCellDrawer({
   const [moreOpen, setMoreOpen] = useState(false);
   const [calloutOpen, setCalloutOpen] = useState(false);
   const [calloutReason, setCalloutReason] = useState("");
+  const [serverMatches, setServerMatches] = useState<RankedWorkerMatch[] | null>(null);
+  const [matchMeta, setMatchMeta] = useState<{ positionLabel: string; poolLabel: string } | null>(null);
+  const [matchesLoading, setMatchesLoading] = useState(false);
+  const [matchesError, setMatchesError] = useState<string | null>(null);
 
   useEffect(() => {
     setActiveId(defaultShiftId);
@@ -206,7 +211,7 @@ export default function ScheduleCellDrawer({
       ? employeeById.get(activeShift.workerId) ?? null
       : null;
 
-  const rankedMatches = useMemo(() => {
+  const fallbackMatches = useMemo(() => {
     if (!activeShift || !findOpen) return [];
     return rankWorkersForShift({
       shift: activeShift,
@@ -219,6 +224,73 @@ export default function ScheduleCellDrawer({
       requiredCredentials,
     });
   }, [activeShift, findOpen, employees, allShifts, offRecords, availability, isSmb, facilityClientId, requiredCredentials]);
+
+  useEffect(() => {
+    if (!activeShift || !findOpen) {
+      setServerMatches(null);
+      setMatchMeta(null);
+      setMatchesError(null);
+      setMatchesLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setMatchesLoading(true);
+    setMatchesError(null);
+    void fetch(`/api/admin/scheduling/eligibility?shiftId=${encodeURIComponent(activeShift.id)}`)
+      .then(async (response) => {
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          positionLabel?: string;
+          poolLabel?: string;
+          matches?: Array<
+            Omit<RankedWorkerMatch, "employee" | "conflict"> & {
+              conflict?: boolean;
+              employee: RankedWorkerMatch["employee"];
+            }
+          >;
+        };
+        if (!response.ok) throw new Error(data.error || "Failed to rank workers.");
+        if (cancelled) return;
+        if (!Array.isArray(data.matches)) throw new Error("Failed to rank workers.");
+        const mapped = data.matches.map((match) => ({
+          ...match,
+          conflict: match.conflict
+            ? ({
+                id: "conflict",
+                workerId: match.employee.id,
+                workDate: activeShift.workDate,
+                startTime: activeShift.startTime,
+                endTime: activeShift.endTime,
+                title: activeShift.title,
+                facilityId: activeShift.facilityId,
+                facility: activeShift.facility,
+                departmentId: activeShift.departmentId,
+                department: activeShift.department,
+                ratePerHour: null,
+                notes: null,
+              } satisfies RankedWorkerMatch["conflict"])
+            : null,
+        }));
+        setServerMatches(mapped as RankedWorkerMatch[]);
+        setMatchMeta({
+          positionLabel: data.positionLabel || activeShift.title,
+          poolLabel: data.poolLabel || (isSmb ? "your team" : "agency pool"),
+        });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setServerMatches(null);
+        setMatchesError(error instanceof Error ? error.message : "Failed to rank workers.");
+      })
+      .finally(() => {
+        if (!cancelled) setMatchesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeShift, findOpen, isSmb]);
+
+  const rankedMatches = serverMatches ?? fallbackMatches;
 
   const eligibleMatches = rankedMatches.filter((item) => !item.blocked);
   const visibleMatches = showAllMatches ? rankedMatches : eligibleMatches.slice(0, 3);
@@ -384,6 +456,11 @@ export default function ScheduleCellDrawer({
                       {activeBadge.label}
                     </span>
                   ) : null}
+                  {activeShift.confirmationRequestedAt && activeStatus === "unconfirmed" ? (
+                    <span className="rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
+                      Confirmation requested
+                    </span>
+                  ) : null}
                   {activeShift.openShift ? (
                     <span className="rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold capitalize text-[#1D4ED8]">
                       Open: {activeShift.openShift.state}
@@ -524,6 +601,20 @@ export default function ScheduleCellDrawer({
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
                       Mark confirmed
+                    </button>
+                  ) : null}
+                  {onTransitionStatus &&
+                  isShiftFilled(activeShift) &&
+                  activeStatus === "unconfirmed" &&
+                  !activeShift.confirmationRequestedAt ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onTransitionStatus(activeShift, "request_confirmation")}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 text-xs font-semibold text-[#1D4ED8] transition hover:bg-[#DBEAFE] disabled:opacity-50"
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden />
+                      Request confirmation
                     </button>
                   ) : null}
 
@@ -701,7 +792,7 @@ export default function ScheduleCellDrawer({
                   <div className="mt-2 rounded-[10px] border border-[#E2E8F0] bg-white p-1">
                     {onTransitionStatus && isShiftFilled(activeShift) ? (
                       <>
-                        {activeStatus === "confirmed" ? (
+                        {activeStatus === "unconfirmed" && !activeShift.confirmationRequestedAt ? (
                           <button
                             type="button"
                             disabled={busy}
@@ -709,10 +800,10 @@ export default function ScheduleCellDrawer({
                               setMoreOpen(false);
                               void onTransitionStatus(activeShift, "request_confirmation");
                             }}
-                            className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-xs font-medium text-[#B45309] hover:bg-[#FFFBEB] disabled:opacity-50"
+                            className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-xs font-medium text-[#1D4ED8] hover:bg-[#EFF6FF] disabled:opacity-50"
                           >
-                            <Clock className="h-3.5 w-3.5" aria-hidden />
-                            Mark unconfirmed
+                            <Send className="h-3.5 w-3.5" aria-hidden />
+                            Request confirmation
                           </button>
                         ) : null}
                         <button
@@ -827,14 +918,28 @@ export default function ScheduleCellDrawer({
                       {isShiftFilled(activeShift) ? "Best replacements" : "Best matches"}
                     </h3>
                     <span className="text-xs text-[#64748B]">
-                      {eligibleMatches.length} free of {rankedMatches.length}
+                      {rankedMatches.length} {matchMeta?.positionLabel || positionAbbreviation(activeShift.title)} ·{" "}
+                      {matchMeta?.poolLabel || (isSmb ? "your team" : "agency pool")}
                     </span>
                   </div>
 
-                  {visibleMatches.length === 0 ? (
+                  {matchesError ? (
+                    <p className="text-[11px] text-[#B45309]">Live ranking was unavailable, showing the loaded week instead.</p>
+                  ) : null}
+                  {matchesLoading && visibleMatches.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center text-xs text-[#64748B]">
-                      No employees are free without conflicts. Click{" "}
-                      <b>Show all ({rankedMatches.length})</b> to inspect conflicts or time off.
+                      Ranking eligible {isSmb ? "employees" : "workers"}…
+                    </div>
+                  ) : visibleMatches.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center text-xs text-[#64748B]">
+                      No one is free and qualified.{" "}
+                      {rankedMatches.length ? (
+                        <>
+                          Click <b>Show all ({rankedMatches.length})</b> to see blocked people and why.
+                        </>
+                      ) : (
+                        "Post it as an open shift so anyone eligible can claim it."
+                      )}
                     </div>
                   ) : (
                     visibleMatches.map((match, index) => {
@@ -904,7 +1009,17 @@ export default function ScheduleCellDrawer({
                             ) : (
                               <button
                                 type="button"
-                                disabled={busy || match.blocked}
+                                disabled={
+                                  busy ||
+                                  (match.blocked &&
+                                    !(
+                                      match.availabilityLabel === "Unavailable" &&
+                                      !match.onTimeOff &&
+                                      !match.conflict &&
+                                      match.credentialOk &&
+                                      match.qualificationOk
+                                    ))
+                                }
                                 onClick={() => void onAssignWorker(activeShift, match.employee.id)}
                                 style={match.blocked ? undefined : { backgroundColor: BRAND_PRIMARY }}
                                 className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-[7px] px-2.5 text-xs font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[#CBD5E1]"
@@ -929,17 +1044,26 @@ export default function ScheduleCellDrawer({
                           </button>
 
                           {whyOpen ? (
-                            <div className="mt-2 grid grid-cols-3 gap-1.5 text-[11px]">
+                            <div
+                              className={`mt-2 grid gap-1.5 text-[11px] ${isSmb ? "grid-cols-4" : "grid-cols-5"}`}
+                            >
                               <div className="rounded-[8px] bg-[#F8FAFC] p-1.5">
                                 <div className="text-[9.5px] font-semibold uppercase text-[#64748B]">
-                                  Role
+                                  {isSmb ? "Training" : "Clearance"}
                                 </div>
                                 <div
-                                  className={`font-bold ${
-                                    match.roleMatches ? "text-[#047857]" : "text-[#C2410C]"
+                                  className={`truncate font-bold ${
+                                    match.credentialOk && match.qualificationOk ? "text-[#047857]" : "text-[#B91C1C]"
                                   }`}
+                                  title={`${match.qualificationLabel}. ${match.credentialLabel}`}
                                 >
-                                  {match.roleMatches ? "Matched" : match.employee.jobRole || "Other"}
+                                  {match.credentialOk && match.qualificationOk
+                                    ? match.requiredCredentials.length
+                                      ? `${match.requiredCredentials[0]} ✓`
+                                      : "Qualified"
+                                    : !match.credentialOk
+                                      ? match.credentialLabel
+                                      : match.qualificationLabel}
                                 </div>
                               </div>
                               <div className="rounded-[8px] bg-[#F8FAFC] p-1.5">
@@ -948,14 +1072,10 @@ export default function ScheduleCellDrawer({
                                 </div>
                                 <div
                                   className={`truncate font-bold ${
-                                    match.blocked ? "text-[#B91C1C]" : "text-[#047857]"
+                                    match.availabilityLabel === "Free" ? "text-[#047857]" : "text-[#B91C1C]"
                                   }`}
                                 >
-                                  {match.onTimeOff
-                                    ? match.timeOffLabel || "Time off"
-                                    : match.conflict
-                                      ? "Conflict"
-                                      : "Free"}
+                                  {match.availabilityLabel || (match.conflict ? "Conflict" : "Free")}
                                 </div>
                               </div>
                               <div className="rounded-[8px] bg-[#F8FAFC] p-1.5">
@@ -966,38 +1086,52 @@ export default function ScheduleCellDrawer({
                                   className={`font-bold ${
                                     match.projectedOvertime > 0
                                       ? "text-[#B91C1C]"
-                                      : match.weeklyHours >= 36
+                                      : (match.projectedHours ?? match.weeklyHours) >= 36
                                         ? "text-[#C2410C]"
                                         : "text-[#047857]"
                                   }`}
                                 >
                                   {match.projectedOvertime > 0
                                     ? `+${match.projectedOvertime}h OT`
-                                    : `${match.weeklyHours}h week`}
+                                    : (match.projectedHours ?? match.weeklyHours) >= 36
+                                      ? `Near · ${match.projectedHours ?? match.weeklyHours}h`
+                                      : `${match.projectedHours ?? match.weeklyHours}h week`}
                                 </div>
                               </div>
+                              {!isSmb ? (
+                                <div className="rounded-[8px] bg-[#F8FAFC] p-1.5">
+                                  <div className="text-[9.5px] font-semibold uppercase text-[#64748B]">
+                                    Distance
+                                  </div>
+                                  <div
+                                    className={`font-bold ${
+                                      match.distanceMiles == null
+                                        ? "text-[#64748B]"
+                                        : match.distanceMiles <= 15
+                                          ? "text-[#047857]"
+                                          : match.distanceMiles <= 30
+                                            ? "text-[#C2410C]"
+                                            : "text-[#B91C1C]"
+                                    }`}
+                                  >
+                                    {match.distanceMiles == null ? "—" : `${match.distanceMiles} mi`}
+                                  </div>
+                                </div>
+                              ) : null}
                               <div className="rounded-[8px] bg-[#F8FAFC] p-1.5">
                                 <div className="text-[9.5px] font-semibold uppercase text-[#64748B]">
-                                  {isSmb ? "Location training" : "Client clearance"}
+                                  {isSmb ? "Attendance" : "Reliability"}
                                 </div>
                                 <div
-                                  className={`truncate font-bold ${
-                                    match.qualificationOk ? "text-[#047857]" : "text-[#B45309]"
+                                  className={`font-bold ${
+                                    ((isSmb
+                                      ? match.employee.attendanceScore
+                                      : match.employee.reliabilityScore) ?? 80) >= 95
+                                      ? "text-[#047857]"
+                                      : "text-[#C2410C]"
                                   }`}
                                 >
-                                  {match.qualificationLabel}
-                                </div>
-                              </div>
-                              <div className="col-span-2 rounded-[8px] bg-[#F8FAFC] p-1.5">
-                                <div className="text-[9.5px] font-semibold uppercase text-[#64748B]">
-                                  Credentials
-                                </div>
-                                <div
-                                  className={`truncate font-bold ${
-                                    match.credentialOk ? "text-[#047857]" : "text-[#B91C1C]"
-                                  }`}
-                                >
-                                  {match.credentialLabel}
+                                  {(isSmb ? match.employee.attendanceScore : match.employee.reliabilityScore) ?? 80}
                                 </div>
                               </div>
                             </div>
@@ -1015,7 +1149,7 @@ export default function ScheduleCellDrawer({
                       className="mx-auto block cursor-pointer py-1 text-xs font-semibold hover:underline"
                     >
                       {showAllMatches
-                        ? "Show top matches only"
+                        ? "Show top 3 only"
                         : `Show all (${rankedMatches.length})`}
                     </button>
                   ) : null}

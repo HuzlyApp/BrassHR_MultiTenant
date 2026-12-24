@@ -2,8 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { notifyPublishedScheduleWorkers, type PublishNotifyResult } from "./schedule-publish-notify";
 import {
   changeMatchesScope,
+  collapsePublishNotifications,
   formatPublishDay,
   formatPublishRange,
+  isLiveScheduleAction,
   notifyWorkerIdsForChange,
   type PublishChangeReview,
   type PublishReviewPayload,
@@ -130,7 +132,11 @@ async function loadUnpublishedChangeRows(
     .lte("work_date", endDate)
     .order("created_at", { ascending: true })
     .limit(300);
-  if (!withWorkers.error) return (withWorkers.data ?? []) as ChangeRow[];
+  if (!withWorkers.error) {
+    return ((withWorkers.data ?? []) as ChangeRow[]).filter(
+      (row) => !isLiveScheduleAction(row.summary, row.previous_worker_id)
+    );
+  }
   if (!isMissingColumnError(withWorkers.error)) throw withWorkers.error;
 
   const fallback = await supabase
@@ -143,7 +149,7 @@ async function loadUnpublishedChangeRows(
     .order("created_at", { ascending: true })
     .limit(300);
   if (fallback.error) throw fallback.error;
-  return (fallback.data ?? []) as ChangeRow[];
+  return ((fallback.data ?? []) as ChangeRow[]).filter((row) => !isLiveScheduleAction(row.summary));
 }
 
 export async function loadPublishReview(
@@ -241,6 +247,7 @@ export async function loadPublishReview(
       departmentName: departmentId ? names.departments.get(departmentId) ?? "Department" : null,
       notifyCount: notifyWorkerIds.length,
       notifyWorkerIds,
+      previousWorkerId,
       synthetic: false,
     };
   });
@@ -264,6 +271,7 @@ export async function loadPublishReview(
       departmentName: shift.department_id ? names.departments.get(shift.department_id) ?? "Department" : null,
       notifyCount: notifyWorkerIds.length,
       notifyWorkerIds,
+      previousWorkerId: null,
       synthetic: true,
     });
   }
@@ -335,9 +343,43 @@ export async function publishScheduleChanges(
   const notifyPush = input.notifyPush !== false;
   const notifySms = input.notifySms === true;
   const notifyEmail = input.notifyEmail !== false;
-  const notifyWorkerIds = [
-    ...new Set(selected.flatMap((change) => (change.notifyCount > 0 ? change.notifyWorkerIds : []))),
-  ];
+  const selectedShiftIdsForNotify = [...selectedShiftIds];
+  const currentWorkerByShift = new Map<string, string | null>();
+  if (selectedShiftIdsForNotify.length) {
+    const current = await supabase
+      .from("employee_schedule_shifts")
+      .select("id, worker_id")
+      .eq("tenant_id", tenantId)
+      .in("id", selectedShiftIdsForNotify);
+    if (current.error) throw current.error;
+    const found = new Set(((current.data ?? []) as Array<{ id: string; worker_id: string | null }>).map((row) => row.id));
+    const missing = selected.filter((change) => change.shiftId && !found.has(change.shiftId) && change.changeType !== "removed");
+    if (missing.length) {
+      throw new Error("Some selected changes are no longer valid because the shift was deleted.");
+    }
+    for (const row of (current.data ?? []) as Array<{ id: string; worker_id: string | null }>) {
+      currentWorkerByShift.set(row.id, row.worker_id);
+    }
+  }
+
+  const previousWorkerByShift = new Map<string, string | null>();
+  for (const change of selected) {
+    if (!change.shiftId || previousWorkerByShift.has(change.shiftId)) continue;
+    if (change.previousWorkerId) {
+      previousWorkerByShift.set(change.shiftId, change.previousWorkerId);
+      continue;
+    }
+    // No recorded previous worker: an assignment from open started unassigned.
+    const startedOpen = selected.some(
+      (item) => item.shiftId === change.shiftId && (item.changeType === "assigned" || item.changeType === "added")
+    );
+    previousWorkerByShift.set(
+      change.shiftId,
+      startedOpen ? null : (currentWorkerByShift.get(change.shiftId) ?? null)
+    );
+  }
+
+  const notifyWorkerIds = collapsePublishNotifications(selected, currentWorkerByShift, previousWorkerByShift);
 
   const { data: batch, error: batchError } = await supabase
     .from("schedule_publish_batches")

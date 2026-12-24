@@ -94,57 +94,59 @@ export async function loadOpenShiftMetadataForShifts(
   }
 
   const chunkedIds: string[][] = [];
-  for (let i = 0; i < shiftIds.length; i += 200) {
-    chunkedIds.push(shiftIds.slice(i, i + 200));
+  for (let i = 0; i < shiftIds.length; i += 80) {
+    chunkedIds.push(shiftIds.slice(i, i + 80));
   }
 
   const openRows: OpenShiftDbRow[] = [];
   const claimRows: ShiftClaimRow[] = [];
   const offerRows: ShiftOfferRow[] = [];
 
-  for (const chunk of chunkedIds) {
-    const [openRes, claimRes, offerRes] = await Promise.all([
-      supabase
-        .from("schedule_open_shifts")
-        .select(
-          "id, shift_id, group_id, pickup_rule, incentive_amount, incentive_label, claim_deadline, state, notified_worker_ids, notified_at, posted_at, closed_at, notes",
-        )
-        .eq("tenant_id", tenantId)
-        .in("shift_id", chunk),
-      supabase
-        .from("schedule_shift_claims")
-        .select("id, open_shift_id, shift_id, worker_id, status, note, decision_note, decided_at, created_at")
-        .eq("tenant_id", tenantId)
-        .in("shift_id", chunk)
-        .eq("status", "pending")
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("schedule_shift_offers")
-        .select("id, shift_id, worker_id, offer_batch_id, mode, status, message, expires_at, responded_at, created_at")
-        .eq("tenant_id", tenantId)
-        .in("shift_id", chunk)
-        .in("status", ["sent", "accepted", "declined"])
-        .order("created_at", { ascending: false }),
-    ]);
+  await Promise.all(
+    chunkedIds.map(async (chunk) => {
+      const [openRes, claimRes, offerRes] = await Promise.all([
+        supabase
+          .from("schedule_open_shifts")
+          .select(
+            "id, shift_id, group_id, pickup_rule, incentive_amount, incentive_label, claim_deadline, state, notified_worker_ids, notified_at, posted_at, closed_at, notes",
+          )
+          .eq("tenant_id", tenantId)
+          .in("shift_id", chunk),
+        supabase
+          .from("schedule_shift_claims")
+          .select("id, open_shift_id, shift_id, worker_id, status, note, decision_note, decided_at, created_at")
+          .eq("tenant_id", tenantId)
+          .in("shift_id", chunk)
+          .eq("status", "pending")
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("schedule_shift_offers")
+          .select("id, shift_id, worker_id, offer_batch_id, mode, status, message, expires_at, responded_at, created_at")
+          .eq("tenant_id", tenantId)
+          .in("shift_id", chunk)
+          .in("status", ["sent", "accepted", "declined"])
+          .order("created_at", { ascending: false }),
+      ]);
 
-    if (!openRes.error) {
-      openRows.push(...((openRes.data ?? []) as OpenShiftDbRow[]));
-    } else if (!isSchedulingRelationMissing(openRes.error)) {
-      throw openRes.error;
-    }
+      if (!openRes.error) {
+        openRows.push(...((openRes.data ?? []) as OpenShiftDbRow[]));
+      } else if (!isSchedulingRelationMissing(openRes.error)) {
+        throw openRes.error;
+      }
 
-    if (!claimRes.error) {
-      claimRows.push(...((claimRes.data ?? []) as ShiftClaimRow[]));
-    } else if (!isSchedulingRelationMissing(claimRes.error)) {
-      throw claimRes.error;
-    }
+      if (!claimRes.error) {
+        claimRows.push(...((claimRes.data ?? []) as ShiftClaimRow[]));
+      } else if (!isSchedulingRelationMissing(claimRes.error)) {
+        throw claimRes.error;
+      }
 
-    if (!offerRes.error) {
-      offerRows.push(...((offerRes.data ?? []) as ShiftOfferRow[]));
-    } else if (!isSchedulingRelationMissing(offerRes.error)) {
-      throw offerRes.error;
-    }
-  }
+      if (!offerRes.error) {
+        offerRows.push(...((offerRes.data ?? []) as ShiftOfferRow[]));
+      } else if (!isSchedulingRelationMissing(offerRes.error)) {
+        throw offerRes.error;
+      }
+    }),
+  );
 
   for (const row of openRows) {
     openShiftByShiftId.set(row.shift_id, mapOpenShiftRow(row));

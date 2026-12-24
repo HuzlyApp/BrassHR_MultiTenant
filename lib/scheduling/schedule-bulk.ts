@@ -10,6 +10,8 @@ import {
   type PositionRequiredCredential,
 } from "@/lib/scheduling/employee-schedule";
 import { evaluateWorkerEligibilityForShift } from "@/lib/scheduling/eligibility-service";
+import { availabilityFitForShift } from "@/lib/scheduling/schedule-availability";
+import type { ScheduleWorkerAvailability } from "@/lib/scheduling/employee-schedule";
 import {
   coverageCellKey,
   isShiftFilled,
@@ -161,8 +163,8 @@ export function pickAutoFillWorker(
       }, 0);
     const maxHours = employee.maxHoursPerWeek ?? availabilityByWorker.get(employee.id)?.maxHoursPerWeek ?? 40;
     if (weeklyHours + 0.01 > maxHours) continue;
-    const record = availabilityByWorker.get(employee.id);
-    if (record?.unavailableDates.includes(shift.workDate.slice(0, 10))) continue;
+    const record = availabilityByWorker.get(employee.id) as ScheduleWorkerAvailability | undefined;
+    if (availabilityFitForShift(record, shift).fit !== "available") continue;
     return employee.id;
   }
   return null;

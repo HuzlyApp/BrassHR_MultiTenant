@@ -52,7 +52,7 @@ describe("SchedulePublishModal", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
-        if (String(url).includes("/api/admin/scheduling/publish") && (!init || init.method !== "POST")) {
+        if (String(url).includes("/api/admin/scheduling/changes") && (!init || init.method !== "POST")) {
           return { ok: true, json: async () => review };
         }
         return {

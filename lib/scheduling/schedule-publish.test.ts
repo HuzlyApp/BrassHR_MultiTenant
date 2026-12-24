@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   changeMatchesScope,
+  collapsePublishNotifications,
   formatPublishDay,
   formatPublishRange,
+  isLiveScheduleAction,
   notifyWorkerIdsForChange,
   tallyPublishChanges,
 } from "./schedule-publish-shared";
@@ -42,5 +44,24 @@ describe("schedule publish review", () => {
         { changeType: "edited" },
       ])
     ).toEqual({ add: 1, assign: 2, remove: 1, other: 1 });
+  });
+
+  it("does not notify a worker assigned and unassigned in the same unpublished batch", () => {
+    const notified = collapsePublishNotifications(
+      [
+        { shiftId: "s1", changeType: "assigned", notifyWorkerIds: ["w1"] },
+        { shiftId: "s1", changeType: "unassigned", notifyWorkerIds: ["w1"] },
+      ],
+      new Map([["s1", null]]),
+      new Map([["s1", null]])
+    );
+    expect(notified).toEqual([]);
+  });
+
+  it("treats open-shift alerts and confirmation requests as live actions", () => {
+    expect(isLiveScheduleAction("Notified 3 eligible workers for open RN shift")).toBe(true);
+    expect(isLiveScheduleAction("Posted RN open shift (auto-confirm)")).toBe(true);
+    expect(isLiveScheduleAction("Confirmation requested for RN")).toBe(true);
+    expect(isLiveScheduleAction("Assigned a worker to RN")).toBe(false);
   });
 });

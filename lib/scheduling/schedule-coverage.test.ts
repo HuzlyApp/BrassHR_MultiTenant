@@ -246,9 +246,9 @@ describe("rankWorkersForShift", () => {
       shifts: existing,
       offRecords: [],
     });
-    expect(ranked.map((r) => r.employee.id)).toEqual(["w1", "w3", "w2"]);
+    expect(ranked.map((r) => r.employee.id)).toEqual(["w1", "w2"]);
     expect(ranked[0].blocked).toBe(false);
-    expect(ranked[2].blocked).toBe(true);
+    expect(ranked[1].blocked).toBe(true);
   });
 
   it("excludes the worker who called out from replacement suggestions", () => {
@@ -263,5 +263,121 @@ describe("rankWorkersForShift", () => {
       offRecords: [],
     });
     expect(ranked.map((r) => r.employee.id)).toEqual(["w2"]);
+  });
+
+  it("scores a Staffing match with the FSD reliability, distance and overtime weights", () => {
+    const target = shift({
+      id: "score-1",
+      workDate: "2026-12-10",
+      startTime: "07:00",
+      endTime: "15:00",
+      title: "Registered Nurse",
+    });
+    const ranked = rankWorkersForShift({
+      shift: target,
+      employees: [
+        {
+          id: "w1",
+          name: "Keisha Brooks",
+          jobRole: "Registered Nurse",
+          jobId: null,
+          reliabilityScore: 97,
+        },
+      ],
+      shifts: [
+        target,
+        shift({ id: "h1", workerId: "w1", workDate: "2026-12-08", startTime: "07:00", endTime: "15:00" }),
+        shift({ id: "h2", workerId: "w1", workDate: "2026-12-09", startTime: "07:00", endTime: "15:00" }),
+        shift({ id: "h3", workerId: "w1", workDate: "2026-12-11", startTime: "07:00", endTime: "15:00" }),
+      ],
+      offRecords: [],
+      isSmb: false,
+      distanceMilesByWorkerId: { w1: 6 },
+    });
+    expect(ranked[0]?.projectedHours).toBe(32);
+    expect(ranked[0]?.score).toBe(95);
+    expect(ranked[0]?.blocked).toBe(false);
+  });
+
+  it("lowers a partially available worker by the 0.6 availability factor", () => {
+    const target = shift({
+      id: "partial-1",
+      workDate: "2026-12-18",
+      startTime: "14:00",
+      endTime: "22:00",
+      title: "Registered Nurse",
+    });
+    const employee = {
+      id: "w1",
+      name: "Keisha Brooks",
+      jobRole: "Registered Nurse",
+      jobId: null,
+      reliabilityScore: 97,
+    };
+    const full = rankWorkersForShift({
+      shift: target,
+      employees: [employee],
+      shifts: [target],
+      offRecords: [],
+      isSmb: false,
+      distanceMilesByWorkerId: { w1: 6 },
+    });
+    const days = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+      weekday,
+      morning: true,
+      afternoon: weekday !== 5,
+      evening: true,
+      overnight: true,
+    }));
+    const partial = rankWorkersForShift({
+      shift: target,
+      employees: [employee],
+      shifts: [target],
+      offRecords: [],
+      isSmb: false,
+      distanceMilesByWorkerId: { w1: 6 },
+      availability: [{ workerId: "w1", maxHoursPerWeek: 40, days, unavailableDates: [] }],
+    });
+    expect(partial[0]?.blocked).toBe(false);
+    expect(partial[0]?.eligibleToNotify).toBe(false);
+    expect(partial[0]?.score).toBe(Math.round((full[0]?.score ?? 0) * 0.6));
+    expect(partial[0]?.summaryLine).toMatch(/Unavailable Fri/);
+  });
+});
+
+describe("availability conflict attention", () => {
+  it("adds an availability conflict for a published assigned shift and hides it after keep assigned", () => {
+    const assigned = shift({
+      id: "av1",
+      workerId: "w1",
+      workDate: "2026-12-11",
+      startTime: "14:00",
+      endTime: "22:00",
+      status: "confirmed",
+      isPublished: true,
+    });
+    const days = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+      weekday,
+      morning: true,
+      afternoon: weekday !== 5,
+      evening: true,
+      overnight: true,
+    }));
+    const items = computeScheduleAttentionItems({
+      referenceNow: new Date("2026-12-10T12:00:00Z"),
+      employees: [{ id: "w1", name: "Alice RN" }],
+      shifts: [assigned],
+      availability: [{ workerId: "w1", maxHoursPerWeek: 40, days, unavailableDates: [] }],
+    });
+    expect(items[0]?.category).toBe("availability_conflict");
+    expect(items[0]?.primaryLabel).toBe("Find replacement");
+    const kept = computeScheduleAttentionItems({
+      referenceNow: new Date("2026-12-10T12:00:00Z"),
+      employees: [{ id: "w1", name: "Alice RN" }],
+      shifts: [assigned],
+      availability: [{ workerId: "w1", maxHoursPerWeek: 40, days, unavailableDates: [] }],
+      availabilityKeeps: [{ shiftId: "av1", workerId: "w1", workDate: "2026-12-11", startTime: "14:00", endTime: "22:00" }],
+    });
+    expect(kept).toEqual([]);
   });
 });

@@ -35,6 +35,7 @@ import type {
   WorkerScheduleEvent,
   WorkerScheduleEventKind,
 } from "@/lib/applicant-portal/load-worker-month-schedule";
+import { WorkerAvailabilityPanel } from "./WorkerAvailabilityPanel";
 
 type CalendarLayout = "month" | "list";
 
@@ -197,6 +198,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
   const [nextShift, setNextShift] = useState<WorkerMonthSchedulePayload["nextShift"]>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
   const monthOptions = useMemo(() => buildMonthOptions(new Date()), []);
   const [year, month] = useMemo(() => {
@@ -319,6 +321,27 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
     );
 
   const activeSelected = selectedDate ?? todayDate;
+  const selectedEvents = eventsByDate.get(activeSelected) ?? [];
+
+  const confirmShift = async (shiftId: string) => {
+    setConfirmingId(shiftId);
+    setError(null);
+    try {
+      const headers = await authHeaders();
+      if (!headers) throw new Error("You need to sign in again.");
+      const response = await fetch(`/api/applicant-portal/schedule/shifts/${encodeURIComponent(shiftId)}/confirm`, {
+        method: "POST",
+        headers,
+      });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(payload.error || "Could not confirm this shift.");
+      await loadSchedule();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not confirm this shift.");
+    } finally {
+      setConfirmingId(null);
+    }
+  };
 
   return (
     <div className={`${WORKER_PORTAL_PAGE_PAD_CLASS} pb-8`}>
@@ -450,6 +473,40 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           />
         )}
 
+        {selectedEvents.some((event) => event.kind === "work") ? (
+          <div className="space-y-2 border-t border-[#E5E7EB] px-4 py-3">
+            {selectedEvents
+              .filter((event) => event.kind === "work")
+              .map((event) => (
+                <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#E5E7EB] px-3 py-2">
+                  <div>
+                    <div className="text-[13px] font-semibold text-[#012352]">
+                      {event.timeRange} · {event.title}
+                    </div>
+                    <div className="text-[12px] text-[#64748B]">
+                      {event.status === "unconfirmed"
+                        ? event.confirmationRequestedAt
+                          ? "Confirmation requested"
+                          : "Unconfirmed"
+                        : "Confirmed"}
+                      {event.facility ? ` · ${event.facility}` : ""}
+                    </div>
+                  </div>
+                  {event.status === "unconfirmed" ? (
+                    <button
+                      type="button"
+                      disabled={confirmingId === event.id}
+                      onClick={() => void confirmShift(event.id)}
+                      className="h-8 cursor-pointer rounded-[8px] bg-[#012352] px-3 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      {confirmingId === event.id ? "Confirming…" : "Confirm"}
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#E5E7EB] px-4 py-3">
           <LegendDot color={WORKED_THEME.legend} label="Worked" />
           <LegendDot color={HOLIDAY_THEME.legend} label="Holiday" />
@@ -457,6 +514,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           <LegendDot color={UPCOMING_WORK_THEME.legend} label="Upcoming work" />
         </div>
       </div>
+      <WorkerAvailabilityPanel />
     </div>
   );
 }

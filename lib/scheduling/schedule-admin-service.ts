@@ -1,8 +1,30 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDaysToIsoDate } from "./employee-schedule";
-import { createEmployeeScheduleShift } from "./employee-schedule-service";
-import { defaultAvailabilityDays } from "./schedule-availability";
-import type { ScheduleAvailabilityDay } from "./employee-schedule";
+import { queryInChunks } from "@/lib/supabase/chunked-in-query";
+import {
+  addDaysToIsoDate,
+  EmployeeScheduleConflictError,
+  type ScheduleAvailabilityDay,
+  type ScheduleUnavailableDate,
+  type ScheduleWorkerAvailability,
+} from "./employee-schedule";
+import { createEmployeeScheduleShift, loadWeekAvailability } from "./employee-schedule-service";
+import { availabilityFitForShift, defaultAvailabilityDays } from "./schedule-availability";
+
+export type AvailabilityDateInput = string | { date?: string; unavailable_date?: string; note?: string | null };
+
+function normalizeUnavailableDates(input: AvailabilityDateInput[] | undefined): ScheduleUnavailableDate[] | undefined {
+  if (!input) return undefined;
+  const seen = new Set<string>();
+  const rows: ScheduleUnavailableDate[] = [];
+  for (const item of input) {
+    const date = (typeof item === "string" ? item : item.date || item.unavailable_date || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || seen.has(date)) continue;
+    seen.add(date);
+    const note = typeof item === "string" ? null : item.note?.trim() ? item.note.trim().slice(0, 200) : null;
+    rows.push({ date, note });
+  }
+  return rows;
+}
 
 export { listUnpublishedChanges, publishScheduleChanges } from "./schedule-publish";
 
@@ -17,7 +39,7 @@ export async function saveWorkerAvailability(
     workerId: string;
     maxHoursPerWeek: number;
     days: ScheduleAvailabilityDay[];
-    unavailableDates?: string[];
+    unavailableDates?: AvailabilityDateInput[];
   }
 ) {
   const maxHours = Math.min(60, Math.max(8, Number(input.maxHoursPerWeek) || 40));
@@ -51,24 +73,186 @@ export async function saveWorkerAvailability(
     .upsert(days, { onConflict: "tenant_id,worker_id,weekday" });
   if (availError) throw availError;
 
-  if (input.unavailableDates) {
+  const unavailable = normalizeUnavailableDates(input.unavailableDates);
+  if (unavailable) {
     const { error: deleteError } = await supabase
       .from("worker_unavailable_dates")
       .delete()
       .eq("tenant_id", tenantId)
       .eq("worker_id", input.workerId);
     if (deleteError) throw deleteError;
-    const rows = input.unavailableDates
-      .map((date) => date.slice(0, 10))
-      .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
-      .map((date) => ({ tenant_id: tenantId, worker_id: input.workerId, unavailable_date: date }));
+    const rows = unavailable.map((item) => ({
+      tenant_id: tenantId,
+      worker_id: input.workerId,
+      unavailable_date: item.date,
+      note: item.note,
+    }));
     if (rows.length) {
       const { error: insertError } = await supabase.from("worker_unavailable_dates").insert(rows);
-      if (insertError) throw insertError;
+      if (insertError) {
+        const withoutNote = rows.map(({ note: _note, ...row }) => {
+          void _note;
+          return row;
+        });
+        const retry = await supabase.from("worker_unavailable_dates").insert(withoutNote);
+        if (retry.error) throw insertError;
+      }
     }
   }
 
-  return { workerId: input.workerId, maxHoursPerWeek: maxHours };
+  return loadWorkerAvailability(supabase, tenantId, input.workerId);
+}
+
+export async function loadWorkerAvailability(
+  supabase: SupabaseClient,
+  tenantId: string,
+  workerId: string,
+): Promise<ScheduleWorkerAvailability & { approvedTimeOff: Array<{ id: string; offType: string; startDate: string; endDate: string }> }> {
+  const [availability] = await loadWeekAvailability(supabase, tenantId, [workerId], "1900-01-01", "2999-12-31");
+  const { data: timeOff, error: timeOffError } = await supabase
+    .from("worker_time_off")
+    .select("id, off_type, start_date, end_date")
+    .eq("tenant_id", tenantId)
+    .eq("worker_id", workerId)
+    .order("start_date", { ascending: true })
+    .limit(50);
+  if (timeOffError && !/does not exist|schema cache|could not find/i.test(timeOffError.message)) {
+    throw timeOffError;
+  }
+  return {
+    workerId,
+    maxHoursPerWeek: availability?.maxHoursPerWeek ?? 40,
+    days: availability?.days ?? defaultAvailabilityDays(),
+    unavailableDates: availability?.unavailableDates ?? [],
+    unavailableDateNotes: availability?.unavailableDateNotes ?? [],
+    approvedTimeOff: ((timeOff ?? []) as Array<{
+      id: string;
+      off_type?: string | null;
+      start_date: string;
+      end_date: string;
+    }>).map((row) => ({
+      id: row.id,
+      offType: row.off_type?.trim() || "Time off",
+      startDate: String(row.start_date).slice(0, 10),
+      endDate: String(row.end_date).slice(0, 10),
+    })),
+  };
+}
+
+export async function assertAvailabilityAssignment(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: {
+    workerId: string | null | undefined;
+    workDate: string;
+    startTime: string;
+    endTime: string;
+    availabilityOverride?: boolean;
+    actorUserId?: string | null;
+    shiftId?: string | null;
+  },
+) {
+  const workerId = input.workerId?.trim();
+  if (!workerId) return;
+  const [availability] = await loadWeekAvailability(
+    supabase,
+    tenantId,
+    [workerId],
+    input.workDate.slice(0, 10),
+    input.workDate.slice(0, 10),
+  );
+  const fit = availabilityFitForShift(availability, input);
+  if (fit.fit === "available") return;
+  const { data: worker } = await supabase
+    .from("workers")
+    .select("first_name")
+    .eq("tenant_id", tenantId)
+    .eq("id", workerId)
+    .maybeSingle();
+  const firstName = String((worker as { first_name?: string | null } | null)?.first_name ?? "").trim() || "This worker";
+  if (!input.availabilityOverride) {
+    throw new EmployeeScheduleConflictError(
+      `${firstName} is unavailable at this time (set by worker)`,
+      "AVAILABILITY_WARNING",
+    );
+  }
+  try {
+    await supabase.from("analytics_audit_logs").insert({
+      tenant_id: tenantId,
+      actor_user_id: input.actorUserId ?? null,
+      action: "availability.override",
+      resource_type: "employee_schedule_shift",
+      resource_id: input.shiftId ?? workerId,
+      metadata: {
+        workerId,
+        workDate: input.workDate.slice(0, 10),
+        startTime: input.startTime,
+        endTime: input.endTime,
+        reason: fit.reason,
+      },
+    });
+  } catch {
+    // Audit must not block a confirmed assignment override.
+  }
+}
+
+export async function keepAvailabilityAssignment(
+  supabase: SupabaseClient,
+  tenantId: string,
+  shiftId: string,
+  actorUserId?: string | null,
+) {
+  const { data: shift, error } = await supabase
+    .from("employee_schedule_shifts")
+    .select("id, worker_id, work_date, start_time, end_time")
+    .eq("tenant_id", tenantId)
+    .eq("id", shiftId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!shift?.worker_id) throw new Error("Shift not found.");
+  const { error: auditError } = await supabase.from("analytics_audit_logs").insert({
+    tenant_id: tenantId,
+    actor_user_id: actorUserId ?? null,
+    action: "availability.keep_assigned",
+    resource_type: "employee_schedule_shift",
+    resource_id: shift.id,
+    metadata: {
+      workerId: shift.worker_id,
+      workDate: String(shift.work_date).slice(0, 10),
+      startTime: String(shift.start_time).slice(0, 5),
+      endTime: String(shift.end_time).slice(0, 5),
+    },
+  });
+  if (auditError) throw auditError;
+  return { ok: true, shiftId: shift.id };
+}
+
+export async function loadAvailabilityKeeps(
+  supabase: SupabaseClient,
+  tenantId: string,
+  shiftIds: string[],
+): Promise<Array<{ shiftId: string; workerId: string; workDate: string; startTime: string; endTime: string }>> {
+  if (!shiftIds.length) return [];
+  type AuditRow = { resource_id?: string | null; metadata?: Record<string, unknown> | null };
+  const { data, error } = await queryInChunks<AuditRow>(shiftIds, (chunk) =>
+    supabase
+      .from("analytics_audit_logs")
+      .select("resource_id, metadata")
+      .eq("tenant_id", tenantId)
+      .eq("action", "availability.keep_assigned")
+      .in("resource_id", chunk)
+      .limit(500)
+  );
+  if (error) return [];
+  return (data ?? [])
+    .map((row) => ({
+      shiftId: String(row.resource_id ?? ""),
+      workerId: String(row.metadata?.workerId ?? ""),
+      workDate: String(row.metadata?.workDate ?? "").slice(0, 10),
+      startTime: String(row.metadata?.startTime ?? "").slice(0, 5),
+      endTime: String(row.metadata?.endTime ?? "").slice(0, 5),
+    }))
+    .filter((row) => row.shiftId);
 }
 
 export async function saveFacilityWeeklyBudget(
@@ -222,18 +406,35 @@ export async function applyScheduleTemplate(
   if (rowError) throw rowError;
 
   const keepWorkers = input.keepWorkers ?? template.keep_workers;
+  const keptWorkerIds = keepWorkers
+    ? [...new Set((rows ?? []).map((row) => row.worker_id).filter((id): id is string => Boolean(id)))]
+    : [];
+  const availability = keptWorkerIds.length
+    ? await loadWeekAvailability(supabase, tenantId, keptWorkerIds, input.start, addDaysToIsoDate(input.start, 13))
+    : [];
+  const availabilityByWorker = new Map(availability.map((item) => [item.workerId, item]));
   let created = 0;
   for (const row of rows ?? []) {
+    const workDate = addDaysToIsoDate(input.start, row.day_offset);
+    const startTime = String(row.start_time).slice(0, 5);
+    const endTime = String(row.end_time).slice(0, 5);
+    const keptWorker =
+      keepWorkers &&
+      row.worker_id &&
+      availabilityFitForShift(availabilityByWorker.get(row.worker_id), { workDate, startTime, endTime }).fit === "available"
+        ? row.worker_id
+        : null;
     await createEmployeeScheduleShift(supabase, tenantId, {
       title: row.title,
       facilityId: row.facility_id,
       departmentId: row.department_id,
-      workerId: keepWorkers ? row.worker_id : null,
-      workDate: addDaysToIsoDate(input.start, row.day_offset),
-      startTime: String(row.start_time).slice(0, 5),
-      endTime: String(row.end_time).slice(0, 5),
+      workerId: keptWorker,
+      workDate,
+      startTime,
+      endTime,
       unpaidBreakMinutes: row.unpaid_break_minutes ?? 0,
       tags: row.tags ?? [],
+      availabilityOverride: true,
     });
     created += 1;
   }
