@@ -3,7 +3,22 @@ import {
   validateExtractedResumeText,
   validateResumeUploadBytes,
   validateResumeUploadFile,
+  resolveResumeContentType,
 } from "@/lib/resume/validate-resume-upload";
+
+describe("resume MIME inference", () => {
+  it.each([
+    ["Resume.DOCX", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ["resume.pdf", "application/pdf"], ["resume.txt", "text/plain"], ["resume.rtf", "application/rtf"],
+    ["resume.bin", "application/octet-stream"],
+  ])("infers MIME for %s", (name, expected) => {
+    expect(resolveResumeContentType({ name })).toBe(expected);
+    expect(resolveResumeContentType({ name, type: "application/octet-stream" })).toBe(expected);
+  });
+  it("preserves an explicit MIME type", () => {
+    expect(resolveResumeContentType({ name: "resume.docx", type: "application/pdf" })).toBe("application/pdf");
+  });
+});
 
 describe("validateResumeUploadFile", () => {
   it("accepts exactly 5 MB and rejects one byte over", () => {

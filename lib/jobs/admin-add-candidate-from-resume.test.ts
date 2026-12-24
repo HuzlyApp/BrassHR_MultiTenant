@@ -74,6 +74,13 @@ describe("resolveAdminCandidateIdentity", () => {
 });
 
 describe("prepareResumeCandidate", () => {
+  it.each([undefined, "application/octet-stream"])("infers DOCX storage MIME for %s", async (type) => {
+    grokParseResumeCachedMock.mockResolvedValue(PARTIAL_PARSE);
+    extractResumeTextFromUploadMock.mockResolvedValue(READABLE_RESUME);
+    const result = await prepareResumeCandidate({ resumeFile: new File(["PK\x03\x04docx"], "Resume.DOCX", { type }) });
+    expect(result.resumeContentType).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(result.resumeFileType).toBe("docx");
+  });
   it.each(["empty", "unavailable", "local"])("extracts the uploaded applicant name after Page 1 when AI is %s", async (mode) => {
     if (mode === "unavailable") grokParseResumeCachedMock.mockRejectedValue(new Error("xAI unavailable"));
     else grokParseResumeCachedMock.mockResolvedValue({});
