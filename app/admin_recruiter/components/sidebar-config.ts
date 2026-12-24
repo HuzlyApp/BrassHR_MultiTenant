@@ -301,6 +301,7 @@ const AUTOMATION_ACTIVE_PREFIXES = [
 ];
 
 export const CLIENTS_ROUTE = "/admin_recruiter/clients";
+export const CLIENT_REQUESTS_ROUTE = "/admin_recruiter/clients/requests";
 export const FACILITIES_ROUTE = "/admin_recruiter/facilities";
 export const ASSIGNMENTS_ROUTE = "/admin_recruiter/assignments";
 
@@ -309,6 +310,12 @@ export const CLIENT_CHILDREN: SidebarLink[] = [
     label: "Clients",
     href: CLIENTS_ROUTE,
     matchPrefixes: [CLIENTS_ROUTE],
+    matchExcludePrefixes: [CLIENT_REQUESTS_ROUTE],
+  },
+  {
+    label: "Client requests",
+    href: CLIENT_REQUESTS_ROUTE,
+    matchPrefixes: [CLIENT_REQUESTS_ROUTE],
   },
   {
     label: "Locations",
@@ -581,7 +588,7 @@ export const CLIENT_SIDEBAR_SECTIONS: SidebarSection[] = [
     href: "#",
     resourceKey: "organization",
     iconType: ICON.clients,
-    matchPrefixes: [CLIENTS_ROUTE, FACILITIES_ROUTE, ASSIGNMENTS_ROUTE],
+    matchPrefixes: [CLIENTS_ROUTE, CLIENT_REQUESTS_ROUTE, FACILITIES_ROUTE, ASSIGNMENTS_ROUTE],
     children: CLIENT_CHILDREN,
   },
   {
@@ -714,10 +721,11 @@ export const GOD_ADMIN_SIDEBAR_SECTIONS: SidebarSection[] = [
     label: "Clients",
     href: "#",
     iconType: ICON.clients,
-    matchPrefixes: ["/godadmin/tenants", "/godadmin", CLIENTS_ROUTE, FACILITIES_ROUTE, ASSIGNMENTS_ROUTE],
+    matchPrefixes: ["/godadmin/tenants", "/godadmin", CLIENTS_ROUTE, CLIENT_REQUESTS_ROUTE, FACILITIES_ROUTE, ASSIGNMENTS_ROUTE],
     children: [
       { label: "All Clients", href: "/godadmin/tenants", matchPrefixes: ["/godadmin/tenants", "/godadmin"] },
-      { label: "Clients", href: CLIENTS_ROUTE, matchPrefixes: [CLIENTS_ROUTE] },
+      { label: "Clients", href: CLIENTS_ROUTE, matchPrefixes: [CLIENTS_ROUTE], matchExcludePrefixes: [CLIENT_REQUESTS_ROUTE] },
+      { label: "Client requests", href: CLIENT_REQUESTS_ROUTE, matchPrefixes: [CLIENT_REQUESTS_ROUTE] },
       { label: "Locations", href: FACILITIES_ROUTE, matchPrefixes: [FACILITIES_ROUTE] },
       { label: "Assignments", href: ASSIGNMENTS_ROUTE, matchPrefixes: [ASSIGNMENTS_ROUTE] },
     ],

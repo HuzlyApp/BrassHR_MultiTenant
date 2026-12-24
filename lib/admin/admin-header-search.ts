@@ -24,6 +24,7 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
   People: ["workforce", "employees", "staff"],
   Workers: ["employees", "active workers", "workforce"],
   Clients: ["organizations", "accounts", "customers"],
+  "Client requests": ["staff requests", "sourcing", "client staffing requests"],
   Facilities: ["locations", "sites", "buildings"],
   Locations: ["facilities", "sites", "buildings"],
   Schedule: ["calendar", "shifts", "who is off"],
