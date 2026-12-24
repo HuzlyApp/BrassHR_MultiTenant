@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache , useScreenState } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -34,10 +36,10 @@ const FACILITY_TABS = [
   { id: "recent" as const, label: "Recent Facilities" },
 ] as const;
 
-export default function NewApplicantFacilityAssignmentsDemoPage() {
+  function NewApplicantFacilityAssignmentsDemoPage() {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [activeFacilityTab, setActiveFacilityTab] = useState<FacilityTab>("potential");
+  const [activeFacilityTab, setActiveFacilityTab] = useScreenState<FacilityTab>("NewApplicantFacilityAssignmentsDemoPage.activeFacilityTab", "potential");
 
   const candidateName = "John Doe";
   const candidateRole = "Licensed Practical Nurse, LPN";
@@ -229,3 +231,5 @@ export default function NewApplicantFacilityAssignmentsDemoPage() {
   );
 }
 
+
+export default withScreenCache("candidates", NewApplicantFacilityAssignmentsDemoPage, null);

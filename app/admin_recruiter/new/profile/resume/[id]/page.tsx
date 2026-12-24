@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -58,7 +60,7 @@ function initials(name: string) {
   return (first + last).toUpperCase();
 }
 
-export default function NewApplicantProfileResumePage() {
+  function NewApplicantProfileResumePage() {
   const pathname = usePathname();
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
@@ -67,9 +69,9 @@ export default function NewApplicantProfileResumePage() {
   const isWorkerRoute = pathname?.startsWith("/admin_recruiter/workers/") ?? false;
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "NewApplicantProfileResumePage.profile");
   const [error, setError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<WorkerProfilePayload | null>(null);
+  const [profile, setProfile] = useScreenState<WorkerProfilePayload | null>("NewApplicantProfileResumePage.profile", null, true);
   const [resumePreviewError, setResumePreviewError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -92,7 +94,7 @@ export default function NewApplicantProfileResumePage() {
       }
     }
     void run();
-  }, [applicantId]);
+  }, [applicantId, setLoading, setProfile]);
 
   const w = profile?.worker;
   const resumePath = profile?.requirements?.resume_path ?? null;
@@ -371,3 +373,5 @@ export default function NewApplicantProfileResumePage() {
     </div>
   );
 }
+
+export default withScreenCache("candidates", NewApplicantProfileResumePage, "NewApplicantProfileResumePage.profile");

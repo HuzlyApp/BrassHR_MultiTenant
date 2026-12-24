@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useAccountData } from "@/app/admin_recruiter/hooks/useAccountData";
 import {
@@ -38,7 +40,7 @@ type SecuritySettingsPanelProps = {
   embedded?: boolean;
 };
 
-export default function SecuritySettingsPanel({ embedded = false }: SecuritySettingsPanelProps) {
+  function SecuritySettingsPanel({ embedded = false }: SecuritySettingsPanelProps) {
   const { user, organization } = useAccountData();
   const codeId = useId();
   const pendingFactorId = useRef<string | null>(null);
@@ -349,3 +351,5 @@ export default function SecuritySettingsPanel({ embedded = false }: SecuritySett
     </section>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof SecuritySettingsPanel>[0]>>("settings", SecuritySettingsPanel, null);

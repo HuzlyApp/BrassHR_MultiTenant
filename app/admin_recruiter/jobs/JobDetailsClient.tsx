@@ -1,4 +1,6 @@
 "use client";
+
+import { withScreenCache, useScreenState, useScreenFetch } from "@/lib/caching/screen-cache";
 import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
 
 import Link from "next/link";
@@ -191,7 +193,8 @@ function CandidateCard({
   );
 }
 
-export default function JobDetailsClient({ jobId }: Props) {
+  function JobDetailsClient({ jobId }: Props) {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const branding = useTenantBranding();
   const { canEdit, edition } = useStaffModuleAccess();
@@ -204,7 +207,7 @@ export default function JobDetailsClient({ jobId }: Props) {
     color: primaryColor,
   };
 
-  const [job, setJob] = useState<JobDetailsRow | null>(null);
+  const [job, setJob] = useScreenState<JobDetailsRow | null>("JobDetailsClient.job", null, true);
   const [pipelineSummary, setPipelineSummary] = useState<JobPipelineSummary | null>(null);
   const [publicJobPath, setPublicJobPath] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -275,7 +278,7 @@ export default function JobDetailsClient({ jobId }: Props) {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [jobId]);
+  }, [jobId, setJob]);
 
   useEffect(() => {
     void load();
@@ -300,7 +303,7 @@ export default function JobDetailsClient({ jobId }: Props) {
     setStatusBusy(true);
     setError("");
     try {
-      const response = await fetch(`/api/admin/jobs/${encodeURIComponent(job.id)}`, {
+      const response = await screenFetch(`/api/admin/jobs/${encodeURIComponent(job.id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: nextStatus }),
@@ -326,7 +329,7 @@ export default function JobDetailsClient({ jobId }: Props) {
   async function loadTeamMembers() {
     setTeamMembersLoading(true);
     try {
-      const response = await fetch("/api/admin/team-members", { cache: "no-store" });
+      const response = await screenFetch("/api/admin/team-members", { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(
@@ -357,7 +360,7 @@ export default function JobDetailsClient({ jobId }: Props) {
     setTagsBusy(true);
     setTagsError(null);
     try {
-      const response = await fetch(`/api/admin/jobs/${encodeURIComponent(job.id)}`, {
+      const response = await screenFetch(`/api/admin/jobs/${encodeURIComponent(job.id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tags: nextTags }),
@@ -383,7 +386,7 @@ export default function JobDetailsClient({ jobId }: Props) {
     setAssignBusy(true);
     setAssignError(null);
     try {
-      const response = await fetch(`/api/admin/jobs/${encodeURIComponent(job.id)}`, {
+      const response = await screenFetch(`/api/admin/jobs/${encodeURIComponent(job.id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ assignee: assigneeUserId }),
@@ -410,7 +413,7 @@ export default function JobDetailsClient({ jobId }: Props) {
     if (!job || statusBusy || !window.confirm("Close this job? It will stop accepting applications.")) return;
     setStatusBusy(true); setActionsOpen(false);
     try {
-      const response = await fetch("/api/admin/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", jobId: job.id }) });
+      const response = await screenFetch("/api/admin/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel", jobId: job.id }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not close job");
       invalidateStaffDetailCache(`/api/admin/jobs/${encodeURIComponent(job.id)}`);
@@ -424,7 +427,7 @@ export default function JobDetailsClient({ jobId }: Props) {
     setDuplicateBusy(true);
     setActionsOpen(false);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/jobs/${encodeURIComponent(job.id)}/duplicate`,
         { method: "POST" }
       );
@@ -451,7 +454,7 @@ export default function JobDetailsClient({ jobId }: Props) {
     setDeleteBusy(true);
     setDeleteError(null);
     try {
-      const response = await fetch("/api/admin/jobs", {
+      const response = await screenFetch("/api/admin/jobs", {
         method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [job.id] }),
       });
       const payload = await response.json().catch(() => ({}));
@@ -1160,3 +1163,5 @@ export default function JobDetailsClient({ jobId }: Props) {
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof JobDetailsClient>[0]>>("jobs", JobDetailsClient, null);

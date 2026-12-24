@@ -1,12 +1,16 @@
 "use client";
 
+import { withScreenCache, useScreenFetch } from "@/lib/caching/screen-cache";
+
+import { ApiQueryError, useApplicationQuery, useInvalidateApplicationResource } from "@/lib/caching/application-query";
+
 import Link from "next/link";
 import { ResourceNotFound } from "@/app/admin_recruiter/components/ResourceNotFound";
 import toast from "react-hot-toast";
 import { ArrowLeft, Building2, MapPin, Phone, Pencil, Archive, RotateCcw, UserRound } from "lucide-react";
 import { validateClientCompanyName } from "@/lib/clients/validation";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 import { parseContactPersonFromAbout } from "@/lib/facilities/address";
 import { detailLoadError, notFoundMessage } from "@/lib/ui/not-found-message";
@@ -44,37 +48,21 @@ function formatClientAddress(client: Client) {
   return [client.address, client.city, client.state, client.zip_code].filter(Boolean).join(", ");
 }
 
-export default function ClientDetailPage() {
+  function ClientDetailPage() {
+  const screenFetch = useScreenFetch();
   const { clientId } = useParams<{ clientId: string }>();
   const { canEdit } = useModulePermission("organization");
-  const [client, setClient] = useState<Client | null>(null);
-  const [facilities, setFacilities] = useState<Facility[]>([]);
+
+  const detail = useApplicationQuery<{ client: Client; facilities?: Facility[] }>("clients", `/api/admin/clients/${encodeURIComponent(clientId)}`);
+  const client = detail.data?.client ?? null;
+  const facilities = useMemo(() => detail.data?.facilities ?? [], [detail.data?.facilities]);
+  const loading = detail.isLoading;
+  const [mutationError, setError] = useState<string | null>(null);
+  const error = mutationError ?? (detail.error ? detailLoadError("Client", detail.error instanceof ApiQueryError ? detail.error.status : 500, detail.error.message) : null);
+  const load = useInvalidateApplicationResource("clients");
   const [name, setName] = useState("");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/admin/clients/${encodeURIComponent(clientId)}`, { cache: "no-store" });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(detailLoadError("Client", response.status, payload.error));
-      setClient(payload.client);
-      setFacilities(payload.facilities ?? []);
-      setName(payload.client.company_name);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not load client.");
-    } finally {
-      setLoading(false);
-    }
-  }, [clientId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const addressLine = useMemo(() => (client ? formatClientAddress(client) : ""), [client]);
   const activeFacilities = useMemo(
@@ -102,15 +90,15 @@ export default function ClientDetailPage() {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/admin/clients/${encodeURIComponent(clientId)}`, {
+      const response = await screenFetch(`/api/admin/clients/${encodeURIComponent(clientId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, companyName: name, expectedUpdatedAt: client.updated_at }),
+        body: JSON.stringify({ action, companyName: action === "edit" ? name : client.company_name, expectedUpdatedAt: client.updated_at }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not update client.");
       setEditing(false);
-      if (payload.client) setClient(payload.client);
+
       await load();
       toast.success(
         action === "edit" ? "Client updated." : action === "archive" ? "Client archived." : "Client restored.",
@@ -350,3 +338,5 @@ export default function ClientDetailPage() {
     </div>
   );
 }
+
+export default withScreenCache("clients", ClientDetailPage, null);

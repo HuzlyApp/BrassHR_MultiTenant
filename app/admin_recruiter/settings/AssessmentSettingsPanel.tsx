@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -429,24 +431,25 @@ function QuestionEditor({
   );
 }
 
-export default function AssessmentSettingsPanel({
+  function AssessmentSettingsPanel({
   professionId: professionIdProp = null,
   professionName: professionNameProp = null,
   embedded = false,
   fullPage = false,
 }: AssessmentSettingsPanelProps) {
+  const screenFetch = useScreenFetch();
   const searchParams = useSearchParams();
   const professionIdFromQuery = searchParams.get("profession")?.trim() || null;
   const professionId = professionIdProp?.trim() || professionIdFromQuery;
   const [professionName, setProfessionName] = useState(professionNameProp?.trim() || "");
-  const [professions, setProfessions] = useState<ProfessionOption[]>([]);
-  const [industries, setIndustries] = useState<IndustryOption[]>([]);
+  const [professions, setProfessions] = useScreenState<ProfessionOption[]>("AssessmentSettingsPanel.professions", [], true);
+  const [industries, setIndustries] = useScreenState<IndustryOption[]>("AssessmentSettingsPanel.industries", [], true);
   const [draftUpdatedAt, setDraftUpdatedAt] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<SkillAssessmentCatalog | null>(null);
-  const [savedCatalog, setSavedCatalog] = useState<SkillAssessmentCatalog | null>(null);
-  const [publishedCatalog, setPublishedCatalog] = useState<SkillAssessmentCatalog | null>(null);
-  const [canManage, setCanManage] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [savedCatalog, setSavedCatalog] = useScreenState<SkillAssessmentCatalog | null>("AssessmentSettingsPanel.savedCatalog", null, true);
+  const [publishedCatalog, setPublishedCatalog] = useScreenState<SkillAssessmentCatalog | null>("AssessmentSettingsPanel.publishedCatalog", null, true);
+  const [canManage, setCanManage] = useScreenState("AssessmentSettingsPanel.canManage", false, true);
+  const [loading, setLoading] = useScreenLoading(true, "AssessmentSettingsPanel.professions");
   const [saving, setSaving] = useState(false);
   const [passingScoreInput, setPassingScoreInput] = useState<string | null>(null);
   const [pointsInput, setPointsInput] = useState<string | null>(null);
@@ -518,8 +521,8 @@ export default function AssessmentSettingsPanel({
     setLoading(true);
     try {
       const [assessmentRes, professionsRes] = await Promise.all([
-        fetch("/api/admin/assessment-settings"),
-        fetch("/api/admin/profession-documents"),
+        screenFetch("/api/admin/assessment-settings"),
+        screenFetch("/api/admin/profession-documents"),
       ]);
       const payload = await assessmentRes.json();
       if (!assessmentRes.ok) throw new Error(payload.error || "Failed to load assessment settings");
@@ -573,7 +576,7 @@ export default function AssessmentSettingsPanel({
     } finally {
       setLoading(false);
     }
-  }, [professionId, professionNameProp]);
+  }, [professionId, professionNameProp, screenFetch, setCanManage, setIndustries, setLoading, setProfessions, setPublishedCatalog, setSavedCatalog]);
 
   useEffect(() => {
     void load();
@@ -618,7 +621,7 @@ export default function AssessmentSettingsPanel({
     if (!catalog || scoreInvalid || pointsInvalid) return;
     setSaving(true);
     try {
-      const response = await fetch("/api/admin/assessment-settings", {
+      const response = await screenFetch("/api/admin/assessment-settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ catalog }),
@@ -646,7 +649,7 @@ export default function AssessmentSettingsPanel({
     if (!catalog || scoreInvalid || pointsInvalid) return;
     setSaving(true);
     try {
-      const response = await fetch("/api/admin/assessment-settings", {
+      const response = await screenFetch("/api/admin/assessment-settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "publish", catalog }),
@@ -1634,3 +1637,5 @@ export default function AssessmentSettingsPanel({
     </section>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof AssessmentSettingsPanel>[0]>>("settings", AssessmentSettingsPanel, "AssessmentSettingsPanel.professions");

@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, Children, isValidElement } from "react";
 import {
   Briefcase,
@@ -183,24 +185,25 @@ function SelectField({
   );
 }
 
-export default function AssessmentListClient() {
+  function AssessmentListClient() {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryProfessionId = searchParams.get("profession")?.trim() || null;
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "AssessmentListClient.professions");
   const [error, setError] = useState<string | null>(null);
-  const [industries, setIndustries] = useState<IndustryOption[]>([]);
-  const [professions, setProfessions] = useState<ProfessionRow[]>([]);
-  const [assessmentLabelByProfession, setAssessmentLabelByProfession] = useState<
+  const [industries, setIndustries] = useScreenState<IndustryOption[]>("AssessmentListClient.industries", [], true);
+  const [professions, setProfessions] = useScreenState<ProfessionRow[]>("AssessmentListClient.professions", [], true);
+  const [assessmentLabelByProfession, setAssessmentLabelByProfession] = useScreenState<
     Record<string, string>
-  >({});
+  >("AssessmentListClient.assessmentLabelByProfession", {}, true);
 
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
-  const [industryFilterKey, setIndustryFilterKey] = useState<string>("all");
-  const [professionFilterId, setProfessionFilterId] = useState<string>("all");
-  const [selectedIndustryKey, setSelectedIndustryKey] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useScreenState("AssessmentListClient.searchInput", "");
+  const [appliedSearch, setAppliedSearch] = useScreenState("AssessmentListClient.appliedSearch", "");
+  const [industryFilterKey, setIndustryFilterKey] = useScreenState<string>("AssessmentListClient.industryFilterKey", "all");
+  const [professionFilterId, setProfessionFilterId] = useScreenState<string>("AssessmentListClient.professionFilterId", "all");
+  const [selectedIndustryKey, setSelectedIndustryKey] = useScreenState<string | null>("AssessmentListClient.selectedIndustryKey", null);
   const [rowMenuId, setRowMenuId] = useState<string | null>(null);
   const rowMenuRef = useRef<HTMLDivElement>(null);
 
@@ -214,8 +217,8 @@ export default function AssessmentListClient() {
     setError(null);
     try {
       const [professionsRes, assessmentRes] = await Promise.all([
-        fetch("/api/admin/profession-documents", { cache: "no-store" }),
-        fetch("/api/admin/assessment-settings", { cache: "no-store" }),
+        screenFetch("/api/admin/profession-documents", { cache: "no-store" }),
+        screenFetch("/api/admin/assessment-settings", { cache: "no-store" }),
       ]);
       const professionsPayload = (await professionsRes.json()) as {
         error?: string;
@@ -281,7 +284,7 @@ export default function AssessmentListClient() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setAssessmentLabelByProfession, setIndustries, setIndustryFilterKey, setLoading, setProfessions, setSelectedIndustryKey]);
 
   useEffect(() => {
     void load();
@@ -314,12 +317,12 @@ export default function AssessmentListClient() {
     if (!professionOptionsForFilter.some((row) => row.id === professionFilterId)) {
       setProfessionFilterId("all");
     }
-  }, [professionFilterId, professionOptionsForFilter]);
+  }, [professionFilterId, professionOptionsForFilter, setProfessionFilterId]);
 
   useEffect(() => {
     if (industryFilterKey === "all") return;
     setSelectedIndustryKey(industryFilterKey);
-  }, [industryFilterKey]);
+  }, [industryFilterKey, setSelectedIndustryKey]);
 
   const filteredRows = useMemo(() => {
     const query = appliedSearch.trim().toLowerCase();
@@ -629,3 +632,5 @@ export default function AssessmentListClient() {
     </section>
   );
 }
+
+export default withScreenCache("settings", AssessmentListClient, "AssessmentListClient.professions");

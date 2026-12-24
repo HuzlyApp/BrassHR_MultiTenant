@@ -9,6 +9,7 @@ import {
   isRootDomainHost,
 } from "@/lib/tenant/tenant-host-resolution";
 import { createPerfTimer, logPerf } from "@/lib/perf";
+import { publicConditionalJson } from "@/lib/caching/conditional-json";
 
 export async function GET(req: Request) {
   const routeTimer = createPerfTimer();
@@ -41,13 +42,13 @@ export async function GET(req: Request) {
       lookup: hostSubdomain || lookup.subdomain || lookup.slug || lookup.tenantId || "default",
       host: hostNorm,
     });
-    return Response.json(
+    return publicConditionalJson(req,
       { branding, tenantFound: !tenantWasRequested || Boolean(branding.id) },
-      { headers: tenantResponseHeaders }
+      tenantResponseHeaders
     );
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Tenant branding lookup failed";
     console.error("[tenant-branding]", msg);
-    return Response.json({ error: msg }, { status: 500, headers: tenantResponseHeaders });
+    return Response.json({ error: msg }, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 }

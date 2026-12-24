@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -227,11 +229,12 @@ function TemplateCard({
   );
 }
 
-export default function AdminRecruiterTemplatesPage({
+  function AdminRecruiterTemplatesPage({
   embedded = false,
 }: {
   embedded?: boolean;
 } = {}) {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -254,7 +257,7 @@ export default function AdminRecruiterTemplatesPage({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/workflow-templates", {
+      const res = await screenFetch("/api/admin/workflow-templates", {
         headers: await staffAuthHeaders(),
       });
       const data = (await res.json()) as {
@@ -272,7 +275,8 @@ export default function AdminRecruiterTemplatesPage({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch]);
+  useScreenRefresh(loadTemplates);
 
   useEffect(() => {
     void loadTemplates();
@@ -283,7 +287,7 @@ export default function AdminRecruiterTemplatesPage({
       if (copyingId) return;
       setCopyingId(templateId);
       try {
-        const res = await fetch(`/api/admin/workflow-templates/${templateId}/copy-to-workflow`, {
+        const res = await screenFetch(`/api/admin/workflow-templates/${templateId}/copy-to-workflow`, {
           method: "POST",
           headers: await staffAuthHeaders(),
         });
@@ -308,7 +312,7 @@ export default function AdminRecruiterTemplatesPage({
         setCopyingId(null);
       }
     },
-    [copyingId, loadTemplates, queryClient]
+    [copyingId, loadTemplates, queryClient, screenFetch]
   );
 
   const handleViewTemplate = useCallback(
@@ -334,7 +338,7 @@ export default function AdminRecruiterTemplatesPage({
     setDeleting(true);
     setDeleteError(null);
     try {
-      const res = await fetch(`/api/admin/workflow-templates/${deleteTarget.id}`, {
+      const res = await screenFetch(`/api/admin/workflow-templates/${deleteTarget.id}`, {
         method: "DELETE",
         headers: await staffAuthHeaders(),
       });
@@ -348,13 +352,13 @@ export default function AdminRecruiterTemplatesPage({
     } finally {
       setDeleting(false);
     }
-  }, [deleteTarget, deleting, loadTemplates]);
+  }, [deleteTarget, deleting, loadTemplates, screenFetch]);
 
   const handleCreateTemplate = async (payload: CreateTemplatePayload) => {
     setCreating(true);
     setCreateError(null);
     try {
-      const res = await fetch("/api/admin/workflow-templates", {
+      const res = await screenFetch("/api/admin/workflow-templates", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -543,3 +547,5 @@ export default function AdminRecruiterTemplatesPage({
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof AdminRecruiterTemplatesPage>[0]>>("templates", AdminRecruiterTemplatesPage, null);

@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import BrandingColorField from "@/app/tenant-onboarding/BrandingColorField";
@@ -77,13 +79,14 @@ const FIELDS: Array<{
   },
 ];
 
-export default function HireJourneyThemePanel({
+  function HireJourneyThemePanel({
   embedded = false,
   brandDefaults,
 }: {
   embedded?: boolean;
   brandDefaults?: HireJourneyBrandDefaults;
 }) {
+  const screenFetch = useScreenFetch();
   const branding = useTenantBranding();
   const queryClient = useQueryClient();
   const [overrides, setOverrides] = useState<HireJourneyThemeOverrides>(EMPTY_HIRE_JOURNEY_THEME);
@@ -105,7 +108,7 @@ export default function HireJourneyThemePanel({
 
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/admin/hire-journey-theme")
+    void screenFetch("/api/admin/hire-journey-theme")
       .then((response) => (response.ok ? response.json() : null))
       .then((payload: { theme?: unknown } | null) => {
         if (cancelled || !payload) return;
@@ -116,7 +119,7 @@ export default function HireJourneyThemePanel({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [screenFetch]);
 
   useEffect(() => {
     const resolved = resolveHireJourneyTheme(overrides, {
@@ -155,7 +158,7 @@ export default function HireJourneyThemePanel({
     setMessage(null);
     setError(null);
     try {
-      const response = await fetch("/api/admin/hire-journey-theme", {
+      const response = await screenFetch("/api/admin/hire-journey-theme", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
@@ -330,3 +333,5 @@ export default function HireJourneyThemePanel({
     </section>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof HireJourneyThemePanel>[0]>>("settings", HireJourneyThemePanel, null);

@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { useAccountData } from "@/app/admin_recruiter/hooks/useAccountData";
@@ -218,7 +220,7 @@ function LaunchPadContent({ initialData }: { initialData?: LaunchPadInitialData 
   );
 }
 
-export default function LaunchPadClient({ initialData }: { initialData?: LaunchPadInitialData | null }) {
+  function LaunchPadClient({ initialData }: { initialData?: LaunchPadInitialData | null }) {
   return (
     <Suspense
       fallback={
@@ -231,3 +233,5 @@ export default function LaunchPadClient({ initialData }: { initialData?: LaunchP
     </Suspense>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof LaunchPadClient>[0]>>("settings", LaunchPadClient, null);

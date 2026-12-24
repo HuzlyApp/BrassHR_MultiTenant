@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -32,7 +34,7 @@ type HistoryItem = {
   time: string;
 };
 
-export default function NewApplicantHistoryDemoPage() {
+  function NewApplicantHistoryDemoPage() {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -278,3 +280,5 @@ export default function NewApplicantHistoryDemoPage() {
   );
 }
 
+
+export default withScreenCache("candidates", NewApplicantHistoryDemoPage, null);

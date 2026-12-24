@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useEffect, useMemo, useState } from "react";
 import { TicketsSubNav } from "@/app/admin_recruiter/tickets/TicketsSubNav";
 import { OpenTicketDepartmentMenu } from "@/app/components/support/OpenTicketDepartmentMenu";
@@ -23,12 +25,13 @@ type DepartmentCard = {
   description: string;
 };
 
-export default function SupportDepartmentsClient() {
+  function SupportDepartmentsClient() {
+  const screenFetch = useScreenFetch();
   const branding = useTenantBranding();
   const secondaryColor = branding.secondaryHex || "#012352";
   const [createOpen, setCreateOpen] = useState(false);
   const [defaultCategory, setDefaultCategory] = useState("");
-  const [orgDepartments, setOrgDepartments] = useState<DepartmentRecord[]>([]);
+  const [orgDepartments, setOrgDepartments] = useScreenState<DepartmentRecord[]>("SupportDepartmentsClient.orgDepartments", [], true);
   const [loadingDepartments, setLoadingDepartments] = useState(true);
   // const online = isSupportDeskOnline();
 
@@ -37,7 +40,7 @@ export default function SupportDepartmentsClient() {
     void (async () => {
       setLoadingDepartments(true);
       try {
-        const response = await fetch("/api/admin/departments", { cache: "no-store" });
+        const response = await screenFetch("/api/admin/departments", { cache: "no-store" });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.error || "Could not load departments");
         if (alive) setOrgDepartments((payload.departments ?? []) as DepartmentRecord[]);
@@ -50,7 +53,7 @@ export default function SupportDepartmentsClient() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [screenFetch, setOrgDepartments]);
 
   const cards = useMemo<DepartmentCard[]>(() => {
     const active = orgDepartments.filter((row) => row.isActive);
@@ -175,3 +178,5 @@ export default function SupportDepartmentsClient() {
     </div>
   );
 }
+
+export default withScreenCache("support", SupportDepartmentsClient, "SupportDepartmentsClient.orgDepartments");

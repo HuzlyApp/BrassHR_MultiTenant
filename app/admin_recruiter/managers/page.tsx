@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ColumnsEditorModal } from "@/app/admin_recruiter/components/ColumnsEditorModal";
 import {
@@ -78,33 +80,34 @@ function matchesManagerTab(status: string, tab: ManagerTab): boolean {
   return normalized === "inactive" || normalized === "terminated" || normalized === "archived";
 }
 
-export default function ManagersPage() {
+  function ManagersPage() {
+  const screenFetch = useScreenFetch();
   const branding = useTenantBranding();
   const primaryColor = branding.primaryHex || BRAAS_PRIMARY;
   const secondaryColor = branding.secondaryHex || BRAAS_SECONDARY || "#012352";
   const textOnPrimary = readableTextOnBrand(primaryColor);
 
-  const [managers, setManagers] = useState<ManagerListRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [managers, setManagers] = useScreenState<ManagerListRow[]>("ManagersPage.managers", [], true);
+  const [loading, setLoading] = useScreenLoading(false, "ManagersPage.managers");
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [managerTab, setManagerTab] = useState<ManagerTab>("all");
-  const [roleFilter, setRoleFilter] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
+  const [query, setQuery] = useScreenState("ManagersPage.query", "");
+  const [appliedQuery, setAppliedQuery] = useScreenState("ManagersPage.appliedQuery", "");
+  const [managerTab, setManagerTab] = useScreenState<ManagerTab>("ManagersPage.managerTab", "all");
+  const [roleFilter, setRoleFilter] = useScreenState("ManagersPage.roleFilter", "");
+  const [departmentFilter, setDepartmentFilter] = useScreenState("ManagersPage.departmentFilter", "");
+  const [dateFilter, setDateFilter] = useScreenState("ManagersPage.dateFilter", "");
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [departmentMenuOpen, setDepartmentMenuOpen] = useState(false);
   const [listColumnOrder, setListColumnOrder] = useState<ManagerColumnId[]>(DEFAULT_MANAGER_COLUMNS);
   const [editColumnsOpen, setEditColumnsOpen] = useState(false);
-  const [pageSize, setPageSize] = useState(10);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useScreenState("ManagersPage.pageSize", 10);
+  const [currentPage, setCurrentPage] = useScreenState("ManagersPage.currentPage", 1);
 
   const loadManagers = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         "/api/admin/employment-workers?directoryRole=manager&tab=all",
         { cache: "no-store" }
       );
@@ -124,7 +127,8 @@ export default function ManagersPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setLoading, setManagers]);
+  useScreenRefresh(loadManagers);
 
   useEffect(() => {
     setListColumnOrder(loadManagerColumnOrder());
@@ -221,7 +225,7 @@ export default function ManagersPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [managerTab, roleFilter, departmentFilter, dateFilter, appliedQuery]);
+  }, [managerTab, roleFilter, departmentFilter, dateFilter, appliedQuery, setCurrentPage]);
 
   const cols = listColumnOrder.length ? listColumnOrder : DEFAULT_MANAGER_COLUMNS;
 
@@ -530,3 +534,5 @@ export default function ManagersPage() {
     </div>
   );
 }
+
+export default withScreenCache("workers", ManagersPage, "ManagersPage.managers");

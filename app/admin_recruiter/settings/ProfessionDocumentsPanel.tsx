@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import {
   Children,
   isValidElement,
@@ -482,41 +484,42 @@ function normalizeProfession(row: ProfessionRow): ProfessionRow {
   };
 }
 
-export default function ProfessionDocumentsPanel({
+  function ProfessionDocumentsPanel({
   detailProfessionId = null,
 }: ProfessionDocumentsPanelProps) {
+  const screenFetch = useScreenFetch();
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryProfessionId = searchParams.get(PROFESSION_QUERY_KEY)?.trim() || null;
   const requestedProfessionId = detailProfessionId?.trim() || null;
   const isDetailView = Boolean(requestedProfessionId);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useScreenLoading(true, "ProfessionDocumentsPanel.professions");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [canManage, setCanManage] = useState(false);
-  const [industryKey, setIndustryKey] = useState<string | null>(null);
-  const [industryLabel, setIndustryLabel] = useState<string | null>(null);
-  const [industries, setIndustries] = useState<IndustryOption[]>([]);
-  const [professions, setProfessions] = useState<ProfessionRow[]>([]);
+  const [canManage, setCanManage] = useScreenState("ProfessionDocumentsPanel.canManage", false, true);
+  const [industryKey, setIndustryKey] = useScreenState<string | null>("ProfessionDocumentsPanel.industryKey", null, true);
+  const [industryLabel, setIndustryLabel] = useScreenState<string | null>("ProfessionDocumentsPanel.industryLabel", null, true);
+  const [industries, setIndustries] = useScreenState<IndustryOption[]>("ProfessionDocumentsPanel.industries", [], true);
+  const [professions, setProfessions] = useScreenState<ProfessionRow[]>("ProfessionDocumentsPanel.professions", [], true);
   const [drafts, setDrafts] = useState<Record<string, DocumentDraft[]>>({});
   const [saved, setSaved] = useState<Record<string, string>>({});
-  const [expandedByIndustry, setExpandedByIndustry] = useState<Record<string, boolean>>({});
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedIndustryKey, setSelectedIndustryKey] = useState<string | null>(null);
-  const [industryFilterKey, setIndustryFilterKey] = useState<string>("all");
-  const [professionFilterId, setProfessionFilterId] = useState<string>("all");
+  const [expandedByIndustry, setExpandedByIndustry] = useScreenState<Record<string, boolean>>("ProfessionDocumentsPanel.expandedByIndustry", {});
+  const [searchQuery, setSearchQuery] = useScreenState("ProfessionDocumentsPanel.searchQuery", "");
+  const [selectedIndustryKey, setSelectedIndustryKey] = useScreenState<string | null>("ProfessionDocumentsPanel.selectedIndustryKey", null);
+  const [industryFilterKey, setIndustryFilterKey] = useScreenState<string>("ProfessionDocumentsPanel.industryFilterKey", "all");
+  const [professionFilterId, setProfessionFilterId] = useScreenState<string>("ProfessionDocumentsPanel.professionFilterId", "all");
   const [filterMenuTab, setFilterMenuTab] = useState<"industry" | "profession">("industry");
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const filterMenuRef = useRef<HTMLDivElement>(null);
   const [addIndustryOpen, setAddIndustryOpen] = useState(false);
   const [editIndustryKey, setEditIndustryKey] = useState<string | null>(null);
   const [creatingIndustry, setCreatingIndustry] = useState(false);
-  const [industryMetaByKey, setIndustryMetaByKey] = useState<Record<string, IndustryMeta>>({});
-  const [assessmentLabelByProfession, setAssessmentLabelByProfession] = useState<
+  const [industryMetaByKey, setIndustryMetaByKey] = useScreenState<Record<string, IndustryMeta>>("ProfessionDocumentsPanel.industryMetaByKey", {}, true);
+  const [assessmentLabelByProfession, setAssessmentLabelByProfession] = useScreenState<
     Record<string, string>
-  >({});
-  const [assessmentOptions, setAssessmentOptions] = useState<AssessmentOption[]>([]);
+  >("ProfessionDocumentsPanel.assessmentLabelByProfession", {}, true);
+  const [assessmentOptions, setAssessmentOptions] = useScreenState<AssessmentOption[]>("ProfessionDocumentsPanel.assessmentOptions", [], true);
   const [assessmentDraft, setAssessmentDraft] = useState<SkillAssessmentCatalog | null>(null);
   const [customProfessionIndustryKey, setCustomProfessionIndustryKey] = useState<string | null>(
     null
@@ -531,7 +534,7 @@ export default function ProfessionDocumentsPanel({
   >({});
   const [pendingDeleteProfession, setPendingDeleteProfession] = useState<ProfessionRow | null>(null);
 
-  const [availableProfessions, setAvailableProfessions] = useState<CatalogProfessionOption[]>([]);
+  const [availableProfessions, setAvailableProfessions] = useScreenState<CatalogProfessionOption[]>("ProfessionDocumentsPanel.availableProfessions", [], true);
   const [selectedCatalogKeyByIndustry, setSelectedCatalogKeyByIndustry] = useState<
     Record<string, string>
   >({});
@@ -544,7 +547,7 @@ export default function ProfessionDocumentsPanel({
   const [editName, setEditName] = useState("");
   const [savingProfessionName, setSavingProfessionName] = useState(false);
   const [responsibleOptions, setResponsibleOptions] =
-    useState<ResponsiblePartyOptions>(EMPTY_RESPONSIBLE_OPTIONS);
+    useScreenState<ResponsiblePartyOptions>("ProfessionDocumentsPanel.responsibleOptions", EMPTY_RESPONSIBLE_OPTIONS, true);
   const [responsibleDraft, setResponsibleDraft] =
     useState<ResponsiblePartyConfig>(EMPTY_RESPONSIBLE_PARTY);
   const [savingResponsible, setSavingResponsible] = useState(false);
@@ -621,7 +624,7 @@ export default function ProfessionDocumentsPanel({
     setProfessions(rows);
     setDrafts(nextDrafts);
     setSaved(nextSaved);
-  }, []);
+  },[setAvailableProfessions, setCanManage, setExpandedByIndustry, setIndustries, setIndustryKey, setIndustryLabel, setIndustryMetaByKey, setProfessions, setResponsibleOptions, setSelectedIndustryKey]);
 
   const loadRequestRef = useRef(0);
 
@@ -630,7 +633,7 @@ export default function ProfessionDocumentsPanel({
     if (!options?.silent) setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/admin/profession-documents", { cache: "no-store" });
+      const response = await screenFetch("/api/admin/profession-documents", { cache: "no-store" });
       const payload = (await response.json()) as CatalogPayload;
       if (!response.ok) throw new Error(payload.error || "Could not load documents");
       if (requestId !== loadRequestRef.current) return;
@@ -641,7 +644,7 @@ export default function ProfessionDocumentsPanel({
     } finally {
       if (requestId === loadRequestRef.current && !options?.silent) setLoading(false);
     }
-  }, [applyPayload]);
+  },[applyPayload, screenFetch, setLoading]);
 
   const rememberCreatedProfession = useCallback(
     (
@@ -678,7 +681,7 @@ export default function ProfessionDocumentsPanel({
       }
       setExpandedByIndustry((current) => ({ ...current, [fallback.industryKey]: true }));
     },
-    []
+   [setAvailableProfessions, setExpandedByIndustry, setProfessions]
   );
 
   useEffect(() => {
@@ -687,7 +690,7 @@ export default function ProfessionDocumentsPanel({
 
   const loadAssessmentOptions = useCallback(async () => {
     try {
-      const response = await fetch("/api/admin/assessment-settings", { cache: "no-store" });
+      const response = await screenFetch("/api/admin/assessment-settings", { cache: "no-store" });
       const payload = (await response.json().catch(() => ({}))) as {
         settings?: { draft?: unknown };
       };
@@ -700,7 +703,8 @@ export default function ProfessionDocumentsPanel({
     } catch {
       /* linked assessment column stays empty when unavailable */
     }
-  }, []);
+  },[screenFetch, setAssessmentLabelByProfession, setAssessmentOptions]);
+  useScreenRefresh(loadAssessmentOptions);
 
   useEffect(() => {
     void loadAssessmentOptions();
@@ -852,7 +856,7 @@ export default function ProfessionDocumentsPanel({
     requestAnimationFrame(() => {
       documentsPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-  }, [selectedId, professions]);
+  },[selectedId, professions, setExpandedByIndustry]);
 
   const professionsByIndustry = useMemo(() => {
     const groups: Record<string, ProfessionRow[]> = {};
@@ -943,7 +947,7 @@ export default function ProfessionDocumentsPanel({
     if (!canManage || addingIndustryKey) return false;
     setAddingIndustryKey(industryToAdd);
     try {
-      const response = await fetch("/api/admin/tenant-industries", {
+      const response = await screenFetch("/api/admin/tenant-industries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ industryKey: industryToAdd, ...(options?.metadata ? { description: options.metadata.description, iconId: options.metadata.iconId } : {}) }),
@@ -977,7 +981,7 @@ export default function ProfessionDocumentsPanel({
     catalogKey?: string;
     industryKey: string;
   }) {
-    const response = await fetch("/api/admin/professions", {
+    const response = await screenFetch("/api/admin/professions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -1008,7 +1012,7 @@ export default function ProfessionDocumentsPanel({
         });
       }
       for (const name of value.customNames) {
-        const response = await fetch("/api/admin/professions", {
+        const response = await screenFetch("/api/admin/professions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name, industryKey: value.industryKey }),
@@ -1051,7 +1055,7 @@ export default function ProfessionDocumentsPanel({
   async function deleteIndustry(key: string, label: string) {
     if (!canManage || !window.confirm(`Delete industry “${label}”? Its professions must be removed first.`)) return;
     try {
-      const response = await fetch(`/api/admin/tenant-industries?industryKey=${encodeURIComponent(key)}`, { method: "DELETE" });
+      const response = await screenFetch(`/api/admin/tenant-industries?industryKey=${encodeURIComponent(key)}`, { method: "DELETE" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not delete industry");
       await load({ silent: true });
@@ -1070,7 +1074,7 @@ export default function ProfessionDocumentsPanel({
       );
       const toAdd = value.catalogKeys.filter((key) => !existingKeys.has(key));
 
-      const response = await fetch("/api/admin/tenant-industries", {
+      const response = await screenFetch("/api/admin/tenant-industries", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ industryKey: value.industryKey, description: value.description, iconId: value.iconId }),
       });
@@ -1186,7 +1190,7 @@ export default function ProfessionDocumentsPanel({
     if (dirty && !window.confirm("Discard unsaved document changes for this profession?")) return;
     setAddingProfession(true);
     try {
-      const response = await fetch("/api/admin/professions", {
+      const response = await screenFetch("/api/admin/professions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -1262,7 +1266,7 @@ export default function ProfessionDocumentsPanel({
         },
       ],
     };
-    const response = await fetch("/api/admin/assessment-settings", {
+    const response = await screenFetch("/api/admin/assessment-settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ catalog: nextCatalog }),
@@ -1310,7 +1314,7 @@ export default function ProfessionDocumentsPanel({
     const industryKeyForCreate = customProfessionIndustryKey;
     setAddingProfession(true);
     try {
-      const response = await fetch("/api/admin/professions", {
+      const response = await screenFetch("/api/admin/professions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1364,7 +1368,7 @@ export default function ProfessionDocumentsPanel({
     if (!name) return;
     setSavingProfessionName(true);
     try {
-      const response = await fetch(`/api/admin/professions/${editingProfessionId}`, {
+      const response = await screenFetch(`/api/admin/professions/${editingProfessionId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
@@ -1387,7 +1391,7 @@ export default function ProfessionDocumentsPanel({
     if (!profession || !canManage || removingProfession) return;
     setRemovingProfession(true);
     try {
-      const response = await fetch(`/api/admin/professions/${profession.id}`, { method: "DELETE" });
+      const response = await screenFetch(`/api/admin/professions/${profession.id}`, { method: "DELETE" });
       const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(payload.error || "Could not delete profession");
       setConfirmRemove(false);
@@ -1446,7 +1450,7 @@ export default function ProfessionDocumentsPanel({
     if (industryFilterKey === "all") return;
     setSelectedIndustryKey(industryFilterKey);
     setExpandedByIndustry((current) => ({ ...current, [industryFilterKey]: true }));
-  }, [industryFilterKey]);
+  },[industryFilterKey, setExpandedByIndustry, setSelectedIndustryKey]);
 
   useEffect(() => {
     if (professionFilterId === "all") return;
@@ -1461,7 +1465,7 @@ export default function ProfessionDocumentsPanel({
     }
     setSelectedIndustryKey(industryKeyForProfession);
     setExpandedByIndustry((current) => ({ ...current, [industryKeyForProfession]: true }));
-  }, [professionFilterId, professions, industryFilterKey]);
+  },[professionFilterId, professions, industryFilterKey, setSelectedIndustryKey, setExpandedByIndustry, setProfessionFilterId, setIndustryFilterKey]);
 
   const selectedDetailProfession = isDetailView
     ? professions.find((row) => row.id === requestedProfessionId) ?? null
@@ -1475,7 +1479,7 @@ export default function ProfessionDocumentsPanel({
     if (!selectedDetailProfession || !canManage || savingResponsible) return;
     setSavingResponsible(true);
     try {
-      const response = await fetch(
+      const response = await screenFetch(
         `/api/admin/professions/${encodeURIComponent(selectedDetailProfession.id)}`,
         {
           method: "PATCH",
@@ -1510,7 +1514,7 @@ export default function ProfessionDocumentsPanel({
     if (!selectedId || !canManage || saving) return;
     setSaving(true);
     try {
-      const response = await fetch("/api/admin/profession-documents", {
+      const response = await screenFetch("/api/admin/profession-documents", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2721,3 +2725,5 @@ export default function ProfessionDocumentsPanel({
   );
 }
 
+
+export default withScreenCache<NonNullable<Parameters<typeof ProfessionDocumentsPanel>[0]>>("settings", ProfessionDocumentsPanel, "ProfessionDocumentsPanel.professions");

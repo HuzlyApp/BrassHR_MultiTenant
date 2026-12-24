@@ -1,26 +1,18 @@
 "use client";
 
+import { useRememberCachedRoute } from "@/lib/caching/cached-route";
+import { usePageScroll } from "@/lib/caching/use-page-scroll";
+import { ApiQueryError, fetchQueryJson, useApplicationQuery, useCachedPageState, useInvalidateApplicationResource } from "@/lib/caching/application-query";
+
 import { normalizeJobRoleLabel } from "@/lib/jobs/job-role-label";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
-import {
-  BRAAS_PRIMARY,
-  BRAAS_SECONDARY,
-  readableTextOnBrand,
-} from "@/lib/tenant/tenant-branding";
-import {
-  DEFAULT_WORKER_COLUMNS,
-  WORKER_COLUMN_OPTIONS,
-  filterWorkerColumnsForEdition,
-  loadWorkerColumnOrder,
-  saveWorkerColumnOrder,
-  workerColumnLabel,
-  type WorkerColumnId,
-} from "./worker-columns";
+import { BRAAS_SECONDARY } from "@/lib/tenant/tenant-branding";
+import { DEFAULT_WORKER_COLUMNS, filterWorkerColumnsForEdition, loadWorkerColumnOrder, saveWorkerColumnOrder, workerColumnLabel, type WorkerColumnId } from "./worker-columns";
 import { renderWorkerListCell } from "./render-worker-list-cell";
 import { compareWorkerRates, parseWorkerRate } from "./worker-rates";
 import {
@@ -178,32 +170,20 @@ export default function WorkersPageClient({ initialWorkers = null }: { initialWo
   const branding = useTenantBranding();
   const secondaryColor = branding.secondaryHex || BRAAS_SECONDARY || "#012352";
 
-  const [workers, setWorkers] = useState<WorkerListRow[]>((initialWorkers ?? []).map(mapApiWorkerToRow));
-  const initialWorkersAvailable = useRef(Boolean(initialWorkers));
   const { canEdit, edition } = useModulePermission("people");
   const isSmb = edition === "smb";
   const terms = editionTerms(edition);
-  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
-  useEffect(() => {
-    if (!isSmb) return;
-    let current = true;
-    void fetch("/api/admin/employment-workers/departments", { cache: "no-store" }).then(async (response) => {
-      if (!response.ok) return;
-      const payload = await response.json();
-      if (current) setDepartments(payload.departments ?? []);
-    }).catch(() => undefined);
-    return () => { current = false; };
-  }, [isSmb]);
-  const [showArchived, setShowArchived] = useState(false);
+
+  const [showArchived, setShowArchived] = useCachedPageState("workers.archived", false);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(!initialWorkers);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
-  const [clientFilter, setClientFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [departmentIdFilter, setDepartmentIdFilter] = useState(
-    () => searchParams.get("departmentId")?.trim() || ""
+
+  const [searchQuery, setSearchQuery] = useCachedPageState("workers.search", "");
+  const [roleFilter, setRoleFilter] = useCachedPageState("workers.role", "");
+  const [clientFilter, setClientFilter] = useCachedPageState("workers.client", "");
+  const [statusFilter, setStatusFilter] = useCachedPageState("workers.status", "");
+  const [departmentIdFilter, setDepartmentIdFilter] = useCachedPageState(
+    "workers.departmentId", searchParams.get("departmentId")?.trim() || ""
   );
 
   // Selection & Columns
@@ -227,21 +207,18 @@ export default function WorkersPageClient({ initialWorkers = null }: { initialWo
 
   // Filters Modal
   const [editFiltersOpen, setEditFiltersOpen] = useState(false);
-  const [extendedFilters, setExtendedFilters] = useState<WorkersExtendedFilterValues>(() => {
-    const department = searchParams.get("department")?.trim() || "";
-    return {
-      ...EMPTY_WORKERS_EXTENDED_FILTERS,
-      ...(department ? { department } : {}),
-    };
+  const [extendedFilters, setExtendedFilters] = useCachedPageState<WorkersExtendedFilterValues>("workers.filters", {
+    ...EMPTY_WORKERS_EXTENDED_FILTERS,
+    ...(searchParams.get("department")?.trim() ? { department: searchParams.get("department")!.trim() } : {}),
   });
 
   // Sorting
-  const [sortColumn, setSortColumn] = useState<SortColumn>(null);
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [sortColumn, setSortColumn] = useCachedPageState<SortColumn>("workers.sort", null);
+  const [sortDirection, setSortDirection] = useCachedPageState<SortDirection>("workers.direction", "asc");
 
   // Pagination
-  const [pageSize, setPageSize] = useState(10);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useCachedPageState("workers.pageSize", 10);
+  const [currentPage, setCurrentPage] = useCachedPageState("workers.page", 1);
 
   // Modals & Menu Portal
   const [activeWorkerForModal, setActiveWorkerForModal] = useState<WorkerListRow | null>(null);
@@ -255,62 +232,38 @@ export default function WorkersPageClient({ initialWorkers = null }: { initialWo
 
   // Advanced Search
   const [advancedSearchOpen, setAdvancedSearchOpen] = useState(false);
-  const [advancedSearchParams, setAdvancedSearchParams] = useState<AdvancedSearchParams | null>(null);
+  const [advancedSearchParams, setAdvancedSearchParams] = useCachedPageState<AdvancedSearchParams | null>("workers.advanced", null);
 
   useEffect(() => {
     setListColumnOrder(loadWorkerColumnOrder());
   }, []);
 
-  const loadWorkers = useCallback(async (overrideAdvancedSearch?: AdvancedSearchParams | null) => {
-    initialWorkersAvailable.current = false;
-    const activeSearch = overrideAdvancedSearch === undefined ? advancedSearchParams : overrideAdvancedSearch;
-    setLoading(true);
-    try {
-      if (activeSearch && !showArchived) {
-        const res = await fetch("/api/search-workers", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            lat: activeSearch.lat,
-            lng: activeSearch.lng,
-            radius: activeSearch.radius,
-            ...(activeSearch.place ? { place: activeSearch.place } : {}),
-          }),
+const departmentsQuery = useApplicationQuery<{ departments?: Array<{ id: string; name: string }> }>("departments", "/api/admin/employment-workers/departments", isSmb);
+  const departments = useMemo(() => departmentsQuery.data?.departments ?? [], [departmentsQuery.data?.departments]);
+  const directoryUrl = `/api/admin/employment-workers?directoryRole=worker&tab=all${showArchived ? "&archived=1" : ""}`;
+  const activeSearch = !showArchived ? advancedSearchParams : null;
+  // Search is a read-only POST. Include its entire input in the scoped query key.
+  const directoryKey = activeSearch ? `/api/search-workers?query=${encodeURIComponent(JSON.stringify(activeSearch))}` : directoryUrl;
+  const directoryQuery = useApplicationQuery<EmploymentWorkerRecord[]>("workers", directoryKey, true, async (signal) => {
+    if (activeSearch) {
+      try {
+        const result = await fetchQueryJson<EmploymentWorkerRecord[] | { workers?: EmploymentWorkerRecord[] }>("/api/search-workers", signal, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(activeSearch),
         });
-        const data = await res.json();
-        if (res.ok) {
-          const rows = Array.isArray(data)
-            ? data
-            : Array.isArray(data?.workers)
-              ? data.workers
-              : [];
-          setWorkers(rows.map(mapApiWorkerToRow));
-          return;
-        }
+        return Array.isArray(result) ? result : result.workers ?? [];
+      } catch (error) {
+        if (signal.aborted || (error instanceof ApiQueryError && [401, 403].includes(error.status))) throw error;
+        // Preserve the existing directory fallback when geographic search is unavailable.
       }
-
-      const res = await fetch(`/api/admin/employment-workers?directoryRole=worker&tab=all${showArchived ? "&archived=1" : ""}`, {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data?.workers)) {
-        setWorkers(data.workers.map(mapApiWorkerToRow));
-      } else {
-        setWorkers([]);
-      }
-    } catch (err) {
-      console.error("Failed to load workers:", err);
-      setWorkers([]);
-    } finally {
-      setLoading(false);
     }
-  }, [advancedSearchParams, showArchived]);
-
-  useEffect(() => {
-    if (initialWorkersAvailable.current && !advancedSearchParams && !showArchived) return;
-    void loadWorkers();
-  }, [loadWorkers, advancedSearchParams, showArchived]);
-
+    const result = await fetchQueryJson<{ workers?: EmploymentWorkerRecord[] }>(directoryUrl, signal);
+    return result.workers ?? [];
+  }, !activeSearch && !showArchived ? initialWorkers ?? undefined : undefined);
+  const workers = useMemo(() => directoryQuery.data?.map(mapApiWorkerToRow) ?? [], [directoryQuery.data]);
+  useRememberCachedRoute("workers", directoryKey, WorkersPageClient);
+  const loading = directoryQuery.isLoading;
+  const loadWorkers = useInvalidateApplicationResource("workers");
+  usePageScroll(Boolean(directoryQuery.data));
   // Dynamic Metrics counts from loaded workers (no hardcoded fallbacks)
   const dynamicMetricsCounts = useMemo(() => {
     const active = workers.filter((w) => (w.status || "").toLowerCase() === "active").length;
@@ -448,7 +401,7 @@ export default function WorkersPageClient({ initialWorkers = null }: { initialWo
         prev.department === department ? prev : { ...prev, department }
       );
     }
-  }, [searchParams]);
+  }, [searchParams, setDepartmentIdFilter, setExtendedFilters]);
 
   // Filter & Search
   const filteredWorkers = useMemo(() => {
@@ -790,7 +743,6 @@ export default function WorkersPageClient({ initialWorkers = null }: { initialWo
         );
       }
       if (role === "manager") {
-        setWorkers((prev) => prev.filter((w) => w.id !== workerId));
         setSelectedIds((prev) => {
           if (!prev.has(workerId)) return prev;
           const next = new Set(prev);
@@ -1216,7 +1168,6 @@ export default function WorkersPageClient({ initialWorkers = null }: { initialWo
             ...(params.place ? { place: params.place } : {}),
           };
           setAdvancedSearchParams(nextParams);
-          void loadWorkers(nextParams);
           setAdvancedSearchOpen(false);
         }}
       />

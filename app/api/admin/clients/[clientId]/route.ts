@@ -1,3 +1,4 @@
+import { invalidateDashboardCaches } from "@/lib/caching/invalidate-server";
 import { NextRequest, NextResponse } from "next/server";
 import { CLIENT_COMPANY_NAME_CONFLICT_MESSAGE, validateClientCompanyName } from "@/lib/clients/validation";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
@@ -99,5 +100,6 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ clien
   }
   if (error) return NextResponse.json({ error: "Could not update client." }, { status: 500 });
   if (!data) return NextResponse.json({ error: CLIENT_STALE_REVISION_MESSAGE }, { status: 409 });
+  await invalidateDashboardCaches(scope.tenantId);
   return NextResponse.json({ client: data });
 }

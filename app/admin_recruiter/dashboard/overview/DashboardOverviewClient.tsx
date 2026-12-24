@@ -1,8 +1,12 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+import { usePageScroll } from "@/lib/caching/use-page-scroll";
+import { useApplicationQuery } from "@/lib/caching/application-query";
+
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import SmbDashboardClient from "./SmbDashboardClient";
@@ -416,7 +420,7 @@ function QuickActionsPanel({ isSmb }: { isSmb: boolean }) {
 }
 
 /** SMB tenants get their own owner dashboard; Staffing keeps the original view below. */
-export default function DashboardOverviewClient({initialData}: {initialData?: DashboardOverviewData | null} = {}) {
+  function DashboardOverviewClient({initialData}: {initialData?: DashboardOverviewData | null} = {}) {
   const isSmb = useSeededTenantEdition() === "smb";
   return isSmb ? <SmbDashboardClient /> : <StaffingDashboardOverview initialData={initialData} />;
 }
@@ -424,29 +428,10 @@ export default function DashboardOverviewClient({initialData}: {initialData?: Da
 function StaffingDashboardOverview({initialData}: {initialData?: DashboardOverviewData | null}) {
   const isSmb = useSeededTenantEdition() === "smb";
   const [selectedDate] = useState(() => initialData?.selectedDate ?? todayIsoDate());
-  const [loading, setLoading] = useState(!initialData);
-  const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<DashboardOverviewData | null>(initialData ?? null);
-
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/admin/dashboard-overview?date=${selectedDate}`, { cache: "no-store" });
-      const json = (await res.json().catch(() => ({}))) as DashboardOverviewData & { error?: string };
-      if (!res.ok) throw new Error(json.error || "Failed to load dashboard");
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load dashboard");
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedDate]);
-
-  useEffect(() => {
-    if (!initialData) void loadDashboard();
-  }, [initialData, loadDashboard]);
+  const dashboard = useApplicationQuery<DashboardOverviewData>("dashboard", `/api/admin/dashboard-overview?date=${selectedDate}`, true, undefined, initialData ?? undefined);
+  const { data, isLoading: loading } = dashboard;
+  const error = dashboard.error?.message ?? null;
+  usePageScroll(Boolean(data));
 
   return (
     <div className="relative flex w-full min-w-0 flex-col gap-5 admin-recruiter-page-pad pt-[30px]! pb-8!">
@@ -551,3 +536,5 @@ function StaffingDashboardOverview({initialData}: {initialData?: DashboardOvervi
     </div>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof DashboardOverviewClient>[0]>>("dashboard", DashboardOverviewClient, null);

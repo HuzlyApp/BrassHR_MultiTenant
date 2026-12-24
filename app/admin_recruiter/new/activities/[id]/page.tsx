@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -84,18 +86,18 @@ function initials(name: string) {
   return (first + last).toUpperCase();
 }
 
-export default function NewApplicantActivitiesPage() {
+  function NewApplicantActivitiesPage() {
   const pathname = usePathname();
   const params = useParams<{ id: string }>();
   const applicantId = params?.id;
   const chromeActive = useCandidateDetailChromeActive();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [active, setActive] = useState<ActivityTab>("Calls");
-  const [leftNav, setLeftNav] = useState<"Recent Logs" | "History">("Recent Logs");
-  const [loading, setLoading] = useState(true);
+  const [active, setActive] = useScreenState<ActivityTab>("NewApplicantActivitiesPage.active", "Calls");
+  const [leftNav, setLeftNav] = useScreenState<"Recent Logs" | "History">("NewApplicantActivitiesPage.leftNav", "Recent Logs");
+  const [loading, setLoading] = useScreenLoading(true, "NewApplicantActivitiesPage.profile");
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<WorkerProfileResponse | null>(null);
+  const [profile, setProfile] = useScreenState<WorkerProfileResponse | null>("NewApplicantActivitiesPage.profile", null, true);
   const [commRefreshKey, setCommRefreshKey] = useState(0);
   const [inboxChannel, setInboxChannel] = useState<InboxChannel>("sms");
   const [inboxRefreshing, setInboxRefreshing] = useState(false);
@@ -134,7 +136,7 @@ export default function NewApplicantActivitiesPage() {
     } finally {
       if (!options?.silent) setLoading(false);
     }
-  }, [applicantId]);
+  }, [applicantId, setLoading, setProfile]);
 
   useEffect(() => {
     void reloadProfile();
@@ -677,3 +679,5 @@ export default function NewApplicantActivitiesPage() {
   );
 }
 
+
+export default withScreenCache("candidates", NewApplicantActivitiesPage, "NewApplicantActivitiesPage.profile");

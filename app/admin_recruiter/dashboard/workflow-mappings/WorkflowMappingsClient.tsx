@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -122,7 +124,7 @@ function TrashIcon() {
   );
 }
 
-export default function WorkflowMappingsClient({
+  function WorkflowMappingsClient({
   embedded = false,
   openCreateSignal = 0,
 }: {
@@ -130,15 +132,16 @@ export default function WorkflowMappingsClient({
   /** Increment from the Workflows hub “Create Mapping” button. */
   openCreateSignal?: number;
 } = {}) {
+  const screenFetch = useScreenFetch();
   const searchParams = useSearchParams();
-  const [mappings, setMappings] = useState<MappingItem[]>([]);
-  const [options, setOptions] = useState<OptionsPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [mappings, setMappings] = useScreenState<MappingItem[]>("WorkflowMappingsClient.mappings", [], true);
+  const [options, setOptions] = useScreenState<OptionsPayload | null>("WorkflowMappingsClient.options", null, true);
+  const [loading, setLoading] = useScreenLoading(true, "WorkflowMappingsClient.mappings");
   const [saving, setSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
-  const [filterProfession, setFilterProfession] = useState("");
-  const [filterEmployment, setFilterEmployment] = useState("");
+  const [filterProfession, setFilterProfession] = useScreenState("WorkflowMappingsClient.filterProfession", "");
+  const [filterEmployment, setFilterEmployment] = useScreenState("WorkflowMappingsClient.filterEmployment", "");
   const [pendingDelete, setPendingDelete] = useState<MappingItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -150,18 +153,19 @@ export default function WorkflowMappingsClient({
     const params = new URLSearchParams();
     if (filterProfession) params.set("professionId", filterProfession);
     if (filterEmployment) params.set("employmentType", filterEmployment);
-    const response = await fetch(`/api/admin/workflow-mappings?${params}`, { cache: "no-store" });
+    const response = await screenFetch(`/api/admin/workflow-mappings?${params}`, { cache: "no-store" });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "Failed to load mappings");
     setMappings(payload.mappings ?? []);
-  }, [filterProfession, filterEmployment]);
+  }, [filterProfession, filterEmployment, screenFetch, setMappings]);
+  useScreenRefresh(loadMappings);
 
   const loadOptions = useCallback(async (employmentType?: string) => {
     const requestId = ++optionsRequestRef.current;
     setOptionsLoading(true);
     try {
       const params = employmentType ? "?employmentType=" + encodeURIComponent(employmentType) : "";
-      const response = await fetch("/api/admin/workflow-mappings/options" + params, { cache: "no-store" });
+      const response = await screenFetch("/api/admin/workflow-mappings/options" + params, { cache: "no-store" });
       const payload = await response.json();
       if (requestId !== optionsRequestRef.current) return;
       if (!response.ok) throw new Error(payload.error || "Failed to load options");
@@ -169,13 +173,14 @@ export default function WorkflowMappingsClient({
     } finally {
       if (requestId === optionsRequestRef.current) setOptionsLoading(false);
     }
-  }, []);
+  }, [screenFetch, setOptions]);
+  useScreenRefresh(loadOptions);
 
   useEffect(() => {
     void Promise.all([loadMappings(), loadOptions()])
       .catch((error) => toast.error(error instanceof Error ? error.message : "Failed to load page"))
       .finally(() => setLoading(false));
-  }, [loadMappings, loadOptions]);
+  }, [loadMappings, loadOptions, setLoading]);
 
   function openCreate(prefill?: Partial<FormState>) {
     setForm({ ...emptyForm(), ...prefill });
@@ -242,7 +247,7 @@ export default function WorkflowMappingsClient({
         priority: form.priority,
         isActive: form.isActive,
       };
-      const response = await fetch(
+      const response = await screenFetch(
         form.id ? `/api/admin/workflow-mappings/${form.id}` : "/api/admin/workflow-mappings",
         {
           method: form.id ? "PATCH" : "POST",
@@ -272,7 +277,7 @@ export default function WorkflowMappingsClient({
     setDeleting(true);
     setDeleteError(null);
     try {
-      const response = await fetch(`/api/admin/workflow-mappings/${pendingDelete.id}`, {
+      const response = await screenFetch(`/api/admin/workflow-mappings/${pendingDelete.id}`, {
         method: "DELETE",
       });
       const payload = await response.json();
@@ -668,3 +673,5 @@ export default function WorkflowMappingsClient({
     </main>
   );
 }
+
+export default withScreenCache<NonNullable<Parameters<typeof WorkflowMappingsClient>[0]>>("workflows", WorkflowMappingsClient, "WorkflowMappingsClient.mappings");

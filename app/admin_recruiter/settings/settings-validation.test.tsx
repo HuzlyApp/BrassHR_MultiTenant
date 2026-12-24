@@ -23,7 +23,7 @@ describe("notification validation", () => {
     expect(screen.getByLabelText("From")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("To")).toHaveAttribute("aria-describedby", "quiet-hours-error");
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
-    expect(mocks.error).toHaveBeenCalledWith("Quiet hours must have different start and end times.");
+    expect(screen.getByRole("button", { name: "Save Changes" })).toBeDisabled();
     expect(vi.mocked(fetch).mock.calls.filter(([, options]) => options?.method === "PUT")).toHaveLength(0);
     fireEvent.change(screen.getByLabelText("To"), { target: { value: "09:00" } });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

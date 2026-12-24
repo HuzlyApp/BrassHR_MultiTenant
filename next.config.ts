@@ -161,6 +161,20 @@ const nextConfig: NextConfig = {
     ];
     return [
       {
+        // HTTP caches cannot authorize a protected representation. Redis/query
+        // caching remains available behind each handler's session checks.
+        source: "/api/admin/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
+      {
+        source: "/api/applicant-portal/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
+      {
+        source: "/api/client-portal/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
+      {
         source: "/api/tenant-branding",
         headers: [
           { key: "Cache-Control", value: "private, no-store" },

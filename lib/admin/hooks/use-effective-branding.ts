@@ -74,7 +74,7 @@ export class BrandingRequestError extends Error {
   }
 }
 
-async function fetchEffectiveBranding(): Promise<EffectiveBrandingPayload> {
+export async function fetchEffectiveBranding(): Promise<EffectiveBrandingPayload> {
   const res = await fetch("/api/admin/effective-branding", {
     ...(await staffFetchInit()),
     cache: "no-store",

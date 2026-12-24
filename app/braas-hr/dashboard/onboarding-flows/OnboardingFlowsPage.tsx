@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -1694,6 +1696,8 @@ export function OnboardingFlowsPage(props: OnboardingFlowsPageProps) {
   );
 }
 
-export default function BraasOnboardingFlowsPage() {
+  function BraasOnboardingFlowsPage() {
   return <OnboardingFlowsPage dashboardBasePath="/braas-hr/dashboard" />;
 }
+
+export default withScreenCache("workflows", BraasOnboardingFlowsPage, null);

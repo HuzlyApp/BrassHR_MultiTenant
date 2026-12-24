@@ -1,5 +1,9 @@
 "use client";
 
+import { useRememberCachedRoute } from "@/lib/caching/cached-route";
+import { usePageScroll } from "@/lib/caching/use-page-scroll";
+import { useApplicationQuery, useCachedPageState, useInvalidateApplicationResource, usePrefetchApplicationResource } from "@/lib/caching/application-query";
+
 import {
   firstClientLocationError,
   validateClientCompanyName,
@@ -9,7 +13,7 @@ import {
 
 import { clientLoginSchema } from "@/lib/clients/login-input";
 import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Users,
@@ -67,18 +71,24 @@ export default function ClientsPage() {
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [createdClientId, setCreatedClientId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [searchDraft, setSearchDraft] = useState("");
-  const [query, setQuery] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
-  const [clients, setClients] = useState<ClientTableRow[]>([]);
-  const [totalResults, setTotalResults] = useState(0);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
-  const [totalPages, setTotalPages] = useState(1);
-  const [metrics, setMetrics] = useState<ClientsMetrics>(EMPTY_METRICS);
-  const [sortField, setSortField] = useState<keyof ClientTableRow>("company_name");
-  const [sortAsc, setSortAsc] = useState(true);
+  const [searchDraft, setSearchDraft] = useCachedPageState("clients.searchDraft", "");
+  const [query, setQuery] = useCachedPageState("clients.query", "");
+  const [showArchived, setShowArchived] = useCachedPageState("clients.archived", false);
+  const [page, setPage] = useCachedPageState("clients.page", 1);
+  const [pageSize, setPageSize] = useCachedPageState("clients.pageSize", 5);
+  const [sortField, setSortField] = useCachedPageState<keyof ClientTableRow>("clients.sort", "company_name");
+  const [sortAsc, setSortAsc] = useCachedPageState("clients.sortAsc", true);
+  const params = new URLSearchParams({ page: String(page), limit: String(pageSize), q: query, ...(showArchived ? { archived: "1" } : {}) });
+  const clientQuery = useApplicationQuery<{ clients?: ClientTableRow[]; total?: number; totalPages?: number; page?: number; metrics?: ClientsMetrics }>("clients", `/api/admin/clients?${params}`);
+  useRememberCachedRoute("clients", `/api/admin/clients?${params}`, ClientsPage);
+  const clients = useMemo(() => clientQuery.data?.clients ?? [], [clientQuery.data?.clients]);
+  const totalResults = clientQuery.data?.total ?? 0;
+  const totalPages = Math.max(1, clientQuery.data?.totalPages ?? 1);
+  const metrics = clientQuery.data?.metrics ?? EMPTY_METRICS;
+  const loading = clientQuery.isLoading;
+  usePageScroll(Boolean(clientQuery.data));
+  const loadData = useInvalidateApplicationResource("clients");
+  const prefetchClient = usePrefetchApplicationResource("clients");
 
   // Add Client Modal
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -248,53 +258,13 @@ export default function ClientsPage() {
     if (components.zipCode) setNewZipCode(components.zipCode);
   }
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(pageSize),
-        q: query,
-        ...(showArchived ? { archived: "1" } : {}),
-      });
-
-      const res = await fetch(`/api/admin/clients?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        clients?: ClientTableRow[];
-        total?: number;
-        totalPages?: number;
-        page?: number;
-        metrics?: ClientsMetrics;
-        error?: string;
-      };
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to load clients.");
-      }
-
-      setClients(Array.isArray(data.clients) ? data.clients : []);
-      setTotalResults(typeof data.total === "number" ? data.total : 0);
-      setTotalPages(Math.max(1, typeof data.totalPages === "number" ? data.totalPages : 1));
-      if (typeof data.page === "number" && data.page !== page) {
-        setPage(data.page);
-      }
-      setMetrics(data.metrics ?? EMPTY_METRICS);
-    } catch (err) {
-      setClients([]);
-      setTotalResults(0);
-      setTotalPages(1);
-      setMetrics(EMPTY_METRICS);
-      toast.error(err instanceof Error ? err.message : "Failed to load clients.");
-    } finally {
-      setLoading(false);
-    }
-  }, [page, pageSize, query, showArchived]);
+  useEffect(() => {
+    if (clientQuery.error) toast.error(clientQuery.error.message);
+  }, [clientQuery.error]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    if (clientQuery.data?.page && clientQuery.data.page !== page) setPage(clientQuery.data.page);
+  }, [clientQuery.data?.page, page, setPage]);
 
   const handleSort = (field: keyof ClientTableRow) => {
     if (sortField === field) {
@@ -596,11 +566,29 @@ export default function ClientsPage() {
                 sortedClients.map((row, idx) => (
                   <tr key={row.id || idx} className="transition-colors hover:bg-[#F8FAFC]/70">
                     <td className="px-6 py-4 font-medium text-sm text-[#BC8B41] hover:underline cursor-pointer">
-                      <Link href={`/admin_recruiter/clients/${row.id}`} className="block max-w-64 truncate" title={row.company_name}>
+                      <Link href={`/admin_recruiter/clients/${row.id}`} onMouseEnter={() => prefetchClient(`/api/admin/clients/${encodeURIComponent(row.id)}`)} onFocus={() => prefetchClient(`/api/admin/clients/${encodeURIComponent(row.id)}`)} className="block max-w-64 truncate" title={row.company_name}>
                         {row.company_name}
                       </Link>
                     </td>
                     <td className="px-6 py-4 text-sm text-[#334155]">{row.client_contact}</td>
+                    <td className="min-w-48 max-w-80 break-words px-6 py-4 text-sm text-[#334155]">
+                      {row.facilities?.length ? (
+                        <ul className="space-y-1">
+                          {row.facilities.map((facility) => (
+                            <li key={facility.id}>
+                              <Link
+                                href={`/admin_recruiter/facilities?client=${encodeURIComponent(row.id)}&facility=${encodeURIComponent(facility.id)}`}
+                                className="text-[#BC8B41] hover:underline focus-visible:underline"
+                              >
+                                {facility.name}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-[#64748B]">No facilities assigned</span>
+                      )}
+                    </td>
                     <td className="px-6 py-4 text-center font-medium text-sm text-[#0F172A]">
                       {row.open_orders}
                     </td>
@@ -682,6 +670,8 @@ export default function ClientsPage() {
                 type="button"
                 disabled={page >= totalPages || loading}
                 onClick={() => setPage(page + 1)}
+                onMouseEnter={() => { if (page < totalPages) { const next = new URLSearchParams(params); next.set("page", String(page + 1)); prefetchClient(`/api/admin/clients?${next}`); } }}
+                onFocus={() => { if (page < totalPages) { const next = new URLSearchParams(params); next.set("page", String(page + 1)); prefetchClient(`/api/admin/clients?${next}`); } }}
                 className="rounded-md border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium text-[#475569] transition hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Next

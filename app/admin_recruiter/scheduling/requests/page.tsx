@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenFetch, useScreenLoading, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
@@ -9,33 +11,35 @@ type TimeOffRequest = {
   worker?: { first_name: string | null; last_name: string | null } | null;
 };
 
-export default function TimeOffRequestsPage() {
+  function TimeOffRequestsPage() {
+  const screenFetch = useScreenFetch();
   const { canEdit } = useModulePermission("scheduling");
-  const [requests, setRequests] = useState<TimeOffRequest[]>([]);
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [status, setStatus] = useState("pending");
-  const [loading, setLoading] = useState(true);
+  const [requests, setRequests] = useScreenState<TimeOffRequest[]>("TimeOffRequestsPage.requests", [], true);
+  const [page, setPage] = useScreenState("TimeOffRequestsPage.page", 1);
+  const [total, setTotal] = useScreenState("TimeOffRequestsPage.total", 0, true);
+  const [status, setStatus] = useScreenState("TimeOffRequestsPage.status", "pending");
+  const [loading, setLoading] = useScreenLoading(true, "TimeOffRequestsPage.requests");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const response = await fetch(`/api/v1/worker-requests?type=time_off&status=${status}&page=${page}&limit=25`, { cache: "no-store" });
+      const response = await screenFetch(`/api/v1/worker-requests?type=time_off&status=${status}&page=${page}&limit=25`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load time-off requests.");
       setRequests(data.requests ?? []); setTotal(data.total ?? 0);
     } catch (error) { setRequests([]); setTotal(0); setError(error instanceof Error ? error.message : "Could not load time-off requests."); }
     finally { setLoading(false); }
-  }, [page, status]);
+  }, [page, screenFetch, setTotal, status]);
+  useScreenRefresh(load);
   useEffect(() => { void load(); }, [load]);
 
   async function review(id: string, decision: "approve" | "reject") {
     if (busy || !canEdit) return;
     setBusy(id); setError(null); setMessage(null);
     try {
-      const response = await fetch(`/api/v1/worker-requests/${encodeURIComponent(id)}/${decision}`, {
+      const response = await screenFetch(`/api/v1/worker-requests/${encodeURIComponent(id)}/${decision}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
       });
       const data = await response.json();
@@ -70,3 +74,5 @@ export default function TimeOffRequestsPage() {
     </nav>
   </main>;
 }
+
+export default withScreenCache("scheduling", TimeOffRequestsPage, "TimeOffRequestsPage.requests");

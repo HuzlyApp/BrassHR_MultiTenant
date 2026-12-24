@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -546,16 +548,17 @@ function UpcomingEventsPanel({ items, loading }: { items: SmbDashboardPayload["u
   );
 }
 
-export default function SmbDashboardClient() {
-  const [loading, setLoading] = useState(true);
+  function SmbDashboardClient() {
+  const screenFetch = useScreenFetch();
+  const [loading, setLoading] = useScreenLoading(true, "SmbDashboardClient.data");
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<SmbDashboardPayload | null>(null);
+  const [data, setData] = useScreenState<SmbDashboardPayload | null>("SmbDashboardClient.data", null, true);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/smb-dashboard", { cache: "no-store" });
+      const res = await screenFetch("/api/admin/smb-dashboard", { cache: "no-store" });
       const json = (await res.json().catch(() => ({}))) as SmbDashboardPayload & { error?: string };
       if (!res.ok) throw new Error(json.error || "Failed to load dashboard");
       setData(json);
@@ -565,7 +568,8 @@ export default function SmbDashboardClient() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setData, setLoading]);
+  useScreenRefresh(loadDashboard);
 
   useEffect(() => {
     void loadDashboard();
@@ -705,3 +709,5 @@ export default function SmbDashboardClient() {
   );
 }
 
+
+export default withScreenCache("dashboard", SmbDashboardClient, "SmbDashboardClient.data");

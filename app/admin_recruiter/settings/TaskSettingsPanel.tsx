@@ -1,5 +1,7 @@
 "use client";
 
+import { withScreenCache, useScreenState, useScreenFetch } from "@/lib/caching/screen-cache";
+
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { DEFAULT_ASSIGN_ONLY_MANAGER_HR } from "@/lib/tasks/assigner-roles";
@@ -36,16 +38,17 @@ function BrandToggle({
   );
 }
 
-export default function TaskSettingsPanel() {
+  function TaskSettingsPanel() {
+  const screenFetch = useScreenFetch();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [canManage, setCanManage] = useState(false);
+  const [canManage, setCanManage] = useScreenState("TaskSettingsPanel.canManage", false, true);
   const [assignOnlyManagerHr, setAssignOnlyManagerHr] = useState(DEFAULT_ASSIGN_ONLY_MANAGER_HR);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/admin/task-settings", { cache: "no-store" });
+      const response = await screenFetch("/api/admin/task-settings", { cache: "no-store" });
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
         canManage?: boolean;
@@ -65,7 +68,7 @@ export default function TaskSettingsPanel() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [screenFetch, setCanManage]);
 
   useEffect(() => {
     void load();
@@ -77,7 +80,7 @@ export default function TaskSettingsPanel() {
     setAssignOnlyManagerHr(next);
     setSaving(true);
     try {
-      const response = await fetch("/api/admin/task-settings", {
+      const response = await screenFetch("/api/admin/task-settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ assignOnlyManagerHr: next }),
@@ -137,3 +140,5 @@ export default function TaskSettingsPanel() {
     </section>
   );
 }
+
+export default withScreenCache("settings", TaskSettingsPanel, null);
