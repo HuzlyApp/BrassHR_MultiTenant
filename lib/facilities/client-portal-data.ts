@@ -5,6 +5,13 @@ import { loadClientCommercialData, type ClientCommercialData } from "./client-co
 import { addEasternDays, easternDateString, startOfEasternWeek } from "@/lib/datetime/eastern";
 import type { ShiftRepeatRule, ShiftStatus } from "@/lib/scheduling/employee-schedule";
 
+import type {
+  ClientDepartmentOption,
+  ClientNotificationItem,
+  ClientScheduleShiftItem,
+} from "./client-portal-scheduling";
+import type { ClientPortalPermissions, ClientPortalSubRole } from "./client-portal-permissions";
+
 export type ClientTimesheetEntry = {
   id: string; facility_id: string; worker_id: string; work_date: string;
   regular_minutes: number; overtime_minutes: number; break_minutes: number;
@@ -14,6 +21,7 @@ export type ClientScheduleShift = {
   id: string;
   facility_id: string;
   facility_name: string;
+  facility_address?: string | null;
   department_id: string | null;
   department_name: string | null;
   worker_id: string | null;
@@ -31,6 +39,24 @@ export type ClientScheduleShift = {
   tags: string[];
   unpaid_break_minutes: number;
   repeat_rule: ShiftRepeatRule | null;
+  bill_rate_per_hour?: number | null;
+  requested_by_client?: boolean;
+  cancelled_at?: string | null;
+  cancel_reason?: string | null;
+  late_cancel?: boolean;
+  client_approval_status?: "pending" | "approved" | "declined" | null;
+  proposed_at?: string | null;
+  auto_approve_at?: string | null;
+  credential_ok?: boolean;
+  missing_credentials?: string[];
+  expired_credentials?: string[];
+  qualification_ok?: boolean;
+  reliability_score?: number | null;
+  open_claims_count?: number;
+  offered_count?: number;
+  is_open_posted?: boolean;
+  attendance_flag?: ClientScheduleShiftItem["attendance_flag"];
+  client_rating?: number | null;
 };
 
 export type ClientAttendanceLog = {
@@ -49,6 +75,12 @@ export type ClientPortalData = FacilityWorkspace & {
   scheduleShifts?: ClientScheduleShift[];
   attendanceLogs?: ClientAttendanceLog[];
   portalUser?: { id: string; first_name: string | null; last_name: string | null } | null;
+  portalRole?: ClientPortalSubRole;
+  allowedDepartmentIds?: string[];
+  clientPermissions?: ClientPortalPermissions;
+  departments?: ClientDepartmentOption[];
+  pendingApprovalsCount?: number;
+  notifications?: ClientNotificationItem[];
 };
 
 export type ClientScheduleRange = { start: string; end: string };

@@ -6,7 +6,9 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { facilityAccessSchema } from "./access-input";
 import { facilityPersonDetailResponse } from "./person-detail";
 import { loadClientFacilityRoster } from "./client-roster";
-import { loadClientPortalData, type ClientScheduleRange } from "./client-portal-data";
+import { loadClientPortalData, type ClientPortalData, type ClientScheduleRange } from "./client-portal-data";
+import { loadClientActorScope, loadClientPortalPermissions, resolveEffectiveClientPermissions } from "./client-portal-permissions";
+import { loadClientScheduleBundle } from "./client-portal-scheduling";
 import { isClientPortalView } from "./client-portal-nav";
 import type { FacilityWorkspace, RosterPerson } from "./workspace-types";
 
@@ -79,6 +81,39 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
           }
           range = { start, end };
         }
+      }
+      if (view === "schedule" && data.client?.id) {
+        const scheduleRange = range ?? {
+          start: new Date().toISOString().slice(0, 10),
+          end: new Date().toISOString().slice(0, 10),
+        };
+        const [scope, rawPermissions] = await Promise.all([
+          loadClientActorScope(sb, tenantId, auth.userId, data.client.id),
+          loadClientPortalPermissions(sb, tenantId, data.client.id),
+        ]);
+        const permissions = resolveEffectiveClientPermissions(rawPermissions, scope.portalRole);
+        const bundle = await loadClientScheduleBundle({
+          sb,
+          tenantId,
+          clientId: data.client.id,
+          workspace: data as FacilityWorkspace,
+          permissions,
+          allowedDepartmentIds: scope.departmentIds,
+          start: scheduleRange.start,
+          end: scheduleRange.end,
+        });
+        const portalData: ClientPortalData = {
+          ...(data as FacilityWorkspace),
+          portalRole: scope.portalRole,
+          allowedDepartmentIds: scope.departmentIds,
+          clientPermissions: permissions,
+          departments: bundle.departments,
+          scheduleShifts: bundle.shifts,
+          attendanceLogs: bundle.attendanceLogs,
+          pendingApprovalsCount: bundle.pendingApprovalsCount,
+          notifications: bundle.notifications,
+        };
+        return NextResponse.json(portalData, { headers: { "Cache-Control": "private, no-store" } });
       }
       const portalData = await loadClientPortalData(sb, tenantId, auth.userId, data as FacilityWorkspace, view, range);
       return NextResponse.json(portalData, { headers: { "Cache-Control": "private, no-store" } });
