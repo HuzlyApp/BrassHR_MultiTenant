@@ -36,6 +36,7 @@ export type PublishScheduleInput = {
   notifyPush?: boolean;
   notifySms?: boolean;
   notifyEmail?: boolean;
+  allowedFacilityIds?: string[] | null;
 };
 
 type ChangeRow = {
@@ -156,8 +157,12 @@ export async function loadPublishReview(
   supabase: SupabaseClient,
   tenantId: string,
   startDate: string,
-  endDate: string
+  endDate: string,
+  allowedFacilityIds?: string[] | null,
 ): Promise<PublishReviewPayload> {
+  if (allowedFacilityIds && allowedFacilityIds.length === 0) {
+    return { changes: [], locations: [], departments: [], days: [] };
+  }
   const [changeRows, shiftResult] = await Promise.all([
     loadUnpublishedChangeRows(supabase, tenantId, startDate, endDate),
     supabase
@@ -169,7 +174,10 @@ export async function loadPublishReview(
       .or("is_dirty.eq.true,is_published.eq.false"),
   ]);
   if (shiftResult.error) throw shiftResult.error;
-  const shifts = (shiftResult.data ?? []) as ShiftRow[];
+  const allowedSet = allowedFacilityIds ? new Set(allowedFacilityIds) : null;
+  const shifts = ((shiftResult.data ?? []) as ShiftRow[]).filter(
+    (row) => !allowedSet || (row.facility_id != null && allowedSet.has(row.facility_id)),
+  );
   const shiftById = new Map(shifts.map((shift) => [shift.id, shift]));
 
   const missingShiftIds = [
@@ -217,9 +225,11 @@ export async function loadPublishReview(
   ];
   const names = await loadNameMaps(supabase, tenantId, facilityIds, departmentIds, workerIds);
 
-  const changes: PublishChangeReview[] = changeRows.map((row) => {
+  const changes: PublishChangeReview[] = changeRows
+    .map((row) => {
     const shift = row.shift_id ? shiftById.get(row.shift_id) : undefined;
     const facilityId = row.facility_id ?? shift?.facility_id ?? null;
+    if (allowedSet && (!facilityId || !allowedSet.has(facilityId))) return null;
     const departmentId = row.department_id ?? shift?.department_id ?? null;
     const workDate = (row.work_date ?? shift?.work_date ?? null)?.slice(0, 10) ?? null;
     const workerId = row.worker_id ?? (row.change_type === "unassigned" || row.change_type === "removed" || row.change_type === "call_out" ? null : shift?.worker_id) ?? null;
@@ -250,7 +260,8 @@ export async function loadPublishReview(
       previousWorkerId,
       synthetic: false,
     };
-  });
+  })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
 
   for (const shift of syntheticShifts) {
     const notifyWorkerIds = shift.worker_id ? [shift.worker_id] : [];
@@ -323,7 +334,7 @@ export async function publishScheduleChanges(
   actorId: string,
   input: PublishScheduleInput
 ) {
-  const review = await loadPublishReview(supabase, tenantId, input.start, input.end);
+  const review = await loadPublishReview(supabase, tenantId, input.start, input.end, input.allowedFacilityIds);
   const { scope, scopeValue } = resolveScope(input);
   const scoped = review.changes.filter((change) => changeMatchesScope(change, scope, scopeValue));
   const selectedIds = input.changeIds?.length ? new Set(input.changeIds) : null;

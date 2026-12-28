@@ -155,7 +155,7 @@ export function SchedulePublishModal({
         aria-modal="true"
         aria-labelledby="schedule-publish-title"
         onClick={(event) => event.stopPropagation()}
-        className="flex max-h-[min(88vh,780px)] w-full max-w-[640px] flex-col overflow-hidden rounded-[16px] bg-white shadow-2xl"
+        className="flex max-h-[min(88vh,780px)] w-full max-w-[660px] flex-col overflow-hidden rounded-[16px] bg-white shadow-2xl"
       >
         <div className="border-b border-[#F1F5F9] px-6 pb-4 pt-6">
           <h2 id="schedule-publish-title" className="text-[20px] font-bold tracking-[-0.02em] text-[#0F172A]">
@@ -278,17 +278,17 @@ export function SchedulePublishModal({
           {error ? <p className="mt-3 text-sm text-[#B91C1C]">{error}</p> : null}
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-[#F1F5F9] px-6 py-4 sm:flex-row sm:items-center">
-          <p className="text-sm text-[#64748B]">
+        <div className="flex flex-col gap-3 border-t border-[#F1F5F9] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="min-w-0 text-[13px] text-[#64748B]">
             {selectedChanges.length} of {review.changes.length} selected · {notifyCount}{" "}
             {isSmb ? (notifyCount === 1 ? "employee" : "employees") : notifyCount === 1 ? "worker" : "workers"} will be
             notified
           </p>
-          <div className="flex justify-end gap-2 sm:ml-auto">
+          <div className="flex shrink-0 items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 cursor-pointer rounded-[10px] border border-[#E2E8F0] px-4 text-sm font-semibold text-[#0F172A]"
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-[10px] border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
             >
               Cancel
             </button>
@@ -334,10 +334,10 @@ export function SchedulePublishModal({
                   .catch((err: unknown) => setError(err instanceof Error ? err.message : "Publish failed."))
                   .finally(() => setBusy(false));
               }}
-              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-[10px] bg-[color:var(--brand-secondary,#012352)] px-4 text-sm font-semibold text-white disabled:opacity-50"
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-[color:var(--brand-secondary,#012352)] px-4 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Send className="h-4 w-4" aria-hidden />
-              {busy ? "Publishing…" : publishLabel}
+              <Send className="h-4 w-4 shrink-0" aria-hidden />
+              <span>{busy ? "Publishing…" : publishLabel}</span>
             </button>
           </div>
         </div>

@@ -3,6 +3,7 @@ import {
   formatShiftRange,
   shiftIntervalMinutes,
   shiftsOverlap,
+  timeOffOverlapsShift,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
   type PositionRequiredCredential,
@@ -18,6 +19,9 @@ export type MatchOffRecord = {
   offType?: string;
   startDate: string;
   endDate: string;
+  allDay?: boolean;
+  startTime?: string | null;
+  endTime?: string | null;
 };
 
 export type RankedWorkerMatch = {
@@ -236,8 +240,7 @@ export function rankWorkersForShift(input: {
     const offMatch = offRecords.find(
       (record) =>
         workerIds.has(record.workerId) &&
-        dateKey >= record.startDate.slice(0, 10) &&
-        dateKey <= record.endDate.slice(0, 10)
+        timeOffOverlapsShift(record, { workDate: dateKey, startTime: shift.startTime, endTime: shift.endTime })
     );
     const onTimeOff = Boolean(offMatch);
     const conflict =

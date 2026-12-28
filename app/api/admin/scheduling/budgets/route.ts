@@ -3,6 +3,8 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { saveFacilityWeeklyBudget } from "@/lib/scheduling/schedule-admin-service";
+import { assertFacilityInScope, resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
@@ -29,6 +31,8 @@ export async function PUT(req: NextRequest) {
     if (!DATE_RE.test(weekStart)) return NextResponse.json({ error: "A valid week start is required." }, { status: 400 });
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    assertFacilityInScope(managerScope, facilityId.value);
     const saved = await saveFacilityWeeklyBudget(supabase, scope.tenantId, {
       facilityId: facilityId.value,
       weekStart,
@@ -38,6 +42,9 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json(saved);
   } catch (error) {
     console.error("[admin/scheduling/budgets PUT]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to save budget.";
     const status = /not found|required|must|valid/i.test(message) ? 400 : 500;
     return NextResponse.json({ error: status === 400 ? message : "Failed to save budget." }, { status });

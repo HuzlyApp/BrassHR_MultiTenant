@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDaysToIsoDate } from "@/lib/scheduling/employee-schedule";
+import { addDaysToIsoDate, timeOffOverlapsShift } from "@/lib/scheduling/employee-schedule";
 import { getTenantCategory } from "@/lib/tenant/tenant-category";
 import { loadTenantTimeOff, loadScheduledTimeOff } from "@/lib/scheduling/time-off-service";
 import {
@@ -62,6 +62,9 @@ async function loadOffRecords(
     off_type?: string;
     start_date: string;
     end_date: string;
+    all_day?: boolean | null;
+    start_time?: string | null;
+    end_time?: string | null;
   }> = [];
   for (let page = 1; page <= 20; page += 1) {
     const batch = await loadTenantTimeOff(supabase, tenantId, {
@@ -80,6 +83,9 @@ async function loadOffRecords(
     off_type?: string;
     start_date: string;
     end_date: string;
+    all_day?: boolean | null;
+    start_time?: string | null;
+    end_time?: string | null;
   }>;
   return rows.map((row) => ({
     id: row.id,
@@ -87,6 +93,9 @@ async function loadOffRecords(
     offType: row.off_type,
     startDate: String(row.start_date).slice(0, 10),
     endDate: String(row.end_date).slice(0, 10),
+    allDay: row.all_day !== false,
+    startTime: row.start_time ? String(row.start_time).slice(0, 5) : null,
+    endTime: row.end_time ? String(row.end_time).slice(0, 5) : null,
   }));
 }
 
@@ -221,7 +230,9 @@ export async function workerTimeOffReason(
   supabase: SupabaseClient,
   tenantId: string,
   workerId: string,
-  workDate: string
+  workDate: string,
+  startTime?: string,
+  endTime?: string,
 ): Promise<string | null> {
   const records = await loadOffRecords(supabase, tenantId, workDate, workDate);
   const { data: worker } = await supabase
@@ -231,6 +242,10 @@ export async function workerTimeOffReason(
     .eq("id", workerId)
     .maybeSingle();
   const ids = new Set([workerId, worker?.candidate_id].filter(Boolean));
-  const hit = records.find((record) => ids.has(record.workerId));
+  const hit = records.find((record) => {
+    if (!ids.has(record.workerId)) return false;
+    if (!startTime || !endTime) return true;
+    return timeOffOverlapsShift(record, { workDate, startTime, endTime });
+  });
   return hit ? hit.offType || "Time off" : null;
 }

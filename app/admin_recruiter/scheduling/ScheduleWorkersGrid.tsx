@@ -470,8 +470,14 @@ export default function ScheduleWorkersGrid({
                           );
                         })}
                         {off ? (
-                          <div className="rounded-[7px] bg-[repeating-linear-gradient(-45deg,#F1F5F9,#F1F5F9_6px,#E2E8F0_6px,#E2E8F0_12px)] px-1.5 py-1 text-[11px] font-semibold text-[#64748B]">
+                          <div
+                            title={`${off.offType || "Time off"}${off.allDay === false && off.startTime && off.endTime ? ` · ${shortShiftRange(off.startTime, off.endTime)}` : ""}${off.notes ? ` · ${off.notes}` : ""}`}
+                            className="rounded-[7px] bg-[repeating-linear-gradient(-45deg,#F1F5F9,#F1F5F9_6px,#E2E8F0_6px,#E2E8F0_12px)] px-1.5 py-1 text-[11px] font-semibold text-[#64748B]"
+                          >
                             {off.offType || "Time off"}
+                            {!compact && off.allDay === false && off.startTime && off.endTime
+                              ? ` ${shortShiftRange(off.startTime, off.endTime)}`
+                              : ""}
                           </div>
                         ) : null}
                         {!dayShifts.length && !off ? (

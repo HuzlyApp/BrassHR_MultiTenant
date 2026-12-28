@@ -16,6 +16,7 @@ import {
   Search,
   Send,
   ShieldAlert,
+  Smartphone,
   Tag,
   Trash2,
   Unlock,
@@ -93,6 +94,7 @@ type ScheduleCellDrawerProps = {
   onOfferShift?: (shift: EmployeeScheduleShift, mode: "top_3" | "team") => Promise<void>;
   onCloseOrReopenOpenShift?: (shift: EmployeeScheduleShift, action: "close" | "reopen") => Promise<void>;
   onReviewClaim?: (claimId: string, decision: "approved" | "declined") => Promise<void>;
+  onOpenAppPreview?: (shift: EmployeeScheduleShift) => void;
 };
 
 const BRAND_SECONDARY = "var(--brand-secondary,#012352)";
@@ -151,6 +153,7 @@ export default function ScheduleCellDrawer({
   onOfferShift,
   onCloseOrReopenOpenShift,
   onReviewClaim,
+  onOpenAppPreview,
 }: ScheduleCellDrawerProps) {
   const orderedShifts = useMemo(
     () =>
@@ -846,6 +849,19 @@ export default function ScheduleCellDrawer({
                       >
                         <UserMinus className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
                         Unassign (move to open shift)
+                      </button>
+                    ) : null}
+                    {onOpenAppPreview ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          onOpenAppPreview(activeShift);
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                      >
+                        <Smartphone className="h-3.5 w-3.5 text-[#64748B]" aria-hidden />
+                        {isSmb ? "Employee app preview" : "Worker app preview"}
                       </button>
                     ) : null}
                     <button

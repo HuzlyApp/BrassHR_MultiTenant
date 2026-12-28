@@ -17,6 +17,7 @@ import {
   effectiveShiftStatus,
   shiftIntervalMinutes,
   shiftsOverlap,
+  timeOffOverlapsShift,
   type EmployeeScheduleEmployee,
   type EmployeeScheduleShift,
   type FacilityDepartmentRow,
@@ -548,6 +549,9 @@ export type ScheduleAttentionOffRecord = {
   startDate: string;
   endDate: string;
   offType?: string | null;
+  allDay?: boolean;
+  startTime?: string | null;
+  endTime?: string | null;
 };
 
 export type ScheduleAttentionItem = {
@@ -777,8 +781,7 @@ export function computeScheduleAttentionItems(input: {
     const offHit = offRecords.find(
       (record) =>
         workerIds.has(record.workerId) &&
-        dateKey >= record.startDate.slice(0, 10) &&
-        dateKey <= record.endDate.slice(0, 10),
+        timeOffOverlapsShift(record, { workDate: dateKey, startTime: shift.startTime, endTime: shift.endTime }),
     );
 
     const kept = availabilityKeeps.some(

@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Smartphone } from "lucide-react";
 import { ListTableCheckbox } from "@/app/admin_recruiter/components/ListTableCheckbox";
 import { shortShiftRange } from "@/lib/scheduling/schedule-coverage";
 import { effectiveShiftStatus, type EmployeeScheduleEmployee, type EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
+
+export { ScheduleAppPreviewModal } from "@/app/admin_recruiter/scheduling/ScheduleAppPreviewModal";
 
 export type ScheduleDisplayPrefs = {
   hideEmptyWorkers: boolean;
@@ -49,14 +52,18 @@ type SwapDropState = {
 export function ScheduleOpenShiftsPanel({
   shifts,
   employees,
+  isSmb = false,
   onClose,
   onOpenShift,
+  onOpenAppPreview,
   onReviewed,
 }: {
   shifts: EmployeeScheduleShift[];
   employees: EmployeeScheduleEmployee[];
+  isSmb?: boolean;
   onClose: () => void;
   onOpenShift: (shift: EmployeeScheduleShift) => void;
+  onOpenAppPreview?: (shift?: EmployeeScheduleShift) => void;
   onReviewed?: () => void;
 }) {
   const nameById = new Map(employees.map((employee) => [employee.id, employee.name]));
@@ -164,9 +171,21 @@ export function ScheduleOpenShiftsPanel({
                 {openShifts.length} open · {claims.length} claim{claims.length === 1 ? "" : "s"} · {callouts.length} call-out{callouts.length === 1 ? "" : "s"}
               </p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="cursor-pointer text-white">
-              ×
-            </button>
+            <div className="flex items-center gap-2">
+              {onOpenAppPreview ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenAppPreview(openShifts[0])}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] border border-white/25 bg-white/15 px-2 text-[11px] font-semibold text-white hover:bg-white/25"
+                >
+                  <Smartphone className="h-3.5 w-3.5" aria-hidden />
+                  {isSmb ? "Employee app" : "Worker app"}
+                </button>
+              ) : null}
+              <button type="button" onClick={onClose} aria-label="Close" className="cursor-pointer text-white">
+                ×
+              </button>
+            </div>
           </div>
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
@@ -584,70 +603,6 @@ export function SchedulePrintExportModal({
           <button type="button" onClick={onExportCsv} className="flex w-full cursor-pointer rounded-[8px] px-3 py-2 text-left text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]">
             Export CSV
           </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function ScheduleAppPreviewModal({
-  isSmb,
-  employees,
-  shifts,
-  workerId,
-  onWorkerChange,
-  onClose,
-}: {
-  isSmb: boolean;
-  employees: EmployeeScheduleEmployee[];
-  shifts: EmployeeScheduleShift[];
-  workerId: string;
-  onWorkerChange: (id: string) => void;
-  onClose: () => void;
-}) {
-  const mine = shifts.filter((shift) => shift.workerId === workerId);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={isSmb ? "Employee app preview" : "Worker app preview"}
-        onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-sm rounded-[28px] border border-[#E2E8F0] bg-white p-4 shadow-xl"
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[#0F172A]">{isSmb ? "Employee app" : "Worker app"}</h2>
-          <button type="button" onClick={onClose} className="cursor-pointer text-sm text-[#64748B]">
-            Close
-          </button>
-        </div>
-        <select
-          aria-label={isSmb ? "Preview employee" : "Preview worker"}
-          value={workerId}
-          onChange={(event) => onWorkerChange(event.target.value)}
-          className="mb-3 h-9 w-full rounded-[8px] border border-[#E2E8F0] px-2 text-sm"
-        >
-          {employees.map((employee) => (
-            <option key={employee.id} value={employee.id}>
-              {employee.name}
-            </option>
-          ))}
-        </select>
-        <div className="max-h-72 space-y-2 overflow-y-auto">
-          {mine.length === 0 ? (
-            <p className="text-xs text-[#64748B]">No shifts in this range.</p>
-          ) : (
-            mine.map((shift) => (
-              <div key={shift.id} className="rounded-[10px] border border-[#E2E8F0] px-3 py-2">
-                <b className="block text-xs text-[#0F172A]">
-                  {shift.workDate.slice(0, 10)} · {shortShiftRange(shift.startTime, shift.endTime)}
-                </b>
-                <span className="text-[11px] text-[#64748B]">
-                  {shift.title} · {shift.facility || "No location"}
-                </span>
-              </div>
-            ))
-          )}
         </div>
       </div>
     </div>

@@ -313,9 +313,14 @@ async function loadShiftRows(
   tenantId: string,
   startDate: string,
   endDate: string,
-  facilityId?: string | null
+  facilityId?: string | null,
+  allowedFacilityIds?: string[] | null,
 ): Promise<ShiftRow[]> {
   const scopedFacilityId = facilityId?.trim() || "";
+  if (allowedFacilityIds) {
+    if (allowedFacilityIds.length === 0) return [];
+    if (scopedFacilityId && !allowedFacilityIds.includes(scopedFacilityId)) return [];
+  }
   const rows: ShiftRow[] = [];
   for (let from = 0; ; from += SHIFT_PAGE_SIZE) {
     const pageQuery = (columns: string) => {
@@ -329,6 +334,7 @@ async function loadShiftRows(
         .order("start_time", { ascending: true })
         .range(from, from + SHIFT_PAGE_SIZE - 1);
       if (scopedFacilityId) query = query.eq("facility_id", scopedFacilityId);
+      else if (allowedFacilityIds) query = query.in("facility_id", allowedFacilityIds);
       return query;
     };
     const { data, error } = await withShiftColumns((columns) => pageQuery(columns));
@@ -345,9 +351,14 @@ async function loadShiftFacilityIds(
   tenantId: string,
   startDate: string,
   endDate: string,
-  facilityId?: string | null
+  facilityId?: string | null,
+  allowedFacilityIds?: string[] | null,
 ): Promise<string[]> {
   const scopedFacilityId = facilityId?.trim() || "";
+  if (allowedFacilityIds) {
+    if (allowedFacilityIds.length === 0) return [];
+    if (scopedFacilityId && !allowedFacilityIds.includes(scopedFacilityId)) return [];
+  }
   const ids = new Set<string>();
   for (let from = 0; ; from += SHIFT_PAGE_SIZE) {
     let query = supabase
@@ -358,6 +369,7 @@ async function loadShiftFacilityIds(
       .lte("work_date", endDate)
       .range(from, from + SHIFT_PAGE_SIZE - 1);
     if (scopedFacilityId) query = query.eq("facility_id", scopedFacilityId);
+    else if (allowedFacilityIds) query = query.in("facility_id", allowedFacilityIds);
     const { data, error } = await query;
     if (error) throw error;
     const page = (data ?? []) as Array<{ facility_id: string | null }>;
@@ -570,12 +582,17 @@ async function loadWeekGrid(
   tenantId: string,
   startDate: string,
   endDate: string,
-  facilityId?: string | null
+  facilityId?: string | null,
+  allowedFacilityIds?: string[] | null,
 ): Promise<EmployeeScheduleWeekResponse> {
-  const [shifts, facilityDepartments] = await Promise.all([
-    loadShiftRows(supabase, tenantId, startDate, endDate, facilityId),
+  const [shifts, facilityDepartmentsRaw] = await Promise.all([
+    loadShiftRows(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds),
     loadTenantFacilityDepartments(supabase, tenantId),
   ]);
+  const allowedSet = allowedFacilityIds ? new Set(allowedFacilityIds) : null;
+  const facilityDepartments = allowedSet
+    ? facilityDepartmentsRaw.filter((dept) => allowedSet.has(dept.facilityId))
+    : facilityDepartmentsRaw;
   const workerIds = [...new Set(shifts.map((row) => row.worker_id).filter((id): id is string => Boolean(id)))];
   const shiftIds = shifts.map((row) => row.id);
   const [mappedShifts, employees, openShiftMeta] = await Promise.all([
@@ -617,11 +634,12 @@ async function loadWeekWorkers(
   tenantId: string,
   startDate: string,
   endDate: string,
-  facilityId?: string | null
+  facilityId?: string | null,
+  allowedFacilityIds?: string[] | null,
 ): Promise<EmployeeScheduleWeekResponse> {
   const [{ data: workerData, error: workerError }, facilityIds] = await Promise.all([
     tenantWorkerDirectoryQuery(supabase, tenantId),
-    loadShiftFacilityIds(supabase, tenantId, startDate, endDate, facilityId),
+    loadShiftFacilityIds(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds),
   ]);
   if (workerError) throw workerError;
   const workerRows = (workerData ?? []) as WorkerRow[];
@@ -660,28 +678,33 @@ export async function loadEmployeeScheduleWeek(
   startDate: string,
   endDate: string,
   facilityId?: string | null,
-  scope: ScheduleWeekLoadScope = "full"
+  scope: ScheduleWeekLoadScope = "full",
+  allowedFacilityIds?: string[] | null,
 ): Promise<EmployeeScheduleWeekResponse> {
   if (scope === "grid") {
-    return loadWeekGrid(supabase, tenantId, startDate, endDate, facilityId);
+    return loadWeekGrid(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds);
   }
   if (scope === "workers") {
-    return loadWeekWorkers(supabase, tenantId, startDate, endDate, facilityId);
+    return loadWeekWorkers(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds);
   }
 
   const workerQuery = tenantWorkerDirectoryQuery(supabase, tenantId);
   const [workerResult, shifts] = await Promise.all([
     workerQuery,
-    loadShiftRows(supabase, tenantId, startDate, endDate, facilityId),
+    loadShiftRows(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds),
   ]);
   if (workerResult.error) throw workerResult.error;
   const workerRows = (workerResult.data ?? []) as WorkerRow[];
   const workerIds = workerRows.map((row) => row.id).filter(Boolean);
   const facilityIds = [...new Set(shifts.map((row) => row.facility_id).filter(Boolean))] as string[];
-  const [eligibility, facilityDepartments] = await Promise.all([
+  const [eligibility, facilityDepartmentsRaw] = await Promise.all([
     loadTenantSchedulingEligibilityData(supabase, tenantId, workerRows),
     loadTenantFacilityDepartments(supabase, tenantId),
   ]);
+  const allowedSet = allowedFacilityIds ? new Set(allowedFacilityIds) : null;
+  const facilityDepartments = allowedSet
+    ? facilityDepartmentsRaw.filter((dept) => allowedSet.has(dept.facilityId))
+    : facilityDepartmentsRaw;
   const [employees, mappedShifts] = await Promise.all([
     loadEnrichedEmployees(supabase, tenantId, workerRows, eligibility),
     mapWeekShifts(supabase, tenantId, shifts),
@@ -992,7 +1015,7 @@ export async function createEmployeeScheduleShift(
   await assertNoWorkerShiftOverlap(supabase, tenantId, value);
   if (value.workerId) {
     const { workerTimeOffReason } = await import("./schedule-ranking-service");
-    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate);
+    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate, value.startTime, value.endTime);
     if (offReason) {
       throw new EmployeeScheduleConflictError(
         `This worker is on approved time off (${offReason}) that day.`,
@@ -1236,7 +1259,7 @@ export async function updateEmployeeScheduleShift(
   await assertNoWorkerShiftOverlap(supabase, tenantId, value, id);
   if (value.workerId) {
     const { workerTimeOffReason } = await import("./schedule-ranking-service");
-    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate);
+    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate, value.startTime, value.endTime);
     if (offReason) {
       throw new EmployeeScheduleConflictError(
         `This worker is on approved time off (${offReason}) that day.`,

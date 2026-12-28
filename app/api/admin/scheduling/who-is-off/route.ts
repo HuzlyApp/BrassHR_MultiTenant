@@ -4,6 +4,7 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { tenantTimeOffQuery, loadScheduledTimeOff } from "@/lib/scheduling/time-off-service";
+import { isFacilityAllowedByScope, resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
 
 export const runtime = "nodejs";
 
@@ -24,6 +25,10 @@ export type OffRecord = {
   offType: OffType;
   startDate: string;
   endDate: string;
+  allDay?: boolean;
+  startTime?: string | null;
+  endTime?: string | null;
+  notes?: string | null;
   days: number;
 };
 
@@ -44,6 +49,10 @@ type TimeOffRow = {
   off_type: string;
   start_date: string;
   end_date: string;
+  all_day?: boolean | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  notes?: string | null;
   days: number | null;
   worker: WorkerEmbed | WorkerEmbed[] | null;
   facility: FacilityEmbed | FacilityEmbed[] | null;
@@ -124,32 +133,51 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable. Please try again later." }, { status: 503 });
     }
 
-    let timeOffQuery = tenantTimeOffQuery(supabase, scope.tenantId)
-      .lte("start_date", endCheck.value)
-      .gte("end_date", startCheck.value)
-      .order("start_date", { ascending: true })
-      .limit(1000);
-
-    if (facilityFilter && facilityFilter !== "all" && UUID_RE.test(facilityFilter)) {
-      timeOffQuery = timeOffQuery.eq("facility_id", facilityFilter);
-    }
-    if (offTypeFilter && offTypeFilter !== "all" && isOffType(offTypeFilter)) {
-      timeOffQuery = timeOffQuery.eq("off_type", offTypeFilter);
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (facilityFilter && facilityFilter !== "all" && UUID_RE.test(facilityFilter) && !isFacilityAllowedByScope(managerScope, facilityFilter)) {
+      return NextResponse.json({ error: "This location is outside your assigned scope." }, { status: 403 });
     }
 
-    const [{ data: timeOffData, error: timeOffError }, { data: facilityData, error: facilityError }, scheduledTimeOff] =
+    const runTimeOffQuery = (includePartial: boolean) => {
+      let query = tenantTimeOffQuery(supabase, scope.tenantId, includePartial)
+        .lte("start_date", endCheck.value)
+        .gte("end_date", startCheck.value)
+        .order("start_date", { ascending: true })
+        .limit(1000);
+      if (facilityFilter && facilityFilter !== "all" && UUID_RE.test(facilityFilter)) {
+        query = query.eq("facility_id", facilityFilter);
+      }
+      if (offTypeFilter && offTypeFilter !== "all" && isOffType(offTypeFilter)) {
+        query = query.eq("off_type", offTypeFilter);
+      }
+      return query;
+    };
+
+    const [timeOffInitial, { data: facilityData, error: facilityError }, scheduledTimeOff] =
       await Promise.all([
-        timeOffQuery,
+        runTimeOffQuery(true),
         supabase.from("facility").select("id, name, client_id, clients(tenant_id, archived_at)").eq("tenant_id", scope.tenantId).eq("clients.tenant_id", scope.tenantId).is("archived_at", null).order("name", { ascending: true }),
         loadScheduledTimeOff(supabase, scope.tenantId, startCheck.value, endCheck.value,
           UUID_RE.test(facilityFilter) ? facilityFilter : undefined,
           isOffType(offTypeFilter) ? offTypeFilter : undefined),
       ]);
 
+    let timeOffData = timeOffInitial.data;
+    let timeOffError = timeOffInitial.error;
+    if (
+      timeOffError &&
+      /all_day|start_time|end_time|notes|does not exist|schema cache/i.test(String(timeOffError.message ?? ""))
+    ) {
+      const fallback = await runTimeOffQuery(false);
+      timeOffData = fallback.data;
+      timeOffError = fallback.error;
+    }
+
     if (timeOffError) throw timeOffError;
     if (facilityError) throw facilityError;
 
     const facilities = (facilityData ?? []).filter(facility => {
+      if (!isFacilityAllowedByScope(managerScope, String(facility.id))) return false;
       if (!facility.client_id) return true;
       const client = (Array.isArray(facility.clients) ? facility.clients[0] : facility.clients) as { tenant_id?: string; archived_at?: string | null } | null;
       return client?.tenant_id === scope.tenantId && !client.archived_at;
@@ -179,10 +207,17 @@ export async function GET(req: NextRequest) {
           offType,
           startDate,
           endDate,
+          allDay: row.all_day !== false,
+          startTime: row.start_time ? String(row.start_time).slice(0, 5) : null,
+          endTime: row.end_time ? String(row.end_time).slice(0, 5) : null,
+          notes: row.notes ?? null,
           days: inclusiveDays(startDate, endDate, row.days),
         } satisfies OffRecord;
       })
       .filter((record) => {
+        if (managerScope.isScoped && record.facilityId && !isFacilityAllowedByScope(managerScope, record.facilityId)) {
+          return false;
+        }
         if (!q) return true;
         return record.name.toLowerCase().includes(q) || record.jobRole.toLowerCase().includes(q);
       });

@@ -107,15 +107,45 @@ export async function loadWorkerAvailability(
   supabase: SupabaseClient,
   tenantId: string,
   workerId: string,
-): Promise<ScheduleWorkerAvailability & { approvedTimeOff: Array<{ id: string; offType: string; startDate: string; endDate: string }> }> {
+): Promise<
+  ScheduleWorkerAvailability & {
+    approvedTimeOff: Array<{
+      id: string;
+      offType: string;
+      startDate: string;
+      endDate: string;
+      allDay: boolean;
+      startTime: string | null;
+      endTime: string | null;
+    }>;
+  }
+> {
   const [availability] = await loadWeekAvailability(supabase, tenantId, [workerId], "1900-01-01", "2999-12-31");
-  const { data: timeOff, error: timeOffError } = await supabase
-    .from("worker_time_off")
-    .select("id, off_type, start_date, end_date")
+  const { data: workerRow } = await supabase
+    .from("workers")
+    .select("candidate_id")
     .eq("tenant_id", tenantId)
-    .eq("worker_id", workerId)
+    .eq("id", workerId)
+    .maybeSingle();
+  const offWorkerIds = [...new Set([workerId, workerRow?.candidate_id].filter((v): v is string => Boolean(v)))];
+
+  let timeOffRes = await supabase
+    .from("worker_time_off")
+    .select("id, off_type, start_date, end_date, all_day, start_time, end_time")
+    .eq("tenant_id", tenantId)
+    .in("worker_id", offWorkerIds)
     .order("start_date", { ascending: true })
     .limit(50);
+  if (timeOffRes.error && /all_day|start_time|end_time|does not exist|schema cache/i.test(timeOffRes.error.message)) {
+    timeOffRes = await supabase
+      .from("worker_time_off")
+      .select("id, off_type, start_date, end_date")
+      .eq("tenant_id", tenantId)
+      .in("worker_id", offWorkerIds)
+      .order("start_date", { ascending: true })
+      .limit(50);
+  }
+  const { data: timeOff, error: timeOffError } = timeOffRes;
   if (timeOffError && !/does not exist|schema cache|could not find/i.test(timeOffError.message)) {
     throw timeOffError;
   }
@@ -130,11 +160,17 @@ export async function loadWorkerAvailability(
       off_type?: string | null;
       start_date: string;
       end_date: string;
+      all_day?: boolean | null;
+      start_time?: string | null;
+      end_time?: string | null;
     }>).map((row) => ({
       id: row.id,
       offType: row.off_type?.trim() || "Time off",
       startDate: String(row.start_date).slice(0, 10),
       endDate: String(row.end_date).slice(0, 10),
+      allDay: row.all_day !== false,
+      startTime: row.start_time ? String(row.start_time).slice(0, 5) : null,
+      endTime: row.end_time ? String(row.end_time).slice(0, 5) : null,
     })),
   };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Award, Bell, Check, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { Award, Bell, Check, ShieldCheck, Smartphone, Trash2, Users, X } from "lucide-react";
 import { formatEastern } from "@/lib/datetime/eastern";
 import {
   type EmployeeScheduleEmployee,
@@ -240,11 +240,13 @@ export function ScheduleNotifyEligibleModal({
   shift,
   busy = false,
   onClose,
+  onPreviewAlert,
   onSend,
 }: {
   shift: EmployeeScheduleShift;
   busy?: boolean;
   onClose: () => void;
+  onPreviewAlert?: (shift: EmployeeScheduleShift) => void;
   onSend: (shiftId: string, workerIds: string[]) => Promise<void>;
 }) {
   const [loading, setLoading] = useState(true);
@@ -394,6 +396,16 @@ export function ScheduleNotifyEligibleModal({
           ) : null}
 
           <div className="flex items-center justify-end gap-2 border-t border-[#F1F5F9] pt-3">
+            {onPreviewAlert ? (
+              <button
+                type="button"
+                onClick={() => onPreviewAlert(shift)}
+                className="mr-auto inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+              >
+                <Smartphone className="h-3.5 w-3.5" aria-hidden />
+                Preview alert
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={onClose}

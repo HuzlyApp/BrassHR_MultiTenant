@@ -632,11 +632,23 @@ export default function ScheduleDayTimeline({
                         <div key={hour} className="border-l border-[#F1F5F9] first:border-l-0" />
                       ))}
                     </div>
-                    {offHit ? (
-                      <div className="pointer-events-none absolute inset-1 flex items-center rounded-[6px] bg-[repeating-linear-gradient(-45deg,#F1F5F9,#F1F5F9_6px,#E2E8F0_6px,#E2E8F0_12px)] px-3 text-[11px] font-semibold text-[#64748B]">
-                        {offHit.offType || "Time off"}
-                      </div>
-                    ) : null}
+                    {offHit ? (() => {
+                      const partial = offHit.allDay === false && offHit.startTime && offHit.endTime;
+                      const offFrom = partial ? clockToHoursOfDay(offHit.startTime!) : 0;
+                      const offTo = partial ? Math.max(offFrom + 0.5, clockToHoursOfDay(offHit.endTime!)) : 24;
+                      const leftPct = (offFrom / 24) * 100;
+                      const widthPct = Math.max(4, ((Math.min(24, offTo) - offFrom) / 24) * 100);
+                      const label = `${offHit.offType || "Time off"}${partial ? ` ${shortShiftRange(offHit.startTime!, offHit.endTime!)}` : ""}`;
+                      return (
+                        <div
+                          style={{ left: `${leftPct}%`, width: `calc(${widthPct}% - 4px)` }}
+                          title={label}
+                          className="pointer-events-none absolute bottom-1 top-1 flex items-center truncate rounded-[6px] bg-[repeating-linear-gradient(-45deg,#F1F5F9,#F1F5F9_6px,#E2E8F0_6px,#E2E8F0_12px)] px-2.5 text-[11px] font-semibold text-[#64748B]"
+                        >
+                          {label}
+                        </div>
+                      );
+                    })() : null}
                     {isTodayActive ? (
                       <div
                         aria-hidden

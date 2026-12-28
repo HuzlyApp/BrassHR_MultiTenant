@@ -5,6 +5,8 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { createShiftOffers } from "@/lib/scheduling/open-shifts-service";
 import { isSchedulingRelationMissing } from "@/lib/scheduling/eligibility-service";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
+import { assertShiftIdsInScope, resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 
 export const runtime = "nodejs";
 
@@ -33,6 +35,9 @@ export async function POST(req: NextRequest) {
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    await assertShiftIdsInScope(supabase, scope.tenantId, managerScope, [parsedShiftId.value]);
+
     const result = await createShiftOffers(supabase, scope.tenantId, auth.userId, {
       shiftId: parsedShiftId.value,
       mode,
@@ -43,6 +48,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     console.error("[admin/scheduling/offers POST]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to send shift offers.";
     const status = /not found|no eligible|not migrated/i.test(message) ? 400 : 500;
     return NextResponse.json({ error: status === 400 ? message : "Failed to send shift offers." }, { status });
@@ -67,6 +75,9 @@ export async function DELETE(req: NextRequest) {
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    await assertShiftIdsInScope(supabase, scope.tenantId, managerScope, [parsedShiftId.value]);
+
     const { error } = await supabase
       .from("schedule_shift_offers")
       .update({ status: "withdrawn" })
@@ -85,6 +96,9 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ withdrawn: true });
   } catch (error) {
     console.error("[admin/scheduling/offers DELETE]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     return NextResponse.json({ error: "Failed to withdraw offers." }, { status: 500 });
   }
 }

@@ -80,4 +80,40 @@ describe("worker request service isolation", () => {
       p_tenant_id: tenant, p_request_id: worker, p_actor_id: actor, p_decision: "approved", p_notes: "Reviewed",
     }] });
   });
+  it("releases overlapping shifts when an approved time_off request includes worker dates", async () => {
+    const calls: Array<{ table: string; method: string; args: unknown[] }> = [];
+    const shiftRow = { id: "shift-1", work_date: "2026-11-20", start_time: "08:00:00", end_time: "16:00:00", title: "RN", facility_id: "fac-1", department_id: null, status: "confirmed" };
+    const supabase = {
+      from: (table: string) => {
+        let mode: "select" | "update" | "insert" = "select";
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          update: (data: unknown) => { mode = "update"; calls.push({ table, method: "update", args: [data] }); return chain; },
+          insert: (data: unknown) => { mode = "insert"; calls.push({ table, method: "insert", args: [data] }); return chain; },
+          eq: (...args: unknown[]) => { calls.push({ table, method: "eq", args }); return chain; },
+          or: () => chain, gte: () => chain, lte: () => chain, in: () => chain, limit: () => chain,
+          maybeSingle: () => Promise.resolve({
+            data: table === "workers"
+              ? { id: "emp-1", candidate_id: worker, first_name: "Ana", last_name: "Gomez" }
+              : table === "worker"
+                ? { id: worker, first_name: "Ana", last_name: "Gomez" }
+                : null,
+            error: null,
+          }),
+          then: (resolve: (v: unknown) => unknown) => Promise.resolve({
+            data: table === "employee_schedule_shifts" && mode === "select" ? [shiftRow] : null,
+            error: null,
+          }).then(resolve),
+        };
+        return chain;
+      },
+      rpc: () => Promise.resolve({
+        data: { id: "req-1", status: "approved", request_type: "time_off", worker_id: worker, start_date: "2026-11-20", end_date: "2026-11-21" },
+        error: null,
+      }),
+    };
+    await reviewWorkerRequest(supabase as never, tenant, actor, "req-1", "approved");
+    expect(calls).toContainEqual({ table: "employee_schedule_shifts", method: "update", args: [expect.objectContaining({ worker_id: null, status: "open" })] });
+    expect(calls).toContainEqual({ table: "schedule_changes", method: "insert", args: [expect.objectContaining({ change_type: "unassigned", previous_worker_id: "emp-1" })] });
+  });
 });

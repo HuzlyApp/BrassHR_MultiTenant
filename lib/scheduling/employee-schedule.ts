@@ -283,6 +283,12 @@ export type EmployeeScheduleWeekResponse = {
     scope?: "full" | "grid" | "workers";
     /** Staffing Admin/Manager, or Scheduler with View billing. Omitted when unknown. */
     canViewBilling?: boolean;
+    /** Location/client restrictions for scoped managers and branch staff. */
+    locationScope?: {
+      isScoped: boolean;
+      facilityIds: string[];
+      clientIds: string[];
+    };
   };
 };
 
@@ -621,6 +627,28 @@ export function shiftsOverlap(a: ShiftTimeWindow, b: ShiftTimeWindow): boolean {
   const right = shiftIntervalMinutes(b);
   if (!left || !right) return false;
   return left.start < right.end && right.start < left.end;
+}
+
+export type TimeOffSpan = {
+  startDate: string;
+  endDate: string;
+  allDay?: boolean;
+  startTime?: string | null;
+  endTime?: string | null;
+};
+
+/** Returns true when an approved time-off span (all-day or partial) overlaps the shift window. */
+export function timeOffOverlapsShift(
+  off: TimeOffSpan,
+  shift: Pick<EmployeeScheduleShift, "workDate" | "startTime" | "endTime">,
+): boolean {
+  const dateKey = shift.workDate.slice(0, 10);
+  if (dateKey < off.startDate.slice(0, 10) || dateKey > off.endDate.slice(0, 10)) return false;
+  if (off.allDay !== false || !off.startTime || !off.endTime) return true;
+  return shiftsOverlap(
+    { workDate: dateKey, startTime: off.startTime, endTime: off.endTime },
+    { workDate: dateKey, startTime: shift.startTime, endTime: shift.endTime },
+  );
 }
 
 export function addDaysToIsoDate(isoDate: string, deltaDays: number): string {
