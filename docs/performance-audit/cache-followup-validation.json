@@ -1,0 +1,41 @@
+{
+  "sourceCommit": "bf2eaeb21cfb71c92ac3b20862750e6f7fa125ea",
+  "stagingBase": "80c515e94a22afd6f3ab23e1d2b693284c0b3603",
+  "tests": {
+    "failed": 0,
+    "gated": 23,
+    "files": 890,
+    "success": true,
+    "passed": 5385
+  },
+  "build": {
+    "typescriptPassed": true,
+    "staticPages": 425,
+    "passed": true
+  },
+  "postScannerTypecheckPassed": true,
+  "changedSourceLintErrors": 0,
+  "focusedSecurityCache": {
+    "failed": 0,
+    "gated": 23,
+    "files": 21,
+    "passed": 113
+  },
+  "runtime": {
+    "otherRolesCertified": false,
+    "adminCases": 159,
+    "latencyTargetCertified": false,
+    "targetedRechecks": 9
+  },
+  "supabase": {
+    "ddlAppliedInFollowup": false,
+    "productionPerformanceFindings": 819,
+    "branchStatus": "MIGRATIONS_FAILED",
+    "appliedMigrations": 554,
+    "databaseStatus": "ACTIVE_HEALTHY",
+    "latestMigration": "20261228141946",
+    "stagingPerformanceFindings": 812,
+    "branchRegion": "us-east-1"
+  },
+  "comprehensiveAuditComplete": false
+}
