@@ -668,6 +668,7 @@ describe("coverage grid (Week View)", () => {
     fireEvent.click(screen.getByRole("button", { name: "More ways to add" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Quick add for a day…" }));
     const quickAdd = screen.getByRole("dialog", { name: "Quick add" });
+    expect(within(quickAdd).queryByText(/Pickup rule/i)).not.toBeInTheDocument();
     expect(within(quickAdd).getByRole("combobox", { name: "Time" }).closest(".grid")).toHaveClass("grid-cols-2");
     expect(within(quickAdd).getByRole("button", { name: "Post as open shift" })).toBeDisabled();
     fireEvent.change(within(quickAdd).getByRole("combobox", { name: "Facility" }), { target: { value: "fac-1" } });
@@ -999,4 +1000,64 @@ it("avoids duplicate worker-scope loads and suppresses console.error on timed-ou
   } finally {
     consoleError.mockRestore();
   }
+});
+
+it("displays My locations and restricts visible locations/clients for a scoped manager (REM-ADM-05)", async () => {
+  const todayKey = easternDateString(new Date());
+  mocks.fetch.mockImplementation(async (url: string) => ({
+    ok: true,
+    json: async () =>
+      url.includes("who-is-off")
+        ? { records: [] }
+        : url.includes("day-notes")
+          ? { notes: [] }
+          : url.includes("/facilities")
+            ? {
+                facilities: [
+                  { id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" },
+                  { id: "fac-2", name: "Durham Rehab", clientId: "client-2" },
+                ],
+                clients: [
+                  { id: "client-1", name: "Oakridge Regional Health" },
+                  { id: "client-2", name: "Other Health System" },
+                ],
+              }
+            : url.includes("/departments")
+              ? { departments: [] }
+              : {
+                  employees: [{ id: "w1", name: "Keisha Brooks", jobRole: "Registered Nurse" }],
+                  shifts: [
+                    {
+                      id: "sh-1",
+                      workerId: "w1",
+                      workDate: todayKey,
+                      startTime: "07:00",
+                      endTime: "15:00",
+                      title: "Registered Nurse",
+                      facilityId: "fac-1",
+                      facility: "Raleigh Main Campus",
+                      status: "confirmed",
+                    },
+                  ],
+                  meta: {
+                    tenantId: "tenant-a",
+                    start: todayKey,
+                    end: todayKey,
+                    total: 1,
+                    locationScope: { isScoped: true, facilityIds: ["fac-1"], clientIds: ["client-1"] },
+                  },
+                },
+  }));
+
+  render(<SchedulePageClient />);
+
+  await screen.findByText("Raleigh Main Campus");
+  const switcher = screen.getByRole("button", { name: "Switch location" });
+  expect(switcher).toHaveTextContent("My locations");
+  expect(screen.queryByText("Durham Rehab")).not.toBeInTheDocument();
+
+  fireEvent.click(switcher);
+  const locMenu = await screen.findByRole("dialog", { name: "Locations" });
+  expect(within(locMenu).getByText("Raleigh Main Campus")).toBeInTheDocument();
+  expect(within(locMenu).queryByText("Durham Rehab")).not.toBeInTheDocument();
 });

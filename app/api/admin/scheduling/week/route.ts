@@ -26,6 +26,12 @@ import {
   omitWeekBillRates,
   resolveScheduleBillingAccess,
 } from "@/lib/scheduling/schedule-billing-access";
+import {
+  assertFacilityInScope,
+  isFacilityAllowedByScope,
+  resolveScheduleManagerScope,
+} from "@/lib/scheduling/schedule-manager-scope";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 import type { EmployeeScheduleShift, EmployeeScheduleWeekResponse } from "@/lib/scheduling/employee-schedule";
 
 export const runtime = "nodejs";
@@ -90,14 +96,30 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Invalid scope" }, { status: 400 });
     }
 
-    const data = await loadEmployeeScheduleWeek(
-      supabase,
-      scope.tenantId,
-      startCheck.value,
-      endCheck.value,
-      req.nextUrl.searchParams.get("facilityId"),
-      weekScope
-    );
+    const requestedFacilityId = req.nextUrl.searchParams.get("facilityId")?.trim() || null;
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (requestedFacilityId && !isFacilityAllowedByScope(managerScope, requestedFacilityId)) {
+      return NextResponse.json({ error: "This location is outside your assigned scope." }, { status: 403 });
+    }
+
+    const data = managerScope.isScoped
+      ? await loadEmployeeScheduleWeek(
+          supabase,
+          scope.tenantId,
+          startCheck.value,
+          endCheck.value,
+          requestedFacilityId,
+          weekScope,
+          managerScope.facilityIds,
+        )
+      : await loadEmployeeScheduleWeek(
+          supabase,
+          scope.tenantId,
+          startCheck.value,
+          endCheck.value,
+          requestedFacilityId,
+          weekScope,
+        );
     const billing = await resolveScheduleBillingAccess({
       supabase,
       tenantId: scope.tenantId,
@@ -105,7 +127,15 @@ export async function GET(req: NextRequest) {
       godAdmin: auth.godAdmin,
     });
 
-    return NextResponse.json(omitWeekBillRates(data as EmployeeScheduleWeekResponse, billing.canViewBilling));
+    const payload = omitWeekBillRates(data as EmployeeScheduleWeekResponse, billing.canViewBilling);
+    if (managerScope.isScoped) {
+      payload.meta.locationScope = {
+        isScoped: true,
+        facilityIds: managerScope.facilityIds,
+        clientIds: managerScope.clientIds,
+      };
+    }
+    return NextResponse.json(payload);
   } catch (err) {
     console.error("[admin/scheduling/week GET]", err);
     return NextResponse.json({ error: "Failed to load the schedule." }, { status: 500 });
@@ -137,8 +167,10 @@ export async function POST(req: NextRequest) {
         claimDeadline?: string | null;
         openShiftState?: "draft" | "posted";
       };
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
     const today = easternDateString(new Date());
     if (body.quickAdd) {
+      assertFacilityInScope(managerScope, body.facilityId);
       const dates = Array.isArray(body.workDates)
         ? body.workDates.filter((value): value is string => typeof value === "string")
         : [];
@@ -176,6 +208,7 @@ export async function POST(req: NextRequest) {
       }
       return NextResponse.json({ shifts }, { status: 201 });
     }
+    assertFacilityInScope(managerScope, body.facilityId);
     if (body.workDate && body.workDate < today && body.confirmPastDate !== true) {
       return NextResponse.json({ error: "Shift date is in the past. Confirm to continue.", code: "PAST_SHIFT_DATE" }, { status: 409 });
     }
@@ -190,6 +223,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ shift }, { status: 201 });
   } catch (err) {
     console.error("[admin/scheduling/week POST]", err);
+    if (err instanceof SchedulingError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+    }
     if (err instanceof EmployeeScheduleConflictError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
     }
@@ -225,6 +261,22 @@ export async function PATCH(req: NextRequest) {
     const shiftId = body.id?.trim() ?? "";
     if (!shiftId) {
       return NextResponse.json({ error: "Shift id is required." }, { status: 400 });
+    }
+
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (managerScope.isScoped) {
+      const { data: existingRow } = await supabase
+        .from("employee_schedule_shifts")
+        .select("facility_id")
+        .eq("tenant_id", scope.tenantId)
+        .eq("id", shiftId)
+        .maybeSingle();
+      if (existingRow) {
+        assertFacilityInScope(managerScope, (existingRow as { facility_id?: string | null }).facility_id);
+      }
+      if (body.facilityId !== undefined) {
+        assertFacilityInScope(managerScope, body.facilityId);
+      }
     }
 
     if (typeof body.action === "string" && body.action.trim()) {
@@ -265,6 +317,9 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ shift });
   } catch (err) {
     console.error("[admin/scheduling/week PATCH]", err);
+    if (err instanceof SchedulingError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+    }
     if (err instanceof EmployeeScheduleConflictError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
     }
@@ -288,11 +343,26 @@ export async function DELETE(req: NextRequest) {
     if (!id.ok) return NextResponse.json({ error: id.error }, { status: 400 });
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (managerScope.isScoped) {
+      const { data: existingRow } = await supabase
+        .from("employee_schedule_shifts")
+        .select("facility_id")
+        .eq("tenant_id", scope.tenantId)
+        .eq("id", id.value)
+        .maybeSingle();
+      if (existingRow) {
+        assertFacilityInScope(managerScope, (existingRow as { facility_id?: string | null }).facility_id);
+      }
+    }
     const deleted = await deleteEmployeeScheduleShift(supabase, scope.tenantId, id.value);
     if (!deleted) return NextResponse.json({ error: "Shift not found." }, { status: 404 });
     return NextResponse.json({ deleted: true });
   } catch (error) {
     console.error("[admin/scheduling/week DELETE]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     return NextResponse.json({ error: "Failed to delete shift." }, { status: 500 });
   }
 }

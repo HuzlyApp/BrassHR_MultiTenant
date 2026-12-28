@@ -4,6 +4,7 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { tenantTimeOffQuery, loadScheduledTimeOff } from "@/lib/scheduling/time-off-service";
+import { isFacilityAllowedByScope, resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
 
 export const runtime = "nodejs";
 
@@ -132,6 +133,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable. Please try again later." }, { status: 503 });
     }
 
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (facilityFilter && facilityFilter !== "all" && UUID_RE.test(facilityFilter) && !isFacilityAllowedByScope(managerScope, facilityFilter)) {
+      return NextResponse.json({ error: "This location is outside your assigned scope." }, { status: 403 });
+    }
+
     const runTimeOffQuery = (includePartial: boolean) => {
       let query = tenantTimeOffQuery(supabase, scope.tenantId, includePartial)
         .lte("start_date", endCheck.value)
@@ -171,6 +177,7 @@ export async function GET(req: NextRequest) {
     if (facilityError) throw facilityError;
 
     const facilities = (facilityData ?? []).filter(facility => {
+      if (!isFacilityAllowedByScope(managerScope, String(facility.id))) return false;
       if (!facility.client_id) return true;
       const client = (Array.isArray(facility.clients) ? facility.clients[0] : facility.clients) as { tenant_id?: string; archived_at?: string | null } | null;
       return client?.tenant_id === scope.tenantId && !client.archived_at;
@@ -208,6 +215,9 @@ export async function GET(req: NextRequest) {
         } satisfies OffRecord;
       })
       .filter((record) => {
+        if (managerScope.isScoped && record.facilityId && !isFacilityAllowedByScope(managerScope, record.facilityId)) {
+          return false;
+        }
         if (!q) return true;
         return record.name.toLowerCase().includes(q) || record.jobRole.toLowerCase().includes(q);
       });

@@ -4,6 +4,8 @@ import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { EmployeeScheduleConflictError } from "@/lib/scheduling/employee-schedule";
 import { reviewShiftClaim } from "@/lib/scheduling/open-shifts-service";
+import { assertShiftIdsInScope, resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
@@ -37,6 +39,21 @@ async function handleReview(
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (managerScope.isScoped) {
+      const { data: claimRow } = await supabase
+        .from("schedule_shift_claims")
+        .select("shift_id")
+        .eq("tenant_id", scope.tenantId)
+        .eq("id", parsedId.value)
+        .maybeSingle();
+      if ((claimRow as { shift_id?: string | null } | null)?.shift_id) {
+        await assertShiftIdsInScope(supabase, scope.tenantId, managerScope, [
+          String((claimRow as { shift_id: string }).shift_id),
+        ]);
+      }
+    }
+
     const result = await reviewShiftClaim(
       supabase,
       scope.tenantId,
@@ -48,6 +65,9 @@ async function handleReview(
     return NextResponse.json(result);
   } catch (error) {
     console.error("[admin/scheduling/claims/[claimId]]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     if (error instanceof EmployeeScheduleConflictError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
     }

@@ -498,14 +498,32 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [availability, setAvailability] = useState<ScheduleWorkerAvailability[]>([]);
   const [budgets, setBudgets] = useState<ScheduleWeeklyBudget[]>([]);
   const [canViewBilling, setCanViewBilling] = useState(false);
+  const [locationScope, setLocationScope] = useState<{
+    isScoped: boolean;
+    facilityIds: string[];
+    clientIds: string[];
+  } | null>(null);
   const [offRecords, setOffRecords] = useScreenState<OffRecord[]>("SchedulePageClient.offRecords", [], true);
   const [attentionShifts, setAttentionShifts] = useState<EmployeeScheduleShift[]>([]);
   const [attentionOffRecords, setAttentionOffRecords] = useState<OffRecord[]>([]);
   const [attentionEmployees, setAttentionEmployees] = useState<EmployeeScheduleEmployee[]>([]);
   const [attentionAvailability, setAttentionAvailability] = useState<ScheduleWorkerAvailability[]>([]);
   const [attentionKeeps, setAttentionKeeps] = useState<Array<{ shiftId: string; workerId: string; workDate: string; startTime: string; endTime: string }>>([]);
-  const [facilities, setFacilities] = useScreenState<Array<{ id: string; name: string; clientId: string | null }>>("SchedulePageClient.facilities", [], true);
-  const [clients, setClients] = useScreenState<Array<{ id: string; name: string }>>("SchedulePageClient.clients", [], true);
+  const [allFacilities, setAllFacilities] = useScreenState<Array<{ id: string; name: string; clientId: string | null }>>("SchedulePageClient.facilities", [], true);
+  const [allClients, setAllClients] = useScreenState<Array<{ id: string; name: string }>>("SchedulePageClient.clients", [], true);
+  const facilities = useMemo(() => {
+    if (!locationScope?.isScoped) return allFacilities;
+    const allowed = new Set(locationScope.facilityIds);
+    return allFacilities.filter((facility) => allowed.has(facility.id));
+  }, [allFacilities, locationScope]);
+  const clients = useMemo(() => {
+    if (!locationScope?.isScoped) return allClients;
+    const allowed = new Set([
+      ...locationScope.clientIds,
+      ...facilities.map((facility) => facility.clientId).filter((id): id is string => Boolean(id)),
+    ]);
+    return allClients.filter((client) => allowed.has(client.id));
+  }, [allClients, facilities, locationScope]);
   const [departments, setDepartments] = useScreenState<DepartmentOption[]>("SchedulePageClient.departments", [], true);
   const [facilityDepartments, setFacilityDepartments] = useScreenState<FacilityDepartmentRow[]>("SchedulePageClient.facilityDepartments", [], true);
   const [positionRequiredCredentials, setPositionRequiredCredentials] = useState<PositionRequiredCredential[]>([]);
@@ -600,9 +618,9 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           clientId: f.clientId ? String(f.clientId) : null,
         };
       });
-      setFacilities(list);
+      setAllFacilities(list);
       const rawClients: unknown[] = Array.isArray(data?.clients) ? data.clients : [];
-      setClients(
+      setAllClients(
         rawClients.map((item) => {
           const c = item as { id?: string; name?: string };
           return { id: String(c.id ?? ""), name: c.name || "Client" };
@@ -616,7 +634,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         console.warn("[Schedule] error loading facilities", e);
       }
     }
-  }, [newShiftFacilityId, screenFetch, setClients, setFacilities]);
+  }, [newShiftFacilityId, screenFetch, setAllClients, setAllFacilities]);
   useScreenRefresh(loadFacilities);
 
   const loadDepartments = useCallback(async () => {
@@ -780,6 +798,9 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         if (seq !== scheduleLoadSeq.current) return;
         gridOk = true;
         setCanViewBilling(!isSmb && data.meta?.canViewBilling === true);
+        if (data.meta?.locationScope) {
+          setLocationScope(data.meta.locationScope);
+        }
         loadedGridEmployees = (data.employees ?? []).map((employee) => ({
           ...employee,
           jobId: employee.jobId ?? null,
@@ -828,6 +849,9 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         const data = (await workersRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
         if (seq !== scheduleLoadSeq.current) return;
         if (data.meta?.canViewBilling === true) setCanViewBilling(!isSmb);
+        if (data.meta?.locationScope) {
+          setLocationScope(data.meta.locationScope);
+        }
         setEmployees(
           (data.employees ?? []).map((employee) => ({
             ...employee,
@@ -2900,8 +2924,6 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           departmentId: value.departmentId,
           startTime: value.startTime,
           endTime: value.endTime,
-          pickupRule: value.pickupRule,
-          incentiveLabel: value.incentiveLabel,
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string; shifts?: EmployeeScheduleShift[] };
@@ -3146,6 +3168,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
               <ScheduleLocationSwitcher
                 locations={locationOptions}
                 selected={scheduleFilters.locations}
+                isScoped={Boolean(locationScope?.isScoped)}
                 onChange={(locations) => {
                   setScheduleFilters((current) => ({ ...current, locations }));
                   setActiveViewName("All coverage");

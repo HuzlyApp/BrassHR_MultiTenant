@@ -239,4 +239,37 @@ describe("WhoIsOffPage", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument();
   });
+
+  it("navigates weeks with Previous/Next range buttons and applies presets or custom date ranges", async () => {
+    const fetchMock = makeFetchMock();
+
+    render(<WhoIsOffPage />);
+    expect(await screen.findByText("Devon Hayes")).toBeInTheDocument();
+
+    const rangeButton = screen.getByRole("button", { name: "Select date range" });
+    const initialLabel = rangeButton.textContent;
+
+    fireEvent.click(screen.getByRole("button", { name: "Next range" }));
+    await waitFor(() => {
+      expect(rangeButton.textContent).not.toBe(initialLabel);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous range" }));
+    await waitFor(() => {
+      expect(rangeButton.textContent).toBe(initialLabel);
+    });
+
+    fireEvent.click(rangeButton);
+    expect(screen.getByRole("dialog", { name: "Date range options" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Range start date"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText("Range end date"), { target: { value: "2026-12-10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply range" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/admin/scheduling/who-is-off?page=1&limit=5&start=2026-12-01&end=2026-12-10"),
+      );
+    });
+    expect(screen.getByRole("button", { name: "Select date range" })).toHaveTextContent("Dec 1, 2026 - Dec 10, 2026");
+  });
 });

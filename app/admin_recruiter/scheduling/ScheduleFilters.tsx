@@ -190,10 +190,12 @@ function ShowChip({
 export function ScheduleLocationSwitcher({
   locations,
   selected,
+  isScoped = false,
   onChange,
 }: {
   locations: ScheduleFilterOption[];
   selected: string[];
+  isScoped?: boolean;
   onChange: (next: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -202,7 +204,9 @@ export function ScheduleLocationSwitcher({
   const position = useFixedMenuPosition(open, triggerRef, 240);
   const label =
     selected.length === 0
-      ? "All locations"
+      ? isScoped
+        ? "My locations"
+        : "All locations"
       : selected.length === 1
         ? optionLabel(locations, selected[0])
         : `${selected.length} locations`;

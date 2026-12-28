@@ -9,6 +9,8 @@ import {
   transitionOpenShiftState,
 } from "@/lib/scheduling/open-shifts-service";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
+import { assertShiftIdsInScope, resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 
 export const runtime = "nodejs";
 
@@ -30,6 +32,9 @@ export async function GET(req: NextRequest) {
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    await assertShiftIdsInScope(supabase, scope.tenantId, managerScope, [parsedShiftId.value]);
+
     if (action === "preview" || !action) {
       const preview = await previewEligibleWorkersForShift(supabase, scope.tenantId, parsedShiftId.value);
       return NextResponse.json(preview);
@@ -37,6 +42,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
   } catch (error) {
     console.error("[admin/scheduling/open-shifts GET]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to load open shift details.";
     return NextResponse.json({ error: /not found/i.test(message) ? message : "Failed to load open shift details." }, {
       status: /not found/i.test(message) ? 404 : 500,
@@ -83,6 +91,9 @@ export async function POST(req: NextRequest) {
 
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
+
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    await assertShiftIdsInScope(supabase, scope.tenantId, managerScope, ids);
 
     if (action === "post" || action === "draft") {
       const results = [];
@@ -134,6 +145,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unsupported open shift action." }, { status: 400 });
   } catch (error) {
     console.error("[admin/scheduling/open-shifts POST]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to update open shift.";
     const status = /not found|not migrated|required/i.test(message) ? 400 : 500;
     return NextResponse.json({ error: status === 400 ? message : "Failed to update open shift." }, { status });

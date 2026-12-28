@@ -7,8 +7,9 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   transition: vi.fn(),
   sb: {},
-  auth: { authUser: { id: "staff" }, role: "admin", godAdmin: false },
+  auth: { authUser: { id: "staff" }, userId: "staff", role: "admin", godAdmin: false },
   billing: { canViewBilling: true, edition: "staffing" as "smb" | "staffing" },
+  managerScope: { isScoped: false, facilityIds: [] as string[], clientIds: [] as string[], facilityNames: [] as string[] },
 }));
 vi.mock("@/lib/auth/api-session", () => ({ requireStaffApiSession: async () => mocks.auth }));
 vi.mock("@/lib/auth/staff-tenant-scope", () => ({ resolveStaffTenantScope: async () => ({ mode: "scoped", tenantId: "tenant-a" }) }));
@@ -18,12 +19,17 @@ vi.mock("@/lib/scheduling/schedule-billing-access", async () => {
   const actual = await vi.importActual<typeof import("@/lib/scheduling/schedule-billing-access")>("@/lib/scheduling/schedule-billing-access");
   return { ...actual, resolveScheduleBillingAccess: async () => mocks.billing };
 });
+vi.mock("@/lib/scheduling/schedule-manager-scope", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/scheduling/schedule-manager-scope")>("@/lib/scheduling/schedule-manager-scope");
+  return { ...actual, resolveScheduleManagerScope: async () => mocks.managerScope };
+});
 const id = "123e4567-e89b-42d3-a456-426614174000";
 function request(method: string, body: unknown) { return new NextRequest("http://localhost/api/admin/scheduling/week", { method, body: JSON.stringify(body) }); }
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.auth = { authUser: { id: "staff" }, role: "admin", godAdmin: false };
+  mocks.auth = { authUser: { id: "staff" }, userId: "staff", role: "admin", godAdmin: false };
   mocks.billing = { canViewBilling: true, edition: "staffing" };
+  mocks.managerScope = { isScoped: false, facilityIds: [], clientIds: [], facilityNames: [] };
   mocks.create.mockResolvedValue({ id, billRatePerHour: 58 });
   mocks.remove.mockResolvedValue(true);
   mocks.transition.mockResolvedValue({ id, status: "callout", billRatePerHour: 58 });
@@ -85,5 +91,32 @@ describe("schedule week billing visibility", () => {
     const payload = await (await GET(new NextRequest("http://localhost/api/admin/scheduling/week?start=2026-12-21&end=2026-12-27"))).json();
     expect(payload.meta.canViewBilling).toBe(false);
     expect(payload.shifts[0].billRatePerHour).toBeUndefined();
+  });
+
+  it("enforces scoped manager location access on GET and POST (REM-ADM-05)", async () => {
+    mocks.auth = { authUser: { id: "mgr" }, userId: "mgr", role: "manager", godAdmin: false };
+    mocks.managerScope = { isScoped: true, facilityIds: ["fac-1"], clientIds: ["client-1"], facilityNames: ["Raleigh"] };
+    vi.mocked(loadEmployeeScheduleWeek).mockResolvedValue({
+      employees: [],
+      shifts: [],
+      meta: { tenantId: "tenant-a", start: "2026-12-21", end: "2026-12-27", total: 0 },
+    });
+
+    const deniedGet = await GET(
+      new NextRequest("http://localhost/api/admin/scheduling/week?start=2026-12-21&end=2026-12-27&facilityId=fac-2"),
+    );
+    expect(deniedGet.status).toBe(403);
+
+    const allowedGet = await GET(
+      new NextRequest("http://localhost/api/admin/scheduling/week?start=2026-12-21&end=2026-12-27"),
+    );
+    expect(allowedGet.status).toBe(200);
+    expect(loadEmployeeScheduleWeek).toHaveBeenCalledWith(mocks.sb, "tenant-a", "2026-12-21", "2026-12-27", null, "full", ["fac-1"]);
+    const body = await allowedGet.json();
+    expect(body.meta.locationScope).toEqual({ isScoped: true, facilityIds: ["fac-1"], clientIds: ["client-1"] });
+
+    const deniedPost = await POST(request("POST", { facilityId: "fac-2", workDate: "2026-12-22" }));
+    expect(deniedPost.status).toBe(403);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });

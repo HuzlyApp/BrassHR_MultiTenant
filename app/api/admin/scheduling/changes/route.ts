@@ -3,6 +3,7 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadPublishReview } from "@/lib/scheduling/schedule-publish";
+import { resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
 
 export const runtime = "nodejs";
 
@@ -23,7 +24,14 @@ export async function GET(req: NextRequest) {
     }
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
-    const review = await loadPublishReview(supabase, scope.tenantId, start, end);
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    const review = await loadPublishReview(
+      supabase,
+      scope.tenantId,
+      start,
+      end,
+      managerScope.isScoped ? managerScope.facilityIds : null,
+    );
     return NextResponse.json(review);
   } catch (error) {
     console.error("[admin/scheduling/changes GET]", error);
