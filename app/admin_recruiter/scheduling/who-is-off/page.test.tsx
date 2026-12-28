@@ -60,6 +60,7 @@ function makeFetchMock() {
             {
               id: "to-1",
               workerId: "p1",
+              jobId: "job-rn",
               name: "Keisha Brooks",
               jobRole: "Registered Nurse",
               facility: "Raleigh Main Campus",
@@ -186,8 +187,16 @@ describe("WhoIsOffPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Suggest replacements" }));
     expect(screen.getByText(/Suggested free replacements:/)).toBeInTheDocument();
 
-    // Approved partial-day PTO row
+    // Approved partial-day PTO row & hyperlinks
     expect(screen.getAllByText("Keisha Brooks").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Keisha Brooks" })[0]).toHaveAttribute(
+      "href",
+      "/admin_recruiter/workers/p1/profile",
+    );
+    expect(screen.getAllByRole("link", { name: "Registered Nurse" })[0]).toHaveAttribute(
+      "href",
+      "/admin_recruiter/jobs/job-rn",
+    );
     expect(screen.getAllByText(/1p–5p/).length).toBeGreaterThan(0);
 
     // Availability summary

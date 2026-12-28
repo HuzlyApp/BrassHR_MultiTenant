@@ -18,6 +18,7 @@ export type OffType = (typeof OFF_TYPES)[number];
 export type OffRecord = {
   id: string;
   workerId: string;
+  jobId?: string | null;
   name: string;
   jobRole: string;
   facility: string;
@@ -224,9 +225,29 @@ export async function GET(req: NextRequest) {
 
     const total = records.length;
     const startIndex = (page - 1) * limit;
+    const pageRecords = records.slice(startIndex, startIndex + limit);
+
+    if (pageRecords.length > 0) {
+      const workerIds = [...new Set(pageRecords.map((record) => record.workerId).filter(Boolean))];
+      const { data: appRows } = await supabase
+        .from("job_applications")
+        .select("worker_id, job_requisition_id, created_at")
+        .eq("tenant_id", scope.tenantId)
+        .in("worker_id", workerIds)
+        .order("created_at", { ascending: false });
+      const jobIdByWorker = new Map<string, string>();
+      for (const app of (appRows ?? []) as Array<{ worker_id?: string | null; job_requisition_id?: string | null }>) {
+        if (app.worker_id && app.job_requisition_id && !jobIdByWorker.has(app.worker_id)) {
+          jobIdByWorker.set(String(app.worker_id), String(app.job_requisition_id));
+        }
+      }
+      for (const record of pageRecords) {
+        record.jobId = jobIdByWorker.get(record.workerId) ?? null;
+      }
+    }
 
     return NextResponse.json({
-      records: records.slice(startIndex, startIndex + limit),
+      records: pageRecords,
       total,
       page,
       limit,

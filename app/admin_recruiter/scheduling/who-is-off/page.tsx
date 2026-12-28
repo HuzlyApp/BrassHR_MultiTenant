@@ -4,11 +4,13 @@ import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useS
 
 import { type CSSProperties, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { ArrowUpDown, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Plus, Search, Users, X } from "lucide-react";
 import toast from "react-hot-toast";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
 import { ScheduleAddTimeOffModal } from "@/app/admin_recruiter/scheduling/ScheduleAddTimeOffModal";
 import { SchedulingSubNav } from "@/app/admin_recruiter/scheduling/SchedulingSubNav";
+import { adminWorkerProfileHref } from "@/app/admin_recruiter/workers/worker-profile-links";
 import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import { addEasternDays, easternDateString, easternWallClockToDate, formatEastern, startOfEasternDay, startOfEasternWeek } from "@/lib/datetime/eastern";
 import { useModulePermission, useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
@@ -74,6 +76,19 @@ function defaultWeekBounds() {
     start: easternDateString(weekStart),
     end: easternDateString(addEasternDays(weekStart, 6)),
   };
+}
+
+function offRecordLinks(item: OffRecord, employees: EmployeeScheduleEmployee[]) {
+  const employee = employees.find((emp) => emp.profileId === item.workerId || emp.id === item.workerId);
+  const profileHref = adminWorkerProfileHref(employee?.profileId || item.workerId);
+  const jobId = item.jobId ?? employee?.jobId ?? null;
+  const roleLabel = item.jobRole?.trim() ?? "";
+  const jobHref = jobId
+    ? `/admin_recruiter/jobs/${encodeURIComponent(jobId)}`
+    : roleLabel && roleLabel !== "—"
+      ? `/admin_recruiter/jobs?q=${encodeURIComponent(roleLabel)}`
+      : null;
+  return { profileHref, jobHref };
 }
 
 function offTypeBadge(type: string) {
@@ -901,12 +916,32 @@ function offTypeBadge(type: string) {
               No employees are off during this date range.
             </p>
           ) : (
-            sortedRecords.map((item) => (
+            sortedRecords.map((item) => {
+              const { profileHref, jobHref } = offRecordLinks(item, employees);
+              return (
               <article key={`mobile-${item.id}`} className="space-y-2 px-4 py-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="truncate text-sm font-semibold text-[#0F172A]">{item.name}</h3>
-                    <p className="mt-0.5 truncate text-xs text-[#475569]">{item.jobRole}</p>
+                    <h3 className="truncate text-sm font-semibold text-[#0F172A]">
+                      <Link
+                        href={profileHref}
+                        className="hover:text-[color:var(--brand-secondary,#012352)] hover:underline"
+                      >
+                        {item.name}
+                      </Link>
+                    </h3>
+                    <p className="mt-0.5 truncate text-xs text-[#475569]">
+                      {jobHref ? (
+                        <Link
+                          href={jobHref}
+                          className="hover:text-[color:var(--brand-primary,#C59B27)] hover:underline"
+                        >
+                          {item.jobRole}
+                        </Link>
+                      ) : (
+                        item.jobRole
+                      )}
+                    </p>
                   </div>
                   <span
                     className={`inline-flex shrink-0 items-center rounded-md px-2.5 py-1 text-xs font-semibold leading-none ${offTypeBadge(
@@ -940,7 +975,8 @@ function offTypeBadge(type: string) {
                   </div>
                 </dl>
               </article>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -1022,12 +1058,30 @@ function offTypeBadge(type: string) {
                   </td>
                 </tr>
               ) : (
-                sortedRecords.map((item) => (
+                sortedRecords.map((item) => {
+                  const { profileHref, jobHref } = offRecordLinks(item, employees);
+                  return (
                   <tr key={item.id} className="transition-colors hover:bg-[#F8FAFC]/70">
                     <td className="px-5 py-4 font-semibold text-sm text-[#0F172A]">
-                      {item.name}
+                      <Link
+                        href={profileHref}
+                        className="hover:text-[color:var(--brand-secondary,#012352)] hover:underline"
+                      >
+                        {item.name}
+                      </Link>
                     </td>
-                    <td className="px-5 py-4 text-sm text-[#334155]">{item.jobRole}</td>
+                    <td className="px-5 py-4 text-sm text-[#334155]">
+                      {jobHref ? (
+                        <Link
+                          href={jobHref}
+                          className="font-medium text-[#0F172A] hover:text-[color:var(--brand-primary,#C59B27)] hover:underline"
+                        >
+                          {item.jobRole}
+                        </Link>
+                      ) : (
+                        item.jobRole
+                      )}
+                    </td>
                     <td className="px-5 py-4 text-sm text-[#475569]">{item.facility}</td>
                     <td className="px-5 py-4">
                       <span
@@ -1051,7 +1105,8 @@ function offTypeBadge(type: string) {
                       {item.days}
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
