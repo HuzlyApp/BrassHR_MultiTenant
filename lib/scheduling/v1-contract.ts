@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const OFF_TYPES = ["Vacation", "Sick Leave", "Personal Leave", "Training", "Regular Off"] as const;
+export const OFF_TYPES = ["Vacation", "Sick Leave", "Personal Leave", "Training", "Regular Off", "Unpaid"] as const;
 const date = z.iso.date();
 const optionalId = z.uuid().nullable().optional();
 const pagination = { page: z.coerce.number().int().min(1).max(100000).default(1), limit: z.coerce.number().int().min(1).max(100).default(25) };

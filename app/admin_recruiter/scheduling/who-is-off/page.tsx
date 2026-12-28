@@ -3,12 +3,38 @@
 import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useScreenRefresh } from "@/lib/caching/screen-cache";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, Calendar, ChevronDown, ArrowUpDown } from "lucide-react";
+import { ArrowUpDown, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Plus, Search, Users, X } from "lucide-react";
+import toast from "react-hot-toast";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
+import { ScheduleAddTimeOffModal } from "@/app/admin_recruiter/scheduling/ScheduleAddTimeOffModal";
 import { SchedulingSubNav } from "@/app/admin_recruiter/scheduling/SchedulingSubNav";
 import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import { addEasternDays, easternDateString, formatEastern, startOfEasternWeek } from "@/lib/datetime/eastern";
-import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import { useModulePermission, useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
+import type {
+  EmployeeScheduleEmployee,
+  EmployeeScheduleShift,
+  ScheduleWorkerAvailability,
+} from "@/lib/scheduling/employee-schedule";
+import { shortShiftRange } from "@/lib/scheduling/schedule-coverage";
+
+type PendingTimeOffRequest = {
+  id: string;
+  worker_id: string;
+  request_type: string;
+  status: string;
+  start_date: string;
+  end_date: string;
+  reason: string | null;
+  notes: string | null;
+  off_type: string | null;
+  facility_id: string | null;
+  created_at: string;
+  worker: { first_name: string | null; last_name: string | null } | null;
+};
+
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const WEEKDAY_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 
 function offTypeBadge(type: string) {
   switch (type.toLowerCase()) {
@@ -28,7 +54,20 @@ function offTypeBadge(type: string) {
   function WhoIsOffPage() {
   const screenFetch = useScreenFetch();
   // SMB Edition (FSD T1): the employer's own work sites, never client "facilities".
-  const siteLabel = useSeededTenantEdition() === "smb" ? "Work site" : "Facility";
+  const edition = useSeededTenantEdition();
+  const isSmb = edition === "smb";
+  const siteLabel = isSmb ? "Work site" : "Facility";
+  const workerPluralLabel = isSmb ? "employees" : "workers";
+  const { canEdit } = useModulePermission("scheduling");
+  const [addTimeOffOpen, setAddTimeOffOpen] = useState(false);
+  const [employees, setEmployees] = useState<EmployeeScheduleEmployee[]>([]);
+  const [weekShifts, setWeekShifts] = useState<EmployeeScheduleShift[]>([]);
+  const [availability, setAvailability] = useState<ScheduleWorkerAvailability[]>([]);
+  const [pendingRequests, setPendingRequests] = useState<PendingTimeOffRequest[]>([]);
+  const [reviewingRequestId, setReviewingRequestId] = useState<string | null>(null);
+  const [denyTargetId, setDenyTargetId] = useState<string | null>(null);
+  const [denyNotes, setDenyNotes] = useState("");
+  const [openReplacementRequestId, setOpenReplacementRequestId] = useState<string | null>(null);
   const [loading, setLoading] = useScreenLoading(true, "WhoIsOffPage.records");
   const [records, setRecords] = useScreenState<OffRecord[]>("WhoIsOffPage.records", [], true);
   const [totalResults, setTotalResults] = useScreenState("WhoIsOffPage.totalResults", 0, true);
@@ -79,23 +118,47 @@ function offTypeBadge(type: string) {
       if (selectedFacility && selectedFacility !== "all") params.set("facility", selectedFacility);
       if (selectedOffType && selectedOffType !== "all") params.set("offType", selectedOffType);
 
-      const res = await screenFetch(`/api/admin/scheduling/who-is-off?${params.toString()}`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const [offRes, reqRes, weekRes] = await Promise.all([
+        screenFetch(`/api/admin/scheduling/who-is-off?${params.toString()}`),
+        screenFetch("/api/v1/worker-requests?type=time_off&status=pending&limit=50").catch(() => null),
+        screenFetch(`/api/admin/scheduling/week?start=${startDate}&end=${endDate}&scope=full`).catch(() => null),
+      ]);
+
+      const data = await offRes.json().catch(() => ({}));
+      if (!offRes.ok) {
         setRecords([]);
         setTotalResults(0);
         setTotalPages(1);
-        return;
+      } else {
+        setRecords(Array.isArray(data.records) ? data.records : []);
+        setTotalResults(typeof data.total === "number" ? data.total : 0);
+        setTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
+        if (Array.isArray(data.facilities)) setFacilities(data.facilities);
+        if (Array.isArray(data.offTypes) && data.offTypes.length > 0) setOffTypes(data.offTypes);
       }
-      setRecords(Array.isArray(data.records) ? data.records : []);
-      setTotalResults(typeof data.total === "number" ? data.total : 0);
-      setTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
-      if (Array.isArray(data.facilities)) setFacilities(data.facilities);
-      if (Array.isArray(data.offTypes) && data.offTypes.length > 0) setOffTypes(data.offTypes);
+
+      if (reqRes?.ok) {
+        const reqData = (await reqRes.json().catch(() => ({}))) as { requests?: PendingTimeOffRequest[] };
+        setPendingRequests(Array.isArray(reqData.requests) ? reqData.requests : []);
+      } else {
+        setPendingRequests([]);
+      }
+
+      if (weekRes?.ok) {
+        const weekData = (await weekRes.json().catch(() => ({}))) as {
+          employees?: EmployeeScheduleEmployee[];
+          shifts?: EmployeeScheduleShift[];
+          availability?: ScheduleWorkerAvailability[];
+        };
+        setEmployees(Array.isArray(weekData.employees) ? weekData.employees : []);
+        setWeekShifts(Array.isArray(weekData.shifts) ? weekData.shifts : []);
+        setAvailability(Array.isArray(weekData.availability) ? weekData.availability : []);
+      }
     } catch {
       setRecords([]);
       setTotalResults(0);
       setTotalPages(1);
+      setPendingRequests([]);
     } finally {
       setLoading(false);
     }
@@ -105,6 +168,20 @@ function offTypeBadge(type: string) {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const openAddTimeOff = async () => {
+    setAddTimeOffOpen(true);
+    if (employees.length > 0) return;
+    try {
+      const res = await screenFetch(`/api/admin/scheduling/week?start=${startDate}&end=${endDate}&scope=workers`);
+      const data = (await res.json().catch(() => ({}))) as { employees?: EmployeeScheduleEmployee[] };
+      if (res.ok && Array.isArray(data.employees)) {
+        setEmployees(data.employees);
+      }
+    } catch {
+      // Handled gracefully by empty state inside modal
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,6 +197,74 @@ function offTypeBadge(type: string) {
       setSortAsc(true);
     }
   };
+
+  const handleReviewRequest = async (req: PendingTimeOffRequest, decision: "approved" | "rejected", notes?: string) => {
+    setReviewingRequestId(req.id);
+    try {
+      const endpoint = decision === "approved" ? "approve" : "reject";
+      const res = await screenFetch(`/api/v1/worker-requests/${encodeURIComponent(req.id)}/${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(notes?.trim() ? { notes: notes.trim() } : {}),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(body.error || `Failed to ${decision === "approved" ? "approve" : "deny"} request.`);
+      }
+      const workerName = `${req.worker?.first_name ?? ""} ${req.worker?.last_name ?? ""}`.trim() || "Worker";
+      toast.success(
+        decision === "approved"
+          ? `Approved time off for ${workerName}`
+          : `Denied time off for ${workerName}`,
+      );
+      setDenyTargetId(null);
+      setDenyNotes("");
+      await loadData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to review time-off request.");
+    } finally {
+      setReviewingRequestId(null);
+    }
+  };
+
+  const availabilityRows = useMemo(() => {
+    return availability
+      .map((entry) => {
+        const employee = employees.find((item) => item.id === entry.workerId || item.profileId === entry.workerId);
+        const offWeekdays: string[] = [];
+        const limitedWeekdays: string[] = [];
+        for (const weekday of WEEKDAY_DISPLAY_ORDER) {
+          const day = entry.days.find((item) => item.weekday === weekday);
+          if (!day) continue;
+          const activeCount = [day.morning, day.afternoon, day.evening, day.overnight].filter(Boolean).length;
+          if (activeCount === 0) {
+            offWeekdays.push(WEEKDAY_NAMES[weekday]);
+          } else if (activeCount < 4) {
+            limitedWeekdays.push(WEEKDAY_NAMES[weekday]);
+          }
+        }
+        const unavailableDates = entry.unavailableDateNotes?.length
+          ? entry.unavailableDateNotes
+          : entry.unavailableDates.map((date) => ({ date, note: null }));
+        const hasConstraints =
+          offWeekdays.length > 0 ||
+          limitedWeekdays.length > 0 ||
+          unavailableDates.length > 0 ||
+          (entry.maxHoursPerWeek > 0 && entry.maxHoursPerWeek !== 40);
+        if (!hasConstraints) return null;
+        return {
+          workerId: entry.workerId,
+          name: employee?.name ?? "Worker",
+          jobRole: employee?.jobRole ?? "—",
+          location: employee?.location ?? "—",
+          maxHoursPerWeek: entry.maxHoursPerWeek,
+          offWeekdays,
+          limitedWeekdays,
+          unavailableDates,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null);
+  }, [availability, employees]);
 
   const sortedRecords = useMemo(() => {
     return [...records].sort((a, b) => {
@@ -152,6 +297,16 @@ function offTypeBadge(type: string) {
         </div>
 
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={() => void openAddTimeOff()}
+              className="inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1 rounded-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-3 text-[11px] font-semibold text-white shadow-xs transition hover:brightness-95"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+              Add time off
+            </button>
+          ) : null}
           <button
             type="button"
             className="inline-flex h-[30px] w-8 items-center justify-center rounded-[8px] border border-[#CBD5E1] bg-white text-[#64748B] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
@@ -186,6 +341,201 @@ function offTypeBadge(type: string) {
         <Suspense fallback={null}>
           <SchedulingSubNav />
         </Suspense>
+      </div>
+
+      <div className="mb-5 rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
+          <div>
+            <h2 className="text-sm font-semibold text-[#0F172A]">Time-off requests</h2>
+            <p className="text-xs text-[#64748B]">
+              Pending worker requests with schedule coverage impact for the selected week.
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+              pendingRequests.length > 0
+                ? "bg-[#FEF3C7] text-[#B45309]"
+                : "bg-[#F1F5F9] text-[#64748B]"
+            }`}
+          >
+            {pendingRequests.length} pending
+          </span>
+        </div>
+
+        {pendingRequests.length === 0 ? (
+          <p className="px-5 py-5 text-xs text-[#64748B]">No pending time-off requests.</p>
+        ) : (
+          <div className="divide-y divide-[#F1F5F9]">
+            {pendingRequests.map((req) => {
+              const matchedEmployee = employees.find(
+                (emp) => emp.profileId === req.worker_id || emp.id === req.worker_id,
+              );
+              const workerName =
+                matchedEmployee?.name ||
+                `${req.worker?.first_name ?? ""} ${req.worker?.last_name ?? ""}`.trim() ||
+                "Worker";
+              const conflictingShifts = weekShifts.filter(
+                (shift) =>
+                  (shift.workerId === matchedEmployee?.id || shift.workerId === req.worker_id) &&
+                  shift.workDate >= req.start_date &&
+                  shift.workDate <= req.end_date &&
+                  (shift.status === "confirmed" || shift.status === "unconfirmed"),
+              );
+              const busyDates = new Set(req.start_date === req.end_date ? [req.start_date] : conflictingShifts.map((s) => s.workDate));
+              const replacementCandidates = employees
+                .filter((emp) => {
+                  if (emp.id === matchedEmployee?.id || emp.profileId === req.worker_id) return false;
+                  if (matchedEmployee?.jobRole && emp.jobRole && emp.jobRole !== matchedEmployee.jobRole) return false;
+                  const hasBusyShift = weekShifts.some(
+                    (shift) =>
+                      shift.workerId === emp.id &&
+                      busyDates.has(shift.workDate) &&
+                      (shift.status === "confirmed" || shift.status === "unconfirmed"),
+                  );
+                  return !hasBusyShift;
+                })
+                .slice(0, 3);
+              const offLabel = req.off_type ?? "Personal Leave";
+              const dateRangeLabel =
+                req.end_date && req.end_date !== req.start_date
+                  ? `${formatEastern(req.start_date)} – ${formatEastern(req.end_date)}`
+                  : formatEastern(req.start_date);
+              const isBusy = reviewingRequestId === req.id;
+
+              return (
+                <div key={req.id} className="space-y-2.5 px-5 py-4">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-[#0F172A]">{workerName}</span>
+                        {matchedEmployee?.jobRole ? (
+                          <span className="text-xs text-[#64748B]">{matchedEmployee.jobRole}</span>
+                        ) : null}
+                        <span
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold leading-none ${offTypeBadge(
+                            offLabel,
+                          )}`}
+                        >
+                          {offLabel}
+                        </span>
+                        <span className="text-xs font-medium text-[#334155]">{dateRangeLabel}</span>
+                      </div>
+                      {req.reason || req.notes ? (
+                        <p className="text-xs text-[#475569]">
+                          {[req.reason, req.notes].filter(Boolean).join(" · ")}
+                        </p>
+                      ) : null}
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        {conflictingShifts.length > 0 ? (
+                          <>
+                            <span className="inline-flex items-center gap-1 rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                              <Clock className="h-3 w-3" aria-hidden />
+                              Affects {conflictingShifts.length} assigned shift
+                              {conflictingShifts.length === 1 ? "" : "s"}
+                            </span>
+                            <span className="text-xs text-[#64748B]">
+                              {conflictingShifts
+                                .slice(0, 2)
+                                .map((s) => `${formatEastern(s.workDate)} ${shortShiftRange(s.startTime, s.endTime)}`)
+                                .join(", ")}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenReplacementRequestId((cur) => (cur === req.id ? null : req.id))
+                              }
+                              className="cursor-pointer text-xs font-semibold text-[#012352] underline-offset-2 hover:underline"
+                            >
+                              {openReplacementRequestId === req.id ? "Hide replacements" : "Suggest replacements"}
+                            </button>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center rounded-md bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-medium text-[#475569]">
+                            No assigned shift conflicts in selected week
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {canEdit ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleReviewRequest(req, "approved")}
+                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#059669] px-3 text-xs font-semibold text-white transition hover:bg-[#047857] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden />
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setDenyTargetId((cur) => (cur === req.id ? null : req.id));
+                              setDenyNotes("");
+                            }}
+                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-semibold text-[#DC2626] transition hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden />
+                            Deny
+                          </button>
+                        </>
+                      ) : (
+                        <span className="rounded-md bg-[#F1F5F9] px-2.5 py-1 text-xs font-medium text-[#64748B]">
+                          Pending · read-only
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {openReplacementRequestId === req.id ? (
+                    <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs text-[#334155]">
+                      <span className="font-semibold text-[#0F172A]">Suggested free replacements: </span>
+                      {replacementCandidates.length > 0
+                        ? replacementCandidates.map((emp) => emp.name).join(", ")
+                        : "No available same-role replacements in this range."}
+                    </div>
+                  ) : null}
+
+                  {denyTargetId === req.id ? (
+                    <div className="flex flex-col gap-2 rounded-[8px] border border-[#FECACA] bg-[#FEF2F2]/60 p-3 sm:flex-row sm:items-center">
+                      <input
+                        type="text"
+                        value={denyNotes}
+                        onChange={(e) => setDenyNotes(e.target.value)}
+                        placeholder="Denial reason (optional)"
+                        className="h-8 flex-1 rounded-[8px] border border-[#CBD5E1] bg-white px-2.5 text-xs text-[#0F172A] outline-none focus-visible:border-[#012352]"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleReviewRequest(req, "rejected", denyNotes)}
+                          className="h-8 cursor-pointer rounded-[8px] bg-[#DC2626] px-3 text-xs font-semibold text-white transition hover:bg-[#B91C1C] disabled:opacity-50"
+                        >
+                          Confirm deny
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setDenyTargetId(null);
+                            setDenyNotes("");
+                          }}
+                          className="h-8 cursor-pointer rounded-[8px] border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#475569] hover:bg-[#F8FAFC]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-[30px]">
@@ -258,6 +608,17 @@ function offTypeBadge(type: string) {
       </div>
 
       <div className="w-full overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
+        <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
+          <div>
+            <h2 className="text-sm font-semibold text-[#0F172A]">Approved time off</h2>
+            <p className="text-xs text-[#64748B]">
+              Recorded leave, scheduled PTO, and approved time-off requests in this range.
+            </p>
+          </div>
+          <span className="rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-semibold text-[#475569]">
+            {totalResults} total
+          </span>
+        </div>
         {/* Mobile cards — desktop table unchanged below */}
         <div className="divide-y divide-[#F1F5F9] md:hidden">
           {loading ? (
@@ -295,7 +656,12 @@ function offTypeBadge(type: string) {
                   </div>
                   <div>
                     <dt className="text-[#94A3B8]">Start</dt>
-                    <dd className="font-medium text-[#334155]">{formatEastern(item.startDate)}</dd>
+                    <dd className="font-medium text-[#334155]">
+                      {formatEastern(item.startDate)}
+                      {item.allDay === false && item.startTime && item.endTime
+                        ? ` (${shortShiftRange(item.startTime, item.endTime)})`
+                        : ""}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-[#94A3B8]">End</dt>
@@ -401,7 +767,14 @@ function offTypeBadge(type: string) {
                         {item.offType}
                       </span>
                     </td>
-                    <td className="px-5 py-4 text-sm text-[#334155]">{formatEastern(item.startDate)}</td>
+                    <td className="px-5 py-4 text-sm text-[#334155]">
+                      {formatEastern(item.startDate)}
+                      {item.allDay === false && item.startTime && item.endTime ? (
+                        <span className="ml-1.5 text-xs text-[#64748B]">
+                          ({shortShiftRange(item.startTime, item.endTime)})
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="px-5 py-4 text-sm text-[#334155]">{formatEastern(item.endDate)}</td>
                     <td className="px-5 py-4 text-right font-medium text-sm text-[#0F172A]">
                       {item.days}
@@ -495,6 +868,93 @@ function offTypeBadge(type: string) {
           </div>
         </div>
       </div>
+
+      <div className="mt-5 w-full overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
+        <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-[#64748B]" aria-hidden />
+            <div>
+              <h2 className="text-sm font-semibold text-[#0F172A]">
+                Availability set by {workerPluralLabel}
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Recurring weekly off-days, partial window restrictions, and unavailable dates.
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-semibold text-[#475569]">
+            {availabilityRows.length}
+          </span>
+        </div>
+
+        {availabilityRows.length === 0 ? (
+          <p className="px-5 py-5 text-xs text-[#64748B]">
+            {isSmb
+              ? "No employee availability preferences saved yet."
+              : "No worker availability preferences saved yet."}
+          </p>
+        ) : (
+          <div className="divide-y divide-[#F1F5F9]">
+            {availabilityRows.map((row) => (
+              <div
+                key={row.workerId}
+                className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#0F172A]">{row.name}</p>
+                  <p className="text-xs text-[#64748B]">
+                    {row.jobRole} · {row.location}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {row.offWeekdays.length > 0 ? (
+                    <span className="rounded-md bg-[#F1F5F9] px-2 py-0.5 font-medium text-[#334155]">
+                      Unavailable: {row.offWeekdays.join(", ")}
+                    </span>
+                  ) : null}
+                  {row.limitedWeekdays.length > 0 ? (
+                    <span className="rounded-md bg-[#FEF3C7] px-2 py-0.5 font-medium text-[#92400E]">
+                      Partial hours: {row.limitedWeekdays.join(", ")}
+                    </span>
+                  ) : null}
+                  {row.unavailableDates.length > 0 ? (
+                    <span className="rounded-md bg-[#FEF2F2] px-2 py-0.5 font-medium text-[#B91C1C]">
+                      Off dates:{" "}
+                      {row.unavailableDates
+                        .map((item) =>
+                          item.note ? `${formatEastern(item.date)} (${item.note})` : formatEastern(item.date),
+                        )
+                        .join(", ")}
+                    </span>
+                  ) : null}
+                  {row.maxHoursPerWeek > 0 && row.maxHoursPerWeek !== 40 ? (
+                    <span className="rounded-md border border-[#E2E8F0] px-2 py-0.5 font-medium text-[#475569]">
+                      Max {row.maxHoursPerWeek}h/wk
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {addTimeOffOpen ? (
+        <ScheduleAddTimeOffModal
+          employees={employees}
+          isSmb={isSmb}
+          initialDate={startDate}
+          onClose={() => setAddTimeOffOpen(false)}
+          onSaved={(result) => {
+            setAddTimeOffOpen(false);
+            const suffix = result.releasedCount
+              ? ` · ${result.releasedCount} shift${result.releasedCount === 1 ? "" : "s"} released`
+              : "";
+            toast.success(`Time off added for ${result.workerName}${suffix}`);
+            void loadData();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

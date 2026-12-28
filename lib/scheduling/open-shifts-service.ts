@@ -261,26 +261,42 @@ async function loadShiftRankingContext(
     facilityClientId = (fac as { client_id?: string | null } | null)?.client_id ?? null;
   }
 
-  const { data: offRows } = await supabase
+  const { data: offRows, error: offErr } = await supabase
     .from("worker_time_off")
-    .select("id, worker_id, off_type, start_date, end_date")
+    .select("id, worker_id, off_type, start_date, end_date, all_day, start_time, end_time")
     .eq("tenant_id", tenantId)
-    .eq("status", "approved")
     .lte("start_date", workDate)
     .gte("end_date", workDate);
+  const resolvedOffRows =
+    offErr && /all_day|start_time|end_time|does not exist|schema cache/i.test(String(offErr.message ?? ""))
+      ? (
+          await supabase
+            .from("worker_time_off")
+            .select("id, worker_id, off_type, start_date, end_date")
+            .eq("tenant_id", tenantId)
+            .lte("start_date", workDate)
+            .gte("end_date", workDate)
+        ).data
+      : offRows;
 
-  const offRecords: MatchOffRecord[] = ((offRows ?? []) as Array<{
+  const offRecords: MatchOffRecord[] = ((resolvedOffRows ?? []) as Array<{
     id: string;
     worker_id: string;
     off_type: string | null;
     start_date: string;
     end_date: string;
+    all_day?: boolean | null;
+    start_time?: string | null;
+    end_time?: string | null;
   }>).map((r) => ({
     id: r.id,
     workerId: r.worker_id,
     offType: r.off_type ?? undefined,
     startDate: r.start_date,
     endDate: r.end_date,
+    allDay: r.all_day !== false,
+    startTime: r.start_time ? String(r.start_time).slice(0, 5) : null,
+    endTime: r.end_time ? String(r.end_time).slice(0, 5) : null,
   }));
 
   const isSmbRes = await supabase

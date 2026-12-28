@@ -8,8 +8,13 @@ import type {
   ScheduleWorkerAvailability,
 } from "@/lib/scheduling/employee-schedule";
 import { AVAILABILITY_BANDS, defaultAvailabilityDays } from "@/lib/scheduling/schedule-availability";
+import { shortShiftRange } from "@/lib/scheduling/schedule-coverage";
 
 export { SchedulePublishModal } from "@/app/admin_recruiter/scheduling/SchedulePublishModal";
+export {
+  ScheduleAddTimeOffModal,
+  type AddTimeOffSavedResult,
+} from "@/app/admin_recruiter/scheduling/ScheduleAddTimeOffModal";
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -20,7 +25,15 @@ const BAND_LABELS: Record<(typeof AVAILABILITY_BANDS)[number], string> = {
   overnight: "Overnight 12a–6a",
 };
 
-type ApprovedTimeOff = { id: string; offType: string; startDate: string; endDate: string };
+type ApprovedTimeOff = {
+  id: string;
+  offType: string;
+  startDate: string;
+  endDate: string;
+  allDay?: boolean;
+  startTime?: string | null;
+  endTime?: string | null;
+};
 type UnavailableDraft = { date: string; note: string };
 
 export function ScheduleAvailabilityModal({
@@ -34,7 +47,7 @@ export function ScheduleAvailabilityModal({
   availability: ScheduleWorkerAvailability[];
   onClose: () => void;
   onSaved: () => void;
-  onAddTimeOff?: () => void;
+  onAddTimeOff?: (workerId: string) => void;
 }) {
   const [workerId, setWorkerId] = useState(employees[0]?.id ?? "");
   const current = availability.find((item) => item.workerId === workerId);
@@ -288,6 +301,9 @@ export function ScheduleAvailabilityModal({
               {approvedTimeOff.map((item) => (
                 <div key={item.id} className="rounded-[8px] bg-[#F8FAFC] px-2 py-1 text-xs text-[#334155]">
                   {item.offType} · {item.startDate === item.endDate ? item.startDate : `${item.startDate} – ${item.endDate}`}
+                  {item.allDay === false && item.startTime && item.endTime
+                    ? ` · ${shortShiftRange(item.startTime, item.endTime)}`
+                    : ""}
                 </div>
               ))}
             </div>
@@ -299,7 +315,7 @@ export function ScheduleAvailabilityModal({
         {saving ? <p className="mt-2 text-xs text-[#64748B]">Saving…</p> : null}
         <div className="mt-4 flex justify-end gap-2">
           {onAddTimeOff ? (
-            <button type="button" onClick={onAddTimeOff} className="mr-auto h-9 cursor-pointer rounded-[8px] border border-[#E2E8F0] px-3 text-sm font-semibold">
+            <button type="button" onClick={() => onAddTimeOff(workerId)} className="mr-auto h-9 cursor-pointer rounded-[8px] border border-[#E2E8F0] px-3 text-sm font-semibold">
               Add time off
             </button>
           ) : null}

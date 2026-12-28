@@ -992,7 +992,7 @@ export async function createEmployeeScheduleShift(
   await assertNoWorkerShiftOverlap(supabase, tenantId, value);
   if (value.workerId) {
     const { workerTimeOffReason } = await import("./schedule-ranking-service");
-    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate);
+    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate, value.startTime, value.endTime);
     if (offReason) {
       throw new EmployeeScheduleConflictError(
         `This worker is on approved time off (${offReason}) that day.`,
@@ -1236,7 +1236,7 @@ export async function updateEmployeeScheduleShift(
   await assertNoWorkerShiftOverlap(supabase, tenantId, value, id);
   if (value.workerId) {
     const { workerTimeOffReason } = await import("./schedule-ranking-service");
-    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate);
+    const offReason = await workerTimeOffReason(supabase, tenantId, value.workerId, value.workDate, value.startTime, value.endTime);
     if (offReason) {
       throw new EmployeeScheduleConflictError(
         `This worker is on approved time off (${offReason}) that day.`,

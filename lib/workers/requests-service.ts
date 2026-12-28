@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { releaseConflictingShiftsForTimeOff } from "@/lib/scheduling/time-off-service";
 import { WorkerRequestError, type RequestCreateInput, type RequestListInput } from "./requests-contract";
 
 export const REQUEST_COLUMNS = "id,worker_id,request_type,status,start_date,end_date,reason,notes,off_type,facility_id,department_id,related_shift_id,employee_schedule_shift_id,target_worker_id,target_employee_schedule_shift_id,created_by,reviewed_by,reviewed_at,review_notes,created_at,updated_at";
@@ -57,5 +58,25 @@ export async function reviewWorkerRequest(supabase: SupabaseClient, tenantId: st
     p_tenant_id: tenantId, p_request_id: id, p_actor_id: actorId, p_decision: decision, p_notes: notes ?? null,
   });
   if (error) throw error;
+  const reviewed = data as {
+    request_type?: string | null;
+    worker_id?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+  } | null;
+  if (
+    decision === "approved" &&
+    reviewed?.request_type === "time_off" &&
+    reviewed.worker_id &&
+    reviewed.start_date &&
+    reviewed.end_date
+  ) {
+    await releaseConflictingShiftsForTimeOff(supabase, tenantId, {
+      workerId: String(reviewed.worker_id),
+      startDate: String(reviewed.start_date).slice(0, 10),
+      endDate: String(reviewed.end_date).slice(0, 10),
+      allDay: true,
+    });
+  }
   return data;
 }
