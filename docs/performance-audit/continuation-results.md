@@ -1,3 +1,5 @@
+> Historical report. See [current audit status](audit-status.md) for current counts, releases and remaining acceptance.
+
 # Remaining performance work: verified staging continuation
 
 Based on staging `54237118a5286a47d8484355930c639093119637`. The isolated release worktree preserves the original checkout's unrelated changes. This report supersedes stale test-failure and route-count statements in the earlier reports; it does not certify the comprehensive audit as complete.
