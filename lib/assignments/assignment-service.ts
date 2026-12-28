@@ -228,10 +228,28 @@ export async function listTenantAssignments(
   tenantId: string
 ): Promise<AssignmentsListResponse> {
   const today = todayEasternIso();
-  const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
-  const edition = smb ? "smb" : "staffing";
+  // Start each dependent read as soon as its own inputs are available.
+  // Edition is display metadata, not an authorization gate; tenant access is
+  // resolved by the caller and every database read retains its tenant filter.
+  const assignmentsPromise = selectAssignmentsWithFallback(supabase, tenantId);
+  const facilitiesPromise = selectFacilitiesWithFallback(supabase, tenantId);
+  const shiftsPromise = assignmentsPromise.then(async (rows): Promise<ShiftDbRow[]> => {
+    const shiftIds = [...new Set(rows.map((row) => row.shift_id).filter(Boolean))];
+    if (shiftIds.length === 0) return [];
+    const { data, error } = await supabase
+      .from("shifts")
+      .select("id, title, description, facility_id, client_id, department_id, start_date, end_date")
+      .eq("tenant_id", tenantId)
+      .in("id", shiftIds);
+    if (error) throw error;
+    return (data ?? []) as ShiftDbRow[];
+  });
+  const locationDepartmentsPromise = facilitiesPromise.then((rows) =>
+    loadFacilityDepartments(supabase, tenantId, rows.filter((row) => !row.archived_at).map((row) => row.id))
+  );
 
   const [
+    smb,
     rawAssignments,
     facilityRows,
     clientRes,
@@ -239,9 +257,12 @@ export async function listTenantAssignments(
     employmentRes,
     candidateRes,
     credentialRes,
+    shiftRows,
+    departmentsByFacility,
   ] = await Promise.all([
-    selectAssignmentsWithFallback(supabase, tenantId),
-    selectFacilitiesWithFallback(supabase, tenantId),
+    isSmbTenant(supabase, tenantId).catch(() => false),
+    assignmentsPromise,
+    facilitiesPromise,
     supabase
       .from("clients")
       .select("id, company_name, archived_at")
@@ -271,7 +292,10 @@ export async function listTenantAssignments(
       .select("worker_id, license_name, status, expiry_date")
       .eq("tenant_id", tenantId)
       .limit(2000),
+    shiftsPromise,
+    locationDepartmentsPromise,
   ]);
+  const edition = smb ? "smb" : "staffing";
 
   if (clientRes.error) throw clientRes.error;
   if (departmentRes.error) throw departmentRes.error;
@@ -288,19 +312,7 @@ export async function listTenantAssignments(
   const candidateWorkers = (candidateRes.data ?? []) as CandidateWorkerDbRow[];
   const credentials = (credentialRes.data ?? []) as WorkerCredentialDbRow[];
 
-  const shiftIds = [...new Set(rawAssignments.map((a) => a.shift_id).filter(Boolean))];
-  const shiftById = new Map<string, ShiftDbRow>();
-  if (shiftIds.length > 0) {
-    const { data: shiftRows, error: shiftErr } = await supabase
-      .from("shifts")
-      .select("id, title, description, facility_id, client_id, department_id, start_date, end_date")
-      .eq("tenant_id", tenantId)
-      .in("id", shiftIds);
-    if (shiftErr) throw shiftErr;
-    for (const s of (shiftRows ?? []) as ShiftDbRow[]) {
-      shiftById.set(s.id, s);
-    }
-  }
+  const shiftById = new Map(shiftRows.map((shift) => [shift.id, shift]));
 
   const clientById = new Map(clients.map((c) => [c.id, c]));
   const facilityById = new Map(facilityRows.map((f) => [f.id, f]));
@@ -320,13 +332,7 @@ export async function listTenantAssignments(
     if (ew.candidate_id) employmentByCandidateId.set(ew.candidate_id, ew);
   }
 
-  // Load configured location departments & positions
   const activeFacilities = facilityRows.filter((f) => !f.archived_at);
-  const departmentsByFacility = await loadFacilityDepartments(
-    supabase,
-    tenantId,
-    activeFacilities.map((f) => f.id)
-  );
 
   // Build AssignmentRecord[]
   const assignments: AssignmentRecord[] = [];
