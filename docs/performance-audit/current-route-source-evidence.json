@@ -1,5 +1,5 @@
 {
-  "note": "Coverage manifest only; source dependencies are not a completed manual security or functional review. Generate raw evidence with scripts/audit-route-dependencies.mjs <output-file>.",
+  "note": "Current source dependency inventory; not a complete manual authorization or functional certification.",
   "routes": [
     {
       "file": "app/admin_recruiter/account/page.tsx",
@@ -7,7 +7,7 @@
       "route": "/admin_recruiter/account",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "016ed0f3d236f475ff42edbe657ad5298d902d156b630a47fe5c3ca6f396fb55",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/account/[tab]/page.tsx",
@@ -15,15 +15,15 @@
       "route": "/admin_recruiter/account/[tab]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "fc8d829bdd1acb00348a17a4655c3979c1d7e314786f9cd06440cbec7ec28bc9",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/advanced-detail/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/advanced-detail/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "20fdbe9ac2c7ba9de336daaecbf059567c938a82255f92b48e002d4e20b384c1",
-      "transitiveModulesWithCalls": 72
+      "sourceSha256": "ea8706850d56857e4c65ad82442383721b26e1309ba2cde0ba111ffab86e0c24",
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/advanced-search/page.tsx",
@@ -31,7 +31,7 @@
       "route": "/admin_recruiter/advanced-search",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "a9845df380d59e4d33f89fa15fd92ea4b56af34201f8a0c871881d2591ec6cba",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/advanced-search/results/page.tsx",
@@ -39,7 +39,7 @@
       "route": "/admin_recruiter/advanced-search/results",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "d26299f4ba0f0b9709c177b2c418b706bb602448f8dc85934300a40d0081b55f",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/applications/add-candidate/page.tsx",
@@ -47,7 +47,7 @@
       "route": "/admin_recruiter/applications/add-candidate",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "63b2dc4927cf704da423d5bfad0a51928b36ffd2d63707475c5eb00863fa0b34",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/applications/ai-analysis/[applicationId]/page.tsx",
@@ -55,7 +55,7 @@
       "route": "/admin_recruiter/applications/ai-analysis/[applicationId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "69c1adaf6bf405adf289e21894644ad7e62d407aab5e933e3971a7769261cb02",
-      "transitiveModulesWithCalls": 81
+      "transitiveModulesWithCalls": 82
     },
     {
       "file": "app/admin_recruiter/applications/page.tsx",
@@ -63,7 +63,7 @@
       "route": "/admin_recruiter/applications",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "3736456cd8e26d287c766d179e9c8b15ddc71930b3257cf2c486282a4ed5af0f",
-      "transitiveModulesWithCalls": 111
+      "transitiveModulesWithCalls": 115
     },
     {
       "file": "app/admin_recruiter/applications/review/page.tsx",
@@ -71,15 +71,15 @@
       "route": "/admin_recruiter/applications/review",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "e55d03fe3ca224789812a17b607d0e14b96804128e86bab7b8ec12481e8edf54",
-      "transitiveModulesWithCalls": 81
+      "transitiveModulesWithCalls": 85
     },
     {
       "file": "app/admin_recruiter/applications/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/applications/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "d13b1daa76aa4a06414afd6ef1acb57d0b78f8197885c3bdcefcce188da7d30c",
-      "transitiveModulesWithCalls": 72
+      "sourceSha256": "1ecac14c505265907a2f6e384097ebd0b91122ad477dc38742afb6999269e1cb",
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/admin_recruiter/approved/page.tsx",
@@ -87,7 +87,7 @@
       "route": "/admin_recruiter/approved",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "32ee009a3c828ab289a1ebefdb457088fcfd397d86927b03e16002d01e9280ba",
-      "transitiveModulesWithCalls": 100
+      "transitiveModulesWithCalls": 104
     },
     {
       "file": "app/admin_recruiter/approved-pending-conversion/page.tsx",
@@ -95,15 +95,23 @@
       "route": "/admin_recruiter/approved-pending-conversion",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "34fa72b145bd4ab2f2da2e1b42061630d98255abf30b3e960a52488268b66ca6",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
+    },
+    {
+      "file": "app/admin_recruiter/assignments/page.tsx",
+      "kind": "page",
+      "route": "/admin_recruiter/assignments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "c402dd691dca0933e50ad5d529fa430a40f1642da81e1b0a7a4a0bd25828e10b",
+      "transitiveModulesWithCalls": 81
     },
     {
       "file": "app/admin_recruiter/attendance/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/attendance",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "ee036daa3bf8cbdaaf53c56e200a653f5e99a1c486801db7073ff97004491a51",
-      "transitiveModulesWithCalls": 72
+      "sourceSha256": "5143382d274f6fee4c1b203e308cefccd494c603748dfb0b4beb2c03092a34dd",
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/admin_recruiter/calendar/page.tsx",
@@ -111,7 +119,7 @@
       "route": "/admin_recruiter/calendar",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "29e0e28dfbe80a5582eb7afc51da8be33459dd0176461707513437a4f3871007",
-      "transitiveModulesWithCalls": 74
+      "transitiveModulesWithCalls": 78
     },
     {
       "file": "app/admin_recruiter/calendar/shifts/page.tsx",
@@ -119,7 +127,7 @@
       "route": "/admin_recruiter/calendar/shifts",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "aa51736f158c49d31a26ce6483b12a469b7142b2d7e818107919eb16c60e83ea",
-      "transitiveModulesWithCalls": 79
+      "transitiveModulesWithCalls": 86
     },
     {
       "file": "app/admin_recruiter/candidates/ai-analysis/[workerId]/page.tsx",
@@ -127,15 +135,15 @@
       "route": "/admin_recruiter/candidates/ai-analysis/[workerId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "94a38bf927a04b630fad22d455a79709fd091a3dc006f3de1ad952c912a4039a",
-      "transitiveModulesWithCalls": 82
+      "transitiveModulesWithCalls": 83
     },
     {
       "file": "app/admin_recruiter/candidates/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/candidates",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "6d3650a55fd20ff4d7081e5d8e190ad61a6f1ed27d42e3b0c7a320a85a1bd560",
-      "transitiveModulesWithCalls": 113
+      "sourceSha256": "f6487089260e2787380a3defa0a3c6afd819056e2b3bd38938a1634cf68eb927",
+      "transitiveModulesWithCalls": 114
     },
     {
       "file": "app/admin_recruiter/candidates/[workerId]/hire-journey/page.tsx",
@@ -143,7 +151,7 @@
       "route": "/admin_recruiter/candidates/[workerId]/hire-journey",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "f6cd583e1883dbbf14b647a75d0051c5255725a20c091274715158cf2c2bdc87",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/candidates/[workerId]/page.tsx",
@@ -151,7 +159,7 @@
       "route": "/admin_recruiter/candidates/[workerId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "df5e208bc87446328150ad855383784d8a85e485a150b7f217ae309d76ac7786",
-      "transitiveModulesWithCalls": 75
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/admin_recruiter/clients/page.tsx",
@@ -159,7 +167,7 @@
       "route": "/admin_recruiter/clients",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "94a982e7b8394512767342fc183beb7f5d34b24b4e20060c54e98227bbfb35ed",
-      "transitiveModulesWithCalls": 79
+      "transitiveModulesWithCalls": 82
     },
     {
       "file": "app/admin_recruiter/clients/portal/[view]/page.tsx",
@@ -167,15 +175,15 @@
       "route": "/admin_recruiter/clients/portal/[view]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "a8c6e77f033a350c5e1222292bf9a9092372a3f3e74bb920318e8a78d891158b",
-      "transitiveModulesWithCalls": 81
+      "transitiveModulesWithCalls": 86
     },
     {
       "file": "app/admin_recruiter/clients/[clientId]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/clients/[clientId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "c4bd459e4e1261d7fbf8deb542db00275865d07eb4430eaeefa107c8292af804",
-      "transitiveModulesWithCalls": 74
+      "sourceSha256": "b4158ae38e20e4509a87c07d307d588dc1660a007c92f6e34e9d9cbf8f33b024",
+      "transitiveModulesWithCalls": 78
     },
     {
       "file": "app/admin_recruiter/dashboard/home/page.tsx",
@@ -183,7 +191,7 @@
       "route": "/admin_recruiter/dashboard/home",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "c925d32101bc39eb07b52b9da03353210dc4bf8da1daed55d33aceb5b0eb6362",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/dashboard/onboarding-builder/page.tsx",
@@ -191,15 +199,15 @@
       "route": "/admin_recruiter/dashboard/onboarding-builder",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "3aa784b312135a85867fe68c99734df0954d846518f0d6a51b0b30073c342f4b",
-      "transitiveModulesWithCalls": 90
+      "transitiveModulesWithCalls": 91
     },
     {
       "file": "app/admin_recruiter/dashboard/onboarding-flows/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/dashboard/onboarding-flows",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "cbc46634804e7e45d44c4e30b6ef7b4e94163583da372dbdc28b3282bec73869",
-      "transitiveModulesWithCalls": 73
+      "sourceSha256": "c641b5aeec9f3b5096c83e076ff55508b77b281ca601a640dd9e183a79444515",
+      "transitiveModulesWithCalls": 77
     },
     {
       "file": "app/admin_recruiter/dashboard/overview/financial-analytics/page.tsx",
@@ -207,7 +215,7 @@
       "route": "/admin_recruiter/dashboard/overview/financial-analytics",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "24ff65e20a9f8f78096e44c4b64708765f41108feddf09965fc7a1b530530030",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/dashboard/overview/operational-insights/page.tsx",
@@ -215,7 +223,7 @@
       "route": "/admin_recruiter/dashboard/overview/operational-insights",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "a7e789a5db300c6343af84d4f70c617e806d5433ea68e1c156c78582afc2d7a7",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/dashboard/overview/page.tsx",
@@ -223,7 +231,7 @@
       "route": "/admin_recruiter/dashboard/overview",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "4f6e311cf74d1155f42cf5f41a717ee2f8c585c94b97a3ce5b2f98d612bc1554",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/dashboard/overview/recruitment-analytics/page.tsx",
@@ -231,7 +239,7 @@
       "route": "/admin_recruiter/dashboard/overview/recruitment-analytics",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "337efbf6af8650954f5a9eda146ec3e95d77040039b3a6b24f678e8e178c4b6e",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/dashboard/overview/workforce-analytics/page.tsx",
@@ -239,7 +247,7 @@
       "route": "/admin_recruiter/dashboard/overview/workforce-analytics",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "4ccf55f8928e2cd4eaa625a5575dc1c1244bd2dcf1cb19da606a690e53561d91",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/dashboard/page.tsx",
@@ -247,7 +255,7 @@
       "route": "/admin_recruiter/dashboard",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "aff6fd3ee89aaee13c83f4cb36ccc192d0b6bfdfce2a406b5cfe135ea7069042",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/dashboard/templates/page.tsx",
@@ -255,7 +263,7 @@
       "route": "/admin_recruiter/dashboard/templates",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "116013c4944c28727d712d62542914f9b9140e42dcf338a2dc2db27ab68ca315",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 77
     },
     {
       "file": "app/admin_recruiter/dashboard/workflow-mappings/page.tsx",
@@ -263,15 +271,15 @@
       "route": "/admin_recruiter/dashboard/workflow-mappings",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "fd5192dc649f54d019011930b5734778b1e3c0ea7f3c58d9568c0fb29012ab49",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/dashboard/workflowlibrary/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/dashboard/workflowlibrary",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "ec71b209451b37c2b4e8e42534cdb797c8752ca3fca3e1e4f08261f63113862d",
-      "transitiveModulesWithCalls": 75
+      "sourceSha256": "afa069f1621e765974d1abfb7ba020212357be2f9feb9bcfe085fb537dfd5d9f",
+      "transitiveModulesWithCalls": 79
     },
     {
       "file": "app/admin_recruiter/disapproved/page.tsx",
@@ -279,7 +287,7 @@
       "route": "/admin_recruiter/disapproved",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "2b48760e66470943f4540cf82a304a17b73c47ce1cfe5a199da6293f2705b43a",
-      "transitiveModulesWithCalls": 100
+      "transitiveModulesWithCalls": 104
     },
     {
       "file": "app/admin_recruiter/email-templates/page.tsx",
@@ -287,7 +295,7 @@
       "route": "/admin_recruiter/email-templates",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "d90fe63259d267c61eae38888ea8d630b6dd7c7514d9089adac12f21874a51c5",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/admin_recruiter/facilities/page.tsx",
@@ -295,7 +303,7 @@
       "route": "/admin_recruiter/facilities",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "b3303d90b04705f1add7e94ca89d8eaa6167a98d0208e020c2c93fa20e3938c8",
-      "transitiveModulesWithCalls": 98
+      "transitiveModulesWithCalls": 101
     },
     {
       "file": "app/admin_recruiter/help-support/page.tsx",
@@ -303,15 +311,15 @@
       "route": "/admin_recruiter/help-support",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "b479158c0c8b610c2c59d02caf69d60f53b17ca86ab70a011fd381c3e1465889",
-      "transitiveModulesWithCalls": 74
+      "transitiveModulesWithCalls": 78
     },
     {
       "file": "app/admin_recruiter/home/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/home",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "9c905f1c7633b2113ac1631503f579275572281f4e15b82fc8f247641315f244",
-      "transitiveModulesWithCalls": 81
+      "sourceSha256": "91ff8800f8d39fbd4d34a9ce98e9434936f75bbc2d5879cee814505af1522d13",
+      "transitiveModulesWithCalls": 86
     },
     {
       "file": "app/admin_recruiter/jobs/new/page.tsx",
@@ -319,7 +327,7 @@
       "route": "/admin_recruiter/jobs/new",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "ed9098180f691dac6202a90e263dcd49647a385d3f40793493a2051b6df93dc7",
-      "transitiveModulesWithCalls": 87
+      "transitiveModulesWithCalls": 88
     },
     {
       "file": "app/admin_recruiter/jobs/page.tsx",
@@ -327,7 +335,7 @@
       "route": "/admin_recruiter/jobs",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "15b5a3540eb9874ff40c3263809b166d5d9fe1b6c7830143d19090646bad13e3",
-      "transitiveModulesWithCalls": 144
+      "transitiveModulesWithCalls": 149
     },
     {
       "file": "app/admin_recruiter/jobs/[id]/edit/page.tsx",
@@ -335,7 +343,7 @@
       "route": "/admin_recruiter/jobs/[id]/edit",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "a4dad146ede1646b235666a9a401ef4e1a53f722cf1996646027cea1cb7f3dcd",
-      "transitiveModulesWithCalls": 87
+      "transitiveModulesWithCalls": 88
     },
     {
       "file": "app/admin_recruiter/jobs/[id]/page.tsx",
@@ -343,7 +351,7 @@
       "route": "/admin_recruiter/jobs/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "fea61cc8901855036409a66842bbb74e31be55560f37fbf99cbc5938a9765832",
-      "transitiveModulesWithCalls": 86
+      "transitiveModulesWithCalls": 90
     },
     {
       "file": "app/admin_recruiter/launch-pad/page.tsx",
@@ -351,15 +359,15 @@
       "route": "/admin_recruiter/launch-pad",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "ccb2cf024868ba1f6e03f49fce75a6408e6f266688639bbeea19f450c3060d63",
-      "transitiveModulesWithCalls": 87
+      "transitiveModulesWithCalls": 91
     },
     {
       "file": "app/admin_recruiter/legal-documents/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/legal-documents",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "d03b2d003b96d1557b6462fe4cd7630b5a14278b1dfeec498535aef55ae0f4ed",
-      "transitiveModulesWithCalls": 72
+      "sourceSha256": "9418ce526d4959b27623964c9f653eb08790c89018840fcb4c8dc37d4acb5798",
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/admin_recruiter/mail/compose/page.tsx",
@@ -367,7 +375,7 @@
       "route": "/admin_recruiter/mail/compose",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "31076e3468c3b19a63fc24ee57955113ffb7aca4a7e163fb7f775161c5f0c2eb",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/mail/page.tsx",
@@ -375,15 +383,15 @@
       "route": "/admin_recruiter/mail",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "f74e656394d4083051aac40df955a1619691292646625020da190e221fadca4b",
-      "transitiveModulesWithCalls": 81
+      "transitiveModulesWithCalls": 85
     },
     {
       "file": "app/admin_recruiter/managers/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/managers",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "db2f46695ea03e5952329d3310619cf17ebfe74618457904e5c58a39c9ecacaf",
-      "transitiveModulesWithCalls": 75
+      "sourceSha256": "966d4967345d1311db9e70cb799a6042b5d66e0a37cad186e45357f0084a1530",
+      "transitiveModulesWithCalls": 79
     },
     {
       "file": "app/admin_recruiter/messages/page.tsx",
@@ -391,7 +399,7 @@
       "route": "/admin_recruiter/messages",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "cdba86c65bbdb4da8cfc5d990f6c6f7972a42668f40f448382953ef1399234e3",
-      "transitiveModulesWithCalls": 81
+      "transitiveModulesWithCalls": 85
     },
     {
       "file": "app/admin_recruiter/messages/[conversationId]/page.tsx",
@@ -399,7 +407,7 @@
       "route": "/admin_recruiter/messages/[conversationId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "1994382e4d9b3b67a6cceb706ccfdf7967d6a7130ef66ee45cd2adba26533eef",
-      "transitiveModulesWithCalls": 81
+      "transitiveModulesWithCalls": 85
     },
     {
       "file": "app/admin_recruiter/my-facilities/page.tsx",
@@ -407,23 +415,23 @@
       "route": "/admin_recruiter/my-facilities",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "cd247153b5df9b4aff8295e76dce17ab873f27950311730bd558da7c85074b46",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/new/activities/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/activities",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "75a8cae450bddc2a0f54f0e86a7f97fd6e21e915c4e7ec652ccb498218e033a7",
-      "transitiveModulesWithCalls": 71
+      "sourceSha256": "2f42607eafe60030749c0b5bcb994d2ee9d90ef0de3b61b17490782d78c2a9b8",
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/new/activities/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/activities/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "716ffea9a39069634368bc656f8c1f672a98264dcb70f85e2577298445f4ab4b",
-      "transitiveModulesWithCalls": 85
+      "sourceSha256": "5ae7f74df183bda70058bccac0e84d19f12c31a84c92cf9e5d2feae4672d3a3b",
+      "transitiveModulesWithCalls": 89
     },
     {
       "file": "app/admin_recruiter/new/agreement/[id]/page.tsx",
@@ -431,15 +439,15 @@
       "route": "/admin_recruiter/new/agreement/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "b25347f962bd3b7eb525ad116f60fe6dfe7d67bf13d64bcf4b1826f8c0ba37e7",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/admin_recruiter/new/ai-analysis/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/ai-analysis/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "82f4a3930aabfc9d42566a05d231f27f77937a8a6b9a7ca2cab29d547f0faf3d",
-      "transitiveModulesWithCalls": 83
+      "sourceSha256": "79c9c978d14d4d628ed03760637be802386f219cf0337e47e83bf40b7f1753cc",
+      "transitiveModulesWithCalls": 87
     },
     {
       "file": "app/admin_recruiter/new/applicants/page.tsx",
@@ -447,15 +455,15 @@
       "route": "/admin_recruiter/new/applicants",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "8c91ac84192a120933a0f096a5f7aae9ac08b1ee39e937f1b894138e6ea20182",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/new/applications/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/applications/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "12339cfcd6a37a34402719aaa352ffee364ef962d1182b5575a916101237154e",
-      "transitiveModulesWithCalls": 76
+      "sourceSha256": "fe87d5a32dcb145250e768f9f22337253abba4ba6176872bf033cc2253b0aa0d",
+      "transitiveModulesWithCalls": 80
     },
     {
       "file": "app/admin_recruiter/new/attachments/page.tsx",
@@ -463,7 +471,7 @@
       "route": "/admin_recruiter/new/attachments",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "27ef5c020708b64100d9de767e87da803d9c108f49a7efa81ebb979cf38b0814",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/new/attachments/[id]/page.tsx",
@@ -471,7 +479,7 @@
       "route": "/admin_recruiter/new/attachments/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "443a5e829bf0a61ed3bf0c342aaeb84d66ee90c71ecc94eb718065af9ec70c72",
-      "transitiveModulesWithCalls": 78
+      "transitiveModulesWithCalls": 79
     },
     {
       "file": "app/admin_recruiter/new/authorization/page.tsx",
@@ -479,7 +487,7 @@
       "route": "/admin_recruiter/new/authorization",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "72871de5e32c8e9502fbf2035c5010c68d3148b5c128effd6f5065222f6bfd91",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/new/authorization/[id]/page.tsx",
@@ -487,7 +495,7 @@
       "route": "/admin_recruiter/new/authorization/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "22aa667291ac28dbf8a86101ac9d6da7f28ded50bc5bae8706fe6f1c1153de82",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/admin_recruiter/new/checklist/page.tsx",
@@ -495,7 +503,7 @@
       "route": "/admin_recruiter/new/checklist",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "8b6c544d528d8801d6b365591c164258a04d4bcf582d1a657b83a03cf16252cf",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 73
     },
     {
       "file": "app/admin_recruiter/new/checklist/[id]/page.tsx",
@@ -503,23 +511,23 @@
       "route": "/admin_recruiter/new/checklist/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "7a8b7a76ffd52e9eb914f3eeedf8c9d8ad72a5c59c367154cb29990ede19777c",
-      "transitiveModulesWithCalls": 74
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/new/facility-assignments/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/facility-assignments",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "bdd0600f0536fc351e5d33063b5fce3d66c40d84296734e5bd1c7569e3db4b1f",
-      "transitiveModulesWithCalls": 71
+      "sourceSha256": "b52b576ea028162d33e9ddd359f37656f7c9f2e1c4a20b2b334dcf359495fb33",
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/new/facility-assignments/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/facility-assignments/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "2f33c0e98090912949af8d99426394821093084f74a36e5512c4712e1a7cc302",
-      "transitiveModulesWithCalls": 78
+      "sourceSha256": "716c3f511a6ac4dee1032d5add51da0a790867e045aa3438f62cd675fbebd717",
+      "transitiveModulesWithCalls": 82
     },
     {
       "file": "app/admin_recruiter/new/final-approval/[id]/page.tsx",
@@ -527,23 +535,23 @@
       "route": "/admin_recruiter/new/final-approval/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "528c8c071e51d0ab44d601a7f54538af18ba13d9d50601b1c5a54750cabb1f66",
-      "transitiveModulesWithCalls": 74
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/new/history/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/history",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "24ec45e3ad78e1f43889e08f2ee7249f566b8c9d0294c23a17586e7be22e7263",
-      "transitiveModulesWithCalls": 71
+      "sourceSha256": "3caea800161a1f2724eb4562d181570dc432d8afbdb3cbd764fa52bfd7325a7d",
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/new/history/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/history/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "b40d119a41f04296dc8b3252d4400ece843aaedaa387c7b2da7194d2ca6b642e",
-      "transitiveModulesWithCalls": 73
+      "sourceSha256": "e2a326ffe9327024d0fe2230bf0de66e5da950c4b832689edf49943b8fab27bd",
+      "transitiveModulesWithCalls": 77
     },
     {
       "file": "app/admin_recruiter/new/licenses/[id]/page.tsx",
@@ -551,7 +559,7 @@
       "route": "/admin_recruiter/new/licenses/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0252f90608b3e9f17168bc724a99a8eb688723e7aed94f427270c081af504004",
-      "transitiveModulesWithCalls": 79
+      "transitiveModulesWithCalls": 80
     },
     {
       "file": "app/admin_recruiter/new/onboard-applicant/[id]/page.tsx",
@@ -559,7 +567,7 @@
       "route": "/admin_recruiter/new/onboard-applicant/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "cc491c7ad33e147d5d20bcb2c1d12c5c31b764ace28649cb4a325c750784b090",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 73
     },
     {
       "file": "app/admin_recruiter/new/page.tsx",
@@ -567,7 +575,7 @@
       "route": "/admin_recruiter/new",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "bc8e0a53aba9a7e6f006607ae5c297189b6871118eb23ddb913dd877bf8990a7",
-      "transitiveModulesWithCalls": 100
+      "transitiveModulesWithCalls": 104
     },
     {
       "file": "app/admin_recruiter/new/post-hire/[id]/page.tsx",
@@ -575,63 +583,63 @@
       "route": "/admin_recruiter/new/post-hire/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "35a986b20d283e3d18053a1f743ba839bab37b3faefca4c153454480d54581e2",
-      "transitiveModulesWithCalls": 94
+      "transitiveModulesWithCalls": 98
     },
     {
       "file": "app/admin_recruiter/new/pre-hire/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/pre-hire/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "ec8814ed726adf2c891ff115472f03acd6026a0635282f0adf11edc4433a0883",
-      "transitiveModulesWithCalls": 94
+      "sourceSha256": "8efdb5dad4edeb1484be985314cf7437e6be9056e7fbe80bc9022da09bf30202",
+      "transitiveModulesWithCalls": 98
     },
     {
       "file": "app/admin_recruiter/new/profile/notes/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/profile/notes",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "aa38e03deb12889599e54aa893b68c98f054bd8714ef6d3c5febf5dc644c2c50",
-      "transitiveModulesWithCalls": 71
+      "sourceSha256": "b7bbd02e191c8a736b1abe7253816d295104c8ceab7c0f64f9d4b18b78c1a105",
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/new/profile/notes/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/profile/notes/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "d369cddf2a96759b35a0c7538cd81b6db10bfd4e222c1dc239ba8f6ef7bff99a",
-      "transitiveModulesWithCalls": 74
+      "sourceSha256": "f2e75dd06ed6378e4481bed09dab78594985dbdc507051f848998c21ac7b523b",
+      "transitiveModulesWithCalls": 77
     },
     {
       "file": "app/admin_recruiter/new/profile/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/profile",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "73ccee0648371f0c24d012500732792d038970800f37b7f1000f76859f297d9b",
-      "transitiveModulesWithCalls": 72
+      "sourceSha256": "d0b23ff827d9058c3981f350d00a81cd2c8c934a141d472319e323c0fe7b59ba",
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/new/profile/resume/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/profile/resume",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "6e350be9f5bb20e274137dbbfc69330f86e690dca465bc56d8771d96cf0a6063",
-      "transitiveModulesWithCalls": 71
+      "sourceSha256": "980520c5f8d82ad81e8e6b9ce9569c37e53ff0dc30e1eb3f0ab960ebb56529ce",
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/new/profile/resume/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/profile/resume/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "a2d1831e0edc4ad006781c317d41b085f0ceb51315406a8ec31cee423cdfdd31",
-      "transitiveModulesWithCalls": 72
+      "sourceSha256": "07c506c7b1b632306528e833415710298cfd881ffe527995ca0d11a51ec0877b",
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/admin_recruiter/new/profile/[id]/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/new/profile/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "1dbda91ac2c5babfe23573b8f3540f9cc95edbec9dc248a4e832e7fa1913a2aa",
-      "transitiveModulesWithCalls": 82
+      "sourceSha256": "fbca7b02b6b31ebcddbdcddc7654468a595ace52d0bb6d225bac4c142580c50b",
+      "transitiveModulesWithCalls": 85
     },
     {
       "file": "app/admin_recruiter/new/skill-assessments/page.tsx",
@@ -639,7 +647,7 @@
       "route": "/admin_recruiter/new/skill-assessments",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "7956f256129e315d2be2acb481238d372a3ea01d56921d0bfefc4c10c74d4a02",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/new/skill-assessments/[id]/page.tsx",
@@ -647,7 +655,7 @@
       "route": "/admin_recruiter/new/skill-assessments/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "2db9370e8dee5fc932848934510861af6681278865b9136e8af3f5312ab50bdc",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/admin_recruiter/notifications/page.tsx",
@@ -655,7 +663,7 @@
       "route": "/admin_recruiter/notifications",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "88881da45c8b49af6690b51ed99a46678fa5196f4b1c53a32a24cf959c0e8f0a",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/page.tsx",
@@ -663,7 +671,7 @@
       "route": "/admin_recruiter",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0f8972f3fd25a55431a183753cf83765db7bc050123fd1c4951c600e3944d3de",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/pending/page.tsx",
@@ -671,7 +679,7 @@
       "route": "/admin_recruiter/pending",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "ff1c740adb348d6a4e5729236cf98b90700989937d8edc3ddc15ae0d238c8571",
-      "transitiveModulesWithCalls": 100
+      "transitiveModulesWithCalls": 104
     },
     {
       "file": "app/admin_recruiter/pre-approval/page.tsx",
@@ -679,7 +687,7 @@
       "route": "/admin_recruiter/pre-approval",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "1710218f5a819fa8df48ad8d9017d5a5e64e8358f1a47e9c73add3c79c31b367",
-      "transitiveModulesWithCalls": 100
+      "transitiveModulesWithCalls": 104
     },
     {
       "file": "app/admin_recruiter/reports/page.tsx",
@@ -687,7 +695,7 @@
       "route": "/admin_recruiter/reports",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "af00a6f1f4eee9a5c34c250cb2040f06adedefcc664072cd104c0bb66afc5351",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/admin_recruiter/reports/team-productivity/employees/[employeeId]/page.tsx",
@@ -695,7 +703,7 @@
       "route": "/admin_recruiter/reports/team-productivity/employees/[employeeId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "bdfa8f489d8bbd90de4828752d0a835d8e3164c9a8d9c1958c2145ec9349b10a",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/reports/team-productivity/page.tsx",
@@ -703,7 +711,7 @@
       "route": "/admin_recruiter/reports/team-productivity",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "e255ca7df428dad5c37891e23c81b2497f7d4b41634eff966f6603ce22d74fa9",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/admin_recruiter/scheduling/page.tsx",
@@ -711,23 +719,23 @@
       "route": "/admin_recruiter/scheduling",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "43cdb3b3314a5509a1946cc42184b1105c2519e3cd293923cb7aae5f36bb432a",
-      "transitiveModulesWithCalls": 79
+      "transitiveModulesWithCalls": 86
     },
     {
       "file": "app/admin_recruiter/scheduling/requests/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/scheduling/requests",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "371dfa0a0f5ad552df2c20c739a48d4a66e9f8209a06819a5c3a2af77160ce38",
-      "transitiveModulesWithCalls": 72
+      "sourceSha256": "f888c51ea74d47bbb3830213930a9dd4764c1333d64ee4637b95e1d8d28af4ef",
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/scheduling/who-is-off/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/scheduling/who-is-off",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "9b1b45ced484c57ab943178dc3b8dcf4195dcfccbdc0545a300460f6e09e73e8",
-      "transitiveModulesWithCalls": 72
+      "sourceSha256": "888e645b2b6b0e8416b8015616a770e1a8f410a78f201cae3a125781424d836b",
+      "transitiveModulesWithCalls": 79
     },
     {
       "file": "app/admin_recruiter/settings/assessment/[professionId]/page.tsx",
@@ -735,7 +743,7 @@
       "route": "/admin_recruiter/settings/assessment/[professionId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "8d7ddffc05603c250fbaab91bdf8885eaeebfe71274507a6cc6c4c37b9b85d03",
-      "transitiveModulesWithCalls": 87
+      "transitiveModulesWithCalls": 90
     },
     {
       "file": "app/admin_recruiter/settings/page.tsx",
@@ -743,7 +751,7 @@
       "route": "/admin_recruiter/settings",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "646b4cef51ac684a90af6ae02711c9e994b99c45f5d7c63fa01b28d628d9cec4",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/settings/profession/[id]/page.tsx",
@@ -751,7 +759,7 @@
       "route": "/admin_recruiter/settings/profession/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "82aa02be27fa15d0ab16037785f1691c878c1ac8c8e152ca82015b667b88f077",
-      "transitiveModulesWithCalls": 92
+      "transitiveModulesWithCalls": 95
     },
     {
       "file": "app/admin_recruiter/settings/reports/page.tsx",
@@ -759,7 +767,7 @@
       "route": "/admin_recruiter/settings/reports",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "eb340405067feac8e7c5a8c23f2962da4b9482bb6a7a122470e3eddb39510230",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/settings/reports/[...slug]/page.tsx",
@@ -767,7 +775,7 @@
       "route": "/admin_recruiter/settings/reports/[...slug]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "99eb3cf0c931bb8f0f50da778ead1739d32e8f26db3b67520bf73d197550dfce",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/settings/roles/new/page.tsx",
@@ -775,7 +783,7 @@
       "route": "/admin_recruiter/settings/roles/new",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "33e7d9f4850b2cfa592d4b650c33ee6aaf41fd28cc66cded85fa57bcdd49e168",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/admin_recruiter/settings/roles/success/page.tsx",
@@ -783,7 +791,7 @@
       "route": "/admin_recruiter/settings/roles/success",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "85d05bdc6f589952869945eae92758a013eb0b5d05048f5f00080ba80dde38c4",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/settings/roles/[roleKey]/page.tsx",
@@ -791,7 +799,7 @@
       "route": "/admin_recruiter/settings/roles/[roleKey]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "04eac41f7a383dfc10e76b9836f89efa4c581a030e34f473fcbee351728a4e65",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/admin_recruiter/settings/[section]/page.tsx",
@@ -799,7 +807,7 @@
       "route": "/admin_recruiter/settings/[section]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "a5728af24acdc53b558503d9bec06e988a5220ed0fa534d9d6339585b880ec84",
-      "transitiveModulesWithCalls": 74
+      "transitiveModulesWithCalls": 78
     },
     {
       "file": "app/admin_recruiter/support-tickets/page.tsx",
@@ -807,7 +815,7 @@
       "route": "/admin_recruiter/support-tickets",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "a33c2e3172186b312af2bd72906de9401c9ae643a102fc3cde81ca2a48d28ffd",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/template-builder/folder/[folderId]/page.tsx",
@@ -815,7 +823,7 @@
       "route": "/admin_recruiter/template-builder/folder/[folderId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "6a3a24bc9ea45f9597cc9afb687d84e9b5ecbd1305668235400421c0e2687d4c",
-      "transitiveModulesWithCalls": 74
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/template-builder/new/page.tsx",
@@ -823,7 +831,7 @@
       "route": "/admin_recruiter/template-builder/new",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "f58a0136ac6cb62d23724cf986609fd5885cda983b9e073630b13d2b1514c882",
-      "transitiveModulesWithCalls": 76
+      "transitiveModulesWithCalls": 77
     },
     {
       "file": "app/admin_recruiter/template-builder/page.tsx",
@@ -831,7 +839,7 @@
       "route": "/admin_recruiter/template-builder",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "d990c3956232ecd0c8108257be0dccb6fe2a1c5f24ee24553aba13bacff7b8ef",
-      "transitiveModulesWithCalls": 76
+      "transitiveModulesWithCalls": 80
     },
     {
       "file": "app/admin_recruiter/template-builder/[id]/page.tsx",
@@ -839,7 +847,7 @@
       "route": "/admin_recruiter/template-builder/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "6c57f4a05985403e8d63d4f86a1d2d7d6f8f385354189a6c79b1e8df99d07a67",
-      "transitiveModulesWithCalls": 76
+      "transitiveModulesWithCalls": 77
     },
     {
       "file": "app/admin_recruiter/tickets/departments/page.tsx",
@@ -847,7 +855,7 @@
       "route": "/admin_recruiter/tickets/departments",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "7d783f44b21da1ceac69203349317010a0bb1c5b71d30a4f63ade3701df384e1",
-      "transitiveModulesWithCalls": 75
+      "transitiveModulesWithCalls": 79
     },
     {
       "file": "app/admin_recruiter/tickets/knowledgebase/page.tsx",
@@ -855,7 +863,7 @@
       "route": "/admin_recruiter/tickets/knowledgebase",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "1370b57d5931aa0471d754e48bdc8e63b46ed314184b6dc25b18209485d40432",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 75
     },
     {
       "file": "app/admin_recruiter/tickets/support/page.tsx",
@@ -863,15 +871,15 @@
       "route": "/admin_recruiter/tickets/support",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "cbdee3d8583e323df194bfcb2f0da4707967befc20493fa008672d031e860a35",
-      "transitiveModulesWithCalls": 77
+      "transitiveModulesWithCalls": 81
     },
     {
       "file": "app/admin_recruiter/timesheets/page.tsx",
       "kind": "page",
       "route": "/admin_recruiter/timesheets",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "c6292002ec5d0bfefb3ef0b35bdf4eb10de10ae086e0ba6baa8eae5b71803583",
-      "transitiveModulesWithCalls": 72
+      "sourceSha256": "1df4aa19b72023081b3778c5543e5a88dff9b29637bb53b441cf517c0b961801",
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/admin_recruiter/workers/page.tsx",
@@ -879,7 +887,7 @@
       "route": "/admin_recruiter/workers",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0b07889f2f90434df1b9e6a7625391456378ca1be3239e5f4ab2f295c9aad773",
-      "transitiveModulesWithCalls": 86
+      "transitiveModulesWithCalls": 89
     },
     {
       "file": "app/admin_recruiter/workers/[id]/checklist/page.tsx",
@@ -887,7 +895,7 @@
       "route": "/admin_recruiter/workers/[id]/checklist",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0526789d2f12bde77b5435eced0dc08e8b2ff5f6f003ea9a7c9f127ba59b11de",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/workers/[id]/page.tsx",
@@ -895,7 +903,7 @@
       "route": "/admin_recruiter/workers/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "a609333ef6e35d724f3eaa08973b287d244e71ad0dee4e7ec6c28453f1458104",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/workers/[id]/profile/notes/page.tsx",
@@ -903,7 +911,7 @@
       "route": "/admin_recruiter/workers/[id]/profile/notes",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "07d4c3f0fc31056fcb0f753b12d47d7e551909f72731418ebfd2aa596eef7f51",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/workers/[id]/profile/page.tsx",
@@ -911,7 +919,7 @@
       "route": "/admin_recruiter/workers/[id]/profile",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "19dad352661f7291ade02c3758d1c0a3c69c2d046373a39515976d32c38bd10f",
-      "transitiveModulesWithCalls": 102
+      "transitiveModulesWithCalls": 106
     },
     {
       "file": "app/admin_recruiter/workers/[id]/profile/resume/page.tsx",
@@ -919,7 +927,7 @@
       "route": "/admin_recruiter/workers/[id]/profile/resume",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "1e7a8fd09aba4eec2a198e15523026302909157aeea0318ea33daef2f0b8c5a3",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/admin_recruiter/workflows/page.tsx",
@@ -927,7 +935,7 @@
       "route": "/admin_recruiter/workflows",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "42c6abc111b376c404cb00e679f79030a89f5c02b3c5c43dbd9310d427380e5a",
-      "transitiveModulesWithCalls": 71
+      "transitiveModulesWithCalls": 72
     },
     {
       "file": "app/api/account/deactivate/route.ts",
@@ -1047,7 +1055,7 @@
       "route": "/api/admin/add-candidate-from-resume/parse",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0a7447ef053229c0240c0d9df910ebc167cd08d781af821164587d2f91c6210f",
-      "transitiveModulesWithCalls": 86
+      "transitiveModulesWithCalls": 87
     },
     {
       "file": "app/api/admin/add-candidate-from-resume/route.ts",
@@ -1055,7 +1063,7 @@
       "route": "/api/admin/add-candidate-from-resume",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "5094418042c928a35bf594d3b821b8f9f7e735c2c2e25bee9c0f27f414d37cfb",
-      "transitiveModulesWithCalls": 86
+      "transitiveModulesWithCalls": 87
     },
     {
       "file": "app/api/admin/add-candidate-from-resume/upload/route.ts",
@@ -1162,6 +1170,22 @@
       "transitiveModulesWithCalls": 21
     },
     {
+      "file": "app/api/admin/assignments/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/assignments",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "ef8b392bed11243c3cd7d68d95bc004a7213b03d3143530af39ff220e479d4b1",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/assignments/[assignmentId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/assignments/[assignmentId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "90cd9c0e75c7b3856f560f90cb04c6032cbdb771d635982f7f98733f716a8fb3",
+      "transitiveModulesWithCalls": 26
+    },
+    {
       "file": "app/api/admin/branding/background/route.ts",
       "kind": "handler",
       "route": "/api/admin/branding/background",
@@ -1239,7 +1263,7 @@
       "route": "/api/admin/candidates/[workerId]/convert-worker",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "abe5259c047a35c141c7404828539104b0fcf4b8138c973d7c0aec14b425609f",
-      "transitiveModulesWithCalls": 59
+      "transitiveModulesWithCalls": 60
     },
     {
       "file": "app/api/admin/candidates/[workerId]/profile/route.ts",
@@ -1247,7 +1271,7 @@
       "route": "/api/admin/candidates/[workerId]/profile",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "390e1eb393200dc908e3ac588975b2d3db351c132169463fc454e20110b2bd2e",
-      "transitiveModulesWithCalls": 75
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/api/admin/candidates/[workerId]/reassign-workflow/route.ts",
@@ -1263,7 +1287,7 @@
       "route": "/api/admin/candidates/[workerId]/workflow-phases",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "71d451daa4eb20a0b464fca66e88846d420e5dfee65235158d47a028e3ab027e",
-      "transitiveModulesWithCalls": 104
+      "transitiveModulesWithCalls": 105
     },
     {
       "file": "app/api/admin/candidates/[workerId]/workflow-steps/[stepId]/documents/route.ts",
@@ -1271,7 +1295,7 @@
       "route": "/api/admin/candidates/[workerId]/workflow-steps/[stepId]/documents",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "91900119491ae951b50d20416c27285e3b1e38f5e085352d02400c7825a4e1ea",
-      "transitiveModulesWithCalls": 101
+      "transitiveModulesWithCalls": 102
     },
     {
       "file": "app/api/admin/candidates/[workerId]/workflow-steps/[stepId]/resync-firma/route.ts",
@@ -1279,7 +1303,7 @@
       "route": "/api/admin/candidates/[workerId]/workflow-steps/[stepId]/resync-firma",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "ee8223aec041186ea025cbfce2ce91a140c8a0d7ff352aaf75ae7666eec4076a",
-      "transitiveModulesWithCalls": 102
+      "transitiveModulesWithCalls": 103
     },
     {
       "file": "app/api/admin/candidates/[workerId]/workflow-steps/[stepId]/route.ts",
@@ -1287,15 +1311,15 @@
       "route": "/api/admin/candidates/[workerId]/workflow-steps/[stepId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "42a5a690ed67bb7c0fc778beeb082abccdebc0ffc33fb4a0443c762f104adb24",
-      "transitiveModulesWithCalls": 103
+      "transitiveModulesWithCalls": 104
     },
     {
       "file": "app/api/admin/clients/route.ts",
       "kind": "handler",
       "route": "/api/admin/clients",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "2660e178c15b236c02de5b0c57de323e2ca05a75200ce1dc01ef055e36cb320f",
-      "transitiveModulesWithCalls": 20
+      "sourceSha256": "23385456ce97af946525b3cc18c6dda3d4351c346e3c94136016683839a57d81",
+      "transitiveModulesWithCalls": 21
     },
     {
       "file": "app/api/admin/clients/[clientId]/login/route.ts",
@@ -1314,12 +1338,20 @@
       "transitiveModulesWithCalls": 20
     },
     {
+      "file": "app/api/admin/clients/[clientId]/portal-permissions/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/clients/[clientId]/portal-permissions",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "79af9fc6b25fc8881dc354310b2a43a53ef56145b8c58decdc8caa94359d1845",
+      "transitiveModulesWithCalls": 24
+    },
+    {
       "file": "app/api/admin/clients/[clientId]/route.ts",
       "kind": "handler",
       "route": "/api/admin/clients/[clientId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "a29137b3d97017029fb873825b83798f7661034bc3c08e471cb541faf6cecb66",
-      "transitiveModulesWithCalls": 20
+      "sourceSha256": "3d01fa7249335fa218065e2f1b6d2e9c74850202ddf2404873219e156562516b",
+      "transitiveModulesWithCalls": 21
     },
     {
       "file": "app/api/admin/dashboard-analytics/route.ts",
@@ -1334,15 +1366,15 @@
       "kind": "handler",
       "route": "/api/admin/dashboard-overview",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "5e20f3f092d8a101dd74e5205c09d59f83d6f58db7e9ba5fa117ea0e6ce69a31",
-      "transitiveModulesWithCalls": 27
+      "sourceSha256": "3f23a2420de4e668acbbfd612f7292de35950bc54733234ab98fb0c695082663",
+      "transitiveModulesWithCalls": 28
     },
     {
       "file": "app/api/admin/departments/route.ts",
       "kind": "handler",
       "route": "/api/admin/departments",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "5135ecb5015218d422fb2df24465635b325bd8f65c43665f3a7890e12140f07e",
+      "sourceSha256": "8026dc49a465aeae6859844e2e80438c4bc28dce87fb17fafac12e71a2d3fdd4",
       "transitiveModulesWithCalls": 21
     },
     {
@@ -1414,16 +1446,16 @@
       "kind": "handler",
       "route": "/api/admin/employment-workers/[workerId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "74e389422801af06fce1652edb3e1068b99180819131c8bf0525907536d56faa",
-      "transitiveModulesWithCalls": 20
+      "sourceSha256": "d1060e826acf033d919a938d88d9c5000ad9e379e758ff3749aa5c70208c17b7",
+      "transitiveModulesWithCalls": 21
     },
     {
       "file": "app/api/admin/facilities/route.ts",
       "kind": "handler",
       "route": "/api/admin/facilities",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "283a71e900924226ed7b468359b804de21d40031f9cd3d71fd5f1ca759965161",
-      "transitiveModulesWithCalls": 28
+      "sourceSha256": "8d666cd73815476f7a60b9025f1f53c3a1c866cb4e77d9457ebfb70a263efab4",
+      "transitiveModulesWithCalls": 30
     },
     {
       "file": "app/api/admin/facilities/[facilityId]/assignable-candidates/route.ts",
@@ -1431,7 +1463,7 @@
       "route": "/api/admin/facilities/[facilityId]/assignable-candidates",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "07db2be31387b322fccf7239f1fc6c2ae44f69dedc33e5e498b3102fcc826298",
-      "transitiveModulesWithCalls": 24
+      "transitiveModulesWithCalls": 25
     },
     {
       "file": "app/api/admin/facilities/[facilityId]/assignments/route.ts",
@@ -1439,7 +1471,7 @@
       "route": "/api/admin/facilities/[facilityId]/assignments",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "56dd63af82576c0264031ba5d745200f59d6f2fe03226bb5096111ad9bbbd7ed",
-      "transitiveModulesWithCalls": 25
+      "transitiveModulesWithCalls": 27
     },
     {
       "file": "app/api/admin/facilities/[facilityId]/client/route.ts",
@@ -1447,7 +1479,7 @@
       "route": "/api/admin/facilities/[facilityId]/client",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "3c5dc9ecc1a63bd9080ac02a5588c2007c0086a567f84f4c564cce1eaedde98b",
-      "transitiveModulesWithCalls": 25
+      "transitiveModulesWithCalls": 30
     },
     {
       "file": "app/api/admin/facilities/[facilityId]/roster/route.ts",
@@ -1455,15 +1487,15 @@
       "route": "/api/admin/facilities/[facilityId]/roster",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "673bc1af19b1e2485c239514d1a921f823759250e390e6372eb68cb44b088ce6",
-      "transitiveModulesWithCalls": 25
+      "transitiveModulesWithCalls": 30
     },
     {
       "file": "app/api/admin/facilities/[facilityId]/route.ts",
       "kind": "handler",
       "route": "/api/admin/facilities/[facilityId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "1dca0cd1376e803f660021e0253d697fb57f1e51fa42b7fb97d7fbb6ba2bdfa6",
-      "transitiveModulesWithCalls": 23
+      "sourceSha256": "e778e9867bf29f4f32f043626b860f6cf4a6c3e4d0840bc745c92ba07213a3f3",
+      "transitiveModulesWithCalls": 24
     },
     {
       "file": "app/api/admin/facility-assignments/route.ts",
@@ -1471,7 +1503,7 @@
       "route": "/api/admin/facility-assignments",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "6f1fa71f3e10ea7ba2250f73d8782d7a24010a4e3b5ae46149307fe2c7739735",
-      "transitiveModulesWithCalls": 25
+      "transitiveModulesWithCalls": 26
     },
     {
       "file": "app/api/admin/facility-portal/people/[kind]/[personId]/route.ts",
@@ -1479,7 +1511,7 @@
       "route": "/api/admin/facility-portal/people/[kind]/[personId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "4f3b50f6e3b07eb8211b649e125b0444f7a3377340e392391f9adec4e1fe0a51",
-      "transitiveModulesWithCalls": 25
+      "transitiveModulesWithCalls": 30
     },
     {
       "file": "app/api/admin/facility-portal/route.ts",
@@ -1487,7 +1519,7 @@
       "route": "/api/admin/facility-portal",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "cf23b397ef0033b74b1835dad30c2bbe0d70cae2f3fc9e7abc37bcb96409ed71",
-      "transitiveModulesWithCalls": 26
+      "transitiveModulesWithCalls": 31
     },
     {
       "file": "app/api/admin/faqs/route.ts",
@@ -1583,7 +1615,7 @@
       "route": "/api/admin/job-applications",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "655276b0bd7ecb2d7980ddf29f64a2f46be2e3277b8286ed1e393eeaa5e529ae",
-      "transitiveModulesWithCalls": 76
+      "transitiveModulesWithCalls": 77
     },
     {
       "file": "app/api/admin/job-applications/[id]/activity/route.ts",
@@ -1687,7 +1719,7 @@
       "route": "/api/admin/job-applications/[id]/resume",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "c6ab56d30128762214f15b381201854388353e86b0e115ed7c8169eb96203a6a",
-      "transitiveModulesWithCalls": 65
+      "transitiveModulesWithCalls": 66
     },
     {
       "file": "app/api/admin/job-applications/[id]/resume-history/route.ts",
@@ -1711,7 +1743,7 @@
       "route": "/api/admin/job-applications/[id]/resumes/[resumeId]/parse",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "9ea5a3761149adf0ace646f6ee842b09c352eaa4c45143f482bf51f1b68bf311",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/api/admin/job-applications/[id]/resumes/[resumeId]/route.ts",
@@ -1719,7 +1751,7 @@
       "route": "/api/admin/job-applications/[id]/resumes/[resumeId]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "28ec8d5b7e63c177f05291889cea1355efb3a446903cd210b3622c1ee7a90c3f",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/api/admin/job-applications/[id]/route.ts",
@@ -1783,7 +1815,7 @@
       "route": "/api/admin/jobs",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "09031b7398d5e5958ed6b947e74238724631cf6cfe271e0628e3a9c1317d7fdd",
-      "transitiveModulesWithCalls": 75
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/api/admin/jobs/workflow-preview/route.ts",
@@ -1791,7 +1823,7 @@
       "route": "/api/admin/jobs/workflow-preview",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "5c8ba41926df05835607b88071e28fa331a06f8ac3f2b41002cda1935c6c3844",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 73
     },
     {
       "file": "app/api/admin/jobs/[id]/candidates/import/route.ts",
@@ -1799,7 +1831,7 @@
       "route": "/api/admin/jobs/[id]/candidates/import",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "60f9e6b123a4b35bf6a42e77bb7b09b784068a0bfdf32c93d9f224db6b978770",
-      "transitiveModulesWithCalls": 84
+      "transitiveModulesWithCalls": 85
     },
     {
       "file": "app/api/admin/jobs/[id]/duplicate/route.ts",
@@ -1807,7 +1839,7 @@
       "route": "/api/admin/jobs/[id]/duplicate",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "8bbb8582ab46fd41b9555a894fa6e80ccbe175717bca63725296c037cddaa33b",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 73
     },
     {
       "file": "app/api/admin/jobs/[id]/pipeline-summary/route.ts",
@@ -1823,7 +1855,7 @@
       "route": "/api/admin/jobs/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "e43f928b824053de8c8bf1b7e30268142fc62ab43960d14942a46944fb33290d",
-      "transitiveModulesWithCalls": 75
+      "transitiveModulesWithCalls": 76
     },
     {
       "file": "app/api/admin/launch-pad/domain/route.ts",
@@ -2214,16 +2246,48 @@
       "kind": "handler",
       "route": "/api/admin/scheduling/availability",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "aa522d38ca4f92d7eefd5de0e27689ebb0aeed4efd6db4c5076d2c8c21735b79",
-      "transitiveModulesWithCalls": 26
+      "sourceSha256": "4a58970334c10fa3b97d1f8964ef9b7b750956632b02ad13129d4833ad65e7b2",
+      "transitiveModulesWithCalls": 28
     },
     {
       "file": "app/api/admin/scheduling/budgets/route.ts",
       "kind": "handler",
       "route": "/api/admin/scheduling/budgets",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "815b640734d9fa9f93185f54955112aa6b4a007e0a51ad3c4f726c53c2df57c6",
+      "sourceSha256": "bd418be4ef0b322178e7b7ec82066b94b4adc5487705ce564a461d7854db127f",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/admin/scheduling/changes/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/changes",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "5627a07cd4e11ae07a8dc1c6f869c5103fdf9e701a16761e7d8c3a3545370f7e",
       "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/scheduling/claims/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/claims",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "10ab421ccc9522df853f3a4709aa7f42cd9f135bb092a56cd61c83256cd20a3b",
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/scheduling/claims/[claimId]/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/claims/[claimId]",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "ca4306b8ff99c9a39a20f3bfe8ef187192885653628a8d189dcf7bc36613873b",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/admin/scheduling/credentials-config/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/credentials-config",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "17043abf4c10906fe7ab8382c705da9e76abfd0114286bc7940d5821034070b5",
+      "transitiveModulesWithCalls": 22
     },
     {
       "file": "app/api/admin/scheduling/day-notes/route.ts",
@@ -2234,12 +2298,52 @@
       "transitiveModulesWithCalls": 19
     },
     {
+      "file": "app/api/admin/scheduling/eligibility/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/eligibility",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "95dbf46a68fc554e065c78f8734a93fcae338202440a65e448414d7223e85122",
+      "transitiveModulesWithCalls": 30
+    },
+    {
+      "file": "app/api/admin/scheduling/offers/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/offers",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "21bb3cb766b47e7c88c741fa95444527837ec33e4dc2bcd2f9fb55335b87c2d6",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/admin/scheduling/open-shifts/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/open-shifts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "96d4da0135a85f19fd6c31628c71caf698ac456bb33e03cee6d30957af5ffade",
+      "transitiveModulesWithCalls": 29
+    },
+    {
       "file": "app/api/admin/scheduling/publish/route.ts",
       "kind": "handler",
       "route": "/api/admin/scheduling/publish",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "9cd158605336af8e945aa6e1eae96818284cc2ce0397bc510f48ee4846067a98",
-      "transitiveModulesWithCalls": 25
+      "sourceSha256": "7a56d42139e6cf3eb6942a66152c024ce0fd435f68a26d0176a3fc2f7b83facc",
+      "transitiveModulesWithCalls": 26
+    },
+    {
+      "file": "app/api/admin/scheduling/qualifications/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/qualifications",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "e0ccf07ac21ca871a32028b6c3f23f52a4b8a2af4fabf7f18aad06051f3a8b93",
+      "transitiveModulesWithCalls": 22
+    },
+    {
+      "file": "app/api/admin/scheduling/saved-views/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/saved-views",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "23ae0afc08633d90f371170c5e3a600f2e00a434889b5023bc9a5cbfff97923d",
+      "transitiveModulesWithCalls": 23
     },
     {
       "file": "app/api/admin/scheduling/swap-drop/route.ts",
@@ -2247,7 +2351,7 @@
       "route": "/api/admin/scheduling/swap-drop",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "cc7f609bccfcab284e833ec0c304053da0847938306d74beabd1248cedce1723",
-      "transitiveModulesWithCalls": 26
+      "transitiveModulesWithCalls": 28
     },
     {
       "file": "app/api/admin/scheduling/templates/route.ts",
@@ -2255,23 +2359,31 @@
       "route": "/api/admin/scheduling/templates",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "95f54fb750ad30a891c16677a790cbb734a10513a8c40eb2ca644f572f1cae7b",
-      "transitiveModulesWithCalls": 26
+      "transitiveModulesWithCalls": 28
+    },
+    {
+      "file": "app/api/admin/scheduling/time-off/route.ts",
+      "kind": "handler",
+      "route": "/api/admin/scheduling/time-off",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "fa6c3c61f6600e5ca9c4954e5694ece73ef009b61ac1255e6b5f4fcd2ed98e07",
+      "transitiveModulesWithCalls": 28
     },
     {
       "file": "app/api/admin/scheduling/week/route.ts",
       "kind": "handler",
       "route": "/api/admin/scheduling/week",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "89e8e7d5bd9c417ee7295b34ec788b3d80ed3c5348c6c85908f8d6b465e2a0d0",
-      "transitiveModulesWithCalls": 25
+      "sourceSha256": "c0519d357157a6fa3e2219ce6560c6aa1ac2fd746bfd9c4f27088312b68275d3",
+      "transitiveModulesWithCalls": 30
     },
     {
       "file": "app/api/admin/scheduling/who-is-off/route.ts",
       "kind": "handler",
       "route": "/api/admin/scheduling/who-is-off",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "e37fbc11b9c4b96c1e1c1faebc0ad755b396c39c5f25281d5ff735bb68550cba",
-      "transitiveModulesWithCalls": 20
+      "sourceSha256": "c71d208bb54feaf45561dcecf69c608fbf06a04afd5c8a3366f24ec8e3fac440",
+      "transitiveModulesWithCalls": 29
     },
     {
       "file": "app/api/admin/shift-calendar/route.ts",
@@ -2383,7 +2495,7 @@
       "route": "/api/admin/users/facility-options",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "78a1f861f9cded7153b99488b08abb8fce4e980a695a369d761d9e1992533468",
-      "transitiveModulesWithCalls": 25
+      "transitiveModulesWithCalls": 30
     },
     {
       "file": "app/api/admin/users/invitations/[id]/route.ts",
@@ -2407,7 +2519,7 @@
       "route": "/api/admin/users/[userId]/facility-access",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "7bf4c38e63ea608b88ff63bba081b98845ee097e3a26c0b80803866e035a77b7",
-      "transitiveModulesWithCalls": 25
+      "transitiveModulesWithCalls": 30
     },
     {
       "file": "app/api/admin/users/[userId]/route.ts",
@@ -2455,7 +2567,7 @@
       "route": "/api/admin/worker-account-overview",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "7dd6bd6c025254e70ff0f2ea9d50870461bc285cc2b75f8fed99a520142bdf32",
-      "transitiveModulesWithCalls": 115
+      "transitiveModulesWithCalls": 118
     },
     {
       "file": "app/api/admin/worker-agreement/route.ts",
@@ -2479,7 +2591,7 @@
       "route": "/api/admin/worker-attachment-upload",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "42319865e90f3e8be5c2aebb900c89895de177a03c395dc9d77cac384d832802",
-      "transitiveModulesWithCalls": 48
+      "transitiveModulesWithCalls": 49
     },
     {
       "file": "app/api/admin/worker-call-logs/route.ts",
@@ -2503,7 +2615,7 @@
       "route": "/api/admin/worker-checklist",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "bb14dd8504bb841e619093280b66d62978ce14bfcbf7e0d2e74f387708bcadf9",
-      "transitiveModulesWithCalls": 109
+      "transitiveModulesWithCalls": 110
     },
     {
       "file": "app/api/admin/worker-checklist/screening/route.ts",
@@ -2543,7 +2655,7 @@
       "route": "/api/admin/worker-onboarding",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "5320498dbb72753bb050d842727ff108bf978d03e07b55d9979beaeabc913d33",
-      "transitiveModulesWithCalls": 105
+      "transitiveModulesWithCalls": 106
     },
     {
       "file": "app/api/admin/worker-profile/field-options/route.ts",
@@ -2559,7 +2671,7 @@
       "route": "/api/admin/worker-profile",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "b19338f4af46f44fa4dcd0807d9d46abc4fddb81eb4d2404ec5520c80fd5d428",
-      "transitiveModulesWithCalls": 121
+      "transitiveModulesWithCalls": 122
     },
     {
       "file": "app/api/admin/worker-profile-education/route.ts",
@@ -2607,7 +2719,7 @@
       "route": "/api/admin/workers",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "7ca25c4ed9bec3c4b49609d4f25b8f0340040acf6400b43a190e6b4fa1ded9ad",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/api/admin/workers/send-notification-email/route.ts",
@@ -2623,7 +2735,7 @@
       "route": "/api/admin/workers/status",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "ffa1f7fe67deecb1435a70401f658f220a5eae8b6d544cddb92bf37151620b2e",
-      "transitiveModulesWithCalls": 47
+      "transitiveModulesWithCalls": 48
     },
     {
       "file": "app/api/admin/workers/[workerId]/application-status/route.ts",
@@ -2719,7 +2831,7 @@
       "route": "/api/applicant-portal/account-overview",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "804c391cf2590150c29858b1273b285b519ecbed8372e1ffff03775e19744a49",
-      "transitiveModulesWithCalls": 108
+      "transitiveModulesWithCalls": 111
     },
     {
       "file": "app/api/applicant-portal/agreement/route.ts",
@@ -2759,7 +2871,7 @@
       "route": "/api/applicant-portal/applications/[id]/resume",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "4f9b4b6c707436b8f7c1db74d1930ec6b50612038cb30f2e6826ab711627a46a",
-      "transitiveModulesWithCalls": 63
+      "transitiveModulesWithCalls": 64
     },
     {
       "file": "app/api/applicant-portal/applications/[id]/summary/route.ts",
@@ -2784,6 +2896,14 @@
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "80d4e4606909bbbfdddbef342b0aa4a81f2b829d57a8e20dbf5cb3be4061481e",
       "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/applicant-portal/availability/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/availability",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "38bf77dcc761a3f7c751166e8be58eb22de0781c0d879d998a4d998390e3dc18",
+      "transitiveModulesWithCalls": 24
     },
     {
       "file": "app/api/applicant-portal/credentials/route.ts",
@@ -2855,7 +2975,7 @@
       "route": "/api/applicant-portal/jobs/apply",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "878f3f640dc2075a570b57762387e8ad3f79830b02758235d7234309c4ca19a9",
-      "transitiveModulesWithCalls": 67
+      "transitiveModulesWithCalls": 68
     },
     {
       "file": "app/api/applicant-portal/licenses/route.ts",
@@ -2871,7 +2991,7 @@
       "route": "/api/applicant-portal/locations",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "371bd677f76e34b4db789d6e32085c571dda8c729a3f7daf7b18bfc3b69ff877",
-      "transitiveModulesWithCalls": 16
+      "transitiveModulesWithCalls": 17
     },
     {
       "file": "app/api/applicant-portal/lookup/route.ts",
@@ -2959,7 +3079,7 @@
       "route": "/api/applicant-portal/resumes",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "228e833fb58d79fbc767ab1ef0b47000bbd152a31b0b951d2e977144ffddf060",
-      "transitiveModulesWithCalls": 62
+      "transitiveModulesWithCalls": 63
     },
     {
       "file": "app/api/applicant-portal/resumes/[id]/route.ts",
@@ -2967,7 +3087,7 @@
       "route": "/api/applicant-portal/resumes/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0d39a7d572382cb489b6d5bfb787130b082788967df5c6506fd106e2796b0c5d",
-      "transitiveModulesWithCalls": 62
+      "transitiveModulesWithCalls": 63
     },
     {
       "file": "app/api/applicant-portal/saved-jobs/route.ts",
@@ -2978,12 +3098,28 @@
       "transitiveModulesWithCalls": 13
     },
     {
+      "file": "app/api/applicant-portal/schedule/open-shifts/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/schedule/open-shifts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "220222a05aabe6b1363cb1a111261f470b9f0f4a42c73343912d671d9e01fd6c",
+      "transitiveModulesWithCalls": 24
+    },
+    {
       "file": "app/api/applicant-portal/schedule/route.ts",
       "kind": "handler",
       "route": "/api/applicant-portal/schedule",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "00f8ea6b3571df1dda6661d898d5623279f43bf1ba7561341e9423674a1e8edf",
       "transitiveModulesWithCalls": 14
+    },
+    {
+      "file": "app/api/applicant-portal/schedule/shifts/[id]/confirm/route.ts",
+      "kind": "handler",
+      "route": "/api/applicant-portal/schedule/shifts/[id]/confirm",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "094f7ad3e1e8c240dd6487d1a17abc11af85ca546bcfe9316c5a152fa0c759ac",
+      "transitiveModulesWithCalls": 23
     },
     {
       "file": "app/api/applicant-portal/session/route.ts",
@@ -3007,7 +3143,7 @@
       "route": "/api/applicant-portal/taskboard",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "7bd307ccac6a4273871055cbc3aca80561f78204b787b11a9dfa908aa726acbb",
-      "transitiveModulesWithCalls": 101
+      "transitiveModulesWithCalls": 102
     },
     {
       "file": "app/api/applicant-portal/user-settings/route.ts",
@@ -3015,7 +3151,7 @@
       "route": "/api/applicant-portal/user-settings",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "b97aad10b56d2258fa0dad58ea528b6956c0f6a6007bb4a10701b5697e0ae860",
-      "transitiveModulesWithCalls": 19
+      "transitiveModulesWithCalls": 20
     },
     {
       "file": "app/api/applications/[applicationId]/onboarding-workflow/route.ts",
@@ -3023,7 +3159,7 @@
       "route": "/api/applications/[applicationId]/onboarding-workflow",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "7c0f4c0882075b6c6270d400cac91e8d815b08cbb6430f18a3f10b82ac39c775",
-      "transitiveModulesWithCalls": 31
+      "transitiveModulesWithCalls": 32
     },
     {
       "file": "app/api/auth/forgot-password/check-email/route.ts",
@@ -3194,12 +3330,44 @@
       "transitiveModulesWithCalls": 3
     },
     {
+      "file": "app/api/client-portal/approvals/route.ts",
+      "kind": "handler",
+      "route": "/api/client-portal/approvals",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "ca79673b04e2d78473f843c5eed52b93f456a8a48d3d8c3b7d789224f502139c",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/client-portal/flags/route.ts",
+      "kind": "handler",
+      "route": "/api/client-portal/flags",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "5eb2713e200152bca7e818b4792d285a82a231f0fc8acc6a7f03938312fcec7b",
+      "transitiveModulesWithCalls": 29
+    },
+    {
+      "file": "app/api/client-portal/schedule/route.ts",
+      "kind": "handler",
+      "route": "/api/client-portal/schedule",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "e38d37c27951bd46b5991ef19314dd39093ccac14ef0cc432a29babdc4a595bb",
+      "transitiveModulesWithCalls": 25
+    },
+    {
+      "file": "app/api/client-portal/shifts/route.ts",
+      "kind": "handler",
+      "route": "/api/client-portal/shifts",
+      "review": "Source dependency evidence collected; runtime disposition recorded separately",
+      "sourceSha256": "fe9c1759c9f94329f9b9d7f1366c92edc72255451a73114a826ab793afa95f38",
+      "transitiveModulesWithCalls": 29
+    },
+    {
       "file": "app/api/cron/close-expired-jobs/route.ts",
       "kind": "handler",
       "route": "/api/cron/close-expired-jobs",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "c866e353a13120d039d3df4fd6435f761101d68c3cb4ccc8503e095f921088c9",
-      "transitiveModulesWithCalls": 57
+      "transitiveModulesWithCalls": 58
     },
     {
       "file": "app/api/cron/notifications/route.ts",
@@ -3319,7 +3487,7 @@
       "route": "/api/me/applications",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "36afe3be1d2e76d267b598029b9dc887f284ccb43b3e324584c45d6b294785a2",
-      "transitiveModulesWithCalls": 28
+      "transitiveModulesWithCalls": 29
     },
     {
       "file": "app/api/onboarding/access-debug/route.ts",
@@ -3335,7 +3503,7 @@
       "route": "/api/onboarding/agreement/upload",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "fa9e43130f8e7f267a6560af14ece0a24e8a1207cc3ad1a15eba5fc267a467ae",
-      "transitiveModulesWithCalls": 46
+      "transitiveModulesWithCalls": 47
     },
     {
       "file": "app/api/onboarding/applicant-signing-profile/route.ts",
@@ -3343,7 +3511,7 @@
       "route": "/api/onboarding/applicant-signing-profile",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "4ae1e73b55dd2234f410bf93c0cd746aa2b335e8e2d2487bcba224d15fa5c3f0",
-      "transitiveModulesWithCalls": 45
+      "transitiveModulesWithCalls": 46
     },
     {
       "file": "app/api/onboarding/application-status/route.ts",
@@ -3351,7 +3519,7 @@
       "route": "/api/onboarding/application-status",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "78327ac01174ef7b8e831934603359a62a5ae86f6c9e9bc332d678848a840040",
-      "transitiveModulesWithCalls": 46
+      "transitiveModulesWithCalls": 47
     },
     {
       "file": "app/api/onboarding/check-email-free/route.ts",
@@ -3375,7 +3543,7 @@
       "route": "/api/onboarding/complete",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "94f988a81e7a2c68576bf34b88760664f677f3a60a2c46c3cdd54a01630debac",
-      "transitiveModulesWithCalls": 52
+      "transitiveModulesWithCalls": 53
     },
     {
       "file": "app/api/onboarding/completion-status/route.ts",
@@ -3383,7 +3551,7 @@
       "route": "/api/onboarding/completion-status",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0f4bb2449c6d9d468a40cab107e34cef5c97b350889a7ce58853f4b1555c8d14",
-      "transitiveModulesWithCalls": 70
+      "transitiveModulesWithCalls": 71
     },
     {
       "file": "app/api/onboarding/config/route.ts",
@@ -3391,7 +3559,7 @@
       "route": "/api/onboarding/config",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "97d0d44d57ee5c3f6cfe591da337892ae9a441943b2ab2a48acd9362d3cc4d61",
-      "transitiveModulesWithCalls": 57
+      "transitiveModulesWithCalls": 58
     },
     {
       "file": "app/api/onboarding/continuation-session/route.ts",
@@ -3407,7 +3575,7 @@
       "route": "/api/onboarding/direct-deposit",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "54a57e30ff0dc1a3fe3da566be8d13cd1b1e74d0a71b94ff5d38ee466b0910f7",
-      "transitiveModulesWithCalls": 58
+      "transitiveModulesWithCalls": 59
     },
     {
       "file": "app/api/onboarding/documents/upload/route.ts",
@@ -3415,7 +3583,7 @@
       "route": "/api/onboarding/documents/upload",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "44e8cb4592058fd18fbb49dcbfd29a236fd0c25ba41470cb133b0195e84647cf",
-      "transitiveModulesWithCalls": 45
+      "transitiveModulesWithCalls": 46
     },
     {
       "file": "app/api/onboarding/ensure-worker/route.ts",
@@ -3423,7 +3591,7 @@
       "route": "/api/onboarding/ensure-worker",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "72f5744ac2036b1ff022a0f788b45876f6d1f46bb9378f44ad89da107237ba14",
-      "transitiveModulesWithCalls": 45
+      "transitiveModulesWithCalls": 46
     },
     {
       "file": "app/api/onboarding/extra-files/route.ts",
@@ -3431,7 +3599,7 @@
       "route": "/api/onboarding/extra-files",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "888cb4c29e298f5ed41af00c03d8658efded13efb32212236da17a42c786103c",
-      "transitiveModulesWithCalls": 48
+      "transitiveModulesWithCalls": 49
     },
     {
       "file": "app/api/onboarding/firma-sign/download/route.ts",
@@ -3439,7 +3607,7 @@
       "route": "/api/onboarding/firma-sign/download",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "46f5f8c8507f29dd33d82f2c2445f83e5e1e7f3bc644929c839829ba36a06db6",
-      "transitiveModulesWithCalls": 57
+      "transitiveModulesWithCalls": 58
     },
     {
       "file": "app/api/onboarding/firma-sign/session/route.ts",
@@ -3447,7 +3615,7 @@
       "route": "/api/onboarding/firma-sign/session",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "c8382ff363f91279ce37730ef76ca7669a40c470c25782fbff686c12bc0db8af",
-      "transitiveModulesWithCalls": 67
+      "transitiveModulesWithCalls": 68
     },
     {
       "file": "app/api/onboarding/firma-sign/status/route.ts",
@@ -3455,7 +3623,7 @@
       "route": "/api/onboarding/firma-sign/status",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "c8ed29a44acb51b1f4208122d1f9538c1d182890a47a68951a77e060bb9be167",
-      "transitiveModulesWithCalls": 80
+      "transitiveModulesWithCalls": 81
     },
     {
       "file": "app/api/onboarding/job-screening-answers/route.ts",
@@ -3463,7 +3631,7 @@
       "route": "/api/onboarding/job-screening-answers",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "4dbcabca5ddac3d80645b151ec9e9532bbf54e52db0e041302ca91b3377c0247",
-      "transitiveModulesWithCalls": 77
+      "transitiveModulesWithCalls": 78
     },
     {
       "file": "app/api/onboarding/offer-details/route.ts",
@@ -3471,7 +3639,7 @@
       "route": "/api/onboarding/offer-details",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "f0513ad1d0e6315c34142f542fed59dfbf3be875922f7cd842af88d92d47aa81",
-      "transitiveModulesWithCalls": 45
+      "transitiveModulesWithCalls": 46
     },
     {
       "file": "app/api/onboarding/preview-config/route.ts",
@@ -3479,7 +3647,7 @@
       "route": "/api/onboarding/preview-config",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "3f379759ea152f407b6c8ad61debb745a77c04663d1935349dd16e9abb09e5df",
-      "transitiveModulesWithCalls": 45
+      "transitiveModulesWithCalls": 46
     },
     {
       "file": "app/api/onboarding/progress/route.ts",
@@ -3487,7 +3655,7 @@
       "route": "/api/onboarding/progress",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "6c9f4d5623b523da3af6c93bad753a7091ff31782c548e4c0af9ad7e3f6551ad",
-      "transitiveModulesWithCalls": 45
+      "transitiveModulesWithCalls": 46
     },
     {
       "file": "app/api/onboarding/progress/step/route.ts",
@@ -3495,7 +3663,7 @@
       "route": "/api/onboarding/progress/step",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "a88c22128ac8407ae7ee71d444180e54f1e633cae27981ad2c19ea5f6faffdc3",
-      "transitiveModulesWithCalls": 88
+      "transitiveModulesWithCalls": 89
     },
     {
       "file": "app/api/onboarding/save-worker/route.ts",
@@ -3503,7 +3671,7 @@
       "route": "/api/onboarding/save-worker",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "18b4183fa86891c1c3eed7577738f7f4c942edfd7d3bd6f5ba82ff32377ef2fa",
-      "transitiveModulesWithCalls": 43
+      "transitiveModulesWithCalls": 44
     },
     {
       "file": "app/api/onboarding/send-application-emails/route.ts",
@@ -3511,7 +3679,7 @@
       "route": "/api/onboarding/send-application-emails",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "8b02c7eba1ae5e2a25c1fe99e7f1bd9e8a96af48650a40deb0c23f6bd458c70d",
-      "transitiveModulesWithCalls": 52
+      "transitiveModulesWithCalls": 53
     },
     {
       "file": "app/api/onboarding/session/route.ts",
@@ -3527,7 +3695,7 @@
       "route": "/api/onboarding/skill-assessment/submit",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "4a60683d91292629e99891500b11417ca2af26f05a8d0ddbae2c9de063fff3db",
-      "transitiveModulesWithCalls": 44
+      "transitiveModulesWithCalls": 45
     },
     {
       "file": "app/api/onboarding/skill-assessment-catalog/route.ts",
@@ -3535,7 +3703,7 @@
       "route": "/api/onboarding/skill-assessment-catalog",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "2e9931717a2cd0618a81d7236b4041d8349d4d2eabffac4bb03d2c4c00542221",
-      "transitiveModulesWithCalls": 29
+      "transitiveModulesWithCalls": 30
     },
     {
       "file": "app/api/onboarding/skill-assessments-progress/route.ts",
@@ -3551,7 +3719,7 @@
       "route": "/api/onboarding/submit",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "77b0214ddf5738aad0889fc5ce74436fe81615de587a717463f858d2bec1b224",
-      "transitiveModulesWithCalls": 66
+      "transitiveModulesWithCalls": 67
     },
     {
       "file": "app/api/onboarding/submitted-documents/route.ts",
@@ -3559,7 +3727,7 @@
       "route": "/api/onboarding/submitted-documents",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "523d87802737e286a062fd99f4ee4296a8a612a6fd641061fc62d57439e34223",
-      "transitiveModulesWithCalls": 44
+      "transitiveModulesWithCalls": 45
     },
     {
       "file": "app/api/onboarding/upload-required-file/route.ts",
@@ -3575,7 +3743,7 @@
       "route": "/api/onboarding/worker-documents",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0f0b3baeead20bb034902a7b1f241e96171ad9984d4004b383ffbdd8dbaad4f7",
-      "transitiveModulesWithCalls": 44
+      "transitiveModulesWithCalls": 45
     },
     {
       "file": "app/api/onboarding/worker-notes/route.ts",
@@ -3583,7 +3751,7 @@
       "route": "/api/onboarding/worker-notes",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "4bb07d7b3263a9107b8b1f25d471679d844fb43941679116b3c1e941c302de40",
-      "transitiveModulesWithCalls": 46
+      "transitiveModulesWithCalls": 47
     },
     {
       "file": "app/api/onboarding/worker-references/route.ts",
@@ -3591,7 +3759,7 @@
       "route": "/api/onboarding/worker-references",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "8fd28cd079eaf5b79d3482201660f9f4f1ced53b369a444a50739cfd1f259de2",
-      "transitiveModulesWithCalls": 48
+      "transitiveModulesWithCalls": 49
     },
     {
       "file": "app/api/onboarding/worker-requirements/route.ts",
@@ -3599,7 +3767,7 @@
       "route": "/api/onboarding/worker-requirements",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "610eaca0b4031e44d2dd917940be0b91295a53b25de5dd62c1720341c364e97e",
-      "transitiveModulesWithCalls": 46
+      "transitiveModulesWithCalls": 47
     },
     {
       "file": "app/api/parse-resume/route.ts",
@@ -3639,7 +3807,7 @@
       "route": "/api/public/jobs",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "164e1883dd383a37de8a45714eb3b8b0bd9ea320605628279034ef22d406f24d",
-      "transitiveModulesWithCalls": 63
+      "transitiveModulesWithCalls": 64
     },
     {
       "file": "app/api/public/jobs/[token]/route.ts",
@@ -3647,7 +3815,7 @@
       "route": "/api/public/jobs/[token]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "dc4b6a5953be818f7c8ea6a9d13aab9918fd042f376a4a806ab593a4727f569d",
-      "transitiveModulesWithCalls": 63
+      "transitiveModulesWithCalls": 64
     },
     {
       "file": "app/api/requisitions/[id]/duplicate/route.ts",
@@ -3655,7 +3823,7 @@
       "route": "/api/requisitions/[id]/duplicate",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "fdae0d9970140745697da9bb48d29240bcfec39b83b889f8abba17e8799224ab",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 73
     },
     {
       "file": "app/api/requisitions/[id]/pipeline-summary/route.ts",
@@ -3671,7 +3839,7 @@
       "route": "/api/requisitions/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "44c749613e619b37bddce175b0357ac9732efdd057e104e938afb6536e9b43a6",
-      "transitiveModulesWithCalls": 72
+      "transitiveModulesWithCalls": 73
     },
     {
       "file": "app/api/resend/inbound/route.ts",
@@ -3687,7 +3855,7 @@
       "route": "/api/resume-parse-status",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "1423933b0af33e093e6cc30ee056b29dcc4abdc8dbc5c0f84bb71d3cebddbe02",
-      "transitiveModulesWithCalls": 27
+      "transitiveModulesWithCalls": 28
     },
     {
       "file": "app/api/search-workers/route.ts",
@@ -3823,14 +3991,14 @@
       "route": "/api/tenant/onboarding-steps",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "8d2c476d57240ca5ff4b4485a7a4a9b3f30803515089fa52a7b9211fcf014ebf",
-      "transitiveModulesWithCalls": 27
+      "transitiveModulesWithCalls": 28
     },
     {
       "file": "app/api/tenant-branding/route.ts",
       "kind": "handler",
       "route": "/api/tenant-branding",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "5240668a0fee60b4ba888937ae6049336bf3e7320afbb86909e9eb451e97af32",
+      "sourceSha256": "44d81733521cde37a37e10e44f955bb98b05108492bec9edb634a6d53318e882",
       "transitiveModulesWithCalls": 4
     },
     {
@@ -3911,7 +4079,7 @@
       "route": "/api/upload-resume",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "59d311334c1fc84853d94fca7b030768520c49ec3fef72b4486a9a5e12634d62",
-      "transitiveModulesWithCalls": 94
+      "transitiveModulesWithCalls": 95
     },
     {
       "file": "app/api/v1/admin/edition-features/route.ts",
@@ -3926,8 +4094,8 @@
       "kind": "handler",
       "route": "/api/v1/applicants/resume",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
-      "sourceSha256": "1093292838114ed5dc2a69f3019edcd84cf91305478627690b19ed510c007c3f",
-      "transitiveModulesWithCalls": 73
+      "sourceSha256": "79e55d5d9a45b909173b7db9da60bc82c1b6086ed3fb3e690dc122c71b9408e2",
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/api/v1/applicants/route.ts",
@@ -3943,7 +4111,7 @@
       "route": "/api/v1/applicants/search",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "02334dc9b72d7934105e5c6b721a7523e4622275671c9947923a08b3be4667cd",
-      "transitiveModulesWithCalls": 73
+      "transitiveModulesWithCalls": 74
     },
     {
       "file": "app/api/v1/clock-events/route.ts",
@@ -3983,7 +4151,7 @@
       "route": "/api/v1/jobs",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "2a6a078c28cf15d3b38e855d2f96c1011181106fb1820abbc247b04feb564e1f",
-      "transitiveModulesWithCalls": 61
+      "transitiveModulesWithCalls": 62
     },
     {
       "file": "app/api/v1/jobs/search/route.ts",
@@ -3991,7 +4159,7 @@
       "route": "/api/v1/jobs/search",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0465b7314ba984ee17ff3341922c969806042b786863946d9e394235db5e31d6",
-      "transitiveModulesWithCalls": 60
+      "transitiveModulesWithCalls": 61
     },
     {
       "file": "app/api/v1/me/permissions/route.ts",
@@ -4007,7 +4175,7 @@
       "route": "/api/v1/schedules",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "e011b5f25a1d2824ab390fcc5adbb6e79f45c1c32306e634f41410f42b2080cb",
-      "transitiveModulesWithCalls": 32
+      "transitiveModulesWithCalls": 34
     },
     {
       "file": "app/api/v1/schedules/who-is-off/route.ts",
@@ -4015,7 +4183,7 @@
       "route": "/api/v1/schedules/who-is-off",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "afc035cfa2444b434a705820e0e8ec8acffd80b237bc7aed4d9aa4220ef38e20",
-      "transitiveModulesWithCalls": 32
+      "transitiveModulesWithCalls": 34
     },
     {
       "file": "app/api/v1/shifts/route.ts",
@@ -4023,7 +4191,7 @@
       "route": "/api/v1/shifts",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "4c6d8eb33d05f262a8928e59a8934c7c52222c19d5f9beb7ccfdd158bb74adc3",
-      "transitiveModulesWithCalls": 31
+      "transitiveModulesWithCalls": 33
     },
     {
       "file": "app/api/v1/shifts/[id]/assignments/route.ts",
@@ -4031,7 +4199,7 @@
       "route": "/api/v1/shifts/[id]/assignments",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "14401dc848cdeb2278cb0a19167c4cb57ed5df7240526f79b9535df855c4e79f",
-      "transitiveModulesWithCalls": 32
+      "transitiveModulesWithCalls": 34
     },
     {
       "file": "app/api/v1/shifts/[id]/route.ts",
@@ -4039,7 +4207,7 @@
       "route": "/api/v1/shifts/[id]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "40af4304cd791784978d192941c72839da452688e3ba656077efe1bcfda3f904",
-      "transitiveModulesWithCalls": 31
+      "transitiveModulesWithCalls": 33
     },
     {
       "file": "app/api/v1/tenant-holidays/route.ts",
@@ -4047,7 +4215,7 @@
       "route": "/api/v1/tenant-holidays",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0cddd77b825e5349c5d46ea26c6faad5d079dcd66ce770b833e3b06d425e8ff9",
-      "transitiveModulesWithCalls": 32
+      "transitiveModulesWithCalls": 34
     },
     {
       "file": "app/api/v1/tenants/me/edition/route.ts",
@@ -4119,7 +4287,7 @@
       "route": "/api/v1/worker-requests",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "b9f7c441a19f77f144f704ef0d3b3838de8c38be943cb559fa347763fa96baec",
-      "transitiveModulesWithCalls": 27
+      "transitiveModulesWithCalls": 36
     },
     {
       "file": "app/api/v1/worker-requests/[id]/approve/route.ts",
@@ -4127,7 +4295,7 @@
       "route": "/api/v1/worker-requests/[id]/approve",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "e900d955150e81c257447b937f82b9234da06fe287a6ebbc090fa6204afef6b1",
-      "transitiveModulesWithCalls": 27
+      "transitiveModulesWithCalls": 36
     },
     {
       "file": "app/api/v1/worker-requests/[id]/reject/route.ts",
@@ -4135,7 +4303,7 @@
       "route": "/api/v1/worker-requests/[id]/reject",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "a3000be28ce9b90122d11d92bbb2ab4de92af7274ab635a6b8e683723c8abcbc",
-      "transitiveModulesWithCalls": 27
+      "transitiveModulesWithCalls": 36
     },
     {
       "file": "app/api/v1/[...catchall]/route.ts",
@@ -4191,7 +4359,7 @@
       "route": "/api/workers/metrics",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "0fec6b671eaeb584355f8a9f8ab976666ddbb7c31485770e573c9e66f6cd9141",
-      "transitiveModulesWithCalls": 24
+      "transitiveModulesWithCalls": 25
     },
     {
       "file": "app/api/workers/route.ts",
@@ -4343,7 +4511,7 @@
       "route": "/application/applicant-dashboard/schedule",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "13a76de7970470a7f1021749b0ae6e6f6da01a7a07c3b4d3563c65b18568edf1",
-      "transitiveModulesWithCalls": 55
+      "transitiveModulesWithCalls": 57
     },
     {
       "file": "app/application/applicant-dashboard/schedule/timesheets/page.tsx",
@@ -4759,7 +4927,7 @@
       "route": "/braas-hr/dashboard/onboarding-builder",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "1fc318d374245a1ba4022ce5e058b307335c35e5e4ab10acac9e9a677472987d",
-      "transitiveModulesWithCalls": 33
+      "transitiveModulesWithCalls": 34
     },
     {
       "file": "app/braas-hr/dashboard/onboarding-flows/page.tsx",
@@ -4895,7 +5063,7 @@
       "route": "/jobs/[token]",
       "review": "Source dependency evidence collected; runtime disposition recorded separately",
       "sourceSha256": "111f1f9238039d97efa5eed2f1305af5b075675ea23730a1ba29a37f35f54538",
-      "transitiveModulesWithCalls": 79
+      "transitiveModulesWithCalls": 80
     },
     {
       "file": "app/legal/applicant-terms/page.tsx",

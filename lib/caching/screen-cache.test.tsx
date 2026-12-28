@@ -243,6 +243,42 @@ it("observes only successful same-origin writes and leaves read-only search POST
   );
 });
 
+it("returns a committed write without waiting for unrelated cache refetches", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ saved: true })));
+  let finish!: () => void;
+  const refresh = new Promise<void>((resolve) => { finish = resolve; });
+  const invalidate = vi.fn(() => refresh);
+  const stop = observeScreenMutations(invalidate);
+  try {
+    const response = await window.fetch("/api/admin/jobs/one", { method: "PATCH" });
+    expect(response.ok).toBe(true);
+    expect(await response.json()).toEqual({ saved: true });
+    expect(invalidate).toHaveBeenCalledWith("jobs", "/api/admin/jobs/one");
+  } finally {
+    finish();
+    stop();
+  }
+});
+
+it.each(["rejects", "throws"])("preserves a committed write when cache refresh %s", async (failure) => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ saved: true })));
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const invalidate = vi.fn(() => {
+    if (failure === "throws") throw new Error("refresh unavailable");
+    return Promise.reject(new Error("refresh unavailable"));
+  });
+  const stop = observeScreenMutations(invalidate);
+  try {
+    const response = await window.fetch("/api/admin/jobs/one", { method: "PATCH" });
+    expect(await response.json()).toEqual({ saved: true });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(warning).toHaveBeenCalledWith("[cache] Background refresh failed after a successful write.");
+  } finally {
+    stop();
+    warning.mockRestore();
+  }
+});
+
 it("ignores a mapped response whose loader predates a successful mutation", async () => {
   const { invalidateApplicationResources } =
     await import("./application-query");

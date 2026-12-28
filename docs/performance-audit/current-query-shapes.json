@@ -1,5 +1,5 @@
 {
-  "note": "Heuristic counts per source file, not a vulnerability assessment; regenerate raw chains with scripts/audit-query-shapes.mjs <output-file>.",
+  "note": "Heuristic query shapes only; no automatic vulnerability or performance conclusion.",
   "sources": {
     "app/actions/saveProfile.ts": {
       "queries": 1,
@@ -174,6 +174,12 @@
       "selectAll": 0,
       "chainsWithoutTenant": 2,
       "bounded": 6
+    },
+    "app/api/admin/clients/[clientId]/portal-permissions/route.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 3
     },
     "app/api/admin/clients/[clientId]/route.ts": {
       "queries": 4,
@@ -475,17 +481,35 @@
       "chainsWithoutTenant": 1,
       "bounded": 2
     },
+    "app/api/admin/scheduling/claims/[claimId]/route.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
     "app/api/admin/scheduling/day-notes/route.ts": {
       "queries": 3,
       "selectAll": 0,
       "chainsWithoutTenant": 1,
       "bounded": 1
     },
-    "app/api/admin/scheduling/who-is-off/route.ts": {
-      "queries": 1,
+    "app/api/admin/scheduling/offers/route.ts": {
+      "queries": 2,
       "selectAll": 0,
       "chainsWithoutTenant": 0,
       "bounded": 0
+    },
+    "app/api/admin/scheduling/week/route.ts": {
+      "queries": 2,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 2
+    },
+    "app/api/admin/scheduling/who-is-off/route.ts": {
+      "queries": 11,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
     },
     "app/api/admin/shifts/route.ts": {
       "queries": 1,
@@ -817,6 +841,12 @@
       "chainsWithoutTenant": 2,
       "bounded": 1
     },
+    "app/api/applicant-portal/schedule/open-shifts/route.ts": {
+      "queries": 10,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 4
+    },
     "app/api/applicant-portal/user-settings/route.ts": {
       "queries": 9,
       "selectAll": 0,
@@ -867,6 +897,24 @@
     },
     "app/api/auth/signup/route.ts": {
       "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 1
+    },
+    "app/api/client-portal/approvals/route.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
+    "app/api/client-portal/flags/route.ts": {
+      "queries": 8,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 2
+    },
+    "app/api/client-portal/shifts/route.ts": {
+      "queries": 7,
       "selectAll": 0,
       "chainsWithoutTenant": 4,
       "bounded": 1
@@ -1525,6 +1573,12 @@
       "chainsWithoutTenant": 1,
       "bounded": 1
     },
+    "lib/applicant-portal/employment-worker.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 1
+    },
     "lib/applicant-portal/faq-search.ts": {
       "queries": 2,
       "selectAll": 0,
@@ -1590,6 +1644,12 @@
       "selectAll": 0,
       "chainsWithoutTenant": 2,
       "bounded": 2
+    },
+    "lib/assignments/assignment-service.ts": {
+      "queries": 27,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 18
     },
     "lib/attendance/v1-clock-ins.ts": {
       "queries": 5,
@@ -1772,7 +1832,7 @@
       "bounded": 0
     },
     "lib/departments/service.ts": {
-      "queries": 34,
+      "queries": 35,
       "selectAll": 0,
       "chainsWithoutTenant": 5,
       "bounded": 19
@@ -1837,6 +1897,18 @@
       "chainsWithoutTenant": 0,
       "bounded": 6
     },
+    "lib/facilities/client-portal-permissions.ts": {
+      "queries": 13,
+      "selectAll": 0,
+      "chainsWithoutTenant": 5,
+      "bounded": 4
+    },
+    "lib/facilities/client-portal-scheduling.ts": {
+      "queries": 18,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
+    },
     "lib/facilities/client-roster.ts": {
       "queries": 6,
       "selectAll": 0,
@@ -1844,7 +1916,7 @@
       "bounded": 0
     },
     "lib/facilities/facility-management-service.ts": {
-      "queries": 16,
+      "queries": 18,
       "selectAll": 0,
       "chainsWithoutTenant": 0,
       "bounded": 3
@@ -2731,17 +2803,53 @@
       "chainsWithoutTenant": 7,
       "bounded": 1
     },
-    "lib/scheduling/employee-schedule-service.ts": {
-      "queries": 32,
+    "lib/scheduling/eligibility-service.ts": {
+      "queries": 13,
       "selectAll": 0,
-      "chainsWithoutTenant": 5,
-      "bounded": 17
+      "chainsWithoutTenant": 3,
+      "bounded": 6
+    },
+    "lib/scheduling/employee-schedule-service.ts": {
+      "queries": 36,
+      "selectAll": 0,
+      "chainsWithoutTenant": 6,
+      "bounded": 20
+    },
+    "lib/scheduling/open-shifts-loader.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/scheduling/open-shifts-service.ts": {
+      "queries": 36,
+      "selectAll": 0,
+      "chainsWithoutTenant": 4,
+      "bounded": 18
+    },
+    "lib/scheduling/saved-views-service.ts": {
+      "queries": 5,
+      "selectAll": 0,
+      "chainsWithoutTenant": 1,
+      "bounded": 4
     },
     "lib/scheduling/schedule-admin-service.ts": {
-      "queries": 27,
+      "queries": 36,
       "selectAll": 2,
-      "chainsWithoutTenant": 5,
-      "bounded": 9
+      "chainsWithoutTenant": 8,
+      "bounded": 15
+    },
+    "lib/scheduling/schedule-billing-access.ts": {
+      "queries": 1,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
+    },
+    "lib/scheduling/schedule-manager-scope.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
+      "bounded": 0
     },
     "lib/scheduling/schedule-publish-notify.ts": {
       "queries": 4,
@@ -2750,9 +2858,15 @@
       "bounded": 0
     },
     "lib/scheduling/schedule-publish.ts": {
-      "queries": 11,
+      "queries": 20,
       "selectAll": 0,
-      "chainsWithoutTenant": 1,
+      "chainsWithoutTenant": 2,
+      "bounded": 3
+    },
+    "lib/scheduling/schedule-ranking-service.ts": {
+      "queries": 4,
+      "selectAll": 0,
+      "chainsWithoutTenant": 0,
       "bounded": 3
     },
     "lib/scheduling/smb-location-gate.ts": {
@@ -2762,10 +2876,10 @@
       "bounded": 0
     },
     "lib/scheduling/time-off-service.ts": {
-      "queries": 2,
+      "queries": 8,
       "selectAll": 0,
-      "chainsWithoutTenant": 0,
-      "bounded": 1
+      "chainsWithoutTenant": 2,
+      "bounded": 6
     },
     "lib/scheduling/v1-service.ts": {
       "queries": 4,

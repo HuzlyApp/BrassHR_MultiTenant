@@ -30,6 +30,11 @@ export function isFreshScreen(route: string): boolean {
     route,
   );
 }
+function reportRefreshFailure() {
+  // The server already committed the write; never encourage a duplicate retry.
+  console.warn("[cache] Background refresh failed after a successful write.");
+}
+
 /** Observe successful writes only; never cache, transform or inspect their payloads. */
 export function observeScreenMutations(
   invalidate: (resource: string, path: string) => Promise<unknown>,
@@ -58,7 +63,15 @@ export function observeScreenMutations(
       ].includes(url.pathname)
     ) {
       const resource = screenResourceForApi(url.pathname);
-      if (resource) await invalidate(resource, url.pathname);
+      if (resource) {
+        // Start synchronously so generation fences advance before callers can
+        // launch new reads. Refetches must not delay or reject the committed write.
+        try {
+          void invalidate(resource, url.pathname).catch(reportRefreshFailure);
+        } catch {
+          reportRefreshFailure();
+        }
+      }
     }
     return response;
   };

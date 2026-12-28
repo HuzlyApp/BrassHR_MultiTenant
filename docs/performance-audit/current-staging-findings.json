@@ -17,7 +17,7 @@
     "evidence": {
       "tableBytes": 49152,
       "columns": "timezone",
-      "estimatedRows": 3
+      "estimatedRows": 5
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -37,9 +37,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 8404992,
+      "tableBytes": 8650752,
       "columns": "user_id",
-      "estimatedRows": 141
+      "estimatedRows": 359
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -325,7 +325,7 @@
     "evidence": {
       "tableBytes": 131072,
       "columns": "actor_user_id",
-      "estimatedRows": 23
+      "estimatedRows": 30
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -565,9 +565,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 16400384,
+      "tableBytes": 17547264,
       "columns": "user_id",
-      "estimatedRows": 2298
+      "estimatedRows": 38641
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -609,9 +609,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 450560,
+      "tableBytes": 491520,
       "columns": "department_id_at_start",
-      "estimatedRows": 386
+      "estimatedRows": 401
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -631,9 +631,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 450560,
+      "tableBytes": 491520,
       "columns": "user_id",
-      "estimatedRows": 386
+      "estimatedRows": 401
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -697,7 +697,7 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 131072,
+      "tableBytes": 139264,
       "columns": "claimed_by",
       "estimatedRows": 0
     },
@@ -721,7 +721,7 @@
     "evidence": {
       "tableBytes": 73728,
       "columns": "tenant_id",
-      "estimatedRows": 0
+      "estimatedRows": 2
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -785,9 +785,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 466944,
+      "tableBytes": 475136,
       "columns": "auth_user_id",
-      "estimatedRows": 0
+      "estimatedRows": 10
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -807,9 +807,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 466944,
+      "tableBytes": 475136,
       "columns": "worker_id",
-      "estimatedRows": 0
+      "estimatedRows": 10
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -895,9 +895,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 22142976,
+      "tableBytes": 22306816,
       "columns": "converted_by",
-      "estimatedRows": 0
+      "estimatedRows": 5
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -917,9 +917,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 22142976,
+      "tableBytes": 22306816,
       "columns": "pre_hire_approved_by",
-      "estimatedRows": 0
+      "estimatedRows": 5
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -939,9 +939,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 130523136,
+      "tableBytes": 130711552,
       "columns": "completed_by",
-      "estimatedRows": 0
+      "estimatedRows": 205
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -961,9 +961,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 130523136,
+      "tableBytes": 130711552,
       "columns": "status_changed_by",
-      "estimatedRows": 0
+      "estimatedRows": 205
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -985,7 +985,7 @@
     "evidence": {
       "tableBytes": 131072,
       "columns": "worker_id",
-      "estimatedRows": 0
+      "estimatedRows": 10
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -1027,9 +1027,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 1286144,
+      "tableBytes": 1368064,
       "columns": "changed_by_user_id",
-      "estimatedRows": 2
+      "estimatedRows": 7
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -1142,6 +1142,28 @@
       "estimatedRows": 1
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.assignment_approvals\\` has a foreign key \\`assignment_approvals_client_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "assignment_approvals",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "assignment_approvals_client_id_fkey",
+      "fkey_columns": [
+        3
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 57344,
+      "columns": "client_id",
+      "estimatedRows": 0
+    }
   },
   {
     "check": "unindexed_foreign_keys",
@@ -1294,7 +1316,7 @@
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
       "tableBytes": 65536,
-      "columns": "tenant_id, client_id, facility_id",
+      "columns": "tenant_id,client_id,facility_id",
       "estimatedRows": 0
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
@@ -1368,6 +1390,72 @@
   {
     "check": "unindexed_foreign_keys",
     "level": "INFO",
+    "detail": "Table \\`public.client_portal_permission_audit\\` has a foreign key \\`client_portal_permission_audit_client_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "client_portal_permission_audit",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "client_portal_permission_audit_client_id_fkey",
+      "fkey_columns": [
+        3
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 32768,
+      "columns": "client_id",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.client_portal_permissions_fsd21_legacy\\` has a foreign key \\`client_portal_permissions_user_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "client_portal_permissions_fsd21_legacy",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "client_portal_permissions_user_id_fkey",
+      "fkey_columns": [
+        4
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 65536,
+      "columns": "user_id",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.client_portal_user_scopes\\` has a foreign key \\`client_portal_user_scopes_client_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "client_portal_user_scopes",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "client_portal_user_scopes_client_id_fkey",
+      "fkey_columns": [
+        3
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 40960,
+      "columns": "client_id",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
     "detail": "Table \\`public.client_required_docs\\` has a foreign key \\`client_required_docs_client_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
     "metadata": {
       "name": "client_required_docs",
@@ -1430,6 +1518,72 @@
       "estimatedRows": 0
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.client_shift_flag\\` has a foreign key \\`client_shift_flag_client_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "client_shift_flag",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "client_shift_flag_client_id_fkey",
+      "fkey_columns": [
+        3
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 49152,
+      "columns": "client_id",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.client_shift_flag\\` has a foreign key \\`client_shift_flag_shift_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "client_shift_flag",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "client_shift_flag_shift_id_fkey",
+      "fkey_columns": [
+        5
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 49152,
+      "columns": "shift_id",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.client_shift_flag\\` has a foreign key \\`client_shift_flag_worker_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "client_shift_flag",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "client_shift_flag_worker_id_fkey",
+      "fkey_columns": [
+        6
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 49152,
+      "columns": "worker_id",
+      "estimatedRows": 0
+    }
   },
   {
     "check": "unindexed_foreign_keys",
@@ -1654,6 +1808,28 @@
   {
     "check": "unindexed_foreign_keys",
     "level": "INFO",
+    "detail": "Table \\`public.employee_schedule_shifts\\` has a foreign key \\`employee_schedule_shifts_credential_override_by_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "employee_schedule_shifts",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "employee_schedule_shifts_credential_override_by_fkey",
+      "fkey_columns": [
+        35
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 237568,
+      "columns": "credential_override_by",
+      "estimatedRows": 64
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
     "detail": "Table \\`public.error_logs\\` has a foreign key \\`error_logs_tenant_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
     "metadata": {
       "name": "error_logs",
@@ -1689,7 +1865,7 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 32768,
+      "tableBytes": 65536,
       "columns": "created_by",
       "estimatedRows": 0
     },
@@ -1711,7 +1887,7 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 32768,
+      "tableBytes": 65536,
       "columns": "user_id",
       "estimatedRows": 0
     },
@@ -1742,6 +1918,28 @@
   {
     "check": "unindexed_foreign_keys",
     "level": "INFO",
+    "detail": "Table \\`public.facility_departments\\` has a foreign key \\`facility_departments_department_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "facility_departments",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "facility_departments_department_id_fkey",
+      "fkey_columns": [
+        4
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 32768,
+      "columns": "department_id",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
     "detail": "Table \\`public.facility_manager_accounts\\` has a foreign key \\`facility_manager_accounts_user_id_tenant_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
     "metadata": {
       "name": "facility_manager_accounts",
@@ -1755,7 +1953,11 @@
     },
     "status": "retained",
     "reason": "Already covered for equality checks by btree (tenant_id,user_id); column order differs from the advisor expectation. Avoid redundant index.",
-    "evidence": {},
+    "evidence": {
+      "tableBytes": 73728,
+      "columns": "user_id,tenant_id",
+      "estimatedRows": 2
+    },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
   {
@@ -1777,8 +1979,8 @@
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
       "tableBytes": 40960,
-      "columns": "tenant_id, user_id, client_id",
-      "estimatedRows": 0
+      "columns": "tenant_id,user_id,client_id",
+      "estimatedRows": 2
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -1801,7 +2003,7 @@
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
       "tableBytes": 49152,
-      "columns": "tenant_id, client_id, facility_id",
+      "columns": "tenant_id,client_id,facility_id",
       "estimatedRows": 0
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
@@ -1825,7 +2027,7 @@
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
       "tableBytes": 106496,
-      "columns": "tenant_id, client_id, facility_id",
+      "columns": "tenant_id,client_id,facility_id",
       "estimatedRows": 0
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
@@ -2418,9 +2620,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 14983168,
+      "tableBytes": 15343616,
       "columns": "ai_analyzed_by",
-      "estimatedRows": 0
+      "estimatedRows": 5
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -2440,9 +2642,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 14983168,
+      "tableBytes": 15343616,
       "columns": "created_by_staff_user_id",
-      "estimatedRows": 0
+      "estimatedRows": 5
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -2462,9 +2664,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 14983168,
+      "tableBytes": 15343616,
       "columns": "recruiter_decision_by",
-      "estimatedRows": 0
+      "estimatedRows": 5
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -2572,7 +2774,7 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 1368064,
+      "tableBytes": 1499136,
       "columns": "approved_by",
       "estimatedRows": 10
     },
@@ -2594,7 +2796,7 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 1368064,
+      "tableBytes": 1499136,
       "columns": "created_by",
       "estimatedRows": 10
     },
@@ -2616,7 +2818,7 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 1368064,
+      "tableBytes": 1499136,
       "columns": "updated_by",
       "estimatedRows": 10
     },
@@ -2836,7 +3038,7 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 1441792,
+      "tableBytes": 1490944,
       "columns": "created_by",
       "estimatedRows": 5
     },
@@ -2858,7 +3060,7 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 1441792,
+      "tableBytes": 1490944,
       "columns": "updated_by",
       "estimatedRows": 5
     },
@@ -3083,6 +3285,50 @@
       "estimatedRows": 0
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.position_required_credentials\\` has a foreign key \\`position_required_credentials_created_by_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "position_required_credentials",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "position_required_credentials_created_by_fkey",
+      "fkey_columns": [
+        7
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 32768,
+      "columns": "created_by",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.position_required_credentials\\` has a foreign key \\`position_required_credentials_facility_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "position_required_credentials",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "position_required_credentials_facility_id_fkey",
+      "fkey_columns": [
+        3
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 32768,
+      "columns": "facility_id",
+      "estimatedRows": 0
+    }
   },
   {
     "check": "unindexed_foreign_keys",
@@ -3320,9 +3566,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 73728,
+      "tableBytes": 81920,
       "columns": "actor_id",
-      "estimatedRows": 11
+      "estimatedRows": 31
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3342,9 +3588,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 73728,
+      "tableBytes": 81920,
       "columns": "department_id",
-      "estimatedRows": 11
+      "estimatedRows": 31
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3364,9 +3610,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 73728,
+      "tableBytes": 81920,
       "columns": "facility_id",
-      "estimatedRows": 11
+      "estimatedRows": 31
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3386,9 +3632,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 73728,
+      "tableBytes": 81920,
       "columns": "previous_worker_id",
-      "estimatedRows": 11
+      "estimatedRows": 31
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3408,9 +3654,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 73728,
+      "tableBytes": 81920,
       "columns": "publish_batch_id",
-      "estimatedRows": 11
+      "estimatedRows": 31
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3430,9 +3676,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 73728,
+      "tableBytes": 81920,
       "columns": "shift_id",
-      "estimatedRows": 11
+      "estimatedRows": 31
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3452,9 +3698,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 73728,
+      "tableBytes": 81920,
       "columns": "worker_id",
-      "estimatedRows": 11
+      "estimatedRows": 31
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3527,6 +3773,28 @@
   {
     "check": "unindexed_foreign_keys",
     "level": "INFO",
+    "detail": "Table \\`public.schedule_open_shifts\\` has a foreign key \\`schedule_open_shifts_posted_by_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "schedule_open_shifts",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "schedule_open_shifts_posted_by_fkey",
+      "fkey_columns": [
+        12
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 65536,
+      "columns": "posted_by",
+      "estimatedRows": 4
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
     "detail": "Table \\`public.schedule_publish_batches\\` has a foreign key \\`schedule_publish_batches_published_by_fkey\\` without a covering index. This can lead to suboptimal query performance.",
     "metadata": {
       "name": "schedule_publish_batches",
@@ -3542,7 +3810,7 @@
     "evidence": {
       "tableBytes": 32768,
       "columns": "published_by",
-      "estimatedRows": 2
+      "estimatedRows": 3
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3564,9 +3832,141 @@
     "evidence": {
       "tableBytes": 32768,
       "columns": "tenant_id",
-      "estimatedRows": 2
+      "estimatedRows": 3
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.schedule_saved_views\\` has a foreign key \\`schedule_saved_views_user_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "schedule_saved_views",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "schedule_saved_views_user_id_fkey",
+      "fkey_columns": [
+        3
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 32768,
+      "columns": "user_id",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.schedule_shift_claims\\` has a foreign key \\`schedule_shift_claims_decided_by_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "schedule_shift_claims",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "schedule_shift_claims_decided_by_fkey",
+      "fkey_columns": [
+        9
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 40960,
+      "columns": "decided_by",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.schedule_shift_claims\\` has a foreign key \\`schedule_shift_claims_open_shift_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "schedule_shift_claims",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "schedule_shift_claims_open_shift_id_fkey",
+      "fkey_columns": [
+        3
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 40960,
+      "columns": "open_shift_id",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.schedule_shift_claims\\` has a foreign key \\`schedule_shift_claims_worker_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "schedule_shift_claims",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "schedule_shift_claims_worker_id_fkey",
+      "fkey_columns": [
+        5
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 40960,
+      "columns": "worker_id",
+      "estimatedRows": 0
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.schedule_shift_offers\\` has a foreign key \\`schedule_shift_offers_offered_by_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "schedule_shift_offers",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "schedule_shift_offers_offered_by_fkey",
+      "fkey_columns": [
+        10
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 81920,
+      "columns": "offered_by",
+      "estimatedRows": 6
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.schedule_shift_offers\\` has a foreign key \\`schedule_shift_offers_worker_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "schedule_shift_offers",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "schedule_shift_offers_worker_id_fkey",
+      "fkey_columns": [
+        4
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 81920,
+      "columns": "worker_id",
+      "estimatedRows": 6
+    }
   },
   {
     "check": "unindexed_foreign_keys",
@@ -3694,9 +4094,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 24576,
+      "tableBytes": 49152,
       "columns": "department_id",
-      "estimatedRows": 0
+      "estimatedRows": 8
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3716,9 +4116,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 24576,
+      "tableBytes": 49152,
       "columns": "facility_id",
-      "estimatedRows": 0
+      "estimatedRows": 8
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3738,9 +4138,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 24576,
+      "tableBytes": 49152,
       "columns": "tenant_id",
-      "estimatedRows": 0
+      "estimatedRows": 8
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3760,9 +4160,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 24576,
+      "tableBytes": 49152,
       "columns": "worker_id",
-      "estimatedRows": 0
+      "estimatedRows": 8
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3782,9 +4182,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 24576,
+      "tableBytes": 49152,
       "columns": "created_by",
-      "estimatedRows": 0
+      "estimatedRows": 1
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3804,9 +4204,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 24576,
+      "tableBytes": 49152,
       "columns": "department_id",
-      "estimatedRows": 0
+      "estimatedRows": 1
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3826,9 +4226,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 3612672,
+      "tableBytes": 3751936,
       "columns": "user_id",
-      "estimatedRows": 328
+      "estimatedRows": 612
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3850,7 +4250,7 @@
     "evidence": {
       "tableBytes": 278528,
       "columns": "job_id",
-      "estimatedRows": 15
+      "estimatedRows": 20
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -3872,7 +4272,7 @@
     "evidence": {
       "tableBytes": 278528,
       "columns": "policy_id",
-      "estimatedRows": 15
+      "estimatedRows": 20
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4048,7 +4448,7 @@
     "evidence": {
       "tableBytes": 122880,
       "columns": "department_id",
-      "estimatedRows": 0
+      "estimatedRows": 1
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4070,7 +4470,7 @@
     "evidence": {
       "tableBytes": 122880,
       "columns": "job_category_id",
-      "estimatedRows": 0
+      "estimatedRows": 1
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4224,7 +4624,7 @@
     "evidence": {
       "tableBytes": 114688,
       "columns": "invited_by",
-      "estimatedRows": 6
+      "estimatedRows": 8
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4444,7 +4844,7 @@
     "evidence": {
       "tableBytes": 81920,
       "columns": "created_by_user_id",
-      "estimatedRows": 0
+      "estimatedRows": 6
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4642,7 +5042,7 @@
     "evidence": {
       "tableBytes": 573440,
       "columns": "resource_key",
-      "estimatedRows": 36
+      "estimatedRows": 48
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4752,7 +5152,7 @@
     "evidence": {
       "tableBytes": 180224,
       "columns": "created_by",
-      "estimatedRows": 5
+      "estimatedRows": 7
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4774,7 +5174,7 @@
     "evidence": {
       "tableBytes": 180224,
       "columns": "tenant_id",
-      "estimatedRows": 5
+      "estimatedRows": 7
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4840,7 +5240,7 @@
     "evidence": {
       "tableBytes": 483328,
       "columns": "department_id",
-      "estimatedRows": 6
+      "estimatedRows": 8
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4882,9 +5282,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 712704,
+      "tableBytes": 720896,
       "columns": "policy_id",
-      "estimatedRows": 0
+      "estimatedRows": 5
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -4904,9 +5304,9 @@
     "status": "retained",
     "reason": "Retain audit-actor/low-frequency relationship pending representative parent-delete/join workload; prioritize measured application relationships.",
     "evidence": {
-      "tableBytes": 3072000,
+      "tableBytes": 3121152,
       "columns": "converted_by",
-      "estimatedRows": 611
+      "estimatedRows": 621
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -5368,7 +5768,7 @@
     "evidence": {
       "tableBytes": 573440,
       "columns": "applicant_workflow_instance_id",
-      "estimatedRows": 0
+      "estimatedRows": 10
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -5390,7 +5790,7 @@
     "evidence": {
       "tableBytes": 573440,
       "columns": "onboarding_config_id",
-      "estimatedRows": 0
+      "estimatedRows": 10
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -5412,7 +5812,7 @@
     "evidence": {
       "tableBytes": 573440,
       "columns": "onboarding_flow_id",
-      "estimatedRows": 0
+      "estimatedRows": 10
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -5529,6 +5929,94 @@
   {
     "check": "unindexed_foreign_keys",
     "level": "INFO",
+    "detail": "Table \\`public.worker_qualifications\\` has a foreign key \\`worker_qualifications_cleared_by_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "worker_qualifications",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "worker_qualifications_cleared_by_fkey",
+      "fkey_columns": [
+        8
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 73728,
+      "columns": "cleared_by",
+      "estimatedRows": 1
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.worker_qualifications\\` has a foreign key \\`worker_qualifications_client_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "worker_qualifications",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "worker_qualifications_client_id_fkey",
+      "fkey_columns": [
+        4
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 73728,
+      "columns": "client_id",
+      "estimatedRows": 1
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.worker_qualifications\\` has a foreign key \\`worker_qualifications_facility_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "worker_qualifications",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "worker_qualifications_facility_id_fkey",
+      "fkey_columns": [
+        5
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 73728,
+      "columns": "facility_id",
+      "estimatedRows": 1
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
+    "detail": "Table \\`public.worker_qualifications\\` has a foreign key \\`worker_qualifications_worker_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
+    "metadata": {
+      "name": "worker_qualifications",
+      "type": "table",
+      "schema": "public",
+      "fkey_name": "worker_qualifications_worker_id_fkey",
+      "fkey_columns": [
+        3
+      ]
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+    "status": "retained",
+    "reason": "Current footprint at most 1 MiB; no demonstrated slow join. Retain and monitor growth rather than adding speculative write overhead.",
+    "evidence": {
+      "tableBytes": 73728,
+      "columns": "worker_id",
+      "estimatedRows": 1
+    }
+  },
+  {
+    "check": "unindexed_foreign_keys",
+    "level": "INFO",
     "detail": "Table \\`public.worker_references\\` has a foreign key \\`worker_references_worker_id_fkey\\` without a covering index. This can lead to suboptimal query performance.",
     "metadata": {
       "name": "worker_references",
@@ -5632,7 +6120,7 @@
     "evidence": {
       "tableBytes": 335872,
       "columns": "tenant_id",
-      "estimatedRows": 0
+      "estimatedRows": 10
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -5652,9 +6140,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 81920,
+      "tableBytes": 106496,
       "columns": "client_id",
-      "estimatedRows": 0
+      "estimatedRows": 2
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -5673,7 +6161,11 @@
     },
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
-    "evidence": {},
+    "evidence": {
+      "tableBytes": 106496,
+      "columns": "department_id",
+      "estimatedRows": 2
+    },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
   {
@@ -5692,9 +6184,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 81920,
+      "tableBytes": 106496,
       "columns": "facility_id",
-      "estimatedRows": 0
+      "estimatedRows": 2
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -5979,9 +6471,9 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 90112,
-      "columns": "tenant_id, source_request_id",
-      "estimatedRows": 0
+      "tableBytes": 106496,
+      "columns": "tenant_id,source_request_id",
+      "estimatedRows": 3
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
   },
@@ -6001,7 +6493,7 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 32768,
+      "tableBytes": 65536,
       "columns": "worker_id",
       "estimatedRows": 0
     },
@@ -6023,7 +6515,7 @@
     "status": "retained",
     "reason": "Retain at current size: table footprint at most 1 MiB; no demonstrated slow join. Monitor growth before adding write amplification.",
     "evidence": {
-      "tableBytes": 24576,
+      "tableBytes": 57344,
       "columns": "worker_id",
       "estimatedRows": 0
     },
@@ -6360,6 +6852,22 @@
       "ready": true
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`worker_time_off_created_by_idx\\` on table \\`public.worker_time_off\\` has not been used",
+    "metadata": {
+      "name": "worker_time_off",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
@@ -6801,29 +7309,6 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`timesheets_tenant_period_idx\\` on table \\`public.timesheets\\` has not been used",
-    "metadata": {
-      "name": "timesheets",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "timesheets_tenant_period_idx",
-      "table": "timesheets",
-      "name": "timesheets_tenant_period_idx",
-      "scans": 0,
-      "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
     "detail": "Index \\`timesheets_worker_idx\\` on table \\`public.timesheets\\` has not been used",
     "metadata": {
       "name": "timesheets",
@@ -7123,29 +7608,6 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`client_billing_lines_invoice_idx\\` on table \\`public.client_billing_invoice_lines\\` has not been used",
-    "metadata": {
-      "name": "client_billing_invoice_lines",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "client_billing_lines_invoice_idx",
-      "table": "client_billing_invoice_lines",
-      "name": "client_billing_lines_invoice_idx",
-      "scans": 0,
-      "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
     "detail": "Index \\`job_import_batches_job_source_id_idx\\` on table \\`public.job_import_batches\\` has not been used",
     "metadata": {
       "name": "job_import_batches",
@@ -7367,29 +7829,6 @@
       "name": "applicant_attendance_completed_idx",
       "scans": 0,
       "bytes": 8192,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
-    "detail": "Index \\`applicant_attendance_tenant_date_idx\\` on table \\`public.applicant_attendance_logs\\` has not been used",
-    "metadata": {
-      "name": "applicant_attendance_logs",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "applicant_attendance_tenant_date_idx",
-      "table": "applicant_attendance_logs",
-      "name": "applicant_attendance_tenant_date_idx",
-      "scans": 0,
-      "bytes": 16384,
       "constraint": false,
       "valid": true,
       "ready": true
@@ -7827,29 +8266,6 @@
       "name": "group_members_worker_idx",
       "scans": 0,
       "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
-    "detail": "Index \\`group_messages_group_sent_idx\\` on table \\`public.group_messages\\` has not been used",
-    "metadata": {
-      "name": "group_messages",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "group_messages_group_sent_idx",
-      "table": "group_messages",
-      "name": "group_messages_group_sent_idx",
-      "scans": 0,
-      "bytes": 8192,
       "constraint": false,
       "valid": true,
       "ready": true
@@ -9377,29 +9793,6 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`worker_resumes_tenant_parse_status_idx\\` on table \\`public.worker_resumes\\` has not been used",
-    "metadata": {
-      "name": "worker_resumes",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "worker_resumes_tenant_parse_status_idx",
-      "table": "worker_resumes",
-      "name": "worker_resumes_tenant_parse_status_idx",
-      "scans": 0,
-      "bytes": 73728,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
     "detail": "Index \\`worker_resumes_tenant_uploaded_at_idx\\` on table \\`public.worker_resumes\\` has not been used",
     "metadata": {
       "name": "worker_resumes",
@@ -9414,29 +9807,6 @@
       "name": "worker_resumes_tenant_uploaded_at_idx",
       "scans": 0,
       "bytes": 229376,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
-    "detail": "Index \\`workers_status_idx\\` on table \\`public.workers\\` has not been used",
-    "metadata": {
-      "name": "workers",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "workers_status_idx",
-      "table": "workers",
-      "name": "workers_status_idx",
-      "scans": 0,
-      "bytes": 16384,
       "constraint": false,
       "valid": true,
       "ready": true
@@ -9722,29 +10092,6 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`worker_requirements_application_id_idx\\` on table \\`public.worker_requirements\\` has not been used",
-    "metadata": {
-      "name": "worker_requirements",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "worker_requirements_application_id_idx",
-      "table": "worker_requirements",
-      "name": "worker_requirements_application_id_idx",
-      "scans": 0,
-      "bytes": 40960,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
     "detail": "Index \\`worker_legacy_document_reviews_application_id_idx\\` on table \\`public.worker_legacy_document_reviews\\` has not been used",
     "metadata": {
       "name": "worker_legacy_document_reviews",
@@ -9782,29 +10129,6 @@
       "name": "worker_firma_signing_sessions_application_id_idx",
       "scans": 0,
       "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
-    "detail": "Index \\`worker_onboarding_progress_application_id_idx\\` on table \\`public.worker_onboarding_progress\\` has not been used",
-    "metadata": {
-      "name": "worker_onboarding_progress",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "worker_onboarding_progress_application_id_idx",
-      "table": "worker_onboarding_progress",
-      "name": "worker_onboarding_progress_application_id_idx",
-      "scans": 0,
-      "bytes": 32768,
       "constraint": false,
       "valid": true,
       "ready": true
@@ -9952,6 +10276,38 @@
   {
     "check": "unused_index",
     "level": "INFO",
+    "detail": "Index \\`client_portal_permissions_client_idx\\` on table \\`public.client_portal_permissions\\` has not been used",
+    "metadata": {
+      "name": "client_portal_permissions",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_portal_permissions_updated_by_idx\\` on table \\`public.client_portal_permissions\\` has not been used",
+    "metadata": {
+      "name": "client_portal_permissions",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
     "detail": "Index \\`stage_context_notes_lookup_idx\\` on table \\`public.stage_context_notes\\` has not been used",
     "metadata": {
       "name": "stage_context_notes",
@@ -10090,29 +10446,6 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`employee_schedule_shifts_worker_date_idx\\` on table \\`public.employee_schedule_shifts\\` has not been used",
-    "metadata": {
-      "name": "employee_schedule_shifts",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "employee_schedule_shifts_worker_date_idx",
-      "table": "employee_schedule_shifts",
-      "name": "employee_schedule_shifts_worker_date_idx",
-      "scans": 0,
-      "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
     "detail": "Index \\`employee_schedule_shifts_department_id_idx\\` on table \\`public.employee_schedule_shifts\\` has not been used",
     "metadata": {
       "name": "employee_schedule_shifts",
@@ -10155,6 +10488,22 @@
       "ready": true
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_portal_permission_audit_lookup_idx\\` on table \\`public.client_portal_permission_audit\\` has not been used",
+    "metadata": {
+      "name": "client_portal_permission_audit",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
@@ -10458,6 +10807,22 @@
   {
     "check": "unused_index",
     "level": "INFO",
+    "detail": "Index \\`client_portal_permission_audit_actor_idx\\` on table \\`public.client_portal_permission_audit\\` has not been used",
+    "metadata": {
+      "name": "client_portal_permission_audit",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
     "detail": "Index \\`tenant_task_settings_updated_idx\\` on table \\`public.tenant_task_settings\\` has not been used",
     "metadata": {
       "name": "tenant_task_settings",
@@ -10679,29 +11044,6 @@
       "name": "notification_push_subscriptions_user_idx",
       "scans": 0,
       "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
-    "detail": "Index \\`application_status_stage_lanes_stage_idx\\` on table \\`public.application_status_stage_lanes\\` has not been used",
-    "metadata": {
-      "name": "application_status_stage_lanes",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "application_status_stage_lanes_stage_idx",
-      "table": "application_status_stage_lanes",
-      "name": "application_status_stage_lanes_stage_idx",
-      "scans": 0,
-      "bytes": 81920,
       "constraint": false,
       "valid": true,
       "ready": true
@@ -12068,48 +12410,50 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`analytics_audit_logs_tenant_created_idx\\` on table \\`public.analytics_audit_logs\\` has not been used",
+    "detail": "Index \\`assignment_approvals_facility_idx\\` on table \\`public.assignment_approvals\\` has not been used",
     "metadata": {
-      "name": "analytics_audit_logs",
+      "name": "assignment_approvals",
       "type": "table",
       "schema": "public"
     },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
     "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
     "evidence": {
-      "index": "analytics_audit_logs_tenant_created_idx",
-      "table": "analytics_audit_logs",
-      "name": "analytics_audit_logs_tenant_created_idx",
-      "scans": 0,
-      "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`tenant_feature_overrides_feature_idx\\` on table \\`public.tenant_feature_overrides\\` has not been used",
+    "detail": "Index \\`assignment_approvals_worker_idx\\` on table \\`public.assignment_approvals\\` has not been used",
     "metadata": {
-      "name": "tenant_feature_overrides",
+      "name": "assignment_approvals",
       "type": "table",
       "schema": "public"
     },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
     "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
     "evidence": {
-      "index": "tenant_feature_overrides_feature_idx",
-      "table": "tenant_feature_overrides",
-      "name": "tenant_feature_overrides_feature_idx",
-      "scans": 0,
-      "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`assignment_approvals_decided_by_idx\\` on table \\`public.assignment_approvals\\` has not been used",
+    "metadata": {
+      "name": "assignment_approvals",
+      "type": "table",
+      "schema": "public"
     },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
@@ -12160,25 +12504,18 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`workflow_mappings_profession_idx\\` on table \\`public.workflow_mappings\\` has not been used",
+    "detail": "Index \\`client_portal_permissions_tenant_created_idx_legacy\\` on table \\`public.client_portal_permissions_fsd21_legacy\\` has not been used",
     "metadata": {
-      "name": "workflow_mappings",
+      "name": "client_portal_permissions_fsd21_legacy",
       "type": "table",
       "schema": "public"
     },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
     "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
     "evidence": {
-      "index": "workflow_mappings_profession_idx",
-      "table": "workflow_mappings",
-      "name": "workflow_mappings_profession_idx",
-      "scans": 0,
-      "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
@@ -12225,6 +12562,22 @@
       "ready": true
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`assignment_approvals_tenant_created_idx_legacy\\` on table \\`public.assignment_approvals_fsd21_legacy\\` has not been used",
+    "metadata": {
+      "name": "assignment_approvals_fsd21_legacy",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
@@ -12287,29 +12640,6 @@
       "index": "applicant_workflow_step_records_review_decision_idx",
       "table": "applicant_workflow_step_records",
       "name": "applicant_workflow_step_records_review_decision_idx",
-      "scans": 0,
-      "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
-    "detail": "Index \\`facility_people_applicant_idx\\` on table \\`public.facility_people\\` has not been used",
-    "metadata": {
-      "name": "facility_people",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "facility_people_applicant_idx",
-      "table": "facility_people",
-      "name": "facility_people_applicant_idx",
       "scans": 0,
       "bytes": 16384,
       "constraint": false,
@@ -12616,6 +12946,22 @@
       "ready": true
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`timesheet_edit_logs_tenant_created_idx\\` on table \\`public.timesheet_edit_logs\\` has not been used",
+    "metadata": {
+      "name": "timesheet_edit_logs",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
@@ -13172,6 +13518,22 @@
   {
     "check": "unused_index",
     "level": "INFO",
+    "detail": "Index \\`punch_edits_tenant_created_idx\\` on table \\`public.punch_edits\\` has not been used",
+    "metadata": {
+      "name": "punch_edits",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
     "detail": "Index \\`tenant_professions_resp_user_idx\\` on table \\`public.tenant_professions\\` has not been used",
     "metadata": {
       "name": "tenant_professions",
@@ -13218,25 +13580,82 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`external_user_scopes_lookup_idx\\` on table \\`public.external_user_scopes\\` has not been used",
+    "detail": "Index \\`timesheet_approvals_tenant_created_idx\\` on table \\`public.timesheet_approvals\\` has not been used",
     "metadata": {
-      "name": "external_user_scopes",
+      "name": "timesheet_approvals",
       "type": "table",
       "schema": "public"
     },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
     "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
     "evidence": {
-      "index": "external_user_scopes_lookup_idx",
-      "table": "external_user_scopes",
-      "name": "external_user_scopes_lookup_idx",
-      "scans": 0,
-      "bytes": 8192,
-      "constraint": false,
-      "valid": true,
-      "ready": true
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`pay_periods_tenant_created_idx\\` on table \\`public.pay_periods\\` has not been used",
+    "metadata": {
+      "name": "pay_periods",
+      "type": "table",
+      "schema": "public"
     },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`export_batches_tenant_created_idx\\` on table \\`public.export_batches\\` has not been used",
+    "metadata": {
+      "name": "export_batches",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`export_rows_tenant_created_idx\\` on table \\`public.export_rows\\` has not been used",
+    "metadata": {
+      "name": "export_rows",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`demand_imports_tenant_created_idx\\` on table \\`public.demand_imports\\` has not been used",
+    "metadata": {
+      "name": "demand_imports",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
@@ -13402,48 +13821,146 @@
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`schedule_templates_tenant_idx\\` on table \\`public.schedule_templates\\` has not been used",
+    "detail": "Index \\`employee_schedule_shifts_client_approval_idx\\` on table \\`public.employee_schedule_shifts\\` has not been used",
     "metadata": {
-      "name": "schedule_templates",
+      "name": "employee_schedule_shifts",
       "type": "table",
       "schema": "public"
     },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
     "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
     "evidence": {
-      "index": "schedule_templates_tenant_idx",
-      "table": "schedule_templates",
-      "name": "schedule_templates_tenant_idx",
-      "scans": 0,
-      "bytes": 8192,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
     "level": "INFO",
-    "detail": "Index \\`schedule_template_shifts_template_idx\\` on table \\`public.schedule_template_shifts\\` has not been used",
+    "detail": "Index \\`client_shift_flag_client_worker_idx\\` on table \\`public.client_shift_flag\\` has not been used",
     "metadata": {
-      "name": "schedule_template_shifts",
+      "name": "client_shift_flag",
       "type": "table",
       "schema": "public"
     },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
     "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
     "evidence": {
-      "index": "schedule_template_shifts_template_idx",
-      "table": "schedule_template_shifts",
-      "name": "schedule_template_shifts_template_idx",
-      "scans": 0,
-      "bytes": 8192,
-      "constraint": false,
-      "valid": true,
-      "ready": true
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_shift_flag_facility_idx\\` on table \\`public.client_shift_flag\\` has not been used",
+    "metadata": {
+      "name": "client_shift_flag",
+      "type": "table",
+      "schema": "public"
     },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_shift_flag_created_by_idx\\` on table \\`public.client_shift_flag\\` has not been used",
+    "metadata": {
+      "name": "client_shift_flag",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`employee_schedule_shifts_requested_by_user_idx\\` on table \\`public.employee_schedule_shifts\\` has not been used",
+    "metadata": {
+      "name": "employee_schedule_shifts",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`employee_schedule_shifts_cancelled_by_idx\\` on table \\`public.employee_schedule_shifts\\` has not been used",
+    "metadata": {
+      "name": "employee_schedule_shifts",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`job_client_portal_owner_idx\\` on table \\`public.job_requisitions\\` has not been used",
+    "metadata": {
+      "name": "job_requisitions",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_portal_user_scopes_user_idx\\` on table \\`public.client_portal_user_scopes\\` has not been used",
+    "metadata": {
+      "name": "client_portal_user_scopes",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_portal_user_scopes_updated_by_idx\\` on table \\`public.client_portal_user_scopes\\` has not been used",
+    "metadata": {
+      "name": "client_portal_user_scopes",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
   },
   {
     "check": "unused_index",
@@ -13713,29 +14230,6 @@
       "index": "audit_fk_worker_4e1d07cab9",
       "table": "worker",
       "name": "audit_fk_worker_4e1d07cab9",
-      "scans": 0,
-      "bytes": 16384,
-      "constraint": false,
-      "valid": true,
-      "ready": true
-    },
-    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
-  },
-  {
-    "check": "unused_index",
-    "level": "INFO",
-    "detail": "Index \\`audit_fk_worker_95735178a5\\` on table \\`public.worker\\` has not been used",
-    "metadata": {
-      "name": "worker",
-      "type": "table",
-      "schema": "public"
-    },
-    "status": "retained",
-    "reason": "Retain: statistics horizon is unavailable (stats_reset NULL); staging zero scans does not establish production redundancy. New relationship indexes also need an observation window.",
-    "evidence": {
-      "index": "audit_fk_worker_95735178a5",
-      "table": "worker",
-      "name": "audit_fk_worker_95735178a5",
       "scans": 0,
       "bytes": 16384,
       "constraint": false,
@@ -14019,6 +14513,86 @@
       "ready": true
     },
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_staff_requests_scope_idx\\` on table \\`public.client_staff_requests\\` has not been used",
+    "metadata": {
+      "name": "client_staff_requests",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_staff_requests_facility_idx\\` on table \\`public.client_staff_requests\\` has not been used",
+    "metadata": {
+      "name": "client_staff_requests",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_staff_requests_creator_idx\\` on table \\`public.client_staff_requests\\` has not been used",
+    "metadata": {
+      "name": "client_staff_requests",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_staff_requests_updater_idx\\` on table \\`public.client_staff_requests\\` has not been used",
+    "metadata": {
+      "name": "client_staff_requests",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
+  },
+  {
+    "check": "unused_index",
+    "level": "INFO",
+    "detail": "Index \\`client_staff_request_candidates_person_idx\\` on table \\`public.client_staff_request_candidates\\` has not been used",
+    "metadata": {
+      "name": "client_staff_request_candidates",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+    "status": "retained",
+    "reason": "Zero-scan observation horizon is unknown (pg_stat_database.stats_reset is null); preserve constraint and rare-workflow support pending representative workload evidence.",
+    "evidence": {
+      "statsReset": null
+    }
   },
   {
     "check": "multiple_permissive_policies",
@@ -14429,6 +15003,22 @@
   {
     "check": "multiple_permissive_policies",
     "level": "WARN",
+    "detail": "Table \\`public.assignment_approvals\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{assignment_approvals_staff_select,assignment_approvals_staff_write}\\`",
+    "metadata": {
+      "name": "assignment_approvals",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
     "detail": "Table \\`public.candidate_saved_jobs\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{candidate_saved_jobs_staff_read,candidate_saved_jobs_worker_all}\\`",
     "metadata": {
       "name": "candidate_saved_jobs",
@@ -14439,6 +15029,70 @@
     "reason": "Existing permissive policies encode distinct owner/staff/public access. Broad consolidation was rejected by automatic approval review because tenant isolation could change; preserve predicates until full role-matrix equivalence is verified.",
     "evidence": {},
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies"
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
+    "detail": "Table \\`public.client_portal_permission_audit\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{client_portal_permission_audit_staff_select,client_portal_permission_audit_staff_write}\\`",
+    "metadata": {
+      "name": "client_portal_permission_audit",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
+    "detail": "Table \\`public.client_portal_permissions\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{client_portal_permissions_staff_select,client_portal_permissions_staff_write}\\`",
+    "metadata": {
+      "name": "client_portal_permissions",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
+    "detail": "Table \\`public.client_portal_user_scopes\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{client_portal_user_scopes_staff_select,client_portal_user_scopes_staff_write}\\`",
+    "metadata": {
+      "name": "client_portal_user_scopes",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
+    "detail": "Table \\`public.client_shift_flag\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{client_shift_flag_staff_select,client_shift_flag_staff_write}\\`",
+    "metadata": {
+      "name": "client_shift_flag",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
   },
   {
     "check": "multiple_permissive_policies",
@@ -14481,6 +15135,22 @@
     "reason": "Existing permissive policies encode distinct owner/staff/public access. Broad consolidation was rejected by automatic approval review because tenant isolation could change; preserve predicates until full role-matrix equivalence is verified.",
     "evidence": {},
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies"
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
+    "detail": "Table \\`public.facility_departments\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{facility_departments_staff_select,facility_departments_staff_write}\\`",
+    "metadata": {
+      "name": "facility_departments",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
   },
   {
     "check": "multiple_permissive_policies",
@@ -14653,6 +15323,22 @@
   {
     "check": "multiple_permissive_policies",
     "level": "WARN",
+    "detail": "Table \\`public.position_required_credentials\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{position_required_credentials_staff_select,position_required_credentials_staff_write}\\`",
+    "metadata": {
+      "name": "position_required_credentials",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
     "detail": "Table \\`public.professions\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{professions_admin_write,professions_read}\\`",
     "metadata": {
       "name": "professions",
@@ -14709,6 +15395,22 @@
   {
     "check": "multiple_permissive_policies",
     "level": "WARN",
+    "detail": "Table \\`public.schedule_open_shifts\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{schedule_open_shifts_staff_select,schedule_open_shifts_staff_write}\\`",
+    "metadata": {
+      "name": "schedule_open_shifts",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
     "detail": "Table \\`public.schedule_publish_batches\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{schedule_publish_batches_staff_select,schedule_publish_batches_staff_write}\\`",
     "metadata": {
       "name": "schedule_publish_batches",
@@ -14719,6 +15421,54 @@
     "reason": "Existing permissive policies encode distinct owner/staff/public access. Broad consolidation was rejected by automatic approval review because tenant isolation could change; preserve predicates until full role-matrix equivalence is verified.",
     "evidence": {},
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies"
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
+    "detail": "Table \\`public.schedule_saved_views\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{schedule_saved_views_staff_select,schedule_saved_views_staff_write}\\`",
+    "metadata": {
+      "name": "schedule_saved_views",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
+    "detail": "Table \\`public.schedule_shift_claims\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{schedule_shift_claims_staff_select,schedule_shift_claims_staff_write}\\`",
+    "metadata": {
+      "name": "schedule_shift_claims",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
+    "detail": "Table \\`public.schedule_shift_offers\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{schedule_shift_offers_staff_select,schedule_shift_offers_staff_write}\\`",
+    "metadata": {
+      "name": "schedule_shift_offers",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
   },
   {
     "check": "multiple_permissive_policies",
@@ -15811,6 +16561,22 @@
     "reason": "Existing permissive policies encode distinct owner/staff/public access. Broad consolidation was rejected by automatic approval review because tenant isolation could change; preserve predicates until full role-matrix equivalence is verified.",
     "evidence": {},
     "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies"
+  },
+  {
+    "check": "multiple_permissive_policies",
+    "level": "WARN",
+    "detail": "Table \\`public.worker_qualifications\\` has multiple permissive policies for role \\`authenticated\\` for action \\`SELECT\\`. Policies include \\`{worker_qualifications_staff_select,worker_qualifications_staff_write}\\`",
+    "metadata": {
+      "name": "worker_qualifications",
+      "type": "table",
+      "schema": "public"
+    },
+    "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies",
+    "status": "requires_verification",
+    "reason": "Identical SELECT/ALL predicates depend on user_is_tenant_staff and clock_timestamp-based access expiry. Preserve current authorization pending role and expiry-boundary verification; see current-new-policy-review.json.",
+    "evidence": {
+      "policyReview": "current-new-policy-review.json"
+    }
   },
   {
     "check": "multiple_permissive_policies",

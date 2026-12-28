@@ -1,0 +1,125 @@
+{
+  "decision": "Retain pending live role and access-expiry boundary verification; no DDL applied.",
+  "reason": "The repeated predicates depend on public.user_is_tenant_staff, declared STABLE but containing clock_timestamp() for access_expires_at. Text identity alone is not sufficient evidence to remove deadline-sensitive evaluations.",
+  "pairs": [
+    {
+      "table": "assignment_approvals",
+      "selectPolicy": "assignment_approvals_staff_select",
+      "allPolicy": "assignment_approvals_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(assignment_approvals.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": [
+        "facility_manager_raw_data_deny"
+      ]
+    },
+    {
+      "table": "client_portal_permission_audit",
+      "selectPolicy": "client_portal_permission_audit_staff_select",
+      "allPolicy": "client_portal_permission_audit_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(client_portal_permission_audit.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": [
+        "facility_manager_raw_data_deny"
+      ]
+    },
+    {
+      "table": "client_portal_permissions",
+      "selectPolicy": "client_portal_permissions_staff_select",
+      "allPolicy": "client_portal_permissions_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(client_portal_permissions.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": [
+        "facility_manager_raw_data_deny"
+      ]
+    },
+    {
+      "table": "client_portal_user_scopes",
+      "selectPolicy": "client_portal_user_scopes_staff_select",
+      "allPolicy": "client_portal_user_scopes_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(client_portal_user_scopes.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": [
+        "facility_manager_raw_data_deny"
+      ]
+    },
+    {
+      "table": "client_shift_flag",
+      "selectPolicy": "client_shift_flag_staff_select",
+      "allPolicy": "client_shift_flag_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(client_shift_flag.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": [
+        "facility_manager_raw_data_deny"
+      ]
+    },
+    {
+      "table": "facility_departments",
+      "selectPolicy": "facility_departments_staff_select",
+      "allPolicy": "facility_departments_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(facility_departments.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": []
+    },
+    {
+      "table": "position_required_credentials",
+      "selectPolicy": "position_required_credentials_staff_select",
+      "allPolicy": "position_required_credentials_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(position_required_credentials.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": []
+    },
+    {
+      "table": "schedule_open_shifts",
+      "selectPolicy": "schedule_open_shifts_staff_select",
+      "allPolicy": "schedule_open_shifts_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(schedule_open_shifts.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": []
+    },
+    {
+      "table": "schedule_saved_views",
+      "selectPolicy": "schedule_saved_views_staff_select",
+      "allPolicy": "schedule_saved_views_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "((( SELECT auth.uid() AS uid) = user_id) AND (( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(schedule_saved_views.tenant_id) AS user_is_tenant_staff)))",
+      "restrictivePolicies": []
+    },
+    {
+      "table": "schedule_shift_claims",
+      "selectPolicy": "schedule_shift_claims_staff_select",
+      "allPolicy": "schedule_shift_claims_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(schedule_shift_claims.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": []
+    },
+    {
+      "table": "schedule_shift_offers",
+      "selectPolicy": "schedule_shift_offers_staff_select",
+      "allPolicy": "schedule_shift_offers_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(schedule_shift_offers.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": []
+    },
+    {
+      "table": "worker_qualifications",
+      "selectPolicy": "worker_qualifications_staff_select",
+      "allPolicy": "worker_qualifications_staff_write",
+      "sameRoles": true,
+      "sameQual": true,
+      "qual": "(( SELECT is_god_admin_user() AS is_god_admin_user) OR ( SELECT user_is_tenant_staff(worker_qualifications.tenant_id) AS user_is_tenant_staff))",
+      "restrictivePolicies": []
+    }
+  ],
+  "reference": "https://www.postgresql.org/docs/17/sql-createpolicy.html"
+}
