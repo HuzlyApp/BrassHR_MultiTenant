@@ -1,0 +1,1422 @@
+{
+  "baselineDeployment": "4b0ec48fff5070a7fd5673438de7e0b909584c5a",
+  "assignmentsBefore": {
+    "capturedAt": "2026-12-28T18:23:14.144Z",
+    "route": "/admin_recruiter/home",
+    "results": [
+      {
+        "status": 200,
+        "ms": 3088,
+        "bytes": 14869,
+        "assignmentCount": 3,
+        "locationCount": 19,
+        "error": null
+      },
+      {
+        "status": 200,
+        "ms": 3121,
+        "bytes": 14869,
+        "assignmentCount": 3,
+        "locationCount": 19,
+        "error": null
+      },
+      {
+        "status": 200,
+        "ms": 2915,
+        "bytes": 14869,
+        "assignmentCount": 3,
+        "locationCount": 19,
+        "error": null
+      }
+    ]
+  },
+  "publicRoutes": [
+    {
+      "route": "/jobs?tenant=zippycorp",
+      "status": 200,
+      "finalPath": "/jobs",
+      "observedMs": 3767,
+      "mainVisible": true,
+      "observedNetworkIdle": false,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "Open Positions",
+        "QA-TEST Roundfourteen Caremote Health",
+        "Expected hours",
+        "Employment details"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 46,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 34,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 8,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 13,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 660,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 689,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 2,
+          "failed": null
+        },
+        {
+          "path": "/api/public/jobs",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 1696,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": [
+        "/apply?tenant=zippycorp&job_token=caf41a61-5d7a-4d70-8c18-9796cdcbb4d5",
+        "/jobs/caf41a61-5d7a-4d70-8c18-9796cdcbb4d5?tenant=zippycorp"
+      ]
+    },
+    {
+      "route": "/careers/zippycorp",
+      "status": 200,
+      "finalPath": "/jobs",
+      "observedMs": 2838,
+      "mainVisible": true,
+      "observedNetworkIdle": false,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "Open Positions",
+        "QA-TEST Roundfourteen Caremote Health",
+        "Expected hours",
+        "Employment details"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 8,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 2,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 12,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 7,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 33,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 11,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 17,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 45,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 353,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 403,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 8,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/public/jobs",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 1019,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": [
+        "/apply?tenant=zippycorp&job_token=caf41a61-5d7a-4d70-8c18-9796cdcbb4d5",
+        "/jobs/caf41a61-5d7a-4d70-8c18-9796cdcbb4d5?tenant=zippycorp"
+      ]
+    },
+    {
+      "route": "/legal/applicant-terms?tenant=zippycorp",
+      "status": 200,
+      "finalPath": "/legal/applicant-terms",
+      "observedMs": 2539,
+      "mainVisible": false,
+      "observedNetworkIdle": false,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "BrassHR Applicant / Candidate Terms and Conditions",
+        "1. Acceptance of These Terms",
+        "2. Who These Terms Are Between",
+        "3. Eligibility",
+        "4. Account Registration",
+        "5. Information, Documents, and Credentials You Submit",
+        "6. How Your Information Is Used and Shared",
+        "7. Background Checks, Drug Screens, and Other Authorizations",
+        "8. Electronic Signatures and Communications",
+        "9. No Guarantee of Employment",
+        "10. Acceptable Use",
+        "11. Intellectual Property",
+        "12. Privacy and Records",
+        "13. Third-Party Services",
+        "14. Account Closure and Application Withdrawal",
+        "15. Disclaimers",
+        "16. Limitation of Liability",
+        "17. Indemnification",
+        "18. Changes to These Terms",
+        "19. Governing Law and Disputes",
+        "20. Assignment; Future BrassHR Entity",
+        "21. General",
+        "22. Contact"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 23,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 18,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 9,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 480,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 14,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 2,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 2,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": []
+    },
+    {
+      "route": "/legal/data-processing-addendum?tenant=zippycorp",
+      "status": 200,
+      "finalPath": "/legal/data-processing-addendum",
+      "observedMs": 2301,
+      "mainVisible": false,
+      "observedNetworkIdle": true,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "Data Processing Addendum",
+        "Why This Addendum Exists",
+        "1. Parties and Incorporation",
+        "2. Definitions",
+        "3. Roles",
+        "4. Tenant Instructions",
+        "5. Details of Processing (Exhibit A)",
+        "6. Confidentiality and Personnel",
+        "7. Security",
+        "8. Subprocessors",
+        "9. Assistance with Requests and Compliance",
+        "10. Security Incidents",
+        "11. Return and Deletion",
+        "12. Audits",
+        "13. International Transfers",
+        "14. AI Processing",
+        "15. Liability",
+        "16. Term",
+        "17. Governing Law",
+        "18. Contact",
+        "Exhibit A - Processing Description",
+        "Exhibit B - Subprocessor Categories"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 2,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 2,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 9,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 2,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 644,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": []
+    },
+    {
+      "route": "/legal/privacy-policy?tenant=zippycorp",
+      "status": 200,
+      "finalPath": "/legal/privacy-policy",
+      "observedMs": 2026,
+      "mainVisible": false,
+      "observedNetworkIdle": true,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "Privacy Policy",
+        "1. Who We Are",
+        "2. Who This Policy Covers",
+        "3. Who Is the \"Controller\"",
+        "4. Personal Information We Collect",
+        "5. How We Use Personal Information",
+        "6. How We Share Personal Information",
+        "7. What Is Different by Role",
+        "8. Artificial Intelligence",
+        "9. Cookies and Similar Technologies",
+        "10. Retention",
+        "11. Security",
+        "12. Your Rights",
+        "13. Children",
+        "14. International Users",
+        "15. Changes",
+        "16. Contact"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 26,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 8,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 15,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 12,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 426,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 8,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 7,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 16,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 12,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 0,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": []
+    },
+    {
+      "route": "/legal/tenant-terms?tenant=zippycorp",
+      "status": 200,
+      "finalPath": "/legal/tenant-terms",
+      "observedMs": 2632,
+      "mainVisible": false,
+      "observedNetworkIdle": true,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "Tenant Terms of Service",
+        "1. Agreement",
+        "2. The Service",
+        "3. Accounts, Seats, and Tenant Isolation",
+        "4. Fees, Trials, and Taxes",
+        "5. Your Content and Customer Data",
+        "6. Your Responsibilities",
+        "7. Artificial Intelligence",
+        "8. Branding and Your Public Applicant Portal",
+        "9. Integrations and Third Parties",
+        "10. Acceptable Use and Prohibited Data",
+        "11. Security and Availability",
+        "12. Confidentiality",
+        "13. Intellectual Property",
+        "14. Term, Cancellation, and Data Return",
+        "15. Disclaimers",
+        "16. Limitation of Liability",
+        "17. Indemnification",
+        "18. Insurance and Compliance",
+        "19. Changes to These Terms",
+        "20. Assignment; Future BrassHR Entity",
+        "21. Governing Law",
+        "22. General",
+        "23. Contact"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 34,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 11,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 383,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": []
+    },
+    {
+      "route": "/legal/worker-terms?tenant=zippycorp",
+      "status": 200,
+      "finalPath": "/legal/worker-terms",
+      "observedMs": 2104,
+      "mainVisible": false,
+      "observedNetworkIdle": true,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "BrassHR Applicant / Candidate Terms and Conditions",
+        "1. Acceptance of These Terms",
+        "2. Who These Terms Are Between",
+        "3. Eligibility",
+        "4. Account Registration",
+        "5. Information, Documents, and Credentials You Submit",
+        "6. How Your Information Is Used and Shared",
+        "7. Background Checks, Drug Screens, and Other Authorizations",
+        "8. Electronic Signatures and Communications",
+        "9. No Guarantee of Employment",
+        "10. Acceptable Use",
+        "11. Intellectual Property",
+        "12. Privacy and Records",
+        "13. Third-Party Services",
+        "14. Account Closure and Application Withdrawal",
+        "15. Disclaimers",
+        "16. Limitation of Liability",
+        "17. Indemnification",
+        "18. Changes to These Terms",
+        "19. Governing Law and Disputes",
+        "20. Assignment; Future BrassHR Entity",
+        "21. General",
+        "22. Contact"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 39,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 44,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 386,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 3,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": []
+    },
+    {
+      "route": "/tenant-host-not-found",
+      "status": 200,
+      "finalPath": "/tenant-host-not-found",
+      "observedMs": 10304,
+      "mainVisible": true,
+      "observedNetworkIdle": false,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 27,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 21,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 32,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 729,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 20,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 20,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 19,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 22,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 22,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 20,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": [
+        "/"
+      ]
+    },
+    {
+      "route": "/tenant-onboarding/link-error",
+      "status": 200,
+      "finalPath": "/tenant-onboarding/link-error",
+      "observedMs": 3408,
+      "mainVisible": true,
+      "observedNetworkIdle": false,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "This setup link is invalid"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 56,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 38,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 526,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": [
+        "/login"
+      ]
+    },
+    {
+      "route": "/signup/waitlist",
+      "status": 200,
+      "finalPath": "/signup/waitlist",
+      "observedMs": 2335,
+      "mainVisible": true,
+      "observedNetworkIdle": false,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "Thanks for signing up"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 35,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 33,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 20,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 22,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 18,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 20,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 365,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 18,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 18,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 19,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 17,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": [
+        "/"
+      ]
+    },
+    {
+      "route": "/jobs/caf41a61-5d7a-4d70-8c18-9796cdcbb4d5?tenant=zippycorp",
+      "status": 200,
+      "finalPath": "/jobs/caf41a61-5d7a-4d70-8c18-9796cdcbb4d5",
+      "observedMs": 2491,
+      "mainVisible": true,
+      "observedNetworkIdle": false,
+      "contentWaitComplete": true,
+      "login": 0,
+      "headings": [
+        "QA-TEST Roundfourteen Caremote Health",
+        "Job summary",
+        "Ready to apply?",
+        "Share this job"
+      ],
+      "loading": [],
+      "deniedOrMissing": false,
+      "requests": [
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 24,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 38,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-branding",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 364,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 5,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 4,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        },
+        {
+          "path": "/api/tenant-favicon",
+          "view": null,
+          "tab": null,
+          "status": 200,
+          "ms": 6,
+          "failed": null
+        }
+      ],
+      "pending": [],
+      "errors": [],
+      "links": [
+        "/jobs?tenant=zippycorp",
+        "/apply?tenant=zippycorp&job_token=caf41a61-5d7a-4d70-8c18-9796cdcbb4d5"
+      ]
+    }
+  ],
+  "excluded": "Expired-session 401 samples and the pre-fix single-route harness sample of / are excluded."
+}

@@ -12,3 +12,6 @@ No remaining Supabase policy/index notice is represented as fixed by this schedu
 
 The current source delta review covers all 67 historical tab surfaces: 45 unchanged since #437 and 22 reviewed cache/state/fetch or integration changes. current-tab-delta-review.json records current normalized fingerprints, existing dispositions and per-surface review limits. This source review does not certify positive role scenarios or workflow mutations.
 
+
+Eleven public cases (jobs, careers alias, published job detail, five legal pages and three error/waitlist surfaces) returned HTTP 200 without page errors or remaining loaders. The job-detail route used its observed public token. The harness now preserves single-item route lists instead of indexing a scalar string; its initial incorrect root-page probe is excluded. Together with existing Admin cases and targeted rechecks, 179 cases map to 126 distinct page routes. current-route-runtime-coverage.json lists every one of the 218 page routes and its observation or remaining fixture/role requirement; all 437 handlers have source dependency inventory, not comprehensive functional certification.
+

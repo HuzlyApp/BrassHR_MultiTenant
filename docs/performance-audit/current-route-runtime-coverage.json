@@ -1,0 +1,3593 @@
+{
+  "sourceCommit": "b1867c31",
+  "deploymentForPublicProbes": "4b0ec48fff5070a7fd5673438de7e0b909584c5a",
+  "note": "Route matching uses static precedence then dynamic patterns. Observations do not prove every role, mutation or latency target. The 159 Admin pass began on the preceding staging base; targeted/public probes used #455 or preceding #454 as recorded in runtime evidence.",
+  "pages": 218,
+  "pagesWithObservations": 126,
+  "probeCases": 179,
+  "handlersSourceInventoried": 437,
+  "routes": [
+    {
+      "file": "app/admin_recruiter/account/page.tsx",
+      "route": "/admin_recruiter/account",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/account",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/account/[tab]/page.tsx",
+      "route": "/admin_recruiter/account/[tab]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/account/personal",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/account/account-security",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/account/notifications",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/account/call",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/account/integrations",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/account/account-settings",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/account/security",
+          "status": null,
+          "navigationError": true,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": null
+        },
+        {
+          "source": "admin-targeted",
+          "path": "/admin_recruiter/account/security",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/advanced-detail/[id]/page.tsx",
+      "route": "/admin_recruiter/advanced-detail/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/advanced-detail/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": true,
+          "headingsObserved": true,
+          "contentWaitComplete": false
+        },
+        {
+          "source": "admin-targeted",
+          "path": "/admin_recruiter/advanced-detail/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/advanced-search/page.tsx",
+      "route": "/admin_recruiter/advanced-search",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/advanced-search",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/advanced-search/results/page.tsx",
+      "route": "/admin_recruiter/advanced-search/results",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/advanced-search/results",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/applications/add-candidate/page.tsx",
+      "route": "/admin_recruiter/applications/add-candidate",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/applications/add-candidate",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/applications/ai-analysis/[applicationId]/page.tsx",
+      "route": "/admin_recruiter/applications/ai-analysis/[applicationId]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/applications/ai-analysis/80ef2ffe-58eb-4a5a-a358-427c289a7487",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": true,
+          "headingsObserved": false,
+          "contentWaitComplete": false
+        },
+        {
+          "source": "admin-targeted",
+          "path": "/admin_recruiter/applications/ai-analysis/80ef2ffe-58eb-4a5a-a358-427c289a7487",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/applications/page.tsx",
+      "route": "/admin_recruiter/applications",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/applications",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/applications/review/page.tsx",
+      "route": "/admin_recruiter/applications/review",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/applications/review",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": true,
+          "headingsObserved": true,
+          "contentWaitComplete": false
+        },
+        {
+          "source": "admin-targeted",
+          "path": "/admin_recruiter/applications/review",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/applications/[id]/page.tsx",
+      "route": "/admin_recruiter/applications/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/applications/80ef2ffe-58eb-4a5a-a358-427c289a7487",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/approved/page.tsx",
+      "route": "/admin_recruiter/approved",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/approved",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/approved-pending-conversion/page.tsx",
+      "route": "/admin_recruiter/approved-pending-conversion",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/approved-pending-conversion",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/assignments/page.tsx",
+      "route": "/admin_recruiter/assignments",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/assignments",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/attendance/page.tsx",
+      "route": "/admin_recruiter/attendance",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/attendance",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/calendar/page.tsx",
+      "route": "/admin_recruiter/calendar",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/calendar",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/calendar?tab=recent",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/calendar/shifts/page.tsx",
+      "route": "/admin_recruiter/calendar/shifts",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/calendar/shifts",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/candidates/ai-analysis/[workerId]/page.tsx",
+      "route": "/admin_recruiter/candidates/ai-analysis/[workerId]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/candidates/ai-analysis/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/candidates/page.tsx",
+      "route": "/admin_recruiter/candidates",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/candidates",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/candidates/[workerId]/hire-journey/page.tsx",
+      "route": "/admin_recruiter/candidates/[workerId]/hire-journey",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/candidates/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/hire-journey",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/candidates/[workerId]/page.tsx",
+      "route": "/admin_recruiter/candidates/[workerId]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/candidates/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/candidates/e0e765e2-5781-4d9a-a2d0-bc40d3898b35?tab=overview",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/candidates/e0e765e2-5781-4d9a-a2d0-bc40d3898b35?tab=applications",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/candidates/e0e765e2-5781-4d9a-a2d0-bc40d3898b35?tab=documents",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/candidates/e0e765e2-5781-4d9a-a2d0-bc40d3898b35?tab=activity",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/clients/page.tsx",
+      "route": "/admin_recruiter/clients",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/clients/portal/[view]/page.tsx",
+      "route": "/admin_recruiter/clients/portal/[view]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/portal/staff-requests",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/portal/schedule",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/portal/candidates",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/portal/timesheets",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/portal/assignments",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/portal/invoices",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/portal/reports",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/portal/users-roles",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/portal/audit-log",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/clients/[clientId]/page.tsx",
+      "route": "/admin_recruiter/clients/[clientId]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/clients/76e9c195-3e87-43f3-94b2-db652c48d4dd",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/home/page.tsx",
+      "route": "/admin_recruiter/dashboard/home",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/home",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/onboarding-builder/page.tsx",
+      "route": "/admin_recruiter/dashboard/onboarding-builder",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/onboarding-builder",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/onboarding-flows/page.tsx",
+      "route": "/admin_recruiter/dashboard/onboarding-flows",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/onboarding-flows",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/financial-analytics/page.tsx",
+      "route": "/admin_recruiter/dashboard/overview/financial-analytics",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/overview/financial-analytics",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/operational-insights/page.tsx",
+      "route": "/admin_recruiter/dashboard/overview/operational-insights",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/overview/operational-insights",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/page.tsx",
+      "route": "/admin_recruiter/dashboard/overview",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/overview",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/recruitment-analytics/page.tsx",
+      "route": "/admin_recruiter/dashboard/overview/recruitment-analytics",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/overview/recruitment-analytics",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/overview/workforce-analytics/page.tsx",
+      "route": "/admin_recruiter/dashboard/overview/workforce-analytics",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/overview/workforce-analytics",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/page.tsx",
+      "route": "/admin_recruiter/dashboard",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/templates/page.tsx",
+      "route": "/admin_recruiter/dashboard/templates",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/templates",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/workflow-mappings/page.tsx",
+      "route": "/admin_recruiter/dashboard/workflow-mappings",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/workflow-mappings",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/workflowlibrary/page.tsx",
+      "route": "/admin_recruiter/dashboard/workflowlibrary",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/dashboard/workflowlibrary",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/disapproved/page.tsx",
+      "route": "/admin_recruiter/disapproved",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/disapproved",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/email-templates/page.tsx",
+      "route": "/admin_recruiter/email-templates",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/email-templates",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/facilities/page.tsx",
+      "route": "/admin_recruiter/facilities",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/facilities",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/help-support/page.tsx",
+      "route": "/admin_recruiter/help-support",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/help-support",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/home/page.tsx",
+      "route": "/admin_recruiter/home",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/home",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/jobs/new/page.tsx",
+      "route": "/admin_recruiter/jobs/new",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/jobs/new",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/jobs/page.tsx",
+      "route": "/admin_recruiter/jobs",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/jobs",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/jobs/[id]/edit/page.tsx",
+      "route": "/admin_recruiter/jobs/[id]/edit",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/jobs/8f723538-299b-40c4-98f7-da94a67f978d/edit",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/jobs/[id]/page.tsx",
+      "route": "/admin_recruiter/jobs/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/jobs/8f723538-299b-40c4-98f7-da94a67f978d",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": true,
+          "headingsObserved": false,
+          "contentWaitComplete": false
+        },
+        {
+          "source": "admin-targeted",
+          "path": "/admin_recruiter/jobs/8f723538-299b-40c4-98f7-da94a67f978d",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/launch-pad/page.tsx",
+      "route": "/admin_recruiter/launch-pad",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/launch-pad",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/legal-documents/page.tsx",
+      "route": "/admin_recruiter/legal-documents",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/legal-documents",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/mail/compose/page.tsx",
+      "route": "/admin_recruiter/mail/compose",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/mail/compose",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/mail/page.tsx",
+      "route": "/admin_recruiter/mail",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/mail",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/managers/page.tsx",
+      "route": "/admin_recruiter/managers",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/managers",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/messages/page.tsx",
+      "route": "/admin_recruiter/messages",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/messages",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/messages?tab=group",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/messages?tab=support",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/messages/[conversationId]/page.tsx",
+      "route": "/admin_recruiter/messages/[conversationId]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/messages/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/my-facilities/page.tsx",
+      "route": "/admin_recruiter/my-facilities",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/my-facilities",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/activities/page.tsx",
+      "route": "/admin_recruiter/new/activities",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/activities",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/activities/[id]/page.tsx",
+      "route": "/admin_recruiter/new/activities/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/activities/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/activities/e0e765e2-5781-4d9a-a2d0-bc40d3898b35?tab=calls",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/activities/e0e765e2-5781-4d9a-a2d0-bc40d3898b35?tab=inbox",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/activities/e0e765e2-5781-4d9a-a2d0-bc40d3898b35?tab=interview",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/agreement/[id]/page.tsx",
+      "route": "/admin_recruiter/new/agreement/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/agreement/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/ai-analysis/[id]/page.tsx",
+      "route": "/admin_recruiter/new/ai-analysis/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/ai-analysis/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": true,
+          "headingsObserved": true,
+          "contentWaitComplete": false
+        },
+        {
+          "source": "admin-targeted",
+          "path": "/admin_recruiter/new/ai-analysis/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/applicants/page.tsx",
+      "route": "/admin_recruiter/new/applicants",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/applicants",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/applications/[id]/page.tsx",
+      "route": "/admin_recruiter/new/applications/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/applications/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/attachments/page.tsx",
+      "route": "/admin_recruiter/new/attachments",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/attachments",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/attachments/[id]/page.tsx",
+      "route": "/admin_recruiter/new/attachments/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/attachments/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/authorization/page.tsx",
+      "route": "/admin_recruiter/new/authorization",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/authorization",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/authorization/[id]/page.tsx",
+      "route": "/admin_recruiter/new/authorization/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/authorization/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/checklist/page.tsx",
+      "route": "/admin_recruiter/new/checklist",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/checklist",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/checklist/[id]/page.tsx",
+      "route": "/admin_recruiter/new/checklist/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/checklist/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/facility-assignments/page.tsx",
+      "route": "/admin_recruiter/new/facility-assignments",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/facility-assignments",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/facility-assignments/[id]/page.tsx",
+      "route": "/admin_recruiter/new/facility-assignments/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/facility-assignments/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/final-approval/[id]/page.tsx",
+      "route": "/admin_recruiter/new/final-approval/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/final-approval/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/history/page.tsx",
+      "route": "/admin_recruiter/new/history",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/history",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/history/[id]/page.tsx",
+      "route": "/admin_recruiter/new/history/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/history/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": true,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/licenses/[id]/page.tsx",
+      "route": "/admin_recruiter/new/licenses/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/licenses/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/onboard-applicant/[id]/page.tsx",
+      "route": "/admin_recruiter/new/onboard-applicant/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/onboard-applicant/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/page.tsx",
+      "route": "/admin_recruiter/new",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/post-hire/[id]/page.tsx",
+      "route": "/admin_recruiter/new/post-hire/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/post-hire/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/pre-hire/[id]/page.tsx",
+      "route": "/admin_recruiter/new/pre-hire/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/pre-hire/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/notes/page.tsx",
+      "route": "/admin_recruiter/new/profile/notes",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/profile/notes",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-targeted",
+          "path": "/admin_recruiter/new/profile/notes",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/notes/[id]/page.tsx",
+      "route": "/admin_recruiter/new/profile/notes/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/profile/notes/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/page.tsx",
+      "route": "/admin_recruiter/new/profile",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/profile",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/resume/page.tsx",
+      "route": "/admin_recruiter/new/profile/resume",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/profile/resume",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-targeted",
+          "path": "/admin_recruiter/new/profile/resume",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/resume/[id]/page.tsx",
+      "route": "/admin_recruiter/new/profile/resume/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/profile/resume/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/[id]/page.tsx",
+      "route": "/admin_recruiter/new/profile/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/profile/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/skill-assessments/page.tsx",
+      "route": "/admin_recruiter/new/skill-assessments",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/skill-assessments",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/new/skill-assessments/[id]/page.tsx",
+      "route": "/admin_recruiter/new/skill-assessments/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/new/skill-assessments/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/notifications/page.tsx",
+      "route": "/admin_recruiter/notifications",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/notifications",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/page.tsx",
+      "route": "/admin_recruiter",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/admin_recruiter/pending/page.tsx",
+      "route": "/admin_recruiter/pending",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/pending",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/pre-approval/page.tsx",
+      "route": "/admin_recruiter/pre-approval",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/pre-approval",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/reports/page.tsx",
+      "route": "/admin_recruiter/reports",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/reports",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/reports/team-productivity/employees/[employeeId]/page.tsx",
+      "route": "/admin_recruiter/reports/team-productivity/employees/[employeeId]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/reports/team-productivity/employees/cfb6b6da-8928-4909-bc5f-3773a867780d",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/reports/team-productivity/page.tsx",
+      "route": "/admin_recruiter/reports/team-productivity",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/reports/team-productivity",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/scheduling/page.tsx",
+      "route": "/admin_recruiter/scheduling",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/scheduling",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/scheduling/requests/page.tsx",
+      "route": "/admin_recruiter/scheduling/requests",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/scheduling/requests",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/scheduling/who-is-off/page.tsx",
+      "route": "/admin_recruiter/scheduling/who-is-off",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/scheduling/who-is-off",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/settings/assessment/[professionId]/page.tsx",
+      "route": "/admin_recruiter/settings/assessment/[professionId]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/assessment/93395207-6056-4dbd-9a07-d9879e57c837",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/settings/page.tsx",
+      "route": "/admin_recruiter/settings",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/settings/profession/[id]/page.tsx",
+      "route": "/admin_recruiter/settings/profession/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/profession/93395207-6056-4dbd-9a07-d9879e57c837",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/settings/reports/page.tsx",
+      "route": "/admin_recruiter/settings/reports",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/reports",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/settings/reports/[...slug]/page.tsx",
+      "route": "/admin_recruiter/settings/reports/[...slug]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/reports/team-productivity",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/settings/roles/new/page.tsx",
+      "route": "/admin_recruiter/settings/roles/new",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/roles/new",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/settings/roles/success/page.tsx",
+      "route": "/admin_recruiter/settings/roles/success",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/roles/success",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/settings/roles/[roleKey]/page.tsx",
+      "route": "/admin_recruiter/settings/roles/[roleKey]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/roles/admin",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/settings/[section]/page.tsx",
+      "route": "/admin_recruiter/settings/[section]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/company-profile",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/branding",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/call",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/task",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/user-management",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/billing",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/roles",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/departments",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/integrations",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/profession",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/assessment",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/statuses",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": true,
+          "headingsObserved": true,
+          "contentWaitComplete": false
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/templates",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/settings/hiring-theme",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-targeted",
+          "path": "/admin_recruiter/settings/statuses",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/support-tickets/page.tsx",
+      "route": "/admin_recruiter/support-tickets",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/support-tickets",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/template-builder/folder/[folderId]/page.tsx",
+      "route": "/admin_recruiter/template-builder/folder/[folderId]",
+      "disposition": "Source dependency inventory available; representative validated route parameter and role fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/admin_recruiter/template-builder/new/page.tsx",
+      "route": "/admin_recruiter/template-builder/new",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/template-builder/new",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/template-builder/page.tsx",
+      "route": "/admin_recruiter/template-builder",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/template-builder",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/template-builder/[id]/page.tsx",
+      "route": "/admin_recruiter/template-builder/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/template-builder/1949785f-6111-48f7-ad1b-91ecea542d54",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/tickets/departments/page.tsx",
+      "route": "/admin_recruiter/tickets/departments",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/tickets/departments",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/tickets/knowledgebase/page.tsx",
+      "route": "/admin_recruiter/tickets/knowledgebase",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/tickets/knowledgebase",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/tickets/support/page.tsx",
+      "route": "/admin_recruiter/tickets/support",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/tickets/support",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/timesheets/page.tsx",
+      "route": "/admin_recruiter/timesheets",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/timesheets",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/workers/page.tsx",
+      "route": "/admin_recruiter/workers",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/checklist/page.tsx",
+      "route": "/admin_recruiter/workers/[id]/checklist",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/checklist",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/page.tsx",
+      "route": "/admin_recruiter/workers/[id]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/profile/notes/page.tsx",
+      "route": "/admin_recruiter/workers/[id]/profile/notes",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile/notes",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/profile/page.tsx",
+      "route": "/admin_recruiter/workers/[id]/profile",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile?tab=profile",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile?tab=files",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile?tab=skill_assessment",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile?tab=hire",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile?tab=work_history",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile?tab=licenses",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        },
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile?tab=activity",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/profile/resume/page.tsx",
+      "route": "/admin_recruiter/workers/[id]/profile/resume",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workers/e0e765e2-5781-4d9a-a2d0-bc40d3898b35/profile/resume",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/admin_recruiter/workflows/page.tsx",
+      "route": "/admin_recruiter/workflows",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "admin-current",
+          "path": "/admin_recruiter/workflows",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/application/add-references/page.tsx",
+      "route": "/application/add-references",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/add-resume/page.tsx",
+      "route": "/application/add-resume",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/add-resume-v2/page.tsx",
+      "route": "/application/add-resume-v2",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/agreement-signature/page.tsx",
+      "route": "/application/agreement-signature",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/(worker-account)/documents/page.tsx",
+      "route": "/application/applicant-dashboard/documents",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/(worker-account)/licenses/page.tsx",
+      "route": "/application/applicant-dashboard/licenses",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/(worker-account)/profile/page.tsx",
+      "route": "/application/applicant-dashboard/profile",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/applications/page.tsx",
+      "route": "/application/applicant-dashboard/applications",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/group-chat/page.tsx",
+      "route": "/application/applicant-dashboard/group-chat",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/help/page.tsx",
+      "route": "/application/applicant-dashboard/help",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/jobs/page.tsx",
+      "route": "/application/applicant-dashboard/jobs",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/locations/page.tsx",
+      "route": "/application/applicant-dashboard/locations",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/page.tsx",
+      "route": "/application/applicant-dashboard",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/pay/earnings/page.tsx",
+      "route": "/application/applicant-dashboard/pay/earnings",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/pay/page.tsx",
+      "route": "/application/applicant-dashboard/pay",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/pay/payslips/page.tsx",
+      "route": "/application/applicant-dashboard/pay/payslips",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/schedule/page.tsx",
+      "route": "/application/applicant-dashboard/schedule",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/schedule/timesheets/page.tsx",
+      "route": "/application/applicant-dashboard/schedule/timesheets",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/settings/account/page.tsx",
+      "route": "/application/applicant-dashboard/settings/account",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/settings/page.tsx",
+      "route": "/application/applicant-dashboard/settings",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/settings/profile/page.tsx",
+      "route": "/application/applicant-dashboard/settings/profile",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/taskboard/page.tsx",
+      "route": "/application/applicant-dashboard/taskboard",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/tickets/departments/page.tsx",
+      "route": "/application/applicant-dashboard/tickets/departments",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/tickets/knowledgebase/page.tsx",
+      "route": "/application/applicant-dashboard/tickets/knowledgebase",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/applicant-dashboard/tickets/page.tsx",
+      "route": "/application/applicant-dashboard/tickets",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/application-received/page.tsx",
+      "route": "/application/application-received",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/application-status/page.tsx",
+      "route": "/application/application-status",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/application-summary/page.tsx",
+      "route": "/application/application-summary",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/authorizations-documents/page.tsx",
+      "route": "/application/authorizations-documents",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/candidate/account/page.tsx",
+      "route": "/application/candidate/account",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/candidate/applications/page.tsx",
+      "route": "/application/candidate/applications",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/candidate/job-alerts/page.tsx",
+      "route": "/application/candidate/job-alerts",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/candidate/jobs/page.tsx",
+      "route": "/application/candidate/jobs",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/candidate/messages/page.tsx",
+      "route": "/application/candidate/messages",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/candidate/notifications/page.tsx",
+      "route": "/application/candidate/notifications",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/candidate/page.tsx",
+      "route": "/application/candidate",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/candidate/profile/page.tsx",
+      "route": "/application/candidate/profile",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/candidate/resumes/page.tsx",
+      "route": "/application/candidate/resumes",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/collect-extra-files/page.tsx",
+      "route": "/application/collect-extra-files",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/custom-step/[stepKey]/page.tsx",
+      "route": "/application/custom-step/[stepKey]",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/document-received/page.tsx",
+      "route": "/application/document-received",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/e-signature/page.tsx",
+      "route": "/application/e-signature",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/employee-agreement/page.tsx",
+      "route": "/application/employee-agreement",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/firma-sign/page.tsx",
+      "route": "/application/firma-sign",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/home/page.tsx",
+      "route": "/application/home",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/identity-verification/page.tsx",
+      "route": "/application/identity-verification",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/job-screening/page.tsx",
+      "route": "/application/job-screening",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/onboarding/page.tsx",
+      "route": "/application/onboarding",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/parse-resume/page.tsx",
+      "route": "/application/parse-resume",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/post-hire-completion/page.tsx",
+      "route": "/application/post-hire-completion",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/pre-hire-completion/page.tsx",
+      "route": "/application/pre-hire-completion",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/professional-license/page.tsx",
+      "route": "/application/professional-license",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/profile-review/page.tsx",
+      "route": "/application/profile-review",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/reference-review/page.tsx",
+      "route": "/application/reference-review",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/resume-upload-success/page.tsx",
+      "route": "/application/resume-upload-success",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/skill-assessment/page.tsx",
+      "route": "/application/skill-assessment",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/skill-assessment/[category]/page.tsx",
+      "route": "/application/skill-assessment/[category]",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/skill-quiz/[slug]/page.tsx",
+      "route": "/application/skill-quiz/[slug]",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/skills-intro/page.tsx",
+      "route": "/application/skills-intro",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/success/page.tsx",
+      "route": "/application/success",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/terms-and-conditions/page.tsx",
+      "route": "/application/terms-and-conditions",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/upload-19-form/page.tsx",
+      "route": "/application/upload-19-form",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/upload-form/page.tsx",
+      "route": "/application/upload-form",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/application/verification-status/page.tsx",
+      "route": "/application/verification-status",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/apply/page.tsx",
+      "route": "/apply",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/braas-hr/dashboard/onboarding-builder/page.tsx",
+      "route": "/braas-hr/dashboard/onboarding-builder",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/braas-hr/dashboard/onboarding-flows/page.tsx",
+      "route": "/braas-hr/dashboard/onboarding-flows",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/braas-hr/dashboard/page.tsx",
+      "route": "/braas-hr/dashboard",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/braas-hr/dashboard/workflowlibrary/page.tsx",
+      "route": "/braas-hr/dashboard/workflowlibrary",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/candidate-access/page.tsx",
+      "route": "/candidate-access",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/candidate-signin/page.tsx",
+      "route": "/candidate-signin",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/careers/[tenant]/page.tsx",
+      "route": "/careers/[tenant]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/careers/zippycorp",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/forgot/page.tsx",
+      "route": "/forgot",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/godadmin/industry-prompts/page.tsx",
+      "route": "/godadmin/industry-prompts",
+      "disposition": "Source dependency inventory available; positive God Admin session required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/godadmin/industry-prompts/[industryKey]/page.tsx",
+      "route": "/godadmin/industry-prompts/[industryKey]",
+      "disposition": "Source dependency inventory available; positive God Admin session required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/godadmin/page.tsx",
+      "route": "/godadmin",
+      "disposition": "Source dependency inventory available; positive God Admin session required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/godadmin/prompt-catalog/page.tsx",
+      "route": "/godadmin/prompt-catalog",
+      "disposition": "Source dependency inventory available; positive God Admin session required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/godadmin/service-area/page.tsx",
+      "route": "/godadmin/service-area",
+      "disposition": "Source dependency inventory available; positive God Admin session required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/godadmin/tenants/page.tsx",
+      "route": "/godadmin/tenants",
+      "disposition": "Source dependency inventory available; positive God Admin session required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/jobs/page.tsx",
+      "route": "/jobs",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/jobs?tenant=zippycorp",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/jobs/[token]/page.tsx",
+      "route": "/jobs/[token]",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public-job-detail",
+          "path": "/jobs/caf41a61-5d7a-4d70-8c18-9796cdcbb4d5?tenant=zippycorp",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/legal/applicant-terms/page.tsx",
+      "route": "/legal/applicant-terms",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/legal/applicant-terms?tenant=zippycorp",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/legal/data-processing-addendum/page.tsx",
+      "route": "/legal/data-processing-addendum",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/legal/data-processing-addendum?tenant=zippycorp",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/legal/privacy-policy/page.tsx",
+      "route": "/legal/privacy-policy",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/legal/privacy-policy?tenant=zippycorp",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/legal/tenant-terms/page.tsx",
+      "route": "/legal/tenant-terms",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/legal/tenant-terms?tenant=zippycorp",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/legal/worker-terms/page.tsx",
+      "route": "/legal/worker-terms",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/legal/worker-terms?tenant=zippycorp",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/legal/[documentKey]/page.tsx",
+      "route": "/legal/[documentKey]",
+      "disposition": "Source dependency inventory available; representative validated route parameter and role fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/login/page.tsx",
+      "route": "/login",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/page.tsx",
+      "route": "/",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/reset-password/page.tsx",
+      "route": "/reset-password",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/set-password/page.tsx",
+      "route": "/set-password",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/signin/page.tsx",
+      "route": "/signin",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/signup/page.tsx",
+      "route": "/signup",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/signup/prepare-workspace/page.tsx",
+      "route": "/signup/prepare-workspace",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/signup/waitlist/page.tsx",
+      "route": "/signup/waitlist",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/signup/waitlist",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/tenant-host-not-found/page.tsx",
+      "route": "/tenant-host-not-found",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/tenant-host-not-found",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": false,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/tenant-onboarding/link-error/page.tsx",
+      "route": "/tenant-onboarding/link-error",
+      "disposition": "Read-only browser observation available; inspect samples, redirects, content and access denials. Not a complete interaction or role certification.",
+      "observations": [
+        {
+          "source": "public",
+          "path": "/tenant-onboarding/link-error",
+          "status": 200,
+          "navigationError": false,
+          "pageErrors": 0,
+          "login": false,
+          "deniedOrMissing": false,
+          "visibleLoadingObserved": false,
+          "headingsObserved": true,
+          "contentWaitComplete": true
+        }
+      ]
+    },
+    {
+      "file": "app/tenant-onboarding/page.tsx",
+      "route": "/tenant-onboarding",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    },
+    {
+      "file": "app/worker-onboarding/page.tsx",
+      "route": "/worker-onboarding",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/worker-signin/page.tsx",
+      "route": "/worker-signin",
+      "disposition": "Source dependency inventory available; positive applicant/worker session and suitable workflow fixture required for runtime acceptance.",
+      "observations": []
+    },
+    {
+      "file": "app/your-trial/page.tsx",
+      "route": "/your-trial",
+      "disposition": "Source dependency inventory available; read-only and interaction runtime acceptance remains open.",
+      "observations": []
+    }
+  ]
+}

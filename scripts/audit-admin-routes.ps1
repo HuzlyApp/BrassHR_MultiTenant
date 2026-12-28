@@ -2,7 +2,7 @@ param([int]$Start = 0, [int]$Count = 1000, [ValidateRange(1, 10)][int]$BatchSize
 $ErrorActionPreference = 'Stop'
 $auditRoot = (Get-Location).Path
 $inventory = Get-Content -LiteralPath (Join-Path $auditRoot 'docs/performance-audit/current-route-source-evidence.json') -Raw | ConvertFrom-Json
-$routeList = if ($RouteFile) { @(Get-Content -LiteralPath (Join-Path $auditRoot $RouteFile) -Raw | ConvertFrom-Json) } else { @($inventory.routes | Where-Object { $_.kind -eq 'page' -and $_.route.StartsWith('/admin_recruiter/') -and !$_.route.Contains('[') } | ForEach-Object { $_.route } | Sort-Object -Unique) }
+$routeList = @(if ($RouteFile) { @(Get-Content -LiteralPath (Join-Path $auditRoot $RouteFile) -Raw | ConvertFrom-Json) } else { @($inventory.routes | Where-Object { $_.kind -eq 'page' -and $_.route.StartsWith('/admin_recruiter/') -and !$_.route.Contains('[') } | ForEach-Object { $_.route } | Sort-Object -Unique) })
 $outputPath = Join-Path $auditRoot $OutputFile
 for ($index = $Start; $index -lt [Math]::Min($routeList.Count, $Start + $Count); $index += $BatchSize) {
   $batchEnd = [Math]::Min($routeList.Count, [Math]::Min($Start + $Count, $index + $BatchSize))
