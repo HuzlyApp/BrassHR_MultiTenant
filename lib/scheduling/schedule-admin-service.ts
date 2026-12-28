@@ -129,23 +129,35 @@ export async function loadWorkerAvailability(
     .maybeSingle();
   const offWorkerIds = [...new Set([workerId, workerRow?.candidate_id].filter((v): v is string => Boolean(v)))];
 
-  let timeOffRes = await supabase
+  type WorkerTimeOffRow = {
+    id: string;
+    off_type?: string | null;
+    start_date: string;
+    end_date: string;
+    all_day?: boolean | null;
+    start_time?: string | null;
+    end_time?: string | null;
+  };
+  const primaryRes = await supabase
     .from("worker_time_off")
     .select("id, off_type, start_date, end_date, all_day, start_time, end_time")
     .eq("tenant_id", tenantId)
     .in("worker_id", offWorkerIds)
     .order("start_date", { ascending: true })
     .limit(50);
-  if (timeOffRes.error && /all_day|start_time|end_time|does not exist|schema cache/i.test(timeOffRes.error.message)) {
-    timeOffRes = await supabase
+  let timeOff = primaryRes.data as WorkerTimeOffRow[] | null;
+  let timeOffError = primaryRes.error;
+  if (timeOffError && /all_day|start_time|end_time|does not exist|schema cache/i.test(timeOffError.message)) {
+    const fallbackRes = await supabase
       .from("worker_time_off")
       .select("id, off_type, start_date, end_date")
       .eq("tenant_id", tenantId)
       .in("worker_id", offWorkerIds)
       .order("start_date", { ascending: true })
       .limit(50);
+    timeOff = fallbackRes.data as WorkerTimeOffRow[] | null;
+    timeOffError = fallbackRes.error;
   }
-  const { data: timeOff, error: timeOffError } = timeOffRes;
   if (timeOffError && !/does not exist|schema cache|could not find/i.test(timeOffError.message)) {
     throw timeOffError;
   }

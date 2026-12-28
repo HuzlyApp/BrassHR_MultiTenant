@@ -36,9 +36,42 @@ const BASE_TIME_OFF_COLS =
 const EXTENDED_TIME_OFF_COLS =
   "id,worker_id,facility_id,off_type,start_date,end_date,all_day,start_time,end_time,notes,days,source_request_id,worker!inner(id,first_name,last_name,job_role,department_id),facility(name)";
 
+export type TenantTimeOffRow = {
+  id: string;
+  worker_id: string;
+  facility_id: string | null;
+  off_type: string;
+  start_date: string;
+  end_date: string;
+  all_day?: boolean | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  notes?: string | null;
+  days: number | null;
+  source_request_id?: string | null;
+  worker:
+    | {
+        id?: string;
+        first_name: string | null;
+        last_name: string | null;
+        job_role: string | null;
+        department_id?: string | null;
+      }
+    | Array<{
+        id?: string;
+        first_name: string | null;
+        last_name: string | null;
+        job_role: string | null;
+        department_id?: string | null;
+      }>
+    | null;
+  facility: { name: string | null } | Array<{ name: string | null }> | null;
+};
+
 export function tenantTimeOffQuery(supabase: SupabaseClient, tenantId: string, includePartialColumns = false) {
-  return supabase.from("worker_time_off").select(
-    includePartialColumns ? EXTENDED_TIME_OFF_COLS : BASE_TIME_OFF_COLS,
+  const columns: string = includePartialColumns ? EXTENDED_TIME_OFF_COLS : BASE_TIME_OFF_COLS;
+  return supabase.from("worker_time_off").select<string, TenantTimeOffRow>(
+    columns,
     { count: "exact" },
   ).eq("tenant_id", tenantId).eq("worker.tenant_id", tenantId).eq("facility.tenant_id", tenantId);
 }
