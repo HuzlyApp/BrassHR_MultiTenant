@@ -18,6 +18,9 @@ export type OffType = (typeof OFF_TYPES)[number];
 export type OffRecord = {
   id: string;
   workerId: string;
+  jobId?: string | null;
+  clientName?: string | null;
+  departmentName?: string | null;
   name: string;
   jobRole: string;
   facility: string;
@@ -36,6 +39,7 @@ type WorkerEmbed = {
   first_name: string | null;
   last_name: string | null;
   job_role: string | null;
+  department_id?: string | null;
 };
 
 type FacilityEmbed = {
@@ -156,7 +160,7 @@ export async function GET(req: NextRequest) {
     const [timeOffInitial, { data: facilityData, error: facilityError }, scheduledTimeOff] =
       await Promise.all([
         runTimeOffQuery(true),
-        supabase.from("facility").select("id, name, client_id, clients(tenant_id, archived_at)").eq("tenant_id", scope.tenantId).eq("clients.tenant_id", scope.tenantId).is("archived_at", null).order("name", { ascending: true }),
+        supabase.from("facility").select("id, name, client_id, clients(company_name, tenant_id, archived_at)").eq("tenant_id", scope.tenantId).eq("clients.tenant_id", scope.tenantId).is("archived_at", null).order("name", { ascending: true }),
         loadScheduledTimeOff(supabase, scope.tenantId, startCheck.value, endCheck.value,
           UUID_RE.test(facilityFilter) ? facilityFilter : undefined,
           isOffType(offTypeFilter) ? offTypeFilter : undefined),
@@ -176,34 +180,52 @@ export async function GET(req: NextRequest) {
     if (timeOffError) throw timeOffError;
     if (facilityError) throw facilityError;
 
+    const facilityNameById = new Map<string, string>();
+    const facilityClientNameById = new Map<string, string>();
     const facilities = (facilityData ?? []).filter(facility => {
       if (!isFacilityAllowedByScope(managerScope, String(facility.id))) return false;
       if (!facility.client_id) return true;
-      const client = (Array.isArray(facility.clients) ? facility.clients[0] : facility.clients) as { tenant_id?: string; archived_at?: string | null } | null;
+      const client = (Array.isArray(facility.clients) ? facility.clients[0] : facility.clients) as { company_name?: string | null; tenant_id?: string; archived_at?: string | null } | null;
       return client?.tenant_id === scope.tenantId && !client.archived_at;
-    }).map((facility) => ({
-      id: String(facility.id),
-      name: facility.name?.trim() || "Facility",
-    }));
+    }).map((facility) => {
+      const id = String(facility.id);
+      const name = facility.name?.trim() || "Facility";
+      const client = (Array.isArray(facility.clients) ? facility.clients[0] : facility.clients) as { company_name?: string | null } | null;
+      facilityNameById.set(id, name);
+      if (client?.company_name?.trim()) {
+        facilityClientNameById.set(id, client.company_name.trim());
+      }
+      return { id, name };
+    });
 
     const approvedRows = (timeOffData ?? []) as TimeOffRow[];
     const scheduledRows = scheduledTimeOff.filter((shift) => !approvedRows.some((leave) =>
       leave.worker_id === shift.worker_id && leave.off_type === shift.off_type &&
       leave.start_date <= shift.start_date && leave.end_date >= shift.end_date));
-    const records = ([...approvedRows, ...scheduledRows] as TimeOffRow[])
-      .map((row) => {
+    const deptIdSet = new Set<string>();
+    const workerDepartmentIdByWorkerId = new Map<string, string>();
+    const records: OffRecord[] = ([...approvedRows, ...scheduledRows] as TimeOffRow[])
+      .map((row): OffRecord => {
         const worker = one(row.worker);
         const facility = one(row.facility);
         const offType = isOffType(row.off_type) ? row.off_type : "Regular Off";
         const startDate = String(row.start_date).slice(0, 10);
         const endDate = String(row.end_date).slice(0, 10);
+        const facilityIdStr = row.facility_id ? String(row.facility_id) : null;
+        if (worker?.department_id) {
+          deptIdSet.add(String(worker.department_id));
+          workerDepartmentIdByWorkerId.set(String(row.worker_id), String(worker.department_id));
+        }
         return {
           id: String(row.id),
           workerId: String(row.worker_id),
+          jobId: null,
+          clientName: facilityIdStr ? (facilityClientNameById.get(facilityIdStr) ?? null) : null,
+          departmentName: null,
           name: workerName(worker),
           jobRole: worker?.job_role?.trim() || "—",
           facility: facility?.name?.trim() || "—",
-          facilityId: row.facility_id ? String(row.facility_id) : null,
+          facilityId: facilityIdStr,
           offType,
           startDate,
           endDate,
@@ -212,7 +234,7 @@ export async function GET(req: NextRequest) {
           endTime: row.end_time ? String(row.end_time).slice(0, 5) : null,
           notes: row.notes ?? null,
           days: inclusiveDays(startDate, endDate, row.days),
-        } satisfies OffRecord;
+        };
       })
       .filter((record) => {
         if (managerScope.isScoped && record.facilityId && !isFacilityAllowedByScope(managerScope, record.facilityId)) {
@@ -224,9 +246,250 @@ export async function GET(req: NextRequest) {
 
     const total = records.length;
     const startIndex = (page - 1) * limit;
+    const pageRecords = records.slice(startIndex, startIndex + limit);
+
+    if (pageRecords.length > 0) {
+      const workerIds = [...new Set(pageRecords.map((record) => record.workerId).filter(Boolean))];
+      const [appsRes, workerAuthRes, empWorkersRes] = await Promise.all([
+        supabase
+          .from("job_applications")
+          .select("worker_id, job_requisition_id, created_at, job_requisitions(msp_client)")
+          .eq("tenant_id", scope.tenantId)
+          .in("worker_id", workerIds)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("worker")
+          .select("id, user_id")
+          .eq("tenant_id", scope.tenantId)
+          .in("id", workerIds),
+        supabase
+          .from("workers")
+          .select("id, candidate_id, department")
+          .eq("tenant_id", scope.tenantId)
+          .in("candidate_id", workerIds),
+      ]);
+
+      const jobIdByWorker = new Map<string, string>();
+      const mspClientByWorker = new Map<string, string>();
+      for (const app of (appsRes.data ?? []) as Array<{
+        worker_id?: string | null;
+        job_requisition_id?: string | null;
+        job_requisitions?: { msp_client?: string | null } | Array<{ msp_client?: string | null }> | null;
+      }>) {
+        if (app.worker_id && app.job_requisition_id && !jobIdByWorker.has(app.worker_id)) {
+          jobIdByWorker.set(String(app.worker_id), String(app.job_requisition_id));
+        }
+        const jobReq = Array.isArray(app.job_requisitions) ? app.job_requisitions[0] : app.job_requisitions;
+        if (app.worker_id && jobReq?.msp_client?.trim() && !mspClientByWorker.has(app.worker_id)) {
+          mspClientByWorker.set(String(app.worker_id), jobReq.msp_client.trim());
+        }
+      }
+
+      const workerIdByKey = new Map<string, string>();
+      for (const wid of workerIds) {
+        workerIdByKey.set(wid, wid);
+      }
+      for (const w of (workerAuthRes.data ?? []) as Array<{ id?: string | null; user_id?: string | null }>) {
+        if (w.id && w.user_id) {
+          workerIdByKey.set(String(w.user_id), String(w.id));
+        }
+      }
+
+      const empByCandidate = new Map<string, { id?: string | null; department?: string | null }>();
+      const empIds: string[] = [];
+      for (const w of (empWorkersRes.data ?? []) as Array<{
+        id?: string | null;
+        candidate_id?: string | null;
+        department?: string | null;
+      }>) {
+        if (w.id) empIds.push(String(w.id));
+        if (w.candidate_id) {
+          if (!empByCandidate.has(w.candidate_id)) empByCandidate.set(String(w.candidate_id), w);
+          if (w.id) workerIdByKey.set(String(w.id), String(w.candidate_id));
+        }
+      }
+
+      const assignmentWorkerKeys = [...new Set(workerIdByKey.keys())];
+      const empLookupIds = [...new Set([...empIds, ...workerIds])];
+
+      const [shiftAssignmentsRes, scheduleShiftsRes, fpApplicantRes, fpWorkerRes] = await Promise.all([
+        supabase
+          .from("worker_shift_assignments")
+          .select("worker_id, shift_id, facility_id, client_id, status, assigned_at")
+          .eq("tenant_id", scope.tenantId)
+          .in("worker_id", assignmentWorkerKeys)
+          .neq("status", "cancelled")
+          .order("assigned_at", { ascending: false }),
+        empLookupIds.length > 0
+          ? supabase
+              .from("employee_schedule_shifts")
+              .select("worker_id, facility_id, department_id, work_date")
+              .eq("tenant_id", scope.tenantId)
+              .in("worker_id", empLookupIds)
+              .not("facility_id", "is", null)
+              .order("work_date", { ascending: false })
+              .limit(500)
+          : Promise.resolve({ data: [] as unknown[], error: null }),
+        supabase
+          .from("facility_people")
+          .select("applicant_id, facility_id")
+          .eq("tenant_id", scope.tenantId)
+          .in("applicant_id", workerIds),
+        empLookupIds.length > 0
+          ? supabase
+              .from("facility_people")
+              .select("worker_id, facility_id")
+              .eq("tenant_id", scope.tenantId)
+              .in("worker_id", empLookupIds)
+          : Promise.resolve({ data: [] as unknown[], error: null }),
+      ]);
+
+      type AssignmentRow = {
+        worker_id?: string | null;
+        shift_id?: string | null;
+        facility_id?: string | null;
+        client_id?: string | null;
+        status?: string | null;
+      };
+      const rawAssignments = ((shiftAssignmentsRes.error ? [] : shiftAssignmentsRes.data) ?? []) as AssignmentRow[];
+      const orderedAssignments = [
+        ...rawAssignments.filter((row) => String(row.status ?? "").toLowerCase() !== "ended"),
+        ...rawAssignments.filter((row) => String(row.status ?? "").toLowerCase() === "ended"),
+      ];
+
+      const shiftIds = [...new Set(orderedAssignments.map((row) => row.shift_id).filter((id): id is string => Boolean(id)))];
+      const shiftById = new Map<string, { facility_id?: string | null; client_id?: string | null; department_id?: string | null }>();
+      if (shiftIds.length > 0) {
+        const { data: shiftRows } = await supabase
+          .from("shifts")
+          .select("id, facility_id, client_id, department_id")
+          .eq("tenant_id", scope.tenantId)
+          .in("id", shiftIds);
+        for (const s of (shiftRows ?? []) as Array<{
+          id?: string | null;
+          facility_id?: string | null;
+          client_id?: string | null;
+          department_id?: string | null;
+        }>) {
+          if (s.id) shiftById.set(String(s.id), s);
+        }
+      }
+
+      const assignedSiteByWorker = new Map<string, { facilityId: string | null; clientId: string | null; departmentId: string | null }>();
+      const extraClientIds = new Set<string>();
+      for (const asg of orderedAssignments) {
+        const mappedWorkerId = asg.worker_id ? workerIdByKey.get(String(asg.worker_id)) : undefined;
+        if (!mappedWorkerId || assignedSiteByWorker.has(mappedWorkerId)) continue;
+        const shift = asg.shift_id ? shiftById.get(String(asg.shift_id)) : undefined;
+        const resolvedFacId = asg.facility_id ? String(asg.facility_id) : shift?.facility_id ? String(shift.facility_id) : null;
+        const resolvedCliId = asg.client_id ? String(asg.client_id) : shift?.client_id ? String(shift.client_id) : null;
+        const resolvedDeptId = shift?.department_id ? String(shift.department_id) : null;
+        if (resolvedFacId || resolvedCliId) {
+          assignedSiteByWorker.set(mappedWorkerId, {
+            facilityId: resolvedFacId,
+            clientId: resolvedCliId,
+            departmentId: resolvedDeptId,
+          });
+          if (resolvedCliId) extraClientIds.add(resolvedCliId);
+          if (resolvedDeptId) deptIdSet.add(resolvedDeptId);
+        }
+      }
+
+      const scheduledSiteByWorker = new Map<string, { facilityId: string; departmentId: string | null }>();
+      for (const sched of ((scheduleShiftsRes.error ? [] : scheduleShiftsRes.data) ?? []) as Array<{
+        worker_id?: string | null;
+        facility_id?: string | null;
+        department_id?: string | null;
+      }>) {
+        const mappedWorkerId = sched.worker_id ? workerIdByKey.get(String(sched.worker_id)) : undefined;
+        if (!mappedWorkerId || !sched.facility_id || scheduledSiteByWorker.has(mappedWorkerId)) continue;
+        const deptId = sched.department_id ? String(sched.department_id) : null;
+        scheduledSiteByWorker.set(mappedWorkerId, { facilityId: String(sched.facility_id), departmentId: deptId });
+        if (deptId) deptIdSet.add(deptId);
+      }
+
+      const facilityByCandidate = new Map<string, string>();
+      for (const fp of (fpApplicantRes.data ?? []) as Array<{ applicant_id?: string | null; facility_id?: string | null }>) {
+        if (fp.applicant_id && fp.facility_id && !facilityByCandidate.has(fp.applicant_id)) {
+          facilityByCandidate.set(String(fp.applicant_id), String(fp.facility_id));
+        }
+      }
+      for (const fp of (fpWorkerRes.data ?? []) as Array<{ worker_id?: string | null; facility_id?: string | null }>) {
+        const mappedWorkerId = fp.worker_id ? workerIdByKey.get(String(fp.worker_id)) : undefined;
+        if (mappedWorkerId && fp.facility_id && !facilityByCandidate.has(mappedWorkerId)) {
+          facilityByCandidate.set(mappedWorkerId, String(fp.facility_id));
+        }
+      }
+
+      const [deptRes, extraClientsRes] = await Promise.all([
+        deptIdSet.size > 0
+          ? supabase.from("departments").select("id, name").eq("tenant_id", scope.tenantId).in("id", [...deptIdSet])
+          : Promise.resolve({ data: [] as unknown[], error: null }),
+        extraClientIds.size > 0
+          ? supabase
+              .from("clients")
+              .select("id, company_name")
+              .eq("tenant_id", scope.tenantId)
+              .is("archived_at", null)
+              .in("id", [...extraClientIds])
+          : Promise.resolve({ data: [] as unknown[], error: null }),
+      ]);
+
+      const departmentNameById = new Map<string, string>();
+      for (const d of (deptRes.data ?? []) as Array<{ id: string; name?: string | null }>) {
+        if (d.name?.trim()) departmentNameById.set(String(d.id), d.name.trim());
+      }
+      const clientNameById = new Map<string, string>();
+      for (const c of (extraClientsRes.data ?? []) as Array<{ id: string; company_name?: string | null }>) {
+        if (c.company_name?.trim()) clientNameById.set(String(c.id), c.company_name.trim());
+      }
+
+      for (const record of pageRecords) {
+        record.jobId = jobIdByWorker.get(record.workerId) ?? null;
+        const emp = empByCandidate.get(record.workerId);
+        const activeAsg = assignedSiteByWorker.get(record.workerId);
+        const recentSched = scheduledSiteByWorker.get(record.workerId);
+        const wDeptId =
+          workerDepartmentIdByWorkerId.get(record.workerId) ??
+          activeAsg?.departmentId ??
+          recentSched?.departmentId ??
+          null;
+        record.departmentName =
+          emp?.department?.trim() ||
+          (wDeptId ? departmentNameById.get(wDeptId) : undefined) ||
+          null;
+
+        if (record.facilityId && facilityNameById.has(record.facilityId)) {
+          record.facility = facilityNameById.get(record.facilityId) ?? record.facility;
+          record.clientName = record.clientName ?? facilityClientNameById.get(record.facilityId) ?? null;
+        } else {
+          const candidates = [
+            activeAsg?.facilityId ?? null,
+            recentSched?.facilityId ?? null,
+            facilityByCandidate.get(record.workerId) ?? null,
+          ];
+          const matchedFacId = candidates.find((fid): fid is string => Boolean(fid && facilityNameById.has(fid))) ?? null;
+          if (matchedFacId) {
+            record.facilityId = matchedFacId;
+            record.facility = facilityNameById.get(matchedFacId) ?? record.facility;
+            record.clientName =
+              facilityClientNameById.get(matchedFacId) ??
+              (activeAsg?.clientId ? clientNameById.get(activeAsg.clientId) ?? null : null);
+          } else {
+            record.facility = "—";
+            if (!record.clientName && activeAsg?.clientId) {
+              record.clientName = clientNameById.get(activeAsg.clientId) ?? null;
+            }
+          }
+        }
+        if (!record.clientName) {
+          record.clientName = mspClientByWorker.get(record.workerId) ?? null;
+        }
+      }
+    }
 
     return NextResponse.json({
-      records: records.slice(startIndex, startIndex + limit),
+      records: pageRecords,
       total,
       page,
       limit,

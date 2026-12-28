@@ -4,11 +4,13 @@ import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useS
 
 import { type CSSProperties, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { ArrowUpDown, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Plus, Search, Users, X } from "lucide-react";
 import toast from "react-hot-toast";
 import DashboardPageLoader from "@/app/admin_recruiter/components/DashboardPageLoader";
 import { ScheduleAddTimeOffModal } from "@/app/admin_recruiter/scheduling/ScheduleAddTimeOffModal";
 import { SchedulingSubNav } from "@/app/admin_recruiter/scheduling/SchedulingSubNav";
+import { adminWorkerProfileHref } from "@/app/admin_recruiter/workers/worker-profile-links";
 import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import { addEasternDays, easternDateString, easternWallClockToDate, formatEastern, startOfEasternDay, startOfEasternWeek } from "@/lib/datetime/eastern";
 import { useModulePermission, useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
@@ -76,6 +78,19 @@ function defaultWeekBounds() {
   };
 }
 
+function offRecordLinks(item: OffRecord, employees: EmployeeScheduleEmployee[]) {
+  const employee = employees.find((emp) => emp.profileId === item.workerId || emp.id === item.workerId);
+  const profileHref = adminWorkerProfileHref(employee?.profileId || item.workerId);
+  const jobId = item.jobId ?? employee?.jobId ?? null;
+  const roleLabel = item.jobRole?.trim() ?? "";
+  const jobHref = jobId
+    ? `/admin_recruiter/jobs/${encodeURIComponent(jobId)}`
+    : roleLabel && roleLabel !== "—"
+      ? `/admin_recruiter/jobs?q=${encodeURIComponent(roleLabel)}`
+      : null;
+  return { profileHref, jobHref };
+}
+
 function offTypeBadge(type: string) {
   switch (type.toLowerCase()) {
     case "vacation":
@@ -108,6 +123,8 @@ function offTypeBadge(type: string) {
   const [denyTargetId, setDenyTargetId] = useState<string | null>(null);
   const [denyNotes, setDenyNotes] = useState("");
   const [openReplacementRequestId, setOpenReplacementRequestId] = useState<string | null>(null);
+  const [approvedView, setApprovedView] = useState<"grouped" | "table">("grouped");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useScreenLoading(true, "WhoIsOffPage.records");
   const [records, setRecords] = useScreenState<OffRecord[]>("WhoIsOffPage.records", [], true);
   const [totalResults, setTotalResults] = useScreenState("WhoIsOffPage.totalResults", 0, true);
@@ -459,6 +476,28 @@ function offTypeBadge(type: string) {
         : String(valB).localeCompare(String(valA));
     });
   }, [records, sortField, sortAsc]);
+
+  const groupedApprovedRecords = useMemo(() => {
+    const groups = new Map<string, OffRecord[]>();
+    for (const item of sortedRecords) {
+      const employee = employees.find((emp) => emp.profileId === item.workerId || emp.id === item.workerId);
+      const locName =
+        item.facility && item.facility !== "—"
+          ? item.facility
+          : "";
+      const cliName = !isSmb
+        ? item.clientName?.trim() || employee?.client?.trim() || ""
+        : "";
+      const groupLabel =
+        cliName && locName
+          ? `${cliName} › ${locName}`
+          : locName || cliName || "No current assignment";
+      const list = groups.get(groupLabel);
+      if (list) list.push(item);
+      else groups.set(groupLabel, [item]);
+    }
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [employees, isSmb, sortedRecords]);
 
   const filterControlClassName =
     "h-[30px] cursor-pointer appearance-none rounded-[8px] border border-[#CBD5E1] bg-white pl-2.5 pr-7 text-[10px] leading-[15px] text-[#0F172A] outline-none transition hover:border-[#94A3B8] focus-visible:border-[color:var(--brand-primary,#012352)]";
@@ -879,17 +918,168 @@ function offTypeBadge(type: string) {
       </div>
 
       <div className="w-full overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white shadow-sm">
-        <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
+          <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-sm font-semibold text-[#0F172A]">Approved time off</h2>
-            <p className="text-xs text-[#64748B]">
-              Recorded leave, scheduled PTO, and approved time-off requests in this range.
-            </p>
+            <span className="text-xs text-[#64748B]">
+              {isSmb ? `grouped by ${siteLabel}` : `grouped by Client › ${siteLabel}`}
+            </span>
           </div>
-          <span className="rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-semibold text-[#475569]">
-            {totalResults} total
-          </span>
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 text-[11px] font-medium">
+              <button
+                type="button"
+                aria-pressed={approvedView === "grouped"}
+                onClick={() => setApprovedView("grouped")}
+                className={`cursor-pointer rounded-[6px] px-2.5 py-1 transition ${
+                  approvedView === "grouped"
+                    ? "bg-white font-semibold text-[#0F172A] shadow-2xs"
+                    : "text-[#64748B] hover:text-[#0F172A]"
+                }`}
+              >
+                Grouped
+              </button>
+              <button
+                type="button"
+                aria-pressed={approvedView === "table"}
+                onClick={() => setApprovedView("table")}
+                className={`cursor-pointer rounded-[6px] px-2.5 py-1 transition ${
+                  approvedView === "table"
+                    ? "bg-white font-semibold text-[#0F172A] shadow-2xs"
+                    : "text-[#64748B] hover:text-[#0F172A]"
+                }`}
+              >
+                Table
+              </button>
+            </div>
+            <span className="rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-semibold text-[#475569]">
+              {totalResults} total
+            </span>
+          </div>
         </div>
+
+        {approvedView === "grouped" ? (
+          <div className="divide-y divide-[#F1F5F9]">
+            {loading ? (
+              <div className="py-12">
+                <DashboardPageLoader />
+              </div>
+            ) : groupedApprovedRecords.length === 0 ? (
+              <p className="px-5 py-12 text-center text-sm text-[#64748B]">
+                No employees are off during this date range.
+              </p>
+            ) : (
+              groupedApprovedRecords.map(([groupLabel, groupItems]) => {
+                const isCollapsed = collapsedGroups[groupLabel] === true;
+                return (
+                  <div key={groupLabel} className="bg-white">
+                    <button
+                      type="button"
+                      aria-expanded={!isCollapsed}
+                      onClick={() =>
+                        setCollapsedGroups((cur) => ({ ...cur, [groupLabel]: !cur[groupLabel] }))
+                      }
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 bg-[#F8FAFC]/70 px-5 py-3 text-left transition hover:bg-[#F1F5F9]/70"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[#0F172A]">
+                        {isCollapsed ? (
+                          <ChevronRight className="h-4 w-4 shrink-0 text-[#64748B]" aria-hidden />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-[#64748B]" aria-hidden />
+                        )}
+                        <span className="truncate">{groupLabel}</span>
+                      </span>
+                      <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[#E2E8F0]/70 px-2 text-xs font-semibold text-[#334155]">
+                        {groupItems.length}
+                      </span>
+                    </button>
+
+                    {!isCollapsed ? (
+                      <div className="divide-y divide-[#F1F5F9] pl-6">
+                        {groupItems.map((item) => {
+                          const { profileHref, jobHref } = offRecordLinks(item, employees);
+                          const dateLabel =
+                            item.endDate && item.endDate !== item.startDate
+                              ? `${formatEastern(item.startDate)} – ${formatEastern(item.endDate)}`
+                              : formatEastern(item.startDate);
+                          const timeWindow =
+                            item.allDay === false && item.startTime && item.endTime
+                              ? shortShiftRange(item.startTime, item.endTime)
+                              : item.allDay === false
+                                ? "part of day"
+                                : null;
+
+                          return (
+                            <div
+                              key={`grp-${item.id}`}
+                              className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                              <div className="min-w-0">
+                                <Link
+                                  href={profileHref}
+                                  className="text-sm font-semibold text-[#0F172A] hover:text-[color:var(--brand-secondary,#012352)] hover:underline"
+                                >
+                                  {item.name}
+                                </Link>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#64748B]">
+                                  {item.departmentName ? (
+                                    <>
+                                      <span>{item.departmentName}</span>
+                                      <span aria-hidden>·</span>
+                                    </>
+                                  ) : null}
+                                  {jobHref ? (
+                                    <Link
+                                      href={jobHref}
+                                      className="font-medium text-[#334155] hover:text-[color:var(--brand-primary,#C59B27)] hover:underline"
+                                    >
+                                      {item.jobRole}
+                                    </Link>
+                                  ) : (
+                                    <span>{item.jobRole}</span>
+                                  )}
+                                  <span aria-hidden>·</span>
+                                  <span>{item.offType}</span>
+                                  <span aria-hidden>·</span>
+                                  <span>{dateLabel}</span>
+                                  {timeWindow ? (
+                                    <>
+                                      <span aria-hidden>·</span>
+                                      <span>{timeWindow}</span>
+                                    </>
+                                  ) : null}
+                                  {item.notes ? (
+                                    <>
+                                      <span aria-hidden>·</span>
+                                      <span>{item.notes}</span>
+                                    </>
+                                  ) : null}
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span
+                                  className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold leading-none ${offTypeBadge(
+                                    item.offType,
+                                  )}`}
+                                >
+                                  {item.offType}
+                                </span>
+                                <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#059669]">
+                                  Approved
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        ) : (
+          <>
         {/* Mobile cards — desktop table unchanged below */}
         <div className="divide-y divide-[#F1F5F9] md:hidden">
           {loading ? (
@@ -901,12 +1091,32 @@ function offTypeBadge(type: string) {
               No employees are off during this date range.
             </p>
           ) : (
-            sortedRecords.map((item) => (
+            sortedRecords.map((item) => {
+              const { profileHref, jobHref } = offRecordLinks(item, employees);
+              return (
               <article key={`mobile-${item.id}`} className="space-y-2 px-4 py-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="truncate text-sm font-semibold text-[#0F172A]">{item.name}</h3>
-                    <p className="mt-0.5 truncate text-xs text-[#475569]">{item.jobRole}</p>
+                    <h3 className="truncate text-sm font-semibold text-[#0F172A]">
+                      <Link
+                        href={profileHref}
+                        className="hover:text-[color:var(--brand-secondary,#012352)] hover:underline"
+                      >
+                        {item.name}
+                      </Link>
+                    </h3>
+                    <p className="mt-0.5 truncate text-xs text-[#475569]">
+                      {jobHref ? (
+                        <Link
+                          href={jobHref}
+                          className="hover:text-[color:var(--brand-primary,#C59B27)] hover:underline"
+                        >
+                          {item.jobRole}
+                        </Link>
+                      ) : (
+                        item.jobRole
+                      )}
+                    </p>
                   </div>
                   <span
                     className={`inline-flex shrink-0 items-center rounded-md px-2.5 py-1 text-xs font-semibold leading-none ${offTypeBadge(
@@ -940,7 +1150,8 @@ function offTypeBadge(type: string) {
                   </div>
                 </dl>
               </article>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -1022,12 +1233,30 @@ function offTypeBadge(type: string) {
                   </td>
                 </tr>
               ) : (
-                sortedRecords.map((item) => (
+                sortedRecords.map((item) => {
+                  const { profileHref, jobHref } = offRecordLinks(item, employees);
+                  return (
                   <tr key={item.id} className="transition-colors hover:bg-[#F8FAFC]/70">
                     <td className="px-5 py-4 font-semibold text-sm text-[#0F172A]">
-                      {item.name}
+                      <Link
+                        href={profileHref}
+                        className="hover:text-[color:var(--brand-secondary,#012352)] hover:underline"
+                      >
+                        {item.name}
+                      </Link>
                     </td>
-                    <td className="px-5 py-4 text-sm text-[#334155]">{item.jobRole}</td>
+                    <td className="px-5 py-4 text-sm text-[#334155]">
+                      {jobHref ? (
+                        <Link
+                          href={jobHref}
+                          className="font-medium text-[#0F172A] hover:text-[color:var(--brand-primary,#C59B27)] hover:underline"
+                        >
+                          {item.jobRole}
+                        </Link>
+                      ) : (
+                        item.jobRole
+                      )}
+                    </td>
                     <td className="px-5 py-4 text-sm text-[#475569]">{item.facility}</td>
                     <td className="px-5 py-4">
                       <span
@@ -1051,11 +1280,14 @@ function offTypeBadge(type: string) {
                       {item.days}
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
+          </>
+        )}
 
         {/* Pagination Footer */}
         <div className="flex flex-col gap-4 border-t border-[#E2E8F0] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
