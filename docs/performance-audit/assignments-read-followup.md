@@ -6,6 +6,9 @@ The preceding Admin route pass observed a 10,678 ms assignments API response. Th
 
 Two held-promise regression tests failed before the fix: list reads did not start during edition lookup, and dependent shift/location reads did not start while an unrelated client query was pending. Both pass after the change. Additional cases preserve tenant filters, active-location selection, shift IDs, empty-shift behavior, edition fallback, optional missing credentials and fatal query errors. All 39 focused assignment/facility/edition tests pass. Changed-source lint has zero errors.
 
-The complete suite and production build/TypeScript are running on this source. The release must remain draft until they pass. Live before/after samples are observations rather than stable usability percentiles; expired-session HTTP 401 samples are excluded.
+Production build and TypeScript passed (425 static pages); the complete suite is running on this source. Keep the release draft until it passes. Three fresh authenticated baseline samples on deployed #455 returned HTTP 200 in 3,088 / 3,121 / 2,915 ms, each 14,869 bytes with three assignments and 19 locations. These replace the single earlier 10.7-second observation for before/after comparison. Expired-session HTTP 401 samples are excluded. Live samples are observations rather than stable usability percentiles.
 
 No remaining Supabase policy/index notice is represented as fixed by this scheduling change. The broader role, RLS/lifecycle, mutation and latency acceptance gaps remain recorded in cache-refresh-followup.md and PR #433.
+
+The current source delta review covers all 67 historical tab surfaces: 45 unchanged since #437 and 22 reviewed cache/state/fetch or integration changes. current-tab-delta-review.json records current normalized fingerprints, existing dispositions and per-surface review limits. This source review does not certify positive role scenarios or workflow mutations.
+

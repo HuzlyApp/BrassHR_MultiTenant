@@ -1,0 +1,546 @@
+{
+  "sourceCommit": "b1867c31",
+  "baselineCommit": "bf8e36ef3e54331a92580a10b858c13a2a0db3bd",
+  "scope": "Current source delta review of all 67 historical tab surfaces; not an all-role interaction or latency certification. Shared/transitive dependencies are inventoried separately.",
+  "surfaces": 67,
+  "changed": 22,
+  "unchanged": 45,
+  "entries": [
+    {
+      "file": "app/admin_recruiter/account/AccountPageClient.tsx",
+      "currentNormalizedSha256": "b4e1d081d265b2c67fe74447493738a326fd9d7d5b48869bbc3d0a94e9ef3fcc",
+      "changedSince437": true,
+      "previousDisposition": "Only the selected account panel mounts; security aliases redirect to the canonical tab.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/account/[tab]/page.tsx",
+      "currentNormalizedSha256": "14216ec171729f8029a7558388f02a9366be8544fc3397140e555a9b584ed45d",
+      "changedSince437": false,
+      "previousDisposition": "Route wrapper passes the selected account slug; imported panel evidence is separate.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/account/components/AccountSettingsBillingPanel.tsx",
+      "currentNormalizedSha256": "3a85cb0d6a529ea20295f4aa802eac8baef55b26823b7f172f11a043b817d568",
+      "changedSince437": false,
+      "previousDisposition": "Billing presentation has no mount-time requests of its own.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/account/components/AccountTabNav.tsx",
+      "currentNormalizedSha256": "2815f07da4607da92c3db1ef3b151a8092e282d2dbbd0225c7234f13bdd04ca4",
+      "changedSince437": false,
+      "previousDisposition": "Navigation only; does not mount inactive account panels.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/applications/AddCandidateModal.tsx",
+      "currentNormalizedSha256": "b13e914a94dccaa5685afddd0f603e2d9a67d347535aaa475529f1195330cced",
+      "changedSince437": false,
+      "previousDisposition": "Closed modal skips state, city and job requests; visible job location lookup is abortable.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/applications/ImportCandidatesModal.tsx",
+      "currentNormalizedSha256": "eb11d921a0584b43aa53153b8cc8842770a4e08b7cb33ed63e26e723501fed95",
+      "changedSince437": false,
+      "previousDisposition": "Open-only debounced paginated search; stale search results are disregarded.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/applications/JobCandidateReviewClient.tsx",
+      "currentNormalizedSha256": "9f748f605a131ca79647b3911f7a7f9f8621347e5195c74e4dfb8106389501f0",
+      "changedSince437": true,
+      "previousDisposition": "Applications summary is projected. Full review profile is retained because its GET can promote workflow status; a smaller read requires isolated lifecycle regression evidence.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/applications/page.tsx",
+      "currentNormalizedSha256": "c8808e269a709008019f8998d84d04e53213fb681704b4b07e215b0cfda4a7fd",
+      "changedSince437": false,
+      "previousDisposition": "Applications route delegates to JobApplicationsClient; wrapper alone does not prove data behavior.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/calendar/components/InterviewsPageClient.tsx",
+      "currentNormalizedSha256": "5bf7d8f5c4b234e45aef8388ef54c163feac66500522cfaa1e76ad50722e06dc",
+      "changedSince437": true,
+      "previousDisposition": "Selected Upcoming or Recent dataset only; tenant-aware cache clears on session reset.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/candidates/[workerId]/CandidateProfileClient.tsx",
+      "currentNormalizedSha256": "f5e25973315e700617dc1a726ad3582998908619a83075cc89586fe3a4c49027",
+      "changedSince437": false,
+      "previousDisposition": "Selected profile projection only; local loading and mutation invalidation preserve navigation.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/candidates/[workerId]/hire-journey/HireJourneyClient.tsx",
+      "currentNormalizedSha256": "b3f87e851c41479fa60c5bf3e16ace9fea080ab0649af50eb2bcef2845e2c5cf",
+      "changedSince437": true,
+      "previousDisposition": "Journey-only profile projection skips documents and activity. Shared phase status supports Pre/Post navigation; visible polling remains for workflow changes.",
+      "deltaReview": "Reviewed cache-backed profile/view/tab state and loading dependencies. Existing journey projection and phase behavior retained; isolated lifecycle mutation verification remains open.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/components/CandidateDetailChrome.tsx",
+      "currentNormalizedSha256": "d8692cc9f085473d4aa5d519b442a941b2904ef5a155d99825b978ddbbdb20ed",
+      "changedSince437": false,
+      "previousDisposition": "Persistent header still needs broad workflow progress from full profile. Further safe server projection remains open.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/components/CandidatesSubTabs.tsx",
+      "currentNormalizedSha256": "6259ad088aa99eb2db16bbbe99bdb44ac2ff7f535dc7fc4cb982f47e878fa74a",
+      "changedSince437": false,
+      "previousDisposition": "Navigation-only subtab component.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/components/DetailedTabs.tsx",
+      "currentNormalizedSha256": "e868a126eecc0066c2f2b9e35462c7c6b0120374ff0220392a35417b18a2c60d",
+      "changedSince437": false,
+      "previousDisposition": "Navigation-only; disabled pipeline widgets no longer fetch.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/components/MailComposeCandidateDropdown.tsx",
+      "currentNormalizedSha256": "78d5833ce8edef5c33a5bc459793edd89cbdf197a37a3cc37b6bd693f6313918",
+      "changedSince437": false,
+      "previousDisposition": "Dropdown filters passed applicant and worker options; it has no independent mount-time requests.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/components/ProfileSubTabs.tsx",
+      "currentNormalizedSha256": "a17d5b4aeccadf16459c21b11564ecdce941a4b8103d20eb770240338fd65404",
+      "changedSince437": false,
+      "previousDisposition": "Navigation-only; records breadcrumb context without loading tab data.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/components/RecruiterTemplateFolderDetail.tsx",
+      "currentNormalizedSha256": "aeaa000d952a9179be8abf904bff2eed730b1d53c3a9b8a9d595a4d0c1b1be85",
+      "changedSince437": false,
+      "previousDisposition": "Folder metadata and template list both support visible folder content; no inactive child panels mount here.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/components/RecruiterTemplatesList.tsx",
+      "currentNormalizedSha256": "3098718c5890d44073efe4e7e24503da5c956671d7cca827894e832cf649e4ee",
+      "changedSince437": true,
+      "previousDisposition": "Template list is requested on mount; folder navigation is read from tenant-scoped local storage, without a second HTTP dataset.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/components/UnderlineTabBar.tsx",
+      "currentNormalizedSha256": "9b0a5ee4f548eae86fa905dab3153e8fcf21dfc4aa27b94355124447d3d4654e",
+      "changedSince437": false,
+      "previousDisposition": "Navigation-only tab bar.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/dashboard/workflows/WorkflowsHubClient.tsx",
+      "currentNormalizedSha256": "4d12211e5b4926fd0689e52a3f11d6062031b85b3369728e9a16d0f97f91099e",
+      "changedSince437": true,
+      "previousDisposition": "Workflow hub uses route-selected children rather than fetching from this wrapper.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/facilities/FacilityRoster.tsx",
+      "currentNormalizedSha256": "ba1229f5fe27db33600aeec0ad52f0a1abfa3031434663e61f66a6ab25d08750",
+      "changedSince437": false,
+      "previousDisposition": "Roster still bundles people and manager/client counts; safe API splitting remains open, retaining fresh authorization checks.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/jobs/page.tsx",
+      "currentNormalizedSha256": "ae71181a3a5eb94067aa950718155ca7b06bd6c3403671f3e78df7516a53c40f",
+      "changedSince437": false,
+      "previousDisposition": "Jobs route wrapper delegates to the jobs client; list and shared counts remain separate source dependencies.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/launch-pad/steps/LogoStepPanel.tsx",
+      "currentNormalizedSha256": "6c31d93f2b567b42604dcd22a5ea51b38d00d6acddff003b78e51d7e15533ffe",
+      "changedSince437": false,
+      "previousDisposition": "Branding is loaded when this launch-pad step mounts; upload requests are user initiated.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/managers/page.tsx",
+      "currentNormalizedSha256": "5cadcc7665f5f8d7e9e28289f700962be45096726b8e836f61f59c631930ba55",
+      "changedSince437": true,
+      "previousDisposition": "Manager status tabs filter an already-loaded list; server-side pagination is a remaining scaling opportunity.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/messages/AdminRecruiterMessagesClient.tsx",
+      "currentNormalizedSha256": "1f24caaf059d02ca6a4fd354667a9b54b20370dabbd60824a1d6337440b906da",
+      "changedSince437": true,
+      "previousDisposition": "Worker, Group and Support requests are enabled only for the active section; obsolete group/support requests abort.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/my-facilities/FacilityPersonProfile.tsx",
+      "currentNormalizedSha256": "f7d77ea583f668b5ea44b6906a88279160c6386f1da29f1fb7e16a44c98435a3",
+      "changedSince437": false,
+      "previousDisposition": "Profile, Resume and Documents sections request only their projection; each refresh rechecks roster authorization.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/activities/[id]/page.tsx",
+      "currentNormalizedSha256": "1c8ee93b2c3e1ce0e34c4559e297f0b7ab922205c3cdb2d8e9d9ed2d0c4b017a",
+      "changedSince437": true,
+      "previousDisposition": "Active Calls, Inbox or Interview view only; call logs load for Recent Logs; header omits resume work.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/agreement/[id]/page.tsx",
+      "currentNormalizedSha256": "365061d0e28a3e8395e9aa2c6ef4f4804d045d9219037c6b9eb7cf07c6cc4fa7",
+      "changedSince437": false,
+      "previousDisposition": "Agreement page requires signed agreement data on its visible surface; broad profile dependency remains.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/ai-analysis/[id]/page.tsx",
+      "currentNormalizedSha256": "48bfad88e559ea3ee3201e20ce6f35c6a5df753c1b5a4cac3f359361f13a4364",
+      "changedSince437": true,
+      "previousDisposition": "Standalone AI header retains the full profile GET and its existing lifecycle behavior; embedded analysis requests its own dataset.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/applications/[id]/page.tsx",
+      "currentNormalizedSha256": "06f0bde0b3e859ad20b7242b937091214479b00835a17a210ce878bd186abc01",
+      "changedSince437": true,
+      "previousDisposition": "Applications view requests only application data. Optional header fallback retains the full profile GET to preserve workflow status behavior.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/attachments/[id]/page.tsx",
+      "currentNormalizedSha256": "abe8676ea2f23e301fd2feba5836a5482606bc4a34b6245f47582908043749ce",
+      "changedSince437": false,
+      "previousDisposition": "Attachments page requires document data and settings; broad profile transport remains a projection opportunity.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/authorization/[id]/page.tsx",
+      "currentNormalizedSha256": "92e67069509aae8457adf302c7e143a82f393fa8203f94ed40cbafc670260f9e",
+      "changedSince437": false,
+      "previousDisposition": "Authorization page needs compliance documents; broad profile transport remains a projection opportunity.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/checklist/[id]/page.tsx",
+      "currentNormalizedSha256": "e723a51906af714ed6e8f355cb3dc9db9c3210e96a6ae2c25e7be6a3892c031b",
+      "changedSince437": false,
+      "previousDisposition": "Checklist page requests visible requirement state; scope helper authorizes the worker before details.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/facility-assignments/[id]/page.tsx",
+      "currentNormalizedSha256": "5fec132101d12d6ae793f6d149e1da7bb764206a7e2ca899e21f9b87f3eb61cb",
+      "changedSince437": true,
+      "previousDisposition": "Facility assignments retain the existing profile GET because it can promote lifecycle state; shared assignment data supports visible counts.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/facility-assignments/page.tsx",
+      "currentNormalizedSha256": "fa8f69f01fe7ea04c8ef808049d61e795928c9946168400678141cf8fc0d6d24",
+      "changedSince437": true,
+      "previousDisposition": "Route wrapper delegates to assignments; wrapper is not a separate data loader.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/history/[id]/page.tsx",
+      "currentNormalizedSha256": "888c965124a598efc3d469614ccd50265e764ca6dfc571e717f1e01dc425db5c",
+      "changedSince437": true,
+      "previousDisposition": "History requires timeline and checklist context; broad profile response still includes unused fields.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/licenses/[id]/page.tsx",
+      "currentNormalizedSha256": "e3dff5ba1f1348fb352e96edd1fd19caa20f57fc77ad5278822de351d0f00159",
+      "changedSince437": false,
+      "previousDisposition": "Licenses route delegates to attachments behavior; not independently certified by the wrapper.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/onboard-applicant/[id]/page.tsx",
+      "currentNormalizedSha256": "95cfb7846279a5b1a89d6516b9aa25c0601d94496c5a7747ceb5baa23f43563d",
+      "changedSince437": false,
+      "previousDisposition": "Onboard page requires current workflow state; broad profile transport remains.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/post-hire/[id]/page.tsx",
+      "currentNormalizedSha256": "cda54adedd5f5ce6b21148a90eb74a79235ffaa5cd82f960c373baf9ea5d90a6",
+      "changedSince437": false,
+      "previousDisposition": "Post-Hire needs workflow progress; persistent broad profile dependency remains.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/pre-hire/[id]/page.tsx",
+      "currentNormalizedSha256": "0266af57501f1ab3f5c9ef09ba718f9c3d755c1988b05b047acb757df875b5b3",
+      "changedSince437": true,
+      "previousDisposition": "Standalone Pre-Hire header retains lifecycle behavior of the full GET; embedded journey controls phase rendering.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/[id]/page.tsx",
+      "currentNormalizedSha256": "81a15ac8c57c69c249ffd120441b7a1fdcf7b541481fa5f260bf6f41e9cca64c",
+      "changedSince437": true,
+      "previousDisposition": "Full profile editor consumes broad editable fields, location options and facility counts. Child-only document projections remain a scaling opportunity.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/notes/[id]/page.tsx",
+      "currentNormalizedSha256": "04fabc3f3c569cebd25d119079426e087fa4f942b3abfcb83f91dd17a40fa567",
+      "changedSince437": true,
+      "previousDisposition": "Notes route delegates to profile; source review does not make it a lightweight notes-only query.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/profile/resume/[id]/page.tsx",
+      "currentNormalizedSha256": "5328f42983ac14eaba88146df0ab148a72bf3483d632bd3985b76be7815696d1",
+      "changedSince437": true,
+      "previousDisposition": "Resume-only profile view preserves application resume semantics; other document/workflow scans are skipped.",
+      "deltaReview": "Reviewed cache-wrapper/state/loading/fetch substitutions and dependency arrays. Existing route selection and full-profile lifecycle coupling remain; mutation/role acceptance is separate.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/new/skill-assessments/[id]/page.tsx",
+      "currentNormalizedSha256": "2bfb13ff33867461a7789104c5a87461c48eeb87eb231771cc8a274233e9c194",
+      "changedSince437": false,
+      "previousDisposition": "Assessment list and PDFs both support visible page content; stale-selection cancellation and projections need follow-up.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/settings/AdminConsolePanel.tsx",
+      "currentNormalizedSha256": "8dc7449e0744e0b800c11ac2fab7019ca510c9c3cf3ebb53f1dd7e405dd67fc8",
+      "changedSince437": false,
+      "previousDisposition": "Admin console loads the mounted section catalog; closed dropdown effects do not fetch.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/settings/BrandingSettingsPanel.tsx",
+      "currentNormalizedSha256": "36cfa1aed989c2741178f86f97310ab54c697f9f94abbe69a17422ba9cacf8a6",
+      "changedSince437": true,
+      "previousDisposition": "Branding preview tabs share the same editable branding payload; object URLs are revoked.",
+      "deltaReview": "Reviewed screenFetch/refresh registration. Branding uploads and save remain user initiated; no branding mutation was performed.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/settings/IntegrationsSettingsPanel.tsx",
+      "currentNormalizedSha256": "715dda31e59d6b475849980501a0d4e3f5efed9e5df6e565abeb9579a54d2d3f",
+      "changedSince437": true,
+      "previousDisposition": "Integration keys load only when this settings panel mounts; mutations are explicit user actions.",
+      "deltaReview": "Reviewed key modal and replacement flow. Secrets remain component state; key requests remain user initiated. No live key creation, replacement or revocation was performed.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/settings/NotificationsSettingsPanel.tsx",
+      "currentNormalizedSha256": "d0676c8ec2665bc2051ae5cd923ee10437d4a1c5b4c51623e1f3432547a2c183",
+      "changedSince437": true,
+      "previousDisposition": "Notification settings load on panel mount; stale response is ignored and failed hydration disables Save.",
+      "deltaReview": "Reviewed cached channel selection and screenFetch substitution. Hydration, stale-response guard and save eligibility remain; no notification settings were changed.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/settings/ProfessionDocumentsPanel.tsx",
+      "currentNormalizedSha256": "b3f7b7f96d33dad5c48ff71b3c0d6fafab746368589ec4ec5b255fa49a94990d",
+      "changedSince437": true,
+      "previousDisposition": "Assessment options support the visible linked-assessment column and editor, so the shared catalog is retained.",
+      "deltaReview": "Reviewed cache-backed catalog/selection state, screenFetch substitutions and assessment refresh registration. Linked-assessment catalog remains shared with visible content; no configuration mutations were performed.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/tickets/TicketsSubNav.tsx",
+      "currentNormalizedSha256": "f556ae567faadd4177bfb4f913aaf9b0e2e73458443f3c754abe5983435d70aa",
+      "changedSince437": false,
+      "previousDisposition": "Ticket sub-navigation has no requests of its own.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/workers/[id]/profile/AdminWorkerProfileClient.tsx",
+      "currentNormalizedSha256": "9602bf7b040817655b725d6b8926b8d6b935ebfe3a6790302fa8ac08a1ee8e14",
+      "changedSince437": false,
+      "previousDisposition": "Core worker profile renders independently of optional overview/employment requests; localized summary failures.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/admin_recruiter/workers/components/AdminWorkerAccountShell.tsx",
+      "currentNormalizedSha256": "76debf6dd2907ad6154e32615e8c109c800c56707b8ee06b107e871a5d4cc44f",
+      "changedSince437": false,
+      "previousDisposition": "Account shell shares overview across its visible layout; broad overview and stale-response generation handling remain open.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/applicant-dashboard/(worker-account)/layout.tsx",
+      "currentNormalizedSha256": "63c792c6d9ac5939d952ea1948bcd505318e6ed1da8db7acd47aa206f0a622d4",
+      "changedSince437": false,
+      "previousDisposition": "Worker-account layout composes shared shell; positive worker-role runtime unavailable.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/applicant-dashboard/schedule/page.tsx",
+      "currentNormalizedSha256": "e05c02c98ef9179a87d2f357f395fe1185e8d4e2d13ed113855c73ccabfeeb19",
+      "changedSince437": false,
+      "previousDisposition": "Schedule notes, timesheets and calendar branches load only active data; requests abort on tab change.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/components/applicant-portal/ApplicantChatClient.tsx",
+      "currentNormalizedSha256": "3b191c74e0c647ab40a6e8ac189187d75d09945ef22733bb04b766949661180e",
+      "changedSince437": false,
+      "previousDisposition": "Applicant Group chat fetches only for active Group; direct-only mode skips it and cleanup aborts.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/components/applicant-portal/ApplicantPortalSidebar.tsx",
+      "currentNormalizedSha256": "36cb371a197a94af076047f9f5c9733a6e55f32987f2801bb0f402141ea8b296",
+      "changedSince437": false,
+      "previousDisposition": "Sidebar navigation derives visibility from portal context; no independent tab dataset loader.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/components/applicant-portal/ApplicantPortalTabs.tsx",
+      "currentNormalizedSha256": "b894792526e3e46d3879e2f7a51f466ed43469f18e82bd754d481da74718b1a3",
+      "changedSince437": false,
+      "previousDisposition": "Tab navigation only; content behavior belongs to routed children.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/components/applicant-portal/ApplicantProfileTab.tsx",
+      "currentNormalizedSha256": "119fe1d50b718ed1b083595ba7e794680bcaeff68c1a5f6e10a8d2f950fcd17b",
+      "changedSince437": false,
+      "previousDisposition": "Profile tab consumes its supplied profile; no independent fetch in this component.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/components/applicant-portal/WorkerAccountShell.tsx",
+      "currentNormalizedSha256": "6368253f327efd1efb423eafc841802afda054096630ecdfd0ba148c5e9b92be",
+      "changedSince437": false,
+      "previousDisposition": "Shared account overview is retained across tab navigation; account/session switching needs a verified worker-role scenario.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/components/applicant-portal/WorkerAccountShellLayout.tsx",
+      "currentNormalizedSha256": "a91effb8857af8f6de1c91af032e45c9ea0a26e8ce3068a31be48b38ef344fc7",
+      "changedSince437": false,
+      "previousDisposition": "Layout presentation consumes shared overview; no separate query.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/components/applicant-portal/WorkerAccountTabNav.tsx",
+      "currentNormalizedSha256": "095f57dc7a1728c68851ab45357534111c615981e81aa2ede3674e5f984ae526",
+      "changedSince437": false,
+      "previousDisposition": "Navigation-only account tab links.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/components/applicant-portal/WorkerJobsTab.tsx",
+      "currentNormalizedSha256": "9a9ce5d6994f1fbdd5ec4e4641d0c71f82ad8f97abaad6c65edd69d18fda93b6",
+      "changedSince437": false,
+      "previousDisposition": "Jobs and own applications jointly support visible Applied labels and cards; retaining both preserves behavior.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/application/components/applicant-portal/WorkerTicketsSubNav.tsx",
+      "currentNormalizedSha256": "cc777d6fdbd41642821265acbcafbfdb01baad2fa987e13879bf5ce1c0c4edf2",
+      "changedSince437": false,
+      "previousDisposition": "Worker ticket navigation only.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/braas-hr/dashboard/onboarding-flows/page.tsx",
+      "currentNormalizedSha256": "4860a69330294d7fa978236b9da7ec8e8682dca1eb2f4e738adeec3d27bbd5db",
+      "changedSince437": false,
+      "previousDisposition": "Onboarding-flows route delegates to the extracted OnboardingFlowsPage client; wrapper alone is not a pass.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/components/workflow-builder/StepsSettingsPanel.tsx",
+      "currentNormalizedSha256": "00edbfe8a381623ae64b9d8cdc7b0d5c823cc4141fcf05142e9d15698aab2c46",
+      "changedSince437": false,
+      "previousDisposition": "Local workflow field drafts; no network activity in these effects.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/components/workflow-builder/step-preview/preview-ui.tsx",
+      "currentNormalizedSha256": "091d853daeaa9ff3328f03b03c5cb3c2af4f305a612e021f90a86d8474a0e1fb",
+      "changedSince437": false,
+      "previousDisposition": "Local preview phase selection; no network activity in this component.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    },
+    {
+      "file": "app/godadmin/industry-prompts/[industryKey]/page.tsx",
+      "currentNormalizedSha256": "72648b54d5fd3509d263e1e1ae78e380ebf203447e55874f1686ad64edfe349b",
+      "changedSince437": false,
+      "previousDisposition": "God Admin industry prompts load only on this route; positive God Admin runtime unavailable.",
+      "deltaReview": "No source delta since the reviewed #437 release; retain its documented scope and limitations.",
+      "runtimeCertifiedByThisReview": false
+    }
+  ]
+}
