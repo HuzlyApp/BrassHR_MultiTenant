@@ -291,4 +291,69 @@ describe("WhoIsOffPage", () => {
     });
     expect(screen.getByRole("button", { name: "Select date range" })).toHaveTextContent("Dec 1, 2026 - Dec 10, 2026");
   });
+
+  it("shows No current assignment instead of personal employee location when no facility is assigned", async () => {
+    const today = easternDateString(new Date());
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.startsWith("/api/admin/scheduling/who-is-off")) {
+        return {
+          ok: true,
+          json: async () => ({
+            records: [
+              {
+                id: "to-unassigned",
+                workerId: "p1",
+                jobId: null,
+                clientName: null,
+                departmentName: null,
+                name: "Subhash Inampudi",
+                jobRole: "Product Owner",
+                facility: "—",
+                facilityId: null,
+                offType: "Sick Leave",
+                startDate: today,
+                endDate: today,
+                days: 1,
+              },
+            ],
+            total: 1,
+            page: 1,
+            limit: 5,
+            totalPages: 1,
+            facilities: [],
+            offTypes: ["Vacation", "Sick Leave", "Personal Leave", "Unpaid"],
+          }),
+        } as Response;
+      }
+      if (url.startsWith("/api/v1/worker-requests")) {
+        return { ok: true, json: async () => ({ requests: [], total: 0, page: 1, limit: 50 }) } as Response;
+      }
+      if (url.startsWith("/api/admin/scheduling/week")) {
+        return {
+          ok: true,
+          json: async () => ({
+            employees: [
+              {
+                id: "w1",
+                profileId: "p1",
+                name: "Subhash Inampudi",
+                jobRole: "Product Owner",
+                location: "Flower Mound, TX",
+                jobId: null,
+              },
+            ],
+            shifts: [],
+            availability: [],
+          }),
+        } as Response;
+      }
+      return { ok: false, json: async () => ({}) } as Response;
+    });
+
+    render(<WhoIsOffPage />);
+
+    expect(await screen.findByRole("button", { name: /No current assignment/ })).toBeInTheDocument();
+    expect(screen.queryByText("Flower Mound, TX")).not.toBeInTheDocument();
+  });
 });

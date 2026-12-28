@@ -484,7 +484,7 @@ function offTypeBadge(type: string) {
       const locName =
         item.facility && item.facility !== "—"
           ? item.facility
-          : employee?.location?.trim() || "";
+          : "";
       const cliName = !isSmb
         ? item.clientName?.trim() || employee?.client?.trim() || ""
         : "";
