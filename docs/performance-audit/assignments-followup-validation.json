@@ -1,0 +1,18 @@
+{
+  "applicationAndTestSource": "b1867c31e11f2ac9f08ebbb3b61757f3b4e6747d",
+  "stagingBase": "4b0ec48fff5070a7fd5673438de7e0b909584c5a",
+  "tests": {
+    "passed": 5389,
+    "failed": 0,
+    "gatedLiveRls": 23,
+    "files": 891
+  },
+  "productionBuildPassed": true,
+  "typescriptPassed": true,
+  "staticPages": 425,
+  "changedSourceLintErrors": 0,
+  "focusedTestsPassed": 39,
+  "harnessSingletonVerifiedAgainstExpectedRoute": true,
+  "remainingCommits": "Audit harness and evidence/documents only; no application/test changes after the tested source.",
+  "comprehensiveAuditComplete": false
+}

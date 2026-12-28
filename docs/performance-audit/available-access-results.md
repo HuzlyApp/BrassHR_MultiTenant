@@ -1,3 +1,5 @@
+> Historical report. See [current audit status](audit-status.md) for current counts, releases and remaining acceptance.
+
 # Available-access audit continuation
 
 This pass completes the available Admin route inspection and records a current disposition for each of the 67 tab source surfaces. It does not certify every role, workflow mutation, route-handler authorization boundary, or the 1-2 second usability target.
