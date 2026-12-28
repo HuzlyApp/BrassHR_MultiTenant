@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { easternWallClockToDate } from "@/lib/datetime/eastern";
 import { notifyPublishedScheduleWorkers, type PublishNotifyResult } from "./schedule-publish-notify";
 import {
   changeMatchesScope,
@@ -76,7 +77,153 @@ function isMissingColumnError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const code = (error as { code?: string }).code;
   const message = String((error as { message?: string }).message ?? "");
-  return code === "42703" || code === "PGRST204" || /column .* does not exist|schema cache/i.test(message);
+  return code === "42703" || code === "42P01" || code === "PGRST204" || code === "PGRST205" || /column .* does not exist|does not exist|schema cache/i.test(message);
+}
+
+async function syncClientApprovalsOnPublish(
+  supabase: SupabaseClient,
+  tenantId: string,
+  shiftIds: string[]
+): Promise<void> {
+  if (!shiftIds.length) return;
+  const { data: shiftRows, error: shiftErr } = await supabase
+    .from("employee_schedule_shifts")
+    .select("id,facility_id,worker_id,work_date,start_time,cancelled_at")
+    .eq("tenant_id", tenantId)
+    .in("id", shiftIds);
+  if (shiftErr) throw shiftErr;
+
+  type AssignedShift = { id: string; facility_id: string; worker_id: string; work_date: string; start_time: string };
+  const assignedAll = ((shiftRows ?? []) as Array<AssignedShift & { cancelled_at: string | null }>).filter(
+    (row) => row.worker_id && row.facility_id && !row.cancelled_at
+  );
+  if (!assignedAll.length) return;
+
+  // Skip shifts whose current worker already has a pending or approved decision.
+  const { data: existing, error: existingErr } = await supabase
+    .from("assignment_approvals")
+    .select("shift_id,worker_id,status")
+    .eq("tenant_id", tenantId)
+    .in("shift_id", assignedAll.map((r) => r.id))
+    .in("status", ["pending", "approved", "auto_approved"]);
+  if (existingErr) throw existingErr;
+  const decided = new Set(
+    ((existing ?? []) as Array<{ shift_id: string; worker_id: string }>).map((r) => `${r.shift_id}:${r.worker_id}`)
+  );
+  const assigned = assignedAll.filter((row) => !decided.has(`${row.id}:${row.worker_id}`));
+  if (!assigned.length) return;
+
+  const facilityIds = [...new Set(assigned.map((r) => r.facility_id))];
+  const { data: facilities, error: facilityErr } = await supabase
+    .from("facility")
+    .select("id,client_id")
+    .eq("tenant_id", tenantId)
+    .in("id", facilityIds);
+  if (facilityErr) throw facilityErr;
+  const clientByFacility = new Map<string, string>();
+  for (const f of (facilities ?? []) as Array<{ id: string; client_id: string | null }>) {
+    if (f.client_id) clientByFacility.set(f.id, f.client_id);
+  }
+  const clientIds = [...new Set(clientByFacility.values())];
+  if (!clientIds.length) return;
+
+  const { data: perms, error: permsErr } = await supabase
+    .from("client_portal_permissions")
+    .select("client_id,approve_assignments_mode,auto_approve_hours")
+    .eq("tenant_id", tenantId)
+    .in("client_id", clientIds);
+  if (permsErr) throw permsErr;
+
+  const permByClient = new Map<string, { mode: "optional" | "required"; autoHours: number }>();
+  for (const p of (perms ?? []) as Array<{ client_id: string; approve_assignments_mode: string; auto_approve_hours: number }>) {
+    if (p.approve_assignments_mode === "optional" || p.approve_assignments_mode === "required") {
+      permByClient.set(p.client_id, { mode: p.approve_assignments_mode, autoHours: Number(p.auto_approve_hours || 0) });
+    }
+  }
+  if (!permByClient.size) return;
+
+  const toPend: Array<{
+    tenant_id: string;
+    client_id: string;
+    facility_id: string;
+    shift_id: string;
+    worker_id: string;
+    status: "pending";
+    proposed_at: string;
+    auto_approve_at: string | null;
+    decided_at: null;
+    decided_by: null;
+    decided_by_name: null;
+    decline_reason: null;
+    decline_note: null;
+  }> = [];
+  const requiredShiftIds: string[] = [];
+  const now = Date.now();
+
+  for (const row of assigned) {
+    const clientId = clientByFacility.get(row.facility_id);
+    if (!clientId) continue;
+    const perm = permByClient.get(clientId);
+    if (!perm) continue;
+    const autoAt = perm.autoHours > 0 ? now + perm.autoHours * 3_600_000 : null;
+    let autoApproveAt = autoAt;
+    if (perm.mode === "optional") {
+      // Optional approval: silence counts as approval at shift start.
+      const [y, m, d] = String(row.work_date).slice(0, 10).split("-").map(Number);
+      const [hh, mm] = String(row.start_time ?? "00:00").split(":").map(Number);
+      const startAt = easternWallClockToDate(y, m, d, hh || 0, mm || 0).getTime();
+      autoApproveAt = autoAt === null ? startAt : Math.min(autoAt, startAt);
+    } else {
+      requiredShiftIds.push(row.id);
+    }
+    toPend.push({
+      tenant_id: tenantId,
+      client_id: clientId,
+      facility_id: row.facility_id,
+      shift_id: row.id,
+      worker_id: row.worker_id,
+      status: "pending",
+      proposed_at: new Date(now).toISOString(),
+      auto_approve_at: autoApproveAt === null ? null : new Date(autoApproveAt).toISOString(),
+      decided_at: null,
+      decided_by: null,
+      decided_by_name: null,
+      decline_reason: null,
+      decline_note: null,
+    });
+  }
+  if (!toPend.length) return;
+
+  const pendingShiftIds = toPend.map((item) => item.shift_id);
+  // Pending rows left for a previous worker on these shifts are stale.
+  const { error: staleErr } = await supabase
+    .from("assignment_approvals")
+    .delete()
+    .eq("tenant_id", tenantId)
+    .in("shift_id", pendingShiftIds)
+    .eq("status", "pending");
+  if (staleErr) throw staleErr;
+
+  const { error: upsertErr } = await supabase
+    .from("assignment_approvals")
+    .upsert(toPend, { onConflict: "shift_id,worker_id" });
+  if (upsertErr) throw upsertErr;
+
+  const { error: pendErr } = await supabase
+    .from("employee_schedule_shifts")
+    .update({ client_approval_status: "pending" })
+    .eq("tenant_id", tenantId)
+    .in("id", pendingShiftIds);
+  if (pendErr) throw pendErr;
+
+  if (requiredShiftIds.length) {
+    const { error: holdErr } = await supabase
+      .from("employee_schedule_shifts")
+      .update({ status: "unconfirmed", confirmed_at: null })
+      .eq("tenant_id", tenantId)
+      .in("id", requiredShiftIds);
+    if (holdErr) throw holdErr;
+  }
 }
 
 function shiftTitle(changeType: string, summary: string, title: string, workerName: string | null, previousName: string | null) {
@@ -416,6 +563,14 @@ export async function publishScheduleChanges(
       .eq("tenant_id", tenantId)
       .in("id", publishShiftIds);
     if (updateError) throw updateError;
+
+    try {
+      await syncClientApprovalsOnPublish(supabase, tenantId, publishShiftIds);
+    } catch (syncError) {
+      if (!isMissingColumnError(syncError)) {
+        console.warn("[schedule-publish] client approval sync skipped:", syncError);
+      }
+    }
   }
 
   const realChangeIds = selected.filter((change) => !change.synthetic).map((change) => change.id);

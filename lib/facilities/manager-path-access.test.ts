@@ -35,6 +35,18 @@ it("admits only read-only person profiles for Client logins", () => {
   expect(facilityManagerPathAllows("/api/admin/facility-portal/people/applicant/11111111-1111-4111-8111-111111111111", "GET", "client_portal")).toBe(true);
 });
 
+it("admits dedicated client-portal scheduling endpoints for allowed methods only", () => {
+  expect(facilityManagerPathAllows("/api/client-portal/schedule", "GET", "client_portal")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/schedule", "POST", "client_portal")).toBe(false);
+  expect(facilityManagerPathAllows("/api/client-portal/shifts", "POST", "client_portal")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/shifts", "PATCH", "client_portal")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/shifts", "DELETE", "client_portal")).toBe(false);
+  expect(facilityManagerPathAllows("/api/client-portal/approvals", "GET", "client_portal")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/approvals", "POST", "client_portal")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/flags", "POST", "client_portal")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/flags", "GET", "client_portal")).toBe(false);
+});
+
 it.each(["POST", "PUT", "DELETE"])("denies client mutation using %s", method => {
   expect(facilityManagerPathAllows("/api/admin/facility-portal", method, "client_portal")).toBe(false);
   expect(facilityManagerPathAllows("/api/admin/facility-portal/people/applicant/11111111-1111-4111-8111-111111111111", method, "client_portal")).toBe(false);

@@ -129,6 +129,16 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
   const invoices=commercial.invoices.map(i=>({...i,lines:i.lines.filter(l=>matches(l.facility_id))})).filter(i=>i.lines.length);
   const entries = (data?.timesheetEntries ?? []).filter(e => matches(e.facility_id) && (!week || e.work_date >= week && e.work_date <= weekEnd(week)));
   const statuses = [...new Set(allPeople.filter(p => p.kind === (view === "candidates" ? "applicant" : "worker")).map(p => p.status || p.assignment_status))];
+  const isViewOnlyMode =
+    view === "schedule"
+      ? data?.portalRole === "view_only" ||
+        (!data?.clientPermissions?.canCreateShifts &&
+          !data?.clientPermissions?.canEditShifts &&
+          !data?.clientPermissions?.canCancelShifts &&
+          data?.clientPermissions?.approveAssignmentsMode === "off" &&
+          !data?.clientPermissions?.canFlagAttendance &&
+          !data?.clientPermissions?.canRateWorkers)
+      : true;
   const viewOnly = <span className="inline-flex items-center gap-1 text-xs text-[#64748B]"><LockKeyhole className="h-3 w-3" aria-hidden />View-only access</span>;
   let content: ReactNode;
   switch (view) {
@@ -138,8 +148,15 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
           shifts={data?.scheduleShifts ?? []}
           attendanceLogs={data?.attendanceLogs ?? []}
           selectedFacilityId={facilityId}
+          facilities={facilities}
+          departments={data?.departments ?? []}
+          clientPermissions={data?.clientPermissions}
+          portalRole={data?.portalRole}
+          pendingApprovalsCount={data?.pendingApprovalsCount ?? 0}
+          notifications={data?.notifications ?? []}
           loading={loading || scheduleRefreshing}
           onVisibleRangeChange={onScheduleRangeChange}
+          onRefresh={() => setRetry((n) => n + 1)}
         />
       );
       break;
@@ -231,7 +248,7 @@ export default function ClientPortalView({ view, initialData, initialError = "" 
     }
   }
   return <main className="min-w-0 space-y-5 bg-[#F8FAFC] px-4 py-5 text-[#0F172A] sm:px-6 lg:px-8">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight text-[#012352]">{title}</h1><p className="mt-2 text-sm text-[#64748B]">{subtitles[view]}</p></div><Badge>Client Portal · View only</Badge></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold tracking-tight text-[#012352]">{title}</h1><p className="mt-2 text-sm text-[#64748B]">{subtitles[view]}</p></div><Badge>{isViewOnlyMode ? "Client Portal · View only" : data?.portalRole === "manager" ? "Client Manager" : "Client Portal"}</Badge></div>
     {loading && <p role="status" className="text-sm text-[#64748B]">Loading {title.toLowerCase()}…</p>}
     {error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><p>{error}</p><button type="button" onClick={()=>{setError("");setRetry(n=>n+1);}} className={button}><RefreshCw className="h-4 w-4" aria-hidden />Try again</button></div> : <>
       {data && <p className="text-sm text-[#64748B]">{data.client?.name||"Client Portal"} · Your assigned facilities</p>}

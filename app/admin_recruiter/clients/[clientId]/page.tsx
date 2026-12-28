@@ -15,6 +15,7 @@ import { useModulePermission } from "@/lib/admin/hooks/use-staff-module-access";
 import { parseContactPersonFromAbout } from "@/lib/facilities/address";
 import { detailLoadError, notFoundMessage } from "@/lib/ui/not-found-message";
 import ClientMessages from "../ClientMessages";
+import ClientPortalPermissionsCard from "../ClientPortalPermissionsCard";
 import LinkExistingFacility from "@/app/admin_recruiter/facilities/LinkExistingFacility";
 
 type Client = {
@@ -327,6 +328,8 @@ function formatClientAddress(client: Client) {
               </p>
             )}
           </section>
+
+          <ClientPortalPermissionsCard clientId={clientId} clientName={client.company_name} />
 
           <ClientMessages clientId={clientId} />
         </div>
