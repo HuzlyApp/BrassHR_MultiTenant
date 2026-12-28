@@ -80,6 +80,9 @@ describe("ScheduleAddTimeOffModal", () => {
     );
 
     expect(screen.getByRole("dialog", { name: "Add time off" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Worker" })).toHaveTextContent("Keisha Brooks");
+    expect(screen.getByLabelText("Job role")).toHaveValue("RN");
+    expect(screen.getByLabelText("Job role")).toHaveAttribute("readonly");
     expect(await screen.findByText(/has/i)).toBeInTheDocument();
     expect(screen.getByText(/1 assigned shift/)).toBeInTheDocument();
 
@@ -133,6 +136,15 @@ describe("ScheduleAddTimeOffModal", () => {
     );
 
     expect(screen.getByRole("button", { name: "Employee" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Job role")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Employee" }));
+    expect(screen.getByRole("option", { name: "Keisha Brooks" })).toBeInTheDocument();
+    expect(screen.queryByText(/Keisha Brooks · RN/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Keisha Brooks" }));
+    expect(screen.getByLabelText("Job role")).toHaveValue("RN");
+    expect(screen.getByLabelText("Job role")).toHaveAttribute("readonly");
+
     fireEvent.click(screen.getByRole("checkbox", { name: "All day" }));
     fireEvent.click(screen.getByRole("button", { name: "From time" }));
     fireEvent.click(screen.getByRole("option", { name: "3:00 PM" }));

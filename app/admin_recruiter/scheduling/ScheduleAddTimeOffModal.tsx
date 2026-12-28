@@ -59,7 +59,7 @@ export function ScheduleAddTimeOffModal({
 }) {
   const todayStr = useMemo(() => easternDateString(new Date()), []);
   const defaultDate = initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : todayStr;
-  const [workerId, setWorkerId] = useState(() => initialWorkerId || employees[0]?.id || "");
+  const [workerId, setWorkerId] = useState(() => initialWorkerId || "");
   const [offType, setOffType] = useState<(typeof OFF_TYPES)[number]>("Vacation");
   const [startDate, setStartDate] = useState(defaultDate);
   const [endDate, setEndDate] = useState(defaultDate);
@@ -71,12 +71,6 @@ export function ScheduleAddTimeOffModal({
   const [checkingConflicts, setCheckingConflicts] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!workerId && employees[0]?.id) {
-      setWorkerId(employees[0].id);
-    }
-  }, [employees, workerId]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -199,7 +193,7 @@ export function ScheduleAddTimeOffModal({
     () =>
       employees.map((employee) => ({
         value: employee.id,
-        label: `${employee.name} · ${employee.jobRole}`,
+        label: employee.name,
       })),
     [employees],
   );
@@ -272,6 +266,19 @@ export function ScheduleAddTimeOffModal({
                 />
               </div>
             </div>
+
+            {selectedEmployee ? (
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-[#334155]">Job role</span>
+                <input
+                  type="text"
+                  aria-label="Job role"
+                  readOnly
+                  value={selectedEmployee.jobRole?.trim() || "—"}
+                  className="h-10 w-full cursor-default rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#475569] outline-none"
+                />
+              </label>
+            ) : null}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
