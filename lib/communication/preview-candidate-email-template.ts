@@ -112,6 +112,7 @@ async function buildTemplateVariables(
     applicationStatusUrl,
     applicantPortalUrl,
     applicantContinuationLink,
+    portalLink: applicantPortalUrl,
     supportEmail: resolveSupportEmail(slug),
   };
 }

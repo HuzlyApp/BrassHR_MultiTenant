@@ -28,7 +28,9 @@ function isCandidateEmailTemplateKey(key: string): boolean {
   return (
     isOnboardingEmailTemplateKey(key) &&
     key !== EMAIL_TEMPLATE_TYPE.RECRUITER_AGREEMENT_SIGNED &&
-    key !== EMAIL_TEMPLATE_TYPE.RECRUITER_OFFER_ACCEPTED
+    key !== EMAIL_TEMPLATE_TYPE.RECRUITER_OFFER_ACCEPTED &&
+    key !== EMAIL_TEMPLATE_TYPE.APPLICANT_PORTAL_SETUP &&
+    key !== EMAIL_TEMPLATE_TYPE.WORKER_PORTAL_SETUP
   );
 }
 
