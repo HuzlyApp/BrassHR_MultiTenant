@@ -17,7 +17,7 @@ import {
   DEFAULT_DEMAND_UNITS_PER_PERSON,
   parseDemandCsv,
   type DemandImportResult,
-} from "@/lib/scheduling/demand-import";
+} from "@/lib/scheduling/demand-import-shared";
 
 export { SchedulePublishModal } from "@/app/admin_recruiter/scheduling/SchedulePublishModal";
 export {
