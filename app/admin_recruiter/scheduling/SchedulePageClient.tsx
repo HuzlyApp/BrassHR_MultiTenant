@@ -125,6 +125,7 @@ import {
   type ScheduleUndoEntry,
 } from "@/lib/scheduling/schedule-undo";
 import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
+import type { PendingCredentialReviewItem } from "@/lib/scheduling/credential-review-queue";
 import SettingsSelect from "@/app/admin_recruiter/settings/SettingsSelect";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import {
@@ -404,27 +405,10 @@ function computeNewShiftConflictStatus(params: {
   };
 }
 
-function easternOffsetDays(anchor: Date, dateKey: string, span: number) {
-  for (let index = 0; index < span; index += 1) {
-    if (easternDateString(addEasternDays(anchor, index)) === dateKey) return index;
-  }
-  return -1;
-}
-
 function isAbortOrTimeoutError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const name = (error as { name?: unknown }).name;
   return name === "AbortError" || name === "TimeoutError";
-}
-
-function shiftPaidHours(shift: EmployeeScheduleShift) {
-  const interval = shiftIntervalMinutes({ ...shift, workDate: shift.workDate.slice(0, 10) });
-  if (!interval) return 0;
-  const breakMins =
-    typeof shift.unpaidBreakMinutes === "number" && Number.isFinite(shift.unpaidBreakMinutes)
-      ? Math.max(0, shift.unpaidBreakMinutes)
-      : 0;
-  return Math.max(0, interval.end - interval.start - breakMins) / 60;
 }
 
   function SchedulePageClient() {
@@ -519,6 +503,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [attentionEmployees, setAttentionEmployees] = useState<EmployeeScheduleEmployee[]>([]);
   const [attentionAvailability, setAttentionAvailability] = useState<ScheduleWorkerAvailability[]>([]);
   const [attentionKeeps, setAttentionKeeps] = useState<Array<{ shiftId: string; workerId: string; workDate: string; startTime: string; endTime: string }>>([]);
+  const [credentialReviews, setCredentialReviews] = useState<PendingCredentialReviewItem[]>([]);
   const [allFacilities, setAllFacilities] = useScreenState<Array<{ id: string; name: string; clientId: string | null }>>("SchedulePageClient.facilities", [], true);
   const [allClients, setAllClients] = useScreenState<Array<{ id: string; name: string }>>("SchedulePageClient.clients", [], true);
   const facilities = useMemo(() => {
@@ -760,12 +745,21 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         } else {
           setAttentionOffRecords([]);
         }
+
+        const credRevRes = await screenFetch("/api/admin/scheduling/credential-reviews").catch(() => null);
+        if (credRevRes && credRevRes.ok) {
+          const credRevData = (await credRevRes.json().catch(() => ({}))) as { reviews?: PendingCredentialReviewItem[] };
+          setCredentialReviews(Array.isArray(credRevData.reviews) ? credRevData.reviews : []);
+        } else {
+          setCredentialReviews([]);
+        }
       } catch {
         setAttentionShifts([]);
         setAttentionEmployees([]);
         setAttentionOffRecords([]);
         setAttentionAvailability([]);
         setAttentionKeeps([]);
+        setCredentialReviews([]);
       }
     },
     [screenFetch],
@@ -1646,48 +1640,63 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     }
   };
 
-  const postShiftCopy = async (shift: EmployeeScheduleShift, workDate: string, workerId: string | null): Promise<string | null> => {
-    const payload = {
-      ...shiftMutationPayload(shift, { workDate, workerId: workerId ?? "" }),
-      confirmPastDate: workDate < easternDateString(new Date()) ? true : undefined,
-    };
-    const res = await screenFetch("/api/admin/scheduling/week", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
+  const sendWeekMutationWithOverrides = async (
+    method: "POST" | "PATCH",
+    payload: Record<string, unknown>,
+    hasWorker: boolean,
+    fallbackError: string,
+  ): Promise<{ shift?: EmployeeScheduleShift }> => {
+    const attempt = async (body: Record<string, unknown>): Promise<{ shift?: EmployeeScheduleShift }> => {
+      const res = await screenFetch("/api/admin/scheduling/week", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        return (await res.json().catch(() => ({}))) as { shift?: EmployeeScheduleShift };
+      }
       const err = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-      if (err.code === "AVAILABILITY_WARNING" && workerId) {
+      if (err.code === "AVAILABILITY_WARNING" && hasWorker && body.availabilityOverride !== true) {
         const proceed = window.confirm(`${err.error || "This worker is unavailable at this time (set by worker)."}\n\nAssign anyway?`);
         if (!proceed) throw new Error("Assignment cancelled.");
-        const retry = await screenFetch("/api/admin/scheduling/week", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...payload, availabilityOverride: true }),
-        });
-        if (!retry.ok) {
-          const retryErr = (await retry.json().catch(() => ({}))) as { error?: string };
-          throw new Error(retryErr.error || "Failed to create shift.");
-        }
-        const retryData = (await retry.json().catch(() => ({}))) as { shift?: { id?: string } };
-        return retryData.shift?.id ?? null;
+        return attempt({ ...body, availabilityOverride: true });
       }
-      throw new Error(err.error || "Failed to create shift.");
-    }
-    const data = (await res.json().catch(() => ({}))) as { shift?: { id?: string } };
+      if (err.code === "HOURS_LIMIT_WARNING" && hasWorker && body.hoursOverride !== true) {
+        const proceed = window.confirm(`${err.error || "Weekly hours limit exceeded."}\n\nAssign anyway?`);
+        if (!proceed) throw new Error("Assignment cancelled.");
+        return attempt({ ...body, hoursOverride: true });
+      }
+      throw new Error(err.error || fallbackError);
+    };
+    return attempt(payload);
+  };
+
+  const postShiftCopy = async (shift: EmployeeScheduleShift, workDate: string, workerId: string | null): Promise<string | null> => {
+    const data = await sendWeekMutationWithOverrides(
+      "POST",
+      {
+        ...shiftMutationPayload(shift, { workDate, workerId: workerId ?? "" }),
+        confirmPastDate: workDate < easternDateString(new Date()) ? true : undefined,
+      },
+      Boolean(workerId),
+      "Failed to create shift.",
+    );
     return data.shift?.id ?? null;
   };
 
   const patchShift = async (
     shift: EmployeeScheduleShift,
     workerId: string | null,
-    override?: { credentialOverride?: boolean; credentialOverrideReason?: string | null; availabilityOverride?: boolean },
+    override?: {
+      credentialOverride?: boolean;
+      credentialOverrideReason?: string | null;
+      availabilityOverride?: boolean;
+      hoursOverride?: boolean;
+    },
   ) => {
-    const res = await screenFetch("/api/admin/scheduling/week", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    await sendWeekMutationWithOverrides(
+      "PATCH",
+      {
         id: shift.id,
         ...shiftMutationPayload(shift, { workerId: workerId ?? "" }),
         ...(override?.credentialOverride
@@ -1697,18 +1706,11 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             }
           : {}),
         ...(override?.availabilityOverride ? { availabilityOverride: true } : {}),
-      }),
-    });
-    if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-      if (err.code === "AVAILABILITY_WARNING" && workerId && !override?.availabilityOverride) {
-        const proceed = window.confirm(`${err.error || "This worker is unavailable at this time (set by worker)."}\n\nAssign anyway?`);
-        if (!proceed) throw new Error("Assignment cancelled.");
-        await patchShift(shift, workerId, { ...override, availabilityOverride: true });
-        return;
-      }
-      throw new Error(err.error || "Failed to update shift.");
-    }
+        ...(override?.hoursOverride ? { hoursOverride: true } : {}),
+      },
+      Boolean(workerId),
+      "Failed to update shift.",
+    );
   };
 
   const handleCopySingleCell = (rowKey: string, dateKey: string, cellShifts: EmployeeScheduleShift[]) => {
@@ -2092,18 +2094,15 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     }
     const beforeSnapshot = snapshotShiftForUndo(shift);
     try {
-      const res = await screenFetch("/api/admin/scheduling/week", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await sendWeekMutationWithOverrides(
+        "PATCH",
+        {
           id: shift.id,
           ...shiftMutationPayload(shift, { workDate: targetDateKey, workerId: targetWorkerId }),
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Failed to move shift.");
-      }
+        },
+        true,
+        "Failed to move shift.",
+      );
       pushUndo({
         label: `Moved ${shift.title} to ${worker?.name ?? "worker"}`,
         restoredShifts: [beforeSnapshot],
@@ -2485,58 +2484,30 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   };
 
   const handleCopyPreviousWeek = () => {
-    const previousStart = addEasternDays(rangeStart, -rangeLength);
-    const previousStartKey = easternDateString(previousStart);
-    const previousEndKey = easternDateString(addEasternDays(rangeEnd, -rangeLength));
     void runBulk(async () => {
-      const response = await screenFetch(`/api/admin/scheduling/week?start=${previousStartKey}&end=${previousEndKey}&scope=grid`);
-      if (!response.ok) throw new Error("Failed to load the previous range.");
-      const data = (await response.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
-      const previous = (data.shifts ?? []).filter(
-        (shift) => shift.workerId?.trim() && effectiveShiftStatus(shift) !== "callout",
-      );
-      const current = coverageShifts.slice();
-      const restored: ReturnType<typeof snapshotShiftForUndo>[] = [];
-      let copied = 0;
-      for (const shift of current) {
-        if (shift.workerId?.trim() || effectiveShiftStatus(shift) === "callout") continue;
-        const offset = easternOffsetDays(rangeStart, shift.workDate.slice(0, 10), rangeLength);
-        if (offset < 0) continue;
-        const previousDate = easternDateString(addEasternDays(previousStart, offset));
-        const match = previous.find(
-          (item) =>
-            item.workDate.slice(0, 10) === previousDate &&
-            (item.facilityId ?? null) === (shift.facilityId ?? null) &&
-            item.title.trim().toLowerCase() === shift.title.trim().toLowerCase() &&
-            item.startTime === shift.startTime &&
-            item.endTime === shift.endTime,
-        );
-        const workerId = match?.workerId?.trim();
-        if (!workerId) continue;
-        const dateKey = shift.workDate.slice(0, 10);
-        const booked = current.some(
-          (item) => item.workerId === workerId && item.workDate.slice(0, 10) === dateKey && item.id !== shift.id,
-        );
-        if (booked) continue;
-        const onLeave = offRecords.some(
-          (record) =>
-            record.workerId === workerId &&
-            dateKey >= record.startDate.slice(0, 10) &&
-            dateKey <= record.endDate.slice(0, 10),
-        );
-        if (onLeave) continue;
-        const hours = current
-          .filter((item) => item.workerId === workerId)
-          .reduce((sum, item) => sum + shiftPaidHours(item), 0);
-        const maxHours = employees.find((employee) => employee.id === workerId)?.maxHoursPerWeek ?? 40;
-        if (hours + shiftPaidHours(shift) > maxHours) continue;
-        restored.push(snapshotShiftForUndo(shift));
-        await patchShift(shift, workerId);
-        const index = current.findIndex((item) => item.id === shift.id);
-        if (index >= 0) current[index] = { ...shift, workerId };
-        copied += 1;
+      const response = await screenFetch("/api/admin/scheduling/copy-previous-week", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          start: startDateStr,
+          end: endDateStr,
+          ...(scheduleFilters.locations.length > 0 ? { facilityIds: scheduleFilters.locations } : {}),
+          ...(scheduleFilters.positions.length > 0 ? { positions: scheduleFilters.positions } : {}),
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        copiedCount?: number;
+        beforeShifts?: ReturnType<typeof snapshotShiftForUndo>[];
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || "Failed to copy previous week.");
+      const copied = payload.copiedCount ?? 0;
+      if (copied > 0 && Array.isArray(payload.beforeShifts) && payload.beforeShifts.length > 0) {
+        pushUndo({
+          label: `Copied ${copied} assignment${copied === 1 ? "" : "s"} from last week`,
+          restoredShifts: payload.beforeShifts,
+        });
       }
-      if (copied > 0) pushUndo({ label: `Copied ${copied} assignment${copied === 1 ? "" : "s"} from last week`, restoredShifts: restored });
       toast.success(
         copied
           ? `Copied ${copied} assignment${copied === 1 ? "" : "s"} from last week`
@@ -2949,16 +2920,12 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             color,
             confirmPastDate: date < todayIso,
           };
-          const res = await screenFetch("/api/admin/scheduling/week", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-          if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.error || "Failed to create shift.");
-          }
-          const createdJson = (await res.json().catch(() => ({}))) as { shift?: { id?: string } };
+          const createdJson = await sendWeekMutationWithOverrides(
+            "POST",
+            payload,
+            Boolean(workerForSlot),
+            "Failed to create shift.",
+          );
           if (createdJson.shift?.id) createdIds.push(createdJson.shift.id);
         }
       }
@@ -3287,10 +3254,9 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     const beforeSnapshot = snapshotShiftForUndo(selectedShift);
     setSavingEditShift(true);
     try {
-      const res = await screenFetch("/api/admin/scheduling/week", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const payload = await sendWeekMutationWithOverrides(
+        "PATCH",
+        {
           id: selectedShift.id,
           ...input,
           billRatePerHour: selectedShift.billRatePerHour ?? null,
@@ -3304,15 +3270,10 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           tags: editShiftTags,
           tasks: nextTasks,
           color: editShiftColor || null,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Failed to update shift.");
-      }
-
-      const payload = (await res.json().catch(() => ({}))) as { shift?: EmployeeScheduleShift };
+        },
+        Boolean(input.workerId),
+        "Failed to update shift.",
+      );
       pushUndo({ label: `Updated ${input.title}`, restoredShifts: [beforeSnapshot] });
       toast.success("Shift updated successfully!");
       if (payload.shift) {
@@ -3626,18 +3587,18 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             <button
               type="button"
               onClick={() => setAttentionOpen(true)}
-              aria-label={`Needs attention (${attentionItems.length})`}
+              aria-label={`Needs attention (${attentionItems.length + credentialReviews.length})`}
               className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] border px-3 text-sm font-semibold transition ${
-                attentionItems.length > 0
+                attentionItems.length + credentialReviews.length > 0
                   ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7]"
                   : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
               }`}
             >
               <Bell className="h-4 w-4" aria-hidden />
               <span>Attention</span>
-              {attentionItems.length > 0 ? (
+              {attentionItems.length + credentialReviews.length > 0 ? (
                 <span className="rounded-full bg-[#D97706] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                  {attentionItems.length}
+                  {attentionItems.length + credentialReviews.length}
                 </span>
               ) : null}
             </button>
@@ -5348,6 +5309,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       {attentionOpen ? (
         <ScheduleAttentionDrawer
           items={attentionItems}
+          credentialReviews={credentialReviews}
           isSmb={isSmb}
           unfilledCount={attentionUnfilledCount}
           busy={drawerBusy || bulkBusy}
@@ -5398,6 +5360,31 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             }
             toast.success("Shift kept assigned.");
             await loadAttention();
+          }}
+          onReviewCredential={async (id, decision, reason) => {
+            setDrawerBusy(true);
+            try {
+              const response = await screenFetch("/api/admin/scheduling/credential-reviews", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id, decision, reason: reason ?? null }),
+              });
+              const payload = (await response.json().catch(() => ({}))) as { error?: string };
+              if (!response.ok) {
+                throw new Error(payload.error || "Could not review credential.");
+              }
+              toast.success(
+                decision === "approved"
+                  ? "Credential approved — worker cleared for matching shifts."
+                  : "Credential sent back to worker.",
+              );
+              await loadAttention();
+              await loadSchedule();
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Could not review credential.");
+            } finally {
+              setDrawerBusy(false);
+            }
           }}
         />
       ) : null}
@@ -5715,16 +5702,31 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           onConfirm={() => {
             const targets = clearTargets;
             void runBulk(async () => {
-              const restored = targets.map((shift) => snapshotShiftForUndo(shift));
-              for (const shift of targets) await patchShift(shift, null);
+              const response = await screenFetch("/api/admin/scheduling/clear", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  start: startDateStr,
+                  end: endDateStr,
+                  keepConfirmed: clearKeepConfirmed,
+                  shiftIds: targets.map((shift) => shift.id),
+                }),
+              });
+              const payload = (await response.json().catch(() => ({}))) as {
+                clearedCount?: number;
+                beforeShifts?: ReturnType<typeof snapshotShiftForUndo>[];
+                error?: string;
+              };
+              if (!response.ok) throw new Error(payload.error || "Failed to clear schedule.");
               setMorePanel(null);
-              if (targets.length > 0) {
+              const clearedCount = payload.clearedCount ?? 0;
+              if (clearedCount > 0 && Array.isArray(payload.beforeShifts) && payload.beforeShifts.length > 0) {
                 pushUndo({
-                  label: `Cleared ${targets.length} assignment${targets.length === 1 ? "" : "s"}`,
-                  restoredShifts: restored,
+                  label: `Cleared ${clearedCount} assignment${clearedCount === 1 ? "" : "s"}`,
+                  restoredShifts: payload.beforeShifts,
                 });
               }
-              toast.success(`Cleared ${targets.length} assignment${targets.length === 1 ? "" : "s"}.`);
+              toast.success(`Cleared ${clearedCount} assignment${clearedCount === 1 ? "" : "s"}.`);
             });
           }}
         />

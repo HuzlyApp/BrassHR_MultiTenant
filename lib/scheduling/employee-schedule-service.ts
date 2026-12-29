@@ -1,4 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  addEasternDays,
+  easternDateString,
+  easternWallClockToDate,
+  startOfEasternWeek,
+} from "@/lib/datetime/eastern";
 import { queryInChunks } from "@/lib/supabase/chunked-in-query";
 import {
   getApplicationAppliedJobsByWorker,
@@ -11,6 +17,7 @@ import {
   formatEmployeeShiftOverlapMessage,
   parseEmployeeScheduleShiftExtras,
   parseEmployeeScheduleShiftInput,
+  shiftIntervalMinutes,
   shiftsOverlap,
   type CreateEmployeeScheduleShiftInput,
   type EmployeeScheduleEmployee,
@@ -964,6 +971,136 @@ export async function assertNoWorkerShiftOverlap(
   }
 }
 
+function shiftPaidMinutesRaw(input: {
+  workDate: string;
+  startTime: string;
+  endTime: string;
+  unpaidBreakMinutes?: number | null;
+}): number {
+  const interval = shiftIntervalMinutes({
+    workDate: input.workDate.slice(0, 10),
+    startTime: input.startTime,
+    endTime: input.endTime,
+  });
+  if (!interval) return 0;
+  const breakMins =
+    typeof input.unpaidBreakMinutes === "number" && Number.isFinite(input.unpaidBreakMinutes)
+      ? Math.max(0, input.unpaidBreakMinutes)
+      : 0;
+  return Math.max(0, interval.end - interval.start - breakMins);
+}
+
+export async function assertWorkerWeeklyHoursLimit(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: {
+    workerId: string | null | undefined;
+    workDate: string;
+    startTime: string;
+    endTime: string;
+    unpaidBreakMinutes?: number | null;
+    excludeShiftId?: string | null;
+    hoursOverride?: boolean;
+    actorUserId?: string | null;
+  },
+) {
+  const workerId = input.workerId?.trim();
+  if (!workerId) return;
+
+  const dateStr = input.workDate.slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return;
+
+  const { data: worker, error: workerError } = await supabase
+    .from("workers")
+    .select("first_name, max_hours_per_week")
+    .eq("tenant_id", tenantId)
+    .eq("id", workerId)
+    .maybeSingle();
+  if (workerError || !worker) return;
+
+  const rawMax = Number((worker as { max_hours_per_week?: number | string | null }).max_hours_per_week);
+  const maxHours = Number.isFinite(rawMax) && rawMax > 0 ? Math.min(60, Math.max(8, rawMax)) : 40;
+  const firstName =
+    String((worker as { first_name?: string | null }).first_name ?? "").trim() || "This worker";
+
+  const anchor = easternWallClockToDate(Number(match[1]), Number(match[2]), Number(match[3]));
+  const weekStart = easternDateString(startOfEasternWeek(anchor));
+  const weekEnd = easternDateString(addEasternDays(startOfEasternWeek(anchor), 6));
+
+  let weekRes = await supabase
+    .from("employee_schedule_shifts")
+    .select("id, work_date, start_time, end_time, unpaid_break_minutes")
+    .eq("tenant_id", tenantId)
+    .eq("worker_id", workerId)
+    .gte("work_date", weekStart)
+    .lte("work_date", weekEnd)
+    .is("cancelled_at", null);
+
+  if (weekRes.error && /cancelled_at|does not exist|schema cache/i.test(String(weekRes.error.message ?? ""))) {
+    weekRes = await supabase
+      .from("employee_schedule_shifts")
+      .select("id, work_date, start_time, end_time, unpaid_break_minutes")
+      .eq("tenant_id", tenantId)
+      .eq("worker_id", workerId)
+      .gte("work_date", weekStart)
+      .lte("work_date", weekEnd);
+  }
+  if (weekRes.error) throw weekRes.error;
+
+  const excludeId = input.excludeShiftId?.trim() || "";
+  let existingMinutes = 0;
+  for (const row of (weekRes.data ?? []) as Array<{
+    id: string;
+    work_date: string;
+    start_time: string;
+    end_time: string;
+    unpaid_break_minutes?: number | null;
+  }>) {
+    if (excludeId && row.id === excludeId) continue;
+    existingMinutes += shiftPaidMinutesRaw({
+      workDate: String(row.work_date),
+      startTime: String(row.start_time),
+      endTime: String(row.end_time),
+      unpaidBreakMinutes: row.unpaid_break_minutes,
+    });
+  }
+
+  const candidateMinutes = shiftPaidMinutesRaw({
+    workDate: dateStr,
+    startTime: input.startTime,
+    endTime: input.endTime,
+    unpaidBreakMinutes: input.unpaidBreakMinutes,
+  });
+  const projectedHours = Math.round(((existingMinutes + candidateMinutes) / 60) * 100) / 100;
+  if (projectedHours <= maxHours) return;
+
+  if (!input.hoursOverride) {
+    throw new EmployeeScheduleConflictError(
+      `${firstName} would reach ${projectedHours}h this week (limit ${maxHours}h/wk).`,
+      "HOURS_LIMIT_WARNING",
+    );
+  }
+
+  try {
+    await supabase.from("analytics_audit_logs").insert({
+      tenant_id: tenantId,
+      actor_user_id: input.actorUserId ?? null,
+      action: "hours_limit.override",
+      resource_type: "employee_schedule_shift",
+      resource_id: excludeId || workerId,
+      metadata: {
+        workerId,
+        workDate: dateStr,
+        projectedHours,
+        maxHoursPerWeek: maxHours,
+      },
+    });
+  } catch {
+    // Audit logging must not block an explicitly confirmed override.
+  }
+}
+
 /**
  * SMB Edition FSD P10: the facility-assignment gate becomes a scheduling gate. Someone who
  * has not been approved as a worker (converted, not archived) cannot be scheduled at a
@@ -1029,6 +1166,14 @@ export async function createEmployeeScheduleShift(
       startTime: value.startTime,
       endTime: value.endTime,
       availabilityOverride: Boolean(input.availabilityOverride),
+    });
+    await assertWorkerWeeklyHoursLimit(supabase, tenantId, {
+      workerId: value.workerId,
+      workDate: value.workDate,
+      startTime: value.startTime,
+      endTime: value.endTime,
+      unpaidBreakMinutes: extras.unpaidBreakMinutes,
+      hoursOverride: Boolean(input.hoursOverride),
     });
   }
 
@@ -1281,6 +1426,18 @@ export async function updateEmployeeScheduleShift(
         availabilityOverride: Boolean(input.availabilityOverride),
         actorUserId,
         shiftId: id,
+      });
+    }
+    if (scheduleChanged || input.hoursOverride) {
+      await assertWorkerWeeklyHoursLimit(supabase, tenantId, {
+        workerId: value.workerId,
+        workDate: value.workDate,
+        startTime: value.startTime,
+        endTime: value.endTime,
+        unpaidBreakMinutes: extras.unpaidBreakMinutes,
+        excludeShiftId: id,
+        hoursOverride: Boolean(input.hoursOverride),
+        actorUserId,
       });
     }
   }
@@ -1591,35 +1748,17 @@ async function notifyWorkerConfirmationRequest(
   shift: ShiftRow,
   facilityName: string,
 ) {
-  try {
-    const { data: worker } = await supabase
-      .from("workers")
-      .select("candidate_id, first_name")
-      .eq("tenant_id", tenantId)
-      .eq("id", workerId)
-      .maybeSingle();
-    const candidateId = (worker as { candidate_id?: string | null } | null)?.candidate_id;
-    if (!candidateId) return;
-    const { data: applicant } = await supabase
-      .from("worker")
-      .select("user_id")
-      .eq("id", candidateId)
-      .maybeSingle();
-    const userId = (applicant as { user_id?: string | null } | null)?.user_id?.trim();
-    if (!userId) return;
-    const { createNotification } = await import("@/lib/notifications/create-notification");
-    const when = `${String(shift.work_date).slice(0, 10)} ${String(shift.start_time).slice(0, 5)}–${String(shift.end_time).slice(0, 5)}`;
-    await createNotification(supabase, {
-      tenantId,
-      userId,
-      type: "schedule_confirmation_requested",
-      title: "Please confirm your shift",
-      body: `${shift.title} · ${when} · ${facilityName}`,
-      link: "/application/applicant-dashboard/schedule",
-    });
-  } catch (error) {
-    console.error("[scheduling] confirmation request notification failed", error);
-  }
+  const { notifyWorkersMultiChannel, WORKER_SCHEDULE_PORTAL_LINK } = await import("./schedule-notifications");
+  const when = `${String(shift.work_date).slice(0, 10)} ${String(shift.start_time).slice(0, 5)}–${String(shift.end_time).slice(0, 5)}`;
+  await notifyWorkersMultiChannel(supabase, {
+    tenantId,
+    employmentWorkerIds: [workerId],
+    type: "schedule_confirmation_requested",
+    title: "Please confirm your shift",
+    body: `${shift.title} · ${when} · ${facilityName}`,
+    emailSubject: `BrassHR: Confirm your ${shift.title} shift`,
+    link: WORKER_SCHEDULE_PORTAL_LINK,
+  });
 }
 
 export async function confirmWorkerScheduleShift(

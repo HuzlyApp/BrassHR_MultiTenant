@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Check, Send, Wand2, X } from "lucide-react";
 import {
   type ScheduleAttentionCategory,
@@ -8,13 +9,15 @@ import {
 } from "@/lib/scheduling/schedule-coverage";
 import { positionBadgeTheme } from "@/lib/scheduling/schedule-match";
 import type { EmployeeScheduleShift } from "@/lib/scheduling/employee-schedule";
+import type { PendingCredentialReviewItem } from "@/lib/scheduling/credential-review-queue";
 
 const BRAND_SECONDARY = "var(--brand-secondary,#012352)";
 
-type FilterTab = "all" | ScheduleAttentionCategory;
+type FilterTab = "all" | ScheduleAttentionCategory | "credential_review";
 
 type ScheduleAttentionDrawerProps = {
   items: ScheduleAttentionItem[];
+  credentialReviews?: PendingCredentialReviewItem[];
   isSmb?: boolean;
   unfilledCount?: number;
   busy?: boolean;
@@ -26,12 +29,18 @@ type ScheduleAttentionDrawerProps = {
   onAutoFillUnfilled?: () => void;
   onRequestAllConfirmations?: () => void;
   onKeepAssigned?: (shift: EmployeeScheduleShift) => Promise<void>;
+  onReviewCredential?: (
+    id: string,
+    decision: "approved" | "needs_revision",
+    reason?: string,
+  ) => Promise<void>;
 };
 
 const FILTERS: Array<{ id: FilterTab; label: string }> = [
   { id: "all", label: "All" },
   { id: "callout", label: "Call-outs" },
   { id: "claim", label: "Claims to approve" },
+  { id: "credential_review", label: "Credential reviews" },
   { id: "unfilled_urgent", label: "Unfilled · next 48h" },
   { id: "conflict", label: "Conflicts" },
   { id: "unconfirmed_urgent", label: "Unconfirmed · next 48h" },
@@ -49,6 +58,7 @@ const BAR_COLOR: Record<ScheduleAttentionCategory, string> = {
 
 export default function ScheduleAttentionDrawer({
   items,
+  credentialReviews = [],
   isSmb = false,
   unfilledCount = 0,
   busy = false,
@@ -60,9 +70,13 @@ export default function ScheduleAttentionDrawer({
   onAutoFillUnfilled,
   onRequestAllConfirmations,
   onKeepAssigned,
+  onReviewCredential,
 }: ScheduleAttentionDrawerProps) {
   const [tab, setTab] = useState<FilterTab>("all");
   const [visibleLimit, setVisibleLimit] = useState(60);
+  const [sendBackId, setSendBackId] = useState<string | null>(null);
+  const [sendBackReason, setSendBackReason] = useState("");
+  const [sendBackError, setSendBackError] = useState<string | null>(null);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -74,9 +88,10 @@ export default function ScheduleAttentionDrawer({
 
   const counts = useMemo(() => {
     const next: Record<FilterTab, number> = {
-      all: items.length,
+      all: items.length + credentialReviews.length,
       callout: 0,
       claim: 0,
+      credential_review: credentialReviews.length,
       unfilled_urgent: 0,
       conflict: 0,
       unconfirmed_urgent: 0,
@@ -84,9 +99,15 @@ export default function ScheduleAttentionDrawer({
     };
     for (const item of items) next[item.category] += 1;
     return next;
-  }, [items]);
+  }, [credentialReviews.length, items]);
+
+  const visibleReviews = useMemo(() => {
+    if (tab !== "all" && tab !== "credential_review") return [];
+    return credentialReviews.slice(0, visibleLimit);
+  }, [credentialReviews, tab, visibleLimit]);
 
   const visibleItems = useMemo(() => {
+    if (tab === "credential_review") return [];
     const filtered = tab === "all" ? items : items.filter((item) => item.category === tab);
     return filtered.slice(0, visibleLimit);
   }, [items, tab, visibleLimit]);
@@ -202,14 +223,131 @@ export default function ScheduleAttentionDrawer({
           ) : null}
 
           <div className="mt-3 space-y-2">
-            {visibleItems.length === 0 ? (
+            {visibleItems.length === 0 && visibleReviews.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-8 text-center">
                 <Check className="mx-auto h-5 w-5 text-[#10B981]" aria-hidden />
                 <div className="mt-2 text-sm font-semibold text-[#0F172A]">All caught up.</div>
                 <p className="mt-1 text-xs text-[#64748B]">Nothing here needs you right now.</p>
               </div>
             ) : (
-              visibleItems.map((item) => {
+              <>
+                {visibleReviews.map((review) => {
+                  const sendingThis = sendBackId === review.id;
+                  return (
+                    <article
+                      key={`cr:${review.id}`}
+                      className="flex overflow-hidden rounded-[10px] border border-[#E2E8F0] bg-white"
+                    >
+                      <span className="w-1 shrink-0 bg-[#2563EB]" aria-hidden />
+                      <div className="min-w-0 flex-1 px-3 py-2.5">
+                        <div className="flex items-start gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex h-5 items-center rounded-[5px] bg-[#EFF6FF] px-1.5 text-[10px] font-bold text-[#1D4ED8]">
+                                CRED
+                              </span>
+                              <b className="text-[12.5px] text-[#0F172A]">
+                                Credential review · {review.workerName}
+                              </b>
+                            </div>
+                            <div className="mt-1 text-[12.5px] font-semibold text-[#0F172A]">
+                              {review.credentialName}
+                            </div>
+                            <p className="mt-0.5 text-[11.5px] leading-snug text-[#64748B]">
+                              {review.originalFileName || "Uploaded credential"}
+                              {review.expiryDate ? ` · expires ${review.expiryDate}` : ""}
+                              {review.jobRole ? ` · ${review.jobRole}` : ""}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-1.5">
+                            {onReviewCredential ? (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void onReviewCredential(review.id, "approved")}
+                                  className="inline-flex h-7 cursor-pointer items-center rounded-[7px] bg-[#047857] px-2.5 text-[11.5px] font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setSendBackId(sendingThis ? null : review.id);
+                                    setSendBackReason("");
+                                    setSendBackError(null);
+                                  }}
+                                  className="inline-flex h-7 cursor-pointer items-center rounded-[7px] border border-[#E2E8F0] bg-white px-2.5 text-[11.5px] font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
+                                >
+                                  Send back
+                                </button>
+                              </div>
+                            ) : null}
+                            <Link
+                              href={`/admin_recruiter/candidates/${encodeURIComponent(review.workerId)}/hire-journey`}
+                              className="text-[11.5px] font-semibold text-[#2563EB] hover:underline"
+                            >
+                              View profile
+                            </Link>
+                          </div>
+                        </div>
+
+                        {sendingThis && onReviewCredential ? (
+                          <div className="mt-2.5 rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+                            <label className="block text-[11px] font-semibold text-[#334155]">
+                              Send credential back (the {isSmb ? "employee" : "worker"} sees your reason on Documents)
+                              <textarea
+                                rows={2}
+                                value={sendBackReason}
+                                onChange={(e) => {
+                                  setSendBackReason(e.target.value);
+                                  setSendBackError(null);
+                                }}
+                                placeholder="e.g. The expiry date is not readable"
+                                className="mt-1 w-full rounded-[7px] border border-[#CBD5E1] bg-white px-2 py-1.5 text-xs text-[#0F172A] outline-none focus:border-[#2563EB]"
+                              />
+                            </label>
+                            {sendBackError ? (
+                              <p className="mt-1 text-[11px] font-medium text-[#B91C1C]">{sendBackError}</p>
+                            ) : null}
+                            <div className="mt-2 flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSendBackId(null);
+                                  setSendBackReason("");
+                                  setSendBackError(null);
+                                }}
+                                className="h-7 cursor-pointer rounded-[6px] border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#475569]"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={async () => {
+                                  const clean = sendBackReason.trim();
+                                  if (clean.length < 3) {
+                                    setSendBackError(`Add a reason the ${isSmb ? "employee" : "worker"} will see.`);
+                                    return;
+                                  }
+                                  await onReviewCredential(review.id, "needs_revision", clean);
+                                  setSendBackId(null);
+                                  setSendBackReason("");
+                                }}
+                                className="h-7 cursor-pointer rounded-[6px] bg-[#B91C1C] px-2.5 text-[11px] font-semibold text-white hover:brightness-95 disabled:opacity-50"
+                              >
+                                Send back
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                })}
+                {visibleItems.map((item) => {
                 const badge = positionBadgeTheme(item.positionAbbr);
                 const primaryBlue = item.category === "callout" || item.category === "claim";
                 return (
@@ -282,7 +420,8 @@ export default function ScheduleAttentionDrawer({
                     </div>
                   </article>
                 );
-              })
+              })}
+              </>
             )}
             {hiddenCount > 0 ? (
               <button

@@ -3,12 +3,18 @@ import { queryInChunks } from "@/lib/supabase/chunked-in-query";
 import {
   addDaysToIsoDate,
   EmployeeScheduleConflictError,
+  shiftIntervalMinutes,
+  shiftsOverlap,
+  timeOffOverlapsShift,
   type ScheduleAvailabilityDay,
   type ScheduleUnavailableDate,
   type ScheduleWorkerAvailability,
 } from "./employee-schedule";
-import { createEmployeeScheduleShift, loadWeekAvailability } from "./employee-schedule-service";
+import { createEmployeeScheduleShift, loadWeekAvailability, recordScheduleChange } from "./employee-schedule-service";
 import { availabilityFitForShift, defaultAvailabilityDays } from "./schedule-availability";
+import { evaluateWorkerEligibilityForShift, loadTenantSchedulingEligibilityData } from "./eligibility-service";
+import type { ScheduleLocationScope } from "./schedule-manager-scope";
+import type { UndoShiftSnapshot } from "./schedule-undo";
 
 export type AvailabilityDateInput = string | { date?: string; unavailable_date?: string; note?: string | null };
 
@@ -581,6 +587,20 @@ export async function reviewSwapRequest(
     .eq("tenant_id", tenantId)
     .eq("id", requestId);
   if (reviewError) throw reviewError;
+
+  const { notifyWorkersMultiChannel, WORKER_SCHEDULE_PORTAL_LINK } = await import("./schedule-notifications");
+  await notifyWorkersMultiChannel(supabase, {
+    tenantId,
+    employmentWorkerIds: [request.requester_worker_id, request.target_worker_id],
+    type: "schedule_swap_decision",
+    title: decision === "approved" ? "Shift swap approved" : "Shift swap declined",
+    body:
+      decision === "approved"
+        ? "Your requested shift swap was approved and your schedule has been updated."
+        : `Your shift swap request was declined${notes?.trim() ? `: ${notes.trim()}` : "."}`,
+    link: WORKER_SCHEDULE_PORTAL_LINK,
+  });
+
   return { id: requestId, status: decision };
 }
 
@@ -622,5 +642,456 @@ export async function reviewDropRequest(
     .eq("tenant_id", tenantId)
     .eq("id", requestId);
   if (reviewError) throw reviewError;
+
+  const { notifyWorkersMultiChannel, WORKER_SCHEDULE_PORTAL_LINK } = await import("./schedule-notifications");
+  await notifyWorkersMultiChannel(supabase, {
+    tenantId,
+    employmentWorkerIds: [request.worker_id],
+    type: "schedule_drop_decision",
+    title: decision === "approved" ? "Shift drop approved" : "Shift drop declined",
+    body:
+      decision === "approved"
+        ? "Your request to drop the shift was approved and the shift is now open."
+        : `Your shift drop request was declined${notes?.trim() ? `: ${notes.trim()}` : "."}`,
+    link: WORKER_SCHEDULE_PORTAL_LINK,
+  });
+
   return { id: requestId, status: decision };
+}
+
+type BulkShiftRow = {
+  id: string;
+  worker_id: string | null;
+  facility_id: string | null;
+  department_id: string | null;
+  work_date: string;
+  start_time: string;
+  end_time: string;
+  title: string;
+  rate_per_hour?: number | string | null;
+  bill_rate_per_hour?: number | string | null;
+  notes?: string | null;
+  status?: string | null;
+  unpaid_break_minutes?: number | null;
+  repeat_rule?: string | null;
+  repeat_days?: number[] | null;
+  repeat_weeks?: number | null;
+  series_id?: string | null;
+  group_id?: string | null;
+  tags?: string[] | null;
+  tasks?: string[] | null;
+  color?: string | null;
+  cancelled_at?: string | null;
+};
+
+const BULK_SHIFT_SELECT =
+  "id, worker_id, facility_id, department_id, work_date, start_time, end_time, title, rate_per_hour, bill_rate_per_hour, notes, status, unpaid_break_minutes, repeat_rule, repeat_days, repeat_weeks, series_id, group_id, tags, tasks, color, cancelled_at";
+const BULK_SHIFT_SELECT_BASE =
+  "id, worker_id, facility_id, department_id, work_date, start_time, end_time, title, rate_per_hour, bill_rate_per_hour, notes, status, unpaid_break_minutes, repeat_rule, repeat_days, repeat_weeks, series_id, group_id, tags";
+
+function snapshotBulkRow(row: BulkShiftRow): UndoShiftSnapshot {
+  return {
+    id: row.id,
+    workerId: row.worker_id ?? null,
+    facilityId: row.facility_id ?? null,
+    departmentId: row.department_id ?? null,
+    workDate: String(row.work_date).slice(0, 10),
+    startTime: String(row.start_time).slice(0, 5),
+    endTime: String(row.end_time).slice(0, 5),
+    title: row.title,
+    ratePerHour: row.rate_per_hour == null ? null : Number(row.rate_per_hour),
+    billRatePerHour: row.bill_rate_per_hour == null ? null : Number(row.bill_rate_per_hour),
+    notes: row.notes ?? null,
+    status: (row.status as UndoShiftSnapshot["status"]) || (row.worker_id ? "confirmed" : "open"),
+    unpaidBreakMinutes: typeof row.unpaid_break_minutes === "number" ? row.unpaid_break_minutes : 0,
+    repeatRule: (row.repeat_rule as UndoShiftSnapshot["repeatRule"]) ?? null,
+    repeatDays: Array.isArray(row.repeat_days) ? row.repeat_days : [],
+    repeatWeeks: typeof row.repeat_weeks === "number" ? row.repeat_weeks : null,
+    seriesId: row.series_id ?? null,
+    groupId: row.group_id ?? null,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    tasks: Array.isArray(row.tasks) ? row.tasks : [],
+    color: (row.color as UndoShiftSnapshot["color"]) ?? null,
+  };
+}
+
+function isoDateDiffDays(startIso: string, endIso: string): number {
+  const [sy, sm, sd] = startIso.split("-").map(Number);
+  const [ey, em, ed] = endIso.split("-").map(Number);
+  return Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / 86_400_000);
+}
+
+function bulkShiftPaidHours(input: {
+  workDate: string;
+  startTime: string;
+  endTime: string;
+  unpaidBreakMinutes?: number | null;
+}): number {
+  const interval = shiftIntervalMinutes(input);
+  if (!interval) return 0;
+  const breakMins =
+    typeof input.unpaidBreakMinutes === "number" && Number.isFinite(input.unpaidBreakMinutes)
+      ? Math.max(0, input.unpaidBreakMinutes)
+      : 0;
+  return Math.max(0, interval.end - interval.start - breakMins) / 60;
+}
+
+async function loadBulkShiftsInRange(
+  supabase: SupabaseClient,
+  tenantId: string,
+  fromDate: string,
+  toDate: string,
+): Promise<BulkShiftRow[]> {
+  const run = async (columns: string): Promise<{ data: unknown; error: { message?: string } | null }> =>
+    supabase
+      .from("employee_schedule_shifts")
+      .select(columns)
+      .eq("tenant_id", tenantId)
+      .gte("work_date", fromDate)
+      .lte("work_date", toDate);
+
+  let res = await run(BULK_SHIFT_SELECT);
+  if (res.error && /tasks|color|cancelled_at|does not exist|schema cache/i.test(String(res.error.message ?? ""))) {
+    res = await run(BULK_SHIFT_SELECT_BASE);
+  }
+  if (res.error) throw res.error;
+  return ((res.data ?? []) as BulkShiftRow[]).filter((row) => !row.cancelled_at);
+}
+
+export async function copyPreviousWeekSchedule(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: {
+    start: string;
+    end: string;
+    facilityIds?: string[];
+    departmentIds?: string[];
+    positions?: string[];
+  },
+  managerScope?: ScheduleLocationScope,
+): Promise<{
+  copiedCount: number;
+  skippedCount: number;
+  updatedShiftIds: string[];
+  beforeShifts: UndoShiftSnapshot[];
+}> {
+  const start = input.start.slice(0, 10);
+  const end = input.end.slice(0, 10);
+  const spanDays = Math.max(1, isoDateDiffDays(start, end) + 1);
+  const prevStart = addDaysToIsoDate(start, -spanDays);
+  const prevEnd = addDaysToIsoDate(end, -spanDays);
+
+  const allShifts = await loadBulkShiftsInRange(supabase, tenantId, prevStart, end);
+
+  const allowedFacilities = managerScope?.isScoped ? new Set(managerScope.facilityIds) : null;
+  const filterFacilities = input.facilityIds?.length ? new Set(input.facilityIds) : null;
+  const filterDepartments = input.departmentIds?.length ? new Set(input.departmentIds) : null;
+  const filterPositions = input.positions?.length
+    ? new Set(input.positions.map((p) => p.trim().toLowerCase()).filter(Boolean))
+    : null;
+  const previous = allShifts.filter(
+    (row) =>
+      String(row.work_date).slice(0, 10) >= prevStart &&
+      String(row.work_date).slice(0, 10) <= prevEnd &&
+      Boolean(row.worker_id) &&
+      row.status !== "callout",
+  );
+  const currentRange = allShifts.filter(
+    (row) => String(row.work_date).slice(0, 10) >= start && String(row.work_date).slice(0, 10) <= end,
+  );
+
+  const targets = currentRange.filter((row) => {
+    if (row.worker_id || row.status === "callout") return false;
+    if (allowedFacilities && (!row.facility_id || !allowedFacilities.has(row.facility_id))) return false;
+    if (filterFacilities && (!row.facility_id || !filterFacilities.has(row.facility_id))) return false;
+    if (filterDepartments && (!row.department_id || !filterDepartments.has(row.department_id))) return false;
+    if (filterPositions && !filterPositions.has(row.title.trim().toLowerCase())) return false;
+    return true;
+  });
+
+  if (targets.length === 0 || previous.length === 0) {
+    return { copiedCount: 0, skippedCount: targets.length, updatedShiftIds: [], beforeShifts: [] };
+  }
+
+  const candidateWorkerIds = Array.from(
+    new Set(previous.map((r) => r.worker_id).filter((id): id is string => Boolean(id))),
+  );
+  const [{ data: workerRows }, { data: facilityRows }, availability, eligibility] = await Promise.all([
+    supabase
+      .from("workers")
+      .select("id, max_hours_per_week")
+      .eq("tenant_id", tenantId)
+      .in("id", candidateWorkerIds),
+    supabase.from("facility").select("id, client_id").eq("tenant_id", tenantId),
+    loadWeekAvailability(supabase, tenantId, candidateWorkerIds, start, end),
+    loadTenantSchedulingEligibilityData(supabase, tenantId),
+  ]);
+
+  const maxHoursByWorker = new Map(
+    ((workerRows ?? []) as Array<{ id: string; max_hours_per_week?: number | null }>).map((w) => [
+      w.id,
+      typeof w.max_hours_per_week === "number" && w.max_hours_per_week > 0 ? w.max_hours_per_week : 40,
+    ]),
+  );
+  const clientIdByFacility = new Map(
+    ((facilityRows ?? []) as Array<{ id: string; client_id?: string | null }>).map((f) => [
+      f.id,
+      f.client_id ?? null,
+    ]),
+  );
+  const availabilityByWorker = new Map(availability.map((a) => [a.workerId, a]));
+
+  const { data: offRows } = await supabase
+    .from("worker_time_off")
+    .select("worker_id, start_date, end_date, all_day, start_time, end_time")
+    .eq("tenant_id", tenantId)
+    .in("worker_id", candidateWorkerIds)
+    .lte("start_date", end)
+    .gte("end_date", start);
+  const timeOffList = (offRows ?? []) as Array<{
+    worker_id: string;
+    start_date: string;
+    end_date: string;
+    all_day?: boolean | null;
+    start_time?: string | null;
+    end_time?: string | null;
+  }>;
+
+  const projected = currentRange.map((row) => ({ ...row }));
+  const beforeShifts: UndoShiftSnapshot[] = [];
+  const updatedShiftIds: string[] = [];
+  let copiedCount = 0;
+  let skippedCount = 0;
+
+  for (const shift of targets) {
+    const workDate = String(shift.work_date).slice(0, 10);
+    const offset = isoDateDiffDays(start, workDate);
+    if (offset < 0) {
+      skippedCount += 1;
+      continue;
+    }
+    const prevDate = addDaysToIsoDate(prevStart, offset);
+    const match = previous.find(
+      (item) =>
+        String(item.work_date).slice(0, 10) === prevDate &&
+        (item.facility_id ?? null) === (shift.facility_id ?? null) &&
+        item.title.trim().toLowerCase() === shift.title.trim().toLowerCase() &&
+        String(item.start_time).slice(0, 5) === String(shift.start_time).slice(0, 5) &&
+        String(item.end_time).slice(0, 5) === String(shift.end_time).slice(0, 5),
+    );
+    const workerId = match?.worker_id?.trim() ?? "";
+    if (!workerId) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const startTime = String(shift.start_time).slice(0, 5);
+    const endTime = String(shift.end_time).slice(0, 5);
+
+    const hasOverlap = projected.some(
+      (other) =>
+        other.id !== shift.id &&
+        other.worker_id === workerId &&
+        shiftsOverlap(
+          { workDate, startTime, endTime },
+          {
+            workDate: String(other.work_date).slice(0, 10),
+            startTime: String(other.start_time).slice(0, 5),
+            endTime: String(other.end_time).slice(0, 5),
+          },
+        ),
+    );
+    if (hasOverlap) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const onLeave = timeOffList.some(
+      (off) =>
+        off.worker_id === workerId &&
+        timeOffOverlapsShift(
+          {
+            startDate: String(off.start_date).slice(0, 10),
+            endDate: String(off.end_date).slice(0, 10),
+            allDay: off.all_day !== false,
+            startTime: off.start_time ? String(off.start_time).slice(0, 5) : null,
+            endTime: off.end_time ? String(off.end_time).slice(0, 5) : null,
+          },
+          { workDate, startTime, endTime },
+        ),
+    );
+    if (onLeave) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const availFit = availabilityFitForShift(availabilityByWorker.get(workerId), {
+      workDate,
+      startTime,
+      endTime,
+    });
+    if (availFit.fit !== "available") {
+      skippedCount += 1;
+      continue;
+    }
+
+    const elig = evaluateWorkerEligibilityForShift({
+      employee: {
+        id: workerId,
+        qualifications: eligibility.qualificationsByWorkerId.get(workerId),
+        credentials: eligibility.credentialsByWorkerId.get(workerId),
+      },
+      shift: { title: shift.title, facilityId: shift.facility_id },
+      facilityClientId: shift.facility_id ? clientIdByFacility.get(shift.facility_id) ?? null : null,
+      requiredCredentials: eligibility.requiredCredentials,
+    });
+    if (!elig.credentialOk || !elig.qualificationOk) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const maxHours = maxHoursByWorker.get(workerId) ?? 40;
+    const currentHours = projected
+      .filter((other) => other.worker_id === workerId)
+      .reduce(
+        (sum, other) =>
+          sum +
+          bulkShiftPaidHours({
+            workDate: String(other.work_date).slice(0, 10),
+            startTime: String(other.start_time).slice(0, 5),
+            endTime: String(other.end_time).slice(0, 5),
+            unpaidBreakMinutes: other.unpaid_break_minutes ?? 0,
+          }),
+        0,
+      );
+    const addHours = bulkShiftPaidHours({
+      workDate,
+      startTime,
+      endTime,
+      unpaidBreakMinutes: shift.unpaid_break_minutes ?? 0,
+    });
+    if (currentHours + addHours > maxHours) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const beforeSnap = snapshotBulkRow(shift);
+    const { error: updError } = await supabase
+      .from("employee_schedule_shifts")
+      .update({
+        worker_id: workerId,
+        status: "unconfirmed",
+        confirmed_at: null,
+        confirmation_requested_at: null,
+        callout_by: null,
+        callout_at: null,
+        callout_reason: null,
+        is_dirty: true,
+        is_published: false,
+      })
+      .eq("tenant_id", tenantId)
+      .eq("id", shift.id);
+    if (updError) throw updError;
+
+    await recordScheduleChange(supabase, tenantId, {
+      shiftId: shift.id,
+      changeType: "copied",
+      summary: `Copied previous-week assignment for ${shift.title}`,
+      facilityId: shift.facility_id,
+      departmentId: shift.department_id,
+      workDate,
+      workerId,
+    });
+
+    const projIdx = projected.findIndex((p) => p.id === shift.id);
+    if (projIdx >= 0) projected[projIdx].worker_id = workerId;
+    beforeShifts.push(beforeSnap);
+    updatedShiftIds.push(shift.id);
+    copiedCount += 1;
+  }
+
+  return { copiedCount, skippedCount, updatedShiftIds, beforeShifts };
+}
+
+export async function clearScheduleRange(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: {
+    start: string;
+    end: string;
+    keepConfirmed?: boolean;
+    facilityIds?: string[];
+    departmentIds?: string[];
+    positions?: string[];
+    shiftIds?: string[];
+  },
+  managerScope?: ScheduleLocationScope,
+): Promise<{
+  clearedCount: number;
+  clearedShiftIds: string[];
+  beforeShifts: UndoShiftSnapshot[];
+}> {
+  const start = input.start.slice(0, 10);
+  const end = input.end.slice(0, 10);
+  const keepConfirmed = input.keepConfirmed !== false;
+
+  const fetchedRows = await loadBulkShiftsInRange(supabase, tenantId, start, end);
+
+  const allowedFacilities = managerScope?.isScoped ? new Set(managerScope.facilityIds) : null;
+  const filterFacilities = input.facilityIds?.length ? new Set(input.facilityIds) : null;
+  const filterDepartments = input.departmentIds?.length ? new Set(input.departmentIds) : null;
+  const filterPositions = input.positions?.length
+    ? new Set(input.positions.map((p) => p.trim().toLowerCase()).filter(Boolean))
+    : null;
+  const explicitIds = input.shiftIds?.length ? new Set(input.shiftIds) : null;
+
+  const rows = fetchedRows.filter((row) => {
+    if (!row.worker_id || row.status === "callout") return false;
+    if (keepConfirmed && (row.status ?? "confirmed") === "confirmed") return false;
+    if (allowedFacilities && (!row.facility_id || !allowedFacilities.has(row.facility_id))) return false;
+    if (explicitIds && !explicitIds.has(row.id)) return false;
+    if (filterFacilities && (!row.facility_id || !filterFacilities.has(row.facility_id))) return false;
+    if (filterDepartments && (!row.department_id || !filterDepartments.has(row.department_id))) return false;
+    if (filterPositions && !filterPositions.has(row.title.trim().toLowerCase())) return false;
+    return true;
+  });
+
+  if (rows.length === 0) {
+    return { clearedCount: 0, clearedShiftIds: [], beforeShifts: [] };
+  }
+
+  const beforeShifts = rows.map(snapshotBulkRow);
+  const clearedShiftIds = rows.map((r) => r.id);
+
+  const { error: clearError } = await supabase
+    .from("employee_schedule_shifts")
+    .update({
+      worker_id: null,
+      status: "open",
+      confirmed_at: null,
+      confirmation_requested_at: null,
+      is_dirty: true,
+      is_published: false,
+    })
+    .eq("tenant_id", tenantId)
+    .in("id", clearedShiftIds);
+
+  if (clearError) throw clearError;
+
+  const first = rows[0];
+  await recordScheduleChange(supabase, tenantId, {
+    shiftId: first.id,
+    changeType: "cleared",
+    summary: `Cleared ${clearedShiftIds.length} assignment${clearedShiftIds.length === 1 ? "" : "s"}`,
+    facilityId: first.facility_id,
+    departmentId: first.department_id,
+    workDate: String(first.work_date).slice(0, 10),
+    previousWorkerId: rows.length === 1 ? first.worker_id : null,
+  });
+
+  return {
+    clearedCount: clearedShiftIds.length,
+    clearedShiftIds,
+    beforeShifts,
+  };
 }

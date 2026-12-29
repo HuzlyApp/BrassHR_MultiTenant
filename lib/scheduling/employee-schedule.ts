@@ -316,6 +316,7 @@ export type CreateEmployeeScheduleShiftInput = {
   credentialOverride?: boolean;
   credentialOverrideReason?: string | null;
   availabilityOverride?: boolean;
+  hoursOverride?: boolean;
 };
 
 export const SHIFT_REPEAT_WEEK_OPTIONS = [2, 4, 6, 8] as const;

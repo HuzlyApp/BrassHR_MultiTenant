@@ -25,6 +25,7 @@ import {
   type OpenShiftDbRow,
 } from "@/lib/scheduling/open-shifts-loader";
 import { rankWorkersForShift, type MatchOffRecord } from "@/lib/scheduling/schedule-match";
+import { notifyWorkersMultiChannel, WORKER_SCHEDULE_PORTAL_LINK } from "@/lib/scheduling/schedule-notifications";
 
 type ShiftClaimRow = {
   id: string;
@@ -411,6 +412,19 @@ export async function notifyEligibleForOpenShift(
 
   if (res.error) throw res.error;
 
+  if (targetWorkerIds.length > 0) {
+    const s = preview.shift;
+    const when = `${s.workDate.slice(0, 10)} ${String(s.startTime).slice(0, 5)}–${String(s.endTime).slice(0, 5)}`;
+    await notifyWorkersMultiChannel(supabase, {
+      tenantId,
+      employmentWorkerIds: targetWorkerIds,
+      type: "open_shift_available",
+      title: `Open ${s.title} shift available`,
+      body: `${when} · ${s.facility || "Available shift"}. Open your schedule to claim.`,
+      link: WORKER_SCHEDULE_PORTAL_LINK,
+    });
+  }
+
   return {
     notifiedCount: targetWorkerIds.length,
     openShift: mapOpenShiftRow(res.data as OpenShiftDbRow),
@@ -522,6 +536,16 @@ export async function createShiftOffers(
     workDate: shift.workDate,
   });
 
+  const offerWhen = `${shift.workDate.slice(0, 10)} ${String(shift.startTime).slice(0, 5)}–${String(shift.endTime).slice(0, 5)}`;
+  await notifyWorkersMultiChannel(supabase, {
+    tenantId,
+    employmentWorkerIds: selectedIds,
+    type: "shift_offer_sent",
+    title: `Shift offer: ${shift.title}`,
+    body: `${offerWhen} · ${shift.facility || "Assigned location"}${input.message?.trim() ? ` — ${input.message.trim()}` : ""}`,
+    link: WORKER_SCHEDULE_PORTAL_LINK,
+  });
+
   return { sentCount: offers.length, offers };
 }
 
@@ -609,6 +633,15 @@ export async function reviewShiftClaim(
       .eq("tenant_id", tenantId)
       .eq("id", claimId);
     if (decErr) throw decErr;
+
+    await notifyWorkersMultiChannel(supabase, {
+      tenantId,
+      employmentWorkerIds: [claim.worker_id],
+      type: "shift_claim_declined",
+      title: "Open shift claim declined",
+      body: `Your claim for this open shift was declined${cleanNote ? `: ${cleanNote}` : "."}`,
+      link: WORKER_SCHEDULE_PORTAL_LINK,
+    });
 
     return { claimId, status: "declined", shiftId: claim.shift_id, workerId: claim.worker_id };
   }
@@ -716,6 +749,16 @@ export async function reviewShiftClaim(
     departmentId: shiftRow.department_id,
     workDate: shiftRow.work_date,
     workerId: claim.worker_id,
+  });
+
+  const claimWhen = `${String(shiftRow.work_date).slice(0, 10)} ${String(shiftRow.start_time).slice(0, 5)}–${String(shiftRow.end_time).slice(0, 5)}`;
+  await notifyWorkersMultiChannel(supabase, {
+    tenantId,
+    employmentWorkerIds: [claim.worker_id],
+    type: "shift_claim_approved",
+    title: `Shift claim approved: ${shiftRow.title}`,
+    body: `You are scheduled for ${shiftRow.title} on ${claimWhen}.`,
+    link: WORKER_SCHEDULE_PORTAL_LINK,
   });
 
   return { claimId, status: "approved", shiftId: claim.shift_id, workerId: claim.worker_id };

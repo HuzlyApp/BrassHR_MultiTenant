@@ -78,5 +78,31 @@ export async function reviewWorkerRequest(supabase: SupabaseClient, tenantId: st
       allDay: true,
     });
   }
+  if (reviewed?.worker_id) {
+    const { notifyWorkersMultiChannel, WORKER_SCHEDULE_PORTAL_LINK } = await import("@/lib/scheduling/schedule-notifications");
+    const kindLabel =
+      reviewed.request_type === "time_off"
+        ? "Time-off request"
+        : reviewed.request_type === "swap"
+          ? "Shift swap request"
+          : reviewed.request_type === "drop"
+            ? "Shift drop request"
+            : "Schedule request";
+    const span =
+      reviewed.start_date && reviewed.end_date
+        ? reviewed.start_date === reviewed.end_date
+          ? String(reviewed.start_date).slice(0, 10)
+          : `${String(reviewed.start_date).slice(0, 10)} to ${String(reviewed.end_date).slice(0, 10)}`
+        : "";
+    await notifyWorkersMultiChannel(supabase, {
+      tenantId,
+      candidateIds: [String(reviewed.worker_id)],
+      type: reviewed.request_type === "time_off" ? "time_off_decision" : "worker_request_decision",
+      title: `${kindLabel} ${decision}`,
+      body: `${kindLabel}${span ? ` (${span})` : ""} was ${decision}${notes?.trim() ? `: ${notes.trim()}` : "."}`,
+      link: WORKER_SCHEDULE_PORTAL_LINK,
+    });
+  }
+
   return data;
 }

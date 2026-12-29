@@ -1147,3 +1147,228 @@ it("handles prototype keyboard shortcuts for view switching, selection, and shor
   expect(cheatSheet).toHaveTextContent("Review and publish");
   fireEvent.click(within(cheatSheet).getByRole("button", { name: "Got it" }));
 });
+
+it("renders credential review queue items in Needs attention and supports approve / send back (REM-ADM-19)", async () => {
+  const reviewCalls: Array<Record<string, unknown>> = [];
+  const todayKey = easternDateString(new Date());
+
+  mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url.includes("/api/admin/scheduling/credential-reviews") && options?.method === "POST") {
+      const payload = JSON.parse(String(options.body ?? "{}"));
+      reviewCalls.push(payload);
+      return { ok: true, json: async () => ({ review: { id: payload.id, status: payload.decision } }) };
+    }
+    if (url.includes("/api/admin/scheduling/credential-reviews")) {
+      return {
+        ok: true,
+        json: async () => ({
+          reviews: [
+            {
+              id: "cred-1",
+              workerId: "cand-1",
+              employmentWorkerId: "emp-1",
+              workerName: "Keisha Brooks",
+              jobRole: "RN",
+              credentialName: "RN License",
+              originalFileName: "rn-front.pdf",
+              expiryDate: "2027-05-01",
+              issuedDate: null,
+              issuingOrganization: "NC BON",
+              documentUrl: null,
+              status: "under_review",
+              submittedAt: "2026-12-28T08:00:00Z",
+              reviewNotes: null,
+            },
+          ],
+        }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () =>
+        url.includes("who-is-off")
+          ? { records: [] }
+          : url.includes("day-notes")
+            ? { notes: [] }
+            : url.includes("/facilities")
+              ? { facilities: [], clients: [] }
+              : url.includes("/departments")
+                ? { departments: [] }
+                : { employees: [{ id: "emp-1", name: "Keisha Brooks", jobRole: "RN" }], shifts: [], meta: { tenantId: "t1", start: todayKey, end: todayKey, total: 0 } },
+    };
+  });
+
+  render(<SchedulePageClient />);
+  const attnBtn = await screen.findByRole("button", { name: "Needs attention (1)" });
+  fireEvent.click(attnBtn);
+
+  const inbox = await screen.findByRole("dialog", { name: "Needs attention inbox" });
+  expect(within(inbox).getByText("Credential review · Keisha Brooks")).toBeInTheDocument();
+  expect(within(inbox).getByText("RN License")).toBeInTheDocument();
+
+  fireEvent.click(within(inbox).getByRole("button", { name: "Send back" }));
+  const reasonBox = within(inbox).getByPlaceholderText(/expiry date is not readable/i);
+  fireEvent.change(reasonBox, { target: { value: "Blurry scan" } });
+  const sendBackBtns = within(inbox).getAllByRole("button", { name: "Send back" });
+  fireEvent.click(sendBackBtns[sendBackBtns.length - 1]);
+
+  await waitFor(() => {
+    expect(reviewCalls).toContainEqual({ id: "cred-1", decision: "needs_revision", reason: "Blurry scan" });
+  });
+
+  fireEvent.click(within(inbox).getByRole("button", { name: "Approve" }));
+  await waitFor(() => {
+    expect(reviewCalls).toContainEqual({ id: "cred-1", decision: "approved", reason: null });
+  });
+});
+
+it("uses server endpoints for Copy previous week & Clear schedule and handles HOURS_LIMIT_WARNING override", async () => {
+  const todayKey = easternDateString(new Date());
+  const copyCalls: unknown[] = [];
+  const clearCalls: unknown[] = [];
+  const patchPayloads: Array<Record<string, unknown>> = [];
+  const prevConfirm = window.confirm;
+  const confirmMock = vi.fn(() => true);
+  window.confirm = confirmMock;
+
+  try {
+    mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+      if (url.includes("/api/admin/scheduling/copy-previous-week") && options?.method === "POST") {
+        copyCalls.push(JSON.parse(String(options.body ?? "{}")));
+        return {
+          ok: true,
+          json: async () => ({
+            copiedCount: 1,
+            skippedCount: 0,
+            updatedShiftIds: ["sh-open"],
+            beforeShifts: [],
+          }),
+        };
+      }
+      if (url.includes("/api/admin/scheduling/clear") && options?.method === "POST") {
+        clearCalls.push(JSON.parse(String(options.body ?? "{}")));
+        return {
+          ok: true,
+          json: async () => ({
+            clearedCount: 1,
+            clearedShiftIds: ["sh-assigned"],
+            beforeShifts: [],
+          }),
+        };
+      }
+      if (url.includes("/api/admin/scheduling/week") && options?.method === "PATCH") {
+        const body = JSON.parse(String(options.body ?? "{}"));
+        patchPayloads.push(body);
+        if (!body.hoursOverride) {
+          return {
+            ok: false,
+            json: async () => ({
+              code: "HOURS_LIMIT_WARNING",
+              error: "Maya would reach 44h this week (limit 40h/wk).",
+            }),
+          };
+        }
+        return { ok: true, json: async () => ({ shift: { id: body.id, ...body } }) };
+      }
+      return {
+        ok: true,
+        json: async () =>
+          url.includes("who-is-off")
+            ? { records: [] }
+            : url.includes("day-notes")
+              ? { notes: [] }
+              : url.includes("/facilities")
+                ? { facilities: [{ id: "fac-1", name: "Raleigh Main Campus", clientId: null }], clients: [] }
+                : url.includes("/departments")
+                  ? { departments: [] }
+                  : url.includes("/eligibility")
+                    ? {
+                        matches: [
+                          {
+                            employee: { id: "w1", name: "Maya Patel", jobRole: "RN", reliabilityScore: 95, attendanceScore: 95 },
+                            score: 90,
+                            summaryLine: "Free · 36h week",
+                            blocked: false,
+                            roleMatches: true,
+                            credentialOk: true,
+                            qualificationOk: true,
+                            availabilityLabel: "Free",
+                            weeklyHours: 36,
+                            projectedHours: 44,
+                            projectedOvertime: 4,
+                            requiredCredentials: [],
+                            missingCredentials: [],
+                            expiredCredentials: [],
+                            qualificationLabel: "Qualified",
+                            credentialLabel: "Verified",
+                            onTimeOff: false,
+                            conflict: null,
+                            requiresOverride: false,
+                          },
+                        ],
+                        meta: { positionLabel: "RN", poolLabel: "your team" },
+                      }
+                    : {
+                        employees: [{ id: "w1", name: "Maya Patel", jobRole: "RN", maxHoursPerWeek: 40 }],
+                        shifts: [
+                          {
+                            id: "sh-assigned",
+                            workerId: "w1",
+                            workDate: todayKey,
+                            startTime: "08:00",
+                            endTime: "16:00",
+                            title: "RN",
+                            facilityId: "fac-1",
+                            facility: "Raleigh Main Campus",
+                            status: "unconfirmed",
+                          },
+                          {
+                            id: "sh-open",
+                            workerId: "",
+                            workDate: todayKey,
+                            startTime: "16:00",
+                            endTime: "23:00",
+                            title: "RN",
+                            facilityId: "fac-1",
+                            facility: "Raleigh Main Campus",
+                            status: "open",
+                          },
+                        ],
+                        meta: { tenantId: "t1", start: todayKey, end: todayKey, total: 2 },
+                      },
+      };
+    });
+
+    render(<SchedulePageClient />);
+    await screen.findByText("Raleigh Main Campus");
+
+    // 1. Copy previous week calls dedicated endpoint
+    fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy previous week" }));
+    await waitFor(() => {
+      expect(copyCalls).toHaveLength(1);
+    });
+
+    // 2. Clear schedule calls dedicated endpoint
+    fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Clear schedule…" }));
+    const clearDialog = await screen.findByRole("dialog", { name: "Clear schedule" });
+    fireEvent.click(within(clearDialog).getByRole("button", { name: /Clear 1 shift/ }));
+    await waitFor(() => {
+      expect(clearCalls).toHaveLength(1);
+    });
+
+    // 3. Assign triggering HOURS_LIMIT_WARNING confirms & retries with hoursOverride: true
+    fireEvent.click(await screen.findByRole("button", { name: /RN, .*1 of 2 filled/ }));
+    const drawer = screen.getByRole("dialog");
+    fireEvent.click(within(drawer).getByRole("button", { name: "Assign someone" }));
+    const assignBtns = await within(drawer).findAllByRole("button", { name: "Assign" });
+    fireEvent.click(assignBtns[0]);
+    await waitFor(() => {
+      expect(patchPayloads.some((p) => p.hoursOverride === true)).toBe(true);
+    });
+    expect(confirmMock).toHaveBeenCalled();
+  } finally {
+    window.confirm = prevConfirm;
+  }
+});

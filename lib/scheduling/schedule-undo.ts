@@ -117,6 +117,7 @@ export async function executeScheduleUndo(
         tasks: snapshot.tasks,
         color: snapshot.color,
         availabilityOverride: true,
+        hoursOverride: true,
         credentialOverride: true,
         credentialOverrideReason: "Restored by Undo",
       }),
@@ -155,6 +156,7 @@ export async function executeScheduleUndo(
         color: snapshot.color,
         confirmPastDate: true,
         availabilityOverride: true,
+        hoursOverride: true,
       }),
     });
     if (!res.ok) {
