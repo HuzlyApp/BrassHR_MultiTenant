@@ -91,3 +91,8 @@ it("keeps the shared header and identity while hiding unavailable manager tools"
   expect(screen.queryByRole("link", { name: "Account & Settings" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Profile" })).not.toBeInTheDocument();
 });
+
+it.each([[true, "Client Admin"], [false, "Client"]] as const)("labels the client profile when clientAdmin is %s", (clientAdmin, label) => {
+  render(<QueryClientProvider client={new QueryClient()}><AdminRecruiterHeader facilityManager clientPortal clientAdmin={clientAdmin} /></QueryClientProvider>);
+  expect(screen.getByRole("button", { name: "Open profile menu" })).toHaveTextContent(label);
+});

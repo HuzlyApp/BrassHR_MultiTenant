@@ -242,6 +242,7 @@ export default function AdminRecruiterShell({
               >
                 {!facilityManager && <GodAdminImpersonationBanner />}
                 <AdminRecruiterHeader
+                  clientAdmin={facilityManager?.role === "client_admin"}
                   facilityManager={Boolean(facilityManager)}
                   clientPortal={["client_portal", "client_admin"].includes(facilityManager?.role ?? "")}
                   onMenuClick={() => setMobileSidebarOpen(true)}
