@@ -1061,3 +1061,89 @@ it("displays My locations and restricts visible locations/clients for a scoped m
   expect(within(locMenu).getByText("Raleigh Main Campus")).toBeInTheDocument();
   expect(within(locMenu).queryByText("Durham Rehab")).not.toBeInTheDocument();
 });
+
+it("imports census demand CSV from More menu and supports Undo with Ctrl+Z (REM-ADM-18 / REM-ADM-17)", async () => {
+  const deletedIds: string[] = [];
+  let demandPayload: Record<string, unknown> | null = null;
+  const todayKey = easternDateString(new Date());
+
+  mocks.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (url.includes("/api/admin/scheduling/demand-import") && options?.method === "POST") {
+      demandPayload = JSON.parse(String(options.body ?? "{}"));
+      return {
+        ok: true,
+        json: async () => ({
+          createdCount: 2,
+          skippedCount: 0,
+          unitsPerPerson: 15,
+          createdShiftIds: ["dem-shift-1", "dem-shift-2"],
+          createdShifts: [],
+          lines: [],
+          errors: [],
+        }),
+      };
+    }
+    if (url.includes("/api/admin/scheduling/week") && options?.method === "DELETE") {
+      const body = JSON.parse(String(options.body ?? "{}"));
+      if (body.id) deletedIds.push(body.id);
+      return { ok: true, json: async () => ({ deleted: true }) };
+    }
+    return {
+      ok: true,
+      json: async () =>
+        url.includes("who-is-off")
+          ? { records: [] }
+          : url.includes("day-notes")
+            ? { notes: [] }
+            : url.includes("/facilities")
+              ? { facilities: [{ id: "fac-1", name: "Raleigh Main Campus", clientId: "client-1" }], clients: [] }
+              : url.includes("/departments")
+                ? { departments: [] }
+                : { employees: [{ id: "w1", name: "Jordan Reed", jobRole: "RN" }], shifts: [], meta: { tenantId: "t1", start: todayKey, end: todayKey, total: 0 } },
+    };
+  });
+
+  render(<SchedulePageClient />);
+  await screen.findByRole("status");
+
+  fireEvent.click(screen.getByRole("button", { name: "More schedule actions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Import demand…" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Import demand" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Use example data" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Apply demand" }));
+
+  await waitFor(() => {
+    expect(demandPayload).not.toBeNull();
+  });
+  expect(demandPayload).toMatchObject({ unitsPerPerson: 15 });
+
+  // Undo bar appears with Ctrl+Z / Undo button
+  const undoBtn = await screen.findByRole("button", { name: "Undo" });
+  expect(undoBtn).toBeInTheDocument();
+
+  fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+  await waitFor(() => {
+    expect(deletedIds).toEqual(["dem-shift-1", "dem-shift-2"]);
+  });
+});
+
+it("handles prototype keyboard shortcuts for view switching, selection, and shortcuts modal (REM-ADM-17)", async () => {
+  render(<SchedulePageClient />);
+  await screen.findByRole("status");
+
+  fireEvent.keyDown(document, { key: "d" });
+  expect(screen.getByRole("button", { name: "Day" })).toHaveAttribute("aria-pressed", "true");
+
+  fireEvent.keyDown(document, { key: "w" });
+  expect(screen.getByRole("button", { name: "Week" })).toHaveAttribute("aria-pressed", "true");
+
+  fireEvent.keyDown(document, { key: "s" });
+  expect(screen.getByRole("button", { name: "More schedule actions" })).toBeInTheDocument();
+
+  fireEvent.keyDown(document, { key: "?" });
+  const cheatSheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+  expect(cheatSheet).toHaveTextContent("Undo last change");
+  expect(cheatSheet).toHaveTextContent("Review and publish");
+  fireEvent.click(within(cheatSheet).getByRole("button", { name: "Got it" }));
+});

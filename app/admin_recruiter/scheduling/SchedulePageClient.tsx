@@ -29,6 +29,7 @@ import {
   Search,
   StickyNote,
   Trash2,
+  Undo2,
   User,
   X,
 } from "lucide-react";
@@ -66,6 +67,7 @@ import {
   ScheduleAddTimeOffModal,
   ScheduleAvailabilityModal,
   ScheduleBudgetModal,
+  ScheduleDemandImportModal,
   SchedulePublishModal,
   ScheduleTemplatesModal,
   type AddTimeOffSavedResult,
@@ -116,6 +118,12 @@ import {
   shiftsForCoverageKeys,
   type ScheduleClipboard,
 } from "@/lib/scheduling/schedule-bulk";
+import {
+  executeScheduleUndo,
+  SCHEDULE_UNDO_TTL_MS,
+  snapshotShiftForUndo,
+  type ScheduleUndoEntry,
+} from "@/lib/scheduling/schedule-undo";
 import type { OffRecord } from "@/app/api/admin/scheduling/who-is-off/route";
 import SettingsSelect from "@/app/admin_recruiter/settings/SettingsSelect";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
@@ -443,8 +451,10 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   const [selectMode, setSelectMode] = useState(false);
   const [displayPrefs, setDisplayPrefs] = useScreenState<ScheduleDisplayPrefs>("SchedulePageClient.displayPrefs", DEFAULT_SCHEDULE_DISPLAY);
   const [morePanel, setMorePanel] = useState<
-    null | "open" | "autofill" | "clear" | "display" | "shortcuts" | "print" | "preview" | "publish" | "availability" | "add-time-off" | "save-template" | "apply-template" | "budget" | "eligibility"
+    null | "open" | "autofill" | "clear" | "demand" | "display" | "shortcuts" | "print" | "preview" | "publish" | "availability" | "add-time-off" | "save-template" | "apply-template" | "budget" | "eligibility"
   >(null);
+  const [undoEntry, setUndoEntry] = useState<ScheduleUndoEntry | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
   const [addTimeOffWorkerId, setAddTimeOffWorkerId] = useState("");
   const [postOpenModalShift, setPostOpenModalShift] = useState<EmployeeScheduleShift | null>(null);
   const [notifyModalShift, setNotifyModalShift] = useState<EmployeeScheduleShift | null>(null);
@@ -1517,48 +1527,44 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
   }, [quickAddDate]);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && (morePanel || statusKeyOpen)) {
-        setMorePanel(null);
-        setStatusKeyOpen(false);
-        return;
-      }
-      if (quickAdd || addShiftOpen || selectedShift || cellDrawer || attentionOpen || searchOpen || dayNotesDate || confirmModal || morePanel) return;
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
+    if (!undoEntry) return;
+    const ms = Math.max(0, undoEntry.expiresAt - Date.now());
+    const timer = window.setTimeout(() => {
+      setUndoEntry((current) => (current?.id === undoEntry.id ? null : current));
+    }, ms + 50);
+    return () => window.clearTimeout(timer);
+  }, [undoEntry]);
 
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setAddMenuOpen(false);
-        setSearchOpen(true);
-        return;
-      }
-      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key === "/") {
-        event.preventDefault();
-        setAddMenuOpen(false);
-        setSearchOpen(true);
-        return;
-      }
-      if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "n" || event.key === "N")) {
-        event.preventDefault();
-        setAddMenuOpen(false);
-        openQuickAdd();
-        return;
-      }
-      if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "i" || event.key === "I")) {
-        event.preventDefault();
-        setAttentionOpen(true);
-        return;
-      }
-      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key === "?") {
-        event.preventDefault();
-        setMorePanel("shortcuts");
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [addShiftOpen, selectedShift, cellDrawer, attentionOpen, searchOpen, dayNotesDate, confirmModal, morePanel, openQuickAdd, quickAdd, statusKeyOpen]);
+  const pushUndo = useCallback((entry: Omit<ScheduleUndoEntry, "id" | "expiresAt">) => {
+    const hasWork =
+      (entry.createdShiftIds?.length ?? 0) > 0 ||
+      (entry.restoredShifts?.length ?? 0) > 0 ||
+      (entry.recreatedShifts?.length ?? 0) > 0;
+    if (!hasWork) return;
+    setUndoEntry({
+      ...entry,
+      id: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      expiresAt: Date.now() + SCHEDULE_UNDO_TTL_MS,
+    });
+  }, []);
+
+  const handleUndo = useCallback(async () => {
+    if (!undoEntry || undoBusy) return;
+    const target = undoEntry;
+    setUndoBusy(true);
+    setUndoEntry(null);
+    try {
+      await executeScheduleUndo(target, screenFetch);
+      toast.success(`Undid: ${target.label}`);
+      setCellDrawer(null);
+      await loadSchedule();
+      await loadAttention();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to undo change.");
+    } finally {
+      setUndoBusy(false);
+    }
+  }, [loadAttention, loadSchedule, screenFetch, undoBusy, undoEntry]);
 
   const openCoverageCell = (target: CoverageCellTarget) => {
     setCellDrawer({
@@ -1640,7 +1646,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     }
   };
 
-  const postShiftCopy = async (shift: EmployeeScheduleShift, workDate: string, workerId: string | null) => {
+  const postShiftCopy = async (shift: EmployeeScheduleShift, workDate: string, workerId: string | null): Promise<string | null> => {
     const payload = {
       ...shiftMutationPayload(shift, { workDate, workerId: workerId ?? "" }),
       confirmPastDate: workDate < easternDateString(new Date()) ? true : undefined,
@@ -1664,10 +1670,13 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           const retryErr = (await retry.json().catch(() => ({}))) as { error?: string };
           throw new Error(retryErr.error || "Failed to create shift.");
         }
-        return;
+        const retryData = (await retry.json().catch(() => ({}))) as { shift?: { id?: string } };
+        return retryData.shift?.id ?? null;
       }
       throw new Error(err.error || "Failed to create shift.");
     }
+    const data = (await res.json().catch(() => ({}))) as { shift?: { id?: string } };
+    return data.shift?.id ?? null;
   };
 
   const patchShift = async (
@@ -1712,19 +1721,21 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     if (!clipboard || !clipboard.items.length) return;
     const executePaste = () =>
       runBulk(async () => {
-        let created = 0;
+        const createdIds: string[] = [];
         const baseOffset = clipboard.items[0].offset;
         const [ty, tm, td] = targetDateKey.split("-").map(Number);
         const targetAnchor = easternWallClockToDate(ty, tm, td);
         for (const item of clipboard.items) {
           const workDate = pasteWorkDate(targetAnchor, item.offset - baseOffset);
           for (const shift of item.shifts) {
-            await postShiftCopy(shift, workDate, null);
-            created += 1;
+            const createdId = await postShiftCopy(shift, workDate, null);
+            if (createdId) createdIds.push(createdId);
           }
         }
         setClipboard(null);
-        toast.success(`${created} open shift${created === 1 ? "" : "s"} pasted.`);
+        const count = createdIds.length || clipboard.items.reduce((sum, item) => sum + item.shifts.length, 0);
+        pushUndo({ label: `Pasted ${count} open shift${count === 1 ? "" : "s"}`, createdShiftIds: createdIds });
+        toast.success(`${count} open shift${count === 1 ? "" : "s"} pasted.`);
       });
 
     const past = targetDateKey < easternDateString(new Date());
@@ -1748,6 +1759,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     workerId: string | null,
     override?: { credentialOverride: boolean; credentialOverrideReason?: string | null; availabilityOverride?: boolean },
   ) => {
+    const beforeSnapshot = snapshotShiftForUndo(shift);
     setDrawerBusy(true);
     try {
       await patchShift(shift, workerId, override);
@@ -1765,8 +1777,10 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       );
       if (workerId) {
         const workerName = employees.find((e) => e.id === workerId)?.name || "Employee";
+        pushUndo({ label: `Assigned ${workerName}`, restoredShifts: [beforeSnapshot] });
         toast.success(override?.credentialOverride ? `Assigned ${workerName} (with override).` : `Assigned ${workerName}.`);
       } else {
+        pushUndo({ label: `Unassigned ${shift.title}`, restoredShifts: [beforeSnapshot] });
         toast.success("Moved shift back to open.");
       }
       await loadSchedule();
@@ -1907,6 +1921,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     action: ShiftStatusAction,
     reason?: string | null,
   ) => {
+    const beforeSnapshot = action === "callout" || action === "clear_callout" ? snapshotShiftForUndo(shift) : null;
     setDrawerBusy(true);
     try {
       const response = await screenFetch("/api/admin/scheduling/week", {
@@ -1938,6 +1953,12 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             : action === "callout"
               ? "Call-out recorded and shift reopened."
               : "Call-out cleared.";
+      if (beforeSnapshot) {
+        pushUndo({
+          label: action === "callout" ? `Marked ${shift.title} as call-out` : `Cleared call-out on ${shift.title}`,
+          restoredShifts: [beforeSnapshot],
+        });
+      }
       toast.success(label);
       await loadSchedule();
       await loadAttention();
@@ -2010,6 +2031,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       busyLabel: "Deleting…",
       tone: "danger",
       onConfirm: async () => {
+        const beforeSnapshot = snapshotShiftForUndo(shift);
         setDrawerBusy(true);
         try {
           const response = await screenFetch("/api/admin/scheduling/week", {
@@ -2024,6 +2046,9 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             const remaining = current.shifts.filter((item) => item.id !== shift.id);
             return remaining.length ? { ...current, shifts: remaining } : null;
           });
+          const { id: _omittedId, ...recreatePayload } = beforeSnapshot;
+          void _omittedId;
+          pushUndo({ label: `Deleted ${shift.title}`, recreatedShifts: [recreatePayload] });
           await loadSchedule();
           toast.success("Shift deleted.");
         } catch (error) {
@@ -2065,6 +2090,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       );
       return;
     }
+    const beforeSnapshot = snapshotShiftForUndo(shift);
     try {
       const res = await screenFetch("/api/admin/scheduling/week", {
         method: "PATCH",
@@ -2078,6 +2104,10 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || "Failed to move shift.");
       }
+      pushUndo({
+        label: `Moved ${shift.title} to ${worker?.name ?? "worker"}`,
+        restoredShifts: [beforeSnapshot],
+      });
       toast.success(`Moved shift to ${worker?.name ?? "worker"} on ${formatEastern(targetDateKey, { month: "short", day: "numeric" })}.`);
       await loadSchedule();
     } catch (error) {
@@ -2096,16 +2126,18 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     if (!clipboard) return;
     const executeBulkPaste = () =>
       runBulk(async () => {
-        let created = 0;
+        const createdIds: string[] = [];
         for (const item of clipboard.items) {
           const workDate = pasteWorkDate(rangeStart, item.offset);
           for (const shift of item.shifts) {
-            await postShiftCopy(shift, workDate, null);
-            created += 1;
+            const createdId = await postShiftCopy(shift, workDate, null);
+            if (createdId) createdIds.push(createdId);
           }
         }
+        const count = createdIds.length || clipboard.items.reduce((sum, item) => sum + item.shifts.length, 0);
         setClipboard(null);
-        toast.success(`${created} open shift${created === 1 ? "" : "s"} pasted.`);
+        pushUndo({ label: `Pasted ${count} open shift${count === 1 ? "" : "s"}`, createdShiftIds: createdIds });
+        toast.success(`${count} open shift${count === 1 ? "" : "s"} pasted.`);
       });
 
     const past = clipboard.items.some((item) => pasteWorkDate(rangeStart, item.offset) < easternDateString(new Date()));
@@ -2131,6 +2163,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     }
     const executeRepeat = () =>
       runBulk(async () => {
+        const createdIds: string[] = [];
         let created = 0;
         const projected = shifts.slice();
         for (const shift of selectedShifts) {
@@ -2147,11 +2180,13 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
                   )
               )
           );
-          await postShiftCopy(shift, workDate, conflict ? null : workerId);
+          const createdId = await postShiftCopy(shift, workDate, conflict ? null : workerId);
+          if (createdId) createdIds.push(createdId);
           projected.push({ ...shift, workDate, workerId: conflict ? "" : workerId ?? "" });
           created += 1;
         }
         clearSelection();
+        pushUndo({ label: `Repeated ${created} shift${created === 1 ? "" : "s"}`, createdShiftIds: createdIds });
         toast.success(`Repeated ${created} shift${created === 1 ? "" : "s"} onto the following week.`);
       });
 
@@ -2183,6 +2218,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     }
     void runBulk(async () => {
       const assigned = shifts.slice();
+      const restored: ReturnType<typeof snapshotShiftForUndo>[] = [];
       let filled = 0;
       for (const shift of open) {
         const workerId = pickAutoFillWorker(shift, filteredEmployees, assigned, availability, {
@@ -2191,6 +2227,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           requiredCredentials: positionRequiredCredentials,
         });
         if (!workerId) continue;
+        restored.push(snapshotShiftForUndo(shift));
         await patchShift(shift, workerId);
         assigned.push({ ...shift, workerId });
         const index = assigned.findIndex((item) => item.id === shift.id);
@@ -2198,6 +2235,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         filled += 1;
       }
       clearSelection();
+      if (filled > 0) pushUndo({ label: `Auto-filled ${filled} shift${filled === 1 ? "" : "s"}`, restoredShifts: restored });
       toast.success(filled ? `Auto-filled ${filled} shift${filled === 1 ? "" : "s"}.` : "No matching workers were free for those open shifts.");
     });
   };
@@ -2219,6 +2257,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
     const pool = attentionEmployees.length > 0 ? attentionEmployees : employees;
     void runBulk(async () => {
       const assigned = attentionShifts.slice();
+      const restored: ReturnType<typeof snapshotShiftForUndo>[] = [];
       let filled = 0;
       for (const shift of open) {
         const workerId = pickAutoFillWorker(shift, pool, assigned, availability, {
@@ -2227,10 +2266,12 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           requiredCredentials: positionRequiredCredentials,
         });
         if (!workerId) continue;
+        restored.push(snapshotShiftForUndo(shift));
         await patchShift(shift, workerId);
         assigned.push({ ...shift, workerId });
         filled += 1;
       }
+      if (filled > 0) pushUndo({ label: `Auto-filled ${filled} shift${filled === 1 ? "" : "s"}`, restoredShifts: restored });
       toast.success(filled ? `Auto-filled ${filled} shift${filled === 1 ? "" : "s"}.` : "No matching workers were free for those open shifts.");
       await loadAttention();
     });
@@ -2272,8 +2313,10 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       tone: "warning",
       onConfirm: () =>
         runBulk(async () => {
+          const restored = filled.map((shift) => snapshotShiftForUndo(shift));
           for (const shift of filled) await patchShift(shift, null);
           clearSelection();
+          pushUndo({ label: `Posted ${filled.length} shift${filled.length === 1 ? "" : "s"} as open`, restoredShifts: restored });
           toast.success(`Posted ${filled.length} shift${filled.length === 1 ? "" : "s"} as open.`);
         }),
     });
@@ -2453,6 +2496,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         (shift) => shift.workerId?.trim() && effectiveShiftStatus(shift) !== "callout",
       );
       const current = coverageShifts.slice();
+      const restored: ReturnType<typeof snapshotShiftForUndo>[] = [];
       let copied = 0;
       for (const shift of current) {
         if (shift.workerId?.trim() || effectiveShiftStatus(shift) === "callout") continue;
@@ -2486,11 +2530,13 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           .reduce((sum, item) => sum + shiftPaidHours(item), 0);
         const maxHours = employees.find((employee) => employee.id === workerId)?.maxHoursPerWeek ?? 40;
         if (hours + shiftPaidHours(shift) > maxHours) continue;
+        restored.push(snapshotShiftForUndo(shift));
         await patchShift(shift, workerId);
         const index = current.findIndex((item) => item.id === shift.id);
         if (index >= 0) current[index] = { ...shift, workerId };
         copied += 1;
       }
+      if (copied > 0) pushUndo({ label: `Copied ${copied} assignment${copied === 1 ? "" : "s"} from last week`, restoredShifts: restored });
       toast.success(
         copied
           ? `Copied ${copied} assignment${copied === 1 ? "" : "s"} from last week`
@@ -2602,6 +2648,10 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       setMorePanel("clear");
       return;
     }
+    if (action === "demand-import") {
+      setMorePanel("demand");
+      return;
+    }
     if (action === "add-time-off") {
       setAddTimeOffWorkerId(employees[0]?.id ?? "");
       setMorePanel("add-time-off");
@@ -2640,6 +2690,148 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       setMorePanel("print");
     }
   };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (confirmModal && !confirmBusy) {
+          setConfirmModal(null);
+          return;
+        }
+        if (morePanel || statusKeyOpen) {
+          setMorePanel(null);
+          setStatusKeyOpen(false);
+          return;
+        }
+        if (selectMode && !quickAdd && !addShiftOpen && !selectedShift && !cellDrawer && !attentionOpen && !searchOpen && !dayNotesDate) {
+          clearSelection();
+          return;
+        }
+      }
+
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const typing = tag === "input" || tag === "textarea" || tag === "select" || Boolean(target?.isContentEditable);
+      if (typing) return;
+
+      const anyDialogOpen = Boolean(
+        quickAdd || addShiftOpen || selectedShift || cellDrawer || attentionOpen || searchOpen || dayNotesDate || confirmModal || morePanel,
+      );
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
+        if (!anyDialogOpen && undoEntry) {
+          event.preventDefault();
+          void handleUndo();
+        }
+        return;
+      }
+
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (!anyDialogOpen) {
+          event.preventDefault();
+          setAddMenuOpen(false);
+          setSearchOpen(true);
+        }
+        return;
+      }
+
+      if (anyDialogOpen) {
+        if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key === "?" && !morePanel) {
+          event.preventDefault();
+          setMorePanel("shortcuts");
+        }
+        return;
+      }
+
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const key = event.key;
+      if (key === "/") {
+        event.preventDefault();
+        setAddMenuOpen(false);
+        setSearchOpen(true);
+        return;
+      }
+      if (key === "n" || key === "N") {
+        event.preventDefault();
+        setAddMenuOpen(false);
+        openQuickAdd();
+        return;
+      }
+      if (key === "t" || key === "T") {
+        event.preventDefault();
+        applyCalendarView(calendarRangeView === "custom" ? "week" : calendarRangeView, new Date());
+        return;
+      }
+      if (key === "ArrowLeft") {
+        event.preventDefault();
+        handlePrevRange();
+        return;
+      }
+      if (key === "ArrowRight") {
+        event.preventDefault();
+        handleNextRange();
+        return;
+      }
+      if (key === "d" || key === "D") {
+        event.preventDefault();
+        if (scheduleView === "list") handleScheduleViewChange("calendar", urlLayout);
+        applyCalendarView("day");
+        return;
+      }
+      if (key === "w" || key === "W") {
+        event.preventDefault();
+        if (scheduleView === "list") handleScheduleViewChange("calendar", urlLayout);
+        applyCalendarView("week");
+        return;
+      }
+      if (key === "m" || key === "M") {
+        event.preventDefault();
+        if (scheduleView === "list") handleScheduleViewChange("calendar", urlLayout);
+        applyCalendarView("month");
+        return;
+      }
+      if (key === "i" || key === "I") {
+        event.preventDefault();
+        setAttentionOpen(true);
+        return;
+      }
+      if (key === "g" || key === "G") {
+        event.preventDefault();
+        toggleOpenOnly();
+        return;
+      }
+      if (key === "s" || key === "S") {
+        event.preventDefault();
+        handleMoreAction("select");
+        return;
+      }
+      if (key === "c" || key === "C") {
+        event.preventDefault();
+        if (selectedKeys.size > 0) handleBulkCopy();
+        else toast("Select cells first (S), then press C");
+        return;
+      }
+      if (key === "v" || key === "V") {
+        event.preventDefault();
+        if (clipboard) handleBulkPaste();
+        else toast("Nothing copied yet");
+        return;
+      }
+      if (key === "p" || key === "P") {
+        event.preventDefault();
+        if (unpublishedChangeCount > 0) setMorePanel("publish");
+        else toast("Nothing to publish");
+        return;
+      }
+      if (key === "?") {
+        event.preventDefault();
+        setMorePanel("shortcuts");
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  });
 
   const findLoadedOverlap = (
     workerId: string,
@@ -2733,7 +2925,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
 
     setSavingShift(true);
     try {
-      let createdCount = 0;
+      const createdIds: string[] = [];
       const repeating = newShiftRepeatDays.length > 0 || Boolean(newShiftRepeatRule) || targetDates.length > 1;
       const seriesId = repeating ? crypto.randomUUID() : null;
       const groupIdByDate = new Map<string, string>();
@@ -2766,10 +2958,16 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
             const err = await res.json().catch(() => ({}));
             throw new Error(err.error || "Failed to create shift.");
           }
-          createdCount += 1;
+          const createdJson = (await res.json().catch(() => ({}))) as { shift?: { id?: string } };
+          if (createdJson.shift?.id) createdIds.push(createdJson.shift.id);
         }
       }
 
+      const createdCount = createdIds.length || targetDates.length * slots;
+      pushUndo({
+        label: createdCount === 1 ? `Created ${baseInput.title}` : `Created ${createdCount} ${baseInput.title} shifts`,
+        createdShiftIds: createdIds,
+      });
       toast.success(
         createdCount === 1
           ? "Shift created successfully!"
@@ -2929,6 +3127,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       const payload = (await res.json().catch(() => ({}))) as { error?: string; shifts?: EmployeeScheduleShift[] };
       if (!res.ok) throw new Error(payload.error || "Failed to create shift.");
       const created = payload.shifts ?? [];
+      const createdIds = created.map((s) => s.id).filter(Boolean);
       setQuickAdd(null);
       const firstDate = value.dates[0];
       if (firstDate && (firstDate < startDateStr || firstDate > endDateStr)) {
@@ -2936,6 +3135,10 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
         applyCalendarView(calendarRangeView === "day" ? "day" : "week", easternWallClockToDate(year, month, day));
       }
       await loadSchedule();
+      pushUndo({
+        label: `Added ${created.length || value.dates.length * value.slots} open ${value.title} shift${(created.length || value.slots) === 1 ? "" : "s"}`,
+        createdShiftIds: createdIds,
+      });
       if (mode === "assign" && created[0]) {
         openSingleShiftDrawer(created[0]);
         toast.success(
@@ -2998,6 +3201,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       busyLabel: "Deleting…",
       tone: "danger",
       onConfirm: async () => {
+        const beforeSnapshot = snapshotShiftForUndo(shiftToDelete);
         setDeletingShift(true);
         try {
           const response = await screenFetch("/api/admin/scheduling/week", {
@@ -3005,6 +3209,9 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           });
           const payload = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(payload.error || "Failed to delete shift.");
+          const { id: _omittedId, ...recreatePayload } = beforeSnapshot;
+          void _omittedId;
+          pushUndo({ label: `Deleted ${shiftToDelete.title}`, recreatedShifts: [recreatePayload] });
           closeShiftModal();
           await loadSchedule();
           toast.success("Shift deleted.");
@@ -3077,6 +3284,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       return;
     }
 
+    const beforeSnapshot = snapshotShiftForUndo(selectedShift);
     setSavingEditShift(true);
     try {
       const res = await screenFetch("/api/admin/scheduling/week", {
@@ -3105,6 +3313,7 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
       }
 
       const payload = (await res.json().catch(() => ({}))) as { shift?: EmployeeScheduleShift };
+      pushUndo({ label: `Updated ${input.title}`, restoredShifts: [beforeSnapshot] });
       toast.success("Shift updated successfully!");
       if (payload.shift) {
         openShiftModal(payload.shift, "view");
@@ -5430,10 +5639,37 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           weekStart={startDateStr}
           payrollTotal={coverageSummary.payroll.total}
           onClose={() => setMorePanel(null)}
+          onOpenDemandImport={() => setMorePanel("demand")}
           onSaved={() => {
             setMorePanel(null);
             toast.success("Weekly budget saved");
             void loadSchedule();
+          }}
+        />
+      ) : null}
+      {morePanel === "demand" ? (
+        <ScheduleDemandImportModal
+          siteLabel={siteTerms.one}
+          facilities={facilities}
+          positions={positionOptions.map((o) => o.label)}
+          shifts={shifts}
+          weekStart={startDateStr}
+          onClose={() => setMorePanel(null)}
+          onImported={(result) => {
+            setMorePanel(null);
+            if (result.createdCount > 0) {
+              pushUndo({
+                label: `Imported ${result.createdCount} open shift${result.createdCount === 1 ? "" : "s"} from demand`,
+                createdShiftIds: result.createdShiftIds,
+              });
+            }
+            toast.success(
+              result.createdCount > 0
+                ? `Demand applied · ${result.createdCount} open shift${result.createdCount === 1 ? "" : "s"} added`
+                : "Demand applied · schedule already covers it",
+            );
+            void loadSchedule();
+            void loadAttention();
           }}
         />
       ) : null}
@@ -5444,14 +5680,24 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           onClose={() => setMorePanel(null)}
           onApply={(selected) => {
             void runBulk(async () => {
+              const restored: ReturnType<typeof snapshotShiftForUndo>[] = [];
+              let appliedCount = 0;
               for (const item of selected) {
                 if (!item.workerId) continue;
+                restored.push(snapshotShiftForUndo(item.shift));
                 await patchShift(item.shift, item.workerId);
+                appliedCount += 1;
               }
               setMorePanel(null);
+              if (appliedCount > 0) {
+                pushUndo({
+                  label: `Auto-filled ${appliedCount} shift${appliedCount === 1 ? "" : "s"}`,
+                  restoredShifts: restored,
+                });
+              }
               toast.success(
-                selected.length
-                  ? `Auto-filled ${selected.length} shift${selected.length === 1 ? "" : "s"}.`
+                appliedCount
+                  ? `Auto-filled ${appliedCount} shift${appliedCount === 1 ? "" : "s"}.`
                   : "No matching workers were free for those open shifts.",
               );
             });
@@ -5469,8 +5715,15 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           onConfirm={() => {
             const targets = clearTargets;
             void runBulk(async () => {
+              const restored = targets.map((shift) => snapshotShiftForUndo(shift));
               for (const shift of targets) await patchShift(shift, null);
               setMorePanel(null);
+              if (targets.length > 0) {
+                pushUndo({
+                  label: `Cleared ${targets.length} assignment${targets.length === 1 ? "" : "s"}`,
+                  restoredShifts: restored,
+                });
+              }
               toast.success(`Cleared ${targets.length} assignment${targets.length === 1 ? "" : "s"}.`);
             });
           }}
@@ -5484,7 +5737,34 @@ function shiftPaidHours(shift: EmployeeScheduleShift) {
           onClose={() => setMorePanel(null)}
         />
       ) : null}
-      {morePanel === "shortcuts" ? <ScheduleShortcutsModal onClose={() => setMorePanel(null)} /> : null}
+      {morePanel === "shortcuts" ? <ScheduleShortcutsModal isSmb={isSmb} onClose={() => setMorePanel(null)} /> : null}
+      {undoEntry ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-16 right-5 z-40 flex items-center gap-2.5 rounded-xl border border-[#CBD5E1] bg-[#0F172A] px-3.5 py-2 text-xs font-medium text-white shadow-xl"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#34D399]" aria-hidden />
+          <span className="max-w-[260px] truncate">{undoEntry.label}</span>
+          <button
+            type="button"
+            disabled={undoBusy}
+            onClick={() => void handleUndo()}
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-[color:var(--brand-primary,#BC8B41)] px-2.5 text-[11.5px] font-bold text-white hover:brightness-95 disabled:opacity-50"
+          >
+            <Undo2 className="h-3.5 w-3.5" aria-hidden />
+            {undoBusy ? "Undoing…" : "Undo"}
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss undo"
+            onClick={() => setUndoEntry(null)}
+            className="cursor-pointer rounded p-0.5 text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </div>
+      ) : null}
       {morePanel === "print" ? (
         <SchedulePrintExportModal
           onClose={() => setMorePanel(null)}

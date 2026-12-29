@@ -3,12 +3,21 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
   EmployeeScheduleEmployee,
+  EmployeeScheduleShift,
   ScheduleAvailabilityDay,
   ScheduleWeeklyBudget,
   ScheduleWorkerAvailability,
 } from "@/lib/scheduling/employee-schedule";
 import { AVAILABILITY_BANDS, defaultAvailabilityDays } from "@/lib/scheduling/schedule-availability";
 import { shortShiftRange } from "@/lib/scheduling/schedule-coverage";
+import {
+  computeDemandNeededHeadcount,
+  DEFAULT_DEMAND_END_TIME,
+  DEFAULT_DEMAND_START_TIME,
+  DEFAULT_DEMAND_UNITS_PER_PERSON,
+  parseDemandCsv,
+  type DemandImportResult,
+} from "@/lib/scheduling/demand-import";
 
 export { SchedulePublishModal } from "@/app/admin_recruiter/scheduling/SchedulePublishModal";
 export {
@@ -481,12 +490,14 @@ export function ScheduleBudgetModal({
   payrollTotal,
   onClose,
   onSaved,
+  onOpenDemandImport,
 }: {
   budgets: ScheduleWeeklyBudget[];
   weekStart: string;
   payrollTotal: number;
   onClose: () => void;
   onSaved: () => void;
+  onOpenDemandImport?: () => void;
 }) {
   const first = budgets[0];
   const [facilityId, setFacilityId] = useState(first?.facilityId ?? "");
@@ -530,7 +541,16 @@ export function ScheduleBudgetModal({
           <input value={timezone} onChange={(event) => setTimezone(event.target.value)} className="h-9 w-full rounded-[8px] border border-[#CBD5E1] px-2" />
         </label>
         {error ? <p className="mt-2 text-sm text-[#B91C1C]">{error}</p> : null}
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex items-center justify-end gap-2">
+          {onOpenDemandImport ? (
+            <button
+              type="button"
+              onClick={onOpenDemandImport}
+              className="mr-auto h-9 cursor-pointer rounded-[8px] border border-[#E2E8F0] px-3 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              Import demand…
+            </button>
+          ) : null}
           <button type="button" onClick={onClose} className="h-9 cursor-pointer rounded-[8px] border border-[#E2E8F0] px-3 text-sm font-semibold">
             Cancel
           </button>
@@ -554,6 +574,243 @@ export function ScheduleBudgetModal({
             className="h-9 cursor-pointer rounded-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-3 text-sm font-semibold text-white"
           >
             Save budget
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ScheduleDemandImportModal({
+  siteLabel,
+  facilities,
+  positions,
+  shifts,
+  weekStart,
+  onClose,
+  onImported,
+}: {
+  siteLabel: string;
+  facilities: Array<{ id: string; name: string }>;
+  positions: string[];
+  shifts: EmployeeScheduleShift[];
+  weekStart: string;
+  onClose: () => void;
+  onImported: (result: DemandImportResult) => void;
+}) {
+  const [csv, setCsv] = useState("");
+  const [unitsPerPerson, setUnitsPerPerson] = useState(DEFAULT_DEMAND_UNITS_PER_PERSON);
+  const [startTime, setStartTime] = useState(DEFAULT_DEMAND_START_TIME);
+  const [endTime, setEndTime] = useState(DEFAULT_DEMAND_END_TIME);
+  const [defaultPosition, setDefaultPosition] = useState(positions[0] ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const preview = useMemo(() => {
+    if (!csv.trim()) return null;
+    const parsed = parseDemandCsv(csv);
+    const facByName = new Map(facilities.map((f) => [f.name.trim().toLowerCase(), f]));
+    const facById = new Map(facilities.map((f) => [f.id.toLowerCase(), f]));
+    const rows = parsed.rows.map((row) => {
+      const q = row.locationQuery.toLowerCase();
+      const facility = facById.get(q) ?? facByName.get(q) ?? null;
+      const needed = computeDemandNeededHeadcount(row.count, unitsPerPerson);
+      const targetPos = (row.positionTitle || defaultPosition || "").trim().toLowerCase();
+      const existing = facility
+        ? shifts.filter((s) => {
+            if (s.facilityId !== facility.id || s.workDate.slice(0, 10) !== row.workDate) return false;
+            return targetPos ? s.title.trim().toLowerCase() === targetPos : true;
+          }).length
+        : 0;
+      return {
+        ...row,
+        facilityName: facility?.name ?? row.locationQuery,
+        unknownFacility: !facility,
+        needed,
+        existing,
+        toAdd: facility ? Math.max(0, needed - existing) : 0,
+      };
+    });
+    return { rows, errors: parsed.errors };
+  }, [csv, defaultPosition, facilities, shifts, unitsPerPerson]);
+
+  const fillExample = () => {
+    const firstLoc = facilities[0]?.name || `${siteLabel} 1`;
+    const secondLoc = facilities[1]?.name || firstLoc;
+    const baseMs = Date.parse(`${weekStart}T00:00:00Z`);
+    const dayStr = (offset: number) =>
+      Number.isFinite(baseMs) ? new Date(baseMs + offset * 86_400_000).toISOString().slice(0, 10) : weekStart;
+    setCsv(`${dayStr(0)},${firstLoc},60\n${dayStr(1)},${firstLoc},75\n${dayStr(2)},${secondLoc},48`);
+    setError(null);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Import demand"
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-[14px] bg-white shadow-2xl"
+      >
+        <div className="border-b border-[#E2E8F0] px-5 py-4">
+          <h2 className="text-lg font-bold text-[#0F172A]">Import demand</h2>
+          <p className="mt-1 text-xs text-[#64748B]">
+            Census or volume CSV: <code>date, {siteLabel.toLowerCase()}, count[, position]</code>. Adds open shifts where demand exceeds what is scheduled.
+          </p>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          <label className="block text-sm">
+            <span className="mb-1 block text-xs font-semibold text-[#334155]">Paste CSV</span>
+            <textarea
+              rows={5}
+              value={csv}
+              onChange={(event) => {
+                setCsv(event.target.value);
+                setError(null);
+              }}
+              placeholder={`${weekStart},${facilities[0]?.name || `${siteLabel} 1`},48`}
+              className="w-full rounded-[8px] border border-[#CBD5E1] p-2.5 font-mono text-xs text-[#0F172A] outline-none focus:border-[color:var(--brand-primary,#BC8B41)]"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={fillExample}
+              className="h-8 cursor-pointer rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#334155] hover:bg-[#F1F5F9]"
+            >
+              Use example data
+            </button>
+            <span className="text-[11px] text-[#64748B]">
+              {unitsPerPerson === 1
+                ? "Direct headcount (1 shift per unit)"
+                : `1 person per ${unitsPerPerson} census/volume units`}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <label className="text-xs">
+              <span className="mb-1 block font-semibold text-[#64748B]">Units / person</span>
+              <input
+                type="number"
+                min={1}
+                max={500}
+                value={unitsPerPerson}
+                onChange={(e) => setUnitsPerPerson(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+                className="h-8 w-full rounded-[8px] border border-[#CBD5E1] px-2 text-xs text-[#0F172A]"
+              />
+            </label>
+            <label className="text-xs">
+              <span className="mb-1 block font-semibold text-[#64748B]">Default position</span>
+              <input
+                list="demand-import-positions"
+                value={defaultPosition}
+                onChange={(e) => setDefaultPosition(e.target.value)}
+                placeholder="Auto"
+                className="h-8 w-full rounded-[8px] border border-[#CBD5E1] px-2 text-xs text-[#0F172A]"
+              />
+              <datalist id="demand-import-positions">
+                {positions.map((pos) => (
+                  <option key={pos} value={pos} />
+                ))}
+              </datalist>
+            </label>
+            <label className="text-xs">
+              <span className="mb-1 block font-semibold text-[#64748B]">Start time</span>
+              <input
+                type="time"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className="h-8 w-full rounded-[8px] border border-[#CBD5E1] px-2 text-xs text-[#0F172A]"
+              />
+            </label>
+            <label className="text-xs">
+              <span className="mb-1 block font-semibold text-[#64748B]">End time</span>
+              <input
+                type="time"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="h-8 w-full rounded-[8px] border border-[#CBD5E1] px-2 text-xs text-[#0F172A]"
+              />
+            </label>
+          </div>
+
+          {preview && (preview.rows.length > 0 || preview.errors.length > 0) ? (
+            <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs">
+              {preview.rows.length > 0 ? (
+                <div className="space-y-1">
+                  <div className="font-semibold text-[#334155]">
+                    Preview ({preview.rows.length} row{preview.rows.length === 1 ? "" : "s"})
+                  </div>
+                  {preview.rows.slice(0, 6).map((row) => (
+                    <div key={`${row.lineNumber}-${row.workDate}`} className="flex items-center justify-between gap-2 text-[11.5px]">
+                      <span className={row.unknownFacility ? "text-[#B91C1C]" : "text-[#0F172A]"}>
+                        {row.workDate} · {row.facilityName} ({row.count} units → need {row.needed})
+                      </span>
+                      <span className="font-semibold text-[#047857]">
+                        {row.unknownFacility ? "Unknown location" : row.toAdd > 0 ? `+${row.toAdd} open` : "Covered"}
+                      </span>
+                    </div>
+                  ))}
+                  {preview.rows.length > 6 ? (
+                    <div className="text-[11px] text-[#64748B]">+{preview.rows.length - 6} more rows</div>
+                  ) : null}
+                </div>
+              ) : null}
+              {preview.errors.length > 0 ? (
+                <div className="mt-2 space-y-0.5 text-[11px] text-[#B91C1C]">
+                  {preview.errors.slice(0, 3).map((err) => (
+                    <div key={err.lineNumber}>
+                      Line {err.lineNumber}: {err.error}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {error ? <p className="text-xs font-medium text-[#B91C1C]">{error}</p> : null}
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-[#E2E8F0] px-5 py-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            className="h-9 cursor-pointer rounded-[8px] border border-[#E2E8F0] px-3 text-sm font-semibold text-[#334155]"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={busy || !csv.trim()}
+            onClick={() => {
+              setBusy(true);
+              setError(null);
+              void fetch("/api/admin/scheduling/demand-import", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  csv,
+                  unitsPerPerson,
+                  startTime,
+                  endTime,
+                  defaultPosition: defaultPosition.trim() || null,
+                }),
+              })
+                .then(async (response) => {
+                  const data = (await response.json().catch(() => ({}))) as DemandImportResult & { error?: string };
+                  if (!response.ok) throw new Error(data.error || "Demand import failed.");
+                  onImported(data);
+                })
+                .catch((err: unknown) => setError(err instanceof Error ? err.message : "Demand import failed."))
+                .finally(() => setBusy(false));
+            }}
+            className="h-9 cursor-pointer rounded-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-3.5 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {busy ? "Applying…" : "Apply demand"}
           </button>
         </div>
       </div>
