@@ -137,7 +137,7 @@ export async function resolveClientPortalContext(
 ): Promise<ClientPortalContext | NextResponse> {
   const auth = await requireStaffApiSession(request);
   if (auth instanceof NextResponse) return auth;
-  if (auth.role !== "client_portal" && !auth.godAdmin) {
+  if (!["client_portal","client_admin"].includes(auth.role) && !auth.godAdmin) {
     return NextResponse.json({ error: "Client portal access required" }, { status: 403 });
   }
 
@@ -147,6 +147,13 @@ export async function resolveClientPortalContext(
   const tenantId = await resolveEffectiveAdminTenantId(sb, auth);
   if (!tenantId) return NextResponse.json({ error: "No authorized tenant" }, { status: 403 });
 
+  if(auth.role==="client_portal" && request.method!=="GET") return NextResponse.json({error:"Client accounts are view-only"},{status:403});
+  if(auth.role==="client_admin") {
+    const endpoint=new URL(request.url).pathname.split("/").pop();
+    const resource=endpoint==="shifts"?"client_shifts":endpoint==="approvals"?"client_assignments":endpoint==="flags"?"client_attendance":"client_schedule";
+    const grant=await sb.rpc("client_admin_feature_allowed",{p_actor:auth.userId,p_tenant:tenantId,p_resource:resource,p_action:request.method==="GET"?"view":"edit"});
+    if(grant.error || grant.data!==true)return NextResponse.json({error:"Client feature disabled"},{status:403});
+  }
   const editionDenied = await requireStaffingEdition(sb, tenantId);
   if (editionDenied) return editionDenied;
 

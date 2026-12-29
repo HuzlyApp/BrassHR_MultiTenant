@@ -24,6 +24,23 @@ describe("facility workspace API trust boundary", () => {
     expect(state.rpc).not.toHaveBeenCalled();
     expect(state.detail).not.toHaveBeenCalled();
   });
+  it("reauthorizes submitted and matched client candidates through the People transaction", async () => {
+    state.role = "client_portal";
+    const person = { person_id: personId, kind: "applicant", facility_id: facilityId, assignment_status: "matched" };
+    state.rpc.mockResolvedValueOnce({ data: { people: [person] }, error: null });
+    const response = await facilityWorkspaceRequest(new Request(`https://test/api/admin/facility-portal/people/applicant/${personId}?facilityId=${facilityId}&file=resume:one`), { person: { kind: "applicant", personId } });
+    expect(response.status).toBe(200);
+    expect(state.rpc).toHaveBeenCalledWith("client_staffing_portal", { p_actor: "verified-actor", p_tenant: state.tenant, p_action: "people", p_payload: { view: "all" } });
+    expect(state.detail).toHaveBeenCalledWith(expect.anything(), state.tenant, person, "resume:one");
+  });
+  it("does not use another facility's relationship or an old removed match for a client profile", async () => {
+    state.role = "client_portal";
+    const request = () => new Request(`https://test/api/admin/facility-portal/people/applicant/${personId}?facilityId=${facilityId}`);
+    state.rpc.mockResolvedValueOnce({ data: { people: [{ person_id: personId, kind: "applicant", facility_id: personId }] }, error: null });
+    expect((await facilityWorkspaceRequest(request(), { person: { kind: "applicant", personId } })).status).toBe(403);
+    expect((await facilityWorkspaceRequest(request(), { person: { kind: "applicant", personId } })).status).toBe(403);
+    expect(state.detail).not.toHaveBeenCalled();
+  });
   it("denies guessed, revoked, and wrong-kind people before loading any profile or file", async () => {
     const request = () => new Request(`https://test/api/admin/facility-portal/people/worker/${personId}?facilityId=${facilityId}&file=resume:guessed`);
     const input = { person: { kind: "worker", personId } };

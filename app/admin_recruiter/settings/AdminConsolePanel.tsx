@@ -541,7 +541,7 @@ export default function AdminConsolePanel({
       };
       if (!response.ok) throw new Error(payload.error || "Failed to load users");
       const nextRoles = (payload.roles ?? []).filter((option) =>
-        tenantEdition === "smb" ? !isFacilityPortalRole(option.key) : true
+        tenantEdition === "smb" ? option.key === "client_admin" || !isFacilityPortalRole(option.key) : true
       );
       setRoleOptions(nextRoles);
       if (payload.externalScopeOptions) {
@@ -1478,7 +1478,7 @@ export default function AdminConsolePanel({
                 disabled={submitting}
               />
             </div>
-            {userCategory === "internal" && tenantEdition !== "smb" && isFacilityPortalRole(role) && <FacilityAccessEditor readOnly={role === "client_portal"} value={facilityAccess} onChange={changeInviteFacilityAccess} />}
+            {userCategory === "internal" && (tenantEdition !== "smb" || role === "client_admin") && isFacilityPortalRole(role) && <FacilityAccessEditor readOnly={["client_portal", "client_admin"].includes(role)} value={facilityAccess} onChange={changeInviteFacilityAccess} />}
             <p className="mt-3 text-sm text-[#334155]">
               Require password setup before first login
             </p>
@@ -1510,7 +1510,7 @@ export default function AdminConsolePanel({
                   !lastName.trim() ||
                   Boolean(inviteEmailValidationMessage(email)) ||
                   Boolean(duplicateInvite) ||
-                  (userCategory === "internal" && tenantEdition !== "smb" && isFacilityPortalRole(role) && !facilityAccess.clientId) ||
+                  (userCategory === "internal" && (tenantEdition !== "smb" || role === "client_admin") && isFacilityPortalRole(role) && !facilityAccess.clientId) ||
                   (userCategory === "external" && (!externalFirmName.trim() || externalScopes.length === 0))
                 }
                 title="Enter first name, last name, and a valid email address."
@@ -1658,7 +1658,7 @@ export default function AdminConsolePanel({
             { method: accessChangingRole ? "PATCH" : "PUT", body: JSON.stringify(accessChangingRole ? { action: "change_role", role: accessTargetRole, facilityAccess } : facilityAccess) }, "Facility access updated.");
         }}>
           <h3 className="font-semibold">Facility access for {accessUser.name}</h3>
-          <FacilityAccessEditor readOnly={(accessChangingRole ? accessTargetRole : accessUser.role) === "client_portal"} userId={accessChangingRole ? undefined : accessUser.userId} value={facilityAccess} onChange={setFacilityAccess} />
+          <FacilityAccessEditor readOnly={["client_portal", "client_admin"].includes(accessChangingRole ? accessTargetRole : accessUser.role)} userId={accessChangingRole ? undefined : accessUser.userId} value={facilityAccess} onChange={setFacilityAccess} />
           <div className="mt-4 flex justify-end gap-3"><button type="button" disabled={submitting} onClick={() => setAccessUser(null)}>Close</button><button type="submit" disabled={submitting || !facilityAccess.clientId} className="rounded-lg bg-[#012352] px-4 py-2 text-sm text-white disabled:opacity-50">Save access</button></div>
         </form>
       </div> : null}

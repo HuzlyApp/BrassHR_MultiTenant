@@ -62,6 +62,27 @@ it.each(["headers", "body"])("ends a stalled timesheet %s request and lets staff
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 describe("timesheet approval buttons", () => {
+  it("requires a rejection reason and persists the decision through the existing review API", async () => {
+    const fetcher = setup({}, async () => response({ id: sheetId, status: "rejected" }));
+    await openApproval("drawer");
+    const reject = screen.getByRole("button", { name: "Reject Timesheet" });
+    expect(reject).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Reason for rejection"), { target: { value: "  Correct Tuesday clock-out  " } });
+    fireEvent.click(reject);
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Timesheet for Staging Worker rejected."));
+    expect(fetcher).toHaveBeenCalledWith(`/api/v1/timesheets/${sheetId}/reject`, expect.objectContaining({ method: "POST", body: JSON.stringify({ notes: "Correct Tuesday clock-out" }) }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+  it("retains the rejection reason when the server denies review", async () => {
+    setup({}, async () => response({ error: "Another authorized reviewer is required" }, 403));
+    await openApproval("drawer");
+    fireEvent.change(screen.getByLabelText("Reason for rejection"), { target: { value: "Correct Tuesday clock-out" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reject Timesheet" }));
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("Another authorized reviewer is required"));
+    expect(screen.getByLabelText("Reason for rejection")).toHaveValue("Correct Tuesday clock-out");
+    expect(mocks.success).not.toHaveBeenCalled();
+  });
+
   it.each(["admin", "recruiter"])("%s saves the weekly sheet through the existing API and sees persisted status after refresh", async () => {
     const fetcher = setup();
     fireEvent.click(await openApproval("menu"));

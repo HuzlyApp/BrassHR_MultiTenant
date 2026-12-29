@@ -3,6 +3,8 @@ import type { StaffApiAuthContext } from "@/lib/auth/api-session";
 import { getCachedStaffTenantScope } from "@/lib/auth/cached-staff-auth";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { requireStaffingEdition } from "@/lib/tenant/smb-gating";
+import { loadClientAdminCapabilities } from "./client-permissions.server";
+import { clientResourceForView } from "./client-permissions";
 import { loadClientFacilityRoster } from "./client-roster";
 import { currentClientScheduleRange, loadClientPortalData, type ClientPortalData } from "./client-portal-data";
 import { loadClientActorScope, loadClientPortalPermissions, resolveEffectiveClientPermissions } from "./client-portal-permissions";
@@ -13,15 +15,21 @@ import type { FacilityWorkspace } from "./workspace-types";
 /** Seed the page after session and actor checks, without a second browser request. */
 export async function loadClientPortalInitialData(auth: StaffApiAuthContext, view: ClientPortalView): Promise<{ initialData: ClientPortalData | null; initialError: string }> {
   try {
-    if (auth.role !== "client_portal") throw new Error("Client session required");
+    if (!["client_portal", "client_admin"].includes(auth.role)) throw new Error("Client session required");
     const scope = await getCachedStaffTenantScope(auth.authUser);
     const sb = createServiceRoleClient();
     if (scope.mode !== "scoped" || !sb) throw new Error("Client scope unavailable");
     const editionDenied = await requireStaffingEdition(sb, scope.tenantId);
     if (editionDenied) throw new Error("Client portal unavailable for this edition");
+    const resource = clientResourceForView(view);
+    if (auth.role === "client_admin" && resource) {
+      const permission = await sb.rpc("client_admin_feature_allowed", { p_actor: auth.userId, p_tenant: scope.tenantId, p_resource: resource, p_action: "view" });
+      if (permission.error || permission.data !== true) throw new Error("Client feature disabled");
+    }
     const result = await sb.rpc("facility_workspace", { p_actor: auth.userId, p_tenant: scope.tenantId, p_facility: null, p_action: "view", p_payload: {} });
     if (result.error || !result.data?.isClient) throw new Error("Client facility access denied");
     const workspace = await loadClientFacilityRoster(sb, scope.tenantId, result.data as FacilityWorkspace);
+    const capabilities = auth.role === "client_admin" ? await loadClientAdminCapabilities(sb, scope.tenantId) : undefined;
     let initialData: ClientPortalData;
     if (view === "schedule" && workspace.client?.id) {
       const range = currentClientScheduleRange();
@@ -59,6 +67,7 @@ export async function loadClientPortalInitialData(auth: StaffApiAuthContext, vie
         workspace,
         view,
         view === "schedule" ? currentClientScheduleRange() : undefined,
+        capabilities,
       );
     }
     return { initialData, initialError: "" };

@@ -45,7 +45,7 @@ export default async function AdminRecruiterLayout({ children }: { children: Rea
     const scope = await getCachedStaffTenantScope(auth.authUser);
     if (scope.mode !== "scoped") return null;
     let branding = await loadPublicTenantBranding({ tenantId: scope.tenantId });
-    if (auth.role === "client_portal") {
+    if (["client_portal", "client_admin"].includes(auth.role)) {
       const sb = createServiceRoleClient();
       const result = sb ? await sb.rpc("facility_workspace", { p_actor: auth.userId, p_tenant: scope.tenantId, p_action: "view" }) : null;
       if (!result?.error && result?.data?.client?.name) branding = { ...branding, companyName: result.data.client.name };

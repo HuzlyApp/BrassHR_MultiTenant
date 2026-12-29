@@ -40,7 +40,7 @@ export async function GET() {
             .order("label", { ascending: true });
           if (tenantRoleError) throw tenantRoleError;
           roles = ((tenantRoles ?? []) as { role_key: string; label: string; is_admin?: boolean; allow_external?: boolean | null }[])
-            .filter((role) => !(isSmb && isFacilityPortalRole(role.role_key)))
+            .filter((role) => !(isSmb && role.role_key !== "client_admin" && isFacilityPortalRole(role.role_key)))
             .map((role) => ({
               key: role.role_key,
               label: role.label,
@@ -55,7 +55,7 @@ export async function GET() {
               .eq("tenant_id", tenantId)
               .order("label", { ascending: true });
             roles = ((fallbackRoles ?? []) as { role_key: string; label: string; is_admin?: boolean }[])
-              .filter((role) => !(isSmb && isFacilityPortalRole(role.role_key)))
+              .filter((role) => !(isSmb && role.role_key !== "client_admin" && isFacilityPortalRole(role.role_key)))
               .map((role) => ({
                 key: role.role_key,
                 label: role.label,

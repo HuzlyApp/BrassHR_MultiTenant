@@ -21,7 +21,7 @@ export default function ClientFacilityDashboard({ workspace, error, selected, on
     { label: "Facility managers", value: new Set(managers.map(m => m.user_id)).size, hint: "Your facility contacts", icon: ShieldCheck },
   ];
   return <div className="min-w-0 space-y-5 bg-[#F8FAFC] px-4 py-5 sm:px-6 lg:px-8">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold tracking-tight text-[#012352]">Dashboard</h1><span className="rounded-md bg-blue-50 px-3 py-1 text-xs font-medium text-[#012352]">Client Portal · View only</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold tracking-tight text-[#012352]">Dashboard</h1><span className="rounded-md bg-blue-50 px-3 py-1 text-xs font-medium text-[#012352]">Client Portal · Assigned facilities</span></div>
     {error ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p> : !workspace ? <p role="status" className="rounded-xl border bg-white p-6 text-sm">Loading your dashboard…</p> : <>
       <section className="rounded-2xl px-6 py-7 text-white sm:px-7" style={{ background: "linear-gradient(110deg, #012352, #0b3a7a)" }}>
         <p className="text-xs font-semibold tracking-wide text-blue-200">{workspace.client?.name || "Client Portal"} · Your assigned facilities</p>

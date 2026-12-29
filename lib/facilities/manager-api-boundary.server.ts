@@ -20,7 +20,7 @@ export async function facilityManagerApiDenial(user: User, pathname: string, met
   // Identity lookup across memberships is intentional: a suspended external account stays external.
   const [profile, membership] = await Promise.all([
     sb.from("users").select("role,god_admin").eq("id", user.id).maybeSingle(),
-    sb.from("user_roles").select("role").eq("user_id", user.id).in("role", ["facility_manager", "client_portal"]),
+    sb.from("user_roles").select("role").eq("user_id", user.id).in("role", ["facility_manager", "client_portal", "client_admin"]),
   ]);
   if (profile.error || membership.error) return NextResponse.json({ error: "Authorization unavailable" }, { status: 503 });
   const externalRole = isFacilityPortalRole(profile.data?.role) ? profile.data?.role

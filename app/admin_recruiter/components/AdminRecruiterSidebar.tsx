@@ -51,7 +51,7 @@ import {
   LAUNCH_PAD_PROGRESS_EVENT,
   syncLaunchPadProgress,
 } from "@/app/admin_recruiter/launch-pad/progress";
-import { CLIENT_PORTAL_SIDEBAR_SECTIONS } from "@/lib/facilities/client-portal-nav";
+import { CLIENT_PORTAL_SIDEBAR_SECTIONS, CLIENT_TIME_SIDEBAR_SECTION } from "@/lib/facilities/client-portal-nav";
 import { visibleSidebarSections } from "@/lib/auth/sidebar-access";
 import SidebarNavIcon from "@/app/admin_recruiter/components/SidebarNavIcon";
 import { StaffProfileAvatar } from "@/app/admin_recruiter/components/StaffProfileAvatar";
@@ -93,6 +93,7 @@ const SIDEBAR_COLLAPSED_WIDTH_MOBILE = Math.round(SIDEBAR_COLLAPSED_WIDTH_NARROW
 type AdminRecruiterSidebarProps = {
   facilityManager?: boolean;
   clientPortal?: boolean;
+  clientAdmin?: boolean;
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
   collapsed?: boolean;
@@ -165,6 +166,7 @@ function NavPendingCue() {
 export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   facilityManager = false,
   clientPortal = false,
+  clientAdmin = false,
   isMobileOpen = false,
   onMobileClose,
   collapsed = false,
@@ -239,8 +241,11 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   }, [canAccessLaunchPad, organization?.id]);
 
   const sidebarSections = useMemo(() => {
-    if (facilityManager && clientPortal) return CLIENT_PORTAL_SIDEBAR_SECTIONS;
-    if (facilityManager) return [{ label: "Facilities", href: "/admin_recruiter/facilities", iconType: "Clients", matchPrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/my-facilities"] }] satisfies SidebarSection[];
+    if (facilityManager && clientPortal) {
+      const sections = clientAdmin ? visibleSidebarSections(CLIENT_PORTAL_SIDEBAR_SECTIONS, viewKeySet, false) : CLIENT_PORTAL_SIDEBAR_SECTIONS;
+      return sections.map(section => section.children?.length ? { ...section, href:section.children[0].href } : section);
+    }
+    if (facilityManager) return [{ label: "Facilities", href: "/admin_recruiter/facilities", iconType: "Clients", matchPrefixes: ["/admin_recruiter/facilities", "/admin_recruiter/my-facilities"] }, CLIENT_TIME_SIDEBAR_SECTION] satisfies SidebarSection[];
     const clientSections = clientSidebarSectionsForEdition(edition);
     const base = unrestrictedAccess
       ? isGodAdmin || accessGodAdmin
@@ -254,6 +259,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
     return base.filter((section) => section.label !== "Launch Pad");
   }, [
     clientPortal,
+    clientAdmin,
     facilityManager,
     accessGodAdmin,
     canAccessLaunchPad,
@@ -307,7 +313,7 @@ export const AdminRecruiterSidebar = memo(function AdminRecruiterSidebar({
   const profileHref = facilityManager ? (clientPortal ? "/admin_recruiter/clients" : "/admin_recruiter/facilities") : "/admin_recruiter/account/personal";
   const profileName = getAccountDisplayName(profile, user);
   const profileRole = (() => {
-    if (facilityManager) return clientPortal ? "Client" : "Facility Manager";
+    if (facilityManager) return clientAdmin ? "Client Admin" : clientPortal ? "Client" : "Facility Manager";
     const fromHeader = headerData.roleLabel?.trim() || null;
     const fromProfile = profile?.role_label?.trim() || null;
   const trustedHeader = Boolean(user?.id && headerData.userId === user.id);

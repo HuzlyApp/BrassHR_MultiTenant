@@ -12,6 +12,13 @@ function client(rows: unknown[] = [], error: Error | null = null) {
   return { sb: { from } as never, from, filters, chain };
 }
 describe("client portal records", () => {
+  it("omits disabled People, spend and Time capabilities from reports", async () => {
+    const c = client();
+    const result=await loadClientPortalData(c.sb,"tenant","actor",workspace,"reports",undefined,new Set(["client_reports"]));
+    expect(result.people).toEqual([]);
+    expect(result.commercial).toEqual({staffRequests:[],invoices:[],budgets:[]});
+    expect(c.from).not.toHaveBeenCalled();
+  });
   it.each(["timesheets", "reports"] as const)("scopes %s by tenant, granted facilities, and worker assignment pairs", async view => {
     const c = client([{ id: "allowed", worker_id: "worker", facility_id: "north" }, { id: "unassigned-pair", worker_id: "worker", facility_id: "south" }]);
     const result = await loadClientPortalData(c.sb, "tenant", "actor", workspace, view);
@@ -59,4 +66,17 @@ describe("client portal records", () => {
     expect(c.chain.select).not.toHaveBeenCalledWith(expect.stringContaining("pay"));
     expect(result.scheduleShifts?.[0]).toMatchObject({ id: "sh-1", facility_name: "North Clinic", status: "confirmed", unpaid_break_minutes: 30 });
   });
+});
+
+it.each(["staff-requests", "people"] as const)("uses only freshly authorized RPC data for %s, never an earlier stale roster", async view => {
+  const rpc = vi.fn().mockResolvedValue({data:{facilities:[],client:{id:"verified-client"},requests:[],people:[]},error:null});
+  const stale = {...workspace,people:[{person_id:"revoked-person"}]};
+  const result = await loadClientPortalData({rpc} as never,"verified-tenant","verified-actor",stale as never,view);
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledWith("client_staffing_portal",{
+    p_actor:"verified-actor",p_tenant:"verified-tenant",
+    p_action:view==="people"?"people":"list",p_payload:view==="people"?{view:"all"}:{},
+  });
+  expect(result.people).toEqual([]);expect(result.facilities).toEqual([]);
+  expect(result.staffingRequests).toEqual([]);
 });

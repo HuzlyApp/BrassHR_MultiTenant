@@ -5,6 +5,6 @@ import ClientsPageClient from "./ClientsPageClient";
 
 export default async function ClientsPage() {
   const auth = await getCachedStaffApiSession();
-  if (!(auth instanceof NextResponse) && auth.role === "client_portal" && !auth.godAdmin) return <FacilityManagerFacilities clientOnly />;
+  if (!(auth instanceof NextResponse) && ["client_portal", "client_admin"].includes(auth.role) && !auth.godAdmin) return <FacilityManagerFacilities clientOnly />;
   return <ClientsPageClient />;
 }

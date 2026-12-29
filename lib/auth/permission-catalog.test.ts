@@ -225,7 +225,8 @@ describe("permission catalog", () => {
       "utf8"
     );
     for (const resource of PERMISSION_RESOURCES) {
-      expect(sql).toContain(`'${resource.key}'`);
+      const source = resource.key.startsWith("client_") ? readFileSync(path.join(ROOT, "supabase/migrations/20261228175752_client_admin_role_permissions.sql"), "utf8") : sql;
+      expect(source).toContain(`'${resource.key}'`);
     }
     for (const key of LIMITED_STAFF_RESOURCE_KEYS) {
       expect(sql).toContain(`'${key}'`);

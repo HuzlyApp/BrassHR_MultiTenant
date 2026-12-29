@@ -1,4 +1,5 @@
 import { isFacilityPortalRole } from "@/lib/auth/app-role";
+import { clientResourceForPath } from "@/lib/facilities/client-permissions";
 import type { User } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isPortalRole } from "@/lib/auth/app-role";
@@ -333,8 +334,11 @@ async function authorizeStaffHttpAccessUncached(input: {
   }
 
   if (isFacilityPortalRole(roleKey)) {
-    return facilityManagerPathAllows(input.pathname, input.method, roleKey)
-      ? { ok: true } : forbidden("Facility access only");
+    if (!facilityManagerPathAllows(input.pathname, input.method, roleKey)) return forbidden("Facility access only");
+    const clientResource=roleKey === "client_admin" ? clientResourceForPath(input.pathname) : null;
+    if(clientResource){const grant=await loadGrant(supabase,tenantId,roleKey,clientResource.key);
+      if(grant==="error" || !grantAllows(grant,clientResource.action ?? actionForMethod(input.method))) return forbidden("Client feature access denied");}
+    return {ok:true};
   }
   if (classified.kind === "unmapped") return forbidden("Resource unavailable", "unmapped");
 
@@ -482,7 +486,7 @@ export async function loadSessionGrants(input: {
     ok: true,
     godAdmin: false,
     grants: resources.map((resource) => {
-      if (isFacilityPortalRole(roleKey)) return { key: resource.key, canView: false, canEdit: false, canDelete: false };
+      if (isFacilityPortalRole(roleKey) && (roleKey !== "client_admin" || !resource.key.startsWith("client_"))) return { key: resource.key, canView: false, canEdit: false, canDelete: false };
       if (edition === "smb" && SMB_GATED_PERMISSION_RESOURCES.has(resource.key)) {
         return { key: resource.key, canView: false, canEdit: false, canDelete: false };
       }

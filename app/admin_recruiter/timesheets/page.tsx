@@ -110,6 +110,7 @@ function statusBadge(status: string) {
 
   // Detail Modal / Row selection
   const [selectedTimesheet, setSelectedTimesheet] = useState<TimesheetRow | null>(null);
+  const [rejectionNotes, setRejectionNotes] = useState("");
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -246,27 +247,32 @@ function statusBadge(status: string) {
     toast.success("Timesheets exported successfully!");
   };
 
-  const handleApproveTimesheet = async (row: TimesheetRow) => {
+  const handleApproveTimesheet = async (row: TimesheetRow, action: "approve" | "reject" = "approve") => {
     if (!canEdit || !row.timesheetId || row.approvalStatus !== "submitted" || approvingRef.current) return;
+    const notes = rejectionNotes.trim();
+    if (action === "reject" && !notes) return;
+    const status = action === "approve" ? "approved" : "rejected";
+    const decision = action === "approve" ? "Approval" : "Rejection";
     approvingRef.current = true;
     setApprovingId(row.timesheetId);
     try {
-      const res = await screenFetch(`/api/v1/timesheets/${encodeURIComponent(row.timesheetId)}/approve`, {
+      const res = await screenFetch(`/api/v1/timesheets/${encodeURIComponent(row.timesheetId)}/${action}`, {
         ...(await staffFetchInit({ "Content-Type": "application/json" })),
         method: "POST",
-        body: JSON.stringify({}),
+        body: JSON.stringify(action === "reject" ? { notes } : {}),
       });
       const result = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(result?.error || "Could not approve timesheet. Please try again.");
-      if (result?.id !== row.timesheetId || result?.status !== "approved") {
-        throw new Error("Approval was not confirmed. Refresh and try again.");
+      if (!res.ok) throw new Error(result?.error || `Could not ${action} timesheet. Please try again.`);
+      if (result?.id !== row.timesheetId || result?.status !== status) {
+        throw new Error(`${decision} was not confirmed. Refresh and try again.`);
       }
-      toast.success(`Timesheet for ${row.name} approved.`);
+      toast.success(`Timesheet for ${row.name} ${status}.`);
+      setRejectionNotes("");
       setActiveMenuId(null);
       setSelectedTimesheet((current) => current?.timesheetId === row.timesheetId ? null : current);
       await refreshRef.current();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not approve timesheet. Please try again.");
+      toast.error(error instanceof Error ? error.message : `Could not ${action} timesheet. Please try again.`);
     } finally {
       approvingRef.current = false;
       setApprovingId(null);
@@ -474,7 +480,7 @@ function statusBadge(status: string) {
               <article
                 key={`mobile-${row.id}`}
                 className="cursor-pointer space-y-2 px-4 py-4 transition hover:bg-[#F8FAFC]/80"
-                onClick={() => setSelectedTimesheet(row)}
+                onClick={() => { setRejectionNotes(""); setSelectedTimesheet(row); }}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -584,7 +590,7 @@ function statusBadge(status: string) {
                   <tr
                     key={row.id}
                     className="transition hover:bg-[#F8FAFC]/80 cursor-pointer"
-                    onClick={() => setSelectedTimesheet(row)}
+                    onClick={() => { setRejectionNotes(""); setSelectedTimesheet(row); }}
                   >
                     <td className="px-5 py-4 font-semibold text-sm text-[#0F172A] whitespace-nowrap">
                       {row.name}
@@ -660,7 +666,7 @@ function statusBadge(status: string) {
                             <button
                               type="button"
                               onClick={() => {
-                                setSelectedTimesheet(row);
+                                setRejectionNotes(""); setSelectedTimesheet(row);
                                 setActiveMenuId(null);
                               }}
                               className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-[#334155] hover:bg-[#F8FAFC]"
@@ -676,7 +682,7 @@ function statusBadge(status: string) {
                               className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-[#15803D] hover:bg-[#F0FDF4]"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5 text-[#16A34A]" />
-                              <span>{approvingId !== null && approvingId === row.timesheetId ? "Approving…" : row.approvalStatus === "approved" ? "Approved" : "Approve Timesheet"}</span>
+                              <span>{approvingId !== null && approvingId === row.timesheetId ? "Saving…" : row.approvalStatus === "approved" ? "Approved" : "Approve Timesheet"}</span>
                             </button>
                           </div>
                         )}
@@ -857,6 +863,11 @@ function statusBadge(status: string) {
               </table>
             </div>
 
+            {canEdit && selectedTimesheet.approvalStatus === "submitted" && <div className="mt-5">
+              <label htmlFor="timesheet-rejection-notes" className="block text-sm font-medium text-[#334155]">Reason for rejection</label>
+              <textarea id="timesheet-rejection-notes" value={rejectionNotes} onChange={e => setRejectionNotes(e.target.value)} maxLength={4000}
+                className="mt-2 w-full rounded-lg border border-[#CBD5E1] p-3 text-sm" placeholder="Explain what needs to be corrected" disabled={approvingId !== null} />
+            </div>}
             {/* Modal Actions */}
             <div className="mt-6 flex flex-col-reverse gap-2 border-t border-[#E2E8F0] pt-4 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
               <button
@@ -868,6 +879,14 @@ function statusBadge(status: string) {
               </button>
               <button
                 type="button"
+                onClick={() => void handleApproveTimesheet(selectedTimesheet, "reject")}
+                disabled={!canEdit || !selectedTimesheet.timesheetId || selectedTimesheet.approvalStatus !== "submitted" || !rejectionNotes.trim() || approvingId !== null}
+                className="h-9 w-full rounded-lg border border-red-200 px-4 text-xs font-semibold text-red-700 disabled:opacity-50 sm:w-auto"
+              >
+                Reject Timesheet
+              </button>
+              <button
+                type="button"
                 onClick={() => handleApproveTimesheet(selectedTimesheet)}
                 disabled={!canEdit || !selectedTimesheet.timesheetId || selectedTimesheet.approvalStatus !== "submitted" || approvingId !== null}
                 title={!canEdit ? "Scheduling edit permission is required" : selectedTimesheet.approvalStatus !== "submitted" ? "Only submitted timesheets can be approved" : undefined}
@@ -875,7 +894,7 @@ function statusBadge(status: string) {
                 style={{ backgroundColor: "var(--brand-primary, #BC8B41)" }}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{approvingId !== null && approvingId === selectedTimesheet.timesheetId ? "Approving…" : selectedTimesheet.approvalStatus === "approved" ? "Approved" : "Approve Timesheet"}</span>
+                <span>{approvingId !== null && approvingId === selectedTimesheet.timesheetId ? "Saving…" : selectedTimesheet.approvalStatus === "approved" ? "Approved" : "Approve Timesheet"}</span>
               </button>
             </div>
           </div>

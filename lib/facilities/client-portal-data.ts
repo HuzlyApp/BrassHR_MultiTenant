@@ -12,6 +12,8 @@ import type {
 } from "./client-portal-scheduling";
 import type { ClientPortalPermissions, ClientPortalSubRole } from "./client-portal-permissions";
 
+import type { ClientStaffingRequest } from "./staff-request-contract";
+
 export type ClientTimesheetEntry = {
   id: string; facility_id: string; worker_id: string; work_date: string;
   regular_minutes: number; overtime_minutes: number; break_minutes: number;
@@ -70,6 +72,8 @@ export type ClientAttendanceLog = {
 };
 
 export type ClientPortalData = FacilityWorkspace & {
+  staffingRequests?: ClientStaffingRequest[];
+  staffingPermissions?: { canEdit: boolean; canDelete: boolean };
   commercial?: ClientCommercialData;
   timesheetEntries?: ClientTimesheetEntry[];
   scheduleShifts?: ClientScheduleShift[];
@@ -104,8 +108,24 @@ function isMissingColumnError(error: unknown): boolean {
 }
 
 /** Called only after the workspace RPC validates the actor and returns their facilities. */
-export async function loadClientPortalData(sb: SupabaseClient, tenantId: string, actorId: string, workspace: FacilityWorkspace, view: ClientPortalView, range?: ClientScheduleRange): Promise<ClientPortalData> {
+export async function loadClientPortalData(sb: SupabaseClient, tenantId: string, actorId: string, workspace: FacilityWorkspace, view: ClientPortalView, range?: ClientScheduleRange, capabilities?: ReadonlySet<string>): Promise<ClientPortalData> {
+  const can = (key: string) => !capabilities || capabilities.has(`client_${key}`);
+  workspace = { ...workspace, ...(capabilities ? {clientCapabilities:[...capabilities]} : {}),
+    people: can("people") ? workspace.people : [], managers: can("users") ? workspace.managers : [] };
   const ids = workspace.facilities.map(f => f.id);
+  if (view === "staff-requests" || view === "people") {
+    const result = await sb.rpc("client_staffing_portal", {
+      p_actor: actorId, p_tenant: tenantId,
+      p_action: view === "staff-requests" ? "list" : "people",
+      p_payload: view === "people" ? { view: "all" } : {},
+    });
+    if (result.error) throw result.error;
+    // Return only data authorized in this transaction; an earlier workspace/roster can be stale after revocation.
+    return { facilities: result.data.facilities, client: result.data.client,
+      isManager: true, isClient: true, managers: [], activity: [], ...(capabilities ? {clientCapabilities:[...capabilities]} : {}),
+      people: result.data.people ?? [], staffingRequests: result.data.requests ?? [],
+      staffingPermissions: { canEdit: result.data.canEdit === true, canDelete: result.data.canDelete === true } };
+  }
   if (view === "users-roles") {
     const user = await sb.from("users").select("id,first_name,last_name").eq("tenant_id", tenantId).eq("id", actorId).maybeSingle();
     if (user.error) throw user.error;
@@ -234,8 +254,8 @@ export async function loadClientPortalData(sb: SupabaseClient, tenantId: string,
 
     return { ...workspace, scheduleShifts, attendanceLogs };
   }
-  if (view === "staff-requests" || view === "invoices" || view === "reports") {
-    workspace = { ...workspace, commercial: await loadClientCommercialData(sb, tenantId, workspace, view) } as ClientPortalData;
+  if (view === "invoices" || view === "reports") {
+    workspace = { ...workspace, commercial: can("spend") ? await loadClientCommercialData(sb, tenantId, workspace, view) : {staffRequests:[],invoices:[],budgets:[]} } as ClientPortalData;
   }
   if (view === "audit-log") {
     const events = await sb.from("facility_access_events").select("id,facility_id,occurred_at,action")
@@ -243,7 +263,7 @@ export async function loadClientPortalData(sb: SupabaseClient, tenantId: string,
     if (events.error) throw events.error;
     return { ...workspace, activity: events.data ?? [] };
   }
-  if (view === "timesheets" || view === "reports") {
+  if (view === "timesheets" || (view === "reports" && can("timesheets"))) {
     const workerIds = [...new Set(workspace.people.filter(p => p.kind === "worker").map(p => p.person_id))];
     if (!workerIds.length) return { ...workspace, timesheetEntries: [] };
     // Daily entries preserve facility isolation; weekly totals can include other clients' time.

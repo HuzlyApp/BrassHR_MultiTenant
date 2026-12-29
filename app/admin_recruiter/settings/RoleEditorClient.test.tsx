@@ -53,6 +53,23 @@ describe("role name validation", () => {
 });
 
 describe("built-in role labels", () => {
+  it("lets tenant admins edit Client Admin features while hiding agency modules", async () => {
+    mocks.fetch.mockResolvedValue({ok:true,status:200,json:async()=>({roles:[{roleKey:"client_admin",label:"Client Admin",isSystem:true,isAdmin:false,permissions:[{resourceKey:"client_approvals",canView:true,canEdit:true,canDelete:true}]}],resources:[
+      {key:"client_approvals",label:"Client approvals",description:"Review client time",kind:"module"},
+      {key:"hiring",label:"Agency hiring",description:"Internal candidates",kind:"module"},
+    ]})});
+    render(<QueryClientProvider client={new QueryClient()}><RoleEditorClient mode="edit" roleKey="client_admin" /></QueryClientProvider>);
+    const toggle=await screen.findByRole("switch",{name:"Enable Client approvals"});
+    expect(toggle).toBeEnabled();
+    expect(screen.queryByRole("switch",{name:"Enable Agency hiring"})).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("checkbox",{name:"Edit"})).not.toBeChecked();
+  });
+  it("keeps Client feature permissions frozen", async () => {
+    mocks.fetch.mockResolvedValue({ok:true,status:200,json:async()=>({roles:[{roleKey:"client_portal",label:"Client",isSystem:true,isAdmin:false,permissions:[]}],resources:[{key:"hiring",label:"Hiring",description:"Internal hiring",kind:"module"}]})});
+    render(<QueryClientProvider client={new QueryClient()}><RoleEditorClient mode="edit" roleKey="client_portal" /></QueryClientProvider>);
+    expect(await screen.findByRole("switch",{name:"Enable Hiring"})).toBeDisabled();
+  });
   it("identifies a system role without calling it custom", async () => {
     mocks.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ roles: [{ roleKey: "recruiter", label: "Recruiter", isSystem: true, isAdmin: false, permissions: [] }], resources: [] }) });
     render(<QueryClientProvider client={new QueryClient()}><RoleEditorClient mode="edit" roleKey="recruiter" /></QueryClientProvider>);

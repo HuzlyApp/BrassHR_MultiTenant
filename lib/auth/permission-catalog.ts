@@ -17,6 +17,7 @@
  *   a matrix row. Applicants stay on the worker portal.
  */
 
+import { CLIENT_PERMISSION_FEATURES } from "@/lib/facilities/client-permissions";
 export type PermissionKind = "module" | "settings_section";
 
 export type PermissionResourceDef = {
@@ -65,6 +66,7 @@ export const LIMITED_STAFF_RESOURCE_KEYS = [
 ] as const;
 
 export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
+  ...CLIENT_PERMISSION_FEATURES.map(([key,label,description],index) => ({key:`client_${key}`,label,description,kind:"module" as const,parentKey:null,pagePrefixes:[],apiPrefixes:[],sortOrder:1000+index,alwaysGranted:false})),
   {
     key: "dashboard",
     label: "Dashboard",
@@ -504,6 +506,10 @@ export function seededGrantForRole(
   resourceKey: string,
   options?: { roleKey?: string | null; edition?: "smb" | "staffing" | null }
 ): StoredGrant | null {
+  if (options?.roleKey === "client_admin") {
+    const feature=CLIENT_PERMISSION_FEATURES.find(([key])=>resourceKey===`client_${key}`);
+    return feature ? {canView:true,canEdit:feature[3],canDelete:feature[3]} : {canView:false,canEdit:false,canDelete:false};
+  }
   const resource = PERMISSION_RESOURCES.find((item) => item.key === resourceKey);
   if (!resource || resource.alwaysGranted) return null;
   if (options?.edition === "smb" && SMB_GATED_PERMISSION_RESOURCES.has(resourceKey)) {
@@ -548,6 +554,7 @@ export function roleKeyFromLabel(label: string): string | null {
 }
 
 export const RESERVED_ROLE_KEYS = new Set([
+  "client_admin",
   "client_portal",
   "facility_manager",
   "worker",

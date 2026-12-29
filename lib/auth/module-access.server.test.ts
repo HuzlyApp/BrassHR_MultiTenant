@@ -75,6 +75,13 @@ const input = { user: { id: "staff-a", app_metadata: {}, user_metadata: {} } as 
 beforeEach(() => { state.profileReads = 0; state.tenantRead = false; state.truncated = false; state.grantRead = false; state.grantError = false; state.foreignGrantOnly = false; state.rolesPending = null; state.godRead = null; state.active = true; state.edit = true; state.resourceRead = false; state.profile = null; state.filters = []; state.role = "admin"; state.editionCategory = "Staffing"; state.editionRead = null; state.staffRolesRead = false; state.grants = null; });
 
 describe("fresh staff authorization reads", () => {
+  it("enforces configurable Client Admin Time grants and blocks internal pages", async () => {
+    state.role="client_admin";
+    state.grants={client_approvals:{canView:true,canEdit:false,canDelete:false}};
+    expect(await authorizeStaffHttpAccess({...input,pathname:"/api/admin/facility-portal/time/approvals",method:"GET"})).toEqual({ok:true});
+    expect(await authorizeStaffHttpAccess({...input,pathname:"/api/admin/facility-portal/time/timesheets/11111111-1111-4111-8111-111111111111/approve",method:"POST"})).toMatchObject({ok:false});
+    expect(await authorizeStaffHttpAccess({...input,pathname:"/api/admin/jobs",method:"GET"})).toMatchObject({ok:false});
+  });
   it("authorizes the bare recruiter landing URL using dashboard grants while rejecting disabled staff", async () => {
     const request = { ...input, pathname: "/admin_recruiter", method: "GET" };
     expect(await authorizeStaffHttpAccess(request)).toEqual({ ok: true });

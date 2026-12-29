@@ -26,7 +26,7 @@ export default function AssignFacilityManager({ facility, assignedUserIds, onAss
       const response = await fetch("/api/admin/users", { cache: "no-store" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not load Facility Managers");
-      const eligible = (payload.users as StaffDirectoryRow[]).filter(u => u.userId && u.role === portalRole && ["active", "pending"].includes(u.status));
+      const eligible = (payload.users as StaffDirectoryRow[]).filter(u => u.userId && (portalRole === "client_portal" ? ["client_portal","client_admin"].includes(u.role) : u.role === portalRole) && ["active", "pending"].includes(u.status));
       setUsers([...new Map(eligible.map(u => [u.userId, u])).values()]);
     } catch (e) { setUsers([]); setError(e instanceof Error ? e.message : "Could not load Facility Managers"); }
     finally { setBusy(false); }

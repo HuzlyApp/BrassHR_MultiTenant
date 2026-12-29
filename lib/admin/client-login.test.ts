@@ -20,7 +20,7 @@ it("creates a Client role account and grants only the client's current tenant-sc
   expect(await createClientPortalLogin(client() as never, params)).toEqual({ userId: "new-user" });
   expect(state.create).toHaveBeenCalledWith(expect.objectContaining({ email: "client@real-mail.test", password: params.input.password, app_metadata: expect.objectContaining({ role: "client_portal", tenant_id: "tenant" }) }));
   expect(state.queries.find(q => q.table === "users" && q.operation === "upsert")?.value).toMatchObject({ role: "client_portal", must_change_password: false, is_active: true });
-  expect(state.rpc).toHaveBeenCalledWith("facility_workspace", { p_actor: "admin", p_tenant: "tenant", p_action: "set_access", p_payload: { userId: "new-user", clientId: "client", facilities: [{ facilityId: "facility", canManageAssignments: false }] } });
+  expect(state.rpc).toHaveBeenCalledWith("facility_workspace_time_access", { p_actor: "admin", p_tenant: "tenant", p_action: "set_access", p_payload: { userId: "new-user", clientId: "client", facilities: [{ facilityId: "facility", canManageAssignments: false }] } });
   expect(state.queries.find(q => q.table === "facility")?.filters).toEqual(expect.arrayContaining([["tenant_id", "tenant"], ["client_id", "client"]]));
   expect(state.queries.find(q => q.table === "clients" && q.operation === "update")?.filters).toEqual(expect.arrayContaining([["tenant_id", "tenant"], ["id", "client"], ["user_id", null]]));
   expect(JSON.stringify(state.queries)).not.toContain(params.input.password);

@@ -3,6 +3,19 @@ import { facilityManagerPathAllows } from "./manager-path-access";
 import { facilityAccessSchema } from "./access-input";
 
 describe("facility manager boundary", () => {
+  it.each(["client_portal","client_admin","facility_manager"])("admits only the narrow Time pages and routes for %s",role=>{
+    for(const view of ["clock-ins","timesheets","approvals"]){
+      expect(facilityManagerPathAllows(`/admin_recruiter/clients/portal/${view}`,"GET",role)).toBe(true);
+      expect(facilityManagerPathAllows(`/api/admin/facility-portal/time/${view}`,"GET",role)).toBe(true);
+      expect(facilityManagerPathAllows(`/api/admin/facility-portal/time/${view}`,"DELETE",role)).toBe(false);
+    }
+    const review="/api/admin/facility-portal/time/timesheets/11111111-1111-4111-8111-111111111111/approve";
+    expect(facilityManagerPathAllows(review,"POST",role)).toBe(role !== "client_portal");
+    expect(facilityManagerPathAllows(review+"/extra","POST",role)).toBe(false);
+    expect(facilityManagerPathAllows("/api/v1/timesheets","GET",role)).toBe(false);
+    expect(facilityManagerPathAllows("/api/admin/applicant-attendance","GET",role)).toBe(false);
+    expect(facilityManagerPathAllows("/api/v1/clock-events","POST",role)).toBe(false);
+  });
   it("only admits exact portal endpoints and required landing pages", () => {
     expect(facilityManagerPathAllows("/api/admin/facility-portal?facilityId=a", "GET")).toBe(true);
     expect(facilityManagerPathAllows("/api/admin/facility-portal", "DELETE")).toBe(true);
@@ -36,15 +49,15 @@ it("admits only read-only person profiles for Client logins", () => {
 });
 
 it("admits dedicated client-portal scheduling endpoints for allowed methods only", () => {
-  expect(facilityManagerPathAllows("/api/client-portal/schedule", "GET", "client_portal")).toBe(true);
-  expect(facilityManagerPathAllows("/api/client-portal/schedule", "POST", "client_portal")).toBe(false);
-  expect(facilityManagerPathAllows("/api/client-portal/shifts", "POST", "client_portal")).toBe(true);
-  expect(facilityManagerPathAllows("/api/client-portal/shifts", "PATCH", "client_portal")).toBe(true);
-  expect(facilityManagerPathAllows("/api/client-portal/shifts", "DELETE", "client_portal")).toBe(false);
-  expect(facilityManagerPathAllows("/api/client-portal/approvals", "GET", "client_portal")).toBe(true);
-  expect(facilityManagerPathAllows("/api/client-portal/approvals", "POST", "client_portal")).toBe(true);
-  expect(facilityManagerPathAllows("/api/client-portal/flags", "POST", "client_portal")).toBe(true);
-  expect(facilityManagerPathAllows("/api/client-portal/flags", "GET", "client_portal")).toBe(false);
+  expect(facilityManagerPathAllows("/api/client-portal/schedule", "GET", "client_admin")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/schedule", "POST", "client_admin")).toBe(false);
+  expect(facilityManagerPathAllows("/api/client-portal/shifts", "POST", "client_admin")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/shifts", "PATCH", "client_admin")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/shifts", "DELETE", "client_admin")).toBe(false);
+  expect(facilityManagerPathAllows("/api/client-portal/approvals", "GET", "client_admin")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/approvals", "POST", "client_admin")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/flags", "POST", "client_admin")).toBe(true);
+  expect(facilityManagerPathAllows("/api/client-portal/flags", "GET", "client_admin")).toBe(false);
 });
 
 it.each(["POST", "PUT", "DELETE"])("denies client mutation using %s", method => {

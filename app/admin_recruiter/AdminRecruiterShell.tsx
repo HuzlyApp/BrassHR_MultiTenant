@@ -221,7 +221,8 @@ export default function AdminRecruiterShell({
             >
               <AdminRecruiterSidebar
                 facilityManager={Boolean(facilityManager)}
-                clientPortal={facilityManager?.role === "client_portal"}
+                clientPortal={["client_portal", "client_admin"].includes(facilityManager?.role ?? "")}
+                clientAdmin={facilityManager?.role === "client_admin"}
                 collapsed={sidebarCollapsed}
                 isMobileOpen={mobileSidebarOpen}
                 onMobileClose={closeMobileNav}
@@ -242,7 +243,7 @@ export default function AdminRecruiterShell({
                 {!facilityManager && <GodAdminImpersonationBanner />}
                 <AdminRecruiterHeader
                   facilityManager={Boolean(facilityManager)}
-                  clientPortal={facilityManager?.role === "client_portal"}
+                  clientPortal={["client_portal", "client_admin"].includes(facilityManager?.role ?? "")}
                   onMenuClick={() => setMobileSidebarOpen(true)}
                   mobileNavOpen={mobileSidebarOpen}
                   sidebarCollapsed={sidebarCollapsed}

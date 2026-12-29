@@ -61,7 +61,7 @@ function emptyGrants(resources: ResourceRow[]): Grant[] {
 }
 
 function grantsForRole(role: RoleRow, resources: ResourceRow[]): Grant[] {
-  if (isFacilityPortalRole(role.roleKey)) return emptyGrants(resources);
+  if (isFacilityPortalRole(role.roleKey) && role.roleKey !== "client_admin") return emptyGrants(resources);
   return resources.map((resource) => {
     const existing = role.permissions.find((permission) => permission.resourceKey === resource.key);
     if (existing) {
@@ -74,7 +74,7 @@ function grantsForRole(role: RoleRow, resources: ResourceRow[]): Grant[] {
         }),
       };
     }
-    const seeded = seededGrantForRole(role.isAdmin, resource.key);
+    const seeded = seededGrantForRole(role.isAdmin, resource.key, {roleKey:role.roleKey});
     return {
       resourceKey: resource.key,
       ...withRequiredView({
@@ -166,7 +166,8 @@ export default function RoleEditorClient({
     return resources
       .filter((resource) => {
         // SMB Edition FSD S4: hide permissions for Staffing-only modules. Their saved grants are kept.
-        if (edition === "smb" && SMB_GATED_PERMISSION_RESOURCES.has(resource.key)) return false;
+          if (editing?.roleKey === "client_admin" ? !resource.key.startsWith("client_") : resource.key.startsWith("client_")) return false;
+          if (edition === "smb" && SMB_GATED_PERMISSION_RESOURCES.has(resource.key)) return false;
         const displayed = permissionResourceDisplayForEdition(resource, edition);
         const grant = grants.find((item) => item.resourceKey === resource.key);
         const enabled = isModuleEnabled(grant);
@@ -181,7 +182,7 @@ export default function RoleEditorClient({
         return matchesQuery && matchesStatus;
       })
       .map((resource) => permissionResourceDisplayForEdition(resource, edition));
-  }, [edition, grants, moduleQuery, resources, statusFilter]);
+  }, [edition, grants, moduleQuery, resources, statusFilter, editing?.roleKey]);
 
   function toggle(resourceKey: string, action: Action, checked: boolean) {
     setGrants((current) =>
@@ -351,7 +352,7 @@ export default function RoleEditorClient({
 
         <div className="mt-8">
           <h2 className="text-base font-semibold text-[#0F172A]">Permissions</h2>
-          {isFacilityPortalRole(editing?.roleKey) && <p className="mt-2 text-sm text-slate-600">Clients and Facility Managers access only assigned facilities. Client dashboards include facility managers, applicants, and workers with read-only profiles. Manage account facility access in User Management.</p>}
+          {isFacilityPortalRole(editing?.roleKey) && <p className="mt-2 text-sm text-slate-600">Client Admin features below can be enabled or disabled for this tenant. Client remains view-only; Managers require an explicit facility grant to approve Time. Assign client accounts to facilities in User Management. Edit includes create and approve actions; Delete includes cancellation where supported.</p>}
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
             <label className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 sm:max-w-[320px]">
               <Search className="h-4 w-4 text-[#94A3B8]" aria-hidden />
@@ -404,7 +405,7 @@ export default function RoleEditorClient({
                           <input
                             type="checkbox"
                             checked={grant?.[action.key] === true}
-                            disabled={!canEdit || isFacilityPortalRole(editing?.roleKey) || alwaysOn || (!enabled && action.key !== "canView")}
+                            disabled={!canEdit || (isFacilityPortalRole(editing?.roleKey) && editing?.roleKey !== "client_admin") || alwaysOn || (!enabled && action.key !== "canView")}
                             onChange={(event) => toggle(resource.key, action.key, event.target.checked)}
                             className="h-4 w-4 rounded border-[#CBD5E1] text-[#012352] accent-[#012352]"
                           />
@@ -416,7 +417,7 @@ export default function RoleEditorClient({
                         role="switch"
                         aria-checked={enabled || alwaysOn}
                         aria-label={`Enable ${resource.label}`}
-                        disabled={!canEdit || isFacilityPortalRole(editing?.roleKey) || alwaysOn}
+                        disabled={!canEdit || (isFacilityPortalRole(editing?.roleKey) && editing?.roleKey !== "client_admin") || alwaysOn}
                         onClick={() => setModuleEnabled(resource.key, !(enabled || alwaysOn))}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
                           enabled || alwaysOn ? "bg-[#012352]" : "bg-[#CBD5E1]"

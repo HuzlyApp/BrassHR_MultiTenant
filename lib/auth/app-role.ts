@@ -48,7 +48,11 @@ export function roleAtLeast(role: AppRole, min: AppRole): boolean {
 /** External logins use explicit facility grants, never internal module permissions. */
 export function isFacilityPortalRole(role: unknown): boolean {
   const parsed = parseAppRole(role);
-  return parsed === "facility_manager" || parsed === "client_portal";
+  return parsed === "facility_manager" || parsed === "client_portal" || parsed === "client_admin";
+}
+
+export function isClientPortalRole(role: unknown): boolean {
+  const parsed=parseAppRole(role); return parsed === "client_portal" || parsed === "client_admin";
 }
 
 /** SMB has no client portal or facility-manager roles. Staffing keeps both. */
@@ -57,5 +61,5 @@ export function omitFacilityPortalRolesForSmb<T extends { role_key: string }>(
   smb: boolean
 ): T[] {
   if (!smb) return [...roles];
-  return roles.filter((role) => !isFacilityPortalRole(role.role_key));
+  return roles.filter((role) => (role.role_key === "client_admin" || !isFacilityPortalRole(role.role_key)));
 }

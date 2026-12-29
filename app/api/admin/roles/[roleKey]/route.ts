@@ -71,7 +71,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (!existing) return NextResponse.json({ error: "Role not found." }, { status: 404 });
 
   const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
-  if (smb && isFacilityPortalRole(key)) {
+  if (smb && key !== "client_admin" && isFacilityPortalRole(key)) {
     return NextResponse.json({ error: "Role not found." }, { status: 404 });
   }
 
@@ -96,6 +96,11 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
   }
 
+  if (key === "client_admin" && Array.isArray(body?.permissions) && body.permissions.some((value: unknown) => {
+    const row = value as Record<string, unknown>;
+    return row && typeof row.resourceKey === "string" && !row.resourceKey.startsWith("client_") &&
+      (row.canView === true || row.canEdit === true || row.canDelete === true);
+  })) return NextResponse.json({ error: "Client Admin permissions are limited to client portal features." }, { status: 400 });
   const label = cleanText(body?.label, 80);
   const description = cleanText(body?.description, 240);
   const role = existing as { is_admin?: boolean; is_system?: boolean };
@@ -174,7 +179,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (existingError) return NextResponse.json({ error: "Forbidden", detail: "Permission data unavailable" }, { status: 403 });
   if (!existing) return NextResponse.json({ error: "Role not found." }, { status: 404 });
   const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
-  if (smb && isFacilityPortalRole(key)) {
+  if (smb && key !== "client_admin" && isFacilityPortalRole(key)) {
     return NextResponse.json({ error: "Role not found." }, { status: 404 });
   }
   if ((existing as { is_system?: boolean }).is_system) {

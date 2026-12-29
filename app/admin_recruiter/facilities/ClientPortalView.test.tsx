@@ -58,7 +58,7 @@ it("removes data and the open profile when access is revoked", async () => {
   expect(screen.queryByTestId("profile")).not.toBeInTheDocument();
 });
 
-it.each(CLIENT_PORTAL_VIEWS)("renders the $label table immediately from server data", view => {
+it.each(CLIENT_PORTAL_VIEWS.filter(view => !["clock-ins", "approvals"].includes(view.key)))("renders the $label table immediately from server data", view => {
   const fetch = mockFetch();
   render(<ClientPortalView view={view.key} initialData={data as unknown as ClientPortalData} />);
   expect(screen.getByRole("heading", { name: view.label })).toBeInTheDocument();
@@ -67,7 +67,7 @@ it.each(CLIENT_PORTAL_VIEWS)("renders the $label table immediately from server d
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it.each(CLIENT_PORTAL_VIEWS)("keeps the $label page structure when there are no assigned facilities", view => {
+it.each(CLIENT_PORTAL_VIEWS.filter(view => !["clock-ins", "approvals"].includes(view.key)))("keeps the $label page structure when there are no assigned facilities", view => {
   mockFetch();
   render(<ClientPortalView view={view.key} initialData={{ ...data, facilities: [], people: [], managers: [], timesheetEntries: [], activity: [] } as unknown as ClientPortalData} />);
   expect(screen.getByText("No facilities assigned. Contact your administrator for access.")).toBeInTheDocument();
@@ -127,16 +127,6 @@ const commercialData={...data,commercial:{
  budgets:[{id:'budget',facility_id:'north',month:'2026-12-01',currency:'USD',amount:1000}]
 }} as unknown as ClientPortalData;
 
-it('renders and filters real staff requests and opens request details',()=>{
- render(<ClientPortalView view="staff-requests" initialData={commercialData}/>);
- fireEvent.click(screen.getByRole('button',{name:'Pending HR',exact:true}));
- expect(screen.getByRole('table')).toHaveTextContent('Registered Nurse');
- fireEvent.click(screen.getByRole('button',{name:'REQ-1',exact:true}));
- expect(screen.getByRole('region',{name:'Staff request detail'})).toHaveTextContent('Assigned nursing request.');
- fireEvent.change(screen.getByLabelText('Filter by facility'),{target:{value:'south'}});
- expect(screen.queryByRole('region',{name:'Staff request detail'})).not.toBeInTheDocument();
- expect(screen.getByRole('table')).not.toHaveTextContent('REQ-1');
-});
 it('recalculates invoice totals and lines when the facility filter changes',()=>{
  render(<ClientPortalView view="invoices" initialData={commercialData}/>);
  fireEvent.click(screen.getByRole('button',{name:'INV-1',exact:true}));

@@ -5,6 +5,8 @@ import { resolveEffectiveAdminTenantId } from "@/lib/email-templates/resolve-eff
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { facilityAccessSchema } from "./access-input";
 import { facilityPersonDetailResponse } from "./person-detail";
+import { loadClientAdminCapabilities } from "./client-permissions.server";
+import { clientResourceForView } from "./client-permissions";
 import { loadClientFacilityRoster } from "./client-roster";
 import { loadClientPortalData, type ClientPortalData, type ClientScheduleRange } from "./client-portal-data";
 import { loadClientActorScope, loadClientPortalPermissions, resolveEffectiveClientPermissions } from "./client-portal-permissions";
@@ -29,11 +31,20 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
     if (input.person && personView && !["profile", "resume", "documents"].includes(personView)) {
       return NextResponse.json({ error: "Invalid person view" }, { status: 400 });
     }
-    if (view && (!isClientPortalView(view) || auth.role !== "client_portal" || request.method !== "GET" || input.person)) {
+    if (view && (!isClientPortalView(view) || !["client_portal", "client_admin"].includes(auth.role) || request.method !== "GET" || input.person)) {
       return NextResponse.json({ error: "Invalid portal view" }, { status: 400 });
     }
     if (input.person && (request.method !== "GET" || !z.enum(["applicant", "worker"]).safeParse(input.person.kind).success || !z.string().uuid().safeParse(input.person.personId).success)) {
       return NextResponse.json({ error: "Invalid person" }, { status: 400 });
+    }
+    if (auth.role === "client_admin") {
+      const resource = input.person ? "client_worker_details" : view ? clientResourceForView(view) : "client_dashboard";
+      const allowed = resource ? await sb.rpc("client_admin_feature_allowed", { p_actor: auth.userId, p_tenant: tenantId, p_resource: resource, p_action: "view" }) : null;
+      if (allowed?.error || allowed?.data !== true) return NextResponse.json({error:"Client feature disabled"},{status:403});
+      if (input.person && url.searchParams.get("file")) {
+        const download = await sb.rpc("client_admin_feature_allowed", {p_actor:auth.userId,p_tenant:tenantId,p_resource:"client_download",p_action:"view"});
+        if (download.error || download.data !== true) return NextResponse.json({error:"Client downloads disabled"},{status:403});
+      }
     }
     const facilityId = input.facilityId ?? url.searchParams.get("facilityId") ?? undefined;
     if ((facilityId && !z.string().uuid().safeParse(facilityId).success) ||
@@ -52,17 +63,29 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
       payload = { ...parsed.data, ...(input.userId ? { userId: input.userId } : {}) };
       action = input.linkClient ? "link_client" : input.userId ? "set_access" : request.method === "DELETE" ? "unassign" : "assign";
     }
-    const { data: rpcData, error } = await sb.rpc("facility_workspace", {
-      p_actor: auth.userId, p_tenant: tenantId, p_facility: facilityId ?? null, p_action: action, p_payload: payload,
-    });
+    // Client profiles follow the same live request/job/roster relationships as People.
+    // The RPC rechecks membership and facility grants before returning any person.
+    const { data: rpcData, error } = input.person && ["client_portal", "client_admin"].includes(auth.role)
+      ? await sb.rpc("client_staffing_portal", {
+        p_actor: auth.userId, p_tenant: tenantId, p_action: "people", p_payload: { view: "all" },
+      })
+      : await sb.rpc(input.userId ? "facility_workspace_time_access" : "facility_workspace", {
+        p_actor: auth.userId, p_tenant: tenantId, p_facility: facilityId ?? null, p_action: action, p_payload: payload,
+      });
     if (error) {
       const status = error.code === "42501" ? 403 : ["22023", "22P02", "23503", "23505"].includes(error.code) ? 400 : 500;
       if (status === 500) console.error("[facility-workspace]", error);
       return NextResponse.json({ error: status === 403 ? "Facility access denied" : status === 400 ? "Invalid assignment" : "Could not load facility data" }, { status });
     }
-    const data = rpcData?.isClient && auth.role === "client_portal" ? await loadClientFacilityRoster(sb, tenantId, rpcData as FacilityWorkspace, facilityId) : rpcData;
+    const capabilities = auth.role === "client_admin" ? await loadClientAdminCapabilities(sb, tenantId) : undefined;
+    const data = rpcData?.isClient && ["client_portal", "client_admin"].includes(auth.role) && view !== "staff-requests" && view !== "people" ? await loadClientFacilityRoster(sb, tenantId, rpcData as FacilityWorkspace, facilityId) : rpcData;
+    if (capabilities && data?.isClient) {
+      if (!capabilities.has("client_people")) data.people = [];
+      if (!capabilities.has("client_users")) data.managers = [];
+      data.clientCapabilities = [...capabilities];
+    }
     if (input.person) {
-      const person = (data?.people as RosterPerson[] | undefined)?.find(p => p.kind === input.person!.kind && p.person_id === input.person!.personId);
+      const person = (data?.people as RosterPerson[] | undefined)?.find(p => p.kind === input.person!.kind && p.person_id === input.person!.personId && (!facilityId || p.facility_id === facilityId));
       if (!person) return NextResponse.json({ error: "Facility access denied" }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
       if (personView === "profile" || personView === "resume" || personView === "documents") {
         return await facilityPersonDetailResponse(sb, tenantId, person, url.searchParams.get("file"), personView);
@@ -115,7 +138,7 @@ export async function facilityWorkspaceRequest(request: Request, input: { facili
         };
         return NextResponse.json(portalData, { headers: { "Cache-Control": "private, no-store" } });
       }
-      const portalData = await loadClientPortalData(sb, tenantId, auth.userId, data as FacilityWorkspace, view, range);
+      const portalData = await loadClientPortalData(sb, tenantId, auth.userId, data as FacilityWorkspace, view, range, capabilities);
       return NextResponse.json(portalData, { headers: { "Cache-Control": "private, no-store" } });
     }
     return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });

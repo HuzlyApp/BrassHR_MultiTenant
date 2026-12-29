@@ -8,7 +8,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export default async function AdminRecruiterHomePage() {
   const auth = await getCachedStaffApiSession();
-  if (!(auth instanceof NextResponse) && auth.role === "client_portal" && !auth.godAdmin) redirect("/admin_recruiter/clients");
+  if (!(auth instanceof NextResponse) && ["client_portal", "client_admin"].includes(auth.role) && !auth.godAdmin) redirect("/admin_recruiter/clients");
   if (!(auth instanceof NextResponse) && auth.role === "facility_manager" && !auth.godAdmin) redirect("/admin_recruiter/facilities");
   let initialData = null;
   if (!(auth instanceof NextResponse)) {

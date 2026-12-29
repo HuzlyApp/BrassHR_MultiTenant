@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const facilityAccessSchema = z.object({
   clientId: z.string().uuid(),
-  facilities: z.array(z.object({ facilityId: z.string().uuid(), canManageAssignments: z.boolean().default(false) })).max(500),
+  facilities: z.array(z.object({ facilityId: z.string().uuid(), canManageAssignments: z.boolean().default(false), canApproveTimesheets: z.boolean().optional() })).max(500),
 }).refine(value => new Set(value.facilities.map(f => f.facilityId)).size === value.facilities.length, "Duplicate facilities");
 
 export async function validateFacilityAccess(sb: SupabaseClient, tenantId: string, value: unknown) {

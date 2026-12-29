@@ -744,7 +744,7 @@ export async function inviteStaff(
   if ("error" in parsed) {
     throw new StaffDirectoryError(parsed.error, "VALIDATION", 400);
   }
-  if (isSmb && isFacilityPortalRole(parsed.role)) {
+  if (isSmb && parsed.role !== "client_admin" && isFacilityPortalRole(parsed.role)) {
     throw new StaffDirectoryError(
       "Client and facility portal roles are not available in SMB Edition.",
       "FORBIDDEN",
@@ -761,7 +761,7 @@ export async function inviteStaff(
     catch (e) { throw new StaffDirectoryError(e instanceof Error ? e.message : "Invalid facility access", "VALIDATION", 400); }
   }
 
-  if (parsed.role === "client_portal" && facilityAccess) facilityAccess.facilities = facilityAccess.facilities.map(f => ({ ...f, canManageAssignments: false }));
+  if (["client_portal", "client_admin"].includes(parsed.role) && facilityAccess) facilityAccess.facilities = facilityAccess.facilities.map(f => ({ ...f, canManageAssignments: false }));
   const tenant = await loadTenant(supabase, params.tenantId);
   const invitedRole = matchStaffRole(parsed.role, catalog);
   const dbRole = invitedRole?.storageKey;
@@ -858,7 +858,7 @@ export async function inviteStaff(
       await supabase.from("users").update({ must_change_password: true }).eq("id", userId);
     }
     if (facilityAccess) {
-      const { error } = await supabase.rpc("facility_workspace", { p_actor: params.actor.userId, p_tenant: params.tenantId,
+      const { error } = await supabase.rpc("facility_workspace_time_access", { p_actor: params.actor.userId, p_tenant: params.tenantId,
         p_action: "set_access", p_payload: { userId, ...facilityAccess } });
       if (error) throw new StaffDirectoryError("Could not configure facility access. No invitation was sent.", "VALIDATION", 400);
     }
@@ -1362,7 +1362,7 @@ export async function updatePendingInvitationRole(
   if (!nextRole?.isAssignable || !nextRole.isStaff) {
     throw new StaffDirectoryError("Choose a role from the list.", "VALIDATION", 400);
   }
-  if (isSmb && isFacilityPortalRole(nextRole.key)) {
+  if (isSmb && nextRole.key !== "client_admin" && isFacilityPortalRole(nextRole.key)) {
     throw new StaffDirectoryError(
       "Client and facility portal roles are not available in SMB Edition.",
       "FORBIDDEN",
@@ -1440,7 +1440,7 @@ export async function updateStaffMembership(
     if (!nextRole?.isAssignable || !nextRole.isStaff) {
       throw new StaffDirectoryError("Choose a role from the list.", "VALIDATION", 400);
     }
-    if (isSmb && isFacilityPortalRole(nextRole.key)) {
+    if (isSmb && nextRole.key !== "client_admin" && isFacilityPortalRole(nextRole.key)) {
       throw new StaffDirectoryError(
         "Client and facility portal roles are not available in SMB Edition.",
         "FORBIDDEN",
@@ -1453,7 +1453,7 @@ export async function updateStaffMembership(
       try { nextFacilityAccess = await validateFacilityAccess(supabase, params.tenantId, params.facilityAccess); }
       catch (e) { throw new StaffDirectoryError(e instanceof Error ? e.message : "Invalid facility access", "VALIDATION", 400); }
     }
-    if (nextRole.key === "client_portal" && nextFacilityAccess) nextFacilityAccess.facilities = nextFacilityAccess.facilities.map(f => ({ ...f, canManageAssignments: false }));
+    if (["client_portal", "client_admin"].includes(nextRole.key) && nextFacilityAccess) nextFacilityAccess.facilities = nextFacilityAccess.facilities.map(f => ({ ...f, canManageAssignments: false }));
     if (currentRole?.isAdmin && !nextRole.isAdmin) {
       const remaining = await countActiveAdmins(supabase, params.tenantId, params.userId);
       if (remaining < 1) {
@@ -1487,7 +1487,7 @@ export async function updateStaffMembership(
       });
     }
     if (nextFacilityAccess) {
-      const { error } = await supabase.rpc("facility_workspace", { p_actor: params.actor.userId, p_tenant: params.tenantId,
+      const { error } = await supabase.rpc("facility_workspace_time_access", { p_actor: params.actor.userId, p_tenant: params.tenantId,
         p_action: "set_access", p_payload: { userId: params.userId, ...nextFacilityAccess } });
       if (error) throw new StaffDirectoryError("Role updated but facility access could not be saved. Configure access in User Management.", "INTERNAL", 500);
     }
@@ -1800,7 +1800,7 @@ export async function createClientPortalLogin(supabase: SupabaseClient, params: 
       createdBy: params.actor.userId, isHomeTenant: true, firstName: client.company_name, lastName: "", email: parsed.data.email, mustChangePassword: false });
     const facilities = await supabase.from("facility").select("id").eq("tenant_id", params.tenantId).eq("client_id", params.clientId).is("archived_at", null);
     if (facilities.error) throw facilities.error;
-    const access = await supabase.rpc("facility_workspace", { p_actor: params.actor.userId, p_tenant: params.tenantId,
+    const access = await supabase.rpc("facility_workspace_time_access", { p_actor: params.actor.userId, p_tenant: params.tenantId,
       p_action: "set_access", p_payload: { userId, clientId: params.clientId, facilities: (facilities.data ?? []).map(f => ({ facilityId: f.id, canManageAssignments: false })) } });
     if (access.error) throw new StaffDirectoryError("Could not configure client facility permissions.", "VALIDATION", 400);
     const linked = await supabase.from("clients").update({ user_id: userId }).eq("tenant_id", params.tenantId).eq("id", params.clientId).is("user_id", null).select("id").maybeSingle();
