@@ -9,6 +9,7 @@ export const ONBOARDING_EMAIL_TEMPLATE_KEYS = [
   "next_step_ready",
   "post_hire_step_ready",
   "recruiter_agreement_signed",
+  "recruiter_offer_accepted",
 ] as const;
 
 export type OnboardingEmailTemplateKey = (typeof ONBOARDING_EMAIL_TEMPLATE_KEYS)[number];
@@ -24,6 +25,7 @@ export const EMAIL_TEMPLATE_TYPE = {
   NEXT_STEP_READY: "next_step_ready",
   POST_HIRE_STEP_READY: "post_hire_step_ready",
   RECRUITER_AGREEMENT_SIGNED: "recruiter_agreement_signed",
+  RECRUITER_OFFER_ACCEPTED: "recruiter_offer_accepted",
 } as const;
 
 export type EmailTemplateType =
@@ -39,6 +41,7 @@ export const EMAIL_TEMPLATE_TYPE_LABELS: Record<OnboardingEmailTemplateKey, stri
   next_step_ready: "Next application step ready",
   post_hire_step_ready: "Post-Hire onboarding step ready",
   recruiter_agreement_signed: "Candidate agreement / signature completed (Recruiter notification)",
+  recruiter_offer_accepted: "Candidate accepted offer (Recruiter notification)",
 };
 
 /**

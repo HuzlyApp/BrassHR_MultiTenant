@@ -25,7 +25,11 @@ type EmailTemplateSelectProps = {
 
 /** Recruiter notification stays on its own agreement path. This picker is candidate email only. */
 function isCandidateEmailTemplateKey(key: string): boolean {
-  return isOnboardingEmailTemplateKey(key) && key !== EMAIL_TEMPLATE_TYPE.RECRUITER_AGREEMENT_SIGNED;
+  return (
+    isOnboardingEmailTemplateKey(key) &&
+    key !== EMAIL_TEMPLATE_TYPE.RECRUITER_AGREEMENT_SIGNED &&
+    key !== EMAIL_TEMPLATE_TYPE.RECRUITER_OFFER_ACCEPTED
+  );
 }
 
 export function EmailTemplateSelect({

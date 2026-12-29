@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireApprovedApplicant } from "@/lib/applicant-portal/request";
 import { isSchedulingRelationMissing } from "@/lib/scheduling/eligibility-service";
-import { submitWorkerShiftClaim } from "@/lib/scheduling/open-shifts-service";
+import {
+  listWorkerOpenShiftsAndOffers,
+  submitWorkerShiftClaim,
+} from "@/lib/scheduling/open-shifts-service";
+import { assertNoWorkerShiftOverlap } from "@/lib/scheduling/employee-schedule-service";
 import { EmployeeScheduleConflictError } from "@/lib/scheduling/employee-schedule";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { easternDateString } from "@/lib/datetime/eastern";
@@ -35,42 +39,18 @@ export async function GET(req: NextRequest) {
       ctx.applicant.id,
     );
     if (!workerId) {
-      return NextResponse.json({ openShifts: [], offers: [], claims: [] });
+      return NextResponse.json({ edition: "smb", openShifts: [], offers: [], claims: [] });
     }
 
     const today = easternDateString(new Date());
-    const [openRes, offersRes, claimsRes] = await Promise.all([
-      ctx.supabase
-        .from("schedule_open_shifts")
-        .select(
-          "id, shift_id, pickup_rule, incentive_amount, incentive_label, claim_deadline, state, employee_schedule_shifts!inner(id, work_date, start_time, end_time, title, facility_id, rate_per_hour, worker_id)",
-        )
-        .eq("tenant_id", ctx.applicant.tenant_id)
-        .in("state", ["posted", "notified", "claimed"])
-        .gte("employee_schedule_shifts.work_date", today)
-        .is("employee_schedule_shifts.worker_id", null),
-      ctx.supabase
-        .from("schedule_shift_offers")
-        .select(
-          "id, shift_id, mode, status, message, expires_at, created_at, employee_schedule_shifts!inner(id, work_date, start_time, end_time, title, facility_id, rate_per_hour)",
-        )
-        .eq("tenant_id", ctx.applicant.tenant_id)
-        .eq("worker_id", workerId)
-        .eq("status", "sent"),
-      ctx.supabase
-        .from("schedule_shift_claims")
-        .select("id, shift_id, status, note, decision_note, created_at")
-        .eq("tenant_id", ctx.applicant.tenant_id)
-        .eq("worker_id", workerId)
-        .order("created_at", { ascending: false })
-        .limit(50),
-    ]);
+    const data = await listWorkerOpenShiftsAndOffers(
+      ctx.supabase,
+      ctx.applicant.tenant_id,
+      workerId,
+      today,
+    );
 
-    return NextResponse.json({
-      openShifts: !openRes.error || isSchedulingRelationMissing(openRes.error) ? (openRes.data ?? []) : [],
-      offers: !offersRes.error || isSchedulingRelationMissing(offersRes.error) ? (offersRes.data ?? []) : [],
-      claims: !claimsRes.error || isSchedulingRelationMissing(claimsRes.error) ? (claimsRes.data ?? []) : [],
-    });
+    return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("[applicant-portal/schedule/open-shifts GET]", error);
     return NextResponse.json({ error: "Failed to load open shifts." }, { status: 500 });
@@ -142,23 +122,88 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ offerId: offer.id, status: "declined" });
       }
 
-      const { data: assignRes, error: assignErr } = await ctx.supabase
+      const { data: shiftRow, error: shiftErr } = await ctx.supabase
         .from("employee_schedule_shifts")
-        .update({
-          worker_id: workerId,
-          status: "confirmed",
-          confirmed_at: nowIso,
-          is_dirty: true,
-          is_published: false,
-        })
+        .select("id, worker_id, title, facility_id, department_id, work_date, start_time, end_time, rate_per_hour, notes")
+        .eq("tenant_id", ctx.applicant.tenant_id)
+        .eq("id", offer.shift_id)
+        .maybeSingle();
+
+      if (shiftErr) throw shiftErr;
+      if (!shiftRow || shiftRow.worker_id) {
+        return NextResponse.json({ error: "This shift was already claimed or filled." }, { status: 409 });
+      }
+
+      await assertNoWorkerShiftOverlap(
+        ctx.supabase,
+        ctx.applicant.tenant_id,
+        {
+          workerId,
+          facilityId: shiftRow.facility_id,
+          departmentId: shiftRow.department_id,
+          workDate: String(shiftRow.work_date).slice(0, 10),
+          startTime: String(shiftRow.start_time),
+          endTime: String(shiftRow.end_time),
+          title: String(shiftRow.title),
+          ratePerHour: shiftRow.rate_per_hour == null ? null : Number(shiftRow.rate_per_hour),
+          notes: shiftRow.notes,
+        },
+        offer.shift_id,
+      );
+
+      let clientApprovalStatus: "pending" | null = null;
+      if (shiftRow.facility_id) {
+        const { data: fac } = await ctx.supabase
+          .from("facility")
+          .select("client_id")
+          .eq("tenant_id", ctx.applicant.tenant_id)
+          .eq("id", shiftRow.facility_id)
+          .maybeSingle();
+        if (fac?.client_id) {
+          const { data: cset } = await ctx.supabase
+            .from("client_scheduling_settings")
+            .select("approve_assignments_mode")
+            .eq("tenant_id", ctx.applicant.tenant_id)
+            .eq("client_id", fac.client_id)
+            .maybeSingle();
+          if (cset && (cset.approve_assignments_mode === "optional" || cset.approve_assignments_mode === "required")) {
+            clientApprovalStatus = "pending";
+          }
+        }
+      }
+
+      const updatePayload: Record<string, unknown> = {
+        worker_id: workerId,
+        status: "confirmed",
+        confirmed_at: nowIso,
+        is_dirty: false,
+        is_published: true,
+        ...(clientApprovalStatus ? { client_approval_status: clientApprovalStatus } : {}),
+      };
+
+      let assignAttempt = await ctx.supabase
+        .from("employee_schedule_shifts")
+        .update(updatePayload)
         .eq("tenant_id", ctx.applicant.tenant_id)
         .eq("id", offer.shift_id)
         .is("worker_id", null)
         .select("id")
         .maybeSingle();
 
-      if (assignErr) throw assignErr;
-      if (!assignRes?.id) {
+      if (assignAttempt.error && /client_approval_status/i.test(assignAttempt.error.message)) {
+        delete updatePayload.client_approval_status;
+        assignAttempt = await ctx.supabase
+          .from("employee_schedule_shifts")
+          .update(updatePayload)
+          .eq("tenant_id", ctx.applicant.tenant_id)
+          .eq("id", offer.shift_id)
+          .is("worker_id", null)
+          .select("id")
+          .maybeSingle();
+      }
+
+      if (assignAttempt.error) throw assignAttempt.error;
+      if (!assignAttempt.data?.id) {
         return NextResponse.json({ error: "This shift was already claimed or filled." }, { status: 409 });
       }
 
@@ -182,7 +227,12 @@ export async function POST(req: NextRequest) {
           .eq("shift_id", offer.shift_id),
       ]);
 
-      return NextResponse.json({ offerId: offer.id, status: "accepted", shiftId: offer.shift_id });
+      return NextResponse.json({
+        offerId: offer.id,
+        status: "accepted",
+        shiftId: offer.shift_id,
+        clientApprovalStatus,
+      });
     }
 
     return NextResponse.json({ error: "Unsupported action." }, { status: 400 });

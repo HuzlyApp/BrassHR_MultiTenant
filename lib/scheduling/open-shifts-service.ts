@@ -852,8 +852,25 @@ export async function submitWorkerShiftClaim(
     throw new Error("This open shift is no longer open for claims.");
   }
 
-  // Verify credentials if required for position
-  const eligibilityData = await loadTenantSchedulingEligibilityData(supabase, tenantId);
+  // Verify credentials and clearance/training eligibility if required
+  let isSmb = false;
+  try {
+    const { loadTenantFeatures } = await import("@/lib/tenant/edition-features");
+    const feat = await loadTenantFeatures(supabase, tenantId);
+    isSmb = feat.edition === "smb";
+  } catch {
+    isSmb = false;
+  }
+  const [eligibilityData, facRes] = await Promise.all([
+    loadTenantSchedulingEligibilityData(supabase, tenantId),
+    shiftRow.facility_id
+      ? supabase.from("facility").select("client_id").eq("tenant_id", tenantId).eq("id", shiftRow.facility_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  const facilityClientId = (facRes.data as { client_id?: string | null } | null)?.client_id ?? null;
+  const configuredTargetHasClearances = eligibilityData.qualifications.some((q) =>
+    isSmb ? Boolean(shiftRow.facility_id && q.facilityId === shiftRow.facility_id) : Boolean(facilityClientId && q.clientId === facilityClientId),
+  );
   const evalResult = evaluateWorkerEligibilityForShift({
     employee: {
       id: workerId,
@@ -864,8 +881,14 @@ export async function submitWorkerShiftClaim(
       title: String(shiftRow.title),
       facilityId: shiftRow.facility_id,
     },
+    isSmb,
+    facilityClientId,
     requiredCredentials: eligibilityData.requiredCredentials,
+    configuredTargetHasClearances,
   });
+  if (!evalResult.qualificationOk) {
+    throw new Error(`Cannot claim shift: ${evalResult.qualificationLabel}`);
+  }
   if (!evalResult.credentialOk) {
     throw new Error(`Cannot claim shift: ${evalResult.credentialLabel}`);
   }
@@ -896,8 +919,8 @@ export async function submitWorkerShiftClaim(
         worker_id: workerId,
         status: "confirmed",
         confirmed_at: nowIso,
-        is_dirty: true,
-        is_published: false,
+        is_dirty: false,
+        is_published: true,
       })
       .eq("tenant_id", tenantId)
       .eq("id", shiftId);
@@ -920,5 +943,356 @@ export async function submitWorkerShiftClaim(
     claimId: String(inserted.id),
     status: inserted.status as ShiftClaimStatus,
     autoConfirmed: isAuto,
+  };
+}
+
+export type WorkerOpenShiftCard = {
+  id: string;
+  shift_id: string;
+  pickup_rule: OpenShiftPickupRule;
+  incentive_amount: number | null;
+  incentive_label: string | null;
+  claim_deadline: string | null;
+  state: OpenShiftState;
+  notes: string | null;
+  eligible: boolean;
+  ineligibleReasons: string[];
+  myClaimStatus: ShiftClaimStatus | null;
+  facilityName: string | null;
+  departmentName: string | null;
+  clientName: string | null;
+  clientApprovalRequired: boolean;
+  employee_schedule_shifts: {
+    id: string;
+    work_date: string;
+    start_time: string;
+    end_time: string;
+    title: string;
+    facility_id: string | null;
+    department_id: string | null;
+    rate_per_hour: number | null;
+    worker_id: string | null;
+    notes: string | null;
+  };
+};
+
+export type WorkerOfferCard = {
+  id: string;
+  shift_id: string;
+  mode: ShiftOfferMode;
+  status: ShiftOfferStatus;
+  message: string | null;
+  expires_at: string | null;
+  created_at: string;
+  facilityName: string | null;
+  departmentName: string | null;
+  clientName: string | null;
+  clientApprovalRequired: boolean;
+  employee_schedule_shifts: {
+    id: string;
+    work_date: string;
+    start_time: string;
+    end_time: string;
+    title: string;
+    facility_id: string | null;
+    department_id: string | null;
+    rate_per_hour: number | null;
+  };
+};
+
+/**
+ * Loads open shifts (with per-shift eligibility and ineligible reasons), direct shift offers,
+ * and claim statuses for a worker in the Applicant/Worker Portal.
+ */
+export async function listWorkerOpenShiftsAndOffers(
+  supabase: SupabaseClient,
+  tenantId: string,
+  employmentWorkerId: string,
+  todayDate: string,
+): Promise<{
+  edition: "smb" | "staffing";
+  openShifts: WorkerOpenShiftCard[];
+  offers: WorkerOfferCard[];
+  claims: Array<{ id: string; shift_id: string; status: ShiftClaimStatus; note: string | null; decision_note: string | null; created_at: string }>;
+}> {
+  let edition: "smb" | "staffing" = "smb";
+  try {
+    const { loadTenantFeatures } = await import("@/lib/tenant/edition-features");
+    const feat = await loadTenantFeatures(supabase, tenantId);
+    edition = feat.edition;
+  } catch {
+    edition = "smb";
+  }
+
+  const [openRes, offersRes, claimsRes, workerShiftsRes, eligibilityData] = await Promise.all([
+    supabase
+      .from("schedule_open_shifts")
+      .select(
+        "id, shift_id, pickup_rule, incentive_amount, incentive_label, claim_deadline, state, notes, employee_schedule_shifts!inner(id, work_date, start_time, end_time, title, facility_id, department_id, rate_per_hour, worker_id, notes)",
+      )
+      .eq("tenant_id", tenantId)
+      .in("state", ["posted", "notified", "claimed"])
+      .gte("employee_schedule_shifts.work_date", todayDate)
+      .is("employee_schedule_shifts.worker_id", null),
+    supabase
+      .from("schedule_shift_offers")
+      .select(
+        "id, shift_id, mode, status, message, expires_at, created_at, employee_schedule_shifts!inner(id, work_date, start_time, end_time, title, facility_id, department_id, rate_per_hour)",
+      )
+      .eq("tenant_id", tenantId)
+      .eq("worker_id", employmentWorkerId)
+      .eq("status", "sent"),
+    supabase
+      .from("schedule_shift_claims")
+      .select("id, shift_id, status, note, decision_note, created_at")
+      .eq("tenant_id", tenantId)
+      .eq("worker_id", employmentWorkerId)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("employee_schedule_shifts")
+      .select("id, work_date, start_time, end_time")
+      .eq("tenant_id", tenantId)
+      .eq("worker_id", employmentWorkerId)
+      .gte("work_date", todayDate)
+      .neq("status", "callout"),
+    loadTenantSchedulingEligibilityData(supabase, tenantId).catch(() => ({
+      qualifications: [],
+      requiredCredentials: [],
+      qualificationsByWorkerId: new Map(),
+      credentialsByWorkerId: new Map(),
+      facilityClientMap: new Map<string, string>(),
+    })),
+  ]);
+
+  const rawOpen = (!openRes.error || isSchedulingRelationMissing(openRes.error) ? (openRes.data ?? []) : []) as Array<Record<string, unknown>>;
+  const rawOffers = (!offersRes.error || isSchedulingRelationMissing(offersRes.error) ? (offersRes.data ?? []) : []) as Array<Record<string, unknown>>;
+  const rawClaims = (!claimsRes.error || isSchedulingRelationMissing(claimsRes.error) ? (claimsRes.data ?? []) : []) as Array<{
+    id: string;
+    shift_id: string;
+    status: ShiftClaimStatus;
+    note: string | null;
+    decision_note: string | null;
+    created_at: string;
+  }>;
+
+  const unwrapShift = (val: unknown): Record<string, unknown> | null => {
+    if (Array.isArray(val)) return (val[0] as Record<string, unknown>) ?? null;
+    return (val as Record<string, unknown>) ?? null;
+  };
+
+  const facilityIds = Array.from(
+    new Set(
+      [...rawOpen, ...rawOffers]
+        .map((row) => unwrapShift(row.employee_schedule_shifts)?.facility_id)
+        .filter((v): v is string => typeof v === "string" && v.length > 0),
+    ),
+  );
+  const departmentIds = Array.from(
+    new Set(
+      [...rawOpen, ...rawOffers]
+        .map((row) => unwrapShift(row.employee_schedule_shifts)?.department_id)
+        .filter((v): v is string => typeof v === "string" && v.length > 0),
+    ),
+  );
+
+  const [facilitiesRes, deptsRes] = await Promise.all([
+    facilityIds.length
+      ? supabase.from("facility").select("id, name, client_id").eq("tenant_id", tenantId).in("id", facilityIds)
+      : Promise.resolve({ data: [], error: null }),
+    departmentIds.length
+      ? supabase.from("departments").select("id, name").eq("tenant_id", tenantId).in("id", departmentIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  const facilityById = new Map<string, { name: string | null; clientId: string | null }>();
+  const clientIds = new Set<string>();
+  for (const f of (facilitiesRes.data ?? []) as Array<{ id: string; name: string | null; client_id?: string | null }>) {
+    facilityById.set(f.id, { name: f.name ?? null, clientId: f.client_id ?? null });
+    if (f.client_id) clientIds.add(f.client_id);
+  }
+  const deptById = new Map<string, string | null>(
+    ((deptsRes.data ?? []) as Array<{ id: string; name: string | null }>).map((d) => [d.id, d.name ?? null]),
+  );
+
+  const [clientsRes, clientSettingsRes] = clientIds.size
+    ? await Promise.all([
+        supabase.from("clients").select("id, name").eq("tenant_id", tenantId).in("id", [...clientIds]),
+        supabase
+          .from("client_scheduling_settings")
+          .select("client_id, approve_assignments_mode")
+          .eq("tenant_id", tenantId)
+          .in("client_id", [...clientIds]),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }];
+
+  const clientNameById = new Map<string, string | null>(
+    ((clientsRes.data ?? []) as Array<{ id: string; name: string | null }>).map((c) => [c.id, c.name ?? null]),
+  );
+  const clientApprovalByClientId = new Map<string, boolean>();
+  if (!clientSettingsRes.error && Array.isArray(clientSettingsRes.data)) {
+    for (const s of clientSettingsRes.data as Array<{ client_id: string; approve_assignments_mode?: string | null }>) {
+      clientApprovalByClientId.set(s.client_id, (s.approve_assignments_mode ?? "off") !== "off");
+    }
+  }
+
+  const claimByShiftId = new Map<string, ShiftClaimStatus>();
+  for (const c of rawClaims) {
+    if (!claimByShiftId.has(c.shift_id)) {
+      claimByShiftId.set(c.shift_id, c.status);
+    }
+  }
+
+  const workerUpcomingShifts = ((workerShiftsRes.data ?? []) as Array<{ id: string; work_date: string; start_time: string; end_time: string }>);
+  const toMins = (timeStr: string) => {
+    const [hh, mm] = timeStr.slice(0, 5).split(":").map(Number);
+    return (Number.isFinite(hh) ? hh : 0) * 60 + (Number.isFinite(mm) ? mm : 0);
+  };
+  const shiftsOverlap = (aStart: string, aEnd: string, bStart: string, bEnd: string) => {
+    const s1 = toMins(aStart);
+    let e1 = toMins(aEnd);
+    if (e1 <= s1) e1 += 24 * 60;
+    const s2 = toMins(bStart);
+    let e2 = toMins(bEnd);
+    if (e2 <= s2) e2 += 24 * 60;
+    return s1 < e2 && s2 < e1;
+  };
+
+  const nowMs = Date.now();
+  const isSmb = edition === "smb";
+  const configuredTargets = new Set<string>();
+  for (const q of eligibilityData.qualifications) {
+    if (isSmb && q.facilityId) configuredTargets.add(q.facilityId);
+    if (!isSmb && q.clientId) configuredTargets.add(q.clientId);
+  }
+
+  const openShifts: WorkerOpenShiftCard[] = rawOpen
+    .map((row): WorkerOpenShiftCard | null => {
+      const shift = unwrapShift(row.employee_schedule_shifts);
+      if (!shift) return null;
+      const facilityId = (shift.facility_id as string | null) ?? null;
+      const departmentId = (shift.department_id as string | null) ?? null;
+      const fac = facilityId ? facilityById.get(facilityId) : undefined;
+      const clientId = fac?.clientId ?? null;
+      const deadline = (row.claim_deadline as string | null) ?? null;
+      const evalResult = evaluateWorkerEligibilityForShift({
+        employee: {
+          id: employmentWorkerId,
+          qualifications: eligibilityData.qualificationsByWorkerId.get(employmentWorkerId),
+          credentials: eligibilityData.credentialsByWorkerId.get(employmentWorkerId),
+        },
+        shift: {
+          title: String(shift.title ?? ""),
+          facilityId,
+        },
+        isSmb,
+        facilityClientId: clientId,
+        requiredCredentials: eligibilityData.requiredCredentials,
+        configuredTargetHasClearances: Boolean(
+          isSmb ? facilityId && configuredTargets.has(facilityId) : clientId && configuredTargets.has(clientId),
+        ),
+      });
+
+      const reasons: string[] = [];
+      if (!evalResult.qualificationOk) reasons.push(evalResult.qualificationLabel);
+      if (!evalResult.credentialOk) reasons.push(evalResult.credentialLabel);
+      if (deadline && new Date(deadline).getTime() < nowMs) {
+        reasons.push("Claim deadline passed");
+      }
+      const workDate = String(shift.work_date ?? "").slice(0, 10);
+      const startTime = String(shift.start_time ?? "").slice(0, 8);
+      const endTime = String(shift.end_time ?? "").slice(0, 8);
+      if (
+        workerUpcomingShifts.some(
+          (wShift) =>
+            String(wShift.work_date).slice(0, 10) === workDate &&
+            shiftsOverlap(startTime, endTime, String(wShift.start_time), String(wShift.end_time)),
+        )
+      ) {
+        reasons.push("Overlaps another scheduled shift");
+      }
+
+      const shiftId = String(shift.id);
+      return {
+        id: String(row.id),
+        shift_id: String(row.shift_id),
+        pickup_rule: (row.pickup_rule as OpenShiftPickupRule) === "auto_confirm" ? "auto_confirm" : "approval",
+        incentive_amount: row.incentive_amount == null ? null : Number(row.incentive_amount),
+        incentive_label: (row.incentive_label as string | null) ?? null,
+        claim_deadline: deadline,
+        state: row.state as OpenShiftState,
+        notes: (row.notes as string | null) ?? null,
+        eligible: reasons.length === 0,
+        ineligibleReasons: reasons,
+        myClaimStatus: claimByShiftId.get(shiftId) ?? null,
+        facilityName: fac?.name ?? null,
+        departmentName: departmentId ? deptById.get(departmentId) ?? null : null,
+        clientName: clientId ? clientNameById.get(clientId) ?? null : null,
+        clientApprovalRequired: !isSmb && Boolean(clientId && clientApprovalByClientId.get(clientId)),
+        employee_schedule_shifts: {
+          id: shiftId,
+          work_date: workDate,
+          start_time: startTime,
+          end_time: endTime,
+          title: String(shift.title ?? "Shift"),
+          facility_id: facilityId,
+          department_id: departmentId,
+          rate_per_hour: shift.rate_per_hour == null ? null : Number(shift.rate_per_hour),
+          worker_id: (shift.worker_id as string | null) ?? null,
+          notes: (shift.notes as string | null) ?? null,
+        },
+      };
+    })
+    .filter((item): item is WorkerOpenShiftCard => Boolean(item))
+    .sort((a, b) =>
+      a.employee_schedule_shifts.work_date.localeCompare(b.employee_schedule_shifts.work_date) ||
+      a.employee_schedule_shifts.start_time.localeCompare(b.employee_schedule_shifts.start_time),
+    );
+
+  const offers: WorkerOfferCard[] = rawOffers
+    .map((row): WorkerOfferCard | null => {
+      const shift = unwrapShift(row.employee_schedule_shifts);
+      if (!shift) return null;
+      const expiresAt = (row.expires_at as string | null) ?? null;
+      if (expiresAt && new Date(expiresAt).getTime() < nowMs) return null;
+      const facilityId = (shift.facility_id as string | null) ?? null;
+      const departmentId = (shift.department_id as string | null) ?? null;
+      const fac = facilityId ? facilityById.get(facilityId) : undefined;
+      const clientId = fac?.clientId ?? null;
+      return {
+        id: String(row.id),
+        shift_id: String(row.shift_id),
+        mode: (row.mode as ShiftOfferMode) ?? "top_3",
+        status: (row.status as ShiftOfferStatus) ?? "sent",
+        message: (row.message as string | null) ?? null,
+        expires_at: expiresAt,
+        created_at: String(row.created_at ?? ""),
+        facilityName: fac?.name ?? null,
+        departmentName: departmentId ? deptById.get(departmentId) ?? null : null,
+        clientName: clientId ? clientNameById.get(clientId) ?? null : null,
+        clientApprovalRequired: !isSmb && Boolean(clientId && clientApprovalByClientId.get(clientId)),
+        employee_schedule_shifts: {
+          id: String(shift.id),
+          work_date: String(shift.work_date ?? "").slice(0, 10),
+          start_time: String(shift.start_time ?? "").slice(0, 8),
+          end_time: String(shift.end_time ?? "").slice(0, 8),
+          title: String(shift.title ?? "Shift"),
+          facility_id: facilityId,
+          department_id: departmentId,
+          rate_per_hour: shift.rate_per_hour == null ? null : Number(shift.rate_per_hour),
+        },
+      };
+    })
+    .filter((item): item is WorkerOfferCard => Boolean(item))
+    .sort((a, b) =>
+      a.employee_schedule_shifts.work_date.localeCompare(b.employee_schedule_shifts.work_date) ||
+      a.employee_schedule_shifts.start_time.localeCompare(b.employee_schedule_shifts.start_time),
+    );
+
+  return {
+    edition,
+    openShifts,
+    offers,
+    claims: rawClaims,
   };
 }
