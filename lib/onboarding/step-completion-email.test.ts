@@ -36,6 +36,7 @@ describe("readStepEmailTemplateKey", () => {
 
   it("does not treat the recruiter agreement notice as a candidate email", () => {
     expect(readStepEmailTemplateKey({ emailTemplateKey: "recruiter_agreement_signed" })).toBeNull();
+    expect(readStepEmailTemplateKey({ emailTemplateKey: "recruiter_offer_accepted" })).toBeNull();
   });
 });
 

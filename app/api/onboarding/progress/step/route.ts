@@ -58,7 +58,8 @@ import {
   readOfferDecision,
 } from "@/lib/onboarding/offer-acceptance";
 import { notifyRecruiterOnAgreementStepCompletion } from "@/lib/onboarding/notify-recruiter-on-agreement-step";
-import { wasApplicationOfferSent } from "@/lib/onboarding/offer-delivery";
+import { notifyRecruiterOnOfferAccepted } from "@/lib/onboarding/notify-recruiter-on-offer-accepted";
+import { ensureOfferReleasedForAcceptance } from "@/lib/onboarding/offer-delivery";
 
 export const runtime = "nodejs";
 
@@ -348,7 +349,7 @@ export async function POST(req: NextRequest) {
       stepType: stepRow?.step_type,
       title: stepRow?.title,
       metadata: stepRow?.metadata,
-    }) && (!applicationId || !(await wasApplicationOfferSent(supabase, {
+    }) && (!applicationId || !(await ensureOfferReleasedForAcceptance(supabase, {
       tenantId: ctx.tenantId, workerId: ctx.workerId, applicationId,
     })))) {
       return NextResponse.json({ error: "Your offer has not been sent yet. Please contact your recruiter.", code: "OFFER_NOT_SENT" }, { status: 409 });
@@ -588,6 +589,20 @@ export async function POST(req: NextRequest) {
           });
         } catch (offerConversionError) {
           console.error("[onboarding/progress/step] offer accepted conversion failed", offerConversionError);
+        }
+        if (existingStatus !== "completed") {
+          try {
+            await notifyRecruiterOnOfferAccepted(supabase, {
+              tenantId: ctx.tenantId,
+              workerId: ctx.workerId,
+              applicationId: applicationId || null,
+              stepId,
+              origin: req.nextUrl.origin,
+              request: req,
+            });
+          } catch (notifyError) {
+            console.warn("[onboarding/progress/step] recruiter offer accepted notification failed", notifyError);
+          }
         }
       } else {
         try {

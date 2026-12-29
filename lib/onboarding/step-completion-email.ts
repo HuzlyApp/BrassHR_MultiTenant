@@ -25,7 +25,12 @@ export function readStepEmailTemplateKey(settings: unknown): OnboardingEmailTemp
   const nested = settingsRecord(record?.workflow_settings);
   const raw = String(record?.emailTemplateKey ?? nested?.emailTemplateKey ?? "").trim();
   if (!raw || !isOnboardingEmailTemplateKey(raw)) return null;
-  if (raw === EMAIL_TEMPLATE_TYPE.RECRUITER_AGREEMENT_SIGNED) return null;
+  if (
+    raw === EMAIL_TEMPLATE_TYPE.RECRUITER_AGREEMENT_SIGNED ||
+    raw === EMAIL_TEMPLATE_TYPE.RECRUITER_OFFER_ACCEPTED
+  ) {
+    return null;
+  }
   return raw;
 }
 
