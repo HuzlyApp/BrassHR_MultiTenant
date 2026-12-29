@@ -328,6 +328,18 @@ export async function createAdminTimeOff(
 
   const { releasedShiftIds } = await releaseConflictingShiftsForTimeOff(supabase, tenantId, input, scope);
 
+  const { notifyWorkersMultiChannel, WORKER_SCHEDULE_PORTAL_LINK } = await import("./schedule-notifications");
+  const dateRange = input.startDate === input.endDate ? input.startDate : `${input.startDate} to ${input.endDate}`;
+  await notifyWorkersMultiChannel(supabase, {
+    tenantId,
+    candidateIds: [scope.profileWorkerId],
+    employmentWorkerIds: scope.employmentWorkerId ? [scope.employmentWorkerId] : [],
+    type: "time_off_scheduled",
+    title: `${input.offType} scheduled`,
+    body: `Time off recorded for ${dateRange}${releasedShiftIds.length ? ` (${releasedShiftIds.length} conflicting shift${releasedShiftIds.length === 1 ? "" : "s"} released)` : ""}.`,
+    link: WORKER_SCHEDULE_PORTAL_LINK,
+  });
+
   const row = insertResult.data as {
     id: string;
     worker_id: string;

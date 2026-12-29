@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
+  Upload,
   Wand2,
   Bookmark,
   LayoutGrid,
@@ -34,6 +35,7 @@ export type ScheduleMoreAction =
   | "apply-template"
   | "copy-previous"
   | "clear-schedule"
+  | "demand-import"
   | "add-time-off"
   | "edit-availability"
   | "eligibility-config"
@@ -232,6 +234,10 @@ export default function ScheduleMoreMenu({
               <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("clear-schedule")}>
                 <Trash2 className={ICON} aria-hidden />
                 Clear schedule…
+              </button>
+              <button type="button" role="menuitem" className={ITEM} style={itemStyle} onClick={() => run("demand-import")}>
+                <Upload className={ICON} aria-hidden />
+                Import demand…
               </button>
 
               <div className="my-1.5 border-t border-[#F1F5F9]" />
