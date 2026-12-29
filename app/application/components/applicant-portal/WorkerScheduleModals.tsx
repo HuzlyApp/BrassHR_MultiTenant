@@ -1,7 +1,29 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CalendarOff, Repeat, X } from "lucide-react";
+import { AlertTriangle, CalendarOff, Check, ChevronDown, Repeat, X } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+
+function ModalSelect({
+  children,
+  className = "",
+  ...props
+}: ComponentProps<"select"> & { children: ReactNode }) {
+  return (
+    <div className="relative mt-1">
+      <select
+        {...props}
+        className={`h-9 w-full appearance-none rounded-lg border border-[#CBD5E1] bg-white pl-3 pr-9 text-sm text-[#0F172A] outline-none focus:border-[#012352] ${className}`}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+        aria-hidden
+      />
+    </div>
+  );
+}
 import type { WorkerScheduleEvent } from "@/lib/applicant-portal/load-worker-month-schedule";
 import { OFF_TYPES } from "@/lib/scheduling/v1-contract";
 
@@ -96,8 +118,10 @@ export function WorkerCalloutModal({
       >
         <div className="flex items-start justify-between gap-3 bg-[#012352] px-5 py-4 text-white">
           <div>
-            <h2 className="text-base font-bold text-white">Call out sick</h2>
-            <p className="mt-0.5 text-xs text-white/90">
+            <h2 className="text-base font-bold text-white" style={{ color: "#ffffff" }}>
+              Call out sick
+            </h2>
+            <p className="mt-0.5 text-xs text-white/90" style={{ color: "rgba(255, 255, 255, 0.9)" }}>
               {formatShortDate(shift.workDate)} · {shift.timeRange} · {shift.title}
             </p>
           </div>
@@ -105,6 +129,7 @@ export function WorkerCalloutModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
+            style={{ color: "#ffffff" }}
             className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-white hover:bg-white/15"
           >
             <X className="h-4 w-4" aria-hidden />
@@ -123,16 +148,12 @@ export function WorkerCalloutModal({
 
           <label className="block text-xs font-semibold text-[#334155]">
             Reason
-            <select
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="mt-1 h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A]"
-            >
+            <ModalSelect value={reason} onChange={(e) => setReason(e.target.value)}>
               <option value="Sick">Sick</option>
               <option value="Family emergency">Family emergency</option>
               <option value="Transportation">Transportation</option>
               <option value="Other">Other</option>
-            </select>
+            </ModalSelect>
           </label>
 
           <label className="block text-xs font-semibold text-[#334155]">
@@ -295,11 +316,14 @@ export function WorkerSwapDropModal({
       >
         <div className="flex items-start justify-between gap-3 bg-[#012352] px-5 py-4 text-white">
           <div>
-            <h2 className="flex items-center gap-1.5 text-base font-bold text-white">
-              <Repeat className="h-4 w-4" aria-hidden />
+            <h2
+              className="flex items-center gap-1.5 text-base font-bold text-white"
+              style={{ color: "#ffffff" }}
+            >
+              <Repeat className="h-4 w-4" style={{ color: "#ffffff" }} aria-hidden />
               Swap or drop this shift
             </h2>
-            <p className="mt-0.5 text-xs text-white/90">
+            <p className="mt-0.5 text-xs text-white/90" style={{ color: "rgba(255, 255, 255, 0.9)" }}>
               {formatShortDate(shift.workDate)} · {shift.timeRange} · {shift.title}
               {shift.facility ? ` · ${shift.facility}` : ""}
             </p>
@@ -308,6 +332,7 @@ export function WorkerSwapDropModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
+            style={{ color: "#ffffff" }}
             className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-white hover:bg-white/15"
           >
             <X className="h-4 w-4" aria-hidden />
@@ -355,10 +380,9 @@ export function WorkerSwapDropModal({
               <div>
                 <label className="block text-xs font-semibold text-[#334155]">
                   Swap with coworker shift
-                  <select
+                  <ModalSelect
                     value={selectedTargetShiftId}
                     onChange={(e) => setSelectedTargetShiftId(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A]"
                   >
                     {swapOptions.map((opt) => (
                       <option key={opt.shiftId} value={opt.shiftId}>
@@ -366,7 +390,7 @@ export function WorkerSwapDropModal({
                         {opt.facilityName ? ` · ${opt.facilityName}` : ""})
                       </option>
                     ))}
-                  </select>
+                  </ModalSelect>
                 </label>
                 <p className="mt-1 text-[11px] text-[#64748B]">
                   Your coordinator reviews and approves the swap before schedules change.
@@ -531,11 +555,14 @@ export function WorkerTimeOffModal({
       >
         <div className="flex items-start justify-between gap-3 bg-[#012352] px-5 py-4 text-white">
           <div>
-            <h2 className="flex items-center gap-1.5 text-base font-bold text-white">
-              <CalendarOff className="h-4 w-4" aria-hidden />
+            <h2
+              className="flex items-center gap-1.5 text-base font-bold text-white"
+              style={{ color: "#ffffff" }}
+            >
+              <CalendarOff className="h-4 w-4" style={{ color: "#ffffff" }} aria-hidden />
               Request time off
             </h2>
-            <p className="mt-0.5 text-xs text-white/90">
+            <p className="mt-0.5 text-xs text-white/90" style={{ color: "rgba(255, 255, 255, 0.9)" }}>
               Your coordinator reviews and approves before shifts are released.
             </p>
           </div>
@@ -543,6 +570,7 @@ export function WorkerTimeOffModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
+            style={{ color: "#ffffff" }}
             className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-white hover:bg-white/15"
           >
             <X className="h-4 w-4" aria-hidden />
@@ -552,17 +580,16 @@ export function WorkerTimeOffModal({
         <form onSubmit={handleSubmit} className="space-y-4 p-5">
           <label className="block text-xs font-semibold text-[#334155]">
             Type
-            <select
+            <ModalSelect
               value={offType}
               onChange={(e) => setOffType(e.target.value as (typeof OFF_TYPES)[number])}
-              className="mt-1 h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A]"
             >
               {OFF_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
               ))}
-            </select>
+            </ModalSelect>
           </label>
 
           <div className="grid grid-cols-2 gap-3">
@@ -617,13 +644,23 @@ export function WorkerTimeOffModal({
             )}
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#334155]">
+          <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#334155]">
             <input
               type="checkbox"
               checked={!allDay}
               onChange={(e) => setAllDay(!e.target.checked)}
-              className="h-4 w-4 rounded border-[#CBD5E1]"
+              className="peer sr-only"
             />
+            <span
+              aria-hidden
+              style={{
+                backgroundColor: !allDay ? "var(--brand-secondary, #012352)" : "#ffffff",
+                borderColor: !allDay ? "var(--brand-secondary, #012352)" : "#CBD5E1",
+              }}
+              className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] border transition peer-focus-visible:ring-2 peer-focus-visible:ring-[color:var(--brand-secondary,#012352)]/30"
+            >
+              {!allDay ? <Check className="h-3 w-3 text-white" style={{ color: "#ffffff" }} strokeWidth={3} /> : null}
+            </span>
             Partial day (specific hours)
           </label>
 
