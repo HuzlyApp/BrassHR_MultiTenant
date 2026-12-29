@@ -3,8 +3,15 @@ import "server-only";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { sendCandidateEmail } from "@/lib/communication/send-candidate-email";
 import { resolveApplicantEmailOrigin } from "@/lib/email/applicant-public-origin";
+import { sendTemplatedEmail } from "@/lib/email/send-templated-email";
+import { resolveEmailTemplate } from "@/lib/email-templates/resolver";
 import { isAllowedAppOrigin } from "@/lib/resolve-app-origin";
 import { isPortalRole } from "@/lib/auth/app-role";
+import {
+  buildPortalAccessEmailContent,
+  resolvePortalSupportEmail,
+  type PortalAccessKind,
+} from "@/lib/applicant-portal/portal-access-email";
 
 export type PortalEmailResult = { sent: true } | { sent: false; error: string };
 
@@ -16,6 +23,10 @@ async function authUserByEmail(sb: SupabaseClient, email: string): Promise<User 
     if (user) return user;
     if (data.users.length < 200) return null;
   }
+}
+
+function recipientName(first: string | null | undefined, last: string | null | undefined): string {
+  return `${first ?? ""} ${last ?? ""}`.trim();
 }
 
 /** Await delivery, but never turn a saved application into a failed submission. */
@@ -30,7 +41,8 @@ export async function sendApplicantPortalAccessEmail(
       .select("slug,subdomain,name").eq("id", input.tenantId).eq("is_active", true).single();
     if (tenantError) throw tenantError;
     const { data: worker, error: workerError } = await sb.from("worker")
-      .select("id,email,user_id,applicant_password_set_at").eq("tenant_id", input.tenantId).eq("id", input.workerId).single();
+      .select("id,email,user_id,applicant_password_set_at,first_name,last_name,status")
+      .eq("tenant_id", input.tenantId).eq("id", input.workerId).single();
     if (workerError) throw workerError;
     const email = worker.email?.trim().toLowerCase();
     if (!email) throw new Error("Candidate email is missing.");
@@ -80,12 +92,62 @@ export async function sendApplicantPortalAccessEmail(
     url.hash = new URLSearchParams({ token_hash: token,
       type: link.data.properties.verification_type === "invite" ? "invite" : "email",
       setup: signup ? "1" : "0" }).toString();
-    const result = await sendCandidateEmail({
-      to: email,
-      subject: `${tenant.name}: ${signup ? "Set up your applicant portal" : "Sign in to your applicant portal"}`,
-      body: `Your application with ${tenant.name} is available in your applicant portal.\n\n${signup ? "Set up your account" : "Sign in"} to view your applications and track their progress:\n${url.href}\n\nUse the newest email link.`,
+
+    const portalKind: PortalAccessKind =
+      role === "worker" || String(worker.status ?? "").trim().toLowerCase() === "converted"
+        ? "worker"
+        : "applicant";
+    const supportEmail = resolvePortalSupportEmail(slug);
+    const content = buildPortalAccessEmailContent({
+      kind: portalKind,
+      signup,
+      recipientName: recipientName(worker.first_name, worker.last_name),
+      tenantName: String(tenant.name ?? "").trim() || slug,
+      portalLink: url.href,
+      supportEmail,
     });
-    if (!result.ok) throw new Error(result.error);
+    const variables = {
+      recipientName: recipientName(worker.first_name, worker.last_name) || (portalKind === "worker" ? "there" : "Applicant"),
+      tenantName: String(tenant.name ?? "").trim() || slug,
+      portalLink: url.href,
+      supportEmail,
+    };
+
+    let sent = false;
+    if (content.templateKey) {
+      try {
+        const resolved = await resolveEmailTemplate(sb, {
+          tenantId: input.tenantId,
+          templateKey: content.templateKey,
+          locale: "en",
+        });
+        if (resolved.template && resolved.template.status === "active") {
+          const templated = await sendTemplatedEmail(sb, {
+            to: email,
+            tenantId: input.tenantId,
+            templateKey: content.templateKey,
+            variables,
+          });
+          sent = templated.sent;
+        }
+      } catch (templateError) {
+        console.warn("[applicant-portal/access-email] template send skipped", {
+          tenantId: input.tenantId,
+          templateKey: content.templateKey,
+          message: templateError instanceof Error ? templateError.message : "template unavailable",
+        });
+      }
+    }
+
+    if (!sent) {
+      const result = await sendCandidateEmail({
+        to: email,
+        subject: content.subject,
+        body: content.bodyText,
+        bodyHtml: content.bodyHtml,
+      });
+      if (!result.ok) throw new Error(result.error);
+    }
     return { sent: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not send applicant portal email.";

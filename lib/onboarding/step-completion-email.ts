@@ -27,7 +27,9 @@ export function readStepEmailTemplateKey(settings: unknown): OnboardingEmailTemp
   if (!raw || !isOnboardingEmailTemplateKey(raw)) return null;
   if (
     raw === EMAIL_TEMPLATE_TYPE.RECRUITER_AGREEMENT_SIGNED ||
-    raw === EMAIL_TEMPLATE_TYPE.RECRUITER_OFFER_ACCEPTED
+    raw === EMAIL_TEMPLATE_TYPE.RECRUITER_OFFER_ACCEPTED ||
+    raw === EMAIL_TEMPLATE_TYPE.APPLICANT_PORTAL_SETUP ||
+    raw === EMAIL_TEMPLATE_TYPE.WORKER_PORTAL_SETUP
   ) {
     return null;
   }

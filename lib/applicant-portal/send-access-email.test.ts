@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendApplicantPortalAccessEmail } from "./send-access-email";
 
-const mocks = vi.hoisted(() => ({ send: vi.fn() }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(), templated: vi.fn(), resolve: vi.fn() }));
 vi.mock("@/lib/communication/send-candidate-email", () => ({ sendCandidateEmail: mocks.send }));
+vi.mock("@/lib/email/send-templated-email", () => ({ sendTemplatedEmail: mocks.templated }));
+vi.mock("@/lib/email-templates/resolver", () => ({ resolveEmailTemplate: mocks.resolve }));
 
 function client(options: { existing?: boolean; role?: string; inactive?: boolean; sendFailure?: boolean } = {}) {
   const user = { id: "auth-1", email: "person@example.com", app_metadata: { role: "candidate" },
@@ -13,7 +15,7 @@ function client(options: { existing?: boolean; role?: string; inactive?: boolean
     const op: typeof operations[number] = { table, filters: [] };
     operations.push(op);
     const result = { data: table === "tenants" ? { name: "Acme", slug: "acme", subdomain: "acme" }
-      : table === "worker" ? { id: "worker-1", email: "Person@example.com", user_id: "anonymous-1", applicant_password_set_at: options.existing ? "2026-01-01" : null }
+      : table === "worker" ? { id: "worker-1", email: "Person@example.com", user_id: "anonymous-1", first_name: "Rakesh", last_name: "Reddy", status: options.role === "worker" ? "converted" : "applied", applicant_password_set_at: options.existing ? "2026-01-01" : null }
       : table === "user_roles" && options.role ? { role: options.role, is_active: !options.inactive } : null,
     error: null };
     const chain = { select: () => chain, eq: (...args: unknown[]) => { op.filters.push(args); return chain; },
@@ -30,7 +32,12 @@ function client(options: { existing?: boolean; role?: string; inactive?: boolean
 }
 
 describe("applicant portal access emails", () => {
-  beforeEach(() => { vi.clearAllMocks(); mocks.send.mockResolvedValue({ ok: true }); });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.send.mockResolvedValue({ ok: true });
+    mocks.resolve.mockRejectedValue(new Error("Template not found"));
+    mocks.templated.mockResolvedValue({ sent: false });
+  });
   it("invites a new email, creates candidate membership, and keeps anonymous onboarding linked until redemption", async () => {
     const { sb, admin, operations } = client();
     expect(await sendApplicantPortalAccessEmail(sb, { tenantId: "tenant-a", workerId: "worker-1", origin: "http://localhost:3000" })).toEqual({ sent: true });
@@ -39,6 +46,15 @@ describe("applicant portal access emails", () => {
     expect(operations.find((op) => op.table === "worker")?.filters).toContainEqual(["tenant_id", "tenant-a"]);
     expect(mocks.send.mock.calls[0][0].body).toContain("/candidate-access?tenant=acme#token_hash=secret-token");
     expect(mocks.send.mock.calls[0][0].subject).toContain("Set up");
+    expect(mocks.send.mock.calls[0][0].bodyHtml).toContain("Set up applicant portal");
+    expect(mocks.send.mock.calls[0][0].bodyHtml).toContain("background-color:#0F2744");
+  });
+  it("sends a formatted worker portal sign-in email without a sign-in template", async () => {
+    const { sb } = client({ existing: true, role: "worker" });
+    expect(await sendApplicantPortalAccessEmail(sb, { tenantId: "tenant-a", workerId: "worker-1", origin: "http://localhost:3000" })).toEqual({ sent: true });
+    expect(mocks.templated).not.toHaveBeenCalled();
+    expect(mocks.send.mock.calls[0][0].subject).toContain("Sign in to your worker portal");
+    expect(mocks.send.mock.calls[0][0].bodyHtml).toContain("Sign in to worker portal");
   });
   it("generates a fresh sign-in link on every application for an existing candidate", async () => {
     const { sb, admin } = client({ existing: true, role: "candidate" });
@@ -47,6 +63,7 @@ describe("applicant portal access emails", () => {
     expect(admin.generateLink).toHaveBeenCalledWith({ type: "magiclink", email: "person@example.com" });
     expect(mocks.send).toHaveBeenCalledTimes(2);
     expect(mocks.send.mock.calls[0][0].subject).toContain("Sign in");
+    expect(mocks.send.mock.calls[0][0].bodyHtml).toContain("Sign in to applicant portal");
     expect(admin.updateUserById).not.toHaveBeenCalled();
   });
   it.each([{ role: "admin" }, { role: "candidate", inactive: true }])("does not overwrite staff or revoked memberships: %o", async (options) => {

@@ -147,6 +147,7 @@ export function contextToTemplateVariables(
     applicantPortalUrl: ctx.applicantPortalUrl,
     applicantContinuationLink: ctx.applicantContinuationLink,
     statusLink: ctx.applicantContinuationLink,
+    portalLink: ctx.applicantPortalUrl,
     supportEmail: ctx.supportEmail,
     ...(ctx.reason ? { reason: ctx.reason } : {}),
   };
