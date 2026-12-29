@@ -29,3 +29,7 @@ export function useApplicantPortalUi() {
   }
   return context;
 }
+
+export function useOptionalApplicantPortalUi() {
+  return useContext(ApplicantPortalUiContext);
+}

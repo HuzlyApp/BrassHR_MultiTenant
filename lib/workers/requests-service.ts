@@ -63,6 +63,9 @@ export async function reviewWorkerRequest(supabase: SupabaseClient, tenantId: st
     worker_id?: string | null;
     start_date?: string | null;
     end_date?: string | null;
+    all_day?: boolean | null;
+    start_time?: string | null;
+    end_time?: string | null;
   } | null;
   if (
     decision === "approved" &&
@@ -75,7 +78,9 @@ export async function reviewWorkerRequest(supabase: SupabaseClient, tenantId: st
       workerId: String(reviewed.worker_id),
       startDate: String(reviewed.start_date).slice(0, 10),
       endDate: String(reviewed.end_date).slice(0, 10),
-      allDay: true,
+      allDay: reviewed.all_day ?? true,
+      startTime: reviewed.start_time ? String(reviewed.start_time).slice(0, 5) : null,
+      endTime: reviewed.end_time ? String(reviewed.end_time).slice(0, 5) : null,
     });
   }
   if (reviewed?.worker_id) {
