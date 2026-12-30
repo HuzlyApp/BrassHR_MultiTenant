@@ -125,6 +125,8 @@ describe("schedule form feedback", () => {
     expect(screen.getByRole("switch", { name: "Open shifts only" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("switch", { name: "Open shifts only" }));
     expect(mocks.router.replace).toHaveBeenCalledWith("/admin_recruiter/calendar/shifts?", { scroll: false });
+    expect(await screen.findByRole("dialog", { name: "Open shifts and requests" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Open shifts and requests" })).getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
     expect(screen.getByRole("combobox", { name: "Select employee" })).toHaveValue("");
     expect(screen.getByRole("option", { name: "Open shift (unassigned)" })).toBeInTheDocument();

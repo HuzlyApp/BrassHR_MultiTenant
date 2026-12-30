@@ -3650,11 +3650,20 @@ function isAbortOrTimeoutError(error: unknown): boolean {
               type="button"
               role="switch"
               aria-checked={openOnly}
+              aria-expanded={morePanel === "open"}
               aria-label="Open shifts only"
-              title={openOnly ? "Showing only rows with open shifts" : "Show only rows with open shifts"}
-              onClick={toggleOpenOnly}
-              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition ${
+              title={
                 openOnly
+                  ? "Showing only rows with open shifts — click to open the Open shifts panel"
+                  : "View open shifts and claims"
+              }
+              onClick={() => {
+                setAttentionOpen(false);
+                if (openOnly) toggleOpenOnly();
+                setMorePanel((current) => (current === "open" ? null : "open"));
+              }}
+              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition ${
+                openOnly || morePanel === "open"
                   ? "border-[#B91C1C] bg-[#B91C1C] text-white"
                   : coverageSummary.open > 0
                     ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]"
