@@ -97,7 +97,7 @@ export function useApplicantPortalMessaging({
   );
 
   const handleSendMessage = useCallback(
-    async (file?: File | null) => {
+    async (file?: File | null,about?:string) => {
       const body = messageBody.trim();
       if (!body && !file) return;
 
@@ -107,7 +107,7 @@ export function useApplicantPortalMessaging({
         if (!headers) throw new Error("You need to sign in again.");
 
         const formData = new FormData();
-        if (body) formData.append("body", body);
+        if (body || about) formData.append("body", about ? "About: "+about+"\n"+body : body);
         if (file) formData.append("file", file);
         const res = await fetch("/api/applicant-portal/messages", {
           method: "POST",
@@ -128,7 +128,7 @@ export function useApplicantPortalMessaging({
           await loadMessages();
         }
 
-        const shouldAskAi = Boolean(body) && !file && !skipNextAi;
+        const shouldAskAi = Boolean(body) && !about && !file && !skipNextAi;
         if (shouldAskAi) {
           setLastInquiry(body);
           await requestAiResponse(body);

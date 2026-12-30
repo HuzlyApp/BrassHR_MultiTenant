@@ -1,28 +1,19 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { Eye, Trash2, Upload, ChevronDown } from "lucide-react";
+import { ListPaginationControls } from "@/app/admin_recruiter/components/ListPaginationControls";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowUp, FileText, Eye, Upload } from "lucide-react";
 import BrandedFileTypeIcon from "@/app/admin_recruiter/components/BrandedFileTypeIcon";
 import { formatEastern } from "@/lib/datetime/eastern";
-import { documentStatusLabel } from "@/lib/applicant-portal/documents";
 import { openApplicantPortalFile } from "./open-portal-file";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
-import { WorkerResumeSubmittedSection } from "./WorkerResumeSubmittedSection";
-import { WorkerFilePicker } from "./WorkerFilePicker";
-import {
-  WORKER_BTN_GHOST_ICON,
-  WORKER_BTN_PRIMARY,
-  WORKER_BTN_PRIMARY_SM,
-} from "./worker-portal-buttons";
-import {
-  WORKER_PORTAL_PAGE_PAD_CLASS,
-  WORKER_SCHEDULE_CARD_CLASS,
-  WORKER_DOCUMENTS_PAGE_SECTION_TITLE_CLASS,
-  WORKER_DOCUMENTS_PAGE_SECTION_TITLE_STYLE,
-} from "./worker-schedule-typography";
+import toast from "react-hot-toast";
+import { ApplicantLicensesTab } from "./ApplicantLicensesTab";
+import { WorkerDocumentUploadDialog } from "./WorkerDocumentUploadDialog";
+import { WORKER_BTN_GHOST_ICON, WORKER_BTN_PRIMARY_SM } from "./worker-portal-buttons";
+import { WORKER_PORTAL_PAGE_PAD_CLASS, WORKER_SCHEDULE_CARD_CLASS } from "./worker-schedule-typography";
 
-/** Worker-withdrawable statuses — must match WITHDRAWABLE_STATUSES in the documents API route. */
-const WITHDRAWABLE_STATUSES = new Set(["pending", "under_review", "uploaded"]);
+const PAGE_SIZE = 10;
 
 type DocumentItem = {
   canWithdraw?: boolean;
@@ -64,17 +55,8 @@ type AgreementSection = {
   statusLabel: string | null;
 };
 
-function ReviewStatusBadge({
-  label,
-  status,
-}: {
-  label: string;
-  status: string | null;
-}) {
-  const isSigned =
-    status === "signed" ||
-    status === "approved" ||
-    label.trim().toLowerCase() === "signed";
+function ReviewStatusBadge({ label, status }: { label: string; status: string | null }) {
+  const isSigned = status === "signed" || status === "approved" || label.trim().toLowerCase() === "signed";
 
   const tone = isSigned
     ? "border-transparent bg-[color:var(--brand-primary)] text-white"
@@ -91,18 +73,12 @@ function ReviewStatusBadge({
   );
 }
 
-function AgreementDocumentFileCard({
-  section,
-}: {
-  section: AgreementSection;
-}) {
+function AgreementDocumentFileCard({ section }: { section: AgreementSection }) {
   if (!section.hasFile) {
     return (
       <div className="flex min-h-[50px] min-w-0 flex-1 items-center justify-between gap-3 rounded-[8px] border border-dashed border-[color:color-mix(in_srgb,var(--brand-primary)_30%,white)] bg-[#F8FAFC] px-3 py-2 max-w-[520px]">
         <span className="text-xs text-[#6B7280]">No Document</span>
-        {section.uploadRequested ? (
-          <ReviewStatusBadge label="Upload needed" status="needs_revision" />
-        ) : null}
+        {section.uploadRequested ? <ReviewStatusBadge label="Upload needed" status="needs_revision" /> : null}
       </div>
     );
   }
@@ -122,8 +98,7 @@ function AgreementDocumentFileCard({
         <ReviewStatusBadge
           label={section.statusBadge}
           status={
-            section.statusBadge.trim().toLowerCase() === "signed" ||
-            section.reviewStatus === "approved"
+            section.statusBadge.trim().toLowerCase() === "signed" || section.reviewStatus === "approved"
               ? "signed"
               : section.reviewStatus
           }
@@ -213,35 +188,19 @@ function AgreementDocumentSection({
   );
 }
 
-type UploadFieldErrors = {
-  title?: string;
-  file?: string;
-};
-
-function mapUploadError(message: string): { fieldErrors?: UploadFieldErrors; formError?: string } {
-  const lower = message.toLowerCase();
-  if (lower.includes("title")) return { fieldErrors: { title: message } };
-  if (lower.includes("file")) return { fieldErrors: { file: message } };
-  return { formError: message };
-}
-
-function OtherDocumentStatusBadge({ label, status }: { label: string; status: string }) {
-  const tone =
-    status === "approved"
-      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-      : status === "rejected" || status === "needs_revision"
-        ? "bg-amber-50 text-amber-800 border-amber-200"
-        : "bg-slate-50 text-slate-700 border-slate-200";
+function FileIcon() {
   return (
-    <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${tone}`}>
-      {label}
+    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[color:var(--brand-primary)]/10 text-[color:var(--brand-primary)]">
+      <FileText size={16} />
     </span>
   );
 }
 
 export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean }) {
+  const [page, setPage] = useState(1);
+  const [uploadTarget, setUploadTarget] = useState<MissingRequired | "general" | null>(null);
   const { sessionReady, authHeaders } = useApplicantPortal();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [portalDocuments, setPortalDocuments] = useState<DocumentItem[]>([]);
   const [requiredDocuments, setRequiredDocuments] = useState<DocumentItem[]>([]);
   const [missingRequired, setMissingRequired] = useState<MissingRequired[]>([]);
@@ -251,15 +210,7 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
   const [uploading, setUploading] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
-  const [uploadFieldErrors, setUploadFieldErrors] = useState<UploadFieldErrors>({});
-  const [uploadFormError, setUploadFormError] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [documentType, setDocumentType] = useState("other");
-  const [requiredDocumentId, setRequiredDocumentId] = useState("");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
-
-  async function loadDocuments() {
+  const loadDocuments = useCallback(async () => {
     const headers = await authHeaders();
     if (!headers) return;
     const res = await fetch("/api/applicant-portal/documents", { headers, cache: "no-store" });
@@ -273,9 +224,9 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
     setPortalDocuments(payload.portalDocuments ?? []);
     setRequiredDocuments(payload.requiredDocuments ?? []);
     setMissingRequired(payload.missingRequired ?? []);
-  }
+  }, [authHeaders]);
 
-  async function loadAgreementSections() {
+  const loadAgreementSections = useCallback(async () => {
     const headers = await authHeaders();
     if (!headers) return;
     const res = await fetch("/api/applicant-portal/agreement", { headers, cache: "no-store" });
@@ -285,7 +236,7 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
     };
     if (!res.ok) throw new Error(payload.error || "Could not load agreement");
     setAgreementSections(payload.sections ?? []);
-  }
+  }, [authHeaders]);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -305,33 +256,13 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
     return () => {
       alive = false;
     };
-  }, [authHeaders, sessionReady]);
+  }, [loadDocuments, loadAgreementSections, sessionReady]);
 
   async function openFile(item: DocumentItem) {
     const headers = await authHeaders();
     if (!headers) return;
     const error = await openApplicantPortalFile(headers, item.source, item.id);
     if (error) setDocumentsError(error);
-  }
-
-  async function withdrawDocument(item: DocumentItem) {
-    setDocumentsError(null);
-    setWithdrawingId(item.id);
-    try {
-      const headers = await authHeaders();
-      if (!headers) throw new Error("You need to sign in again.");
-      const res = await fetch(
-        `/api/applicant-portal/documents?source=${encodeURIComponent(item.source)}&id=${encodeURIComponent(item.id)}`,
-        { method: "DELETE", headers }
-      );
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(payload.error || "Could not withdraw document.");
-      await loadDocuments();
-    } catch (err) {
-      setDocumentsError(err instanceof Error ? err.message : "Could not withdraw document.");
-    } finally {
-      setWithdrawingId(null);
-    }
   }
 
   async function handleAgreementUpload(section: AgreementSection, file: File) {
@@ -363,283 +294,172 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
     }
   }
 
-  async function handleUpload(event: FormEvent) {
-    event.preventDefault();
-
-    const nextFieldErrors: UploadFieldErrors = {};
-    if (!selectedFile) nextFieldErrors.file = "Choose a file to upload.";
-    if (!requiredDocumentId && !title.trim()) {
-      nextFieldErrors.title = "Document title is required.";
+  async function handleUpload(file: File) {
+    const headers = await authHeaders();
+    if (!headers) throw new Error("You need to sign in again.");
+    const form = new FormData();
+    if (uploadTarget && uploadTarget !== "general") form.append("requiredDocumentId", uploadTarget.id);
+    else {
+      form.append("title", file.name);
+      form.append("documentType", "other");
     }
-    if (Object.keys(nextFieldErrors).length > 0) {
-      setUploadFieldErrors(nextFieldErrors);
-      setUploadFormError(null);
-      return;
+    form.append("file", file);
+    const res = await fetch("/api/applicant-portal/documents", { method: "POST", headers, body: form });
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      throw new Error(payload.error || "Could not upload document.");
     }
-
-    const fileToUpload = selectedFile;
-    if (!fileToUpload) return;
-
-    setUploading(true);
-    setUploadFieldErrors({});
-    setUploadFormError(null);
-    try {
-      const headers = await authHeaders();
-      if (!headers) throw new Error("You need to sign in again.");
-      const form = new FormData();
-      if (requiredDocumentId) {
-        form.append("requiredDocumentId", requiredDocumentId);
-      } else {
-        form.append("title", title.trim());
-        form.append("documentType", documentType);
-      }
-      form.append("file", fileToUpload);
-      const res = await fetch("/api/applicant-portal/documents", { method: "POST", headers, body: form });
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(payload.error || "Could not upload document.");
-      setSelectedFile(null);
-      setTitle("");
-      setRequiredDocumentId("");
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      await loadDocuments();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not upload document.";
-      const mapped = mapUploadError(message);
-      if (mapped.fieldErrors) setUploadFieldErrors(mapped.fieldErrors);
-      else setUploadFormError(mapped.formError ?? message);
-    } finally {
-      setUploading(false);
-    }
+    setPage(1);
+    toast.success("Document added");
+    await loadDocuments().catch(() => setDocumentsError("Document added, but the list could not refresh."));
   }
+  const teamDocuments = agreementSections.filter((section) => section.hasFile || section.uploadRequested);
 
-  const teamDocuments = agreementSections.filter(
-    (section) => section.id === "w2" || section.hasFile || section.uploadRequested
+  const requests = missingRequired.filter(
+    (doc) => !teamDocuments.some((section) => section.requiredDocumentId === doc.id),
   );
-
   const otherDocuments = [...requiredDocuments, ...portalDocuments]
     .filter((doc) => {
       return !agreementSections.some((section) => section.submittedDocumentId === doc.id);
     })
     .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
 
-  return (
-    <div className={embedded ? "space-y-6" : `${WORKER_PORTAL_PAGE_PAD_CLASS} space-y-6`}>
-      {pageError ? (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{pageError}</div>
-      ) : null}
-
-      <WorkerResumeSubmittedSection />
-
-      <div className={`${WORKER_SCHEDULE_CARD_CLASS} overflow-hidden`}>
-        <div className="border-b border-[#E5E7EB] px-4 py-3">
-          <h2
-            className={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_CLASS}
-            style={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_STYLE}
+  const rows = [
+    ...requests.map((doc) => (
+      <div key={"request-" + doc.id} className="flex items-center gap-3 px-5 py-3">
+        <FileIcon />
+        <span className="min-w-0 flex-1 break-words text-sm font-semibold">{doc.title}</span>
+        <button
+          className="py-2 text-sm text-[color:var(--brand-primary)]"
+          onClick={() => setUploadTarget(doc)}
+        >
+          Upload
+        </button>
+      </div>
+    )),
+    ...teamDocuments.map((section, index) =>
+      section.uploadRequested || section.reviewStatus === "rejected" || !section.fileUrl ? (
+        <div key={section.id} className="p-4">
+          <AgreementDocumentSection
+            key={section.id}
+            section={section}
+            index={index}
+            uploading={uploading && agreementUploadSection === section.id}
+            onUpload={(file) => void handleAgreementUpload(section, file)}
+            onView={() => {
+              if (!section.fileUrl) return;
+              window.open(section.fileUrl, "_blank", "noopener,noreferrer");
+            }}
+          />
+        </div>
+      ) : (
+        <div key={section.id} className="flex items-center gap-3 px-4 py-3">
+          <FileIcon />
+          <div className="min-w-0 flex-1 break-words">
+            <p className="text-sm font-semibold">{section.title}</p>
+            <p className="text-xs text-slate-500">
+              Onboarding · {section.statusLabel || section.statusBadge || section.headerText}
+            </p>
+          </div>
+          <a
+            href={section.fileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="py-2 text-sm text-[color:var(--brand-primary)] hover:underline"
           >
-            Documents
-          </h2>
-          <p className="mt-1 text-sm text-[#64748B]">
-            Files your team asks for. Upload when you see a request.
+            View
+          </a>
+        </div>
+      ),
+    ),
+    ...otherDocuments.map((doc) => (
+      <div key={doc.source + doc.id} className="flex items-center gap-3 px-5 py-3">
+        <FileIcon />
+        <div className="min-w-0 flex-1 break-words">
+          <p className="text-sm font-semibold">{doc.title || doc.originalFileName}</p>
+          <p className="text-xs text-slate-500">
+            {doc.source === "required"
+              ? "Onboarding"
+              : doc.uploadedByRoleLabel === "Worker"
+                ? "Uploaded by you"
+                : "Uploaded"}{" "}
+            · Added {formatEastern(doc.uploadedAt, { month: "short", day: "numeric", year: "numeric" })}
           </p>
         </div>
-
-        <div className="space-y-4 p-4">
-          {documentsError ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {documentsError}
-            </div>
-          ) : null}
-
-          {teamDocuments.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-[#E5E7EB] bg-[#F8FAFC] px-4 py-8 text-center text-sm text-[#64748B]">
-              No team document requests right now.
+        <button
+          type="button"
+          className="py-2 text-sm text-[color:var(--brand-primary)] hover:underline"
+          onClick={() => void openFile(doc)}
+        >
+          View
+        </button>
+      </div>
+    )),
+  ];
+  const pageCount = Math.ceil(rows.length / PAGE_SIZE);
+  const currentPage = Math.min(page, Math.max(1, pageCount));
+  return (
+    <div className={(embedded ? "" : WORKER_PORTAL_PAGE_PAD_CLASS) + " space-y-4"}>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Documents</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Your files and credentials. Upload a replacement before something expires.
+          </p>
+        </div>
+        <button
+          onClick={() => setUploadTarget("general")}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium hover:text-[color:var(--brand-primary)]"
+        >
+          <ArrowUp size={16} />
+          Upload a document
+        </button>
+      </header>
+      {pageError && (
+        <p role="alert" className="text-sm text-red-700">
+          {pageError}
+        </p>
+      )}
+      <ApplicantLicensesTab documentsView />
+      <section className={WORKER_SCHEDULE_CARD_CLASS}>
+        <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+          <h2 className="font-semibold">My documents</h2>
+          <p className="text-xs text-slate-500">Existing files from onboarding</p>
+        </header>
+        {documentsError && (
+          <p role="alert" className="p-4 text-sm text-red-700">
+            {documentsError}
+          </p>
+        )}
+        <div className="divide-y divide-slate-100 border-t border-slate-100">
+          {!rows.length && !documentsError && (
+            <p className="p-4 text-sm text-slate-500">
+              {loading ? "Loading documents…" : "No documents yet."}
             </p>
-          ) : (
-            teamDocuments.map((section, index) => (
-              <AgreementDocumentSection
-                key={section.id}
-                section={section}
-                index={index}
-                uploading={uploading && agreementUploadSection === section.id}
-                onUpload={(file) => void handleAgreementUpload(section, file)}
-                onView={() => {
-                  if (!section.fileUrl) return;
-                  window.open(section.fileUrl, "_blank", "noopener,noreferrer");
-                }}
-              />
-            ))
           )}
+          {rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)}
         </div>
-      </div>
-
-      <div className={`${WORKER_SCHEDULE_CARD_CLASS} overflow-hidden`}>
-        <div className="border-b border-[#E5E7EB] px-4 py-3">
-          <h2
-            className={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_CLASS}
-            style={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_STYLE}
+        {pageCount > 1 && (
+          <nav
+            aria-label="My documents pagination"
+            className="flex justify-end border-t border-slate-100 p-3"
           >
-            Add another file
-          </h2>
-          <p className="mt-1 text-sm text-[#64748B]">Optional documents for your recruiter.</p>
-        </div>
-        <form onSubmit={handleUpload} className="space-y-4 p-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Document type</label>
-              <div className="relative">
-                <select
-                  value={requiredDocumentId}
-                  onChange={(event) => setRequiredDocumentId(event.target.value)}
-                  className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#D1D5DB] bg-white py-2 pl-3 pr-10 text-sm text-[#334155] outline-none focus:border-[color:var(--brand-primary)]"
-                >
-                  <option value="">Other document</option>
-                  {missingRequired.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.title}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
-                  aria-hidden
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Document name</label>
-              <input
-                value={
-                  requiredDocumentId
-                    ? missingRequired.find((item) => item.id === requiredDocumentId)?.title ?? title
-                    : title
-                }
-                onChange={(event) => {
-                  setTitle(event.target.value);
-                  if (uploadFieldErrors.title) {
-                    setUploadFieldErrors((current) => ({ ...current, title: undefined }));
-                  }
-                }}
-                disabled={Boolean(requiredDocumentId)}
-                className={`h-10 w-full rounded-lg border px-3 text-sm outline-none focus:border-[color:var(--brand-primary)] disabled:bg-[#F9FAFB] disabled:text-[#6B7280] ${
-                  uploadFieldErrors.title ? "border-red-300" : "border-[#D1D5DB]"
-                }`}
-                placeholder="e.g. Immunization record"
-              />
-              {uploadFieldErrors.title ? (
-                <p className="mt-1 text-xs text-red-600">{uploadFieldErrors.title}</p>
-              ) : null}
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Type</label>
-              <input
-                value={documentType}
-                onChange={(event) => setDocumentType(event.target.value)}
-                disabled={Boolean(requiredDocumentId)}
-                className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)] disabled:bg-[#F9FAFB] disabled:text-[#6B7280]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">File</label>
-              <WorkerFilePicker
-                inputRef={fileInputRef}
-                file={selectedFile}
-                onChange={(file) => {
-                  setSelectedFile(file);
-                  if (uploadFieldErrors.file) {
-                    setUploadFieldErrors((current) => ({ ...current, file: undefined }));
-                  }
-                }}
-                disabled={uploading}
-                error={uploadFieldErrors.file}
-              />
-            </div>
-          </div>
-
-          {uploadFormError ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {uploadFormError}
-            </div>
-          ) : null}
-          <button type="submit" disabled={uploading} className={WORKER_BTN_PRIMARY}>
-            <Upload className="h-4 w-4" />
-            {uploading ? "Uploading..." : "Upload"}
-          </button>
-        </form>
-      </div>
-
-      {otherDocuments.length > 0 ? (
-        <div className={`${WORKER_SCHEDULE_CARD_CLASS} overflow-hidden`}>
-          <div className="border-b border-[#E5E7EB] px-4 py-3">
-            <h2
-              className={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_CLASS}
-              style={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_STYLE}
-            >
-              Your other files
-            </h2>
-          </div>
-          <div className="divide-y divide-[#E5E7EB]">
-            {otherDocuments.map((doc) => (
-              <div
-                key={`${doc.source}-${doc.id}`}
-                className="flex items-center justify-between gap-2 px-3 py-4 min-[480px]:gap-3 min-[480px]:px-4"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <BrandedFileTypeIcon type="pdf" className="h-6 w-6 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[color:var(--brand-primary)]">
-                      {doc.originalFileName || doc.title}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[#64748B]">
-                      {doc.title} · {formatEastern(doc.uploadedAt, { month: "short", day: "numeric", year: "numeric" })}
-                    </p>
-                    {doc.uploadedByName ? (
-                      <p className="mt-1 text-xs text-[#64748B]">
-                        Uploaded by{" "}
-                        <span className="font-medium text-[#334155]">{doc.uploadedByName}</span>
-                        {doc.uploadedByRoleLabel ? (
-                          <span className="text-[#94A3B8]"> · {doc.uploadedByRoleLabel}</span>
-                        ) : null}
-                      </p>
-                    ) : null}
-                    {doc.reviewNotes ? (
-                      <p className="mt-1 text-xs text-amber-800">{doc.reviewNotes}</p>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <OtherDocumentStatusBadge
-                    label={doc.statusLabel || documentStatusLabel(doc.status)}
-                    status={doc.status}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void openFile(doc)}
-                    className={`${WORKER_BTN_GHOST_ICON} shrink-0`}
-                    aria-label="View file"
-                  >
-                    <Eye className="h-5 w-5" />
-                  </button>
-                  {doc.canWithdraw ? (
-                    <button
-                      type="button"
-                      disabled={withdrawingId === doc.id}
-                      onClick={() => void withdrawDocument(doc)}
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-red-500 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                      aria-label="Withdraw file"
-                      title="Withdraw (delete) this pending document"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
+            <ListPaginationControls
+              className="flex-wrap justify-end !shrink"
+              currentPage={currentPage}
+              totalPages={pageCount}
+              onPageChange={setPage}
+            />
+          </nav>
+        )}
+      </section>
+      {uploadTarget && (
+        <WorkerDocumentUploadDialog
+          subtitle={uploadTarget === "general" ? undefined : uploadTarget.title}
+          onUpload={handleUpload}
+          onClose={() => setUploadTarget(null)}
+        />
+      )}
     </div>
   );
 }

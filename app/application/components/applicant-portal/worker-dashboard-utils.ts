@@ -2,11 +2,16 @@ import {
   addEasternDays,
   easternDateString,
   easternHour,
+  easternTimeString,
   easternWallClockToDate,
   easternWeekdayIndex,
   endOfEasternDay,
   startOfEasternDay,
 } from "@/lib/datetime/eastern";
+import type {
+  WorkerMonthSchedulePayload,
+  WorkerScheduleEvent,
+} from "@/lib/applicant-portal/load-worker-month-schedule";
 import type { ApplicantNote, Appointment, AppointmentSlot, AttendanceLog } from "./types";
 import { formatDateOnly, formatTimeRange } from "./format";
 
@@ -83,7 +88,7 @@ export function getWeekRangeLabel(reference = new Date()): string {
   const { start, end } = getCurrentWeekBounds(reference);
 
   const fmt = (date: Date) =>
-    date.toLocaleDateString("en-US", { timeZone: "America/New_York",  month: "short", day: "numeric" });
+    date.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 
   return `${fmt(start)} – ${fmt(end)}`;
 }
@@ -91,7 +96,7 @@ export function getWeekRangeLabel(reference = new Date()): string {
 function resolveLocation(
   appointment: Appointment | null,
   selectedSlot: AppointmentSlot | null,
-  location: string | null
+  location: string | null,
 ): string {
   if (location?.trim()) return location;
   if (appointment?.meeting_link?.trim()) return "Online meeting";
@@ -104,7 +109,7 @@ function resolveLocation(
 
 function appointmentWindow(
   appointment: Appointment | null,
-  selectedSlot: AppointmentSlot | null
+  selectedSlot: AppointmentSlot | null,
 ): { start: string | null; end: string | null; location: string | null } {
   if (!appointment) {
     return { start: null, end: null, location: null };
@@ -169,7 +174,7 @@ export function getPayPeriodBounds(reference = new Date()) {
 
 export function getUpcomingShiftSummary(
   appointment: Appointment | null,
-  selectedSlot: AppointmentSlot | null
+  selectedSlot: AppointmentSlot | null,
 ) {
   const window = appointmentWindow(appointment, selectedSlot);
   if (!window.start) {
@@ -184,8 +189,9 @@ export function getUpcomingShiftSummary(
   const startDate = new Date(window.start);
   const today = new Date();
   const dayLabel = isSameCalendarDay(startDate, today)
-    ? `Today, ${startDate.toLocaleDateString("en-US", { timeZone: "America/New_York",  month: "long", day: "numeric" })}`
-    : startDate.toLocaleDateString("en-US", { timeZone: "America/New_York", 
+    ? `Today, ${startDate.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric" })}`
+    : startDate.toLocaleDateString("en-US", {
+        timeZone: "America/New_York",
         weekday: "short",
         month: "long",
         day: "numeric",
@@ -199,10 +205,7 @@ export function getUpcomingShiftSummary(
   };
 }
 
-export function getWeekShiftStats(
-  appointment: Appointment | null,
-  selectedSlot: AppointmentSlot | null
-) {
+export function getWeekShiftStats(appointment: Appointment | null, selectedSlot: AppointmentSlot | null) {
   const window = appointmentWindow(appointment, selectedSlot);
   if (!window.start || !appointment) {
     return { shiftCount: 0, scheduledHours: 0 };
@@ -227,7 +230,7 @@ export function getWeekShiftStats(
 /** Eastern calendar dates (YYYY-MM-DD) with a non-cancelled scheduled shift. */
 export function scheduledAttendanceDates(
   appointment: Appointment | null,
-  selectedSlot: AppointmentSlot | null
+  selectedSlot: AppointmentSlot | null,
 ): Set<string> {
   const dates = new Set<string>();
   const window = appointmentWindow(appointment, selectedSlot);
@@ -237,11 +240,57 @@ export function scheduledAttendanceDates(
   return dates;
 }
 
+export function scheduledWork(schedule?: WorkerMonthSchedulePayload) {
+  return (schedule?.events ?? []).filter(
+    (event) =>
+      event.kind === "work" &&
+      !["callout", "cancelled", "canceled"].includes(event.status ?? "") &&
+      !schedule?.timeOff?.some(
+        (off) =>
+          off.status === "approved" &&
+          off.allDay &&
+          off.startDate <= event.workDate &&
+          off.endDate >= event.workDate,
+      ),
+  );
+}
+
+export function weeklyEarnings(logs: AttendanceLog[], shifts: WorkerScheduleEvent[], now = new Date()) {
+  const { start, end } = getCurrentWeekBounds(now);
+  const first = easternDateString(start),
+    last = easternDateString(end);
+  let hours = 0,
+    amount = 0,
+    priced = true;
+  for (const log of logs) {
+    if (log.attendance_date < first || log.attendance_date > last) continue;
+    const duration =
+      log.total_seconds ??
+      (log.status === "clocked_in"
+        ? Math.max(
+            0,
+            ((log.break_started_at ? Date.parse(log.break_started_at) : now.getTime()) -
+              Date.parse(log.clock_in_at)) /
+              1000 -
+              (log.break_seconds ?? 0),
+          )
+        : 0);
+    if (!duration) continue;
+    hours += duration / 3600;
+    const rates = new Set(shifts.filter((s) => s.workDate === log.attendance_date).map((s) => s.ratePerHour));
+    const [rate] = rates;
+    if (rates.size !== 1 || rate == null || !Number.isFinite(rate)) priced = false;
+    else amount += (rate * duration) / 3600;
+  }
+  return { hours, amount: priced ? amount : null };
+}
+
 export function buildWeeklyScheduleRows(
   appointment: Appointment | null,
-  selectedSlot: AppointmentSlot | null
+  selectedSlot: AppointmentSlot | null,
+  shifts: WorkerScheduleEvent[] = [],
 ): WorkerScheduleRow[] {
-  const { start: weekStart } = getCurrentWeekBounds();
+  const weekStart = startOfEasternDay(new Date());
   const window = appointmentWindow(appointment, selectedSlot);
   const appointmentDate = window.start ? new Date(window.start) : null;
 
@@ -265,7 +314,7 @@ export function buildWeeklyScheduleRows(
       day: "numeric",
     });
     const dayNumber = Number(
-      day.toLocaleDateString("en-US", { timeZone: "America/New_York", day: "numeric" })
+      day.toLocaleDateString("en-US", { timeZone: "America/New_York", day: "numeric" }),
     );
     const isToday = isSameCalendarDay(day, today);
 
@@ -275,6 +324,28 @@ export function buildWeeklyScheduleRows(
       appointment &&
       appointment.status !== "cancelled";
 
+    const work = shifts.filter((shift) => shift.workDate === easternDateString(day));
+    if (work.length) {
+      const times = work.map((shift) => shift.timeRange);
+      const locations = work.map((shift) =>
+        [shift.title, shift.facility, shift.department].filter(Boolean).join(" · "),
+      );
+      if (matchesAppointment) {
+        times.push(formatTimeRange(window.start, window.end));
+        locations.push(resolveLocation(appointment, selectedSlot, window.location));
+      }
+      return {
+        id: "day-" + index,
+        dayLabel,
+        weekdayLabel,
+        dateLabel,
+        dayNumber,
+        timeRange: times.join(" / "),
+        location: locations.join(" / "),
+        status: "confirmed" as const,
+        isToday,
+      };
+    }
     if (!matchesAppointment) {
       return {
         id: `day-${index}`,
@@ -313,7 +384,10 @@ export function buildWeeklyScheduleRows(
 export function mapNotesToAnnouncements(notes: ApplicantNote[]): WorkerAnnouncementItem[] {
   return notes.slice(0, 3).map((note, index) => {
     const tone = ANNOUNCEMENT_TONES[index % ANNOUNCEMENT_TONES.length];
-    const lines = note.body.split("\n").map((line) => line.trim()).filter(Boolean);
+    const lines = note.body
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
     const title = lines[0]?.slice(0, 48) || "Team update";
     const body = lines.slice(1).join(" ") || note.body;
 
@@ -349,7 +423,8 @@ export function getAttendanceDaySummary(
   logs: AttendanceLog[],
   reference = new Date(),
   monthValue?: string,
-  scheduledDates?: Set<string>
+  scheduledDates?: Set<string>,
+  shifts: WorkerScheduleEvent[] = [],
 ) {
   const fallback = easternDateString(reference).slice(0, 7);
   const selected = monthValue && /^\d{4}-\d{2}$/.test(monthValue) ? monthValue : fallback;
@@ -363,7 +438,7 @@ export function getAttendanceDaySummary(
     1,
     0,
     0,
-    0
+    0,
   );
   const monthEnd = endOfDay(addEasternDays(nextMonthStart, -1));
   const currentMonth = easternDateString(reference).slice(0, 7);
@@ -373,14 +448,7 @@ export function getAttendanceDaySummary(
   for (const log of logs) {
     const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(log.attendance_date));
     if (!match) continue;
-    const date = easternWallClockToDate(
-      Number(match[1]),
-      Number(match[2]),
-      Number(match[3]),
-      12,
-      0,
-      0
-    );
+    const date = easternWallClockToDate(Number(match[1]), Number(match[2]), Number(match[3]), 12, 0, 0);
     if (date < monthStart || date > rangeEnd) continue;
     if (log.clock_in_at) presentDates.add(easternDateString(date));
   }
@@ -390,14 +458,7 @@ export function getAttendanceDaySummary(
     for (const dateKey of scheduledDates) {
       const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
       if (!match) continue;
-      const date = easternWallClockToDate(
-        Number(match[1]),
-        Number(match[2]),
-        Number(match[3]),
-        12,
-        0,
-        0
-      );
+      const date = easternWallClockToDate(Number(match[1]), Number(match[2]), Number(match[3]), 12, 0, 0);
       if (date < monthStart || date > rangeEnd) continue;
       scheduledInRange.add(dateKey);
     }
@@ -406,10 +467,19 @@ export function getAttendanceDaySummary(
   const expectedDays = scheduledInRange.size;
   const daysPresent = [...scheduledInRange].filter((dateKey) => presentDates.has(dateKey)).length;
   const daysAbsent = Math.max(0, expectedDays - daysPresent);
-  const daysLate = 0;
+  const daysLate = [...scheduledInRange].filter((date) => {
+    const start = shifts
+      .filter((s) => s.workDate === date)
+      .map((s) => s.startTime.slice(0, 5))
+      .sort()[0];
+    const punch = logs
+      .filter((log) => log.attendance_date === date && log.clock_in_at)
+      .map((log) => easternTimeString(new Date(log.clock_in_at)).slice(0, 5))
+      .sort()[0];
+    return start && punch && punch > start;
+  }).length;
   // If no shifts were scheduled, attendance is 100% (not 0% absent).
-  const pct =
-    expectedDays === 0 ? 100 : Math.min(100, Math.round((daysPresent / expectedDays) * 100));
+  const pct = expectedDays === 0 ? 100 : Math.min(100, Math.round((daysPresent / expectedDays) * 100));
 
   return {
     pct,

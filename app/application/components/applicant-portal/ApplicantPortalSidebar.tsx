@@ -136,7 +136,7 @@ export function ApplicantPortalSidebar({
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
-  const logoUseNativeImg = isRemoteOrBlobImageSrc(logoSrc);
+  const unoptimizedLogo = isRemoteOrBlobImageSrc(logoSrc);
 
   useEffect(() => {
     setLogoSrc(
@@ -153,85 +153,67 @@ export function ApplicantPortalSidebar({
   const candidatePortal = isCandidatePortalPath(pathname);
   const navSections = candidatePortal ? CANDIDATE_SIDEBAR_SECTIONS : WORKER_SIDEBAR_SECTIONS;
 
-  const isLinkActive = (link: WorkerSidebarLink) => {
-    const pathMatches = link.matchPrefixes.some((prefix) =>
-      link.matchExact
-        ? pathname === prefix || pathname === `${prefix}/`
-        : pathname === prefix || pathname.startsWith(`${prefix}/`)
-    );
-    if (!pathMatches) return false;
+  const renderedSections = useMemo(() => {
+    const isLinkActive = (link: WorkerSidebarLink) => {
+      const pathMatches = link.matchPrefixes.some((prefix) =>
+        link.matchExact
+          ? pathname === prefix || pathname === `${prefix}/`
+          : pathname === prefix || pathname.startsWith(`${prefix}/`)
+      );
+      if (!pathMatches) return false;
 
-    if (link.scheduleView === "calendar") {
-      if (scheduleViewParam !== "calendar") return false;
-    }
-    if (link.scheduleView === "attendance") {
-      if (scheduleViewParam === "calendar") return false;
-    }
-    if (link.scheduleTab === "timesheets") {
-      return scheduleTabParam === "timesheets";
-    }
-    if (link.scheduleTab === "notes") {
-      return scheduleTabParam === "notes";
-    }
-    if (link.scheduleTab === "schedule") {
-      return scheduleTabParam !== "timesheets" && scheduleTabParam !== "notes";
-    }
+      if (link.scheduleView === "calendar") {
+        if (scheduleViewParam !== "calendar") return false;
+      }
+      if (link.scheduleView === "attendance") {
+        if (scheduleViewParam === "calendar") return false;
+      }
+      if (link.scheduleTab) {
+        return (scheduleTabParam || "schedule") === link.scheduleTab;
+      }
 
-    if (link.accountTab === "personal") {
-      return scheduleTabParam === "personal";
-    }
-    if (link.accountTab === "applications") {
-      return scheduleTabParam === "applications";
-    }
+      if (link.accountTab === "personal") {
+        return scheduleTabParam === "personal";
+      }
+      if (link.accountTab === "applications") {
+        return scheduleTabParam === "applications";
+      }
 
-    return true;
-  };
+      return true;
+    };
 
-  const isSectionPathActive = (section: Pick<WorkerSidebarSection, "matchPrefixes" | "matchExact">) =>
-    section.matchPrefixes.some((prefix) =>
-      section.matchExact
-        ? pathname === prefix || pathname === `${prefix}/`
-        : pathname === prefix || pathname.startsWith(`${prefix}/`)
-    );
+    const isSectionPathActive = (section: Pick<WorkerSidebarSection, "matchPrefixes" | "matchExact">) =>
+      section.matchPrefixes.some((prefix) =>
+        section.matchExact
+          ? pathname === prefix || pathname === `${prefix}/`
+          : pathname === prefix || pathname.startsWith(`${prefix}/`)
+      );
 
-  const isParentHrefActive = (href: string) => {
-    if (!href || href === "#") return false;
-    return pathname === href || pathname === `${href}/`;
-  };
+    return navSections.map((section) => {
+      const childActive = section.children?.some((child) => isLinkActive(child)) ?? false;
+      const sectionPathActive = isSectionPathActive(section);
+      const sectionActive = sectionPathActive || childActive;
+      const showIndicator = sectionActive && !childActive;
 
-  const renderedSections = useMemo(
-    () =>
-      navSections.map((section) => {
-        const childActive = section.children?.some((child) => isLinkActive(child)) ?? false;
-        const sectionPathActive = isSectionPathActive(section);
-        const sectionActive = sectionPathActive || childActive;
-        const showIndicator = section.children?.length
-          ? !childActive && isParentHrefActive(section.href)
-          : sectionActive;
-
-        return {
-          ...section,
-          active: sectionActive,
-          showIndicator,
-          childActive,
-          children:
-            section.children?.map((child) => ({
-              ...child,
-              active: isLinkActive(child),
-            })) ?? [],
-        };
-      }),
-    [navSections, pathname, scheduleViewParam, scheduleTabParam]
-  );
+      return {
+        ...section,
+        active: sectionActive,
+        showIndicator,
+        childActive,
+        children:
+          section.children?.map((child) => ({
+            ...child,
+            active: isLinkActive(child),
+          })) ?? [],
+      };
+    });
+  }, [navSections, pathname, scheduleViewParam, scheduleTabParam]);
 
   useEffect(() => {
-    const activeParents = navSections.filter(
-      (section) =>
-        isSectionPathActive(section) || section.children?.some((child) => isLinkActive(child))
-    ).map((section) => section.label);
+    const activeParents = renderedSections.filter(section => section.active && section.children.length).map(section => section.label);
     if (activeParents.length === 0) return;
     setOpenSectionLabels((prev) => Array.from(new Set([...prev, ...activeParents])));
-  }, [navSections, pathname, scheduleViewParam, scheduleTabParam]);
+  }, [renderedSections]);
 
   useEffect(() => {
     const nav = navRef.current;
@@ -264,7 +246,7 @@ export function ApplicantPortalSidebar({
 
   const sidebarWidth = collapsed ? WORKER_SIDEBAR_COLLAPSED_WIDTH : WORKER_SIDEBAR_EXPANDED_WIDTH;
 
-  const SidebarContent = ({
+  const renderSidebarContent = ({
     isCollapsed,
     isMobileRail = false,
     showMobileClose,
@@ -304,23 +286,15 @@ export function ApplicantPortalSidebar({
                   isMobileRail ? "h-9 w-9" : "h-10 w-10"
                 }`}
               >
-                {logoUseNativeImg ? (
-                  <img
-                    src={logoSrc}
-                    alt={branding.companyName}
-                    className={`object-contain ${isMobileRail ? "max-h-[32px] max-w-[32px]" : "max-h-[40px] max-w-[40px]"}`}
-                    onError={() => setLogoSrc(DEFAULT_LOGO)}
-                  />
-                ) : (
-                  <Image
-                    src={logoSrc}
-                    alt={branding.companyName}
-                    width={40}
-                    height={40}
-                    className={`object-contain ${isMobileRail ? "max-h-[32px] max-w-[32px]" : "max-h-[40px] max-w-[40px]"}`}
-                    onError={() => setLogoSrc(DEFAULT_LOGO)}
-                  />
-                )}
+                <Image
+                  unoptimized={unoptimizedLogo}
+                  src={logoSrc}
+                  alt={branding.companyName}
+                  width={40}
+                  height={40}
+                  className={`object-contain ${isMobileRail ? "max-h-[32px] max-w-[32px]" : "max-h-[40px] max-w-[40px]"}`}
+                  onError={() => setLogoSrc(DEFAULT_LOGO)}
+                />
               </div>
             </button>
             {!isCollapsed ? (
@@ -364,7 +338,7 @@ export function ApplicantPortalSidebar({
             {section.children?.length ? (
               collapsedNavHref ? (
                 <Link
-                  href={collapsedNavHref}
+                  href={applicationPath(collapsedNavHref, tenantQuery)}
                   onClick={handleNavClick}
                   title={section.label}
                   className={topLevelRowClass(section.childActive, isCollapsed, isMobileRail, false)}
@@ -435,7 +409,7 @@ export function ApplicantPortalSidebar({
                       ) : (
                         <Link
                           key={`${section.label}-${child.label}`}
-                          href={child.href}
+                          href={applicationPath(child.href, tenantQuery)}
                           onClick={handleNavClick}
                           className={`worker-sidebar-submenu-item group relative block overflow-hidden rounded-md transition hover:bg-white ${submenuTextClass(
                             child.active,
@@ -480,23 +454,9 @@ export function ApplicantPortalSidebar({
                   <span className={topLevelLabelClass(false, true)}>{section.label}</span>
                 ) : null}
               </div>
-            ) : section.preventNavigation ? (
-              <div
-                title={isCollapsed || isMobileRail ? section.label : undefined}
-                className={topLevelRowClass(section.active, isCollapsed, isMobileRail, false)}
-                aria-current={section.active ? "page" : undefined}
-              >
-                <SidebarNavIcon iconType={section.iconType} active={section.active} />
-                {!isCollapsed && !isMobileRail ? (
-                  <span className={topLevelLabelClass(section.active, false)}>{section.label}</span>
-                ) : null}
-                {section.showIndicator || ((isCollapsed || isMobileRail) && section.active) ? (
-                  <span aria-hidden className="worker-sidebar-active-indicator" />
-                ) : null}
-              </div>
             ) : (
               <Link
-                href={candidatePortal ? applicationPath(section.href, tenantQuery) : section.href}
+                href={applicationPath(section.href, tenantQuery)}
                 onClick={handleNavClick}
                 title={isCollapsed || isMobileRail ? section.label : undefined}
                 className={topLevelRowClass(section.active, isCollapsed, isMobileRail, false)}
@@ -515,7 +475,7 @@ export function ApplicantPortalSidebar({
                   />
                 )}
                 {!isCollapsed && !isMobileRail ? (
-                  <span className={candidatePortal ? "truncate text-sm font-normal text-[color:var(--brand-secondary,#012352)]" : topLevelLabelClass(section.active, false)}>{section.label}</span>
+                  <span className={candidatePortal ? "truncate text-sm font-normal text-[color:var(--brand-secondary,#012352)]" : topLevelLabelClass(section.active, false) + (section.iconType === "Notifications" ? " whitespace-normal! text-left leading-4!" : "")}>{section.label}</span>
                 ) : null}
                 {section.showIndicator || ((isCollapsed || isMobileRail) && section.active) ? (
                   <span aria-hidden className="worker-sidebar-active-indicator" />
@@ -602,7 +562,7 @@ export function ApplicantPortalSidebar({
         data-collapsed={collapsed ? "true" : "false"}
         {...sidebarHoverProps}
       >
-        <SidebarContent isCollapsed={collapsed} />
+        {renderSidebarContent({ isCollapsed: collapsed })}
       </aside>
 
       <aside
@@ -612,7 +572,7 @@ export function ApplicantPortalSidebar({
         data-collapsed="true"
         {...sidebarHoverProps}
       >
-        <SidebarContent isCollapsed isMobileRail />
+        {renderSidebarContent({ isCollapsed: true, isMobileRail: true })}
       </aside>
 
       <div
@@ -633,7 +593,7 @@ export function ApplicantPortalSidebar({
           onClick={(event) => event.stopPropagation()}
           {...sidebarHoverProps}
         >
-          <SidebarContent isCollapsed={false} showMobileClose />
+          {renderSidebarContent({ isCollapsed: false, showMobileClose: true })}
         </aside>
       </div>
     </>

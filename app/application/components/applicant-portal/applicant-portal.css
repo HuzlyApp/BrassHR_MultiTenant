@@ -355,3 +355,32 @@
   width: 0;
   height: 0;
 }
+
+/* Keep the worker menu accessible from the top bar on narrow phones. */
+@media (max-width: 639px) {
+  .applicant-portal-shell[data-candidate-portal="false"] .applicant-portal-sidebar-mobile-rail {
+    display: none;
+  }
+  .applicant-portal-shell[data-candidate-portal="false"] .applicant-portal-main-wrap:not([data-mobile-nav-open="true"]) {
+    margin-left: 0;
+    width: 100%;
+  }
+  .applicant-portal-shell[data-candidate-portal="false"] .worker-portal-search-results {
+    left: 8px;
+  }
+}
+
+@media print {
+  .applicant-portal-shell:has(.worker-print-period) :is(.applicant-portal-sidebar, .worker-portal-topbar) {
+    display: none;
+  }
+  .applicant-portal-shell:has(.worker-print-period) .applicant-portal-main-wrap {
+    margin: 0;
+    width: 100%;
+  }
+  .applicant-portal-shell:has(.worker-print-period) main :is(div,section):has(.worker-print-period) > :not(:has(.worker-print-period),.worker-print-period),
+  .applicant-portal-shell:has(.worker-print-period) main > :not(:has(.worker-print-period)),
+  .worker-print-period :is(form,a,button) {
+    display: none;
+  }
+}

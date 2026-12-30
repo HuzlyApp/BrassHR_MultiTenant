@@ -13,7 +13,7 @@ function ModalSelect({
     <div className="relative mt-1">
       <select
         {...props}
-        className={`h-9 w-full appearance-none rounded-lg border border-[#CBD5E1] bg-white pl-3 pr-9 text-sm text-[#0F172A] outline-none focus:border-[#012352] ${className}`}
+        className={`h-9 w-full appearance-none rounded-lg border border-[#CBD5E1] bg-white pl-3 pr-9 text-sm text-[#0F172A] outline-none focus:border-[color:var(--brand-primary)] ${className}`}
       >
         {children}
       </select>
@@ -114,9 +114,9 @@ export function WorkerCalloutModal({
         aria-modal="true"
         aria-label="Call out of shift"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-3 bg-[#012352] px-5 py-4 text-white">
+        <div className="flex items-start justify-between gap-3 bg-[color:var(--brand-primary)] px-5 py-4 text-white">
           <div>
             <h2 className="text-base font-bold text-white" style={{ color: "#ffffff" }}>
               Call out sick
@@ -312,9 +312,9 @@ export function WorkerSwapDropModal({
         aria-modal="true"
         aria-label="Swap or drop this shift"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-3 bg-[#012352] px-5 py-4 text-white">
+        <div className="flex items-start justify-between gap-3 bg-[color:var(--brand-primary)] px-5 py-4 text-white">
           <div>
             <h2
               className="flex items-center gap-1.5 text-base font-bold text-white"
@@ -345,7 +345,7 @@ export function WorkerSwapDropModal({
               type="button"
               onClick={() => setKind("swap")}
               className={`flex-1 cursor-pointer rounded-md py-1.5 text-xs font-semibold transition ${
-                kind === "swap" ? "bg-white text-[#012352] shadow-sm" : "text-[#64748B]"
+                kind === "swap" ? "bg-white text-[color:var(--brand-primary)] shadow-sm" : "text-[#64748B]"
               }`}
             >
               Swap with a coworker
@@ -354,7 +354,7 @@ export function WorkerSwapDropModal({
               type="button"
               onClick={() => setKind("drop")}
               className={`flex-1 cursor-pointer rounded-md py-1.5 text-xs font-semibold transition ${
-                kind === "drop" ? "bg-white text-[#012352] shadow-sm" : "text-[#64748B]"
+                kind === "drop" ? "bg-white text-[color:var(--brand-primary)] shadow-sm" : "text-[#64748B]"
               }`}
             >
               Drop this shift
@@ -370,7 +370,7 @@ export function WorkerSwapDropModal({
                 <button
                   type="button"
                   onClick={() => setKind("drop")}
-                  className="cursor-pointer font-semibold text-[#1D4ED8] underline"
+                  className="cursor-pointer font-semibold text-[color:var(--brand-primary)] underline"
                 >
                   Drop this shift
                 </button>{" "}
@@ -431,7 +431,7 @@ export function WorkerSwapDropModal({
             <button
               type="submit"
               disabled={busy || (kind === "swap" && swapOptions.length === 0)}
-              className="h-9 cursor-pointer rounded-lg bg-[#012352] px-4 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
+              className="h-9 cursor-pointer rounded-lg bg-[color:var(--brand-button,var(--brand-primary))] px-4 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
             >
               {busy ? "Sending…" : "Send request"}
             </button>
@@ -460,20 +460,21 @@ export function WorkerTimeOffModal({
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("13:00");
   const [note, setNote] = useState("");
-  const [conflictCount, setConflictCount] = useState<number>(0);
+  const [conflictCount, setConflictCount] = useState<number | "checking" | "failed">(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!startDate || !endDate || endDate < startDate) {
+    if (!startDate || (allDay ? !endDate || endDate < startDate : !startTime || endTime <= startTime)) {
       setConflictCount(0);
       return;
     }
+    setConflictCount("checking");
     let cancelled = false;
     void (async () => {
       try {
         const headers = await authHeaders();
-        if (!headers) return;
+        if (!headers) throw new Error("Sign in required");
         const res = await fetch("/api/applicant-portal/schedule/requests", {
           method: "POST",
           headers: { ...headers, "Content-Type": "application/json" },
@@ -489,11 +490,11 @@ export function WorkerTimeOffModal({
           }),
         });
         const json = (await res.json().catch(() => ({}))) as { conflictCount?: number };
-        if (!cancelled && res.ok && typeof json.conflictCount === "number") {
-          setConflictCount(json.conflictCount);
+        if (!cancelled) {
+          setConflictCount(res.ok && typeof json.conflictCount === "number" ? json.conflictCount : "failed");
         }
       } catch {
-        // Non-blocking conflict check
+        if (!cancelled) setConflictCount("failed");
       }
     })();
     return () => {
@@ -551,9 +552,9 @@ export function WorkerTimeOffModal({
         aria-modal="true"
         aria-label="Request time off"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-3 bg-[#012352] px-5 py-4 text-white">
+        <div className="flex items-start justify-between gap-3 bg-[color:var(--brand-secondary)] px-5 py-4 text-white">
           <div>
             <h2
               className="flex items-center gap-1.5 text-base font-bold text-white"
@@ -592,7 +593,7 @@ export function WorkerTimeOffModal({
             </ModalSelect>
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 min-[440px]:grid-cols-2 gap-3">
             <label className="block text-xs font-semibold text-[#334155]">
               {allDay ? "From" : "Date"}
               <input
@@ -619,7 +620,7 @@ export function WorkerTimeOffModal({
                 />
               </label>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 min-[440px]:grid-cols-2 gap-2">
                 <label className="block text-xs font-semibold text-[#334155]">
                   Start
                   <input
@@ -654,17 +655,21 @@ export function WorkerTimeOffModal({
             <span
               aria-hidden
               style={{
-                backgroundColor: !allDay ? "var(--brand-secondary, #012352)" : "#ffffff",
-                borderColor: !allDay ? "var(--brand-secondary, #012352)" : "#CBD5E1",
+                backgroundColor: !allDay ? "var(--brand-checkbox, var(--brand-primary))" : "#ffffff",
+                borderColor: !allDay ? "var(--brand-checkbox, var(--brand-primary))" : "#CBD5E1",
               }}
-              className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] border transition peer-focus-visible:ring-2 peer-focus-visible:ring-[color:var(--brand-secondary,#012352)]/30"
+              className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[6px] border transition peer-focus-visible:ring-2 peer-focus-visible:ring-[color:var(--brand-checkbox,var(--brand-primary))]/30"
             >
               {!allDay ? <Check className="h-3 w-3 text-white" style={{ color: "#ffffff" }} strokeWidth={3} /> : null}
             </span>
             Partial day (specific hours)
           </label>
 
-          {conflictCount > 0 ? (
+          {conflictCount === "checking" ? (
+            <p role="status" className="text-xs text-slate-500">Checking scheduled shifts…</p>
+          ) : conflictCount === "failed" ? (
+            <p role="status" className="text-xs text-amber-800">Could not check for overlapping shifts. Review your schedule before submitting.</p>
+          ) : conflictCount > 0 ? (
             <div className="flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>
@@ -702,7 +707,7 @@ export function WorkerTimeOffModal({
             <button
               type="submit"
               disabled={busy}
-              className="h-9 cursor-pointer rounded-lg bg-[#012352] px-4 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
+              className="h-9 cursor-pointer rounded-lg bg-[color:var(--brand-button,var(--brand-primary))] px-4 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
             >
               {busy ? "Sending…" : "Send request"}
             </button>

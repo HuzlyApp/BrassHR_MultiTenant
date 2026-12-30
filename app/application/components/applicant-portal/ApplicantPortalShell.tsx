@@ -35,7 +35,9 @@ export function ApplicantPortalShell({ session, children }: Props) {
   const candidatePortal = isCandidatePortalPath(pathname);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(!candidatePortal);
-  const sidebarStorageKey = candidatePortal ? "candidatePortalSidebarCollapsed" : WORKER_SIDEBAR_COLLAPSED_STORAGE_KEY;
+  const sidebarStorageKey = candidatePortal
+    ? "candidatePortalSidebarCollapsed"
+    : WORKER_SIDEBAR_COLLAPSED_STORAGE_KEY;
   const shellStyle: CSSProperties = brandingToCssVars(branding);
 
   useEffect(() => {
@@ -88,10 +90,19 @@ export function ApplicantPortalShell({ session, children }: Props) {
     });
   };
 
-  const openMessages = useCallback(() => {
-    router.push(applicationPath(pathname?.startsWith("/application/candidate")
-      ? "/application/candidate/messages" : GROUP_CHAT_HREF));
-  }, [pathname, router]);
+  const openMessages = useCallback(
+    (about?: { shift: string; start: string } | { from: string; to: string }) => {
+      const suffix = about ? "&" + new URLSearchParams(about).toString() : "";
+      router.push(
+        applicationPath(
+          pathname?.startsWith("/application/candidate")
+            ? "/application/candidate/messages"
+            : GROUP_CHAT_HREF + suffix,
+        ),
+      );
+    },
+    [pathname, router],
+  );
 
   const sidebarWidth = sidebarCollapsed ? WORKER_SIDEBAR_COLLAPSED_WIDTH : WORKER_SIDEBAR_EXPANDED_WIDTH;
 
@@ -105,7 +116,11 @@ export function ApplicantPortalShell({ session, children }: Props) {
 
   return (
     <ApplicantPortalUiProvider openRecruiterMessages={openMessages}>
-      <div style={shellCssVars} data-candidate-portal={candidatePortal} className="applicant-portal-shell min-h-screen bg-[#F4F4F4] text-[#012352]">
+      <div
+        style={shellCssVars}
+        data-candidate-portal={candidatePortal}
+        className="applicant-portal-shell min-h-screen bg-[#F4F4F4] text-[#012352]"
+      >
         <ApplicantPortalSidebar
           applicantName={session?.applicant.name ?? "Applicant"}
           mobileOpen={mobileNavOpen}

@@ -15,6 +15,9 @@ export async function requireWorkerRequestContext(request: Request, review = fal
     throw new WorkerRequestError("Candidates cannot access worker requests", "FORBIDDEN", 403);
   }
   if (review || isStaffRole(auth.role) || auth.godAdmin) {
+    if (new URL(request.url).searchParams.get("scope") === "me") {
+      throw new WorkerRequestError("Use a worker session for personal records", "FORBIDDEN", 403);
+    }
     const staff = checkSchedulingFeature ? await requireSchedulingContext(request) : await requireSchedulingContext(request,false);
     if (staff instanceof NextResponse) return staff;
     return { ...staff, ownWorkerIds: null as string[] | null };

@@ -3,15 +3,11 @@
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search, Users } from "lucide-react";
-import GroupStackedAvatars, {
-  SingleChatAvatar,
-} from "@/app/admin_recruiter/messages/GroupStackedAvatars";
+import GroupStackedAvatars, { SingleChatAvatar } from "@/app/admin_recruiter/messages/GroupStackedAvatars";
 import { nameInitials } from "@/app/admin_recruiter/messages/chat-ui";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { useApplicantPortal } from "@/app/application/components/applicant-portal/ApplicantPortalProvider";
-import {
-  ApplicantGroupConversation,
-} from "@/app/application/components/applicant-portal/ApplicantGroupChatTab";
+import { ApplicantGroupConversation } from "@/app/application/components/applicant-portal/ApplicantGroupChatTab";
 import { ApplicantRecruiterChatConversation } from "@/app/application/components/applicant-portal/ApplicantRecruiterChatConversation";
 import { WORKER_PORTAL_PAGE_PAD_CLASS } from "@/app/application/components/applicant-portal/worker-schedule-typography";
 
@@ -37,21 +33,13 @@ function parseTab(value: string | null): ChatTab {
   return value === "group" ? "group" : "recruiter";
 }
 
-function ChatTabButton({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
+function ChatTabButton({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={`flex items-center gap-1 px-1.5 pb-2 text-[12px] leading-4 ${
-        active ? "border-b-2 font-semibold text-[#0F2F62]" : "font-normal text-[#667085]"
+        active ? "border-b-2 font-semibold text-[color:var(--brand-primary)]" : "font-normal text-[#667085]"
       }`}
       style={active ? { borderColor: "var(--brand-primary)" } : undefined}
     >
@@ -60,15 +48,7 @@ function ChatTabButton({
   );
 }
 
-function ChatHeader({
-  title,
-  subtitle,
-  avatar,
-}: {
-  title: string;
-  subtitle: string;
-  avatar: ReactNode;
-}) {
+function ChatHeader({ title, subtitle, avatar }: { title: string; subtitle: string; avatar: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-[#E8EDF2] px-5 py-4">
       <div className="flex min-w-0 items-center gap-3">
@@ -94,7 +74,9 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
   const searchParams = useSearchParams();
   const branding = useTenantBranding();
   const { session, sessionReady, authHeaders, messaging } = useApplicantPortal();
-  const [activeTab, setActiveTab] = useState<ChatTab>(() => directOnly ? "recruiter" : parseTab(searchParams.get("tab")));
+  const [activeTab, setActiveTab] = useState<ChatTab>(() =>
+    directOnly ? "recruiter" : parseTab(searchParams.get("tab")),
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [groups, setGroups] = useState<AssignedGroup[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
@@ -123,7 +105,11 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
       try {
         const headers = await authHeaders();
         if (!headers || !alive) return;
-        const res = await fetch("/api/applicant-portal/groups", { headers, cache: "no-store", signal: controller.signal });
+        const res = await fetch("/api/applicant-portal/groups", {
+          headers,
+          cache: "no-store",
+          signal: controller.signal,
+        });
         const payload = (await res.json().catch(() => ({}))) as {
           groups?: AssignedGroup[];
           error?: string;
@@ -158,7 +144,7 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
           id: member.id,
           name: member.name,
           joinedAt: "",
-        }))
+        })),
       );
     }
   }, [groups, selectedGroupId]);
@@ -170,11 +156,23 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
       (group) =>
         group.name.toLowerCase().includes(query) ||
         group.preview.toLowerCase().includes(query) ||
-        group.members.some((member) => member.name.toLowerCase().includes(query))
+        group.members.some((member) => member.name.toLowerCase().includes(query)),
     );
   }, [groups, searchQuery]);
 
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
+  const shift = searchParams.get("shift"),
+    start = searchParams.get("start"),
+    from = searchParams.get("from"),
+    to = searchParams.get("to");
+  const isDate = (value: string | null) => /^\d{4}-\d{2}-\d{2}$/.test(value ?? "");
+  const about = directOnly
+    ? undefined
+    : isDate(shift) && /^\d{2}:\d{2}$/.test(start ?? "")
+      ? "Shift · " + shift + " at " + start
+      : isDate(from) && isDate(to)
+        ? "Timesheet · " + from + " to " + to
+        : undefined;
   const lastMessagePreview =
     messaging.messages.length > 0
       ? messaging.messages[messaging.messages.length - 1]?.body?.trim() || "Attachment"
@@ -184,9 +182,7 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
     <div className={WORKER_PORTAL_PAGE_PAD_CLASS}>
       <div className="mb-5">
         <h1 className="text-xl font-semibold text-[#0F172A]">Messages</h1>
-        <p className="mt-1 text-sm text-[#64748B]">
-          Chat with your recruiter or your team groups.
-        </p>
+        <p className="mt-1 text-sm text-[#64748B]">Chat with your recruiter or your team groups.</p>
       </div>
 
       {groupsError ? (
@@ -195,8 +191,8 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:h-[calc(100vh-220px)] lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] lg:gap-3 lg:items-stretch">
-        <aside className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-[#E2E8F0] bg-white shadow-sm lg:h-full">
+      <div className="grid min-w-0 grid-cols-1 gap-3 md:h-[max(520px,calc(100dvh-210px))] md:grid-cols-[minmax(205px,28%)_minmax(0,1fr)] md:items-stretch">
+        <aside className="flex max-h-[38dvh] min-h-0 md:max-h-none flex-col overflow-hidden rounded-lg border border-[#E2E8F0] bg-white shadow-sm md:h-full">
           <div className="border-b border-[#E8EDF2] p-4">
             <div className="relative">
               <Search className="pointer-events-none absolute left-[10px] top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
@@ -204,7 +200,8 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
                 type="search"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search..."
+                aria-label="Search conversations"
+                placeholder="Search conversations"
                 className="h-8 w-full rounded-[8px] border border-[#D8E0EA] bg-[#F8FAFC] py-2 pl-9 pr-[10px] text-sm text-[#0F172A] outline-none transition placeholder:text-[#94A3B8] focus:border-(--brand-primary)"
               />
             </div>
@@ -214,16 +211,23 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
                 active={activeTab === "recruiter"}
                 onClick={() => setActiveTab("recruiter")}
               />
-              {directOnly ? null : <ChatTabButton
-                label="Group"
-                active={activeTab === "group"}
-                onClick={() => setActiveTab("group")}
-              />}
+              {directOnly ? null : (
+                <ChatTabButton
+                  label="Group"
+                  active={activeTab === "group"}
+                  onClick={() => setActiveTab("group")}
+                />
+              )}
             </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {activeTab === "recruiter" ? (
+            {activeTab === "recruiter" &&
+            !(recruiterName + " " + lastMessagePreview)
+              .toLowerCase()
+              .includes(searchQuery.trim().toLowerCase()) ? (
+              <p className="p-4 text-sm text-slate-500">No matching conversations.</p>
+            ) : activeTab === "recruiter" ? (
               <div className="px-3 py-3">
                 <button
                   type="button"
@@ -247,12 +251,14 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
 
             {activeTab === "group" ? (
               <>
-                {groupsLoading ? <p role="status" className="px-4 py-6 text-sm text-slate-500">Loading group chats…</p> : null}
+                {groupsLoading ? (
+                  <p role="status" className="px-4 py-6 text-sm text-slate-500">
+                    Loading group chats…
+                  </p>
+                ) : null}
                 {!groupsLoading && filteredGroups.length === 0 ? (
                   <p className="px-4 py-6 text-sm text-[#64748B]">
-                    {searchQuery.trim()
-                      ? "No groups match your search."
-                      : "No group chat assigned yet."}
+                    {searchQuery.trim() ? "No groups match your search." : "No group chat assigned yet."}
                   </p>
                 ) : null}
                 {!groupsLoading && filteredGroups.length > 0 ? (
@@ -291,7 +297,7 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
           </div>
         </aside>
 
-        <section className="flex min-h-[480px] min-w-0 flex-col overflow-hidden rounded-lg border border-[#E2E8F0] bg-white shadow-sm lg:h-full">
+        <section className="flex h-[max(440px,72dvh)] min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-[#E2E8F0] bg-white shadow-sm md:h-full">
           {activeTab === "recruiter" ? (
             <>
               <ChatHeader
@@ -300,6 +306,8 @@ function ApplicantChatClientContent({ directOnly }: { directOnly: boolean }) {
                 avatar={<SingleChatAvatar name={recruiterName} size={40} />}
               />
               <ApplicantRecruiterChatConversation
+                about={about}
+                workerChat={!directOnly}
                 messaging={messaging}
                 recruiterName={recruiterName}
                 workerName={workerName}
