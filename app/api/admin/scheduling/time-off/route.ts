@@ -7,6 +7,10 @@ import {
   createAdminTimeOff,
   previewTimeOffShiftConflicts,
 } from "@/lib/scheduling/time-off-service";
+import {
+  assertWorkerInScheduleScope,
+  resolveScheduleManagerScope,
+} from "@/lib/scheduling/schedule-manager-scope";
 import { OFF_TYPES, SchedulingError } from "@/lib/scheduling/v1-contract";
 
 export const runtime = "nodejs";
@@ -75,11 +79,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
     }
 
-    const summary = await previewTimeOffShiftConflicts(supabase, scope.tenantId, parsed.data);
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    await assertWorkerInScheduleScope(supabase, scope.tenantId, managerScope, parsed.data.workerId, {
+      requirePositiveMatch: true,
+    });
+
+    const summary = await previewTimeOffShiftConflicts(supabase, scope.tenantId, parsed.data, managerScope);
     return NextResponse.json(summary, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof SchedulingError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
     }
     console.error("[admin/scheduling/time-off GET]", error);
     return NextResponse.json({ error: "Failed to check conflicting shifts." }, { status: 500 });
@@ -110,11 +119,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
     }
 
-    const result = await createAdminTimeOff(supabase, scope.tenantId, auth.userId, parsed.data);
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    await assertWorkerInScheduleScope(supabase, scope.tenantId, managerScope, parsed.data.workerId, {
+      requirePositiveMatch: true,
+    });
+
+    const result = await createAdminTimeOff(supabase, scope.tenantId, auth.userId, parsed.data, managerScope);
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     if (error instanceof SchedulingError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
     }
     console.error("[admin/scheduling/time-off POST]", error);
     return NextResponse.json({ error: "Failed to save time off." }, { status: 500 });

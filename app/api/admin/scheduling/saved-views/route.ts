@@ -8,6 +8,14 @@ import {
   normalizeScheduleFilterState,
   upsertSavedScheduleView,
 } from "@/lib/scheduling/saved-views-service";
+import {
+  assertClientInScope,
+  assertFacilityInScope,
+  isClientAllowedByScope,
+  isFacilityAllowedByScope,
+  resolveScheduleManagerScope,
+} from "@/lib/scheduling/schedule-manager-scope";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
@@ -22,7 +30,20 @@ export async function GET() {
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
-    const result = await listSavedScheduleViews(supabase, scope.tenantId, auth.userId);
+    const [result, managerScope] = await Promise.all([
+      listSavedScheduleViews(supabase, scope.tenantId, auth.userId),
+      resolveScheduleManagerScope(supabase, auth, scope.tenantId),
+    ]);
+    if (managerScope.isScoped) {
+      result.views = result.views.map((view) => ({
+        ...view,
+        filters: {
+          ...view.filters,
+          locations: view.filters.locations.filter((id) => isFacilityAllowedByScope(managerScope, id)),
+          clients: view.filters.clients.filter((id) => isClientAllowedByScope(managerScope, id)),
+        },
+      }));
+    }
     return NextResponse.json(result);
   } catch (error) {
     console.error("[admin/scheduling/saved-views GET]", error);
@@ -49,9 +70,23 @@ export async function POST(req: NextRequest) {
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
+    const normalizedFilters = normalizeScheduleFilterState(body.filters);
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (managerScope.isScoped) {
+      if (normalizedFilters.locations.length === 0) {
+        normalizedFilters.locations = [...managerScope.facilityIds];
+      }
+      for (const locId of normalizedFilters.locations) {
+        assertFacilityInScope(managerScope, locId);
+      }
+      for (const clientId of normalizedFilters.clients) {
+        assertClientInScope(managerScope, clientId);
+      }
+    }
+
     const result = await upsertSavedScheduleView(supabase, scope.tenantId, auth.userId, {
       name: body.name ?? "",
-      filters: normalizeScheduleFilterState(body.filters),
+      filters: normalizedFilters,
       gaps: Boolean(body.gaps),
       range: body.range === "day" ? "day" : "week",
     });
@@ -59,6 +94,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     console.error("[admin/scheduling/saved-views POST]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to save view.";
     const status = /required/i.test(message) ? 400 : 500;
     return NextResponse.json({ error: status === 400 ? message : "Failed to save view." }, { status });

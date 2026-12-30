@@ -13,7 +13,14 @@ import {
 import { createEmployeeScheduleShift, loadWeekAvailability, recordScheduleChange } from "./employee-schedule-service";
 import { availabilityFitForShift, defaultAvailabilityDays } from "./schedule-availability";
 import { evaluateWorkerEligibilityForShift, loadTenantSchedulingEligibilityData } from "./eligibility-service";
-import type { ScheduleLocationScope } from "./schedule-manager-scope";
+import {
+  assertFacilityInScope,
+  assertShiftIdsInScope,
+  isFacilityAllowedByScope,
+  loadShiftFacilityMap,
+  type ScheduleLocationScope,
+} from "./schedule-manager-scope";
+import { SchedulingError } from "./v1-contract";
 import type { UndoShiftSnapshot } from "./schedule-undo";
 
 export type AvailabilityDateInput = string | { date?: string; unavailable_date?: string; note?: string | null };
@@ -48,7 +55,7 @@ export async function saveWorkerAvailability(
     unavailableDates?: AvailabilityDateInput[];
   }
 ) {
-  const maxHours = Math.min(60, Math.max(8, Number(input.maxHoursPerWeek) || 40));
+  const maxHours = Math.min(80, Math.max(8, Number(input.maxHoursPerWeek) || 40));
   const { data: worker, error: workerError } = await supabase
     .from("workers")
     .select("id")
@@ -348,7 +355,12 @@ export async function saveFacilityWeeklyBudget(
   return { facilityId: input.facilityId, weekStart: input.weekStart, amount };
 }
 
-export async function listScheduleTemplates(supabase: SupabaseClient, tenantId: string) {
+export async function listScheduleTemplates(
+  supabase: SupabaseClient,
+  tenantId: string,
+  managerScope?: ScheduleLocationScope,
+) {
+  if (managerScope?.isScoped && managerScope.facilityIds.length === 0) return [];
   const { data, error } = await supabase
     .from("schedule_templates")
     .select("id, name, description, scope_weeks, keep_workers, facility_ids, department_id, last_used_at, created_at")
@@ -360,15 +372,34 @@ export async function listScheduleTemplates(supabase: SupabaseClient, tenantId: 
   const ids = templates.map((row) => row.id);
   const { data: shifts, error: shiftError } = await supabase
     .from("schedule_template_shifts")
-    .select("template_id")
+    .select("template_id, facility_id")
     .eq("tenant_id", tenantId)
     .in("template_id", ids);
   if (shiftError) throw shiftError;
   const counts = new Map<string, number>();
-  for (const row of shifts ?? []) {
-    counts.set(row.template_id, (counts.get(row.template_id) ?? 0) + 1);
+  const facilitiesByTemplate = new Map<string, Set<string>>();
+  for (const row of (shifts ?? []) as Array<{ template_id: string; facility_id?: string | null }>) {
+    const fid = row.facility_id ? String(row.facility_id) : null;
+    if (fid) {
+      const set = facilitiesByTemplate.get(row.template_id) ?? new Set<string>();
+      set.add(fid);
+      facilitiesByTemplate.set(row.template_id, set);
+    }
+    if (!managerScope?.isScoped || isFacilityAllowedByScope(managerScope, fid)) {
+      counts.set(row.template_id, (counts.get(row.template_id) ?? 0) + 1);
+    }
   }
-  return templates.map((row) => ({ ...row, shiftCount: counts.get(row.id) ?? 0 }));
+  const visibleTemplates = managerScope?.isScoped
+    ? templates.filter((row) => {
+        const shiftFacilities = facilitiesByTemplate.get(row.id);
+        if (shiftFacilities && shiftFacilities.size > 0) {
+          return Array.from(shiftFacilities).some((fid) => isFacilityAllowedByScope(managerScope, fid));
+        }
+        const savedIds = Array.isArray(row.facility_ids) ? (row.facility_ids as string[]) : [];
+        return savedIds.some((fid) => isFacilityAllowedByScope(managerScope, fid));
+      })
+    : templates;
+  return visibleTemplates.map((row) => ({ ...row, shiftCount: counts.get(row.id) ?? 0 }));
 }
 
 export async function saveScheduleTemplate(
@@ -383,10 +414,25 @@ export async function saveScheduleTemplate(
     keepWorkers?: boolean;
     facilityIds?: string[];
     departmentId?: string | null;
-  }
+  },
+  managerScope?: ScheduleLocationScope,
 ) {
   const name = cleanText(input.name, 120);
   if (!name) throw new Error("Template name is required.");
+  if (managerScope?.isScoped) {
+    if (managerScope.facilityIds.length === 0) {
+      throw new SchedulingError("This location is outside your assigned scope.", "FORBIDDEN", 403);
+    }
+    for (const fid of input.facilityIds ?? []) {
+      assertFacilityInScope(managerScope, fid);
+    }
+  }
+  const effectiveFacilityIds =
+    input.facilityIds?.length
+      ? input.facilityIds
+      : managerScope?.isScoped
+        ? managerScope.facilityIds
+        : [];
   const start = input.start.slice(0, 10);
   const end = input.end.slice(0, 10);
   let query = supabase
@@ -395,7 +441,7 @@ export async function saveScheduleTemplate(
     .eq("tenant_id", tenantId)
     .gte("work_date", start)
     .lte("work_date", end);
-  if (input.facilityIds?.length) query = query.in("facility_id", input.facilityIds);
+  if (effectiveFacilityIds.length) query = query.in("facility_id", effectiveFacilityIds);
   if (input.departmentId) query = query.eq("department_id", input.departmentId);
   const { data: shifts, error: shiftError } = await query;
   if (shiftError) throw shiftError;
@@ -410,7 +456,7 @@ export async function saveScheduleTemplate(
       description: cleanText(input.description, 400) || null,
       scope_weeks: scopeWeeks,
       keep_workers: Boolean(input.keepWorkers),
-      facility_ids: input.facilityIds ?? [],
+      facility_ids: effectiveFacilityIds,
       department_id: input.departmentId ?? null,
       created_by: actorId,
     })
@@ -440,11 +486,12 @@ export async function saveScheduleTemplate(
 export async function applyScheduleTemplate(
   supabase: SupabaseClient,
   tenantId: string,
-  input: { templateId: string; start: string; keepWorkers?: boolean }
+  input: { templateId: string; start: string; keepWorkers?: boolean },
+  managerScope?: ScheduleLocationScope,
 ) {
   const { data: template, error } = await supabase
     .from("schedule_templates")
-    .select("id, name, keep_workers")
+    .select("id, name, keep_workers, facility_ids")
     .eq("tenant_id", tenantId)
     .eq("id", input.templateId)
     .maybeSingle();
@@ -459,26 +506,41 @@ export async function applyScheduleTemplate(
     .order("day_offset", { ascending: true });
   if (rowError) throw rowError;
 
+  const rawRows = rows ?? [];
+  const scopedRows = managerScope?.isScoped
+    ? rawRows.filter((row) => isFacilityAllowedByScope(managerScope, row.facility_id))
+    : rawRows;
+  if (managerScope?.isScoped) {
+    const savedFacilityIds = Array.isArray((template as { facility_ids?: string[] }).facility_ids)
+      ? ((template as { facility_ids?: string[] }).facility_ids ?? [])
+      : [];
+    const hasSavedFacilityInScope = savedFacilityIds.some((fid) => isFacilityAllowedByScope(managerScope, fid));
+    if (rawRows.length > 0 ? scopedRows.length === 0 : !hasSavedFacilityInScope) {
+      throw new SchedulingError("This template is outside your assigned location scope.", "FORBIDDEN", 403);
+    }
+  }
+
   const keepWorkers = input.keepWorkers ?? template.keep_workers;
   const keptWorkerIds = keepWorkers
-    ? [...new Set((rows ?? []).map((row) => row.worker_id).filter((id): id is string => Boolean(id)))]
+    ? [...new Set(scopedRows.map((row) => row.worker_id).filter((id): id is string => Boolean(id)))]
     : [];
   const availability = keptWorkerIds.length
     ? await loadWeekAvailability(supabase, tenantId, keptWorkerIds, input.start, addDaysToIsoDate(input.start, 13))
     : [];
   const availabilityByWorker = new Map(availability.map((item) => [item.workerId, item]));
+  const { loadTenantSchedulingRules } = await import("./scheduling-rules");
+  const schedulingRules = await loadTenantSchedulingRules(supabase, tenantId).catch(() => null);
   let created = 0;
-  for (const row of rows ?? []) {
+  for (const row of scopedRows) {
     const workDate = addDaysToIsoDate(input.start, row.day_offset);
     const startTime = String(row.start_time).slice(0, 5);
     const endTime = String(row.end_time).slice(0, 5);
-    const keptWorker =
-      keepWorkers &&
-      row.worker_id &&
-      availabilityFitForShift(availabilityByWorker.get(row.worker_id), { workDate, startTime, endTime }).fit === "available"
-        ? row.worker_id
-        : null;
-    await createEmployeeScheduleShift(supabase, tenantId, {
+    const availabilityOk =
+      schedulingRules?.availabilityFeedsAutoFill === false ||
+      availabilityFitForShift(availabilityByWorker.get(row.worker_id ?? ""), { workDate, startTime, endTime }).fit ===
+        "available";
+    const keptWorker = keepWorkers && row.worker_id && availabilityOk ? row.worker_id : null;
+    const shiftInput = {
       title: row.title,
       facilityId: row.facility_id,
       departmentId: row.department_id,
@@ -489,7 +551,17 @@ export async function applyScheduleTemplate(
       unpaidBreakMinutes: row.unpaid_break_minutes ?? 0,
       tags: row.tags ?? [],
       availabilityOverride: true,
-    });
+    };
+    try {
+      await createEmployeeScheduleShift(supabase, tenantId, shiftInput);
+    } catch (error) {
+      if (!keptWorker) throw error;
+      const retryOpen =
+        error instanceof EmployeeScheduleConflictError ||
+        (error instanceof Error && /credential|clearance|hours|availability|time off/i.test(error.message));
+      if (!retryOpen) throw error;
+      await createEmployeeScheduleShift(supabase, tenantId, { ...shiftInput, workerId: null });
+    }
     created += 1;
   }
 
@@ -502,7 +574,42 @@ export async function applyScheduleTemplate(
   return { created, templateName: template.name };
 }
 
-export async function deleteScheduleTemplate(supabase: SupabaseClient, tenantId: string, templateId: string) {
+export async function deleteScheduleTemplate(
+  supabase: SupabaseClient,
+  tenantId: string,
+  templateId: string,
+  managerScope?: ScheduleLocationScope,
+) {
+  if (managerScope?.isScoped) {
+    const [{ data: existing }, { data: shiftRows }] = await Promise.all([
+      supabase
+        .from("schedule_templates")
+        .select("id, facility_ids")
+        .eq("tenant_id", tenantId)
+        .eq("id", templateId)
+        .maybeSingle(),
+      supabase
+        .from("schedule_template_shifts")
+        .select("facility_id")
+        .eq("tenant_id", tenantId)
+        .eq("template_id", templateId),
+    ]);
+    if (!existing) return false;
+    const shiftFacilityIds = ((shiftRows ?? []) as Array<{ facility_id?: string | null }>)
+      .map((r) => (r.facility_id ? String(r.facility_id) : null))
+      .filter((v): v is string => Boolean(v));
+    const templateFacilityIds = Array.isArray((existing as { facility_ids?: string[] }).facility_ids)
+      ? ((existing as { facility_ids?: string[] }).facility_ids ?? []).map(String)
+      : [];
+    const referenced = shiftFacilityIds.length > 0 ? shiftFacilityIds : templateFacilityIds;
+    if (referenced.length === 0 || referenced.some((fid) => !isFacilityAllowedByScope(managerScope, fid))) {
+      throw new SchedulingError(
+        "Cannot delete a template that includes locations outside your assigned scope.",
+        "FORBIDDEN",
+        403,
+      );
+    }
+  }
   const { data, error } = await supabase
     .from("schedule_templates")
     .delete()
@@ -514,7 +621,14 @@ export async function deleteScheduleTemplate(supabase: SupabaseClient, tenantId:
   return Boolean(data?.id);
 }
 
-export async function listSwapDropRequests(supabase: SupabaseClient, tenantId: string) {
+export async function listSwapDropRequests(
+  supabase: SupabaseClient,
+  tenantId: string,
+  managerScope?: ScheduleLocationScope,
+) {
+  if (managerScope?.isScoped && managerScope.facilityIds.length === 0) {
+    return { swaps: [], drops: [] };
+  }
   const [{ data: swaps, error: swapError }, { data: drops, error: dropError }] = await Promise.all([
     supabase
       .from("schedule_swap_requests")
@@ -531,7 +645,24 @@ export async function listSwapDropRequests(supabase: SupabaseClient, tenantId: s
   ]);
   if (swapError) throw swapError;
   if (dropError) throw dropError;
-  return { swaps: swaps ?? [], drops: drops ?? [] };
+  const swapRows = swaps ?? [];
+  const dropRows = drops ?? [];
+  if (!managerScope?.isScoped) {
+    return { swaps: swapRows, drops: dropRows };
+  }
+  const shiftIds = [
+    ...swapRows.flatMap((row) => [row.requester_shift_id, row.target_shift_id]),
+    ...dropRows.map((row) => row.shift_id),
+  ].filter(Boolean);
+  const shiftFacilityMap = await loadShiftFacilityMap(supabase, tenantId, shiftIds);
+  return {
+    swaps: swapRows.filter(
+      (row) =>
+        isFacilityAllowedByScope(managerScope, shiftFacilityMap.get(row.requester_shift_id)) &&
+        isFacilityAllowedByScope(managerScope, shiftFacilityMap.get(row.target_shift_id)),
+    ),
+    drops: dropRows.filter((row) => isFacilityAllowedByScope(managerScope, shiftFacilityMap.get(row.shift_id))),
+  };
 }
 
 export async function reviewSwapRequest(
@@ -540,7 +671,8 @@ export async function reviewSwapRequest(
   actorId: string,
   requestId: string,
   decision: "approved" | "rejected",
-  notes?: string | null
+  notes?: string | null,
+  managerScope?: ScheduleLocationScope,
 ) {
   const { data: request, error } = await supabase
     .from("schedule_swap_requests")
@@ -550,6 +682,12 @@ export async function reviewSwapRequest(
     .maybeSingle();
   if (error) throw error;
   if (!request) throw new Error("Swap request not found.");
+  if (managerScope?.isScoped) {
+    await assertShiftIdsInScope(supabase, tenantId, managerScope, [
+      request.requester_shift_id,
+      request.target_shift_id,
+    ]);
+  }
   if (request.status !== "pending") throw new Error("Request already reviewed.");
 
   if (decision === "approved") {
@@ -610,7 +748,8 @@ export async function reviewDropRequest(
   actorId: string,
   requestId: string,
   decision: "approved" | "rejected",
-  notes?: string | null
+  notes?: string | null,
+  managerScope?: ScheduleLocationScope,
 ) {
   const { data: request, error } = await supabase
     .from("schedule_drop_requests")
@@ -620,6 +759,9 @@ export async function reviewDropRequest(
     .maybeSingle();
   if (error) throw error;
   if (!request) throw new Error("Drop request not found.");
+  if (managerScope?.isScoped) {
+    await assertShiftIdsInScope(supabase, tenantId, managerScope, [request.shift_id]);
+  }
   if (request.status !== "pending") throw new Error("Request already reviewed.");
 
   if (decision === "approved") {
@@ -826,11 +968,19 @@ export async function copyPreviousWeekSchedule(
     loadWeekAvailability(supabase, tenantId, candidateWorkerIds, start, end),
     loadTenantSchedulingEligibilityData(supabase, tenantId),
   ]);
+  const { loadTenantSchedulingRules } = await import("./scheduling-rules");
+  const { isSmbTenant } = await import("@/lib/tenant/smb-gating");
+  const [schedulingRules, smb] = await Promise.all([
+    loadTenantSchedulingRules(supabase, tenantId).catch(() => null),
+    isSmbTenant(supabase, tenantId).catch(() => false),
+  ]);
 
   const maxHoursByWorker = new Map(
     ((workerRows ?? []) as Array<{ id: string; max_hours_per_week?: number | null }>).map((w) => [
       w.id,
-      typeof w.max_hours_per_week === "number" && w.max_hours_per_week > 0 ? w.max_hours_per_week : 40,
+      typeof w.max_hours_per_week === "number" && w.max_hours_per_week > 0
+        ? w.max_hours_per_week
+        : schedulingRules?.maxHoursPerWeekDefault ?? 40,
     ]),
   );
   const clientIdByFacility = new Map(
@@ -930,11 +1080,23 @@ export async function copyPreviousWeekSchedule(
       startTime,
       endTime,
     });
-    if (availFit.fit !== "available") {
+    if (schedulingRules?.availabilityFeedsAutoFill !== false && availFit.fit !== "available") {
       skippedCount += 1;
       continue;
     }
 
+    const facilityClientId = shift.facility_id ? clientIdByFacility.get(shift.facility_id) ?? null : null;
+    const configuredTargetHasClearances = Boolean(
+      (smb ? shift.facility_id : facilityClientId || shift.facility_id) &&
+        eligibility.qualifications.some((row) => {
+          if (row.status !== "cleared") return false;
+          return smb
+            ? row.facilityId === shift.facility_id
+            : facilityClientId
+              ? row.clientId === facilityClientId
+              : row.facilityId === shift.facility_id;
+        }),
+    );
     const elig = evaluateWorkerEligibilityForShift({
       employee: {
         id: workerId,
@@ -942,8 +1104,11 @@ export async function copyPreviousWeekSchedule(
         credentials: eligibility.credentialsByWorkerId.get(workerId),
       },
       shift: { title: shift.title, facilityId: shift.facility_id },
-      facilityClientId: shift.facility_id ? clientIdByFacility.get(shift.facility_id) ?? null : null,
+      isSmb: smb,
+      facilityClientId,
       requiredCredentials: eligibility.requiredCredentials,
+      configuredTargetHasClearances,
+      requireApprovedCredentials: schedulingRules?.requireApprovedCredentials !== false,
     });
     if (!elig.credentialOk || !elig.qualificationOk) {
       skippedCount += 1;

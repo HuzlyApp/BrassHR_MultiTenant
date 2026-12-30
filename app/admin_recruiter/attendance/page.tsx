@@ -4,6 +4,7 @@ import { withScreenCache, useScreenState, useScreenLoading, useScreenFetch, useS
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import { editionTerms } from "@/lib/tenant/edition-terminology";
 import {
@@ -80,6 +81,8 @@ function statusBadge(status?: string) {
 
   function ClockInsAttendancePage() {
   const screenFetch = useScreenFetch();
+  const searchParams = useSearchParams();
+  const exceptionsOnly = searchParams.get("exceptions") === "1";
   // SMB Edition FSD T4: Facility reads as Location. Labels only; filter values are unchanged.
   const terms = editionTerms(useSeededTenantEdition());
   const [loading, setLoading] = useScreenLoading(true, "ClockInsAttendancePage.rows");
@@ -106,9 +109,12 @@ function statusBadge(status?: string) {
 
   const weekStart = useMemo(() => startOfEasternWeek(anchorDate), [anchorDate]);
   const weekEnd = useMemo(() => addEasternDays(weekStart, 6), [weekStart]);
-  const rangeStart = easternDateString(weekStart);
-  const rangeEnd = easternDateString(weekEnd);
-  const dateRangeText = weekRangeLabel(weekStart, weekEnd);
+  const exceptionsStart = useMemo(() => addEasternDays(new Date(), -6), []);
+  const rangeStart = exceptionsOnly ? easternDateString(exceptionsStart) : easternDateString(weekStart);
+  const rangeEnd = exceptionsOnly ? easternDateString(new Date()) : easternDateString(weekEnd);
+  const dateRangeText = exceptionsOnly
+    ? `${weekRangeLabel(exceptionsStart, new Date())}`
+    : weekRangeLabel(weekStart, weekEnd);
 
   // Pagination
   const [page, setPage] = useScreenState("ClockInsAttendancePage.page", 1);
@@ -130,6 +136,7 @@ function statusBadge(status?: string) {
       if (selectedFacility && selectedFacility !== "all") params.set("facility", selectedFacility);
       if (selectedDepartment && selectedDepartment !== "all") params.set("department", selectedDepartment);
       if (selectedStatus && selectedStatus !== "all") params.set("status", selectedStatus);
+      if (exceptionsOnly) params.set("exceptions", "1");
 
       const res = await screenFetch(`/api/admin/applicant-attendance?${params.toString()}`);
       const data = await res.json().catch(() => ({}));
@@ -162,7 +169,7 @@ function statusBadge(status?: string) {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [appliedSearch, rangeEnd, rangeStart, screenFetch, selectedDepartment, selectedFacility, selectedStatus, setDepartments, setFacilities, setLoading, setMetrics, setRows, setStatuses]);
+  }, [appliedSearch, exceptionsOnly, rangeEnd, rangeStart, screenFetch, selectedDepartment, selectedFacility, selectedStatus, setDepartments, setFacilities, setLoading, setMetrics, setRows, setStatuses]);
   useScreenRefresh(loadData);
 
   useEffect(() => {
@@ -276,7 +283,9 @@ function statusBadge(status?: string) {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Clock-ins</h1>
-          <p className="mt-1 text-sm text-[#64748B]">Manage Workers Time</p>
+          <p className="mt-1 text-sm text-[#64748B]">
+            {exceptionsOnly ? "Timekeeping exceptions: missed punches and no-shows from the last 7 days" : "Manage Workers Time"}
+          </p>
         </div>
 
         {/* Top Right: Date Range & Export */}

@@ -23,6 +23,16 @@ vi.mock("@/lib/scheduling/schedule-manager-scope", async () => {
   const actual = await vi.importActual<typeof import("@/lib/scheduling/schedule-manager-scope")>("@/lib/scheduling/schedule-manager-scope");
   return { ...actual, resolveScheduleManagerScope: async () => mocks.managerScope };
 });
+vi.mock("@/lib/scheduling/scheduling-rules", () => ({
+  loadTenantSchedulingRules: async () => ({
+    tenantId: "tenant-a",
+    availabilityFeedsAutoFill: true,
+    requireApprovedCredentials: true,
+    availabilityChangesImmediate: true,
+    maxHoursPerWeekDefault: 40,
+    updatedAt: null,
+  }),
+}));
 const id = "123e4567-e89b-42d3-a456-426614174000";
 function request(method: string, body: unknown) { return new NextRequest("http://localhost/api/admin/scheduling/week", { method, body: JSON.stringify(body) }); }
 beforeEach(() => {
@@ -42,7 +52,12 @@ describe("schedule mutations", () => {
   });
   it("accepts a confirmed past shift in the authenticated tenant", async () => {
     expect((await POST(request("POST", { workDate: "2000-01-01", confirmPastDate: true }))).status).toBe(201);
-    expect(mocks.create).toHaveBeenCalledWith(mocks.sb, "tenant-a", expect.objectContaining({ confirmPastDate: true }));
+    expect(mocks.create).toHaveBeenCalledWith(
+      mocks.sb,
+      "tenant-a",
+      expect.objectContaining({ confirmPastDate: true }),
+      { canOverrideCredentials: true },
+    );
   });
   it("deletes only through the authenticated tenant scope", async () => {
     expect((await DELETE(request("DELETE", { id, tenantId: "other" }))).status).toBe(200);
@@ -111,12 +126,46 @@ describe("schedule week billing visibility", () => {
       new NextRequest("http://localhost/api/admin/scheduling/week?start=2026-12-21&end=2026-12-27"),
     );
     expect(allowedGet.status).toBe(200);
-    expect(loadEmployeeScheduleWeek).toHaveBeenCalledWith(mocks.sb, "tenant-a", "2026-12-21", "2026-12-27", null, "full", ["fac-1"]);
+    expect(loadEmployeeScheduleWeek).toHaveBeenCalledWith(
+      mocks.sb,
+      "tenant-a",
+      "2026-12-21",
+      "2026-12-27",
+      null,
+      "full",
+      ["fac-1"],
+      mocks.managerScope,
+    );
     const body = await allowedGet.json();
     expect(body.meta.locationScope).toEqual({ isScoped: true, facilityIds: ["fac-1"], clientIds: ["client-1"] });
 
     const deniedPost = await POST(request("POST", { facilityId: "fac-2", workDate: "2026-12-22" }));
     expect(deniedPost.status).toBe(403);
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("exposes canOverrideCredentials in GET meta and blocks credentialOverride for Managers on POST and PATCH", async () => {
+    vi.mocked(loadEmployeeScheduleWeek).mockResolvedValue({
+      employees: [],
+      shifts: [],
+      meta: { tenantId: "tenant-a", start: "2026-12-21", end: "2026-12-27", total: 0 },
+    });
+
+    // Admin sees canOverrideCredentials: true
+    mocks.auth = { authUser: { id: "adm" }, userId: "adm", role: "admin", godAdmin: false };
+    const adminMeta = await (await GET(new NextRequest("http://localhost/api/admin/scheduling/week?start=2026-12-21&end=2026-12-27"))).json();
+    expect(adminMeta.meta.canOverrideCredentials).toBe(true);
+
+    // Manager sees canOverrideCredentials: false and receives 403 on credentialOverride POST/PATCH
+    mocks.auth = { authUser: { id: "mgr" }, userId: "mgr", role: "manager", godAdmin: false };
+    const mgrMeta = await (await GET(new NextRequest("http://localhost/api/admin/scheduling/week?start=2026-12-21&end=2026-12-27"))).json();
+    expect(mgrMeta.meta.canOverrideCredentials).toBe(false);
+
+    const mgrPostOverride = await POST(request("POST", { facilityId: "fac-1", workDate: "2026-12-22", credentialOverride: true }));
+    expect(mgrPostOverride.status).toBe(403);
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    const mgrPatchOverride = await PATCH(request("PATCH", { id, facilityId: "fac-1", credentialOverride: true }));
+    expect(mgrPatchOverride.status).toBe(403);
   });
 });

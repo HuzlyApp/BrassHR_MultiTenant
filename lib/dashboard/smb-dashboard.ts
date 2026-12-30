@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { applicantDisplayName } from "@/lib/interviews/format";
 import { PUBLIC_ACCEPTING_JOB_STATUS_QUERY } from "@/lib/jobs/types";
 import { emptyWorkerStatusMetrics, fetchWorkerStatusMetrics } from "@/lib/dashboard/worker-status-metrics";
+import { loadDashboardNeedsSummary, type DashboardNeedsSummary } from "@/lib/dashboard/needs-attention-widget";
 import {
   addEasternDays,
   easternDateString,
@@ -137,6 +138,8 @@ export type SmbDashboardPayload = {
   openJobs: SmbOpenJobsGroup[];
   /** FSD H3: people waiting on onboarding, longest-waiting first. */
   needsAttention: SmbNeedsAttentionItem[];
+  /** Live counts for Needs attention widget quick-links. */
+  needsSummary?: DashboardNeedsSummary;
 };
 
 type AttendanceRow = {
@@ -350,7 +353,9 @@ export async function buildSmbDashboardPayload(
   supabase: SupabaseClient,
   tenantId: string,
   userId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  role = "admin",
+  godAdmin = false,
 ): Promise<SmbDashboardPayload> {
   const todayKey = easternDateString(now);
   const weekDates = currentWeekDates(now);
@@ -386,6 +391,7 @@ export async function buildSmbDashboardPayload(
     newCandidatesPrevious,
     convertedPreviousWeekRes,
     workerStatusMetrics,
+    needsSummary,
   ] = await Promise.all([
     supabase.from("users").select("first_name, last_name").eq("id", userId).maybeSingle(),
     countVisibleDirectoryWorkers(supabase, tenantId),
@@ -497,6 +503,7 @@ export async function buildSmbDashboardPayload(
       .gte("converted_at", previousStartIso)
       .lte("converted_at", previousEndIso),
     fetchWorkerStatusMetrics(supabase, tenantId).catch(() => emptyWorkerStatusMetrics),
+    loadDashboardNeedsSummary(supabase, tenantId, userId, role, godAdmin).catch(() => undefined),
   ]);
 
   if (profileRes.error) throw profileRes.error;
@@ -752,6 +759,7 @@ export async function buildSmbDashboardPayload(
     recentActivity: activity,
     upcomingEvents,
     needsAttention: buildNeedsAttention(onboarding, now),
+    needsSummary,
     openJobs: groupOpenJobsByDepartmentLocation(
       rowsOrEmpty<{ department: string | null; facility_name: string | null; location: string | null }>(
         "job_requisitions:open",

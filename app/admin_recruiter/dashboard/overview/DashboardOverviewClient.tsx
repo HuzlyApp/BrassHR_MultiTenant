@@ -10,6 +10,8 @@ import { useState, type ReactNode } from "react";
 import BrandedSvgIcon from "@/app/components/BrandedSvgIcon";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import SmbDashboardClient from "./SmbDashboardClient";
+import { NeedsAttentionLinks } from "./NeedsAttentionLinks";
+import type { DashboardNeedsSummary } from "@/lib/dashboard/needs-attention-widget";
 import { editionTerms } from "@/lib/tenant/edition-terminology";
 
 type StatMetric = {
@@ -51,6 +53,7 @@ export type DashboardOverviewData = {
     hired: StatMetric;
   };
   needsAttention?: AttentionItem[];
+  needsSummary?: DashboardNeedsSummary;
   jobsByClient?: JobByClientItem[];
 };
 
@@ -274,15 +277,31 @@ function SkeletonRows({ count, height }: { count: number; height: string }) {
   );
 }
 
-function NeedsAttentionPanel({ loading, items }: { loading: boolean; items: AttentionItem[] }) {
+function NeedsAttentionPanel({
+  loading,
+  items,
+  needsSummary,
+  isSmb,
+}: {
+  loading: boolean;
+  items: AttentionItem[];
+  needsSummary?: DashboardNeedsSummary;
+  isSmb: boolean;
+}) {
   return (
     <section className={`${PANEL_CLASS} flex flex-col`}>
       <div className={PANEL_HEADER_CLASS}>
         <h2 className={PANEL_TITLE_CLASS}>Needs Attention</h2>
-        <Link prefetch={false} href="/admin_recruiter/new" className={VIEW_ALL_CLASS}>
-          View All
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link prefetch={false} href="/admin_recruiter/notifications" className={VIEW_ALL_CLASS}>
+            Activity log
+          </Link>
+          <Link prefetch={false} href="/admin_recruiter/new" className={VIEW_ALL_CLASS}>
+            View All
+          </Link>
+        </div>
       </div>
+      <NeedsAttentionLinks summary={needsSummary} loading={loading} isSmb={isSmb} />
       {loading ? (
         <SkeletonRows count={5} height="h-[54px]" />
       ) : items.length === 0 ? (
@@ -524,10 +543,10 @@ function StaffingDashboardOverview({initialData}: {initialData?: DashboardOvervi
       </div>
 
       {isSmb ? (
-        <NeedsAttentionPanel loading={loading} items={data?.needsAttention ?? []} />
+        <NeedsAttentionPanel loading={loading} items={data?.needsAttention ?? []} needsSummary={data?.needsSummary} isSmb={isSmb} />
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,600fr)_minmax(0,484fr)]">
-          <NeedsAttentionPanel loading={loading} items={data?.needsAttention ?? []} />
+          <NeedsAttentionPanel loading={loading} items={data?.needsAttention ?? []} needsSummary={data?.needsSummary} isSmb={isSmb} />
           <JobsByClientPanel loading={loading} items={data?.jobsByClient ?? []} />
         </div>
       )}

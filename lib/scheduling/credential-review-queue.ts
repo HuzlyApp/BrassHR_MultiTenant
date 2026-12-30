@@ -1,5 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ScheduleLocationScope } from "./schedule-manager-scope";
+import {
+  assertWorkerInScheduleScope,
+  resolveScopedWorkerIds,
+  type ScheduleLocationScope,
+} from "./schedule-manager-scope";
 import {
   notifyWorkersMultiChannel,
   WORKER_DOCUMENTS_PORTAL_LINK,
@@ -47,7 +51,7 @@ export async function listPendingSchedulingCredentialReviews(
     .eq("tenant_id", tenantId)
     .in("status", ["uploaded", "under_review"])
     .order("updated_at", { ascending: true })
-    .limit(100);
+    .limit(managerScope?.isScoped ? 500 : 100);
 
   if (credError) {
     if (isMissingCredentialsTableError(credError)) return [];
@@ -96,27 +100,20 @@ export async function listPendingSchedulingCredentialReviews(
       .map((w) => [String(w.candidate_id), w]),
   );
 
-  let allowedEmpIds: Set<string> | null = null;
-  if (managerScope?.isScoped && managerScope.facilityIds.length > 0 && empByCandId.size > 0) {
-    const empIds = Array.from(empByCandId.values()).map((w) => w.id);
-    const { data: scopedShifts } = await supabase
-      .from("employee_schedule_shifts")
-      .select("worker_id")
-      .eq("tenant_id", tenantId)
-      .in("facility_id", managerScope.facilityIds)
-      .in("worker_id", empIds);
-    allowedEmpIds = new Set(
-      ((scopedShifts ?? []) as Array<{ worker_id?: string | null }>)
-        .map((r) => r.worker_id)
-        .filter((v): v is string => Boolean(v)),
-    );
-  }
+  const scopedWorkers =
+    managerScope?.isScoped
+      ? await resolveScopedWorkerIds(supabase, tenantId, managerScope)
+      : null;
 
   const items: PendingCredentialReviewItem[] = [];
   for (const row of rows) {
     const cand = candById.get(row.worker_id);
     const emp = empByCandId.get(row.worker_id);
-    if (allowedEmpIds && emp && !allowedEmpIds.has(emp.id)) {
+    if (
+      scopedWorkers &&
+      !scopedWorkers.candidateWorkerIds.has(row.worker_id) &&
+      !(emp && scopedWorkers.employmentWorkerIds.has(emp.id))
+    ) {
       continue;
     }
     const workerName =
@@ -141,7 +138,7 @@ export async function listPendingSchedulingCredentialReviews(
     });
   }
 
-  return items;
+  return items.slice(0, 100);
 }
 
 export async function reviewSchedulingCredential(
@@ -153,6 +150,7 @@ export async function reviewSchedulingCredential(
     decision: "approved" | "needs_revision";
     reason?: string | null;
   },
+  managerScope?: ScheduleLocationScope,
 ): Promise<{ id: string; status: "approved" | "needs_revision"; reviewNotes: string | null; reviewedAt: string }> {
   const cleanReason = input.reason?.trim() ? input.reason.trim().slice(0, 500) : null;
   if (cleanReason && /<\/?[a-z][^>]*>/i.test(cleanReason)) {
@@ -172,6 +170,16 @@ export async function reviewSchedulingCredential(
   if (fetchError) throw fetchError;
   if (!existing) {
     throw new SchedulingError("Credential submission not found.", "NOT_FOUND", 404);
+  }
+
+  if (managerScope?.isScoped) {
+    await assertWorkerInScheduleScope(
+      supabase,
+      tenantId,
+      managerScope,
+      String((existing as { worker_id: string }).worker_id),
+      { requirePositiveMatch: true },
+    );
   }
 
   const nowIso = new Date().toISOString();

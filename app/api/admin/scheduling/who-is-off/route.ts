@@ -4,7 +4,11 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { tenantTimeOffQuery, loadScheduledTimeOff } from "@/lib/scheduling/time-off-service";
-import { isFacilityAllowedByScope, resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
+import {
+  isFacilityAllowedByScope,
+  resolveScheduleManagerScope,
+  resolveScopedWorkerIds,
+} from "@/lib/scheduling/schedule-manager-scope";
 
 export const runtime = "nodejs";
 
@@ -198,6 +202,10 @@ export async function GET(req: NextRequest) {
       return { id, name };
     });
 
+    const scopedWorkers = managerScope.isScoped
+      ? await resolveScopedWorkerIds(supabase, scope.tenantId, managerScope)
+      : null;
+
     const approvedRows = (timeOffData ?? []) as TimeOffRow[];
     const scheduledRows = scheduledTimeOff.filter((shift) => !approvedRows.some((leave) =>
       leave.worker_id === shift.worker_id && leave.off_type === shift.off_type &&
@@ -237,8 +245,16 @@ export async function GET(req: NextRequest) {
         };
       })
       .filter((record) => {
-        if (managerScope.isScoped && record.facilityId && !isFacilityAllowedByScope(managerScope, record.facilityId)) {
-          return false;
+        if (managerScope.isScoped) {
+          if (record.facilityId) {
+            if (!isFacilityAllowedByScope(managerScope, record.facilityId)) return false;
+          } else if (
+            scopedWorkers &&
+            !scopedWorkers.candidateWorkerIds.has(record.workerId) &&
+            !scopedWorkers.employmentWorkerIds.has(record.workerId)
+          ) {
+            return false;
+          }
         }
         if (!q) return true;
         return record.name.toLowerCase().includes(q) || record.jobRole.toLowerCase().includes(q);
@@ -488,6 +504,34 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    let pendingRequests: unknown[] = [];
+    if (!(managerScope.isScoped && managerScope.facilityIds.length === 0 && managerScope.clientIds.length === 0)) {
+      let pendingQuery = supabase
+        .from("worker_requests")
+        .select("id, worker_id, request_type, status, start_date, end_date, reason, notes, off_type, facility_id, created_at, worker:workers!worker_id(first_name, last_name)")
+        .eq("tenant_id", scope.tenantId)
+        .eq("request_type", "time_off")
+        .eq("status", "pending")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (managerScope.isScoped) {
+        const pendingWorkers = scopedWorkers ?? (await resolveScopedWorkerIds(supabase, scope.tenantId, managerScope));
+        const workerIds = pendingWorkers
+          ? Array.from(new Set([...pendingWorkers.candidateWorkerIds, ...pendingWorkers.employmentWorkerIds]))
+          : [];
+        if (workerIds.length === 0) {
+          pendingRequests = [];
+        } else {
+          pendingQuery = pendingQuery.in("worker_id", workerIds);
+          const pendingRes = await pendingQuery;
+          pendingRequests = pendingRes.error ? [] : pendingRes.data ?? [];
+        }
+      } else {
+        const pendingRes = await pendingQuery;
+        pendingRequests = pendingRes.error ? [] : pendingRes.data ?? [];
+      }
+    }
+
     return NextResponse.json({
       records: pageRecords,
       total,
@@ -496,6 +540,7 @@ export async function GET(req: NextRequest) {
       totalPages: Math.ceil(total / limit) || 1,
       facilities,
       offTypes: OFF_TYPES,
+      pendingRequests,
     });
   } catch (err) {
     console.error("[who-is-off GET]", err);

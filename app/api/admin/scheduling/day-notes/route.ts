@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import {
+  assertFacilityInScope,
+  isFacilityAllowedByScope,
+  resolveScheduleManagerScope,
+} from "@/lib/scheduling/schedule-manager-scope";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 
 export const runtime = "nodejs";
@@ -77,6 +83,11 @@ export async function GET(req: NextRequest) {
       if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
     }
 
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (facilityId) {
+      assertFacilityInScope(managerScope, facilityId);
+    }
+
     let query = supabase
       .from("schedule_day_notes")
       .select("id, tenant_id, note_date, facility_id, note_text, created_by, created_at, updated_at")
@@ -98,11 +109,18 @@ export async function GET(req: NextRequest) {
       throw error;
     }
 
+    const rows = ((data ?? []) as DayNoteRow[]).filter((row) =>
+      !managerScope.isScoped || row.facility_id === null || isFacilityAllowedByScope(managerScope, row.facility_id),
+    );
+
     return NextResponse.json({
-      notes: ((data ?? []) as DayNoteRow[]).map(mapDayNote),
+      notes: rows.map(mapDayNote),
     });
   } catch (err) {
     console.error("[admin/scheduling/day-notes GET]", err);
+    if (err instanceof SchedulingError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+    }
     return NextResponse.json({ error: "Failed to load day notes." }, { status: 500 });
   }
 }
@@ -145,6 +163,19 @@ export async function POST(req: NextRequest) {
       facilityId = check.value;
     }
 
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (managerScope.isScoped) {
+      if (facilityId) {
+        assertFacilityInScope(managerScope, facilityId);
+      } else if (managerScope.facilityIds.length === 0) {
+        assertFacilityInScope(managerScope, null);
+      } else if (managerScope.facilityIds.length === 1) {
+        facilityId = managerScope.facilityIds[0];
+      } else {
+        throw new SchedulingError("Select an assigned location for this day note.", "FORBIDDEN", 403);
+      }
+    }
+
     const { data, error } = await supabase
       .from("schedule_day_notes")
       .insert({
@@ -173,6 +204,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ note: mapDayNote(data as DayNoteRow) }, { status: 201 });
   } catch (err) {
     console.error("[admin/scheduling/day-notes POST]", err);
+    if (err instanceof SchedulingError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+    }
     return NextResponse.json({ error: "Failed to save day note." }, { status: 500 });
   }
 }
@@ -196,6 +230,35 @@ export async function DELETE(req: NextRequest) {
     const supabase = createServiceRoleClient();
     if (!supabase) {
       return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
+    }
+
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (managerScope.isScoped) {
+      const { data: existing, error: lookupError } = await supabase
+        .from("schedule_day_notes")
+        .select("id, facility_id, created_by")
+        .eq("id", idCheck.value)
+        .eq("tenant_id", scope.tenantId)
+        .maybeSingle();
+      if (lookupError) {
+        if (isMissingNotesTableError(lookupError)) {
+          return NextResponse.json({ error: "Day notes table is not migrated yet." }, { status: 503 });
+        }
+        throw lookupError;
+      }
+      if (!existing) {
+        return NextResponse.json({ error: "Note not found." }, { status: 404 });
+      }
+      const existingRow = existing as { facility_id?: string | null; created_by?: string | null };
+      if (existingRow.facility_id) {
+        assertFacilityInScope(managerScope, existingRow.facility_id);
+      } else if (existingRow.created_by !== auth.authUser.id) {
+        throw new SchedulingError(
+          "Global day notes can only be deleted by their author or an Admin.",
+          "FORBIDDEN",
+          403,
+        );
+      }
     }
 
     const { data, error } = await supabase
@@ -222,6 +285,9 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ deleted: true });
   } catch (err) {
     console.error("[admin/scheduling/day-notes DELETE]", err);
+    if (err instanceof SchedulingError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+    }
     return NextResponse.json({ error: "Failed to delete day note." }, { status: 500 });
   }
 }

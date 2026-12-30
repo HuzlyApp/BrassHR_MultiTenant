@@ -62,6 +62,14 @@ const AccountSettingsBillingPanel = dynamic(
   () => import("@/app/admin_recruiter/account/components/AccountSettingsBillingPanel"),
   { loading: SettingsPanelFallback }
 );
+const CredentialTypesPanel = dynamic(
+  () => import("@/app/admin_recruiter/settings/CredentialTypesPanel"),
+  { loading: SettingsPanelFallback }
+);
+const SchedulingRulesPanel = dynamic(
+  () => import("@/app/admin_recruiter/settings/SchedulingRulesPanel"),
+  { loading: SettingsPanelFallback }
+);
 function resourceKeyForSection(section: SettingsSectionSlug): string {
   switch (section) {
     case "company-profile":
@@ -77,6 +85,8 @@ function resourceKeyForSection(section: SettingsSectionSlug): string {
     case "profession":
     case "assessment":
     case "statuses":
+    case "credential-types":
+    case "scheduling-rules":
       return "settings_company";
     case "templates":
       return "settings_templates";
@@ -180,6 +190,8 @@ function resourceKeyForSection(section: SettingsSectionSlug): string {
             </Suspense>
           ) : null}
           {section === "statuses" ? <CandidateStatusesPanel /> : null}
+          {section === "credential-types" ? <CredentialTypesPanel canEdit={canEdit} /> : null}
+          {section === "scheduling-rules" ? <SchedulingRulesPanel /> : null}
         </fieldset>
       )}
     </div>

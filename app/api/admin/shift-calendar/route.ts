@@ -3,7 +3,9 @@ import { requireStaffApiSession } from "@/lib/auth/api-session";
 import { resolveStaffTenantScope } from "@/lib/auth/staff-tenant-scope";
 import { loadShiftCalendarForTenant } from "@/lib/shifts/shift-calendar-service";
 import { createTenantShift, type CreateShiftInput } from "@/lib/shifts/shift-management-service";
+import { assertFacilityInScope, resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
 import { SmbLocationScheduleGateError } from "@/lib/scheduling/smb-location-gate";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const runtime = "nodejs";
@@ -50,11 +52,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable. Please try again later." }, { status: 503 });
     }
 
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
     const data = await loadShiftCalendarForTenant(
       supabase,
       scope.tenantId,
       startCheck.value,
-      endCheck.value
+      endCheck.value,
+      managerScope.isScoped ? managerScope.facilityIds : null,
     );
 
     return NextResponse.json(data);
@@ -90,10 +94,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Start date is required." }, { status: 400 });
     }
 
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    if (managerScope.isScoped) {
+      assertFacilityInScope(managerScope, body.facilityId);
+    }
+
     const result = await createTenantShift(supabase, scope.tenantId, body);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     console.error("[admin/shift-calendar POST]", err);
+    if (err instanceof SchedulingError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+    }
     if (err instanceof SmbLocationScheduleGateError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
     }

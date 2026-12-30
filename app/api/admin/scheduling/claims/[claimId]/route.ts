@@ -47,11 +47,11 @@ async function handleReview(
         .eq("tenant_id", scope.tenantId)
         .eq("id", parsedId.value)
         .maybeSingle();
-      if ((claimRow as { shift_id?: string | null } | null)?.shift_id) {
-        await assertShiftIdsInScope(supabase, scope.tenantId, managerScope, [
-          String((claimRow as { shift_id: string }).shift_id),
-        ]);
+      const shiftId = (claimRow as { shift_id?: string | null } | null)?.shift_id;
+      if (!shiftId) {
+        throw new SchedulingError("This claim is outside your assigned scope.", "FORBIDDEN", 403);
       }
+      await assertShiftIdsInScope(supabase, scope.tenantId, managerScope, [String(shiftId)]);
     }
 
     const result = await reviewShiftClaim(

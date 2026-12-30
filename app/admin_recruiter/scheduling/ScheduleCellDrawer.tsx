@@ -72,8 +72,11 @@ type ScheduleCellDrawerProps = {
   siteLabel: string;
   isSmb?: boolean;
   canViewBilling?: boolean;
+  canOverrideCredentials?: boolean;
   facilityClientId?: string | null;
   requiredCredentials?: PositionRequiredCredential[];
+  requireApprovedCredentials?: boolean;
+  availabilityFeedsAutoFill?: boolean;
   busy?: boolean;
   onClose: () => void;
   onAddShift: () => void;
@@ -139,8 +142,11 @@ export default function ScheduleCellDrawer({
   availability = [],
   siteLabel,
   isSmb = false,
+  canOverrideCredentials = false,
   facilityClientId = null,
   requiredCredentials = [],
+  requireApprovedCredentials = true,
+  availabilityFeedsAutoFill = true,
   busy = false,
   onClose,
   onAddShift,
@@ -225,8 +231,10 @@ export default function ScheduleCellDrawer({
       isSmb,
       facilityClientId,
       requiredCredentials,
+      requireApprovedCredentials,
+      availabilityFeedsAutoFill,
     });
-  }, [activeShift, findOpen, employees, allShifts, offRecords, availability, isSmb, facilityClientId, requiredCredentials]);
+  }, [activeShift, findOpen, employees, allShifts, offRecords, availability, isSmb, facilityClientId, requiredCredentials, requireApprovedCredentials, availabilityFeedsAutoFill]);
 
   useEffect(() => {
     if (!activeShift || !findOpen) {
@@ -1005,23 +1013,35 @@ export default function ScheduleCellDrawer({
                               {match.score}
                             </span>
                             {match.requiresOverride ? (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                title={`Override ${!match.credentialOk ? match.credentialLabel : match.qualificationLabel} & assign`}
-                                onClick={() =>
-                                  void onAssignWorker(activeShift, match.employee.id, {
-                                    credentialOverride: true,
-                                    credentialOverrideReason: !match.credentialOk
-                                      ? `Override: ${match.credentialLabel}`
-                                      : `Override: ${match.qualificationLabel}`,
-                                  })
-                                }
-                                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-[7px] border border-[#F59E0B] bg-[#FFFBEB] px-2 text-[11px] font-semibold text-[#B45309] transition hover:bg-[#FEF3C7] disabled:opacity-50"
-                              >
-                                <ShieldAlert className="h-3 w-3" aria-hidden />
-                                Override
-                              </button>
+                              canOverrideCredentials ? (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  title={`Override ${!match.credentialOk ? match.credentialLabel : match.qualificationLabel} & assign`}
+                                  onClick={() =>
+                                    void onAssignWorker(activeShift, match.employee.id, {
+                                      credentialOverride: true,
+                                      credentialOverrideReason: !match.credentialOk
+                                        ? `Override: ${match.credentialLabel}`
+                                        : `Override: ${match.qualificationLabel}`,
+                                    })
+                                  }
+                                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-[7px] border border-[#F59E0B] bg-[#FFFBEB] px-2 text-[11px] font-semibold text-[#B45309] transition hover:bg-[#FEF3C7] disabled:opacity-50"
+                                >
+                                  <ShieldAlert className="h-3 w-3" aria-hidden />
+                                  Override
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled
+                                  title="Only an Admin can override credential or clearance blocks."
+                                  className="inline-flex h-7 shrink-0 cursor-not-allowed items-center gap-1 rounded-[7px] border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[11px] font-semibold text-[#64748B]"
+                                >
+                                  <Lock className="h-3 w-3" aria-hidden />
+                                  Admin override
+                                </button>
+                              )
                             ) : (
                               <button
                                 type="button"

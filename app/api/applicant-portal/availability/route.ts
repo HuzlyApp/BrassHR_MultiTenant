@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireApprovedApplicant } from "@/lib/applicant-portal/request";
 import { resolveEmploymentWorkerId } from "@/lib/applicant-portal/employment-worker";
 import { loadWorkerAvailability, saveWorkerAvailability, type AvailabilityDateInput } from "@/lib/scheduling/schedule-admin-service";
+import { loadTenantSchedulingRules } from "@/lib/scheduling/scheduling-rules";
 import type { ScheduleAvailabilityDay } from "@/lib/scheduling/employee-schedule";
 
 export const runtime = "nodejs";
@@ -26,6 +27,17 @@ export async function PUT(req: NextRequest) {
     if (ctx instanceof NextResponse) return ctx;
     const workerId = await resolveEmploymentWorkerId(ctx.supabase, ctx.applicant.tenant_id, ctx.applicant.id);
     if (!workerId) return NextResponse.json({ error: "No employment record is linked to this account." }, { status: 404 });
+    const rules = await loadTenantSchedulingRules(ctx.supabase, ctx.applicant.tenant_id);
+    if (!rules.availabilityChangesImmediate) {
+      return NextResponse.json(
+        {
+          error:
+            "Availability changes need scheduler approval for this organization. Ask your manager to update availability.",
+          code: "AVAILABILITY_APPROVAL_REQUIRED",
+        },
+        { status: 409 },
+      );
+    }
     const current = await loadWorkerAvailability(ctx.supabase, ctx.applicant.tenant_id, workerId);
     const body = (await req.json().catch(() => ({}))) as {
       days?: ScheduleAvailabilityDay[];

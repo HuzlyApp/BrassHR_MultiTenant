@@ -40,6 +40,8 @@ import type {
   SmbEventKind,
   SmbGoalStatus,
 } from "@/lib/dashboard/smb-dashboard";
+import type { DashboardNeedsSummary } from "@/lib/dashboard/needs-attention-widget";
+import { NeedsAttentionLinks } from "./NeedsAttentionLinks";
 
 const SHIFTS_ROUTE = "/admin_recruiter/calendar/shifts";
 const REQUESTS_ROUTE = "/admin_recruiter/scheduling/requests";
@@ -428,16 +430,30 @@ function QuickActionsPanel() {
   );
 }
 
-/** FSD H3: people waiting on onboarding. */
-function NeedsAttentionPanel({ items, loading }: { items: SmbDashboardPayload["needsAttention"]; loading: boolean }) {
+/** FSD H3: people waiting on onboarding + Needs attention widget links. */
+function NeedsAttentionPanel({
+  items,
+  needsSummary,
+  loading,
+}: {
+  items: SmbDashboardPayload["needsAttention"];
+  needsSummary?: DashboardNeedsSummary;
+  loading: boolean;
+}) {
   return (
     <section className={PANEL_CLASS}>
       <div className={PANEL_HEADER_CLASS}>
         <h2 className={PANEL_TITLE_CLASS}>Needs Attention</h2>
-        <Link href="/admin_recruiter/applications" className={PANEL_LINK_CLASS}>
-          View All <ArrowRight className="size-3" aria-hidden />
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href="/admin_recruiter/notifications" className={PANEL_LINK_CLASS}>
+            Activity log
+          </Link>
+          <Link href="/admin_recruiter/applications" className={PANEL_LINK_CLASS}>
+            View All <ArrowRight className="size-3" aria-hidden />
+          </Link>
+        </div>
       </div>
+      <NeedsAttentionLinks summary={needsSummary} loading={loading} isSmb />
       {loading ? (
         <SkeletonList count={5} />
       ) : items.length === 0 ? (
@@ -702,7 +718,7 @@ function UpcomingEventsPanel({ items, loading }: { items: SmbDashboardPayload["u
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <NeedsAttentionPanel items={data?.needsAttention ?? []} loading={loading} />
+        <NeedsAttentionPanel items={data?.needsAttention ?? []} needsSummary={data?.needsSummary} loading={loading} />
         <OpenJobsPanel items={data?.openJobs ?? []} loading={loading} />
       </div>
     </div>

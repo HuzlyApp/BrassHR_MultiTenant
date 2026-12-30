@@ -91,6 +91,7 @@ export function evaluateWorkerEligibilityForShift(input: {
   facilityClientId?: string | null;
   requiredCredentials?: ReadonlyArray<PositionRequiredCredential>;
   configuredTargetHasClearances?: boolean;
+  requireApprovedCredentials?: boolean;
 }): WorkerEligibilityEvaluation {
   const {
     employee,
@@ -99,6 +100,7 @@ export function evaluateWorkerEligibilityForShift(input: {
     facilityClientId = null,
     requiredCredentials = [],
     configuredTargetHasClearances = false,
+    requireApprovedCredentials = true,
   } = input;
 
   const quals = employee.qualifications;
@@ -140,16 +142,17 @@ export function evaluateWorkerEligibilityForShift(input: {
   const matchedReqs = requiredCredentialsForShift(shift, requiredCredentials);
   const approvedNames = employee.credentials?.approvedNames ?? [];
   const expiredNames = employee.credentials?.expiredNames ?? [];
+  const pendingNames = employee.credentials?.pendingNames ?? [];
   const missingCredentials: string[] = [];
   const expiredCredentials: string[] = [];
 
   for (const req of matchedReqs) {
     if (workerHasCredential(approvedNames, req.credentialName)) continue;
     if (workerHasExpiredCredential(expiredNames, req.credentialName)) {
-      expiredCredentials.push(req.credentialName);
-    } else if (req.isMandatory) {
-      missingCredentials.push(req.credentialName);
-    } else {
+      if (req.isMandatory) expiredCredentials.push(req.credentialName);
+      continue;
+    }
+    if (req.isMandatory) {
       missingCredentials.push(req.credentialName);
     }
   }
@@ -159,9 +162,11 @@ export function evaluateWorkerEligibilityForShift(input: {
       req.isMandatory &&
       !workerHasCredential(approvedNames, req.credentialName),
   );
-  const credentialOk = missingCredentials.length === 0 && expiredCredentials.length === 0;
+  const credentialOk =
+    !requireApprovedCredentials ||
+    (missingCredentials.length === 0 && expiredCredentials.length === 0);
   const requiresOverride =
-    mandatoryFailed ||
+    (requireApprovedCredentials && mandatoryFailed) ||
     qualificationStatus === "revoked" ||
     qualificationStatus === "missing" ||
     qualificationStatus === "pending";
@@ -172,8 +177,15 @@ export function evaluateWorkerEligibilityForShift(input: {
       credentialLabel = `Verified (${matchedReqs.length})`;
     } else if (expiredCredentials.length > 0) {
       credentialLabel = `Expired: ${expiredCredentials.join(", ")}`;
-    } else {
+    } else if (missingCredentials.length > 0) {
       credentialLabel = `Missing: ${missingCredentials.join(", ")}`;
+    } else {
+      const pendingRequired = matchedReqs
+        .filter((req) => workerHasCredential(pendingNames, req.credentialName))
+        .map((req) => req.credentialName);
+      credentialLabel = pendingRequired.length
+        ? `Pending: ${pendingRequired.join(", ")}`
+        : `Verified (${matchedReqs.length})`;
     }
   }
 
