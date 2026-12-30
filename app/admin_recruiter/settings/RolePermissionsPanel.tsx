@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { ListPaginationFooter } from "@/app/admin_recruiter/components/ListPaginationControls";
 
 type Grant = { resourceKey: string; canView: boolean; canEdit: boolean; canDelete: boolean };
 
@@ -48,7 +49,7 @@ const ROLE_VISUALS: RoleVisual[] = [
   { typeLabel: "Custom", tint: "rgba(100,116,139,0.15)", color: "#64748b", icon: "gear", iconWidth: 14, iconHeight: 14 },
 ];
 
-const PAGE_SIZES = [6, 10, 20] as const;
+const PAGE_SIZES = [6, 10, 20, 50] as const;
 
 /** Exported for unit tests — User Type must not label non-admin custom roles as Admin. */
 export function visualForRole(role: RoleRow, _index = 0): RoleVisual {
@@ -81,12 +82,6 @@ export function visualForRole(role: RoleRow, _index = 0): RoleVisual {
 
   // Never cycle into Admin for non-admin roles.
   return ROLE_VISUALS[5];
-}
-
-function pageNumbers(current: number, total: number): number[] {
-  if (total <= 5) return Array.from({ length: total }, (_, index) => index + 1);
-  const start = Math.max(1, Math.min(current - 2, total - 4));
-  return Array.from({ length: 5 }, (_, index) => start + index);
 }
 
 export default function RolePermissionsPanel({ canEdit, initialRoles = null }: { canEdit: boolean; canDelete: boolean; initialRoles?: RoleRow[] | null }) {
@@ -156,7 +151,7 @@ export default function RolePermissionsPanel({ canEdit, initialRoles = null }: {
 
   return (
     <section
-      className="flex flex-col gap-6"
+      className="flex min-w-0 flex-col gap-6"
       style={{ fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif" }}
     >
       <div className="flex sm:justify-end">
@@ -320,78 +315,19 @@ export default function RolePermissionsPanel({ canEdit, initialRoles = null }: {
             </div>
           </div>
         </div>
-        <div className="mt-px flex flex-col gap-3 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="flex items-center gap-1 text-xs leading-4 whitespace-nowrap">
-            <span className="font-normal text-[#6B7280]">Showing</span>
-            <span className="font-semibold text-[#374151]">{loading ? 0 : visibleRoles.length}</span>
-            <span className="font-normal text-[#6B7280]">of</span>
-            <span className="font-semibold text-[#374151]">{loading ? 0 : filteredRoles.length}</span>
-            <span className="font-normal text-[#6B7280]">results</span>
-          </p>
-          <div className="flex items-center gap-3.5">
-            <label className="flex items-center gap-1.5 text-xs font-normal leading-4 text-[#374151]">
-              Show
-              <span className="relative">
-                <select
-                  value={pageSize}
-                  onChange={(event) => setPageSize(Number(event.target.value) as (typeof PAGE_SIZES)[number])}
-                  aria-label="Rows per page"
-                  className="h-[28px] w-[49px] appearance-none rounded-lg border border-[#CBD5E1] bg-white py-1.5 pl-2 pr-5 text-xs leading-4 text-[#374151] outline-none"
-                >
-                  {PAGE_SIZES.map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
-                  ))}
-                </select>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={ROLE_ICONS.chevron}
-                  width={16}
-                  height={16}
-                  alt=""
-                  className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2"
-                />
-              </span>
-            </label>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setPage(currentPage - 1)}
-                disabled={currentPage <= 1}
-                className={`rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-normal leading-4 ${
-                  currentPage <= 1 ? "text-[#94A3B8]" : "text-[#374151]"
-                }`}
-              >
-                Previous
-              </button>
-              {pageNumbers(currentPage, pageCount).map((number) => (
-                <button
-                  key={number}
-                  type="button"
-                  onClick={() => setPage(number)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-normal leading-4 ${
-                    number === currentPage
-                      ? "bg-[#001A46] text-white"
-                      : "border border-[#CBD5E1] bg-white text-[#374151]"
-                  }`}
-                >
-                  {number}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setPage(currentPage + 1)}
-                disabled={currentPage >= pageCount}
-                className={`rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-normal leading-4 ${
-                  currentPage >= pageCount ? "text-[#94A3B8]" : "text-[#374151]"
-                }`}
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        </div>
+        <ListPaginationFooter
+          currentPage={currentPage}
+          pageSize={pageSize}
+          pageSizeOptions={[...PAGE_SIZES]}
+          totalItems={loading ? 0 : filteredRoles.length}
+          visibleCount={loading ? 0 : visibleRoles.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size as (typeof PAGE_SIZES)[number]);
+            setPage(1);
+          }}
+          className="mt-px bg-white px-4 py-3 sm:px-5"
+        />
       </div>
     </section>
   );

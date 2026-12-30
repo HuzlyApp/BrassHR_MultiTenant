@@ -302,3 +302,62 @@ export function ListPaginationShowLabel({
     </label>
   );
 }
+
+/**
+ * Shared table footer matching list pages ("Showing 1–10 of 63 results", Show selector, Previous / numbered pages / Next).
+ */
+export function ListPaginationFooter({
+  currentPage,
+  pageSize,
+  pageSizeOptions,
+  totalItems,
+  visibleCount,
+  onPageChange,
+  onPageSizeChange,
+  activeStyle,
+  className = "border-t border-[#E5E7EB] px-4 py-3",
+}: {
+  currentPage: number;
+  pageSize: number;
+  pageSizeOptions: number[];
+  totalItems: number;
+  visibleCount: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+  activeStyle?: CSSProperties;
+  className?: string;
+}): ReactNode {
+  const safeTotal = Math.max(0, totalItems);
+  const totalPages = Math.max(1, Math.ceil(safeTotal / Math.max(1, pageSize)));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const pageStart = safeTotal === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const pageEnd = safeTotal === 0 ? 0 : Math.min(safePage * pageSize, safeTotal);
+
+  return (
+    <div className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${className}`}>
+      <p className="min-w-0 text-xs font-medium text-[#64748B]">
+        Showing{" "}
+        <span className="font-semibold text-[#0F172A]">
+          {safeTotal === 0 || visibleCount === 0 ? "0" : `${pageStart}–${pageEnd}`}
+        </span>{" "}
+        of <span className="font-semibold text-[#0F172A]">{safeTotal}</span> results
+      </p>
+
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 sm:justify-end">
+        <ListPaginationShowLabel
+          pageSize={pageSize}
+          options={pageSizeOptions}
+          onPageSizeChange={onPageSizeChange}
+        />
+        <div className="flex min-w-0 max-w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch] sm:overflow-visible">
+          <ListPaginationControls
+            currentPage={safePage}
+            totalPages={totalPages}
+            onPageChange={onPageChange}
+            activeStyle={activeStyle}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
