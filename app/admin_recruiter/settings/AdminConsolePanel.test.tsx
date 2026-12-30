@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AdminConsolePanel from "@/app/admin_recruiter/settings/AdminConsolePanel";
 import type { StaffDirectoryRow } from "@/lib/admin/staff-directory-types";
@@ -339,14 +339,71 @@ describe("AdminConsolePanel resend invitation", () => {
     fireEvent.change(screen.getByLabelText("Email address"), {target: {value: "new@clinic.org"}});
     expect(screen.getByRole("button", {name: "Send invitation"})).toBeEnabled();
   });
+
+  it("displays range-based pagination and supports page size and page navigation", async () => {
+    const manyAdmins: StaffDirectoryRow[] = Array.from({ length: 12 }, (_, index) => ({
+      ...activeMember,
+      id: `member:admin-${index + 1}`,
+      userId: `admin-${index + 1}`,
+      firstName: `Admin${index + 1}`,
+      lastName: "User",
+      name: `Admin${index + 1} User`,
+      email: `admin${index + 1}@example.com`,
+      role: "admin",
+      roleLabel: "Admin",
+    }));
+
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        users: manyAdmins,
+        roles: [{ key: "admin", label: "Admin", isAdmin: true }],
+      }),
+    } as Response);
+
+    render(<AdminConsolePanel />);
+    expect(await screen.findByText("Admin1 User")).toBeInTheDocument();
+    expect(
+      screen.getByText((_, node) => node?.tagName === "P" && node.textContent === "Showing 1–10 of 12 results")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Show/ }));
+    fireEvent.click(within(await screen.findByRole("option", { name: "5" })).getByRole("button"));
+    expect(
+      screen.getByText((_, node) => node?.tagName === "P" && node.textContent === "Showing 1–5 of 12 results")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Admin6 User")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Next/i }));
+    expect(
+      screen.getByText((_, node) => node?.tagName === "P" && node.textContent === "Showing 6–10 of 12 results")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Admin6 User")).toBeInTheDocument();
+  });
 });
 
 it("exposes the invite form as a named dialog and closes it with Escape", async () => {
-  render(<AdminConsolePanel />);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Invite User" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "Invite User" }));
-  const dialog = screen.getByRole("dialog", { name: "Invite User" });
-  expect(dialog).toHaveAttribute("aria-modal", "true");
-  fireEvent.keyDown(dialog, { key: "Escape" });
-  expect(screen.queryByRole("dialog", { name: "Invite User" })).not.toBeInTheDocument();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        users: [activeMember],
+        roles: [{ key: "admin", label: "Admin", isAdmin: true }],
+      }),
+    }))
+  );
+  try {
+    render(<AdminConsolePanel />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Invite User" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Invite User" }));
+    const dialog = screen.getByRole("dialog", { name: "Invite User" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Invite User" })).not.toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -43,6 +43,7 @@ import {
   type ExternalScopeType,
 } from "@/lib/auth/external-users";
 import RolePermissionsPanel, { type RoleRow } from "@/app/admin_recruiter/settings/RolePermissionsPanel";
+import { ListPaginationFooter } from "@/app/admin_recruiter/components/ListPaginationControls";
 import { useSeededTenantEdition } from "@/lib/admin/hooks/use-staff-module-access";
 import FacilityAccessEditor, { type FacilityAccessValue } from "./FacilityAccessEditor";
 
@@ -135,7 +136,7 @@ function ExternalScopePicker({
 
 type ConsoleTab = "admins" | "recruiters" | "roles";
 
-const PAGE_SIZES = [5, 10, 20] as const;
+const PAGE_SIZES = [5, 10, 20, 50] as const;
 const ADMIN_ROLE_KEYS = new Set(["admin", "owner", "god_admin"]);
 
 function inviteEmailValidationMessage(raw: string): string | null {
@@ -180,12 +181,6 @@ function isAdminRole(role: string, options: StaffRoleOption[]): boolean {
   const match = options.find((option) => option.key === role);
   if (match) return match.isAdmin;
   return ADMIN_ROLE_KEYS.has(role.trim().toLowerCase());
-}
-
-function pageNumbers(current: number, total: number): number[] {
-  if (total <= 5) return Array.from({ length: total }, (_, index) => index + 1);
-  const start = Math.max(1, Math.min(current - 2, total - 4));
-  return Array.from({ length: 5 }, (_, index) => start + index);
 }
 
 function ConfirmDialog({
@@ -473,7 +468,7 @@ export default function AdminConsolePanel({
   const [submitting, setSubmitting] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [tab, setTab] = useState<ConsoleTab>(initialTab);
-  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(5);
+  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(10);
   const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<{
     title: string;
@@ -806,7 +801,7 @@ export default function AdminConsolePanel({
 
   return (
     <section
-      className="flex flex-col gap-5"
+      className="flex min-w-0 flex-col gap-5"
       style={{ fontFamily: "var(--font-tenant-branding-inter), Inter, sans-serif" }}
     >
       <div
@@ -1141,84 +1136,19 @@ export default function AdminConsolePanel({
         )}
 
         {!loading ? (
-          <div className="flex flex-col gap-3 border-t border-[#E5E7EB] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="flex items-center gap-1 text-xs leading-4 whitespace-nowrap">
-              <span className="font-normal text-[#6B7280]">Showing</span>
-              <span className="font-semibold text-[#374151]">{visibleUsers.length}</span>
-              <span className="font-normal text-[#6B7280]">of</span>
-              <span className="font-semibold text-[#374151]">{filteredUsers.length}</span>
-              <span className="font-normal text-[#6B7280]">results</span>
-            </p>
-            <div className="flex items-center gap-3.5">
-              <label className="flex items-center gap-1.5 text-xs font-normal leading-4 text-[#374151]">
-                Show
-                <span className="relative">
-                  <select
-                    value={pageSize}
-                    onChange={(event) => {
-                      setPageSize(Number(event.target.value) as (typeof PAGE_SIZES)[number]);
-                      setPage(1);
-                    }}
-                    aria-label="Rows per page"
-                    className="h-7 w-12 appearance-none rounded-lg border border-[#CBD5E1] bg-white py-1.5 pl-2 pr-5 text-xs leading-4 text-[#374151] outline-none"
-                  >
-                    {PAGE_SIZES.map((size) => (
-                      <option key={size} value={size}>
-                        {size}
-                      </option>
-                    ))}
-                  </select>
-                  <img
-                    src="/icons/roles-permissions/chevron-down.svg"
-                    width={16}
-                    height={16}
-                    alt=""
-                    className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2"
-                  />
-                </span>
-              </label>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPage(currentPage - 1)}
-                  disabled={currentPage <= 1}
-                  className={`rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs font-normal leading-4 sm:px-3 ${
-                    currentPage <= 1 ? "text-[#94A3B8]" : "text-[#374151]"
-                  }`}
-                >
-                  Previous
-                </button>
-                {pageNumbers(currentPage, pageCount).map((number) => {
-                  const isActive = number === currentPage;
-                  return (
-                    <button
-                      key={number}
-                      type="button"
-                      onClick={() => setPage(number)}
-                      aria-current={isActive ? "page" : undefined}
-                      className={`rounded-lg px-2.5 py-1.5 text-xs font-normal leading-4 sm:px-3 ${
-                        isActive
-                          ? "bg-[color:var(--brand-secondary,#001A46)] text-white"
-                          : "hidden border border-[#CBD5E1] bg-white text-[#374151] sm:inline-flex"
-                      }`}
-                    >
-                      {number}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => setPage(currentPage + 1)}
-                  disabled={currentPage >= pageCount}
-                  className={`rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs font-normal leading-4 sm:px-3 ${
-                    currentPage >= pageCount ? "text-[#94A3B8]" : "text-[#374151]"
-                  }`}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          </div>
+          <ListPaginationFooter
+            currentPage={currentPage}
+            pageSize={pageSize}
+            pageSizeOptions={[...PAGE_SIZES]}
+            totalItems={filteredUsers.length}
+            visibleCount={visibleUsers.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size as (typeof PAGE_SIZES)[number]);
+              setPage(1);
+            }}
+            className="border-t border-[#E5E7EB] px-4 py-3 sm:px-5"
+          />
         ) : null}
       </div>
       )}

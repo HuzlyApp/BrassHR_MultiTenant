@@ -89,7 +89,8 @@ describe("Admin Settings: SchedulingRulesPanel & CredentialTypesPanel", () => {
 
     fireEvent.change(screen.getByPlaceholderText("e.g. BLS, RN License"), { target: { value: "TB Test" } });
     fireEvent.change(screen.getByPlaceholderText("e.g. RN, LPN, CNA"), { target: { value: "CNA" } });
-    fireEvent.change(screen.getByLabelText("Location scope"), { target: { value: "fac-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Location scope" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Raleigh Care" }));
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     expect(await screen.findByText("TB Test")).toBeInTheDocument();

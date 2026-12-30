@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
+import SettingsSelect from "@/app/admin_recruiter/settings/SettingsSelect";
 import { useScreenFetch, withScreenCache } from "@/lib/caching/screen-cache";
 import type { PositionRequiredCredential } from "@/lib/scheduling/employee-schedule";
 
@@ -137,7 +138,7 @@ function CredentialTypesPanel({ canEdit = true }: { canEdit?: boolean }) {
               value={credentialName}
               onChange={(e) => setCredentialName(e.target.value)}
               placeholder="e.g. BLS, RN License"
-              className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+              className="h-10 w-full rounded-[8px] border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] transition hover:border-[#94A3B8] focus:border-[color:var(--brand-secondary,#012352)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_16%,transparent)]"
             />
           </label>
           <label className="block sm:col-span-3">
@@ -148,7 +149,7 @@ function CredentialTypesPanel({ canEdit = true }: { canEdit?: boolean }) {
               value={positionTitle}
               onChange={(e) => setPositionTitle(e.target.value)}
               placeholder="e.g. RN, LPN, CNA"
-              className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+              className="h-10 w-full rounded-[8px] border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8] transition hover:border-[#94A3B8] focus:border-[color:var(--brand-secondary,#012352)] focus:ring-2 focus:ring-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_16%,transparent)]"
             />
             <datalist id="settings-cred-positions">
               {positions.map((pos) => (
@@ -156,23 +157,26 @@ function CredentialTypesPanel({ canEdit = true }: { canEdit?: boolean }) {
               ))}
             </datalist>
           </label>
-          <label className="block sm:col-span-3">
+          <div className="block sm:col-span-3">
             <span className="mb-1 block text-xs font-semibold text-[#334155]">Location</span>
-            <select
+            <SettingsSelect
               aria-label="Location scope"
               value={facilityId}
-              onChange={(e) => setFacilityId(e.target.value)}
-              className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A]"
-            >
-              <option value="">All locations</option>
-              {facilities.map((facility) => (
-                <option key={facility.id} value={facility.id}>
-                  {facility.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flex items-center justify-between gap-2 sm:col-span-2">
+              onChange={setFacilityId}
+              placeholder="All locations"
+              searchable={facilities.length > 6}
+              searchPlaceholder="Search locations..."
+              triggerClassName="rounded-[8px]"
+              options={[
+                { value: "", label: "All locations" },
+                ...facilities.map((facility) => ({
+                  value: facility.id,
+                  label: facility.name,
+                })),
+              ]}
+            />
+          </div>
+          <div className="flex h-10 items-center justify-between gap-2 sm:col-span-2">
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[#334155]">
               <input
                 type="checkbox"
@@ -185,7 +189,7 @@ function CredentialTypesPanel({ canEdit = true }: { canEdit?: boolean }) {
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[color:var(--brand-primary,#BC8B41)] px-3.5 text-xs font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-[8px] bg-[color:var(--brand-primary,#BC8B41)] px-3.5 text-xs font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden />
               Add
