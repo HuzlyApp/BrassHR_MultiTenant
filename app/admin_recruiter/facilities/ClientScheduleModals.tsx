@@ -1022,7 +1022,7 @@ export function ClientApprovalsDrawer({
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold">Assignments to approve</h2>
+              <h2 className="text-base font-bold !text-white">Assignments to approve</h2>
               <p className="mt-0.5 text-xs text-white/75">
                 Proposed workers for your shifts
                 {autoApproveHours > 0 ? ` · auto-approves after ${autoApproveHours} h` : ""}

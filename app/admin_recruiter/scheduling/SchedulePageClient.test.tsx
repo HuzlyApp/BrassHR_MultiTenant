@@ -125,6 +125,8 @@ describe("schedule form feedback", () => {
     expect(screen.getByRole("switch", { name: "Open shifts only" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("switch", { name: "Open shifts only" }));
     expect(mocks.router.replace).toHaveBeenCalledWith("/admin_recruiter/calendar/shifts?", { scroll: false });
+    expect(await screen.findByRole("dialog", { name: "Open shifts and requests" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Open shifts and requests" })).getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
     expect(screen.getByRole("combobox", { name: "Select employee" })).toHaveValue("");
     expect(screen.getByRole("option", { name: "Open shift (unassigned)" })).toBeInTheDocument();
@@ -173,7 +175,8 @@ it("requires an explicit confirmation for an end time on the following day", asy
   render(<SchedulePageClient />);
   await screen.findByRole("status");
   fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
-  const title = screen.getByPlaceholderText("e.g. Warehouse Staff, Morning Shift");
+  fireEvent.change(screen.getByRole("combobox", { name: "Select position" }), { target: { value: "__custom__" } });
+  const title = screen.getByPlaceholderText("e.g. Registered Nurse, CNA");
   const form = title.closest("form")!;
   fireEvent.change(title, { target: { value: "Overnight coverage" } });
   fireEvent.change(form.querySelector('input[type="date"]')!, { target: { value: easternDateString(new Date()) } });
@@ -190,7 +193,8 @@ it("confirms past-date shift creation through the yes/no modal", async () => {
   render(<SchedulePageClient />);
   await screen.findByRole("status");
   fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
-  const title = screen.getByPlaceholderText("e.g. Warehouse Staff, Morning Shift");
+  fireEvent.change(screen.getByRole("combobox", { name: "Select position" }), { target: { value: "__custom__" } });
+  const title = screen.getByPlaceholderText("e.g. Registered Nurse, CNA");
   const form = title.closest("form")!;
   fireEvent.change(title, { target: { value: "Past shift coverage" } });
   fireEvent.change(form.querySelector('input[type="date"]')!, { target: { value: "2020-01-15" } });
@@ -264,7 +268,9 @@ it("saves edits to an open unassigned shift without requiring an employee (BUG-5
   fireEvent.click(await screen.findByRole("button", { name: /Open coverage, .*0 of 1 filled/ }));
   fireEvent.click(screen.getByRole("button", { name: "Edit Shift" }));
   expect(screen.getByRole("combobox", { name: "Select employee" })).toHaveValue("");
-  const titleInput = screen.getByDisplayValue("Open coverage");
+  expect(screen.getByRole("combobox", { name: "Select position" })).toHaveValue("Open coverage");
+  fireEvent.change(screen.getByRole("combobox", { name: "Select position" }), { target: { value: "__custom__" } });
+  const titleInput = screen.getByPlaceholderText("e.g. Registered Nurse, CNA");
   fireEvent.change(titleInput, { target: { value: "Open ICU coverage" } });
   fireEvent.change(screen.getByPlaceholderText("Optional shift notes"), {
     target: { value: "edited" },
@@ -918,7 +924,8 @@ it("stores create-shift details including break, tags, and repeat without rate i
   render(<SchedulePageClient />);
   await screen.findByRole("status");
   fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
-  const title = screen.getByPlaceholderText("e.g. Warehouse Staff, Morning Shift");
+  fireEvent.change(screen.getByRole("combobox", { name: "Select position" }), { target: { value: "__custom__" } });
+  const title = screen.getByPlaceholderText("e.g. Registered Nurse, CNA");
   fireEvent.change(title, { target: { value: "Float RN" } });
   fireEvent.change(title.closest("form")!.querySelector('input[type="date"]')!, {
     target: { value: easternDateString(new Date()) },
@@ -1371,4 +1378,106 @@ it("uses server endpoints for Copy previous week & Clear schedule and handles HO
   } finally {
     window.confirm = prevConfirm;
   }
+});
+
+it("scopes Post a Shift and Edit Shift Position dropdowns to the selected facility and supports custom position entry", async () => {
+  const todayKey = easternDateString(new Date());
+  mocks.fetch.mockImplementation(async (url: string) => ({
+    ok: true,
+    json: async () =>
+      url.includes("who-is-off")
+        ? { records: [] }
+        : url.includes("/departments")
+        ? { departments: [{ id: "dep-1", name: "Nursing" }] }
+        : url.includes("/facilities")
+        ? {
+            clients: [{ id: "client-1", name: "Test Client" }],
+            facilities: [
+              { id: "fac-1", name: "New place", clientId: "client-1" },
+              { id: "fac-2", name: "Main Campus", clientId: "client-1" },
+            ],
+          }
+        : {
+            employees: [{ id: "employee-a", name: "Test Worker", jobRole: "test open" }],
+            shifts: [
+              {
+                id: "sh-1",
+                workerId: "",
+                workDate: todayKey,
+                startTime: "07:00",
+                endTime: "15:00",
+                title: "test open",
+                facilityId: "fac-1",
+                facility: "New place",
+                departmentId: null,
+                department: null,
+                ratePerHour: null,
+                notes: null,
+              },
+              {
+                id: "sh-2",
+                workerId: "",
+                workDate: todayKey,
+                startTime: "07:00",
+                endTime: "15:00",
+                title: "Senior Program Manager",
+                facilityId: "fac-2",
+                facility: "Main Campus",
+                departmentId: null,
+                department: null,
+                ratePerHour: null,
+                notes: null,
+              },
+            ],
+            facilityDepartments: [
+              {
+                id: "fd-1",
+                facilityId: "fac-1",
+                departmentId: "dep-1",
+                departmentName: "Nursing",
+                positions: ["test open"],
+              },
+            ],
+            meta: { canViewBilling: true },
+          },
+  }));
+
+  render(<SchedulePageClient />);
+  await screen.findByText("New place");
+
+  // Open Post a Shift
+  fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
+  const facilitySelect = screen.getByRole("combobox", { name: "Select facility" });
+  const positionSelect = screen.getByRole("combobox", { name: "Select position" });
+
+  // Selecting fac-1 scopes Position options to only "test open" (plus "+ Custom position…")
+  fireEvent.change(facilitySelect, { target: { value: "fac-1" } });
+  expect(within(positionSelect).getByRole("option", { name: "test open" })).toBeInTheDocument();
+  expect(within(positionSelect).queryByRole("option", { name: "Senior Program Manager" })).not.toBeInTheDocument();
+
+  // Pick "test open" -> auto-fills mapped department "dep-1"
+  fireEvent.change(positionSelect, { target: { value: "test open" } });
+  expect(positionSelect).toHaveValue("test open");
+  expect(screen.getByRole("combobox", { name: "Select department" })).toHaveValue("dep-1");
+
+  // Switching to fac-2 clears incompatible "test open" and shows only "Senior Program Manager"
+  fireEvent.change(facilitySelect, { target: { value: "fac-2" } });
+  expect(positionSelect).toHaveValue("");
+  expect(within(positionSelect).getByRole("option", { name: "Senior Program Manager" })).toBeInTheDocument();
+  expect(within(positionSelect).queryByRole("option", { name: "test open" })).not.toBeInTheDocument();
+
+  // Switching to "+ Custom position…" reveals text input, and "Choose from list" goes back
+  fireEvent.change(positionSelect, { target: { value: "__custom__" } });
+  expect(screen.getByPlaceholderText("e.g. Registered Nurse, CNA")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Choose from list" }));
+  expect(screen.getByRole("combobox", { name: "Select position" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
+
+  // Edit Shift shows Position dropdown pre-selected with the shift's current position
+  fireEvent.click(await screen.findByRole("button", { name: /test open, .*0 of 1 filled/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit Shift" }));
+  const editPositionSelect = screen.getByRole("combobox", { name: "Select position" });
+  expect(editPositionSelect).toHaveValue("test open");
+  expect(within(editPositionSelect).queryByRole("option", { name: "Senior Program Manager" })).not.toBeInTheDocument();
 });

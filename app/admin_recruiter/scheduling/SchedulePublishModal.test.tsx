@@ -69,10 +69,20 @@ describe("SchedulePublishModal", () => {
 
     expect(await screen.findByRole("heading", { name: "Review & publish" })).toBeInTheDocument();
     expect(screen.getByText("Assigned Devon Brooks to RN shift")).toBeInTheDocument();
-    expect(screen.getByText("2 of 2 selected · 1 worker will be notified")).toBeInTheDocument();
+    expect(screen.getByText("0 of 2 selected · 0 workers will be notified")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Select Assigned Devon Brooks to RN shift" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Offered CNA shift to 3 workers" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Select Assigned Devon Brooks to RN shift" }).className).toContain("rounded-[4px]");
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Offered CNA shift to 3 workers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(screen.getByText("2 of 2 selected · 1 worker will be notified")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deselect all" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Deselect all" }));
+    expect(screen.getByText("0 of 2 selected · 0 workers will be notified")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Assigned Devon Brooks to RN shift" }));
     expect(screen.getByText("1 of 2 selected · 1 worker will be notified")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Offered CNA shift to 3 workers" }));
     expect(screen.getByText("2 of 2 selected · 1 worker will be notified")).toBeInTheDocument();
