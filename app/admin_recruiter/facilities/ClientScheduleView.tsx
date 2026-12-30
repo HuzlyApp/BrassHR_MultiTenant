@@ -1403,7 +1403,7 @@ export default function ClientScheduleView({
             >
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-base font-bold leading-snug">
+                  <h2 className="truncate text-base font-bold leading-snug !text-white">
                     {activeShift.title} ·{" "}
                     {formatEastern(activeShift.work_date, { weekday: "short", month: "short", day: "numeric" })}
                   </h2>

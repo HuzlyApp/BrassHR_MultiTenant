@@ -70,7 +70,7 @@ export function SchedulePublishModal({
           days: data.days ?? [],
         };
         setReview(next);
-        setSelected(Object.fromEntries(next.changes.map((change) => [change.id, true])));
+        setSelected({});
         setScope("all");
         setScopeValue(null);
       })
@@ -86,9 +86,18 @@ export function SchedulePublishModal({
   }, [start, end]);
 
   const selectedChanges = useMemo(
-    () => review.changes.filter((change) => selected[change.id] !== false),
+    () => review.changes.filter((change) => Boolean(selected[change.id])),
     [review.changes, selected]
   );
+  const scopedChanges = useMemo(
+    () =>
+      scope === "all" || !scopeValue
+        ? review.changes
+        : review.changes.filter((change) => changeMatchesScope(change, scope, scopeValue)),
+    [review.changes, scope, scopeValue]
+  );
+  const allSelected =
+    scopedChanges.length > 0 && scopedChanges.every((change) => Boolean(selected[change.id]));
   const notifyCount = useMemo(() => {
     if (!channels.push && !channels.sms && !channels.email) return 0;
     return new Set(selectedChanges.flatMap((change) => change.notifyWorkerIds)).size;
@@ -131,7 +140,7 @@ export function SchedulePublishModal({
     if (value === "all") {
       setScope("all");
       setScopeValue(null);
-      setSelected(Object.fromEntries(review.changes.map((change) => [change.id, true])));
+      setSelected({});
       return;
     }
     const [nextScope, nextValue] = value.split(":") as [PublishScope, string];
@@ -140,6 +149,15 @@ export function SchedulePublishModal({
     setSelected(
       Object.fromEntries(review.changes.map((change) => [change.id, changeMatchesScope(change, nextScope, nextValue)]))
     );
+  };
+
+  const toggleSelectAll = () => {
+    if (scopedChanges.length === 0) return;
+    if (allSelected) {
+      setSelected({});
+      return;
+    }
+    setSelected(Object.fromEntries(scopedChanges.map((change) => [change.id, true])));
   };
 
   const publishLabel = selectedChanges.length
@@ -168,7 +186,7 @@ export function SchedulePublishModal({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="text-sm font-semibold text-[#0F172A]">
               <span className="block">Publish</span>
               <div className="mt-1.5 inline-block max-w-full [&_button]:!h-10 [&_button]:!w-max [&_button]:max-w-full [&_button]:!justify-start [&_button]:!gap-2 [&_button>span]:!flex-none">
@@ -191,6 +209,19 @@ export function SchedulePublishModal({
                 <span className="rounded-full bg-[#F8FAFC] px-2.5 py-1 text-xs font-semibold text-[#475569]">{tally.other} other</span>
               ) : null}
             </div>
+            <button
+              type="button"
+              disabled={loading || scopedChanges.length === 0}
+              aria-pressed={allSelected}
+              onClick={toggleSelectAll}
+              className={`ml-auto inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[10px] border px-3.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                allSelected
+                  ? "border-[color:var(--brand-secondary,#012352)] bg-[color:color-mix(in_srgb,var(--brand-secondary,#012352)_8%,white)] text-[color:var(--brand-secondary,#012352)]"
+                  : "border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC]"
+              }`}
+            >
+              {allSelected ? "Deselect all" : "Select all"}
+            </button>
           </div>
 
           <div className="mt-5 space-y-5">
@@ -201,7 +232,7 @@ export function SchedulePublishModal({
               </p>
             ) : null}
             {groups.map(([groupName, items]) => {
-              const selectedInGroup = items.filter((item) => selected[item.id] !== false).length;
+              const selectedInGroup = items.filter((item) => Boolean(selected[item.id])).length;
               return (
                 <section key={groupName}>
                   <div className="mb-2.5 flex items-baseline justify-between gap-3">
@@ -212,7 +243,7 @@ export function SchedulePublishModal({
                   </div>
                   <div className="space-y-2.5">
                     {items.map((change) => {
-                      const checked = selected[change.id] !== false;
+                      const checked = Boolean(selected[change.id]);
                       const { Icon, className } = changeIcon(change.changeType);
                       return (
                         <label

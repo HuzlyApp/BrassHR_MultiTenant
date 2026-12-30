@@ -51,6 +51,11 @@ import ScheduleMonthGrid from "@/app/admin_recruiter/scheduling/ScheduleMonthGri
 import ScheduleDayTimeline from "@/app/admin_recruiter/scheduling/ScheduleDayTimeline";
 import ScheduleWorkersGrid from "@/app/admin_recruiter/scheduling/ScheduleWorkersGrid";
 import { ScheduleShiftChecklistFields } from "@/app/admin_recruiter/scheduling/ScheduleShiftChecklistFields";
+import {
+  ScheduleShiftPositionField,
+  collectFacilityPositionOptions,
+  departmentForFacilityPosition,
+} from "@/app/admin_recruiter/scheduling/ScheduleShiftPositionField";
 import ScheduleQuickAdd, {
   type QuickAddDraft,
   type QuickAddSubmit,
@@ -562,6 +567,7 @@ function isAbortOrTimeoutError(error: unknown): boolean {
 
   // New shift form state
   const [newShiftTitle, setNewShiftTitle] = useState("");
+  const [newShiftCustomPosition, setNewShiftCustomPosition] = useState(false);
   const [newShiftFacilityId, setNewShiftFacilityId] = useState("");
   const [newShiftDepartmentId, setNewShiftDepartmentId] = useState("");
   const [newShiftWorkerId, setNewShiftWorkerId] = useState("");
@@ -583,6 +589,7 @@ function isAbortOrTimeoutError(error: unknown): boolean {
 
   // Edit shift form state
   const [editShiftTitle, setEditShiftTitle] = useState("");
+  const [editShiftCustomPosition, setEditShiftCustomPosition] = useState(false);
   const [editShiftFacilityId, setEditShiftFacilityId] = useState("");
   const [editShiftDepartmentId, setEditShiftDepartmentId] = useState("");
   const [editShiftWorkerId, setEditShiftWorkerId] = useState("");
@@ -1511,6 +1518,7 @@ function isAbortOrTimeoutError(error: unknown): boolean {
     setNewShiftFacilityId(prefill?.facilityId ?? "");
     setNewShiftDepartmentId(prefill?.departmentId ?? "");
     setNewShiftTitle(prefill?.title ?? "");
+    setNewShiftCustomPosition(false);
     setNewShiftStartTime(prefill?.startTime ?? "08:00");
     setNewShiftEndTime(prefill?.endTime ?? "17:00");
     setNewShiftNotes("");
@@ -2985,6 +2993,7 @@ function isAbortOrTimeoutError(error: unknown): boolean {
       );
       setAddShiftOpen(false);
       setNewShiftTitle("");
+      setNewShiftCustomPosition(false);
       setNewShiftNotes("");
       setNewShiftUnpaidBreak(0);
       setNewShiftRepeatRule("");
@@ -3176,6 +3185,7 @@ function isAbortOrTimeoutError(error: unknown): boolean {
     setSelectedShift(shift);
     setShiftModalMode(mode);
     setEditShiftTitle(shift.title);
+    setEditShiftCustomPosition(false);
     setEditShiftFacilityId(shift.facilityId ?? "");
     setEditShiftDepartmentId(shift.departmentId ?? "");
     // BUG-520: keep open/unassigned shifts as "" so Employee stays optional on Save.
@@ -3358,6 +3368,70 @@ function isAbortOrTimeoutError(error: unknown): boolean {
     }
     return [...base, ...extra].sort((a, b) => a.label.localeCompare(b.label));
   }, [employees, shifts, facilityDepartments]);
+
+  const positionsForModalFacility = useCallback(
+    (facilityId: string, currentValue?: string) =>
+      collectFacilityPositionOptions({
+        facilityId,
+        coverageGroups,
+        facilityDepartments,
+        shifts,
+        positionRequiredCredentials,
+        tenantPositions: positionOptions,
+        currentValue,
+      }),
+    [coverageGroups, facilityDepartments, shifts, positionRequiredCredentials, positionOptions],
+  );
+  const newShiftPositionChoices = useMemo(
+    () => positionsForModalFacility(newShiftFacilityId, newShiftCustomPosition ? undefined : newShiftTitle),
+    [positionsForModalFacility, newShiftFacilityId, newShiftCustomPosition, newShiftTitle],
+  );
+  const editShiftPositionChoices = useMemo(
+    () => positionsForModalFacility(editShiftFacilityId, editShiftCustomPosition ? undefined : editShiftTitle),
+    [positionsForModalFacility, editShiftFacilityId, editShiftCustomPosition, editShiftTitle],
+  );
+  const applyModalFacilityChange = (
+    nextFacilityId: string,
+    state: {
+      title: string;
+      customMode: boolean;
+      setFacility: (value: string) => void;
+      setTitle: (value: string) => void;
+      setCustomMode: (value: boolean) => void;
+    },
+  ) => {
+    state.setFacility(nextFacilityId);
+    const nextPositions = positionsForModalFacility(nextFacilityId);
+    if (
+      !state.customMode &&
+      state.title &&
+      !nextPositions.some((pos) => pos.toLowerCase() === state.title.trim().toLowerCase())
+    ) {
+      state.setTitle("");
+    }
+  };
+  const applyModalPositionChange = (
+    nextTitle: string,
+    state: {
+      facilityId: string;
+      departmentId: string;
+      setTitle: (value: string) => void;
+      setDepartment: (value: string) => void;
+      clearError?: () => void;
+    },
+  ) => {
+    state.setTitle(nextTitle);
+    state.clearError?.();
+    if (!state.departmentId && state.facilityId && nextTitle.trim()) {
+      const mappedDept = departmentForFacilityPosition({
+        coverageGroups,
+        facilityDepartments,
+        facilityId: state.facilityId,
+        position: nextTitle,
+      });
+      if (mappedDept) state.setDepartment(mappedDept);
+    }
+  };
   const tagOptions = useMemo(() => collectTagOptions(shifts), [shifts]);
   const savedViews = useMemo(
     () => [...defaultSavedScheduleViews(isSmb), ...customSavedViews],
@@ -4441,34 +4515,32 @@ function isAbortOrTimeoutError(error: unknown): boolean {
             ) : (
               <form noValidate onSubmit={handleUpdateShift} className="flex min-h-0 flex-1 flex-col">
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#334155]">
-                    Shift Title / Role <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editShiftTitle}
-                    onChange={(e) => setEditShiftTitle(e.target.value)}
-                    className={modalTextFieldClassName}
-                  />
-                </div>
-
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-[#334155]">{siteTerms.one}</label>
                     <SettingsSelect
                       aria-label={`Select ${siteTerms.one.toLowerCase()}`}
                       value={editShiftFacilityId}
-                      onChange={setEditShiftFacilityId}
+                      onChange={(nextFacilityId) =>
+                        applyModalFacilityChange(nextFacilityId, {
+                          title: editShiftTitle,
+                          customMode: editShiftCustomPosition,
+                          setFacility: setEditShiftFacilityId,
+                          setTitle: setEditShiftTitle,
+                          setCustomMode: setEditShiftCustomPosition,
+                        })
+                      }
                       placeholder={siteTerms.select}
                       triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
                       options={[
                         { value: "", label: siteTerms.select },
-                        ...facilities.map((f) => ({
-                          value: f.id,
-                          label: f.name,
-                        })),
+                        ...facilities.map((f) => {
+                          const cl = !isSmb && f.clientId ? clients.find((c) => c.id === f.clientId)?.name : null;
+                          return {
+                            value: f.id,
+                            label: cl ? `${f.name} · ${cl}` : f.name,
+                          };
+                        }),
                       ]}
                     />
                   </div>
@@ -4496,21 +4568,40 @@ function isAbortOrTimeoutError(error: unknown): boolean {
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#334155]">Department</label>
-                  <SettingsSelect
-                    aria-label="Select department"
-                    value={editShiftDepartmentId}
-                    onChange={setEditShiftDepartmentId}
-                    placeholder="No department"
-                    triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
-                    options={[
-                      { value: "", label: "No department" },
-                      ...departments.map((department) => ({
-                        value: department.id,
-                        label: department.name,
-                      })),
-                    ]}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#334155]">Department</label>
+                    <SettingsSelect
+                      aria-label="Select department"
+                      value={editShiftDepartmentId}
+                      onChange={setEditShiftDepartmentId}
+                      placeholder="No department"
+                      triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
+                      options={[
+                        { value: "", label: "No department" },
+                        ...departments.map((department) => ({
+                          value: department.id,
+                          label: department.name,
+                        })),
+                      ]}
+                    />
+                  </div>
+
+                  <ScheduleShiftPositionField
+                    id="edit-shift-title"
+                    value={editShiftTitle}
+                    positions={editShiftPositionChoices}
+                    customMode={editShiftCustomPosition}
+                    onCustomModeChange={setEditShiftCustomPosition}
+                    inputClassName={modalTextFieldClassName}
+                    onChange={(nextTitle) =>
+                      applyModalPositionChange(nextTitle, {
+                        facilityId: editShiftFacilityId,
+                        departmentId: editShiftDepartmentId,
+                        setTitle: setEditShiftTitle,
+                        setDepartment: setEditShiftDepartmentId,
+                      })
+                    }
                   />
                 </div>
 
@@ -4983,7 +5074,15 @@ function isAbortOrTimeoutError(error: unknown): boolean {
                   <SettingsSelect
                     aria-label={`Select ${siteTerms.one.toLowerCase()}`}
                     value={newShiftFacilityId}
-                    onChange={setNewShiftFacilityId}
+                    onChange={(nextFacilityId) =>
+                      applyModalFacilityChange(nextFacilityId, {
+                        title: newShiftTitle,
+                        customMode: newShiftCustomPosition,
+                        setFacility: setNewShiftFacilityId,
+                        setTitle: setNewShiftTitle,
+                        setCustomMode: setNewShiftCustomPosition,
+                      })
+                    }
                     placeholder={siteTerms.select}
                     triggerClassName="cursor-pointer rounded-[8px] border-[#CBD5E1]"
                     options={[
@@ -5017,31 +5116,25 @@ function isAbortOrTimeoutError(error: unknown): boolean {
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="post-shift-title" className="mb-1 block text-xs font-semibold text-[#334155]">
-                    Shift Title / Position <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="post-shift-title"
-                    type="text"
-                    required
-                    aria-invalid={Boolean(createShiftFieldErrors.title) || undefined}
-                    placeholder="e.g. Warehouse Staff, Morning Shift"
-                    value={newShiftTitle}
-                    onChange={(e) => {
-                      setNewShiftTitle(e.target.value);
-                      setCreateShiftFieldErrors((cur) => (cur.title ? { ...cur, title: undefined } : cur));
-                    }}
-                    className={`${modalTextFieldClassName} ${
-                      createShiftFieldErrors.title ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""
-                    }`}
-                  />
-                  {createShiftFieldErrors.title ? (
-                    <p role="alert" className="mt-1 text-xs font-medium text-red-600">
-                      {createShiftFieldErrors.title}
-                    </p>
-                  ) : null}
-                </div>
+                <ScheduleShiftPositionField
+                  id="post-shift-title"
+                  value={newShiftTitle}
+                  positions={newShiftPositionChoices}
+                  customMode={newShiftCustomPosition}
+                  onCustomModeChange={setNewShiftCustomPosition}
+                  inputClassName={modalTextFieldClassName}
+                  error={createShiftFieldErrors.title}
+                  onChange={(nextTitle) =>
+                    applyModalPositionChange(nextTitle, {
+                      facilityId: newShiftFacilityId,
+                      departmentId: newShiftDepartmentId,
+                      setTitle: setNewShiftTitle,
+                      setDepartment: setNewShiftDepartmentId,
+                      clearError: () =>
+                        setCreateShiftFieldErrors((cur) => (cur.title ? { ...cur, title: undefined } : cur)),
+                    })
+                  }
+                />
               </div>
 
               {/* Progressive disclosure: Add more shift details (Repeat days, Notes, Tags, Pay & Bill rates) */}
