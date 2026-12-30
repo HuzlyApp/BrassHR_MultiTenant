@@ -7,6 +7,7 @@ import {
   loadWeekAvailability,
 } from "@/lib/scheduling/employee-schedule-service";
 import { loadTenantSchedulingEligibilityData } from "@/lib/scheduling/eligibility-service";
+import { loadTenantSchedulingRules } from "@/lib/scheduling/scheduling-rules";
 import {
   milesBetween,
   rankWorkersForShift,
@@ -190,6 +191,7 @@ export async function loadShiftEligibility(
     credentials: employee.credentials ?? eligibility.credentialsByWorkerId.get(employee.id),
   }));
 
+  const rules = await loadTenantSchedulingRules(supabase, tenantId).catch(() => null);
   const ranked = rankWorkersForShift({
     shift,
     employees,
@@ -200,6 +202,8 @@ export async function loadShiftEligibility(
     facilityClientId: facility?.client_id ?? null,
     requiredCredentials: eligibility.requiredCredentials,
     distanceMilesByWorkerId,
+    requireApprovedCredentials: rules?.requireApprovedCredentials !== false,
+    availabilityFeedsAutoFill: rules?.availabilityFeedsAutoFill !== false,
   });
 
   const position = shift.title?.trim() || "Shift";

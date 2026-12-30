@@ -65,6 +65,12 @@ export default async function SettingsSectionPage({ params }: PageProps) {
   if (section === "automation") {
     redirect("/admin_recruiter/dashboard/onboarding-flows");
   }
+  if (section === "credtypes") {
+    redirect("/admin_recruiter/settings/credential-types");
+  }
+  if (section === "srules") {
+    redirect("/admin_recruiter/settings/scheduling-rules");
+  }
   if (!isSettingsSectionSlug(section)) {
     notFound();
   }

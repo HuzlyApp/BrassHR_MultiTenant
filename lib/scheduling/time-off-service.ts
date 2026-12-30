@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { timeOffOverlapsShift } from "./employee-schedule";
 import { recordScheduleChange } from "./employee-schedule-service";
+import {
+  assertFacilityInScope,
+  isFacilityAllowedByScope,
+  type ScheduleLocationScope,
+} from "./schedule-manager-scope";
 import { OFF_TYPES, SchedulingError, type WhoIsOffQuery } from "./v1-contract";
 
 export function offTypeFromShiftTitle(title: string): (typeof OFF_TYPES)[number] | null {
@@ -171,8 +176,12 @@ async function previewConflictsForScope(
   tenantId: string,
   scope: ResolvedWorkerScope,
   input: Pick<AdminTimeOffInput, "startDate" | "endDate" | "allDay" | "startTime" | "endTime">,
+  managerScope?: ScheduleLocationScope,
 ) {
   if (!scope.employmentWorkerId) {
+    return { workerName: scope.fullName, conflictCount: 0, shifts: [] as ConflictingShiftRow[] };
+  }
+  if (managerScope?.isScoped && managerScope.facilityIds.length === 0) {
     return { workerName: scope.fullName, conflictCount: 0, shifts: [] as ConflictingShiftRow[] };
   }
   const { data, error } = await supabase
@@ -185,8 +194,11 @@ async function previewConflictsForScope(
     .in("status", ["confirmed", "unconfirmed"]);
   if (error) throw error;
 
-  const overlapping = ((data ?? []) as ConflictingShiftRow[]).filter((shift) =>
-    timeOffOverlapsShift(
+  const overlapping = ((data ?? []) as ConflictingShiftRow[]).filter((shift) => {
+    if (managerScope?.isScoped && !isFacilityAllowedByScope(managerScope, shift.facility_id)) {
+      return false;
+    }
+    return timeOffOverlapsShift(
       {
         startDate: input.startDate,
         endDate: input.endDate,
@@ -199,8 +211,8 @@ async function previewConflictsForScope(
         startTime: String(shift.start_time).slice(0, 5),
         endTime: String(shift.end_time).slice(0, 5),
       },
-    ),
-  );
+    );
+  });
   return {
     workerName: scope.fullName,
     conflictCount: overlapping.length,
@@ -212,9 +224,10 @@ export async function previewTimeOffShiftConflicts(
   supabase: SupabaseClient,
   tenantId: string,
   input: Pick<AdminTimeOffInput, "workerId" | "startDate" | "endDate" | "allDay" | "startTime" | "endTime">,
+  managerScope?: ScheduleLocationScope,
 ) {
   const scope = await resolveTimeOffWorkerScope(supabase, tenantId, input.workerId);
-  return previewConflictsForScope(supabase, tenantId, scope, input);
+  return previewConflictsForScope(supabase, tenantId, scope, input, managerScope);
 }
 
 export async function releaseConflictingShiftsForTimeOff(
@@ -222,9 +235,10 @@ export async function releaseConflictingShiftsForTimeOff(
   tenantId: string,
   input: Pick<AdminTimeOffInput, "workerId" | "startDate" | "endDate" | "allDay" | "startTime" | "endTime">,
   existingScope?: ResolvedWorkerScope,
+  managerScope?: ScheduleLocationScope,
 ) {
   const scope = existingScope ?? (await resolveTimeOffWorkerScope(supabase, tenantId, input.workerId));
-  const conflictSummary = await previewConflictsForScope(supabase, tenantId, scope, input);
+  const conflictSummary = await previewConflictsForScope(supabase, tenantId, scope, input, managerScope);
   const releasedShiftIds: string[] = [];
 
   if (conflictSummary.shifts.length > 0 && scope.employmentWorkerId) {
@@ -266,7 +280,11 @@ export async function createAdminTimeOff(
   tenantId: string,
   actorUserId: string,
   input: AdminTimeOffInput,
+  managerScope?: ScheduleLocationScope,
 ) {
+  if (managerScope?.isScoped && input.facilityId) {
+    assertFacilityInScope(managerScope, input.facilityId);
+  }
   const scope = await resolveTimeOffWorkerScope(supabase, tenantId, input.workerId);
   if (!input.allDay) {
     if (!input.startTime || !input.endTime || input.endTime <= input.startTime) {
@@ -275,6 +293,12 @@ export async function createAdminTimeOff(
   }
 
   let facilityId = input.facilityId ?? null;
+  if (!facilityId && managerScope?.isScoped && managerScope.facilityIds.length === 1) {
+    facilityId = managerScope.facilityIds[0];
+  }
+  if (!facilityId && managerScope?.isScoped && managerScope.facilityIds.length !== 1) {
+    throw new SchedulingError("Select an assigned location for this time off.", "FORBIDDEN", 403);
+  }
   if (facilityId) {
     const { data: fac } = await supabase
       .from("facility")
@@ -326,7 +350,7 @@ export async function createAdminTimeOff(
   }
   if (insertResult.error) throw insertResult.error;
 
-  const { releasedShiftIds } = await releaseConflictingShiftsForTimeOff(supabase, tenantId, input, scope);
+  const { releasedShiftIds } = await releaseConflictingShiftsForTimeOff(supabase, tenantId, input, scope, managerScope);
 
   const { notifyWorkersMultiChannel, WORKER_SCHEDULE_PORTAL_LINK } = await import("./schedule-notifications");
   const dateRange = input.startDate === input.endDate ? input.startDate : `${input.startDate} to ${input.endDate}`;

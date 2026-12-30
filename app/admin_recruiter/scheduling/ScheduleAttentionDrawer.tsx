@@ -18,6 +18,7 @@ type FilterTab = "all" | ScheduleAttentionCategory | "credential_review";
 type ScheduleAttentionDrawerProps = {
   items: ScheduleAttentionItem[];
   credentialReviews?: PendingCredentialReviewItem[];
+  initialTab?: FilterTab;
   isSmb?: boolean;
   unfilledCount?: number;
   busy?: boolean;
@@ -59,6 +60,7 @@ const BAR_COLOR: Record<ScheduleAttentionCategory, string> = {
 export default function ScheduleAttentionDrawer({
   items,
   credentialReviews = [],
+  initialTab = "all",
   isSmb = false,
   unfilledCount = 0,
   busy = false,
@@ -72,7 +74,11 @@ export default function ScheduleAttentionDrawer({
   onKeepAssigned,
   onReviewCredential,
 }: ScheduleAttentionDrawerProps) {
-  const [tab, setTab] = useState<FilterTab>("all");
+  const [tab, setTab] = useState<FilterTab>(initialTab);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [visibleLimit, setVisibleLimit] = useState(60);
   const [sendBackId, setSendBackId] = useState<string | null>(null);
   const [sendBackReason, setSendBackReason] = useState("");
@@ -112,7 +118,10 @@ export default function ScheduleAttentionDrawer({
     return filtered.slice(0, visibleLimit);
   }, [items, tab, visibleLimit]);
 
-  const hiddenCount = (tab === "all" ? items.length : counts[tab]) - visibleItems.length;
+  const hiddenCount =
+    tab === "credential_review"
+      ? Math.max(0, credentialReviews.length - visibleReviews.length)
+      : (tab === "all" ? items.length : counts[tab]) - visibleItems.length;
   const claimCount = counts.claim;
   const unconfirmedCount = counts.unconfirmed_urgent;
   const showBulk = claimCount > 0 || unfilledCount > 0 || unconfirmedCount > 0;

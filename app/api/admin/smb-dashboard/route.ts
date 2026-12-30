@@ -27,10 +27,14 @@ export async function GET() {
       return smbEditionDeniedResponse("This dashboard is only available in SMB Edition.");
     }
 
-    const cacheKey = buildCacheKey("smb_dashboard_v2", ["tenant", scope.tenantId], { user: auth.userId });
+    const cacheKey = buildCacheKey("smb_dashboard_v2", ["tenant", scope.tenantId], {
+      user: auth.userId,
+      role: auth.role,
+      godAdmin: auth.godAdmin,
+    });
     const payload = await getOrSetCache(
       cacheKey,
-      () => buildSmbDashboardPayload(supabase, scope.tenantId, auth.userId),
+      () => buildSmbDashboardPayload(supabase, scope.tenantId, auth.userId, undefined, auth.role, auth.godAdmin),
       CACHE_TTL_SECONDS.dashboards
     );
 

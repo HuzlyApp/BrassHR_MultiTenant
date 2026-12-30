@@ -314,12 +314,10 @@ function offTypeBadge(type: string) {
       if (selectedFacility && selectedFacility !== "all") params.set("facility", selectedFacility);
       if (selectedOffType && selectedOffType !== "all") params.set("offType", selectedOffType);
 
-      const [offRes, reqRes, weekRes] = await Promise.all([
+      const [offRes, weekRes] = await Promise.all([
         screenFetch(`/api/admin/scheduling/who-is-off?${params.toString()}`),
-        screenFetch("/api/v1/worker-requests?type=time_off&status=pending&limit=50").catch(() => null),
         screenFetch(`/api/admin/scheduling/week?start=${startDate}&end=${endDate}&scope=full`).catch(() => null),
       ]);
-
       const data = await offRes.json().catch(() => ({}));
       if (!offRes.ok) {
         setRecords([]);
@@ -333,11 +331,16 @@ function offTypeBadge(type: string) {
         if (Array.isArray(data.offTypes) && data.offTypes.length > 0) setOffTypes(data.offTypes);
       }
 
-      if (reqRes?.ok) {
-        const reqData = (await reqRes.json().catch(() => ({}))) as { requests?: PendingTimeOffRequest[] };
-        setPendingRequests(Array.isArray(reqData.requests) ? reqData.requests : []);
+      if (Array.isArray(data.pendingRequests)) {
+        setPendingRequests(data.pendingRequests);
       } else {
-        setPendingRequests([]);
+        const reqRes = await screenFetch("/api/v1/worker-requests?type=time_off&status=pending&limit=50").catch(() => null);
+        if (reqRes?.ok) {
+          const reqData = (await reqRes.json().catch(() => ({}))) as { requests?: PendingTimeOffRequest[] };
+          setPendingRequests(Array.isArray(reqData.requests) ? reqData.requests : []);
+        } else {
+          setPendingRequests([]);
+        }
       }
 
       if (weekRes?.ok) {

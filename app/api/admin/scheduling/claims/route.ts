@@ -6,6 +6,8 @@ import {
   approveAllPendingShiftClaims,
   listPendingShiftClaims,
 } from "@/lib/scheduling/open-shifts-service";
+import { resolveScheduleManagerScope } from "@/lib/scheduling/schedule-manager-scope";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 
 export const runtime = "nodejs";
 
@@ -19,10 +21,14 @@ export async function GET() {
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
-    const claims = await listPendingShiftClaims(supabase, scope.tenantId);
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    const claims = await listPendingShiftClaims(supabase, scope.tenantId, managerScope);
     return NextResponse.json({ claims });
   } catch (error) {
     console.error("[admin/scheduling/claims GET]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     return NextResponse.json({ error: "Failed to load shift claims." }, { status: 500 });
   }
 }
@@ -42,10 +48,14 @@ export async function POST(req: NextRequest) {
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
 
-    const result = await approveAllPendingShiftClaims(supabase, scope.tenantId, auth.userId);
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    const result = await approveAllPendingShiftClaims(supabase, scope.tenantId, auth.userId, managerScope);
     return NextResponse.json(result);
   } catch (error) {
     console.error("[admin/scheduling/claims POST]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     return NextResponse.json({ error: "Failed to approve claims." }, { status: 500 });
   }
 }

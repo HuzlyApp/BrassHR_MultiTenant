@@ -27,11 +27,14 @@ import {
   resolveScheduleBillingAccess,
 } from "@/lib/scheduling/schedule-billing-access";
 import {
+  assertCanOverrideScheduleCredentials,
   assertFacilityInScope,
+  canOverrideScheduleCredentials,
   isFacilityAllowedByScope,
   resolveScheduleManagerScope,
 } from "@/lib/scheduling/schedule-manager-scope";
 import { SchedulingError } from "@/lib/scheduling/v1-contract";
+import { loadTenantSchedulingRules } from "@/lib/scheduling/scheduling-rules";
 import type { EmployeeScheduleShift, EmployeeScheduleWeekResponse } from "@/lib/scheduling/employee-schedule";
 
 export const runtime = "nodejs";
@@ -111,6 +114,7 @@ export async function GET(req: NextRequest) {
           requestedFacilityId,
           weekScope,
           managerScope.facilityIds,
+          managerScope,
         )
       : await loadEmployeeScheduleWeek(
           supabase,
@@ -120,14 +124,27 @@ export async function GET(req: NextRequest) {
           requestedFacilityId,
           weekScope,
         );
-    const billing = await resolveScheduleBillingAccess({
-      supabase,
-      tenantId: scope.tenantId,
+    const [billing, schedulingRules] = await Promise.all([
+      resolveScheduleBillingAccess({
+        supabase,
+        tenantId: scope.tenantId,
+        role: auth.role,
+        godAdmin: auth.godAdmin,
+      }),
+      loadTenantSchedulingRules(supabase, scope.tenantId),
+    ]);
+
+    const payload = omitWeekBillRates(data as EmployeeScheduleWeekResponse, billing.canViewBilling);
+    payload.meta.canOverrideCredentials = canOverrideScheduleCredentials({
       role: auth.role,
       godAdmin: auth.godAdmin,
     });
-
-    const payload = omitWeekBillRates(data as EmployeeScheduleWeekResponse, billing.canViewBilling);
+    payload.meta.schedulingRules = {
+      availabilityFeedsAutoFill: schedulingRules.availabilityFeedsAutoFill,
+      requireApprovedCredentials: schedulingRules.requireApprovedCredentials,
+      availabilityChangesImmediate: schedulingRules.availabilityChangesImmediate,
+      maxHoursPerWeekDefault: schedulingRules.maxHoursPerWeekDefault,
+    };
     if (managerScope.isScoped) {
       payload.meta.locationScope = {
         isScoped: true,
@@ -209,10 +226,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ shifts }, { status: 201 });
     }
     assertFacilityInScope(managerScope, body.facilityId);
+    const canOverride = canOverrideScheduleCredentials({
+      role: auth.role,
+      godAdmin: auth.godAdmin,
+    });
+    if (body.credentialOverride) {
+      assertCanOverrideScheduleCredentials({ role: auth.role, godAdmin: auth.godAdmin });
+    }
     if (body.workDate && body.workDate < today && body.confirmPastDate !== true) {
       return NextResponse.json({ error: "Shift date is in the past. Confirm to continue.", code: "PAST_SHIFT_DATE" }, { status: 409 });
     }
-    const created = await createEmployeeScheduleShift(supabase, scope.tenantId, body);
+    const created = await createEmployeeScheduleShift(supabase, scope.tenantId, body, {
+      canOverrideCredentials: canOverride,
+    });
     const billing = await resolveScheduleBillingAccess({
       supabase,
       tenantId: scope.tenantId,
@@ -265,15 +291,17 @@ export async function PATCH(req: NextRequest) {
 
     const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
     if (managerScope.isScoped) {
-      const { data: existingRow } = await supabase
+      const { data: existingRow, error: lookupError } = await supabase
         .from("employee_schedule_shifts")
         .select("facility_id")
         .eq("tenant_id", scope.tenantId)
         .eq("id", shiftId)
         .maybeSingle();
-      if (existingRow) {
-        assertFacilityInScope(managerScope, (existingRow as { facility_id?: string | null }).facility_id);
+      if (lookupError) throw lookupError;
+      if (!existingRow) {
+        throw new SchedulingError("This shift is outside your assigned scope.", "FORBIDDEN", 403);
       }
+      assertFacilityInScope(managerScope, (existingRow as { facility_id?: string | null }).facility_id);
       if (body.facilityId !== undefined) {
         assertFacilityInScope(managerScope, body.facilityId);
       }
@@ -306,7 +334,17 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ shift });
     }
 
-    const updated = await updateEmployeeScheduleShift(supabase, scope.tenantId, shiftId, body, auth.userId);
+    const canOverride = canOverrideScheduleCredentials({
+      role: auth.role,
+      godAdmin: auth.godAdmin,
+    });
+    if (body.credentialOverride) {
+      assertCanOverrideScheduleCredentials({ role: auth.role, godAdmin: auth.godAdmin });
+    }
+
+    const updated = await updateEmployeeScheduleShift(supabase, scope.tenantId, shiftId, body, auth.userId, {
+      canOverrideCredentials: canOverride,
+    });
     const billing = await resolveScheduleBillingAccess({
       supabase,
       tenantId: scope.tenantId,
@@ -345,15 +383,17 @@ export async function DELETE(req: NextRequest) {
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
     const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
     if (managerScope.isScoped) {
-      const { data: existingRow } = await supabase
+      const { data: existingRow, error: lookupError } = await supabase
         .from("employee_schedule_shifts")
         .select("facility_id")
         .eq("tenant_id", scope.tenantId)
         .eq("id", id.value)
         .maybeSingle();
-      if (existingRow) {
-        assertFacilityInScope(managerScope, (existingRow as { facility_id?: string | null }).facility_id);
+      if (lookupError) throw lookupError;
+      if (!existingRow) {
+        throw new SchedulingError("This shift is outside your assigned scope.", "FORBIDDEN", 403);
       }
+      assertFacilityInScope(managerScope, (existingRow as { facility_id?: string | null }).facility_id);
     }
     const deleted = await deleteEmployeeScheduleShift(supabase, scope.tenantId, id.value);
     if (!deleted) return NextResponse.json({ error: "Shift not found." }, { status: 404 });

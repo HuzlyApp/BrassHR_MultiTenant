@@ -44,6 +44,12 @@ import {
   QuickAddValidationError,
   type QuickAddBatchInput,
 } from "./quick-add";
+import { SchedulingError } from "./v1-contract";
+import { loadTenantSchedulingRules } from "./scheduling-rules";
+import {
+  resolveScopedWorkerIds,
+  type ScheduleLocationScope,
+} from "./schedule-manager-scope";
 
 type WorkerRow = {
   id: string;
@@ -643,13 +649,19 @@ async function loadWeekWorkers(
   endDate: string,
   facilityId?: string | null,
   allowedFacilityIds?: string[] | null,
+  locationScope?: ScheduleLocationScope | null,
 ): Promise<EmployeeScheduleWeekResponse> {
   const [{ data: workerData, error: workerError }, facilityIds] = await Promise.all([
     tenantWorkerDirectoryQuery(supabase, tenantId),
     loadShiftFacilityIds(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds),
   ]);
   if (workerError) throw workerError;
-  const workerRows = (workerData ?? []) as WorkerRow[];
+  const workerRows = await filterWorkerRowsByScope(
+    supabase,
+    tenantId,
+    (workerData ?? []) as WorkerRow[],
+    locationScope,
+  );
   const workerIds = workerRows.map((row) => row.id).filter(Boolean);
   const maxHoursByWorkerId = new Map(
     workerRows.map((row) => [row.id, toNumber(row.max_hours_per_week ?? 40) ?? 40])
@@ -674,8 +686,8 @@ async function loadWeekWorkers(
     shifts: [],
     availability,
     budgets,
-    positionRequiredCredentials: eligibility.requiredCredentials,
-    qualifications: eligibility.qualifications,
+    positionRequiredCredentials: filterEligibilityByScope(eligibility.requiredCredentials, locationScope),
+    qualifications: filterEligibilityByScope(eligibility.qualifications, locationScope),
   });
 }
 
@@ -687,12 +699,13 @@ export async function loadEmployeeScheduleWeek(
   facilityId?: string | null,
   scope: ScheduleWeekLoadScope = "full",
   allowedFacilityIds?: string[] | null,
+  locationScope?: ScheduleLocationScope | null,
 ): Promise<EmployeeScheduleWeekResponse> {
   if (scope === "grid") {
     return loadWeekGrid(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds);
   }
   if (scope === "workers") {
-    return loadWeekWorkers(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds);
+    return loadWeekWorkers(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds, locationScope);
   }
 
   const workerQuery = tenantWorkerDirectoryQuery(supabase, tenantId);
@@ -701,7 +714,12 @@ export async function loadEmployeeScheduleWeek(
     loadShiftRows(supabase, tenantId, startDate, endDate, facilityId, allowedFacilityIds),
   ]);
   if (workerResult.error) throw workerResult.error;
-  const workerRows = (workerResult.data ?? []) as WorkerRow[];
+  const workerRows = await filterWorkerRowsByScope(
+    supabase,
+    tenantId,
+    (workerResult.data ?? []) as WorkerRow[],
+    locationScope,
+  );
   const workerIds = workerRows.map((row) => row.id).filter(Boolean);
   const facilityIds = [...new Set(shifts.map((row) => row.facility_id).filter(Boolean))] as string[];
   const [eligibility, facilityDepartmentsRaw] = await Promise.all([
@@ -747,11 +765,11 @@ export async function loadEmployeeScheduleWeek(
     availability,
     budgets,
     facilityDepartments,
-    positionRequiredCredentials: eligibility.requiredCredentials,
+    positionRequiredCredentials: filterEligibilityByScope(eligibility.requiredCredentials, locationScope),
     claims: allClaims,
     offers: allOffers,
     openShifts: allOpenShifts,
-    qualifications: eligibility.qualifications,
+    qualifications: filterEligibilityByScope(eligibility.qualifications, locationScope),
   });
 }
 
@@ -1020,7 +1038,9 @@ export async function assertWorkerWeeklyHoursLimit(
   if (workerError || !worker) return;
 
   const rawMax = Number((worker as { max_hours_per_week?: number | string | null }).max_hours_per_week);
-  const maxHours = Number.isFinite(rawMax) && rawMax > 0 ? Math.min(60, Math.max(8, rawMax)) : 40;
+  const tenantRules = await loadTenantSchedulingRules(supabase, tenantId).catch(() => null);
+  const tenantDefault = tenantRules?.maxHoursPerWeekDefault ?? 40;
+  const maxHours = Number.isFinite(rawMax) && rawMax > 0 ? Math.min(80, Math.max(8, rawMax)) : tenantDefault;
   const firstName =
     String((worker as { first_name?: string | null }).first_name ?? "").trim() || "This worker";
 
@@ -1132,11 +1152,132 @@ async function assertSmbScheduleWorkerApproved(
   }
 }
 
+async function filterWorkerRowsByScope(
+  supabase: SupabaseClient,
+  tenantId: string,
+  workerRows: WorkerRow[],
+  locationScope?: ScheduleLocationScope | null,
+): Promise<WorkerRow[]> {
+  if (!locationScope?.isScoped) return workerRows;
+  const scoped = await resolveScopedWorkerIds(supabase, tenantId, locationScope);
+  if (!scoped) return workerRows;
+  return workerRows.filter(
+    (row) =>
+      scoped.employmentWorkerIds.has(row.id) ||
+      (row.candidate_id ? scoped.candidateWorkerIds.has(row.candidate_id) : false),
+  );
+}
+
+function filterEligibilityByScope<T extends { facilityId?: string | null; clientId?: string | null }>(
+  rows: T[],
+  locationScope?: ScheduleLocationScope | null,
+): T[] {
+  if (!locationScope?.isScoped) return rows;
+  const facilities = new Set(locationScope.facilityIds);
+  const clients = new Set(locationScope.clientIds);
+  return rows.filter((row) => {
+    if (row.facilityId) return facilities.has(row.facilityId);
+    if (row.clientId) return clients.has(row.clientId);
+    return true;
+  });
+}
+
+async function evaluateAssignmentEligibility(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: {
+    workerId: string;
+    title: string;
+    facilityId: string | null;
+  },
+) {
+  const [eligibility, rules, smb, facilityRes] = await Promise.all([
+    loadTenantSchedulingEligibilityData(supabase, tenantId),
+    loadTenantSchedulingRules(supabase, tenantId).catch(() => null),
+    isSmbTenant(supabase, tenantId).catch(() => false),
+    input.facilityId
+      ? supabase.from("facility").select("id, client_id").eq("tenant_id", tenantId).eq("id", input.facilityId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  const facilityClientId = (facilityRes.data as { client_id?: string | null } | null)?.client_id ?? null;
+  const targetId = smb ? input.facilityId : (facilityClientId || input.facilityId);
+  const usingFacility = Boolean(smb || (!facilityClientId && input.facilityId));
+  const configuredTargetHasClearances = Boolean(
+    targetId &&
+      eligibility.qualifications.some((row) => {
+        if (row.status !== "cleared") return false;
+        return usingFacility ? row.facilityId === targetId : row.clientId === targetId;
+      }),
+  );
+  return evaluateWorkerEligibilityForShift({
+    employee: {
+      id: input.workerId,
+      qualifications: eligibility.qualificationsByWorkerId.get(input.workerId),
+      credentials: eligibility.credentialsByWorkerId.get(input.workerId),
+    },
+    shift: { title: input.title, facilityId: input.facilityId },
+    isSmb: smb,
+    facilityClientId,
+    requiredCredentials: eligibility.requiredCredentials,
+    configuredTargetHasClearances,
+    requireApprovedCredentials: rules?.requireApprovedCredentials !== false,
+  });
+}
+
+async function assertAssignmentEligibility(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: {
+    workerId: string;
+    title: string;
+    facilityId: string | null;
+    credentialOverride?: boolean;
+  },
+  options?: { canOverrideCredentials?: boolean },
+) {
+  const evalResult = await evaluateAssignmentEligibility(supabase, tenantId, input);
+  const blocked = !evalResult.credentialOk || !evalResult.qualificationOk;
+  if (!blocked) return { evalResult, overrideApplied: false };
+  if (!input.credentialOverride) {
+    if (!evalResult.credentialOk) {
+      const missingList = [...evalResult.missingCredentials, ...evalResult.expiredCredentials].join(", ");
+      throw new EmployeeScheduleConflictError(
+        options?.canOverrideCredentials === false
+          ? `Missing required credential(s) for ${input.title}: ${missingList}. Only an Admin can override credential blocks.`
+          : `Missing required credential(s) for ${input.title}: ${missingList}. Use Credential Override to proceed.`,
+        "MISSING_CREDENTIALS",
+      );
+    }
+    throw new EmployeeScheduleConflictError(
+      options?.canOverrideCredentials === false
+        ? `Missing client or location clearance for ${input.title}. Only an Admin can override clearance blocks.`
+        : `Missing client or location clearance for ${input.title}. Use Credential Override to proceed.`,
+      "MISSING_CREDENTIALS",
+    );
+  }
+  if (options?.canOverrideCredentials === false) {
+    throw new SchedulingError(
+      "Only an Admin can override credential or clearance blocks.",
+      "FORBIDDEN",
+      403,
+    );
+  }
+  return { evalResult, overrideApplied: true };
+}
+
 export async function createEmployeeScheduleShift(
   supabase: SupabaseClient,
   tenantId: string,
-  input: CreateEmployeeScheduleShiftInput
+  input: CreateEmployeeScheduleShiftInput,
+  options?: { canOverrideCredentials?: boolean },
 ) {
+  if (input.credentialOverride && options?.canOverrideCredentials === false) {
+    throw new SchedulingError(
+      "Only an Admin can override credential or clearance blocks.",
+      "FORBIDDEN",
+      403,
+    );
+  }
   const parsed = parseEmployeeScheduleShiftInput(input);
   if (!parsed.ok) {
     throw new Error(parsed.error);
@@ -1175,6 +1316,17 @@ export async function createEmployeeScheduleShift(
       unpaidBreakMinutes: extras.unpaidBreakMinutes,
       hoursOverride: Boolean(input.hoursOverride),
     });
+    await assertAssignmentEligibility(
+      supabase,
+      tenantId,
+      {
+        workerId: value.workerId,
+        title: value.title,
+        facilityId: value.facilityId,
+        credentialOverride: Boolean(input.credentialOverride),
+      },
+      options,
+    );
   }
 
   const initialStatus: ShiftStatus = value.workerId
@@ -1369,8 +1521,16 @@ export async function updateEmployeeScheduleShift(
   tenantId: string,
   shiftId: string,
   input: CreateEmployeeScheduleShiftInput,
-  actorUserId?: string | null
+  actorUserId?: string | null,
+  options?: { canOverrideCredentials?: boolean },
 ) {
+  if (input.credentialOverride && options?.canOverrideCredentials === false) {
+    throw new SchedulingError(
+      "Only an Admin can override credential or clearance blocks.",
+      "FORBIDDEN",
+      403,
+    );
+  }
   const id = shiftId.trim();
   if (!id) {
     throw new Error("Shift id is required.");
@@ -1451,37 +1611,26 @@ export async function updateEmployeeScheduleShift(
     qualificationStatus: string;
   } | null = null;
 
-  if (value.workerId && (workerChanged || input.credentialOverride)) {
-    const eligibility = await loadTenantSchedulingEligibilityData(supabase, tenantId);
-    const evalResult = evaluateWorkerEligibilityForShift({
-      employee: {
-        id: value.workerId,
-        qualifications: eligibility.qualificationsByWorkerId.get(value.workerId),
-        credentials: eligibility.credentialsByWorkerId.get(value.workerId),
+  const titleChanged = String((existing as ShiftRow).title ?? "") !== value.title;
+  const facilityChanged = ((existing as ShiftRow).facility_id ?? null) !== value.facilityId;
+  if (value.workerId && (workerChanged || titleChanged || facilityChanged || input.credentialOverride)) {
+    const assignment = await assertAssignmentEligibility(
+      supabase,
+      tenantId,
+      {
+        workerId: value.workerId,
+        title: value.title,
+        facilityId: value.facilityId,
+        credentialOverride: Boolean(input.credentialOverride),
       },
-      shift: { title: value.title, facilityId: value.facilityId },
-      requiredCredentials: eligibility.requiredCredentials,
-    });
-    if (!evalResult.credentialOk) {
-      if (!input.credentialOverride) {
-        const missingList = [...evalResult.missingCredentials, ...evalResult.expiredCredentials].join(", ");
-        throw new EmployeeScheduleConflictError(
-          `Missing required credential(s) for ${value.title}: ${missingList}. Use Credential Override to proceed.`,
-          "MISSING_CREDENTIALS",
-        );
-      }
+      options,
+    );
+    if (assignment.overrideApplied) {
       overrideApplied = true;
       overrideAuditPayload = {
-        missingCredentials: evalResult.missingCredentials,
-        expiredCredentials: evalResult.expiredCredentials,
-        qualificationStatus: evalResult.qualificationStatus,
-      };
-    } else if (!evalResult.qualificationOk && input.credentialOverride) {
-      overrideApplied = true;
-      overrideAuditPayload = {
-        missingCredentials: [],
-        expiredCredentials: [],
-        qualificationStatus: evalResult.qualificationStatus,
+        missingCredentials: assignment.evalResult.missingCredentials,
+        expiredCredentials: assignment.evalResult.expiredCredentials,
+        qualificationStatus: assignment.evalResult.qualificationStatus,
       };
     }
   }

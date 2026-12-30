@@ -131,9 +131,17 @@ export async function loadShiftCalendarForTenant(
   supabase: SupabaseClient,
   tenantId: string,
   startDate: string,
-  endDate: string
+  endDate: string,
+  allowedFacilityIds?: string[] | null,
 ): Promise<ShiftCalendarResponse> {
-  const { data: shiftData, error: shiftError } = await supabase
+  if (allowedFacilityIds && allowedFacilityIds.length === 0) {
+    return {
+      events: [],
+      filterOptions: { workers: [], jobRoles: [], facilities: [], statuses: [] },
+      meta: { tenantId, start: startDate, end: endDate, total: 0 },
+    };
+  }
+  let shiftQuery = supabase
     .from("shifts")
     .select("id, title, start_date, end_date, facility_id, job_category_id")
     .eq("tenant_id", tenantId)
@@ -141,6 +149,11 @@ export async function loadShiftCalendarForTenant(
     .lte("start_date", endDate)
     .or(`end_date.gte.${startDate},end_date.is.null`)
     .order("start_date", { ascending: true });
+  if (allowedFacilityIds) {
+    shiftQuery = shiftQuery.in("facility_id", allowedFacilityIds);
+  }
+
+  const { data: shiftData, error: shiftError } = await shiftQuery;
 
   if (shiftError) throw shiftError;
 

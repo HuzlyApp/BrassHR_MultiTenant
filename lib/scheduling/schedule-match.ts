@@ -183,6 +183,8 @@ export function rankWorkersForShift(input: {
   facilityClientId?: string | null;
   requiredCredentials?: ReadonlyArray<PositionRequiredCredential>;
   distanceMilesByWorkerId?: ReadonlyMap<string, number | null> | Record<string, number | null>;
+  requireApprovedCredentials?: boolean;
+  availabilityFeedsAutoFill?: boolean;
 }): RankedWorkerMatch[] {
   const {
     shift,
@@ -194,6 +196,8 @@ export function rankWorkersForShift(input: {
     facilityClientId = null,
     requiredCredentials = [],
     distanceMilesByWorkerId,
+    requireApprovedCredentials = true,
+    availabilityFeedsAutoFill = true,
   } = input;
   const availabilityByWorker = new Map(availability.map((item) => [item.workerId, item]));
   const dateKey = shift.workDate.slice(0, 10);
@@ -259,19 +263,20 @@ export function rankWorkersForShift(input: {
       facilityClientId,
       requiredCredentials,
       configuredTargetHasClearances,
+      requireApprovedCredentials,
     });
 
     const weeklyHours = Math.round((hoursByWorker.get(employee.id) ?? 0) * 10) / 10;
-    const maxHours = Math.min(40, employee.maxHoursPerWeek ?? 40);
+    const maxHours = employee.maxHoursPerWeek ?? 40;
     const projectedHours = Math.round((weeklyHours + thisShiftHours) * 10) / 10;
     const projectedOvertime = Math.max(0, Math.round((projectedHours - maxHours) * 10) / 10);
     const availabilityFit = availabilityFitForShift(availabilityByWorker.get(employee.id), shift);
-    const unavailable = availabilityFit.fit === "unavailable";
+    const unavailable = availabilityFeedsAutoFill && availabilityFit.fit === "unavailable";
     const hardBlocked = onTimeOff || Boolean(conflict) || unavailable;
     const blocked = hardBlocked || !eligibility.credentialOk || !eligibility.qualificationOk;
     const eligibleToNotify =
       !hardBlocked &&
-      availabilityFit.fit === "available" &&
+      (!availabilityFeedsAutoFill || availabilityFit.fit === "available") &&
       roleMatches &&
       eligibility.credentialOk &&
       eligibility.qualificationOk &&

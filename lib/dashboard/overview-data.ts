@@ -12,6 +12,7 @@ import {
 } from "@/lib/interviews/format";
 import { addEasternDays, easternDateString, easternHour, formatEastern } from "@/lib/datetime/eastern";
 import { localDateString, localTimeString, scheduleRowToIso } from "@/lib/interviews/schedule-fields";
+import { loadDashboardNeedsSummary } from "@/lib/dashboard/needs-attention-widget";
 import { isSmbTenant } from "@/lib/tenant/smb-gating";
 
 
@@ -205,7 +206,13 @@ function shiftActiveOnDate(
   return row.start_date <= isoDate && isoDate <= end;
 }
 
-async function buildDashboardOverviewPayload(tenantId: string, selectedDate: string, userId: string) {
+async function buildDashboardOverviewPayload(
+  tenantId: string,
+  selectedDate: string,
+  userId: string,
+  role = "authorized",
+  godAdmin = false,
+) {
     const supabase = createServiceRoleClient();
     if (!supabase) {
       throw new Error("Supabase service role not configured");
@@ -520,7 +527,10 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
       .slice(0, 5)
       .map((entry) => entry.item);
 
-    const smb = await isSmbTenant(supabase, tenantId).catch(() => false);
+    const [smb, needsSummary] = await Promise.all([
+      isSmbTenant(supabase, tenantId).catch(() => false),
+      loadDashboardNeedsSummary(supabase, tenantId, userId, role, godAdmin).catch(() => undefined),
+    ]);
     const jobsByClient = smb
       ? []
       : ((jobsRes.error ? [] : (jobsRes.data ?? [])) as JobRequisitionRow[]).map((row) => ({
@@ -549,6 +559,7 @@ async function buildDashboardOverviewPayload(tenantId: string, selectedDate: str
       facilityWorkers,
       stats,
       needsAttention,
+      needsSummary,
       jobsByClient,
     };
 }
@@ -610,7 +621,7 @@ async function buildFacilityWorkersForDate(
 }
 
 /** Tenant and user must come from the authenticated server scope. */
-export async function loadDashboardOverviewData(tenantId: string, selectedDate: string, userId: string, role = "authorized") {
- const cacheKey = buildCacheKey("dashboard_overview_v2", ["tenant", tenantId, "user", userId, "role", role], {date: selectedDate, user: userId});
- return getOrSetCache(cacheKey, () => buildDashboardOverviewPayload(tenantId, selectedDate, userId), CACHE_TTL_SECONDS.dashboards);
+export async function loadDashboardOverviewData(tenantId: string, selectedDate: string, userId: string, role = "authorized", godAdmin = false) {
+ const cacheKey = buildCacheKey("dashboard_overview_v2", ["tenant", tenantId, "user", userId, "role", role, "god", godAdmin ? "1" : "0"], {date: selectedDate, user: userId});
+ return getOrSetCache(cacheKey, () => buildDashboardOverviewPayload(tenantId, selectedDate, userId, role, godAdmin), CACHE_TTL_SECONDS.dashboards);
 }

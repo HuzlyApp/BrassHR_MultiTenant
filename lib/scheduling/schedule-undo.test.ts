@@ -78,8 +78,8 @@ describe("schedule-undo", () => {
       startTime: "08:00",
       endTime: "16:00",
       availabilityOverride: true,
-      credentialOverride: true,
     });
+    expect(patchBody.credentialOverride).toBeUndefined();
     expect(fetcher).toHaveBeenNthCalledWith(
       3,
       "/api/admin/scheduling/week",

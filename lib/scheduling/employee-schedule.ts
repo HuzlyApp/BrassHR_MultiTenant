@@ -283,11 +283,19 @@ export type EmployeeScheduleWeekResponse = {
     scope?: "full" | "grid" | "workers";
     /** Staffing Admin/Manager, or Scheduler with View billing. Omitted when unknown. */
     canViewBilling?: boolean;
+    /** Only Admin/Owner/GodAdmin can override credential or clearance blocks. */
+    canOverrideCredentials?: boolean;
     /** Location/client restrictions for scoped managers and branch staff. */
     locationScope?: {
       isScoped: boolean;
       facilityIds: string[];
       clientIds: string[];
+    };
+    schedulingRules?: {
+      availabilityFeedsAutoFill: boolean;
+      requireApprovedCredentials: boolean;
+      availabilityChangesImmediate: boolean;
+      maxHoursPerWeekDefault: number;
     };
   };
 };

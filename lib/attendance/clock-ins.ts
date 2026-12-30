@@ -63,6 +63,7 @@ export type ClockInRow = {
   clock_out_address?: string | null;
   claimed_at?: string | null;
   from_schedule: boolean;
+  work_date?: string | null;
 };
 
 export type ClockInMetrics = {
@@ -164,7 +165,8 @@ function rowFromParts(
   scheduledShift: string | null,
   log: ClockInAttendanceLog | null,
   fromSchedule: boolean,
-  now: Date
+  now: Date,
+  workDate?: string | null,
 ): ClockInRow {
   const seconds = workedSeconds(log, now);
   return {
@@ -191,6 +193,7 @@ function rowFromParts(
     clock_out_address: log?.clockOutAddress ?? null,
     claimed_at: log?.claimedAt ?? null,
     from_schedule: fromSchedule,
+    work_date: workDate ?? log?.attendanceDate ?? null,
   };
 }
 
@@ -233,7 +236,8 @@ export function buildClockInRows(
         formatShiftRange(shift.startTime, shift.endTime),
         matched ?? null,
         true,
-        now
+        now,
+        shift.workDate,
       )
     );
   }
@@ -253,13 +257,27 @@ export function buildClockInRows(
           null,
           log,
           false,
-          now
+          now,
+          log.attendanceDate,
         )
       );
     }
   }
 
   return rows;
+}
+
+export function isTimekeepingExceptionRow(
+  row: Pick<ClockInRow, "computed_status" | "clock_in_at" | "clock_out_at" | "work_date">,
+  today: string,
+): boolean {
+  const workDate = (row.work_date ?? "").slice(0, 10);
+  if (row.computed_status === "Not Clocked In" && workDate && workDate <= today) return true;
+  if (row.clock_in_at && !row.clock_out_at) {
+    const clockInDate = workDate || "";
+    if (clockInDate && clockInDate < today) return true;
+  }
+  return false;
 }
 
 export function clockInMetrics(rows: ClockInRow[]): ClockInMetrics {

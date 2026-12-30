@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     }
 
     const selectedDate = parseDashboardDate(req.nextUrl.searchParams.get("date"));
-    const payload = await loadDashboardOverviewData(scope.tenantId, selectedDate, auth.userId, auth.role);
+    const payload = await loadDashboardOverviewData(scope.tenantId, selectedDate, auth.userId, auth.role, auth.godAdmin);
 
     logPerf("GET /api/admin/dashboard-overview", {
       totalMs: routeTimer.elapsedMs(),

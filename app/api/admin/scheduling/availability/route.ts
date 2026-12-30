@@ -9,6 +9,14 @@ import {
   saveWorkerAvailability,
   type AvailabilityDateInput,
 } from "@/lib/scheduling/schedule-admin-service";
+import {
+  assertShiftIdsInScope,
+  assertWorkerInScheduleScope,
+  isFacilityAllowedByScope,
+  loadShiftFacilityMap,
+  resolveScheduleManagerScope,
+} from "@/lib/scheduling/schedule-manager-scope";
+import { SchedulingError } from "@/lib/scheduling/v1-contract";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 import type { ScheduleAvailabilityDay } from "@/lib/scheduling/employee-schedule";
 
@@ -24,24 +32,38 @@ export async function GET(req: NextRequest) {
     }
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
 
     const keptFor = req.nextUrl.searchParams.get("keptShiftIds");
     if (keptFor) {
-      const shiftIds = keptFor
+      let shiftIds = keptFor
         .split(",")
         .map((id) => id.trim())
         .filter(Boolean)
         .slice(0, 200);
+      if (managerScope.isScoped && shiftIds.length > 0) {
+        if (managerScope.facilityIds.length === 0) {
+          return NextResponse.json({ keeps: [] });
+        }
+        const facilityMap = await loadShiftFacilityMap(supabase, scope.tenantId, shiftIds);
+        shiftIds = shiftIds.filter((id) => isFacilityAllowedByScope(managerScope, facilityMap.get(id)));
+      }
       const keeps = await loadAvailabilityKeeps(supabase, scope.tenantId, shiftIds);
       return NextResponse.json({ keeps });
     }
 
     const workerId = parseRequiredUuid(req.nextUrl.searchParams.get("workerId") ?? "", "workerId");
     if (!workerId.ok) return NextResponse.json({ error: workerId.error }, { status: 400 });
+    await assertWorkerInScheduleScope(supabase, scope.tenantId, managerScope, workerId.value, {
+      requirePositiveMatch: true,
+    });
     const availability = await loadWorkerAvailability(supabase, scope.tenantId, workerId.value);
     return NextResponse.json(availability);
   } catch (error) {
     console.error("[admin/scheduling/availability GET]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to load availability.";
     const status = /not found|required|must/i.test(message) ? 400 : 500;
     return NextResponse.json({ error: status === 400 ? message : "Failed to load availability." }, { status });
@@ -66,6 +88,10 @@ export async function PUT(req: NextRequest) {
     if (!workerId.ok) return NextResponse.json({ error: workerId.error }, { status: 400 });
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    await assertWorkerInScheduleScope(supabase, scope.tenantId, managerScope, workerId.value, {
+      requirePositiveMatch: true,
+    });
     const saved = await saveWorkerAvailability(supabase, scope.tenantId, {
       workerId: workerId.value,
       maxHoursPerWeek: Number(body.maxHoursPerWeek ?? 40),
@@ -75,6 +101,9 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json(saved);
   } catch (error) {
     console.error("[admin/scheduling/availability PUT]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to save availability.";
     const status = /not found|required|must/i.test(message) ? 400 : 500;
     return NextResponse.json({ error: status === 400 ? message : "Failed to save availability." }, { status });
@@ -97,10 +126,15 @@ export async function POST(req: NextRequest) {
     if (!shiftId.ok) return NextResponse.json({ error: shiftId.error }, { status: 400 });
     const supabase = createServiceRoleClient();
     if (!supabase) return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    await assertShiftIdsInScope(supabase, scope.tenantId, managerScope, [shiftId.value]);
     const saved = await keepAvailabilityAssignment(supabase, scope.tenantId, shiftId.value, auth.userId);
     return NextResponse.json(saved);
   } catch (error) {
     console.error("[admin/scheduling/availability POST]", error);
+    if (error instanceof SchedulingError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to keep the assignment.";
     const status = /not found|required|must/i.test(message) ? 400 : 500;
     return NextResponse.json({ error: status === 400 ? message : "Failed to keep the assignment." }, { status });

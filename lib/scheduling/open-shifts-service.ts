@@ -20,12 +20,18 @@ import {
   loadEmployeeScheduleWeek,
   recordScheduleChange,
 } from "@/lib/scheduling/employee-schedule-service";
+import { loadTenantSchedulingRules } from "@/lib/scheduling/scheduling-rules";
 import {
   mapOpenShiftRow,
   type OpenShiftDbRow,
 } from "@/lib/scheduling/open-shifts-loader";
 import { rankWorkersForShift, type MatchOffRecord } from "@/lib/scheduling/schedule-match";
 import { notifyWorkersMultiChannel, WORKER_SCHEDULE_PORTAL_LINK } from "@/lib/scheduling/schedule-notifications";
+import {
+  isFacilityAllowedByScope,
+  loadShiftFacilityMap,
+  type ScheduleLocationScope,
+} from "@/lib/scheduling/schedule-manager-scope";
 
 type ShiftClaimRow = {
   id: string;
@@ -307,6 +313,7 @@ async function loadShiftRankingContext(
     .maybeSingle();
   const isSmb = String((isSmbRes.data as { edition_key?: string } | null)?.edition_key ?? "").toLowerCase() === "smb";
 
+  const rules = await loadTenantSchedulingRules(supabase, tenantId).catch(() => null);
   const ranked = rankWorkersForShift({
     shift,
     employees: week.employees,
@@ -316,6 +323,8 @@ async function loadShiftRankingContext(
     isSmb,
     facilityClientId,
     requiredCredentials: week.positionRequiredCredentials ?? [],
+    requireApprovedCredentials: rules?.requireApprovedCredentials !== false,
+    availabilityFeedsAutoFill: rules?.availabilityFeedsAutoFill !== false,
   });
 
   return { shift, ranked };
@@ -552,7 +561,11 @@ export async function createShiftOffers(
 export async function listPendingShiftClaims(
   supabase: SupabaseClient,
   tenantId: string,
+  managerScope?: ScheduleLocationScope,
 ): Promise<ScheduleShiftClaim[]> {
+  if (managerScope?.isScoped && managerScope.facilityIds.length === 0) {
+    return [];
+  }
   const { data, error } = await supabase
     .from("schedule_shift_claims")
     .select("id, open_shift_id, shift_id, worker_id, status, note, decision_note, decided_at, created_at")
@@ -564,7 +577,15 @@ export async function listPendingShiftClaims(
     if (isSchedulingRelationMissing(error)) return [];
     throw error;
   }
-  const rows = (data ?? []) as ShiftClaimRow[];
+  let rows = (data ?? []) as ShiftClaimRow[];
+  if (managerScope?.isScoped && rows.length > 0) {
+    const shiftFacilityMap = await loadShiftFacilityMap(
+      supabase,
+      tenantId,
+      rows.map((r) => r.shift_id),
+    );
+    rows = rows.filter((row) => isFacilityAllowedByScope(managerScope, shiftFacilityMap.get(row.shift_id)));
+  }
   const workerIds = [...new Set(rows.map((r) => r.worker_id))];
   const names = new Map<string, string>();
   if (workerIds.length) {
@@ -768,8 +789,9 @@ export async function approveAllPendingShiftClaims(
   supabase: SupabaseClient,
   tenantId: string,
   userId: string,
+  managerScope?: ScheduleLocationScope,
 ): Promise<{ approvedCount: number; skippedCount: number; errors: string[] }> {
-  const pending = await listPendingShiftClaims(supabase, tenantId);
+  const pending = await listPendingShiftClaims(supabase, tenantId, managerScope);
   const handledShifts = new Set<string>();
   let approvedCount = 0;
   let skippedCount = 0;
@@ -871,6 +893,7 @@ export async function submitWorkerShiftClaim(
   const configuredTargetHasClearances = eligibilityData.qualifications.some((q) =>
     isSmb ? Boolean(shiftRow.facility_id && q.facilityId === shiftRow.facility_id) : Boolean(facilityClientId && q.clientId === facilityClientId),
   );
+  const claimRules = await loadTenantSchedulingRules(supabase, tenantId).catch(() => null);
   const evalResult = evaluateWorkerEligibilityForShift({
     employee: {
       id: workerId,
@@ -885,6 +908,7 @@ export async function submitWorkerShiftClaim(
     facilityClientId,
     requiredCredentials: eligibilityData.requiredCredentials,
     configuredTargetHasClearances,
+    requireApprovedCredentials: claimRules?.requireApprovedCredentials !== false,
   });
   if (!evalResult.qualificationOk) {
     throw new Error(`Cannot claim shift: ${evalResult.qualificationLabel}`);
@@ -1024,6 +1048,7 @@ export async function listWorkerOpenShiftsAndOffers(
     edition = "smb";
   }
 
+  const workerOpenRules = await loadTenantSchedulingRules(supabase, tenantId).catch(() => null);
   const [openRes, offersRes, claimsRes, workerShiftsRes, eligibilityData] = await Promise.all([
     supabase
       .from("schedule_open_shifts")
@@ -1191,6 +1216,7 @@ export async function listWorkerOpenShiftsAndOffers(
         configuredTargetHasClearances: Boolean(
           isSmb ? facilityId && configuredTargets.has(facilityId) : clientId && configuredTargets.has(clientId),
         ),
+        requireApprovedCredentials: workerOpenRules?.requireApprovedCredentials !== false,
       });
 
       const reasons: string[] = [];

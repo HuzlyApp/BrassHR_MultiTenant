@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildClockInRows,
   clockInMetrics,
+  isTimekeepingExceptionRow,
   type ClockInAttendanceLog,
   type ClockInRow,
   type ClockInScheduleShift,
@@ -15,6 +16,11 @@ import { queryInChunks } from "@/lib/supabase/chunked-in-query";
 import { syncAttendanceDayToTimesheet } from "@/lib/timesheets/sync-from-attendance";
 import { parseRequiredUuid } from "@/lib/validation/uuid";
 import { getApplicationAppliedJobsByWorker } from "@/lib/workers/worker-application-job-titles";
+import {
+  isFacilityAllowedByScope,
+  resolveScheduleManagerScope,
+  resolveScopedWorkerIds,
+} from "@/lib/scheduling/schedule-manager-scope";
 
 export const runtime = "nodejs";
 
@@ -125,6 +131,8 @@ export async function GET(req: NextRequest) {
     const facilityFilter = url.searchParams.get("facility")?.trim() ?? "";
     const departmentFilter = url.searchParams.get("department")?.trim() ?? "";
     const statusParam = url.searchParams.get("status")?.trim() ?? "";
+    const exceptionsOnly = url.searchParams.get("exceptions") === "1";
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, tenantId);
 
     let shiftQuery = supabase
       .from("employee_schedule_shifts")
@@ -162,8 +170,25 @@ export async function GET(req: NextRequest) {
     if (facilityRes.error) throw facilityRes.error;
     if (departmentRes.error) throw departmentRes.error;
 
-    const shiftRows = (shiftRes.data ?? []) as ScheduleShiftRow[];
-    const logRows = (logRes.data ?? []) as AttendanceLogRow[];
+    let shiftRows = (shiftRes.data ?? []) as ScheduleShiftRow[];
+    let logRows = (logRes.data ?? []) as AttendanceLogRow[];
+    if (managerScope.isScoped) {
+      if (managerScope.facilityIds.length === 0) {
+        return NextResponse.json({
+          logs: [],
+          range: { start, end },
+          metrics: clockInMetrics([]),
+          filterOptions: { facilities: [], departments: [], statuses: [...STATUS_OPTIONS] },
+        });
+      }
+      const scopedWorkers = await resolveScopedWorkerIds(supabase, tenantId, managerScope);
+      const allowedWorkers = new Set([
+        ...(scopedWorkers?.employmentWorkerIds ?? []),
+        ...(scopedWorkers?.candidateWorkerIds ?? []),
+      ]);
+      shiftRows = shiftRows.filter((row) => isFacilityAllowedByScope(managerScope, row.facility_id));
+      logRows = logRows.filter((row) => allowedWorkers.has(row.worker_id));
+    }
     const facilities = ((facilityRes.data ?? []) as NamedRow[])
       .map((row) => ({ id: row.id, name: row.name?.trim() || "" }))
       .filter((row) => row.name);
@@ -282,10 +307,14 @@ export async function GET(req: NextRequest) {
       return true;
     });
     const metrics = clockInMetrics(scopedRows);
-    const visibleRows =
+    const statusRows =
       statusParam && statusParam !== "all"
         ? scopedRows.filter((row) => row.computed_status.toLowerCase() === statusParam.toLowerCase())
         : scopedRows;
+    const today = easternDateString(new Date());
+    const visibleRows = exceptionsOnly
+      ? statusRows.filter((row) => isTimekeepingExceptionRow(row, today))
+      : statusRows;
 
     const departmentOptions = Array.from(
       new Set([

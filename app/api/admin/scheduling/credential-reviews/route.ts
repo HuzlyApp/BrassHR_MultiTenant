@@ -68,7 +68,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Service unavailable." }, { status: 503 });
     }
 
-    const result = await reviewSchedulingCredential(supabase, scope.tenantId, auth.userId, parsed.data);
+    const managerScope = await resolveScheduleManagerScope(supabase, auth, scope.tenantId);
+    const result = await reviewSchedulingCredential(supabase, scope.tenantId, auth.userId, parsed.data, managerScope);
     return NextResponse.json({ review: result });
   } catch (error) {
     if (error instanceof SchedulingError) {

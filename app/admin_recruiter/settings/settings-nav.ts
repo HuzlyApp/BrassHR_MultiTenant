@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   Briefcase,
   Building2,
+  CalendarCheck,
   ClipboardList,
   CreditCard,
   FileStack,
@@ -9,6 +10,7 @@ import {
   ListChecks,
   Plug,
   Scale,
+  ShieldAlert,
   ShieldCheck,
   Users,
   Wand2,
@@ -29,6 +31,8 @@ export type SettingsNavItemId =
   | "assessment"
   | "statuses"
   | "templates"
+  | "credential-types"
+  | "scheduling-rules"
   | "roles"
   | "departments"
   | "integrations"
@@ -49,6 +53,8 @@ export type SettingsSectionSlug =
   | "assessment"
   | "statuses"
   | "templates"
+  | "credential-types"
+  | "scheduling-rules"
   | "hiring-theme";
 
 export type SettingsNavItem = {
@@ -236,6 +242,28 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
           "/admin_recruiter/email-templates",
         ],
       },
+      {
+        id: "credential-types",
+        label: "Credential types",
+        href: "/admin_recruiter/settings/credential-types",
+        icon: ShieldAlert,
+        resourceKey: "settings_company",
+        matchPrefixes: ["/admin_recruiter/settings/credential-types"],
+      },
+    ],
+  },
+  {
+    id: "scheduling-time",
+    label: "Scheduling & Time",
+    items: [
+      {
+        id: "scheduling-rules",
+        label: "Scheduling rules",
+        href: "/admin_recruiter/settings/scheduling-rules",
+        icon: CalendarCheck,
+        resourceKey: "settings_company",
+        matchPrefixes: ["/admin_recruiter/settings/scheduling-rules"],
+      },
     ],
   },
   // Call → top-right account menu; Integrations → Company Settings (below Branding).
@@ -303,6 +331,14 @@ export const SETTINGS_SECTION_META: Record<
   templates: {
     title: "Templates",
     description: "Document, email, and onboarding templates.",
+  },
+  "credential-types": {
+    title: "Credential types",
+    description: "Configure required credentials and certifications by position and location.",
+  },
+  "scheduling-rules": {
+    title: "Scheduling rules",
+    description: "Configure how worker availability, credentials, and hour caps apply during scheduling.",
   },
   "hiring-theme": {
     title: "Hiring journey",

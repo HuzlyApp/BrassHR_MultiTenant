@@ -275,4 +275,13 @@ describe("Settings Navigation & Mini-Sidebar Persistence", () => {
       )
     ).toBe("/admin_recruiter/help-support");
   });
+
+  it("includes Credential types under Recruitment and Scheduling rules under Scheduling & Time", () => {
+    const recruitmentGroup = SETTINGS_NAV_GROUPS.find((g) => g.id === "recruitment");
+    expect(recruitmentGroup?.items.some((i) => i.id === "credential-types" && i.href === "/admin_recruiter/settings/credential-types")).toBe(true);
+
+    const schedulingGroup = SETTINGS_NAV_GROUPS.find((g) => g.id === "scheduling-time");
+    expect(schedulingGroup?.label).toBe("Scheduling & Time");
+    expect(schedulingGroup?.items.some((i) => i.id === "scheduling-rules" && i.href === "/admin_recruiter/settings/scheduling-rules")).toBe(true);
+  });
 });

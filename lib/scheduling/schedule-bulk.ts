@@ -134,6 +134,9 @@ export function pickAutoFillWorker(
     isSmb?: boolean;
     facilityClientId?: string | null;
     requiredCredentials?: ReadonlyArray<PositionRequiredCredential>;
+    requireApprovedCredentials?: boolean;
+    availabilityFeedsAutoFill?: boolean;
+    maxHoursPerWeekDefault?: number;
   },
 ): string | null {
   if (isShiftFilled(shift)) return null;
@@ -148,6 +151,7 @@ export function pickAutoFillWorker(
       isSmb: eligibilityOptions?.isSmb,
       facilityClientId: eligibilityOptions?.facilityClientId,
       requiredCredentials: eligibilityOptions?.requiredCredentials,
+      requireApprovedCredentials: eligibilityOptions?.requireApprovedCredentials,
     });
     if (!evalResult.credentialOk || !evalResult.qualificationOk) continue;
     const weeklyHours = assigned
@@ -161,10 +165,19 @@ export function pickAutoFillWorker(
         if (minutes <= 0) minutes += 24 * 60;
         return sum + Math.max(0, minutes - (item.unpaidBreakMinutes ?? 0)) / 60;
       }, 0);
-    const maxHours = employee.maxHoursPerWeek ?? availabilityByWorker.get(employee.id)?.maxHoursPerWeek ?? 40;
+    const maxHours =
+      employee.maxHoursPerWeek ??
+      availabilityByWorker.get(employee.id)?.maxHoursPerWeek ??
+      eligibilityOptions?.maxHoursPerWeekDefault ??
+      40;
     if (weeklyHours + 0.01 > maxHours) continue;
     const record = availabilityByWorker.get(employee.id) as ScheduleWorkerAvailability | undefined;
-    if (availabilityFitForShift(record, shift).fit !== "available") continue;
+    if (
+      eligibilityOptions?.availabilityFeedsAutoFill !== false &&
+      availabilityFitForShift(record, shift).fit !== "available"
+    ) {
+      continue;
+    }
     return employee.id;
   }
   return null;

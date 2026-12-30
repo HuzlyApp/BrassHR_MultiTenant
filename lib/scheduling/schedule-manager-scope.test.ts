@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertCanOverrideScheduleCredentials,
+  assertClientInScope,
   assertFacilityInScope,
   assertShiftIdsInScope,
+  assertWorkerInScheduleScope,
+  canOverrideScheduleCredentials,
   filterFacilitiesByScope,
   filterShiftsByScope,
+  isClientAllowedByScope,
   isFacilityAllowedByScope,
   resolveScheduleManagerScope,
+  resolveScopedWorkerIds,
 } from "./schedule-manager-scope";
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -53,15 +59,26 @@ describe("schedule manager location and client scope (REM-ADM-05)", () => {
       .resolves.toMatchObject({ isScoped: false });
   });
 
-  it("leaves managers with no configured scope rows unscoped for backwards compatibility", async () => {
+  it("fails closed when a manager has no configured scope rows", async () => {
     const db = mockDb({
       facility_manager_facilities: [],
       external_user_scopes: [],
       facility: FACILITIES,
     });
     const scope = await resolveScheduleManagerScope(db, { userId: USER, role: "manager", godAdmin: false }, TENANT);
+    expect(scope.isScoped).toBe(true);
+    expect(scope.facilityIds).toEqual([]);
+    expect(isFacilityAllowedByScope(scope, FAC_B1)).toBe(false);
+  });
+
+  it("leaves other unassigned staff unscoped", async () => {
+    const db = mockDb({
+      facility_manager_facilities: [],
+      external_user_scopes: [],
+      facility: FACILITIES,
+    });
+    const scope = await resolveScheduleManagerScope(db, { userId: USER, role: "hr", godAdmin: false }, TENANT);
     expect(scope.isScoped).toBe(false);
-    expect(isFacilityAllowedByScope(scope, FAC_B1)).toBe(true);
   });
 
   it("expands client-level scopes to all locations of that client and rejects out-of-scope locations with 403", async () => {
@@ -106,5 +123,78 @@ describe("schedule manager location and client scope (REM-ADM-05)", () => {
     expect(scope.isScoped).toBe(true);
     expect(scope.facilityIds).toEqual([FAC_B1]);
     expect(scope.clientIds).toEqual([CLIENT_B]);
+  });
+
+  it("restricts credential override strictly to Admin, Owner, and God Admin", () => {
+    expect(canOverrideScheduleCredentials({ role: "admin", godAdmin: false })).toBe(true);
+    expect(canOverrideScheduleCredentials({ role: "owner", godAdmin: false })).toBe(true);
+    expect(canOverrideScheduleCredentials({ role: "manager", godAdmin: true })).toBe(true);
+
+    expect(canOverrideScheduleCredentials({ role: "manager", godAdmin: false })).toBe(false);
+    expect(canOverrideScheduleCredentials({ role: "hr", godAdmin: false })).toBe(false);
+    expect(canOverrideScheduleCredentials({ role: "recruiter", godAdmin: false })).toBe(false);
+    expect(canOverrideScheduleCredentials({ role: "scheduler", godAdmin: false })).toBe(false);
+
+    expect(() => assertCanOverrideScheduleCredentials({ role: "manager", godAdmin: false })).toThrow(/Only an Admin/i);
+  });
+
+  it("enforces client scope and worker location association assertions", async () => {
+    const scope = {
+      isScoped: true,
+      facilityIds: [FAC_A1],
+      clientIds: [CLIENT_A],
+      facilityNames: ["Raleigh Main Campus"],
+    };
+    expect(isClientAllowedByScope(scope, CLIENT_A)).toBe(true);
+    expect(isClientAllowedByScope(scope, CLIENT_B)).toBe(false);
+    expect(() => assertClientInScope(scope, CLIENT_B)).toThrow(/outside your assigned scope/i);
+
+    const db = {
+      from: (table: string) => {
+        const filters: Array<(row: Record<string, unknown>) => boolean> = [];
+        const tables: Record<string, Array<Record<string, unknown>>> = {
+          workers: [
+            { id: "w-in", tenant_id: TENANT, candidate_id: "c-in" },
+            { id: "w-out", tenant_id: TENANT, candidate_id: "c-out" },
+          ],
+          employee_schedule_shifts: [
+            { tenant_id: TENANT, worker_id: "w-in", facility_id: FAC_A1 },
+            { tenant_id: TENANT, worker_id: "w-out", facility_id: FAC_B1 },
+          ],
+          facility_people: [],
+          worker_shift_assignments: [],
+          worker_qualifications: [],
+        };
+        const exec = () => ({
+          data: (tables[table] ?? []).filter((r) => filters.every((f) => f(r))),
+          error: null,
+        });
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          eq: (c: string, v: unknown) => { filters.push((r) => r[c] === v); return chain; },
+          neq: (c: string, v: unknown) => { filters.push((r) => r[c] !== v); return chain; },
+          in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return chain; },
+          not: () => chain,
+          or: (expr: string) => {
+            const idPart = expr.match(/id\.eq\.([^,]+)/)?.[1];
+            const candPart = expr.match(/candidate_id\.eq\.([^,]+)/)?.[1];
+            filters.push((r) => r.id === idPart || r.candidate_id === candPart);
+            return chain;
+          },
+          limit: () => chain,
+          maybeSingle: () => Promise.resolve({ data: exec().data[0] ?? null, error: null }),
+          then: (res: (v: unknown) => unknown) => Promise.resolve(exec()).then(res),
+        };
+        return chain;
+      },
+    } as never;
+
+    const sets = await resolveScopedWorkerIds(db, TENANT, scope);
+    expect(sets?.employmentWorkerIds.has("w-in")).toBe(true);
+    expect(sets?.candidateWorkerIds.has("c-in")).toBe(true);
+    expect(sets?.employmentWorkerIds.has("w-out")).toBe(false);
+
+    await expect(assertWorkerInScheduleScope(db, TENANT, scope, "w-in")).resolves.toBeUndefined();
+    await expect(assertWorkerInScheduleScope(db, TENANT, scope, "w-out")).rejects.toMatchObject({ status: 403 });
   });
 });

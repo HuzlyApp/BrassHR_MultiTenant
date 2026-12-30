@@ -453,7 +453,20 @@ function isAbortOrTimeoutError(error: unknown): boolean {
   const [cellDrawer, setCellDrawer] = useState<ScheduleCellDrawerTarget | null>(null);
   const [unpublishedChangeCount, setUnpublishedChangeCount] = useState(0);
   const [drawerBusy, setDrawerBusy] = useState(false);
-  const [attentionOpen, setAttentionOpen] = useState(false);
+  const [attentionOpen, setAttentionOpen] = useState(
+    () => searchParams.get("open") === "attention" || searchParams.get("attention") === "1",
+  );
+  const urlAttentionTab = searchParams.get("tab") === "credential_review" ? "credential_review" : "all";
+
+  useEffect(() => {
+    if (searchParams.get("open") === "attention" || searchParams.get("attention") === "1") {
+      setAttentionOpen(true);
+      const today = startOfEasternDay(new Date());
+      setCalendarRangeView("custom");
+      setRangeStart(today);
+      setRangeEnd(addEasternDays(today, 6));
+    }
+  }, [searchParams, setCalendarRangeView, setRangeEnd, setRangeStart]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [dayNotes, setDayNotes] = useScreenState<ScheduleDayNote[]>("SchedulePageClient.dayNotes", [], true);
   const [dayNotesDate, setDayNotesDate] = useState<string | null>(null);
@@ -492,6 +505,13 @@ function isAbortOrTimeoutError(error: unknown): boolean {
   const [availability, setAvailability] = useState<ScheduleWorkerAvailability[]>([]);
   const [budgets, setBudgets] = useState<ScheduleWeeklyBudget[]>([]);
   const [canViewBilling, setCanViewBilling] = useState(false);
+  const [canOverrideCredentials, setCanOverrideCredentials] = useState(false);
+  const [schedulingRules, setSchedulingRules] = useState({
+    availabilityFeedsAutoFill: true,
+    requireApprovedCredentials: true,
+    availabilityChangesImmediate: true,
+    maxHoursPerWeekDefault: 40,
+  });
   const [locationScope, setLocationScope] = useState<{
     isScoped: boolean;
     facilityIds: string[];
@@ -802,8 +822,14 @@ function isAbortOrTimeoutError(error: unknown): boolean {
         if (seq !== scheduleLoadSeq.current) return;
         gridOk = true;
         setCanViewBilling(!isSmb && data.meta?.canViewBilling === true);
+        if (typeof data.meta?.canOverrideCredentials === "boolean") {
+          setCanOverrideCredentials(data.meta.canOverrideCredentials);
+        }
         if (data.meta?.locationScope) {
           setLocationScope(data.meta.locationScope);
+        }
+        if (data.meta?.schedulingRules) {
+          setSchedulingRules(data.meta.schedulingRules);
         }
         loadedGridEmployees = (data.employees ?? []).map((employee) => ({
           ...employee,
@@ -853,8 +879,14 @@ function isAbortOrTimeoutError(error: unknown): boolean {
         const data = (await workersRes.json().catch(() => ({}))) as EmployeeScheduleWeekResponse;
         if (seq !== scheduleLoadSeq.current) return;
         if (data.meta?.canViewBilling === true) setCanViewBilling(!isSmb);
+        if (typeof data.meta?.canOverrideCredentials === "boolean") {
+          setCanOverrideCredentials(data.meta.canOverrideCredentials);
+        }
         if (data.meta?.locationScope) {
           setLocationScope(data.meta.locationScope);
+        }
+        if (data.meta?.schedulingRules) {
+          setSchedulingRules(data.meta.schedulingRules);
         }
         setEmployees(
           (data.employees ?? []).map((employee) => ({
@@ -2224,6 +2256,9 @@ function isAbortOrTimeoutError(error: unknown): boolean {
           isSmb,
           facilityClientId: shift.facilityId ? facilityClientId.get(shift.facilityId) ?? null : null,
           requiredCredentials: positionRequiredCredentials,
+          requireApprovedCredentials: schedulingRules.requireApprovedCredentials,
+          availabilityFeedsAutoFill: schedulingRules.availabilityFeedsAutoFill,
+          maxHoursPerWeekDefault: schedulingRules.maxHoursPerWeekDefault,
         });
         if (!workerId) continue;
         restored.push(snapshotShiftForUndo(shift));
@@ -2263,6 +2298,9 @@ function isAbortOrTimeoutError(error: unknown): boolean {
           isSmb,
           facilityClientId: shift.facilityId ? facilityClientId.get(shift.facilityId) ?? null : null,
           requiredCredentials: positionRequiredCredentials,
+          requireApprovedCredentials: schedulingRules.requireApprovedCredentials,
+          availabilityFeedsAutoFill: schedulingRules.availabilityFeedsAutoFill,
+          maxHoursPerWeekDefault: schedulingRules.maxHoursPerWeekDefault,
         });
         if (!workerId) continue;
         restored.push(snapshotShiftForUndo(shift));
@@ -2470,6 +2508,9 @@ function isAbortOrTimeoutError(error: unknown): boolean {
         isSmb,
         facilityClientId: shift.facilityId ? facilityClientId.get(shift.facilityId) ?? null : null,
         requiredCredentials: positionRequiredCredentials,
+        requireApprovedCredentials: schedulingRules.requireApprovedCredentials,
+        availabilityFeedsAutoFill: schedulingRules.availabilityFeedsAutoFill,
+        maxHoursPerWeekDefault: schedulingRules.maxHoursPerWeekDefault,
       });
       const workerName = filteredEmployees.find((employee) => employee.id === workerId)?.name ?? "Worker";
       proposals.push({ shift, workerId, workerName });
@@ -2543,6 +2584,8 @@ function isAbortOrTimeoutError(error: unknown): boolean {
           isSmb,
           facilityClientId: clientId,
           requiredCredentials: positionRequiredCredentials,
+          requireApprovedCredentials: schedulingRules.requireApprovedCredentials,
+          availabilityFeedsAutoFill: schedulingRules.availabilityFeedsAutoFill,
         });
         const bestEligible = ranked.find((item) => !item.blocked && item.roleMatches);
         if (bestEligible) {
@@ -5275,12 +5318,15 @@ function isAbortOrTimeoutError(error: unknown): boolean {
           availability={availability}
           siteLabel={siteTerms.one}
           isSmb={isSmb}
+          canOverrideCredentials={canOverrideCredentials}
           facilityClientId={
             cellDrawer.facilityId
               ? facilities.find((f) => f.id === cellDrawer.facilityId)?.clientId ?? null
               : null
           }
           requiredCredentials={positionRequiredCredentials}
+          requireApprovedCredentials={schedulingRules.requireApprovedCredentials}
+          availabilityFeedsAutoFill={schedulingRules.availabilityFeedsAutoFill}
           busy={drawerBusy}
           onClose={() => setCellDrawer(null)}
           onAddShift={() => {
@@ -5310,6 +5356,7 @@ function isAbortOrTimeoutError(error: unknown): boolean {
         <ScheduleAttentionDrawer
           items={attentionItems}
           credentialReviews={credentialReviews}
+          initialTab={urlAttentionTab}
           isSmb={isSmb}
           unfilledCount={attentionUnfilledCount}
           busy={drawerBusy || bulkBusy}
