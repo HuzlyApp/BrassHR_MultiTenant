@@ -55,7 +55,7 @@ SET
   step_type = 'authorizations',
   sort_order = 1,
   default_settings = COALESCE(default_settings, '{}'::jsonb)
-    || '{"phase":"pre_hire","stageName":"Conditional Offer","categoryOrder":5,"completionOwner":"applicant"}'::jsonb,
+    || '{"phase":"pre_hire","stageName":"Conditional Offer","categoryOrder":5,"completionOwner":"applicant","required":false}'::jsonb,
   is_active = true,
   updated_at = now()
 WHERE tenant_id IS NULL
@@ -84,7 +84,7 @@ SELECT
   'The conditional offer sent to the candidate for eSign.',
   'conditional-offer',
   2,
-  '{"phase":"pre_hire","stageName":"Conditional Offer","categoryOrder":5,"completionOwner":"applicant"}'::jsonb,
+  '{"phase":"pre_hire","stageName":"Conditional Offer","categoryOrder":5,"completionOwner":"applicant","required":false}'::jsonb,
   true
 WHERE NOT EXISTS (
   SELECT 1
@@ -179,13 +179,13 @@ BEGIN
           'description', 'The conditional offer sent to the candidate for eSign.',
           'position', jsonb_build_object('x', COALESCE((v_auth->'position'->>'x')::int, 120), 'y', 40 + ((v_order - 1) * 140)),
           'day', COALESCE((v_auth->>'day')::int, 1),
-          'required', true,
+          'required', false,
           'settings', COALESCE(v_auth->'settings', '{}'::jsonb)
             || jsonb_build_object(
               'phase', 'pre_hire',
               'stageName', 'Conditional Offer',
               'stepOrder', v_order,
-              'required', true,
+              'required', false,
               'completionOwner', 'applicant',
               'firmaRecruiterTemplateId', '',
               'firmaRecruiterTemplateName', ''
@@ -396,9 +396,9 @@ BEGIN
         auth_step.position + 1,
         NULL,
         COALESCE(auth_step.day, 1),
-        true,
+        false,
         COALESCE(auth_step.settings, '{}'::jsonb)
-          || '{"phase":"pre_hire","stageName":"Conditional Offer","completionOwner":"applicant"}'::jsonb,
+          || '{"phase":"pre_hire","stageName":"Conditional Offer","completionOwner":"applicant","required":false}'::jsonb,
         jsonb_build_object(
           'library_step_key', 'conditional-offer',
           'workflow_step_id', 'conditional-offer'
@@ -513,9 +513,9 @@ BEGIN
         auth_step.position + 1,
         auth_step.id,
         COALESCE(auth_step.day, 1),
-        true,
+        false,
         COALESCE(auth_step.settings, '{}'::jsonb)
-          || '{"phase":"pre_hire","stageName":"Conditional Offer","completionOwner":"applicant"}'::jsonb,
+          || '{"phase":"pre_hire","stageName":"Conditional Offer","completionOwner":"applicant","required":false}'::jsonb,
         jsonb_build_object(
           'library_step_key', 'conditional-offer',
           'workflow_step_id', 'conditional-offer',

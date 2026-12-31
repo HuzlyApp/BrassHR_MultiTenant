@@ -3,6 +3,7 @@ import {
   conditionalOfferDetails,
   conditionalOfferPreviousStep,
   isConditionalOfferStep,
+  isOptionalByDefaultOfferStageStep,
   payRateInputFromCompensation,
   readConditionalOfferSentAt,
   readConditionalOfferSnapshot,
@@ -13,6 +14,12 @@ describe("conditional offer", () => {
     expect(isConditionalOfferStep({ stepType: "conditional-offer" })).toBe(true);
     expect(isConditionalOfferStep({ title: "Conditional Offer" })).toBe(true);
     expect(isConditionalOfferStep({ stepType: "offer-acceptance", title: "Pay Rate Accepted" })).toBe(false);
+  });
+
+  it("treats Authorization and Conditional Offer as optional by default", () => {
+    expect(isOptionalByDefaultOfferStageStep("authorization-esign")).toBe(true);
+    expect(isOptionalByDefaultOfferStageStep("conditional-offer")).toBe(true);
+    expect(isOptionalByDefaultOfferStageStep("employee-agreement")).toBe(false);
   });
 
   it("allows send when the previous step is optional or completed", () => {

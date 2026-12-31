@@ -12,6 +12,8 @@ import {
   isAuthorizationEsignStep,
 } from "@/lib/onboarding/authorization-ssn-card";
 import {
+  APPLICANT_ACTION_ROW,
+  APPLICANT_BTN_BACK,
   APPLICANT_CONTENT_CLASS,
   APPLICANT_HEADER_ROW,
   APPLICANT_SHELL_CLASS,
@@ -26,6 +28,8 @@ import { POST_HIRE_SCREEN_SUBTITLE } from "@/lib/onboarding/post-hire-step-scree
 import { routeForApplicantStep } from "@/lib/onboarding/resolve-applicant-step-route";
 import { useMarkStepInProgressIfPending } from "@/lib/onboarding/use-mark-step-in-progress-if-pending";
 import { useOnboardingStepNav } from "@/lib/onboarding/use-onboarding-step-nav";
+import { isOnboardingStepSkippable } from "@/lib/onboarding/is-step-skippable";
+import { skipOnboardingStep } from "@/lib/onboarding/skip-onboarding-step";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 
 export default function AgreementSignaturePage() {
@@ -119,7 +123,29 @@ export default function AgreementSignaturePage() {
                   />
                 </div>
               ) : null}
-              {conditionalOffer && !conditionalOfferSent ? null : (
+              {conditionalOffer && !conditionalOfferSent ? (
+                isOnboardingStepSkippable(step) ? (
+                  <div className={APPLICANT_ACTION_ROW}>
+                    <button type="button" onClick={() => nav.goPrev()} className={APPLICANT_BTN_BACK}>
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void skipOnboardingStep({
+                          step,
+                          updateStepStatus: nav.updateStepStatus,
+                          completingRef,
+                          onNavigate: () => nav.goNext("skipped"),
+                        })
+                      }
+                      className={APPLICANT_BTN_BACK}
+                    >
+                      Skip for now
+                    </button>
+                  </div>
+                ) : null
+              ) : (
                 <PostHireStepScreen
                   key={step.id}
                   step={step}
