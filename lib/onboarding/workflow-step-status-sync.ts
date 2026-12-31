@@ -218,6 +218,17 @@ function catalogCompletionFallback(input: {
     return findActiveStatusByNames(input.statuses, ["Submitted to Client", "Presented to Client"]);
   }
   if (
+    input.step.stepType === "authorization-esign" ||
+    input.step.stepType === "conditional-offer" ||
+    /conditional.?offer|authorization/i.test(haystack)
+  ) {
+    return findActiveStatusByNames(input.statuses, [
+      "Conditional Offer",
+      "Conditional Offer Sent",
+      "Authorization Signed",
+    ]);
+  }
+  if (
     input.step.stepType === "manager-facility-approval" ||
     /client.*approval|facility approval/i.test(haystack)
   ) {

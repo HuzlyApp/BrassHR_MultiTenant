@@ -218,6 +218,7 @@ function SettingsBody({
       id: step.id,
       stepId: step.data.stepId,
       phase: step.data.settings.phase,
+      stageName: (step.data.settings as { stageName?: unknown }).stageName,
       y: step.position.y,
     })),
     workflowState.edges

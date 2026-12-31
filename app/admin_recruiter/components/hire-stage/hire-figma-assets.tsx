@@ -27,6 +27,7 @@ export const PRE_HIRE_STAGE_HERO: Record<string, string> = {
   Screening: "/icons/Hire-icons/ic6.png",
   Interview: "/icons/Hire-icons/ic7.png",
   Submission: "/icons/Hire-icons/ic8.png",
+  "Conditional Offer": "/icons/Hire-icons/conditional-offer.png",
   Compliance: "/icons/Hire-icons/ic9.png",
   "Offer & Agreement": "/icons/Hire-icons/ic11.png",
   Approvals: "/icons/Hire-icons/ic12.png",

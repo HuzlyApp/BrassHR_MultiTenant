@@ -11,6 +11,7 @@ import type { OnboardingStepType } from "@/lib/onboarding/types";
 import { workflowStepIdToOnboardingType } from "@/lib/onboarding/workflow-step-mapping";
 import { enforceUploadResumeFirstInDrafts } from "@/lib/onboarding/enforce-upload-resume-first";
 import { isAgreementOrSignatureStep } from "@/lib/onboarding/is-agreement-step";
+import { isOptionalByDefaultOfferStageStep } from "@/lib/onboarding/conditional-offer";
 import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 
 function uniqueStepKey(stepType: string, existingKeys: Set<string>, preferred: string): string {
@@ -103,7 +104,9 @@ export function workflowStateToStepDrafts(
       isAgreementOrSignatureStep(draftForSkipCheck) ||
       Boolean(node.settings.firmaRecruiterTemplateId?.trim())
     ) {
-      draftMetadata.allow_skip = false;
+      // Optional Authorization and Conditional Offer can be deferred. Required signatures cannot.
+      draftMetadata.allow_skip =
+        isOptionalByDefaultOfferStageStep(node.stepId) && draftForSkipCheck.is_required === false;
     }
 
     drafts.push({

@@ -1,13 +1,19 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import OnboardingLayout from "@/app/components/OnboardingLayout";
 import OnboardingStepper from "@/app/components/OnboardingStepper";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import PostHireStepScreen from "@/app/application/custom-step/[stepKey]/post-hire/PostHireStepScreen";
 import {
+  AUTHORIZATION_CANDIDATE_MESSAGE,
+  isAuthorizationEsignStep,
+} from "@/lib/onboarding/authorization-ssn-card";
+import {
+  APPLICANT_ACTION_ROW,
+  APPLICANT_BTN_BACK,
   APPLICANT_CONTENT_CLASS,
   APPLICANT_HEADER_ROW,
   APPLICANT_SHELL_CLASS,
@@ -15,10 +21,15 @@ import {
 } from "@/app/application/applicant-onboarding-responsive";
 import { APPLICATION_ROUTES } from "@/lib/onboarding/application-routes";
 import { isAgreementSignatureStep } from "@/lib/onboarding/agreement-signature-step";
+import { isConditionalOfferStep } from "@/lib/onboarding/conditional-offer";
+import { useOnboardingConfigOptional } from "@/app/components/onboarding/OnboardingConfigProvider";
+import ConditionalOfferDetails from "./ConditionalOfferDetails";
 import { POST_HIRE_SCREEN_SUBTITLE } from "@/lib/onboarding/post-hire-step-screens";
 import { routeForApplicantStep } from "@/lib/onboarding/resolve-applicant-step-route";
 import { useMarkStepInProgressIfPending } from "@/lib/onboarding/use-mark-step-in-progress-if-pending";
 import { useOnboardingStepNav } from "@/lib/onboarding/use-onboarding-step-nav";
+import { isOnboardingStepSkippable } from "@/lib/onboarding/is-step-skippable";
+import { skipOnboardingStep } from "@/lib/onboarding/skip-onboarding-step";
 import { brandingToCssVars } from "@/lib/tenant/tenant-branding";
 
 export default function AgreementSignaturePage() {
@@ -26,9 +37,32 @@ export default function AgreementSignaturePage() {
   const contentStyle = brandingToCssVars(branding) as CSSProperties;
   const router = useRouter();
   const nav = useOnboardingStepNav();
+  const searchParams = useSearchParams();
+  const onboarding = useOnboardingConfigOptional();
   const completingRef = useRef(false);
+  const [conditionalOfferSent, setConditionalOfferSent] = useState(false);
+  const handleConditionalOfferSent = useCallback((sent: boolean) => {
+    setConditionalOfferSent(sent);
+  }, []);
 
-  const step = nav.currentStep && isAgreementSignatureStep(nav.currentStep) ? nav.currentStep : null;
+  const requestedStepKey = searchParams.get("stepKey")?.trim() || "";
+  const requestedStep =
+    nav.enabledSteps?.find((item) => item.step_key === requestedStepKey) ?? null;
+  const step =
+    requestedStep && isAgreementSignatureStep(requestedStep)
+      ? requestedStep
+      : nav.currentStep && isAgreementSignatureStep(nav.currentStep)
+        ? nav.currentStep
+        : null;
+  const conditionalOffer = Boolean(
+    step &&
+      isConditionalOfferStep({
+        stepKey: step.step_key,
+        stepType: step.step_type,
+        title: step.title,
+        metadata: step.metadata,
+      })
+  );
   const misroutedStep = !nav.configLoading && nav.currentStep && !step ? nav.currentStep : null;
 
   useEffect(() => {
@@ -39,7 +73,7 @@ export default function AgreementSignaturePage() {
 
   useMarkStepInProgressIfPending({
     step,
-    disabled: nav.configLoading || !step,
+    disabled: nav.configLoading || !step || (conditionalOffer && !conditionalOfferSent),
     updateStepStatus: nav.updateStepStatus,
     completingRef,
   });
@@ -58,7 +92,11 @@ export default function AgreementSignaturePage() {
   }
 
   const pageTitle = step?.title?.trim() || "Authorization e-sign";
-  const pageDescription = step?.description?.trim() || POST_HIRE_SCREEN_SUBTITLE.acknowledgment;
+  const pageDescription = isAuthorizationEsignStep(step)
+    ? AUTHORIZATION_CANDIDATE_MESSAGE
+    : conditionalOffer
+      ? "Review the conditional offer details and sign to continue."
+      : step?.description?.trim() || POST_HIRE_SCREEN_SUBTITLE.acknowledgment;
 
   return (
     <OnboardingLayout>
@@ -73,15 +111,51 @@ export default function AgreementSignaturePage() {
           {step ? (
             <>
               <p className="text-sm text-slate-600">{pageDescription}</p>
-              <PostHireStepScreen
-                key={step.id}
-                step={step}
-                kind="acknowledgment"
-                tenantSlug={nav.slug || null}
-                updateStepStatus={nav.updateStepStatus}
-                onBack={() => nav.goPrev()}
-                onContinue={(status) => nav.goNext(status)}
-              />
+              {conditionalOffer ? (
+                <div className="mt-4">
+                  <ConditionalOfferDetails
+                    applicantId={onboarding?.applicantId ?? null}
+                    applicationId={onboarding?.applicationId ?? null}
+                    tenantSlug={nav.slug || null}
+                    stepId={step.id}
+                    progressRows={onboarding?.progress?.steps}
+                    onSentChange={handleConditionalOfferSent}
+                  />
+                </div>
+              ) : null}
+              {conditionalOffer && !conditionalOfferSent ? (
+                isOnboardingStepSkippable(step) ? (
+                  <div className={APPLICANT_ACTION_ROW}>
+                    <button type="button" onClick={() => nav.goPrev()} className={APPLICANT_BTN_BACK}>
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void skipOnboardingStep({
+                          step,
+                          updateStepStatus: nav.updateStepStatus,
+                          completingRef,
+                          onNavigate: () => nav.goNext("skipped"),
+                        })
+                      }
+                      className={APPLICANT_BTN_BACK}
+                    >
+                      Skip for now
+                    </button>
+                  </div>
+                ) : null
+              ) : (
+                <PostHireStepScreen
+                  key={step.id}
+                  step={step}
+                  kind="acknowledgment"
+                  tenantSlug={nav.slug || null}
+                  updateStepStatus={nav.updateStepStatus}
+                  onBack={() => nav.goPrev()}
+                  onContinue={(status) => nav.goNext(status)}
+                />
+              )}
             </>
           ) : (
             <p className="text-sm text-slate-500">Loading agreement…</p>

@@ -49,6 +49,7 @@ export function isAlienWorkflowStep(input: {
     !stepFitsEnclosingStage({
       stepId: input.stepId,
       phase: input.phase,
+      stageName: input.stageName,
       previousStage: input.previousStage,
       nextStage: input.nextStage,
     })
@@ -79,8 +80,11 @@ export function alienStageWarningForStep(input: {
 /** Library stage for a step on the given phase. Custom steps have no stage. */
 export function catalogStageForWorkflowStep(
   stepId: string | null | undefined,
-  phase: unknown
+  phase: unknown,
+  stageName?: unknown
 ): string | null {
+  const explicit = typeof stageName === "string" ? stageName.trim() : "";
+  if (explicit) return explicit;
   const id = String(stepId ?? "").trim();
   if (!id || FLEXIBLE_STEP_IDS.has(id)) return null;
   return hireStageForStepKey(id, hireLifecycleForPhase(phase));
@@ -105,12 +109,13 @@ export function enclosingCatalogStage(
 export function stepFitsEnclosingStage(input: {
   stepId: string | null | undefined;
   phase: unknown;
+  stageName?: unknown;
   previousStage?: string | null;
   nextStage?: string | null;
 }): boolean {
   const enclosing = enclosingCatalogStage(input.previousStage, input.nextStage);
   if (!enclosing) return true;
-  const stage = catalogStageForWorkflowStep(input.stepId, input.phase);
+  const stage = catalogStageForWorkflowStep(input.stepId, input.phase, input.stageName);
   if (!stage) return true;
   return stage.toLowerCase() === enclosing.toLowerCase();
 }
@@ -119,6 +124,7 @@ export type OrderedWorkflowStageStep = {
   id: string;
   stepId: string;
   phase: unknown;
+  stageName?: unknown;
   y?: number;
 };
 
@@ -139,7 +145,9 @@ function nearestCatalogStage(
       if (seen.has(id)) continue;
       seen.add(id);
       const step = stepsById.get(id);
-      const stage = step ? catalogStageForWorkflowStep(step.stepId, step.phase) : null;
+      const stage = step
+        ? catalogStageForWorkflowStep(step.stepId, step.phase, step.stageName)
+        : null;
       if (stage) {
         stages.push(stage);
         continue;
@@ -200,7 +208,11 @@ function stageAt(
   direction: -1 | 1
 ): string | null {
   for (let cursor = index + direction; cursor >= 0 && cursor < steps.length; cursor += direction) {
-    const stage = catalogStageForWorkflowStep(steps[cursor]!.stepId, steps[cursor]!.phase);
+    const stage = catalogStageForWorkflowStep(
+      steps[cursor]!.stepId,
+      steps[cursor]!.phase,
+      steps[cursor]!.stageName
+    );
     if (stage) return stage;
   }
   return null;
@@ -243,6 +255,7 @@ export function foreignStagePlacements(
       !stepFitsEnclosingStage({
         stepId: step.stepId,
         phase: step.phase,
+        stageName: step.stageName,
         previousStage: previous,
         nextStage: next,
       })

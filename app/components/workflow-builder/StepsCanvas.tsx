@@ -315,6 +315,7 @@ export default function StepsCanvas({
       id: node.id,
       stepId: node.data.stepId,
       phase: node.data.settings.phase,
+      stageName: (node.data.settings as { stageName?: unknown }).stageName,
       y: node.position.y,
     }));
   }, []);
@@ -666,6 +667,7 @@ export default function StepsCanvas({
             id: node.id,
             stepId: node.data.stepId,
             phase: node.data.settings.phase,
+            stageName: (node.data.settings as { stageName?: unknown }).stageName,
             y: node.position.y,
           })),
           edges.map((edge) => ({ source: edge.source, target: edge.target }))

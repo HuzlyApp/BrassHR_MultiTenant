@@ -96,6 +96,7 @@ export function validateWorkflowPhaseLayout(
         id: node.id,
         stepId: node.stepId,
         phase: node.settings?.phase,
+        stageName: (node.settings as { stageName?: unknown } | undefined)?.stageName,
         y: node.position?.y,
       })),
       draft.edges

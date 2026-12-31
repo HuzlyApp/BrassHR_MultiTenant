@@ -95,6 +95,45 @@ describe("groupStepsIntoHireStages", () => {
     expect(meta.inProgress).toBe(1);
   });
 
+  it("places Conditional Offer between Submission and Compliance", () => {
+    const groups = groupStepsIntoHireStages(
+      [
+        step({ id: "sub", title: "Submit to client", stepKey: "submit-to-client" }),
+        step({ id: "auth", title: "Authorization", stepKey: "authorization-esign" }),
+        step({ id: "offer", title: "Conditional Offer", stepKey: "conditional-offer" }),
+        step({ id: "bg", title: "Background check", stepKey: "background-check" }),
+      ],
+      "pre_hire"
+    );
+    expect(groups.map((g) => g.name)).toEqual(["Submission", "Conditional Offer", "Compliance"]);
+    expect(groups.find((g) => g.name === "Conditional Offer")?.steps.map((s) => s.title)).toEqual([
+      "Authorization",
+      "Conditional Offer",
+    ]);
+  });
+
+  it("keeps a live Authorization step in Compliance while its saved stage is still Compliance", () => {
+    const groups = groupStepsIntoHireStages(
+      [
+        step({ id: "sub", title: "Submit to client", stepKey: "submit-to-client" }),
+        step({
+          id: "auth",
+          title: "Authorization e-sign",
+          stepKey: "authorization-esign",
+          settings: { stageName: "Compliance" },
+        }),
+        step({ id: "bg", title: "Background check", stepKey: "background-check" }),
+      ],
+      "pre_hire"
+    );
+    expect(groups.map((g) => g.name)).toEqual(["Submission", "Compliance"]);
+    expect(groups.find((g) => g.name === "Compliance")?.steps.map((s) => s.title)).toEqual([
+      "Authorization e-sign",
+      "Background check",
+    ]);
+    expect(groups.some((g) => g.name === "Conditional Offer")).toBe(false);
+  });
+
   it("puts SSN in Compliance and Submission/Interview stages in Figma order", () => {
     const groups = groupStepsIntoHireStages(
       [

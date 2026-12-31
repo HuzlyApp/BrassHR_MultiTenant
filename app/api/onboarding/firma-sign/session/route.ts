@@ -9,6 +9,8 @@ import {
 } from "@/lib/onboarding/firma-onboarding-signing";
 import { resolveFirmaOnboardingContext } from "@/lib/onboarding/resolve-firma-onboarding-context";
 import { resolveApplicantSigningProfile } from "@/lib/onboarding/resolve-applicant-signing-profile";
+import { isConditionalOfferStep } from "@/lib/onboarding/conditional-offer";
+import { candidateHasConditionalOfferSent } from "@/lib/onboarding/conditional-offer-send";
 import {
   E_SIGNATURE_USER_ERRORS,
   sanitizeESignatureUserMessage,
@@ -59,6 +61,31 @@ export async function GET(req: NextRequest) {
           code: resolved.code,
         },
         { status: resolved.status }
+      );
+    }
+
+    if (
+      !resolved.draftPreview &&
+      resolved.workerId &&
+      isConditionalOfferStep({
+        stepKey: resolved.step.step_key,
+        stepType: resolved.step.step_type,
+        title: resolved.step.title,
+        metadata: resolved.step.metadata,
+      }) &&
+      !(await candidateHasConditionalOfferSent(supabase, {
+        tenantId: resolved.tenantId,
+        workerId: resolved.workerId,
+        applicationId: applicationId || null,
+        stepId: resolved.step.id,
+      }))
+    ) {
+      return NextResponse.json(
+        {
+          error: "Your conditional offer has not been sent yet. Please contact your recruiter.",
+          code: "CONDITIONAL_OFFER_NOT_SENT",
+        },
+        { status: 409 }
       );
     }
 
