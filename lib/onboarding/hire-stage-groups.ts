@@ -54,7 +54,8 @@ const PRE_HIRE_LIBRARY_STAGE: Record<string, (typeof PRE_HIRE_FIGMA_STAGES)[numb
   "submit-to-client": "Submission",
   "manager-facility-approval": "Submission",
   "release-to-client": "Submission",
-  "authorization-esign": "Compliance",
+  "authorization-esign": "Conditional Offer",
+  "conditional-offer": "Conditional Offer",
   "background-check": "Compliance",
   "drug-test-screening": "Compliance",
   "oig-exclusion-check": "Compliance",
@@ -132,6 +133,15 @@ const PRE_HIRE_RULES: Array<{ stage: (typeof PRE_HIRE_FIGMA_STAGES)[number]; pat
       /submit.?to.?client/,
       /presented.?to.?client/,
       /profile.?ready/,
+    ],
+  },
+  {
+    stage: "Conditional Offer",
+    patterns: [
+      /conditional.?offer/,
+      /authorization.?e-?sign/,
+      /^authorization$/,
+      /authorization/,
     ],
   },
   {
@@ -286,6 +296,7 @@ const PRE_HIRE_STAGE_ALIASES: Record<string, (typeof PRE_HIRE_FIGMA_STAGES)[numb
   "application & profile": "Intake",
   "application and profile": "Intake",
   "offer and agreement": "Offer & Agreement",
+  "conditional offer": "Conditional Offer",
 };
 
 /** Maps a stage name onto the board for this lifecycle; null when it belongs to the other board. */

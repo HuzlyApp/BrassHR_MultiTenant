@@ -31,6 +31,13 @@ describe("canvasStepPhaseStageLabel", () => {
     expect(
       canvasStepPhaseStageLabel({
         phase: "pre_hire",
+        stepKey: "authorization-esign",
+        edition: "smb",
+      })
+    ).toBe("Pre-Hire - Conditional Offer");
+    expect(
+      canvasStepPhaseStageLabel({
+        phase: "pre_hire",
         stepKey: "manager-approval",
         edition: "smb",
       })

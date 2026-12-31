@@ -16,6 +16,7 @@ export const LIBRARY_THEME_COLORS = {
   screening: "#06B6D4",
   interview: "#8B5CF6",
   submission: "#F97316",
+  conditionalOffer: "#0F766E",
   compliance: "#F59E0B",
   offerAgreement: "#50C878",
   approvals: "#6366F1",
@@ -48,6 +49,11 @@ const CATEGORY_THEME: Record<
     color: LIBRARY_THEME_COLORS.submission,
     defaultPhase: "pre_hire",
     label: "Submission",
+  },
+  "conditional-offer": {
+    color: LIBRARY_THEME_COLORS.conditionalOffer,
+    defaultPhase: "pre_hire",
+    label: "Conditional Offer",
   },
   "document-esign": {
     color: LIBRARY_THEME_COLORS.intake,
@@ -155,6 +161,9 @@ function resolveCategoryConfig(categoryId: string, categoryLabel: string) {
   if (/welcome|communication|notification/.test(label)) {
     return { color: LIBRARY_THEME_COLORS.welcomeComplete, defaultPhase: "post_hire" as const };
   }
+  if (/conditional.?offer/.test(label)) {
+    return { color: LIBRARY_THEME_COLORS.conditionalOffer, defaultPhase: "pre_hire" as const };
+  }
   if (/compliance/.test(label)) {
     return { color: LIBRARY_THEME_COLORS.compliance, defaultPhase: "pre_hire" as const };
   }
@@ -212,6 +221,7 @@ const SMB_CATEGORY_STAGE_KEY: Record<string, string> = {
   screening: "Screening",
   interview: "Interview",
   submission: "Submission",
+  "conditional-offer": "Conditional Offer",
   "screening-compliance": "Compliance",
   "offer-agreement": "Offer & Agreement",
   "approval-decision": "Approvals",
@@ -285,6 +295,7 @@ const STAGE_NAME_THEME_COLORS: Record<string, string> = {
   screening: LIBRARY_THEME_COLORS.screening,
   interview: LIBRARY_THEME_COLORS.interview,
   submission: LIBRARY_THEME_COLORS.submission,
+  "conditional offer": LIBRARY_THEME_COLORS.conditionalOffer,
   compliance: LIBRARY_THEME_COLORS.compliance,
   "offer & agreement": LIBRARY_THEME_COLORS.offerAgreement,
   "offer and agreement": LIBRARY_THEME_COLORS.offerAgreement,
@@ -314,6 +325,8 @@ const CANVAS_STEP_THEME_ALIASES: Record<string, string> = {
   "release-to-client": LIBRARY_THEME_COLORS.submission,
   "submit-to-client": LIBRARY_THEME_COLORS.submission,
   "submit-to-msp": LIBRARY_THEME_COLORS.submission,
+  "authorization-esign": LIBRARY_THEME_COLORS.conditionalOffer,
+  "conditional-offer": LIBRARY_THEME_COLORS.conditionalOffer,
   "client-review": LIBRARY_THEME_COLORS.interview,
   "candidate-selection": LIBRARY_THEME_COLORS.interview,
   "internal-select": LIBRARY_THEME_COLORS.interview,

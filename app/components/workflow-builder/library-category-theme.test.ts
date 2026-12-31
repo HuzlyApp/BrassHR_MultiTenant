@@ -224,6 +224,12 @@ describe("library-category-theme", () => {
     expect(resolveCanvasStepThemeColor("custom-form")).toBe(LIBRARY_THEME_COLORS.intake);
     expect(resolveCanvasStepThemeColor("recruiter-screening")).toBe(LIBRARY_THEME_COLORS.screening);
     expect(resolveCanvasStepThemeColor("background-check")).toBe(LIBRARY_THEME_COLORS.compliance);
+    expect(resolveCanvasStepThemeColor("authorization-esign")).toBe(
+      LIBRARY_THEME_COLORS.conditionalOffer
+    );
+    expect(resolveCanvasStepThemeColor("conditional-offer")).toBe(
+      LIBRARY_THEME_COLORS.conditionalOffer
+    );
     expect(resolveCanvasStepThemeColor("release-to-client")).toBe(LIBRARY_THEME_COLORS.submission);
     expect(resolveCanvasStepThemeColor("submit-to-msp")).toBe(LIBRARY_THEME_COLORS.submission);
     expect(resolveCanvasStepThemeColor("submit-to-client")).toBe(LIBRARY_THEME_COLORS.submission);
