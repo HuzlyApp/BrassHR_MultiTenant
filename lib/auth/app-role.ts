@@ -51,6 +51,12 @@ export function isFacilityPortalRole(role: unknown): boolean {
   return parsed === "facility_manager" || parsed === "client_portal" || parsed === "client_admin";
 }
 
+export function facilityPortalHome(role: unknown) {
+  if (isClientPortalRole(role)) return "/admin_recruiter/clients" as const;
+  if (parseAppRole(role) === "facility_manager") return "/admin_recruiter/facilities" as const;
+  return null;
+}
+
 export function isClientPortalRole(role: unknown): boolean {
   const parsed=parseAppRole(role); return parsed === "client_portal" || parsed === "client_admin";
 }

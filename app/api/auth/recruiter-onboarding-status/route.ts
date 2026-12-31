@@ -1,3 +1,4 @@
+import { facilityPortalHome } from "@/lib/auth/app-role";
 import { NextResponse } from "next/server";
 import { ADMIN_RECRUITER_HOME_ROUTE } from "@/app/admin_recruiter/components/sidebar-config";
 import { ADMIN_LAUNCH_PAD_ROUTE } from "@/lib/signup/smb-post-signup";
@@ -33,7 +34,10 @@ export async function GET(req: Request) {
 
     // Preserve the signup destination through staff sign-in verification.
     const requestedDestination = url.searchParams.get("next");
-    if (!status.godAdmin && status.tenantOnboardingCompleted && (requestedDestination === ADMIN_LAUNCH_PAD_ROUTE || requestedDestination === ADMIN_RECRUITER_HOME_ROUTE)) {
+    const portal = !status.godAdmin && facilityPortalHome(status.role);
+    if (portal) {
+      status.redirectTarget = portal;
+    } else if (!status.godAdmin && status.tenantOnboardingCompleted && (requestedDestination === ADMIN_LAUNCH_PAD_ROUTE || requestedDestination === ADMIN_RECRUITER_HOME_ROUTE)) {
       status.redirectTarget = requestedDestination;
     }
 

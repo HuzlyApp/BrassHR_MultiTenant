@@ -108,7 +108,7 @@ type RecruiterOnboardingStatusResponse = {
   validTenantAccess: boolean;
   tenantOnboardingCompleted: boolean;
   tenantSubdomain: string | null;
-  redirectTarget: "/godadmin/tenants" | typeof ADMIN_RECRUITER_HOME_ROUTE | "/admin_recruiter/launch-pad" | "/signup/prepare-workspace";
+  redirectTarget: "/godadmin/tenants" | typeof ADMIN_RECRUITER_HOME_ROUTE | "/admin_recruiter/clients" | "/admin_recruiter/facilities" | "/admin_recruiter/launch-pad" | "/signup/prepare-workspace";
   redirectUrl?: string;
 };
 
