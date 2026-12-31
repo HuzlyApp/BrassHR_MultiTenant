@@ -524,6 +524,7 @@ function rowStageName(
   if (normPhase.includes("interview")) return "Interview";
   if (normPhase.includes("submit") || normPhase.includes("msp")) return "Submission";
   if (normPhase.includes("compliance") || normPhase.includes("verif")) return "Compliance";
+  if (normPhase.includes("conditional")) return "Conditional Offer";
   if (normPhase.includes("offer") || normPhase.includes("agree")) return "Offer & Agreement";
   if (normPhase.includes("approv")) return "Approvals";
 
@@ -562,6 +563,9 @@ function rowStageName(
     statusLabel.includes("license")
   ) {
     return "Compliance";
+  }
+  if (statusLabel.includes("conditional") || statusLabel.includes("authorization")) {
+    return "Conditional Offer";
   }
   if (
     statusLabel.includes("offer") ||
@@ -3633,6 +3637,8 @@ function initialListMeta(payload: ApplicationsInitialData): {
           badgeStyle = "bg-[#EEF2FF] text-[#4F46E5] border-[#C7D2FE]";
         } else if (norm.includes("compliance")) {
           badgeStyle = "bg-[#F5F3FF] text-[#7C3AED] border-[#DDD6FE]";
+        } else if (norm.includes("conditional")) {
+          badgeStyle = "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]";
         } else if (norm.includes("offer")) {
           badgeStyle = "bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]";
         } else if (norm.includes("approval")) {

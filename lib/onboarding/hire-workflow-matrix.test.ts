@@ -20,6 +20,7 @@ const PRE_HIRE_STAGE_ORDER = [
   "Screening",
   "Interview",
   "Submission",
+  "Conditional Offer",
   "Compliance",
   "Offer & Agreement",
   "Approvals",

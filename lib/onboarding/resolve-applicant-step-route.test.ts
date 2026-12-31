@@ -48,6 +48,16 @@ describe("resolve-applicant-step-route", () => {
     expect(routeForApplicantStep(authorization, "acme")).toContain("stepKey=custom_question_7");
     expect(dedicatedRouteForWorkflowStep(authorization)).toBe("/application/agreement-signature");
   });
+  it("routes Conditional Offer to the dedicated signing screen", () => {
+    const offer = step({
+      step_key: "custom_question_8",
+      step_type: "custom_question",
+      title: "Conditional Offer",
+      metadata: { workflow_step_id: "conditional-offer", workflow_settings: { phase: "pre_hire" } },
+    });
+    expect(routeForApplicantStep(offer, "acme")).toContain("/application/agreement-signature");
+    expect(dedicatedRouteForWorkflowStep(offer)).toBe("/application/agreement-signature");
+  });
   it("maps collect-extra-files to the upload documents screen", () => {
     expect(WORKFLOW_STEP_APPLICANT_ROUTE["collect-extra-files"]).toBe(
       "/application/collect-extra-files"

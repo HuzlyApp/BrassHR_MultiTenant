@@ -218,6 +218,7 @@ const RECRUITER_REVIEW_LIBRARY_IDS = new Set([
   "policy-acknowledgment",
   "background-check",
   "authorization-esign",
+  "conditional-offer",
 ]);
 
 function libraryTokens(step: {

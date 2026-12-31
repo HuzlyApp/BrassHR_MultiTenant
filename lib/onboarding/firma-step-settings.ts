@@ -11,6 +11,7 @@ export const FIRMA_ATTACHABLE_WORKFLOW_STEP_IDS = [
   "welcome-packet-esign",
   "employee-agreement",
   "authorization-esign",
+  "conditional-offer",
   "policy-acknowledgment",
   "equipment-badge-acknowledgment",
   "tax-forms",
