@@ -25,6 +25,7 @@ const card =
 const field =
   "mt-1 block w-full min-w-0 rounded-lg border border-slate-300 p-2 font-normal focus:border-[color:var(--brand-primary)]";
 const actionButton = "rounded-lg px-4 py-2 font-semibold text-white disabled:opacity-50";
+const secondary = actionButton + " bg-[color:var(--brand-secondary)]";
 const primary = actionButton + " bg-[color:var(--brand-button,var(--brand-primary))]";
 const link = "text-sm font-semibold text-[color:var(--brand-primary)] hover:underline";
 
@@ -327,7 +328,7 @@ function useCorrectionForm(days: ReturnType<typeof correctionDays>) {
             >
               Cancel
             </button>
-            <button className={primary} disabled={busy}>
+            <button className={secondary} disabled={busy}>
               {busy ? "Sending…" : "Send request"}
             </button>
           </footer>
@@ -373,7 +374,7 @@ export function WorkerCorrections() {
         </div>
         <button
           className={
-            actionButton + " inline-flex items-center gap-2 bg-[color:var(--brand-secondary)] text-sm"
+            secondary + " inline-flex items-center gap-2 text-sm"
           }
           onClick={() => open()}
         >
@@ -386,7 +387,7 @@ export function WorkerCorrections() {
           Correction submitted for review.
         </p>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21.25rem)]">
+      <div className="grid items-start gap-4 @min-[940px]/worker:grid-cols-[minmax(0,1fr)_minmax(17rem,21.25rem)]">
         <section className={card}>
           <header className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-semibold">My requests</h3>
@@ -630,7 +631,7 @@ export function WorkerAttendanceHistory() {
         </div>
         <select
           aria-label="Attendance month"
-          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+          className="w-full min-h-11 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm sm:w-auto sm:min-h-0"
           value={month}
           onChange={(e) => {
             setSelection("");
@@ -657,12 +658,12 @@ export function WorkerAttendanceHistory() {
       ) : loading ? (
         <p role="status">Loading attendance…</p>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,21.25rem)]">
+        <div className="grid items-start gap-4 @min-[940px]/worker:grid-cols-[minmax(0,1fr)_minmax(17rem,21.25rem)]">
           <div className="min-w-0 space-y-4">
             <section className={card}>
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold">{monthLabel}</h3>
-                <div className="flex flex-wrap gap-1 text-xs">
+                <div className="flex flex-wrap gap-1 text-xs max-sm:w-full max-sm:justify-center max-sm:[&>span]:flex-auto max-sm:[&>span]:text-center max-sm:[&>span]:px-1">
                   <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-800">Present</span>
                   <span className="rounded-full bg-amber-50 px-2 py-1 text-amber-800">Late</span>
                   <span className="rounded-full bg-red-50 px-2 py-1 text-red-700">Absent</span>
@@ -686,13 +687,13 @@ export function WorkerAttendanceHistory() {
                     onClick={() => setSelection(day.date)}
                     style={i === 0 ? { gridColumnStart: startOffset + 1 } : undefined}
                     className={
-                      "flex min-h-11 min-w-0 flex-col items-center rounded-lg border p-1 text-xs aria-pressed:ring-2 aria-pressed:ring-[color:var(--brand-secondary)] sm:min-h-16 sm:items-start sm:p-2 " +
+                      "relative flex min-h-11 min-w-0 flex-col items-center max-sm:justify-center rounded-lg border p-1 text-xs aria-pressed:ring-2 aria-pressed:ring-[color:var(--brand-secondary)] sm:min-h-16 sm:items-start sm:p-2 " +
                       day.tone
                     }
                   >
                     <strong>{i + 1}</strong>
                     <span className="hidden max-w-full truncate text-[10px] sm:block">{day.label}</span>
-                    {day.label && <span className="mt-1 size-1 rounded-full bg-current sm:hidden" />}
+                    {day.label && <span className="absolute bottom-1 size-1 rounded-full bg-current sm:hidden" />}
                   </button>
                 ))}
               </div>
@@ -739,12 +740,12 @@ export function WorkerAttendanceHistory() {
               )}
             </section>
           </div>
-          <aside className="min-w-0 space-y-4">
-            <section className={card}>
+          <aside className="grid min-w-0 items-start gap-4 @min-[660px]/worker:grid-cols-2 @min-[940px]/worker:grid-cols-1">
+            <section className={card + " @container/summary"}>
               <h3 className="font-semibold">Attendance Summary</h3>
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-3 @min-[300px]/summary:gap-4">
                 <div
-                  className="grid size-32 shrink-0 place-items-center rounded-full p-3"
+                  className="grid size-[108px] shrink-0 place-items-center rounded-full p-2 @min-[300px]/summary:size-32 @min-[300px]/summary:p-3"
                   style={{
                     background: summary.expectedDays
                       ? "conic-gradient(#10b981 " + summary.pct + "%, #e2e8f0 0)"
@@ -753,12 +754,12 @@ export function WorkerAttendanceHistory() {
                 >
                   <div className="flex size-full flex-col items-center justify-center rounded-full bg-white">
                     <strong className="text-xl">{summary.expectedDays ? summary.pct + "%" : "—"}</strong>
-                    <span className="whitespace-nowrap text-center text-[10px]! leading-tight text-slate-500">Attendance Rate</span>
+                    <span className="text-center text-[10px]! leading-tight text-slate-500">Attendance Rate</span>
                   </div>
                 </div>
-                <div className="space-y-2 text-xs text-slate-500">
+                <div className="min-w-0 flex-1 space-y-2 text-xs tabular-nums text-slate-500">
                   <p>
-                    <strong className="mr-1 text-base text-slate-900">
+                    <strong className="mr-1 text-base text-slate-900 @max-[300px]/summary:block">
                       {summary.daysPresent} / {summary.expectedDays}
                     </strong>{" "}
                     Days Present
@@ -799,7 +800,7 @@ export function WorkerAttendanceHistory() {
                 ].map(([name, value]) => (
                   <div key={name} className="grid grid-cols-[5rem_1fr] gap-2 py-2">
                     <dt className="text-slate-500">{name}</dt>
-                    <dd className="font-medium [overflow-wrap:anywhere]">{value || "—"}</dd>
+                    <dd className="font-medium [overflow-wrap:anywhere] max-sm:text-right">{value || "—"}</dd>
                   </div>
                 ))}
               </dl>
@@ -855,7 +856,7 @@ export function WorkerPeriods() {
                 setSelected(row.id);
                 setSent(false);
               }}
-              className="rounded-lg border border-slate-200 p-3 text-left aria-pressed:border-[color:var(--brand-primary)] aria-pressed:text-[color:var(--brand-primary)]"
+              className="worker-timesheet-period rounded-lg border border-slate-200 p-3 text-left aria-pressed:border-[color:var(--brand-primary)] aria-pressed:text-[color:var(--brand-primary)]"
             >
               {row.period_start} – {row.period_end}
               <span className="block text-xs font-semibold capitalize">

@@ -151,7 +151,7 @@ function PayslipTable({
   showRateColumns?: boolean;
 }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-[#E5E7EB]">
+    <div className="min-w-0 overflow-x-auto rounded-lg border border-[#E5E7EB]">
       <div
         className="px-4 py-2.5 text-sm font-semibold text-white"
         style={{ backgroundColor: NAVY }}

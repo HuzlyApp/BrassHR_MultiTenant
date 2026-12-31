@@ -296,7 +296,7 @@ export function ApplicantPortalHeader({
               <MessageSquare
                 size={21}
                 strokeWidth={1.8}
-                className="text-[color:var(--brand-primary)]"
+                className="text-[#4B5877]"
                 aria-hidden
               />
               <HeaderIconCountBadge count={unreadMessages} />
@@ -317,7 +317,7 @@ export function ApplicantPortalHeader({
                 unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : "Notifications"
               }
             >
-              <Bell size={21} strokeWidth={1.8} className="text-[color:var(--brand-primary)]" aria-hidden />
+              <Bell size={21} strokeWidth={1.8} className="text-[#4B5877]" aria-hidden />
               <HeaderIconCountBadge count={unreadNotifications} />
             </button>
 
@@ -325,7 +325,7 @@ export function ApplicantPortalHeader({
               type="button"
               title="Help"
               aria-label="Help"
-              className="hidden size-11 items-center justify-center rounded-lg text-[color:var(--brand-primary)] hover:bg-slate-50 sm:inline-flex"
+              className="hidden size-11 items-center justify-center rounded-lg text-[#4B5877] hover:bg-slate-50 sm:inline-flex"
               onClick={() => {
                 setNotificationsOpen(false);
                 router.push(applicationPath("/application/applicant-dashboard/help", tenantQuery));
@@ -379,8 +379,8 @@ export function ApplicantPortalHeader({
             </button>
 
             {profileOpen ? (
-              <div className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border border-[#E2E8F0] bg-white p-2 shadow-lg">
-                <p className="px-2 py-1 text-[12px] font-semibold text-[#012352]">{applicantName}</p>
+              <div className="absolute right-0 top-full z-50 mt-1 max-h-[calc(100dvh-80px)] w-52 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-[#E2E8F0] bg-white p-2 shadow-lg">
+                <p className="break-words px-2 py-1 text-[12px] font-semibold text-[#012352]">{applicantName}</p>
                 <p className="px-2 pb-2 text-[11px] text-[#64748B]">{roleLabel}</p>
                 <button
                   type="button"

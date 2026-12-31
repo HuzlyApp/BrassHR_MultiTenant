@@ -26,7 +26,7 @@ import {
   getPtoBalancePlaceholders,
   mapNotesToAnnouncements,
 } from "./worker-dashboard-utils";
-import { WORKER_PORTAL_PAGE_PAD_CLASS } from "./worker-schedule-typography";
+import { WORKER_PORTAL_PAGE_PAD_CLASS, WORKER_SCHEDULE_TITLE_STYLE } from "./worker-schedule-typography";
 
 const SCHEDULE_HREF = "/application/applicant-dashboard/schedule?view=calendar";
 const NOTES_HREF = "/application/applicant-dashboard/notifications?filter=announcements";
@@ -36,7 +36,7 @@ const DOCUMENTS_HREF = "/application/applicant-dashboard/documents";
 
 const CARD_CLASS = "w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-white";
 const VIEW_ALL_CLASS =
-  "font-[Inter,sans-serif] text-[14px] font-medium leading-5 text-[color:var(--brand-primary)] hover:underline";
+  "text-[14px] font-medium leading-5 text-[color:var(--brand-primary)] hover:underline";
 
 const SCHEDULE_DATE_TONES = [
   { bg: "#DBEAFE", text: "#1D4ED8" },
@@ -97,7 +97,7 @@ function WorkerCardShell({
   return (
     <section className={`${CARD_CLASS} flex h-full flex-col`}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5">
-        <h2 className="min-w-0 font-[Inter,sans-serif] text-[16px] font-semibold leading-6 text-[#111827]">
+        <h2 className="min-w-0 text-[16px] font-semibold leading-6 text-[#111827]">
           {title}
         </h2>
         {action}
@@ -162,12 +162,12 @@ function AttendanceDonut({ pct }: { pct: number }) {
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="font-[Inter,sans-serif] text-[28px] font-semibold leading-8 text-[#111827]">
+          <span className="text-[28px] font-semibold leading-8 text-[#111827]">
             {safePct}%
           </span>
         </div>
       </AnalyticsChartFrame>
-      <p className="mt-2 font-[Inter,sans-serif] text-[13px] font-medium leading-4 text-[#6B7280]">
+      <p className="mt-2 text-[13px] font-medium leading-4 text-[#6B7280]">
         Attendance Rate
       </p>
     </div>
@@ -255,10 +255,10 @@ export function WorkerDashboardOverview({
   return (
     <div className={`${WORKER_PORTAL_PAGE_PAD_CLASS} space-y-4`}>
       <header>
-        <h1 className="font-[Inter,sans-serif] text-[20px] font-semibold leading-7 text-[#111827] max-[319px]:text-[18px] sm:text-[28px] sm:leading-9">
+        <h1 className="font-semibold text-[#111827]" style={WORKER_SCHEDULE_TITLE_STYLE}>
           {getGreeting()}, {displayName}!
         </h1>
-        <p className="mt-1 font-[Inter,sans-serif] text-[14px] font-normal leading-5 text-[#6B7280] sm:text-[16px] sm:leading-6">
+        <p className="mt-1 text-[14px] font-normal leading-5 text-[#6B7280] sm:text-[16px] sm:leading-6">
           Here&apos;s what&apos;s happening with your work today.
         </p>
       </header>
@@ -279,7 +279,7 @@ export function WorkerDashboardOverview({
           {credentialNotice} · Review credentials →
         </Link>
       )}
-      <div className="grid w-full min-w-0 grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4">
+      <div className="grid w-full min-w-0 grid-cols-1 gap-3 @min-[520px]/worker:grid-cols-2 @min-[1150px]/worker:grid-cols-4">
         {QUICK_ACTIONS.map((action) => (
           <Link
             key={action.id}
@@ -294,14 +294,14 @@ export function WorkerDashboardOverview({
               <action.Icon className="h-5 w-5" strokeWidth={1.75} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block font-[Inter,sans-serif] text-[14px] font-semibold leading-5 text-[#111827]">
+              <span className="block text-[14px] font-semibold leading-5 text-[#111827]">
                 {action.id === "clock" && active
                   ? active.break_started_at
                     ? "On break"
                     : "On the clock"
                   : action.label}
               </span>
-              <span className="mt-0.5 block font-[Inter,sans-serif] text-[12px] leading-4 text-[#6B7280]">
+              <span className="mt-0.5 block text-[12px] leading-4 text-[#6B7280]">
                 {action.subtitle}
               </span>
             </span>
@@ -310,7 +310,7 @@ export function WorkerDashboardOverview({
         ))}
       </div>
 
-      <div className="grid w-full min-w-0 items-stretch gap-3.5 lg:grid-cols-2">
+      <div className="grid w-full min-w-0 items-stretch gap-3.5 @min-[940px]/worker:grid-cols-2">
         <WorkerCardShell
           title="Upcoming Schedule"
           action={
@@ -334,18 +334,18 @@ export function WorkerDashboardOverview({
                       className="flex h-[54px] w-[54px] shrink-0 flex-col items-center justify-center rounded-xl"
                       style={{ backgroundColor: tone.bg, color: tone.text }}
                     >
-                      <span className="font-[Inter,sans-serif] text-[11px] leading-3">
+                      <span className="text-[11px] leading-3">
                         {row.weekdayLabel}
                       </span>
-                      <span className="mt-0.5 font-[Inter,sans-serif] text-[12px] font-semibold leading-4">
+                      <span className="mt-0.5 text-[12px] font-semibold leading-4">
                         {row.dateLabel.replace(/^([A-Za-z]+)\s/, "$1 ")}
                       </span>
                     </div>
                     <div className="min-w-0 flex-1 basis-24">
-                      <p className="break-words font-[Inter,sans-serif] text-[14px] font-semibold leading-5 text-[#111827]">
+                      <p className="break-words text-[14px] font-semibold leading-5 text-[#111827]">
                         {hasShift ? row.timeRange : "No shift scheduled"}
                       </p>
-                      <p className="mt-0.5 break-words font-[Inter,sans-serif] text-[12px] leading-4 text-[#6B7280]">
+                      <p className="mt-0.5 break-words text-[12px] leading-4 text-[#6B7280]">
                         {hasShift ? row.location : "—"}
                       </p>
                     </div>
@@ -367,7 +367,7 @@ export function WorkerDashboardOverview({
               <select
                 value={attendanceMonth}
                 onChange={(event) => setAttendanceMonth(event.target.value)}
-                className="appearance-none rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-3 pr-8 font-[Inter,sans-serif] text-[13px] font-medium text-[#374151] outline-none focus:border-[#93C5FD]"
+                className="appearance-none rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-3 pr-8 text-[13px] font-medium text-[#374151] outline-none focus:border-[#93C5FD]"
               >
                 {monthOptions.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -391,7 +391,7 @@ export function WorkerDashboardOverview({
                   : "No scheduled days in this period."}
             </p>
           ) : (
-            <div className="flex flex-1 flex-col items-center justify-center gap-6 sm:flex-row sm:justify-between">
+            <div className="flex flex-1 flex-col items-center justify-center gap-6 @min-[520px]/worker:flex-row @min-[520px]/worker:justify-between">
               <Link
                 className="hover:underline"
                 href={applicationPath(TIME_TRACKING_HREF + "?tab=attendance")}
@@ -401,24 +401,24 @@ export function WorkerDashboardOverview({
               </Link>
               <dl className="grid w-full min-w-0 grid-cols-1 gap-4 sm:max-w-[200px]">
                 <div>
-                  <dd className="font-[Inter,sans-serif] text-[22px] font-semibold leading-7 text-[#111827]">
+                  <dd className="text-[22px] font-semibold leading-7 text-[#111827]">
                     {attendanceSummary.daysPresent} / {attendanceSummary.expectedDays || "—"}
                   </dd>
-                  <dt className="mt-1 font-[Inter,sans-serif] text-[13px] leading-4 text-[#6B7280]">
+                  <dt className="mt-1 text-[13px] leading-4 text-[#6B7280]">
                     Days Present
                   </dt>
                 </div>
                 <div>
-                  <dd className="font-[Inter,sans-serif] text-[22px] font-semibold leading-7 text-[#111827]">
+                  <dd className="text-[22px] font-semibold leading-7 text-[#111827]">
                     {attendanceSummary.daysLate}
                   </dd>
-                  <dt className="mt-1 font-[Inter,sans-serif] text-[13px] leading-4 text-[#6B7280]">Late</dt>
+                  <dt className="mt-1 text-[13px] leading-4 text-[#6B7280]">Late</dt>
                 </div>
                 <div>
-                  <dd className="font-[Inter,sans-serif] text-[22px] font-semibold leading-7 text-[#111827]">
+                  <dd className="text-[22px] font-semibold leading-7 text-[#111827]">
                     {attendanceSummary.daysAbsent}
                   </dd>
-                  <dt className="mt-1 font-[Inter,sans-serif] text-[13px] leading-4 text-[#6B7280]">
+                  <dt className="mt-1 text-[13px] leading-4 text-[#6B7280]">
                     Absent
                   </dt>
                 </div>
@@ -428,7 +428,7 @@ export function WorkerDashboardOverview({
         </WorkerCardShell>
       </div>
 
-      <div className="grid w-full min-w-0 items-stretch gap-3.5 lg:grid-cols-2">
+      <div className="grid w-full min-w-0 items-stretch gap-3.5 @min-[940px]/worker:grid-cols-2">
         <WorkerCardShell
           title="Hours This Week"
           action={
@@ -461,7 +461,7 @@ export function WorkerDashboardOverview({
           </p>
         </WorkerCardShell>
       </div>
-      <div className="grid min-w-0 items-stretch gap-3.5 lg:grid-cols-2">
+      <div className="grid min-w-0 items-stretch gap-3.5 @min-[940px]/worker:grid-cols-2">
         <WorkerCardShell
           title="PTO Balance"
           action={
@@ -480,16 +480,16 @@ export function WorkerDashboardOverview({
             <div className="grid grid-cols-3 gap-3">
               {ptoItems.map((item) => (
                 <div key={item.id} className="min-w-0">
-                  <p className="font-[Inter,sans-serif] text-[28px] font-semibold leading-8 text-[#111827]">
+                  <p className="text-[28px] font-semibold leading-8 text-[#111827]">
                     {item.valueLabel}
                   </p>
-                  <p className="mt-1 font-[Inter,sans-serif] text-[13px] leading-4 text-[#6B7280]">
+                  <p className="mt-1 text-[13px] leading-4 text-[#6B7280]">
                     {item.label}
                   </p>
                 </div>
               ))}
             </div>
-            <p className="font-[Inter,sans-serif] text-[12px] leading-4 text-[#9CA3AF]">
+            <p className="text-[12px] leading-4 text-[#9CA3AF]">
               {upcomingLeave
                 ? "Approved time off · " + upcomingLeave.startDate + " – " + upcomingLeave.endDate
                 : "No balance information is available."}
@@ -520,14 +520,14 @@ export function WorkerDashboardOverview({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="font-[Inter,sans-serif] text-[14px] font-semibold leading-5 text-[#111827]">
+                      <p className="text-[14px] font-semibold leading-5 text-[#111827]">
                         {item.title}
                       </p>
-                      <span className="shrink-0 font-[Inter,sans-serif] text-[12px] leading-4 text-[#6B7280]">
+                      <span className="shrink-0 text-[12px] leading-4 text-[#6B7280]">
                         {item.dateLabel}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 font-[Inter,sans-serif] text-[12px] leading-4 text-[#6B7280]">
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-[#6B7280]">
                       {item.body}
                     </p>
                   </div>

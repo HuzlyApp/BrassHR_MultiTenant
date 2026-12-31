@@ -11,8 +11,9 @@ import toast from "react-hot-toast";
 import { ApplicantLicensesTab } from "./ApplicantLicensesTab";
 import { WorkerDocumentUploadDialog } from "./WorkerDocumentUploadDialog";
 import { WORKER_BTN_GHOST_ICON, WORKER_BTN_PRIMARY_SM } from "./worker-portal-buttons";
-import { WORKER_PORTAL_PAGE_PAD_CLASS, WORKER_SCHEDULE_CARD_CLASS } from "./worker-schedule-typography";
+import { WORKER_PORTAL_PAGE_PAD_CLASS, WORKER_SCHEDULE_CARD_CLASS, WORKER_SCHEDULE_TITLE_STYLE } from "./worker-schedule-typography";
 
+const filters = ["Uploaded", "Pending", "All documents"] as const;
 const PAGE_SIZE = 10;
 
 type DocumentItem = {
@@ -197,6 +198,7 @@ function FileIcon() {
 }
 
 export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean }) {
+  const [filter, setFilter] = useState<(typeof filters)[number]>("Uploaded");
   const [page, setPage] = useState(1);
   const [uploadTarget, setUploadTarget] = useState<MissingRequired | "general" | null>(null);
   const { sessionReady, authHeaders } = useApplicantPortal();
@@ -286,6 +288,8 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(payload.error || "Could not upload document.");
       await Promise.all([loadDocuments(), loadAgreementSections()]);
+      setFilter("Uploaded");
+      setPage(1);
     } catch (err) {
       setDocumentsError(err instanceof Error ? err.message : "Could not upload document.");
     } finally {
@@ -309,6 +313,7 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
       const payload = await res.json().catch(() => ({}));
       throw new Error(payload.error || "Could not upload document.");
     }
+    setFilter("Uploaded");
     setPage(1);
     toast.success("Document added");
     await loadDocuments().catch(() => setDocumentsError("Document added, but the list could not refresh."));
@@ -324,85 +329,88 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
     })
     .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
 
-  const rows = [
-    ...requests.map((doc) => (
-      <div key={"request-" + doc.id} className="flex items-center gap-3 px-5 py-3">
-        <FileIcon />
-        <span className="min-w-0 flex-1 break-words text-sm font-semibold">{doc.title}</span>
-        <button
-          className="py-2 text-sm text-[color:var(--brand-primary)]"
-          onClick={() => setUploadTarget(doc)}
-        >
-          Upload
-        </button>
+  const requestRows = requests.map((doc) => (
+    <div key={"request-" + doc.id} className="flex items-center gap-3 px-5 py-3">
+      <FileIcon />
+      <span className="min-w-0 flex-1 break-words text-sm font-semibold">{doc.title}</span>
+      <button className="py-2 text-sm text-[color:var(--brand-primary)]" onClick={() => setUploadTarget(doc)}>
+        Upload
+      </button>
+    </div>
+  ));
+  const agreementRows = teamDocuments.map((section, index) =>
+    section.uploadRequested || section.reviewStatus === "rejected" || !section.fileUrl ? (
+      <div key={section.id} className="p-4">
+        <AgreementDocumentSection
+          key={section.id}
+          section={section}
+          index={index}
+          uploading={uploading && agreementUploadSection === section.id}
+          onUpload={(file) => void handleAgreementUpload(section, file)}
+          onView={() => {
+            if (!section.fileUrl) return;
+            window.open(section.fileUrl, "_blank", "noopener,noreferrer");
+          }}
+        />
       </div>
-    )),
-    ...teamDocuments.map((section, index) =>
-      section.uploadRequested || section.reviewStatus === "rejected" || !section.fileUrl ? (
-        <div key={section.id} className="p-4">
-          <AgreementDocumentSection
-            key={section.id}
-            section={section}
-            index={index}
-            uploading={uploading && agreementUploadSection === section.id}
-            onUpload={(file) => void handleAgreementUpload(section, file)}
-            onView={() => {
-              if (!section.fileUrl) return;
-              window.open(section.fileUrl, "_blank", "noopener,noreferrer");
-            }}
-          />
-        </div>
-      ) : (
-        <div key={section.id} className="flex items-center gap-3 px-4 py-3">
-          <FileIcon />
-          <div className="min-w-0 flex-1 break-words">
-            <p className="text-sm font-semibold">{section.title}</p>
-            <p className="text-xs text-slate-500">
-              Onboarding · {section.statusLabel || section.statusBadge || section.headerText}
-            </p>
-          </div>
-          <a
-            href={section.fileUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="py-2 text-sm text-[color:var(--brand-primary)] hover:underline"
-          >
-            View
-          </a>
-        </div>
-      ),
-    ),
-    ...otherDocuments.map((doc) => (
-      <div key={doc.source + doc.id} className="flex items-center gap-3 px-5 py-3">
+    ) : (
+      <div key={section.id} className="flex items-center gap-3 px-4 py-3">
         <FileIcon />
         <div className="min-w-0 flex-1 break-words">
-          <p className="text-sm font-semibold">{doc.title || doc.originalFileName}</p>
+          <p className="text-sm font-semibold">{section.title}</p>
           <p className="text-xs text-slate-500">
-            {doc.source === "required"
-              ? "Onboarding"
-              : doc.uploadedByRoleLabel === "Worker"
-                ? "Uploaded by you"
-                : "Uploaded"}{" "}
-            · Added {formatEastern(doc.uploadedAt, { month: "short", day: "numeric", year: "numeric" })}
+            Onboarding · {section.statusLabel || section.statusBadge || section.headerText}
           </p>
         </div>
-        <button
-          type="button"
+        <a
+          href={section.fileUrl}
+          target="_blank"
+          rel="noopener noreferrer"
           className="py-2 text-sm text-[color:var(--brand-primary)] hover:underline"
-          onClick={() => void openFile(doc)}
         >
           View
-        </button>
+        </a>
       </div>
-    )),
-  ];
+    ),
+  );
+  const fileRows = otherDocuments.map((doc) => (
+    <div key={doc.source + doc.id} className="flex items-center gap-3 px-5 py-3">
+      <FileIcon />
+      <div className="min-w-0 flex-1 break-words">
+        <p className="text-sm font-semibold">{doc.title || doc.originalFileName}</p>
+        <p className="text-xs text-slate-500">
+          {doc.source === "required"
+            ? "Onboarding"
+            : doc.uploadedByRoleLabel === "Worker"
+              ? "Uploaded by you"
+              : "Uploaded"}{" "}
+          · Added {formatEastern(doc.uploadedAt, { month: "short", day: "numeric", year: "numeric" })}
+        </p>
+      </div>
+      <button
+        type="button"
+        className="py-2 text-sm text-[color:var(--brand-primary)] hover:underline"
+        onClick={() => void openFile(doc)}
+      >
+        View
+      </button>
+    </div>
+  ));
+  const uploaded = [...fileRows];
+  const pending = [...requestRows];
+  teamDocuments.forEach((section, index) => {
+    const needsUpload = section.uploadRequested || section.reviewStatus === "rejected";
+    (needsUpload ? pending : uploaded).push(agreementRows[index]);
+  });
+  const groups = { Uploaded: uploaded, Pending: pending, "All documents": [...uploaded, ...pending] };
+  const rows = groups[filter];
   const pageCount = Math.ceil(rows.length / PAGE_SIZE);
   const currentPage = Math.min(page, Math.max(1, pageCount));
   return (
-    <div className={(embedded ? "" : WORKER_PORTAL_PAGE_PAD_CLASS) + " space-y-4"}>
+    <div className={(embedded ? "" : WORKER_PORTAL_PAGE_PAD_CLASS) + " worker-documents space-y-4"}>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Documents</h1>
+          <h1 className="font-semibold" style={WORKER_SCHEDULE_TITLE_STYLE}>Documents</h1>
           <p className="mt-1 text-sm text-slate-500">
             Your files and credentials. Upload a replacement before something expires.
           </p>
@@ -424,7 +432,27 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
       <section className={WORKER_SCHEDULE_CARD_CLASS}>
         <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
           <h2 className="font-semibold">My documents</h2>
-          <p className="text-xs text-slate-500">Existing files from onboarding</p>
+          <div
+            role="group"
+            aria-label="Filter my documents"
+            className="worker-document-filters flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1"
+          >
+            {filters.map((name) => (
+              <button
+                type="button"
+                key={name}
+                aria-pressed={filter === name}
+                onClick={() => {
+                  setFilter(name);
+                  setPage(1);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-white aria-pressed:bg-[color:var(--brand-secondary)] aria-pressed:text-white"
+              >
+                <span>{name}</span>
+                {!loading && <span className="tabular-nums">({groups[name].length})</span>}
+              </button>
+            ))}
+          </div>
         </header>
         {documentsError && (
           <p role="alert" className="p-4 text-sm text-red-700">
@@ -434,7 +462,13 @@ export function ApplicantDocumentsTab({ embedded = false }: { embedded?: boolean
         <div className="divide-y divide-slate-100 border-t border-slate-100">
           {!rows.length && !documentsError && (
             <p className="p-4 text-sm text-slate-500">
-              {loading ? "Loading documents…" : "No documents yet."}
+              {loading
+                ? "Loading documents…"
+                : filter === "Uploaded"
+                  ? "No uploaded documents yet."
+                  : filter === "Pending"
+                    ? "No pending documents."
+                    : "No documents yet."}
             </p>
           )}
           {rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)}

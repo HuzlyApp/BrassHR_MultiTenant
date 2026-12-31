@@ -114,7 +114,7 @@ it("filters notifications and notes, marks alerts read and opens a tenant link",
   await waitFor(() => expect(screen.queryByText("Mark read")).toBeNull());
   expect(state.push).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Shift changed"));
-  await waitFor(() => expect(screen.queryByText("Mark all read")).toBeNull());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Mark all read" })).toBeDisabled());
   expect(state.push).toHaveBeenCalledWith(
     "/application/applicant-dashboard/schedule?view=calendar&tenant=testcompany",
   );
@@ -302,4 +302,45 @@ it("shows the selected attendance month and opens a correction for the missing p
   fireEvent.click(screen.getByText("Request correction"));
   expect(screen.getByLabelText("Correct clock-in")).toHaveValue("8:00 AM");
   expect(screen.getByLabelText("Correct clock-out")).toHaveValue("2:00 PM");
+});
+
+it("filters the notification dropdown and marks its feed read without navigating", async () => {
+  const close = vi.fn();
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) =>
+    Response.json(
+      init?.method === "PATCH"
+        ? { ok: true }
+        : {
+            unreadNotifications: 3,
+            notifications: [
+              { id: "1", type: "shift", title: "New shift offered", is_read: false },
+              { id: "2", type: "timesheet", title: "Timesheet due", is_read: false },
+              { id: "3", type: "announcement", title: "Office news", is_read: false },
+            ],
+          },
+    ),
+  );
+  mount(
+    <WorkerNotificationsProvider authHeaders={state.authHeaders} enabled>
+      <WorkerNotificationList close={close} />
+    </WorkerNotificationsProvider>,
+  );
+  expect(await screen.findByText("Timesheet due")).toBeVisible();
+  expect(screen.getByText("Clear all")).toBeVisible();
+  fireEvent.click(screen.getByText("Alerts"));
+  expect(screen.queryByText("Office news")).toBeNull();
+  fireEvent.click(screen.getByText("Announcements"));
+  expect(screen.getByText("Office news")).toBeVisible();
+  expect(screen.queryByText("Timesheet due")).toBeNull();
+  fireEvent.click(screen.getByText("All"));
+  expect(screen.getByText("Timesheet due")).toBeVisible();
+  fireEvent.click(screen.getByText("Mark all as read"));
+  await waitFor(() => expect(screen.queryByText("Mark all as read")).toBeNull());
+  expect(screen.getByText("Office news")).toBeVisible();
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("View all notifications"));
+  expect(close).toHaveBeenCalledOnce();
+  expect(state.push).toHaveBeenCalledWith(
+    "/application/applicant-dashboard/notifications?tenant=testcompany",
+  );
 });

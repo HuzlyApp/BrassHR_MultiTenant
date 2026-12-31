@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 const state = vi.hoisted(() => ({
   params: new URLSearchParams(),
   authHeaders: vi.fn(async () => ({ Authorization: "Bearer token" })),
@@ -75,4 +75,20 @@ it("opens the group selected by the notification link", async () => {
   expect(
     await screen.findByText("Group conversation: second"),
   ).toBeInTheDocument();
+  const open = screen.getByRole("button", { name: "Open conversations" });
+  fireEvent.click(open);
+  const drawer = screen.getByRole("dialog");
+  fireEvent.click(screen.getByRole("button", { name: "Recruiter" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close conversations" }));
+  expect(drawer).not.toHaveAttribute("open");
+  expect(screen.getByText("Group conversation: second")).toBeInTheDocument();
+  fireEvent.click(open);
+  fireEvent.click(await screen.findByRole("button", { name: /First/ }));
+  expect(drawer).not.toHaveAttribute("open");
+  expect(screen.getByText("Group conversation: first")).toBeInTheDocument();
+  fireEvent.click(open);
+  fireEvent.click(screen.getByRole("button", { name: "Recruiter" }));
+  fireEvent.click(screen.getByRole("button", { name: /Clinic/ }));
+  expect(drawer).not.toHaveAttribute("open");
+  expect(screen.getByText("Recruiter conversation")).toBeInTheDocument();
 });

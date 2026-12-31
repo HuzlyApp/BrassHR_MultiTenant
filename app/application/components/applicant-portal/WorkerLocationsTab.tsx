@@ -10,6 +10,7 @@ import {
   WORKER_SCHEDULE_CARD_CLASS,
   WORKER_SCHEDULE_SUBTITLE_CLASS,
   WORKER_SCHEDULE_SUBTITLE_STYLE,
+  WORKER_SCHEDULE_TITLE_CLASS,
   WORKER_SCHEDULE_TITLE_STYLE,
 } from "./worker-schedule-typography";
 
@@ -156,10 +157,7 @@ export function WorkerLocationsTab() {
   return (
     <div className={`${WORKER_PORTAL_PAGE_PAD_CLASS} max-w-full overflow-x-hidden`}>
       <header className="mb-5 sm:mb-6">
-        <h1
-          className="text-[24px] font-semibold leading-8 tracking-normal text-black sm:text-[30px] sm:leading-9"
-          style={WORKER_SCHEDULE_TITLE_STYLE}
-        >
+        <h1 className={WORKER_SCHEDULE_TITLE_CLASS} style={WORKER_SCHEDULE_TITLE_STYLE}>
           Locations
         </h1>
         <p

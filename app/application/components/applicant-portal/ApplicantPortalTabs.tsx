@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApplicantPortalTab } from "./types";
-import { WORKER_PORTAL_PAGE_PAD_CLASS, WORKER_SCHEDULE_SUBTITLE_STYLE } from "./worker-schedule-typography";
+import { WORKER_PORTAL_PAGE_PAD_CLASS, WORKER_SCHEDULE_SUBTITLE_STYLE, WORKER_SCHEDULE_TITLE_STYLE } from "./worker-schedule-typography";
 
 type Props = {
   activeTab: ApplicantPortalTab;
@@ -20,9 +20,9 @@ export function ApplicantPortalTabs({ activeTab, onChange }: Props) {
 
   return (
     <div className={`${WORKER_PORTAL_PAGE_PAD_CLASS} pb-0 pt-0`}>
-      <h1 className="pt-5 text-2xl font-semibold">Timesheets</h1>
+      <h1 className="pt-5 font-semibold" style={WORKER_SCHEDULE_TITLE_STYLE}>Timesheets</h1>
       <p className="mt-1 text-sm text-slate-500">Clock in and out, check your hours and fix punches in one place.</p>
-      <div className="flex min-w-0 overflow-x-auto whitespace-nowrap border-b border-slate-200">
+      <div className="worker-section-tabs flex min-w-0 overflow-x-auto whitespace-nowrap border-b border-slate-200">
         {tabs.map((tab) => {
           const active = activeTab === tab.id;
           return (

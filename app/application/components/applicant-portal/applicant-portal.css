@@ -384,3 +384,417 @@
     display: none;
   }
 }
+
+/* Measure the worker content independently of the expanded navigation. */
+.applicant-portal-shell[data-candidate-portal="false"] .applicant-portal-main > main {
+  container: worker / inline-size;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@container worker (min-width: 0px) {
+  :is(h1, h2, h3, p, dd, td, label, a) {
+    overflow-wrap: anywhere;
+  }
+
+  :is(input, select, textarea, fieldset, section, article, aside, main > div) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  dialog, [role="dialog"]:not(.fixed) {
+    max-width: calc(100vw - 1.5rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .worker-section-tabs > button {
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+}
+
+@container worker (max-width: 959px) {
+  .worker-bookings {
+    min-width: 0;
+  }
+
+  .worker-bookings > :first-child,
+  .worker-bookings > div > span:not([data-label]) {
+    display: none;
+  }
+
+  .worker-bookings > div:not(:first-child) {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0;
+  }
+
+  .worker-bookings [data-label] {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: 2px 8px;
+    justify-items: start;
+  }
+
+  .worker-bookings [data-label]::before {
+    content: attr(data-label);
+    color: #64748b;
+    grid-row: 1 / span 2;
+  }
+
+  .worker-bookings .truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+
+  #worker-schedule-attendance {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #worker-schedule-attendance > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container worker (max-width: 1119px) {
+  .worker-tasks, .worker-tasks tbody {
+    display: block;
+  }
+
+  .worker-tasks thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+
+  .worker-tasks tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 16px;
+    background: white;
+  }
+
+  .worker-tasks tbody td {
+    min-width: 0;
+    padding: 0;
+    white-space: normal;
+  }
+
+  .worker-tasks td:is(:nth-child(2), :nth-child(4), [colspan]) {
+    grid-column: 1 / -1;
+  }
+
+  .worker-tasks td:nth-child(5) {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .worker-tasks td:nth-child(3) {
+    grid-area: 4 / 1;
+  }
+
+  .worker-tasks td:nth-child(6) {
+    grid-area: 4 / 2;
+  }
+
+  .worker-task-caption {
+    display: inline;
+    color: #64748b;
+  }
+
+  .worker-tasks td p {
+    white-space: normal;
+  }
+}
+
+@container worker (max-width: 719px) {
+  .worker-timer-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 26rem;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .worker-timer-actions button {
+    height: auto;
+    min-height: 50px;
+    justify-content: center;
+    padding: 10px 6px;
+    border-radius: 14px;
+    line-height: 1.3;
+    text-align: center;
+    touch-action: manipulation;
+  }
+
+  .worker-timer-actions svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .worker-timer-actions button:enabled:active {
+    filter: brightness(.88);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .worker-timer-actions button:enabled:active {
+      transform: scale(.97);
+    }
+  }
+
+  .worker-section-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    white-space: normal;
+  }
+
+  .worker-section-tabs button {
+    justify-content: center;
+    padding: 9px 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .worker-timesheet-period {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+  }
+
+  .worker-timesheet-range + button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .worker-timesheet-range > div:not(:has(input)) {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  .worker-timesheet-range {
+    flex: 1 0 100%;
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .worker-timesheet-range select,
+  .worker-timesheet-range > div {
+    width: 100%;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    min-height: 44px;
+    height: auto;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .worker-timesheet-range input {
+    flex: 1 1 8rem;
+  }
+
+  .worker-availability thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+
+  .worker-availability, .worker-availability tbody {
+    display: block;
+  }
+
+  .worker-availability tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 6px;
+    padding: 12px;
+  }
+
+  .worker-availability tbody :is(th, td) {
+    padding: 0;
+  }
+
+  .worker-availability td:last-child {
+    grid-area: 1 / 2;
+    text-align: right;
+  }
+
+  .worker-availability button {
+    display: flex;
+    width: 100%;
+    height: auto;
+    min-height: 48px;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 2px;
+    line-height: 1.25;
+    color: #475569;
+  }
+
+  .worker-availability button[aria-pressed="true"] {
+    color: white;
+  }
+
+  .worker-band-label {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+}
+
+@container worker (max-width: 579px) {
+  .worker-recent-log > :first-child {
+    display: none;
+  }
+
+  .worker-recent-log > :last-child {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 6px;
+    padding-inline: 12px;
+  }
+
+  .worker-recent-log > :last-child > :first-child {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+    font-weight: 600;
+  }
+
+  .worker-recent-log .justify-self-end {
+    white-space: normal;
+    text-align: right;
+  }
+
+  .worker-recent-log .justify-self-end > span:first-child {
+    display: inline;
+  }
+
+  .worker-documents > header > button,
+  .worker-document-filters button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .worker-documents > section > header {
+    padding-inline: 1rem;
+  }
+
+  .worker-credential-counts,
+  .worker-document-filters {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .worker-credential-counts > span,
+  .worker-document-filters button {
+    justify-content: center;
+    padding-inline: 4px;
+    flex-wrap: wrap;
+    text-align: center;
+  }
+
+  .worker-credential-counts > span:nth-child(2),
+  .worker-document-filters button:last-child {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .worker-documents > section > .divide-y > .flex {
+    align-items: flex-start;
+    padding-inline: 1rem;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+
+  #worker-schedule-attendance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .worker-calendar-tools {
+    padding-inline: 10px;
+  }
+
+  .worker-calendar-tools > div:first-child > div:first-child {
+    width: 100%;
+  }
+
+  .worker-calendar-tools button[aria-pressed] {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 2px;
+    min-height: 40px;
+  }
+
+  .worker-calendar-tools button[aria-pressed] svg {
+    flex-shrink: 0;
+  }
+
+  .worker-calendar-tools > div:last-child {
+    justify-content: space-between;
+  }
+
+  .worker-timesheet-range > div:has(input) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px;
+  }
+
+  .worker-timesheet-range > div:has(input) :is(svg, span) {
+    display: none;
+  }
+
+  .worker-timesheet-range input {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .worker-timesheet-range input + span + input {
+    border-top: 1px solid #e2e8f0;
+  }
+}
+.worker-chat-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(360px, 92vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  border: 0;
+  background: white;
+  color: inherit;
+  box-shadow: 8px 0 32px rgb(15 23 42 / 14%);
+}
+
+.worker-chat-drawer::backdrop {
+  background: rgb(15 23 42 / 35%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .worker-chat-drawer[open] {
+    animation: worker-chat-enter 200ms ease-out;
+  }
+}
+
+@keyframes worker-chat-enter {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}

@@ -179,7 +179,7 @@ export function WorkerAvailabilityPanel({
           {error}
         </p>
       )}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 @min-[1100px]/worker:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="min-w-0 rounded-[10px] border border-slate-200 bg-white">
           <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
             <h2 className="font-bold">Weekly availability</h2>
@@ -195,7 +195,7 @@ export function WorkerAvailabilityPanel({
             </span>
           </header>
           <div className="overflow-x-auto">
-            <table className="w-full text-center text-xs">
+            <table className="worker-availability w-full text-center text-xs">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
                   <th className="pl-5 text-left">Day</th>
@@ -243,6 +243,10 @@ export function WorkerAvailabilityPanel({
                             }
                           >
                             {day[band] && <Check size={15} aria-hidden />}
+                            <span aria-hidden="true" className="worker-band-label hidden capitalize">
+                              {band}
+                              <small className="block">{times[band]}</small>
+                            </span>
                           </button>
                         </td>
                       ))}

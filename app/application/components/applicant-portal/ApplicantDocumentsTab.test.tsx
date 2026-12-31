@@ -114,16 +114,24 @@ it.each([10, 11])("paginates %i items across requests and files", async (count) 
     ),
   );
   render(<ApplicantDocumentsTab />);
-  expect(await screen.findByText("Requested form")).toBeVisible();
-  expect(screen.getAllByText("View")).toHaveLength(9);
+  expect(await screen.findByText("File 0")).toBeVisible();
+  expect(screen.queryByText("Requested form")).toBeNull();
+  expect(screen.getAllByText("View")).toHaveLength(count - 1);
+  fireEvent.click(screen.getByText("Pending"));
+  expect(screen.getByText("Requested form")).toBeVisible();
+  expect(screen.queryByText("File 0")).toBeNull();
+  fireEvent.click(screen.getByText("All documents"));
+  expect(screen.getAllByText("View")).toHaveLength(count - 1);
   if (count === 10) {
+    expect(screen.getByText("Requested form")).toBeVisible();
     expect(screen.queryByText("Next")).toBeNull();
     return;
   }
   expect(screen.getByText("Previous").closest("button")).toBeDisabled();
   fireEvent.click(screen.getByText("Next"));
-  expect(screen.getAllByText("View")).toHaveLength(1);
-  expect(screen.getByText("Next").closest("button")).toBeDisabled();
-  fireEvent.click(screen.getByText("Previous"));
   expect(screen.getByText("Requested form")).toBeVisible();
+  expect(screen.getByText("Next").closest("button")).toBeDisabled();
+  fireEvent.click(screen.getByText("Uploaded"));
+  expect(screen.getByText("File 0")).toBeVisible();
+  expect(screen.queryByText("Next")).toBeNull();
 });

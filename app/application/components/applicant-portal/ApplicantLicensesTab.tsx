@@ -330,7 +330,7 @@ export function ApplicantLicensesTab({
     return (
       <>
         {!loading && (
-          <div className="flex flex-wrap gap-2">
+          <div className="worker-credential-counts flex flex-wrap gap-2">
             <StatusBadge tone="green" label={rows.filter((r) => r.tone === "green").length + " valid"} />
             <StatusBadge
               tone="amber"

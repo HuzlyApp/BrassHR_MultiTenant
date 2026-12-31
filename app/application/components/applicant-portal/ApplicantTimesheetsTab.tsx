@@ -405,7 +405,7 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance, revi
           </div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-              <div className="flex min-w-0 flex-1 items-center sm:flex-none">
+              <div className="worker-timesheet-range flex min-w-0 flex-1 items-center sm:flex-none">
                 <label className="relative min-w-0 flex-1 sm:flex-none">
                   <span className="sr-only">Timesheet range</span>
                   <select
@@ -596,7 +596,7 @@ function TimesheetRow({
 
   return (
     <div className={`py-4 ${showDivider ? "border-t border-dashed border-[#E5E7EB]" : ""}`}>
-      <div className="mb-4 flex items-center justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
         <span className={WORKER_TIMESHEET_DAY_CLASS} style={WORKER_TIMESHEET_FONT_STYLE}>
           {day}
         </span>

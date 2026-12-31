@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Link2, Pause, Play, Square } from "lucide-react";
+import { ChevronDown, Link2, LoaderCircle, Pause, Play, Square } from "lucide-react";
 import { WorkerBrandedIcon } from "./WorkerBrandedIcon";
 import { WORKER_ICONS } from "./worker-icons";
 import {
@@ -164,6 +164,9 @@ export function ApplicantScheduleTab({
         : "UPCOMING";
   const recentLog = recentAttendance[0] ?? currentSession;
   const scheduleDate = appointment?.confirmed_starts_at ?? selectedSlot?.starts_at ?? null;
+  const chosenSlot = availableSlots.find((slot) => slot.id === selectedSlotId);
+  const slotLabel = (slot: AppointmentSlot) =>
+    formatScheduleDate(slot.starts_at) + " - " + meetingTypeLabel(slot.meeting_type);
   const scheduleEnd = appointment?.confirmed_ends_at ?? selectedSlot?.ends_at ?? null;
   const scheduleMeetingType = appointment?.meeting_type ?? selectedSlot?.meeting_type ?? null;
   const scheduleLocation = appointment?.location ?? selectedSlot?.location ?? null;
@@ -214,7 +217,7 @@ export function ApplicantScheduleTab({
               <p className="mt-2 font-semibold tabular-nums text-[36px] leading-9 text-black">
                 {formatTimer(timerSeconds)}
               </p>
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <div className="worker-timer-actions mt-5 flex flex-wrap items-center justify-center gap-2" aria-busy={attendanceSubmitting}>
                 {isClockedIn ? (
                   <button
                     type="button"
@@ -252,7 +255,11 @@ export function ApplicantScheduleTab({
                     onClick={() => onAttendanceAction("clock_in")}
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[color:var(--brand-primary)] px-4 text-[12px] font-semibold text-white transition hover:brightness-90 disabled:opacity-60"
                   >
-                    <Play className="h-4 w-4" />
+                    {attendanceSubmitting ? (
+                      <LoaderCircle aria-hidden className="h-4 w-4 motion-safe:animate-spin" />
+                    ) : (
+                      <Play className="h-4 w-4" />
+                    )}
                     {attendanceSubmitting ? "Verifying..." : isCompleted ? "Clock-In Again" : "Clock-In"}
                   </button>
                 )}
@@ -297,7 +304,7 @@ export function ApplicantScheduleTab({
 
         <div className={`${WORKER_SCHEDULE_CARD_CLASS} mt-5`}>
           {recentLog ? (
-            <>
+            <div className="worker-recent-log">
               <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 border-b border-[#E5E7EB] px-4 py-3 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]">
                 <span>Date/time</span>
                 <span>Status</span>
@@ -305,7 +312,7 @@ export function ApplicantScheduleTab({
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 px-4 py-3 text-[12px] text-[#374151]">
                 <div className="min-w-0">
-                  <span className="block truncate sm:inline">
+                  <span className="block sm:inline">
                     {formatDateOnly(recentLog.clock_out_at ?? recentLog.clock_in_at)}
                   </span>
                   <span className="mx-1 hidden sm:inline" aria-hidden>
@@ -323,12 +330,13 @@ export function ApplicantScheduleTab({
                       : "Clocked in"}
                 </span>
                 <div className="justify-self-end whitespace-nowrap">
+                  <span className="mr-2 hidden text-slate-500">Total</span>
                   <DurationValue seconds={recentLog.total_seconds} />
                 </div>
               </div>
-            </>
+            </div>
           ) : (
-            <p className="px-4 py-5 text-center text-[13px] text-[#64748B]">{EMPTY_SCHEDULE_MESSAGE}</p>
+            <p className="px-4 py-5 text-center text-[13px] text-[#64748B]">No recent time entries.</p>
           )}
         </div>
 
@@ -356,7 +364,7 @@ export function ApplicantScheduleTab({
           <ScheduleTableSection
             title="Upcoming"
             hasData={hasUpcomingSchedules}
-            emptyMessage={EMPTY_SCHEDULE_MESSAGE}
+            emptyMessage="No upcoming schedules."
           >
             {hasUpcomingSchedules
               ? upcomingAppointments.map((item) => {
@@ -381,24 +389,28 @@ export function ApplicantScheduleTab({
               onSubmit={onRequestSchedule}
               className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-end"
             >
-              <select
-                value={selectedSlotId}
-                onChange={(event) => onSelectedSlotIdChange(event.target.value)}
-                className={`${WORKER_SCHEDULE_ACTION_CONTROL_CLASS} truncate border border-[#E5E7EB] bg-white pl-3 pr-8 text-[14px] font-normal leading-5 text-[#012352] outline-none focus:border-[color:var(--brand-primary)]`}
-                style={WORKER_SECTION_TITLE_STYLE}
-              >
-                <option value="">
-                  {availableSlots.length > 0 ? "Choose an available time slot" : "No available time slots"}
-                </option>
-                {availableSlots.map((slot) => (
-                  <option key={slot.id} value={slot.id}>
-                    {formatScheduleDate(slot.starts_at)} - {meetingTypeLabel(slot.meeting_type)}
-                  </option>
-                ))}
-              </select>
+              {availableSlots.length ? (
+                <label className="relative flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-[color:var(--brand-secondary)] sm:max-w-md">
+                  <span aria-hidden="true">{chosenSlot ? slotLabel(chosenSlot) : "Choose a time slot"}</span>
+                  <ChevronDown size={16} className="shrink-0" aria-hidden />
+                  <select
+                    aria-label="Available time slot"
+                    value={selectedSlotId}
+                    onChange={(event) => onSelectedSlotIdChange(event.target.value)}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  >
+                    <option value="">Choose a time slot</option>
+                    {availableSlots.map((slot) => (
+                      <option key={slot.id} value={slot.id}>{slotLabel(slot)}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="text-center text-sm text-slate-500">No available time slots.</p>
+              )}
               <button
                 type="submit"
-                disabled={!selectedSlotId || requestingSchedule}
+                disabled={!chosenSlot || requestingSchedule}
                 className={`${WORKER_SCHEDULE_ACTION_CONTROL_CLASS} inline-flex items-center justify-center bg-[color:var(--brand-primary)] px-4 text-[14px] font-semibold leading-5 text-white transition hover:brightness-90 disabled:opacity-60`}
                 style={WORKER_SECTION_TITLE_STYLE}
               >
@@ -457,7 +469,7 @@ export function ApplicantScheduleTab({
           <InterviewTableSection
             title="Upcoming"
             interviews={upcomingInterviews}
-            emptyMessage={EMPTY_SCHEDULE_MESSAGE}
+            emptyMessage="No upcoming interviews."
           />
 
           {pastInterviews.length > 0 ? (
@@ -547,7 +559,7 @@ function ScheduleTableSection({
       <p className="px-3 py-2 text-[14px] font-semibold text-black">{title}</p>
       {hasData ? (
         <div className="overflow-x-auto">
-          <div className="min-w-[760px]">
+          <div className="worker-bookings min-w-[760px]">
             <div className="grid grid-cols-[120px_120px_1fr_150px_150px_100px] gap-2 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]">
               <span>Date</span>
               <span>Time</span>
@@ -588,7 +600,7 @@ function InterviewTableSection({
       <p className="px-3 py-2 text-[14px] font-semibold text-black">{title}</p>
       {interviews.length > 0 ? (
         <div className="overflow-x-auto">
-          <div className="min-w-[760px]">
+          <div className="worker-bookings min-w-[760px]">
             <div
               className={`${INTERVIEW_GRID_CLASS} px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]`}
             >
@@ -603,9 +615,9 @@ function InterviewTableSection({
                 key={interview.id}
                 className={`${INTERVIEW_GRID_CLASS} border-t border-[#F1F5F9] px-3 py-2.5 text-[12px] text-[#374151]`}
               >
-                <span>{formatDateOnly(interview.startsAt)}</span>
-                <span>{formatTimeRange(interview.startsAt, interview.endsAt)}</span>
-                <span className="min-w-0">
+                <span data-label="Date">{formatDateOnly(interview.startsAt)}</span>
+                <span data-label="Time">{formatTimeRange(interview.startsAt, interview.endsAt)}</span>
+                <span data-label="Job" className="min-w-0">
                   <span className="block truncate font-medium text-[#012352]">
                     {interview.jobTitle || interview.title}
                   </span>
@@ -615,7 +627,7 @@ function InterviewTableSection({
                     </span>
                   ) : null}
                 </span>
-                <span className="min-w-0">
+                <span data-label="Location" className="min-w-0">
                   <span className="block truncate text-[#4B5563]">
                     {interviewLocationLabel(interview)}
                   </span>
@@ -633,7 +645,7 @@ function InterviewTableSection({
                     </span>
                   ) : null}
                 </span>
-                <span>
+                <span data-label="Status">
                   <span className="inline-flex rounded-lg border border-[#E2E8F0] px-2 py-1 text-[10px] font-semibold text-[#475569]">
                     {interviewStatusLabel(interview.status)}
                   </span>
@@ -664,11 +676,11 @@ function ScheduleRow({
 }) {
   return (
     <div className="grid grid-cols-[120px_120px_1fr_150px_150px_100px] gap-2 border-t border-[#F1F5F9] px-3 py-2.5 text-[12px] text-[#374151]">
-      <span>{date}</span>
-      <span>{time}</span>
-      <span className="truncate text-[#4B5563]">{address}</span>
-      <span>{position}</span>
-      <span>{manager}</span>
+      <span data-label="Date">{date}</span>
+      <span data-label="Time">{time}</span>
+      <span data-label="Address" className="truncate text-[#4B5563]">{address}</span>
+      <span data-label="Position">{position}</span>
+      <span data-label="Manager">{manager}</span>
       <span className="text-right">
         <span className="inline-flex rounded-lg border border-[#E2E8F0] px-2 py-1 text-[10px] font-semibold text-[#475569]">
           Details

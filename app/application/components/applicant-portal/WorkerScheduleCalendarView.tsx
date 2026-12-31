@@ -729,7 +729,7 @@ export function WorkerScheduleCalendarView({ userName, tenant, initialTimeOff, i
       <div
         role="tablist"
         aria-label="Schedule sections"
-        className="mt-5 flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-[#E5E7EB]"
+        className="worker-section-tabs mt-5 flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-[#E5E7EB]"
       >
         <button
           type="button"
@@ -847,7 +847,7 @@ export function WorkerScheduleCalendarView({ userName, tenant, initialTimeOff, i
 
       {mainTab === "shifts" && !calendarFailed ? (
         <div className={`${WORKER_SCHEDULE_CARD_CLASS} mt-5`}>
-          <div className="flex flex-col gap-3 border-b border-[#E5E7EB] px-4 py-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
+          <div className="worker-calendar-tools flex flex-col gap-3 border-b border-[#E5E7EB] px-4 py-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
             <div className="flex flex-wrap items-center gap-3">
               <div className="inline-flex items-center rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-1">
                 <button
@@ -872,13 +872,13 @@ export function WorkerScheduleCalendarView({ userName, tenant, initialTimeOff, i
                     setWeekAnchorDate(anchor.startsWith(monthKey) ? anchor : monthKey + "-01");
                     setLayout("week");
                   }}
-                  className={`inline-flex h-9 cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-semibold transition ${
+                  className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-xs font-semibold transition ${
                     layout === "week"
                       ? "bg-[color:var(--brand-secondary)] text-white shadow-sm"
                       : "text-[#64748B] hover:text-[#334155]"
                   }`}
                 >
-                  <CalendarDays className="h-3.5 w-3.5" />
+                  <CalendarDays className="h-4 w-4" />
                   Week
                 </button>
                 <button
@@ -959,13 +959,13 @@ export function WorkerScheduleCalendarView({ userName, tenant, initialTimeOff, i
                     </button>
                   </div>
 
-                  <label className="relative inline-flex items-center">
+                  <label className="relative inline-flex min-w-0 max-w-full items-center">
                     <span className="sr-only">Select month</span>
                     <select
                       aria-label="Select month"
                       value={monthKey}
                       onChange={(e) => changeMonth(e.target.value)}
-                      className="h-10 appearance-none rounded-lg border border-[#E5E7EB] bg-white pl-3 pr-9 text-[14px] font-medium text-[#374151] outline-none focus:border-[#94A3B8]"
+                      className="h-10 min-w-0 max-w-full appearance-none rounded-lg border border-[#E5E7EB] bg-white pl-3 pr-9 text-[14px] font-medium text-[#374151] outline-none focus:border-[#94A3B8]"
                       style={WORKER_SECTION_TITLE_STYLE}
                     >
                       {!monthOptions.some(option => option.value === monthKey) && <option value={monthKey}>{monthLabel}</option>}
