@@ -50,7 +50,7 @@ SET
   category_id = 'conditional-offer',
   category_label = 'Conditional Offer',
   title = 'Authorization',
-  description = 'Candidate authorization for drug test and background check.',
+  description = 'Please review and sign to authorize your drug test and background check.',
   icon_key = 'conditional-offer',
   step_type = 'authorizations',
   sort_order = 1,
@@ -154,7 +154,7 @@ BEGIN
       v_auth := jsonb_set(
         v_auth,
         '{description}',
-        '"Candidate authorization for drug test and background check."'::jsonb,
+        '"Please review and sign to authorize your drug test and background check."'::jsonb,
         true
       );
       IF jsonb_typeof(v_auth->'settings') <> 'object' THEN
@@ -349,7 +349,7 @@ BEGIN
     UPDATE public.onboarding_template_steps
     SET
       title = 'Authorization',
-      description = 'Candidate authorization for drug test and background check.',
+      description = 'Please review and sign to authorize your drug test and background check.',
       settings = COALESCE(settings, '{}'::jsonb)
         || '{"stageName":"Conditional Offer","completionOwner":"applicant"}'::jsonb,
       updated_at = now()
@@ -466,7 +466,7 @@ BEGIN
     UPDATE public.onboarding_flow_steps
     SET
       title = 'Authorization',
-      description = 'Candidate authorization for drug test and background check.',
+      description = 'Please review and sign to authorize your drug test and background check.',
       settings = COALESCE(settings, '{}'::jsonb)
         || '{"stageName":"Conditional Offer","completionOwner":"applicant"}'::jsonb,
       updated_at = now()
