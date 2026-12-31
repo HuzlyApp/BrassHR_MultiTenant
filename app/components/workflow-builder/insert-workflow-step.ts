@@ -2,6 +2,7 @@ import type { Edge, Node } from "@xyflow/react";
 
 import { createWorkflowEdge, NODE_VERTICAL_SPACING } from "./constants";
 import { normalizeWorkflowNodeSettings } from "@/lib/onboarding/normalize-workflow-settings";
+import { isOptionalByDefaultOfferStageStep } from "@/lib/onboarding/conditional-offer";
 import { isAlwaysOptionalStep } from "@/lib/onboarding/reference-verification";
 import { resolveCompletionOwner } from "@/lib/onboarding/workflow-settings";
 import type {
@@ -21,7 +22,9 @@ import {
 const EMPTY_CANVAS_POSITION = { x: 120, y: 40 };
 
 function defaultRequiredForLibraryStep(stepId: string): boolean {
-  return !isAlwaysOptionalStep({ stepType: stepId });
+  if (isAlwaysOptionalStep({ stepType: stepId })) return false;
+  if (isOptionalByDefaultOfferStageStep(stepId)) return false;
+  return true;
 }
 
 export function createWorkflowNodeId(): string {

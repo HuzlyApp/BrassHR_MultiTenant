@@ -1,6 +1,16 @@
 import type { OfferDetails } from "@/lib/onboarding/offer-acceptance";
 
 export const CONDITIONAL_OFFER_STEP_ID = "conditional-offer";
+export const AUTHORIZATION_ESIGN_STEP_ID = "authorization-esign";
+
+/** Authorization and Conditional Offer start optional. Admin can mark them required. */
+export function isOptionalByDefaultOfferStageStep(stepId: string | null | undefined): boolean {
+  const id = String(stepId ?? "")
+    .trim()
+    .toLowerCase()
+    .replaceAll("_", "-");
+  return id === AUTHORIZATION_ESIGN_STEP_ID || id === CONDITIONAL_OFFER_STEP_ID;
+}
 
 function normalizeId(value: string | null | undefined): string {
   return String(value ?? "")
