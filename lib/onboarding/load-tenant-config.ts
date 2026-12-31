@@ -16,6 +16,7 @@ import { ensureProfessionalLicenseRequiredDocuments } from "@/lib/onboarding/ens
 import { enrichTenantConfigFromPublishedFlow } from "@/lib/onboarding/enrich-config-from-published-flow";
 import { attachPublishedSkillAssessmentToConfig } from "@/lib/skill-assessment/load-settings";
 import { coerceAcceptedFileTypes } from "@/lib/document-upload-helpers";
+import { withoutConditionalOfferSsnCard } from "@/lib/onboarding/authorization-ssn-card";
 
 export async function seedDefaultTenantOnboarding(
   supabase: OnboardingDbClient,
@@ -275,9 +276,11 @@ async function loadTenantOnboardingConfigUncached(
     }
   }
 
+  const normalized = withoutConditionalOfferSsnCard(config);
+
   if (workerFacing) {
-    return attachPublishedSkillAssessmentToConfig(supabase, tenantId, config);
+    return attachPublishedSkillAssessmentToConfig(supabase, tenantId, normalized);
   }
 
-  return config;
+  return normalized;
 }

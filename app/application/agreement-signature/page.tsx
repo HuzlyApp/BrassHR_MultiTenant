@@ -8,6 +8,10 @@ import OnboardingStepper from "@/app/components/OnboardingStepper";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import PostHireStepScreen from "@/app/application/custom-step/[stepKey]/post-hire/PostHireStepScreen";
 import {
+  AUTHORIZATION_CANDIDATE_MESSAGE,
+  isAuthorizationEsignStep,
+} from "@/lib/onboarding/authorization-ssn-card";
+import {
   APPLICANT_CONTENT_CLASS,
   APPLICANT_HEADER_ROW,
   APPLICANT_SHELL_CLASS,
@@ -58,7 +62,9 @@ export default function AgreementSignaturePage() {
   }
 
   const pageTitle = step?.title?.trim() || "Authorization e-sign";
-  const pageDescription = step?.description?.trim() || POST_HIRE_SCREEN_SUBTITLE.acknowledgment;
+  const pageDescription = isAuthorizationEsignStep(step)
+    ? AUTHORIZATION_CANDIDATE_MESSAGE
+    : step?.description?.trim() || POST_HIRE_SCREEN_SUBTITLE.acknowledgment;
 
   return (
     <OnboardingLayout>
