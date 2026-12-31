@@ -3,6 +3,7 @@ import {
   conditionalOfferDetails,
   conditionalOfferPreviousStep,
   isConditionalOfferStep,
+  payRateInputFromCompensation,
   readConditionalOfferSentAt,
   readConditionalOfferSnapshot,
 } from "./conditional-offer";
@@ -46,5 +47,6 @@ describe("conditional offer", () => {
     expect(readConditionalOfferSentAt({ conditional_offer_sent_at: "2026-12-31T10:00:00.000Z" })).toBe(
       "2026-12-31T10:00:00.000Z"
     );
+    expect(payRateInputFromCompensation("$20.00 / hour")).toBe("20.00");
   });
 });

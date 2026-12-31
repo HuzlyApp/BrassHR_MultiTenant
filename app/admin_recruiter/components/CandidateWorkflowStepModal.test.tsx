@@ -61,9 +61,11 @@ describe("workflow completion busy feedback", () => {
     expect(screen.getByText("$40.00 / hour")).toBeInTheDocument();
     expect(screen.queryByText("Start date")).not.toBeInTheDocument();
     expect(screen.getByText("Not started")).toBeInTheDocument();
+    expect(screen.getByLabelText("Agreed pay rate ($/hr)")).toHaveValue("40.00");
     window.confirm = vi.fn(() => true);
     fireEvent.click(screen.getByRole("button", { name: "Send Offer", exact: true }));
-    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/workflow-steps/step-a"), expect.objectContaining({ method: "POST", body: expect.stringContaining('"action":"send_conditional_offer"') }));
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/workflow-steps/step-a"), expect.objectContaining({ method: "POST", body: expect.stringContaining('"agreedPayRate":"40.00"') }));
   });
   it("sends an offer only after the explicit Send Offer confirmation", () => {
     const fetch = vi.fn(() => new Promise(() => {})); vi.stubGlobal("fetch", fetch);

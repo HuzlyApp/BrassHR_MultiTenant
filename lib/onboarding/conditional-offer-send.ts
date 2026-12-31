@@ -232,12 +232,15 @@ export async function sendConditionalOffer(
     };
   }
 
-  let snapshot = alreadySent ? readConditionalOfferSnapshot(existingData) : inspection.details;
+  let snapshot = alreadySent
+    ? readConditionalOfferSnapshot(existingData) ?? inspection.details
+    : inspection.details;
   if (!snapshot) {
     return { ok: false, status: 409, code: "NO_OFFER", error: "This application isn't linked to a job requisition." };
   }
-  if (!snapshot.compensation) {
-    const parsed = normalizeWorkerPayRateAmount(params.agreedPayRate);
+  const enteredRate = String(params.agreedPayRate ?? "").trim();
+  if (enteredRate || !snapshot.compensation) {
+    const parsed = normalizeWorkerPayRateAmount(enteredRate || null);
     if (!parsed.ok) {
       return { ok: false, status: 400, code: "PAY_RATE_REQUIRED", error: parsed.error };
     }
