@@ -1,5 +1,6 @@
+import { isOptionalByDefaultOfferStageStep } from "@/lib/onboarding/conditional-offer";
 import { isUploadResumeStep } from "@/lib/onboarding/enforce-upload-resume-first";
-import { stepUsesFirmaSigning } from "@/lib/onboarding/firma-step-settings";
+import { stepUsesFirmaSigning, workflowStepIdFromMetadata } from "@/lib/onboarding/firma-step-settings";
 import { isAgreementOrSignatureStep } from "@/lib/onboarding/is-agreement-step";
 import type { TenantOnboardingStep } from "@/lib/onboarding/types";
 
@@ -13,6 +14,12 @@ export function isOnboardingStepSkippable(
   const agreementOrEsign =
     isAgreementOrSignatureStep(step) || stepUsesFirmaSigning(step as TenantOnboardingStep);
   if (agreementOrEsign) {
+    if (
+      step.is_required === false &&
+      isOptionalByDefaultOfferStageStep(workflowStepIdFromMetadata(step.metadata))
+    ) {
+      return true;
+    }
     return step.is_required === false && step.metadata?.allow_skip === true;
   }
 

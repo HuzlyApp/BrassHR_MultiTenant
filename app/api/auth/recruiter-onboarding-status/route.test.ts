@@ -24,6 +24,16 @@ beforeEach(() => {
 });
 
 describe("signup destination after staff verification", () => {
+  it.each([
+    ["client_admin", "/admin_recruiter/clients"],
+    ["facility_manager", "/admin_recruiter/facilities"],
+    ["client_portal", "/admin_recruiter/clients"],
+  ])("routes %s directly to the portal without owner setup", async (role, path) => {
+    mocks.status.mockResolvedValueOnce({ role, validTenantAccess: true, godAdmin: false,
+      tenantOnboardingCompleted: false, redirectTarget: "/signup/prepare-workspace" });
+    const res = await GET(new Request("https://example.com/api/auth/recruiter-onboarding-status?next=/admin_recruiter/home"));
+    expect(await res.json()).toMatchObject({ redirectTarget: path, redirectUrl: path });
+  });
   it("replaces stale workspace selection with the validated login destination", async () => {
     const res = await GET(new Request("https://brasshr-devmode.vercel.app/api/auth/recruiter-onboarding-status", {
       headers: { cookie: "onboarding_tenant_slug=previous-workspace" },

@@ -150,6 +150,43 @@ describe("workflowStateToStepDrafts persistence", () => {
     expect(drafts[1].title).toBe("Summary");
     expect(drafts.filter((s) => s.title.toLowerCase() === "summary")).toHaveLength(1);
   });
+
+  it("lets an optional Authorization or Conditional Offer be skipped, and blocks skip when required", () => {
+    const offerNode = (stepId: string, required: boolean) => ({
+      id: `step-${stepId}`,
+      stepId,
+      label: stepId === "conditional-offer" ? "Conditional Offer" : "Authorization",
+      description: "",
+      position: { x: 0, y: 0 },
+      day: 1,
+      required,
+      settings: {
+        ...DEFAULT_STEP_SETTINGS,
+        required,
+        firmaRecruiterTemplateId: "template-1",
+        firmaRecruiterTemplateName: "Offer form",
+      },
+    });
+    const optional = workflowStateToStepDrafts(
+      { nodes: [offerNode("authorization-esign", false), offerNode("conditional-offer", false)], edges: [] },
+      []
+    );
+    const optionalOfferSteps = optional.filter((step) =>
+      ["authorization-esign", "conditional-offer"].includes(String(step.metadata?.workflow_step_id ?? ""))
+    );
+    expect(optionalOfferSteps.map((step) => step.is_required)).toEqual([false, false]);
+    expect(optionalOfferSteps.map((step) => step.metadata?.allow_skip)).toEqual([true, true]);
+
+    const required = workflowStateToStepDrafts(
+      { nodes: [offerNode("authorization-esign", true), offerNode("conditional-offer", true)], edges: [] },
+      []
+    );
+    const requiredOfferSteps = required.filter((step) =>
+      ["authorization-esign", "conditional-offer"].includes(String(step.metadata?.workflow_step_id ?? ""))
+    );
+    expect(requiredOfferSteps.map((step) => step.is_required)).toEqual([true, true]);
+    expect(requiredOfferSteps.map((step) => step.metadata?.allow_skip)).toEqual([false, false]);
+  });
 });
 
 describe("configFromWorkflowDraft preview", () => {

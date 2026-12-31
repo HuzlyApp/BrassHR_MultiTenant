@@ -1,3 +1,4 @@
+import { clockAssignment } from "@/lib/attendance/clock-assignment";
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { findApplicantByUserId } from "@/lib/applicant-portal";
@@ -376,11 +377,14 @@ export async function POST(req: NextRequest) {
           throw error;
         }
         const address = await reverseGeocodeAddress(location.latitude, location.longitude);
-        const attendanceDate = easternDateString(new Date());
+        const now = new Date();
+        const attendanceDate = easternDateString(now);
+        const assignment = await clockAssignment(resolved.supabase, resolved.tenantId, resolved.workerId, attendanceDate, now);
 
         const { error } = await resolved.supabase.from("applicant_attendance_logs").insert({
           tenant_id: resolved.tenantId,
           worker_id: resolved.workerId,
+          ...assignment,
           attendance_date: attendanceDate,
           status: "clocked_in",
           clock_in_ip: ip,

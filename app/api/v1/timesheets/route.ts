@@ -8,6 +8,9 @@ export async function GET(request: Request) {
   try {
     const context = await requireTimeContext(request);
     if (context instanceof NextResponse) return context;
+    if (new URL(request.url).searchParams.get("scope") === "self" && !context.ownEmployeeIds) {
+      return NextResponse.json({ error: "Worker account required" }, { status: 403 });
+    }
     const parsed = timesheetListSchema.safeParse(
       Object.fromEntries(new URL(request.url).searchParams),
     );

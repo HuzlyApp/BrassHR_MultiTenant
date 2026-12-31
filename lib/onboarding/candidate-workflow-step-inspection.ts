@@ -110,6 +110,8 @@ import {
   type OfferDecision,
   type OfferDetails,
 } from "@/lib/onboarding/offer-acceptance";
+import { isConditionalOfferStep, type ConditionalOfferInspection } from "@/lib/onboarding/conditional-offer";
+import { loadConditionalOfferInspection } from "@/lib/onboarding/conditional-offer-send";
 import {
   getFirmaRecruiterTemplateId,
   isFirmaSigningComplete,
@@ -300,6 +302,8 @@ export type WorkflowStepInspection = {
   jobApplication: JobApplicationStepView | null;
   /** Job offer + the candidate's Accept / Decline. Null except on Offer Acceptance. */
   offer: { details: OfferDetails | null; decision: OfferDecision | null } | null;
+  /** Conditional offer details the recruiter sends before the candidate signs. Null on other steps. */
+  conditionalOffer: ConditionalOfferInspection | null;
   /** Question + the candidate's Agree / Not ready. Null except on Benefits / 401(k) enrollment. */
   enrollment: {
     question: string;
@@ -1553,6 +1557,25 @@ export async function loadCandidateWorkflowStepInspection(
           decision: readOfferDecision(progressData, progress?.status),
         }
       : null;
+  const conditionalOffer = isConditionalOfferStep({
+    stepType: mapped.stepType,
+    stepKey: mapped.stepKey,
+    snapshotStepId: mapped.snapshotStepId,
+    title: mapped.title,
+    metadata: tenantStep?.metadata ?? null,
+  })
+    ? await loadConditionalOfferInspection(supabase, {
+        tenantId,
+        workerId,
+        applicationId: applicationId ?? null,
+        instanceId: String(instance.id),
+        tenantSteps,
+        progressData,
+      }).catch((error) => {
+        console.error("[candidate-workflow-step-inspection] conditional offer unavailable", error);
+        return null;
+      })
+    : null;
   const candidateHasSubmitted =
     documents.length > 0 ||
     Boolean(offer?.decision) ||
@@ -1787,6 +1810,7 @@ export async function loadCandidateWorkflowStepInspection(
     interviews,
     jobApplication,
     offer,
+    conditionalOffer,
     enrollment,
   };
 }

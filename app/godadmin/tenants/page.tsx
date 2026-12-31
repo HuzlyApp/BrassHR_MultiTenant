@@ -241,7 +241,7 @@ function TenantsConsoleContent() {
                           {!deactivated ? (
                             <Link
                               href={`/godadmin/tenants/${tenant.id}/view`}
-                              className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100"
+                              className="rounded-lg border border-[#e4c995] bg-[#fbf5e9] px-3 py-1.5 text-xs font-medium text-[#76551f] hover:bg-[#f5e8cd]"
                             >
                               View
                             </Link>

@@ -260,6 +260,91 @@ function workedSeconds(log: AttendanceLog, nowMs: number) {
   return Math.max(0, elapsed - completedBreak - openBreak);
 }
 
+type WorkerPeriod = {
+  id: string;
+  period_start: string;
+  period_end: string;
+  status: string;
+  review_notes: string | null;
+  period_regular_minutes: number;
+  period_overtime_minutes: number;
+};
+
+function WorkerSubmissions({ start, end }: { start: string; end: string }) {
+  const { authHeaders } = useApplicantPortal();
+  const { primaryHex } = useTenantBranding();
+  const [periods, setPeriods] = useState<WorkerPeriod[]>([]);
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const headers = await authHeaders();
+      if (!headers) return;
+      const query = new URLSearchParams({ period_start: start, period_end: end, limit: "100", scope: "self" });
+      const response = await fetch("/api/v1/timesheets?" + query, {
+        headers, cache: "no-store", signal: controller.signal,
+      });
+      if (response.status === 403) return;
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!Array.isArray(data.timesheets)) throw new Error();
+      if (!controller.signal.aborted) setPeriods(data.timesheets);
+    }
+    load().catch(() => {
+      if (!controller.signal.aborted) setError("Could not load timesheet status.");
+    });
+    return () => controller.abort();
+  }, [authHeaders, start, end, retry]);
+
+  async function submit(id: string) {
+    setPending(id);
+    setError("");
+    try {
+      const headers = await authHeaders();
+      if (!headers) throw new Error();
+      const response = await fetch("/api/v1/timesheets/" + id + "/submit", { method: "POST", headers });
+      if (!response.ok) {
+        setError(response.status === 409
+          ? "Clock out and complete all entries before submitting, or refresh to check the latest status."
+          : "Could not submit the timesheet. Refresh and try again.");
+        return;
+      }
+      setPeriods(current => current.map(p => p.id === id ? { ...p, status: "submitted", review_notes: null } : p));
+    } catch {
+      setError("Could not confirm submission. Refresh to check the latest status.");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <div aria-live="polite">
+      {periods.map(p => {
+        const minutes = p.period_regular_minutes + p.period_overtime_minutes;
+        return (
+          <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 py-3 text-sm">
+            <div>
+              <p className="font-semibold">{p.period_start} – {p.period_end}</p>
+              <p>Full period · {Math.floor(minutes / 60)}h {minutes % 60}m · <span className="capitalize">{p.status}</span></p>
+              {p.status === "rejected" && <p className="mt-1 break-words text-red-700">{p.review_notes}</p>}
+            </div>
+            {(p.status === "draft" || p.status === "rejected") && (
+              <button type="button" disabled={pending !== null} onClick={() => void submit(p.id)}
+                style={{ backgroundColor: primaryHex }} className="rounded-lg px-4 py-2 font-semibold text-white disabled:opacity-50">
+                {pending === p.id ? "Submitting…" : p.status === "draft" ? "Submit" : "Resubmit"}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {error && <p role="alert" className="py-2 text-sm text-red-700">{error} <button type="button" className="underline" onClick={() => { setError(""); setRetry(n => n + 1); }}>Refresh</button></p>}
+    </div>
+  );
+}
+
 function TimesheetSectionHeader() {
   return (
     <div className="border-b border-[#E5E7EB] px-4 py-3">
@@ -498,6 +583,9 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance, revi
               </button>
             )}
           </div>
+          {!isReversed && !isFutureRange && (
+            <WorkerSubmissions key={startIso + endIso} start={startIso} end={endIso} />
+          )}
 
           <div className="px-4 py-4">
             <div className="flex flex-wrap items-center justify-center gap-6 py-3">

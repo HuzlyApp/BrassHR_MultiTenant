@@ -63,6 +63,8 @@ import {
 import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/format";
 import JobApplicationStepSection from "./JobApplicationStepSection";
 import OfferAcceptanceSection from "./OfferAcceptanceSection";
+import ConditionalOfferSection from "./ConditionalOfferSection";
+import { payRateInputFromCompensation } from "@/lib/onboarding/conditional-offer";
 import RecruiterScreeningAiSection from "./RecruiterScreeningAiSection";
 import SkillAssessmentResults from "./SkillAssessmentResults";
 import WorkflowStepStaffActionModal from "./WorkflowStepStaffActionModal";
@@ -470,6 +472,7 @@ export default function CandidateWorkflowStepModal({
   const [complianceVendor, setComplianceVendor] = useState("");
   const [complianceStatus, setComplianceStatus] = useState<"" | "passed" | "failed" | "waived">("");
   const [complianceRef, setComplianceRef] = useState("");
+  const [conditionalPayRate, setConditionalPayRate] = useState("");
 
   useEffect(() => {
     setActiveInspectionOverride(null);
@@ -488,6 +491,11 @@ export default function CandidateWorkflowStepModal({
     setComplianceRef(check?.externalRef?.trim() ?? "");
     setComplianceStatus(
       status === "passed" || status === "failed" || status === "waived" ? status : ""
+    );
+    setConditionalPayRate(
+      initialInspection?.conditionalOffer?.sentAt
+        ? payRateInputFromCompensation(initialInspection.conditionalOffer.details?.compensation)
+        : ""
     );
     // Only reset when the open step changes — not on every inspection object identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once per step open
@@ -809,7 +817,18 @@ export default function CandidateWorkflowStepModal({
       setNotice({ tone: "warning", message: "The candidate has no email address. Add an email before sending." });
       return;
     }
-    if (!window.confirm(`Send the email for "${title}" to ${recipient}?`)) return;
+    const conditionalOffer = inspection?.conditionalOffer ?? null;
+    if (conditionalOffer && !conditionalOffer.sentAt && !conditionalOffer.previousStep.ready) {
+      setNotice({
+        tone: "warning",
+        message: `Send the conditional offer after ${conditionalOffer.previousStep.title ?? "the previous step"} is optional or completed.`,
+      });
+      return;
+    }
+    if (!conditionalOffer) {
+      const sendLabel = `email for "${title}"`;
+      if (!window.confirm(`Send the ${sendLabel} to ${recipient}?`)) return;
+    }
     setSubmitting(true);
     setSendingEmail(true);
     setNotice(null);
@@ -820,7 +839,15 @@ export default function CandidateWorkflowStepModal({
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "send_email", clientOrigin: window.location.origin }),
+          body: JSON.stringify(
+            conditionalOffer
+              ? {
+                  action: "send_conditional_offer",
+                  clientOrigin: window.location.origin,
+                  agreedPayRate: conditionalPayRate.trim(),
+                }
+              : { action: "send_email", clientOrigin: window.location.origin }
+          ),
         }
       );
       const json = (await res.json().catch(() => ({}))) as {
@@ -829,7 +856,14 @@ export default function CandidateWorkflowStepModal({
       };
       setNotice(
         res.ok
-          ? candidateEmailNotice(json.email, isWelcomeEmailStep)
+          ? conditionalOffer
+            ? {
+                tone: json.email?.sent ? "success" : "warning",
+                message: json.email?.sent
+                  ? "Conditional offer sent to the candidate."
+                  : json.email?.reason || "The conditional offer was saved, but the email was not sent.",
+              }
+            : candidateEmailNotice(json.email, isWelcomeEmailStep)
           : { tone: "warning", message: json.error || "Failed to send the email." }
       );
       if (res.ok) await onStepUpdated?.();
@@ -1541,6 +1575,15 @@ export default function CandidateWorkflowStepModal({
                   </Section>
                 ) : null}
 
+                {inspection.conditionalOffer ? (
+                  <ConditionalOfferSection
+                    offer={inspection.conditionalOffer}
+                    agreedPayRate={conditionalPayRate}
+                    onAgreedPayRateChange={setConditionalPayRate}
+                    disabled={submitting}
+                  />
+                ) : null}
+
                 {inspection.agreement ? (
                   <Section title={signedDocumentTitle}>
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1704,7 +1747,14 @@ export default function CandidateWorkflowStepModal({
                   <button
                     type="button"
                     onClick={() => void sendCandidateEmail()}
-                    disabled={submitting}
+                    disabled={
+                      submitting ||
+                      Boolean(
+                        inspection?.conditionalOffer &&
+                          !inspection.conditionalOffer.sentAt &&
+                          !inspection.conditionalOffer.previousStep.ready
+                      )
+                    }
                     className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm transition hover:brightness-[0.97] disabled:opacity-50"
                     style={{
                       background: "var(--step-modal-cta)",
@@ -1714,6 +1764,10 @@ export default function CandidateWorkflowStepModal({
                     <Mail className="h-4 w-4" aria-hidden />
                     {sendingEmail
                       ? "Sending…"
+                      : inspection?.conditionalOffer
+                        ? inspection.conditionalOffer.sentAt
+                          ? "Resend Offer"
+                          : "Send Offer"
                       : authorizationAwaitingSignature || authorizationConfirmation
                         ? "Send email to candidate"
                         : inspection?.kind === "offer"

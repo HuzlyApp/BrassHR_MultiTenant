@@ -9,7 +9,8 @@ import { authorizeStaffHttpAccess } from "@/lib/auth/module-access.server";
 import { facilityManagerApiDenial } from "@/lib/facilities/manager-api-boundary.server";
 import { supabaseAuthCookieOptions } from "@/lib/auth/session-cookie";
 import { isGodAdminUser } from "@/lib/auth/god-admin";
-import { isStaffRole, parseAppRole } from "@/lib/auth/app-role";
+import { facilityPortalHome, isStaffRole, parseAppRole } from "@/lib/auth/app-role";
+import { resolveTenantIdBySlugUncached } from "@/lib/tenant/resolve-tenant-id-by-slug";
 import { portalHomePath, portalPageRedirect } from "@/lib/auth/portal-rbac";
 import { resolveAuthenticatedRecruiterRedirectUrl } from "@/lib/auth/recruiter-dashboard-redirect";
 import { isAppRouterFlightRequest } from "@/lib/tenant/tenant-vanity-url";
@@ -47,6 +48,21 @@ import {
 } from "@/lib/auth/idle-session";
 import { runWithServerTiming, timeSpan } from "@/lib/perf/server-timing";
 import { appContentSecurityPolicy, APP_PERMISSIONS_POLICY, publicJobsFrameAncestors, usesSessionProxy } from "@/lib/security/content-security-policy";
+
+// External staff do not own workspace setup. Resolve their current membership
+// even when the session lacks onboarding flags. Page authorization still runs.
+async function externalHome(user: User, slug: string | null) {
+  const sb = createServiceRoleClient();
+  if (!sb || isGodAdminUser(user)) return null;
+  const { data: profile } = await sb.from("users").select("tenant_id,is_active,god_admin")
+    .eq("id", user.id).maybeSingle();
+  if (!profile?.is_active || profile.god_admin) return null;
+  const tenant = slug ? await resolveTenantIdBySlugUncached(sb, slug) : profile.tenant_id;
+  if (!tenant) return null;
+  const { data } = await sb.from("user_roles").select("role")
+    .eq("tenant_id", tenant).eq("user_id", user.id).eq("is_active", true).maybeSingle();
+  return facilityPortalHome(data?.role);
+}
 
 function resolveRequestTenantSlug(request: NextRequest, hostTenantLabel: string | null): string | null {
   const fromQuery = request.nextUrl.searchParams.get("tenant")?.trim().toLowerCase();
@@ -413,6 +429,8 @@ async function proxyInner(request: NextRequest) {
   if (pathname === "/admin" || pathname === "/admin/" || pathname.startsWith("/admin/")) {
     if (user && !isAnonymousUser && staffSessionVerified) {
       const onboardingStatus = await fetchOwnerOnboardingStatus(supabase, user);
+      const portal = !onboardingStatus.waitlistPending && await externalHome(user, resolveRequestTenantSlug(request, tenantLabel));
+      if (portal) return redirectAuthenticatedUser(request, response, user, portal);
       const destination = resolvePostAuthRedirectForUser(
         onboardingStatus,
         user,
@@ -548,7 +566,7 @@ async function proxyInner(request: NextRequest) {
   const isGodAdminPath = pathname.startsWith("/godadmin");
   const isGodAdminApiPath = pathname.startsWith("/api/godadmin");
   const ownerFlowPath =
-    isSignupPath || isYourTrialPath || isTenantOnboardingPath || isAdminRecruiterPath;
+    isSignupPath || isYourTrialPath || isTenantOnboardingPath || isAdminRecruiterPath || pathname === "/signup/prepare-workspace";
 
   async function requireGodAdminSession(): Promise<NextResponse | null> {
     if (!user || isAnonymousUser) {
@@ -585,6 +603,10 @@ async function proxyInner(request: NextRequest) {
 
   if (ownerFlowPath && user && !isAnonymousUser) {
     const onboardingStatus = await fetchOwnerOnboardingStatus(supabase, user);
+    if (pathname === "/signup/prepare-workspace" && !onboardingStatus.godAdmin && !onboardingStatus.waitlistPending) {
+      const portal = await externalHome(user, resolveRequestTenantSlug(request, tenantLabel));
+      if (portal) return redirectAuthenticatedUser(request, response, user, portal);
+    }
 
     if (isSignupPath) {
       if (!onboardingStatus.signupCompleted) {
@@ -626,7 +648,8 @@ async function proxyInner(request: NextRequest) {
       return redirectAuthenticatedUser(request, response, user, destination);
     }
 
-    if (isAdminRecruiterPath && shouldBlockAdminDashboardAccess(onboardingStatus)) {
+    if (isAdminRecruiterPath && shouldBlockAdminDashboardAccess(onboardingStatus) &&
+        (onboardingStatus.waitlistPending || !(await externalHome(user, resolveRequestTenantSlug(request, tenantLabel))))) {
       const destination = resolvePostAuthRedirectForUser(
         onboardingStatus,
         user,
@@ -681,6 +704,8 @@ async function proxyInner(request: NextRequest) {
 
   if (isLoginPath && user && !isAnonymousUser && staffSessionVerified) {
     const onboardingStatus = await fetchOwnerOnboardingStatus(supabase, user);
+    const portal = !onboardingStatus.waitlistPending && await externalHome(user, resolveRequestTenantSlug(request, tenantLabel));
+    if (portal) return redirectAuthenticatedUser(request, response, user, portal);
     const destination = resolvePostAuthRedirectForUser(
       onboardingStatus,
       user,

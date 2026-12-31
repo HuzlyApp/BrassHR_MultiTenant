@@ -342,6 +342,27 @@ describe("isOnboardingStepSkippable", () => {
         })
       )
     ).toBe(false);
+    expect(
+      isOnboardingStepSkippable(
+        step({
+          step_key: "authorizations",
+          step_type: "authorizations",
+          is_required: false,
+          metadata: { workflow_step_id: "authorization-esign", allow_skip: true },
+        })
+      )
+    ).toBe(true);
+    expect(
+      isOnboardingStepSkippable(
+        step({
+          step_key: "authorizations_4",
+          step_type: "authorizations",
+          title: "Conditional Offer",
+          is_required: false,
+          metadata: { workflow_step_id: "conditional-offer" },
+        })
+      )
+    ).toBe(true);
   });
 
   it("respects explicit allow_skip=false", () => {

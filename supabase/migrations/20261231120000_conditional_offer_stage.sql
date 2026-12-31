@@ -50,12 +50,12 @@ SET
   category_id = 'conditional-offer',
   category_label = 'Conditional Offer',
   title = 'Authorization',
-  description = 'Candidate authorization for drug test and background check.',
+  description = 'Please review and sign to authorize your drug test and background check.',
   icon_key = 'conditional-offer',
   step_type = 'authorizations',
   sort_order = 1,
   default_settings = COALESCE(default_settings, '{}'::jsonb)
-    || '{"phase":"pre_hire","stageName":"Conditional Offer","categoryOrder":5,"completionOwner":"applicant"}'::jsonb,
+    || '{"phase":"pre_hire","stageName":"Conditional Offer","categoryOrder":5,"completionOwner":"applicant","required":false}'::jsonb,
   is_active = true,
   updated_at = now()
 WHERE tenant_id IS NULL
@@ -84,7 +84,7 @@ SELECT
   'The conditional offer sent to the candidate for eSign.',
   'conditional-offer',
   2,
-  '{"phase":"pre_hire","stageName":"Conditional Offer","categoryOrder":5,"completionOwner":"applicant"}'::jsonb,
+  '{"phase":"pre_hire","stageName":"Conditional Offer","categoryOrder":5,"completionOwner":"applicant","required":false}'::jsonb,
   true
 WHERE NOT EXISTS (
   SELECT 1
@@ -154,7 +154,7 @@ BEGIN
       v_auth := jsonb_set(
         v_auth,
         '{description}',
-        '"Candidate authorization for drug test and background check."'::jsonb,
+        '"Please review and sign to authorize your drug test and background check."'::jsonb,
         true
       );
       IF jsonb_typeof(v_auth->'settings') <> 'object' THEN
@@ -179,13 +179,13 @@ BEGIN
           'description', 'The conditional offer sent to the candidate for eSign.',
           'position', jsonb_build_object('x', COALESCE((v_auth->'position'->>'x')::int, 120), 'y', 40 + ((v_order - 1) * 140)),
           'day', COALESCE((v_auth->>'day')::int, 1),
-          'required', true,
+          'required', false,
           'settings', COALESCE(v_auth->'settings', '{}'::jsonb)
             || jsonb_build_object(
               'phase', 'pre_hire',
               'stageName', 'Conditional Offer',
               'stepOrder', v_order,
-              'required', true,
+              'required', false,
               'completionOwner', 'applicant',
               'firmaRecruiterTemplateId', '',
               'firmaRecruiterTemplateName', ''
@@ -349,7 +349,7 @@ BEGIN
     UPDATE public.onboarding_template_steps
     SET
       title = 'Authorization',
-      description = 'Candidate authorization for drug test and background check.',
+      description = 'Please review and sign to authorize your drug test and background check.',
       settings = COALESCE(settings, '{}'::jsonb)
         || '{"stageName":"Conditional Offer","completionOwner":"applicant"}'::jsonb,
       updated_at = now()
@@ -396,9 +396,9 @@ BEGIN
         auth_step.position + 1,
         NULL,
         COALESCE(auth_step.day, 1),
-        true,
+        false,
         COALESCE(auth_step.settings, '{}'::jsonb)
-          || '{"phase":"pre_hire","stageName":"Conditional Offer","completionOwner":"applicant"}'::jsonb,
+          || '{"phase":"pre_hire","stageName":"Conditional Offer","completionOwner":"applicant","required":false}'::jsonb,
         jsonb_build_object(
           'library_step_key', 'conditional-offer',
           'workflow_step_id', 'conditional-offer'
@@ -466,7 +466,7 @@ BEGIN
     UPDATE public.onboarding_flow_steps
     SET
       title = 'Authorization',
-      description = 'Candidate authorization for drug test and background check.',
+      description = 'Please review and sign to authorize your drug test and background check.',
       settings = COALESCE(settings, '{}'::jsonb)
         || '{"stageName":"Conditional Offer","completionOwner":"applicant"}'::jsonb,
       updated_at = now()
@@ -513,9 +513,9 @@ BEGIN
         auth_step.position + 1,
         auth_step.id,
         COALESCE(auth_step.day, 1),
-        true,
+        false,
         COALESCE(auth_step.settings, '{}'::jsonb)
-          || '{"phase":"pre_hire","stageName":"Conditional Offer","completionOwner":"applicant"}'::jsonb,
+          || '{"phase":"pre_hire","stageName":"Conditional Offer","completionOwner":"applicant","required":false}'::jsonb,
         jsonb_build_object(
           'library_step_key', 'conditional-offer',
           'workflow_step_id', 'conditional-offer',

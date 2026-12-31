@@ -38,6 +38,8 @@ export type RecruiterOnboardingStatus = {
   tenantOnboardingCompleted: boolean;
   tenantSubdomain: string | null;
   redirectTarget:
+    | "/admin_recruiter/clients"
+    | "/admin_recruiter/facilities"
     | "/godadmin/tenants"
     | typeof ADMIN_RECRUITER_HOME_ROUTE
     | typeof ADMIN_LAUNCH_PAD_ROUTE
@@ -208,7 +210,6 @@ export async function resolveRecruiterOnboardingStatus(
           (r) => sameTenantId(r.tenant_id, requestedTenantId) && r.is_active !== false
         )
       : null;
-  const fallbackRole = roles.find((r) => r.tenant_id)?.role ?? row?.role ?? null;
 
   const activeTenantId = godAdmin
     ? requestedTenantId ?? homeTenantId ?? profileTenantId
@@ -231,7 +232,9 @@ export async function resolveRecruiterOnboardingStatus(
   }
 
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-  const effectiveRole = roleForRequestedTenant?.role ?? fallbackRole ?? null;
+  const activeRole = roleForRequestedTenant ?? roles.find(r => r.tenant_id === activeTenantId);
+  const effectiveRole = activeRole?.is_active === false ? null
+    : activeRole?.role ?? (profileTenantId === activeTenantId ? row?.role : null) ?? null;
   const smbOwner =
     parseAppRole(effectiveRole) === "admin" && (
       isSmbTenantCategory(tenantCategory) ||

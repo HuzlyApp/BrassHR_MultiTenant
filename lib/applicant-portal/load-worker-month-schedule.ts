@@ -150,6 +150,7 @@ export async function loadWorkerMonthSchedule(
   const { data: employmentWorker, error: employmentError } = await supabase
     .from("workers")
     .select("id, tenant_id")
+    .eq("tenant_id", tenantId)
     .eq("candidate_id", applicantWorkerId)
     .maybeSingle();
 
@@ -185,6 +186,7 @@ export async function loadWorkerMonthSchedule(
       .select(columns)
       .eq("tenant_id", tenantId)
       .or(`and(worker_id.eq.${employmentWorkerId},is_published.eq.true),callout_by.eq.${employmentWorkerId}`)
+      .is("cancelled_at", null)
       .gte("work_date", startDate)
       .lte("work_date", endDate)
       .order("work_date", { ascending: true })
@@ -197,6 +199,7 @@ export async function loadWorkerMonthSchedule(
       .eq("tenant_id", tenantId)
       .eq("worker_id", employmentWorkerId)
       .eq("is_published", true)
+      .is("cancelled_at", null)
       .gte("work_date", startDate)
       .lte("work_date", endDate)
       .order("work_date", { ascending: true })
