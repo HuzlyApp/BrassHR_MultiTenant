@@ -65,7 +65,7 @@ function ApplicantSchedulePageContent() {
     parseTab(searchParams.get("tab"))
   );
   const scheduleView = parseScheduleView(searchParams.get("view"));
-  const shifts = usePublishedShifts(scheduleView === "attendance");
+  const shifts = usePublishedShifts(activeTab === "schedule" && scheduleView === "attendance");
   const [availableSlots, setAvailableSlots] = useState<AppointmentSlot[]>([]);
   const [interviews, setInterviews] = useState<WorkerInterview[]>([]);
   const [appointment, setAppointment] = useState<Appointment | null>(null);
