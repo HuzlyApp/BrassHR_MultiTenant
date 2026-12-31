@@ -121,6 +121,7 @@ const ICONS: Record<string, ReactNode> = {
   "follow-up-interview": <ManagerWelcomeCallIcon />,
   "submit-to-client": <CompletionMilestoneIcon />,
   "authorization-esign": <EmployeeAgreementIcon />,
+  "conditional-offer": <EmployeeAgreementIcon />,
   "offer-prep": <OfferAcceptanceIcon />,
   "manager-approval": <ManagerFacilityApprovalIcon />,
   w9: <TaxFormsIcon />,
