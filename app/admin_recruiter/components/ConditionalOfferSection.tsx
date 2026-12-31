@@ -9,7 +9,6 @@ const OFFER_FIELDS: Array<{ key: keyof NonNullable<ConditionalOfferInspection["d
   { key: "location", label: "Location" },
   { key: "employmentType", label: "Employment type" },
   { key: "schedule", label: "Schedule" },
-  { key: "compensation", label: "Compensation" },
 ];
 
 function formatDateTime(value: string | null): string | null {
@@ -61,23 +60,31 @@ export default function ConditionalOfferSection({
       )}
 
       {offer.details ? (
-        <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {OFFER_FIELDS.map((field) => {
-            const value = offer.details?.[field.key];
-            return (
-              <div key={field.key} className="min-w-0">
-                <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{field.label}</dt>
-                <dd className="mt-0.5 break-words text-sm text-slate-800">{value || "—"}</dd>
-              </div>
-            );
-          })}
-        </dl>
+        <>
+          {offer.sentAt && offer.details.compensation ? (
+            <div className="mt-3 flex justify-between gap-3 text-sm">
+              <span className="text-slate-500">Pay rate</span>
+              <span className="text-right font-medium text-slate-800">{offer.details.compensation}</span>
+            </div>
+          ) : null}
+          <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {OFFER_FIELDS.map((field) => {
+              const value = offer.details?.[field.key];
+              return (
+                <div key={field.key} className="min-w-0">
+                  <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{field.label}</dt>
+                  <dd className="mt-0.5 break-words text-sm text-slate-800">{value || "—"}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </>
       ) : (
         <p className="mt-3 text-sm text-slate-600">This application isn&apos;t linked to a job requisition.</p>
       )}
 
       <label className="mt-4 block text-sm font-medium text-slate-700">
-        Agreed pay rate ($/hr)
+        Agreed pay rate ($/hr) <span className="font-normal text-slate-500">(optional)</span>
         <input
           type="text"
           inputMode="decimal"
@@ -88,7 +95,9 @@ export default function ConditionalOfferSection({
           className="mt-1 w-full max-w-xs rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
         />
       </label>
-      <p className="mt-1 text-xs text-slate-500">This rate is the amount the candidate sees on the Conditional Offer step.</p>
+      <p className="mt-1 text-xs text-slate-500">
+        Leave this blank to send the offer without a pay rate. The candidate sees the rate only when you enter one.
+      </p>
     </section>
   );
 }

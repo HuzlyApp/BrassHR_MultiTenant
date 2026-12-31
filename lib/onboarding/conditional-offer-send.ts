@@ -108,7 +108,7 @@ export async function loadConditionalOfferInspection(
     details,
     sentAt,
     previousStep,
-    needsPayRate: !details?.compensation,
+    needsPayRate: false,
   };
 }
 
@@ -239,12 +239,14 @@ export async function sendConditionalOffer(
     return { ok: false, status: 409, code: "NO_OFFER", error: "This application isn't linked to a job requisition." };
   }
   const enteredRate = String(params.agreedPayRate ?? "").trim();
-  if (enteredRate || !snapshot.compensation) {
-    const parsed = normalizeWorkerPayRateAmount(enteredRate || null);
+  if (enteredRate) {
+    const parsed = normalizeWorkerPayRateAmount(enteredRate);
     if (!parsed.ok) {
-      return { ok: false, status: 400, code: "PAY_RATE_REQUIRED", error: parsed.error };
+      return { ok: false, status: 400, code: "PAY_RATE_INVALID", error: parsed.error };
     }
     snapshot = { ...snapshot, compensation: conditionalOfferCompensation(parsed.value) };
+  } else {
+    snapshot = { ...snapshot, compensation: null };
   }
 
   await saveConditionalOfferSnapshot(supabase, {

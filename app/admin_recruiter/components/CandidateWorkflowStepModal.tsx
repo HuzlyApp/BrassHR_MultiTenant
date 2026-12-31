@@ -492,7 +492,11 @@ export default function CandidateWorkflowStepModal({
     setComplianceStatus(
       status === "passed" || status === "failed" || status === "waived" ? status : ""
     );
-    setConditionalPayRate(payRateInputFromCompensation(initialInspection?.conditionalOffer?.details?.compensation));
+    setConditionalPayRate(
+      initialInspection?.conditionalOffer?.sentAt
+        ? payRateInputFromCompensation(initialInspection.conditionalOffer.details?.compensation)
+        : ""
+    );
     // Only reset when the open step changes — not on every inspection object identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once per step open
   }, [stepId, open]);
@@ -819,10 +823,6 @@ export default function CandidateWorkflowStepModal({
         tone: "warning",
         message: `Send the conditional offer after ${conditionalOffer.previousStep.title ?? "the previous step"} is optional or completed.`,
       });
-      return;
-    }
-    if (conditionalOffer && !conditionalPayRate.trim()) {
-      setNotice({ tone: "warning", message: "Enter the agreed pay rate before sending the conditional offer." });
       return;
     }
     if (!conditionalOffer) {
