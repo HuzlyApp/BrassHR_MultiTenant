@@ -76,20 +76,19 @@ export default function ConditionalOfferSection({
         <p className="mt-3 text-sm text-slate-600">This application isn&apos;t linked to a job requisition.</p>
       )}
 
-      {!offer.sentAt && offer.needsPayRate ? (
-        <label className="mt-4 block text-sm font-medium text-slate-700">
-          Agreed pay rate ($/hr)
-          <input
-            type="text"
-            inputMode="decimal"
-            value={agreedPayRate}
-            onChange={(event) => onAgreedPayRateChange(event.target.value)}
-            disabled={disabled}
-            placeholder="e.g. 28.50"
-            className="mt-1 w-full max-w-xs rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
-          />
-        </label>
-      ) : null}
+      <label className="mt-4 block text-sm font-medium text-slate-700">
+        Agreed pay rate ($/hr)
+        <input
+          type="text"
+          inputMode="decimal"
+          value={agreedPayRate}
+          onChange={(event) => onAgreedPayRateChange(event.target.value)}
+          disabled={disabled}
+          placeholder="e.g. 20.00"
+          className="mt-1 w-full max-w-xs rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-[color:var(--brand-primary)] focus:outline-none focus:ring-1 focus:ring-[color:var(--brand-primary)]"
+        />
+      </label>
+      <p className="mt-1 text-xs text-slate-500">This rate is the amount the candidate sees on the Conditional Offer step.</p>
     </section>
   );
 }

@@ -132,6 +132,14 @@ export function conditionalOfferCompensation(payRate: string): string {
   return `${formatted} / hour`;
 }
 
+/** Numeric pay rate for the recruiter input, taken from a stored compensation label. */
+export function payRateInputFromCompensation(compensation: string | null | undefined): string {
+  const match = String(compensation ?? "")
+    .replace(/,/g, "")
+    .match(/(\d+(?:\.\d{1,2})?)/);
+  return match?.[1] ?? "";
+}
+
 export type ConditionalOfferInspection = {
   details: ConditionalOfferSnapshot | null;
   sentAt: string | null;

@@ -64,6 +64,7 @@ import { formatInterviewDate, formatInterviewTimeRange } from "@/lib/interviews/
 import JobApplicationStepSection from "./JobApplicationStepSection";
 import OfferAcceptanceSection from "./OfferAcceptanceSection";
 import ConditionalOfferSection from "./ConditionalOfferSection";
+import { payRateInputFromCompensation } from "@/lib/onboarding/conditional-offer";
 import RecruiterScreeningAiSection from "./RecruiterScreeningAiSection";
 import SkillAssessmentResults from "./SkillAssessmentResults";
 import WorkflowStepStaffActionModal from "./WorkflowStepStaffActionModal";
@@ -491,6 +492,7 @@ export default function CandidateWorkflowStepModal({
     setComplianceStatus(
       status === "passed" || status === "failed" || status === "waived" ? status : ""
     );
+    setConditionalPayRate(payRateInputFromCompensation(initialInspection?.conditionalOffer?.details?.compensation));
     // Only reset when the open step changes — not on every inspection object identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once per step open
   }, [stepId, open]);
@@ -819,12 +821,14 @@ export default function CandidateWorkflowStepModal({
       });
       return;
     }
-    if (conditionalOffer && !conditionalOffer.sentAt && conditionalOffer.needsPayRate && !conditionalPayRate.trim()) {
+    if (conditionalOffer && !conditionalPayRate.trim()) {
       setNotice({ tone: "warning", message: "Enter the agreed pay rate before sending the conditional offer." });
       return;
     }
-    const sendLabel = conditionalOffer ? "conditional offer" : `email for "${title}"`;
-    if (!window.confirm(`Send the ${sendLabel} to ${recipient}?`)) return;
+    if (!conditionalOffer) {
+      const sendLabel = `email for "${title}"`;
+      if (!window.confirm(`Send the ${sendLabel} to ${recipient}?`)) return;
+    }
     setSubmitting(true);
     setSendingEmail(true);
     setNotice(null);
@@ -840,9 +844,7 @@ export default function CandidateWorkflowStepModal({
               ? {
                   action: "send_conditional_offer",
                   clientOrigin: window.location.origin,
-                  ...(conditionalOffer.needsPayRate && !conditionalOffer.sentAt
-                    ? { agreedPayRate: conditionalPayRate.trim() }
-                    : {}),
+                  agreedPayRate: conditionalPayRate.trim(),
                 }
               : { action: "send_email", clientOrigin: window.location.origin }
           ),

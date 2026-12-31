@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import OnboardingLayout from "@/app/components/OnboardingLayout";
 import OnboardingStepper from "@/app/components/OnboardingStepper";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
@@ -33,6 +33,7 @@ export default function AgreementSignaturePage() {
   const contentStyle = brandingToCssVars(branding) as CSSProperties;
   const router = useRouter();
   const nav = useOnboardingStepNav();
+  const searchParams = useSearchParams();
   const onboarding = useOnboardingConfigOptional();
   const completingRef = useRef(false);
   const [conditionalOfferSent, setConditionalOfferSent] = useState(false);
@@ -40,7 +41,15 @@ export default function AgreementSignaturePage() {
     setConditionalOfferSent(sent);
   }, []);
 
-  const step = nav.currentStep && isAgreementSignatureStep(nav.currentStep) ? nav.currentStep : null;
+  const requestedStepKey = searchParams.get("stepKey")?.trim() || "";
+  const requestedStep =
+    nav.enabledSteps?.find((item) => item.step_key === requestedStepKey) ?? null;
+  const step =
+    requestedStep && isAgreementSignatureStep(requestedStep)
+      ? requestedStep
+      : nav.currentStep && isAgreementSignatureStep(nav.currentStep)
+        ? nav.currentStep
+        : null;
   const conditionalOffer = Boolean(
     step &&
       isConditionalOfferStep({
@@ -104,6 +113,8 @@ export default function AgreementSignaturePage() {
                     applicantId={onboarding?.applicantId ?? null}
                     applicationId={onboarding?.applicationId ?? null}
                     tenantSlug={nav.slug || null}
+                    stepId={step.id}
+                    progressRows={onboarding?.progress?.steps}
                     onSentChange={handleConditionalOfferSent}
                   />
                 </div>
