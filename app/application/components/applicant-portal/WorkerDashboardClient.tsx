@@ -1,4 +1,5 @@
 "use client";
+import { usePublishedShifts } from "@/app/application/components/applicant-portal/usePublishedShifts";
 
 import { useEffect, useState } from "react";
 import { useApplicantPortal } from "@/app/application/components/applicant-portal/ApplicantPortalProvider";
@@ -11,6 +12,7 @@ import type {
 } from "@/app/application/components/applicant-portal/types";
 
 export function WorkerDashboardClient() {
+  const shifts = usePublishedShifts();
   const { session, sessionReady, authHeaders } = useApplicantPortal();
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<AppointmentSlot | null>(null);
@@ -90,7 +92,8 @@ export function WorkerDashboardClient() {
         </div>
       ) : null}
 
-      <WorkerDashboardOverview
+      {shifts.failed && <p role="alert">Could not load published shifts.</p>}
+      <WorkerDashboardOverview shifts={shifts.events}
         userName={session.applicant.name}
         appointment={appointment}
         selectedSlot={selectedSlot}

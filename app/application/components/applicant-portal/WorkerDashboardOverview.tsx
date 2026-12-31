@@ -177,7 +177,12 @@ function AttendanceDonut({ pct }: { pct: number }) {
   );
 }
 
+import type { WorkerScheduleEvent } from "@/lib/applicant-portal/load-worker-month-schedule";
+import { easternDateString as shiftDate, addEasternDays as shiftDay } from "@/lib/datetime/eastern";
+import { getCurrentWeekBounds as shiftWeek } from "./worker-dashboard-utils";
+
 type WorkerDashboardOverviewProps = {
+  shifts?: WorkerScheduleEvent[];
   userName: string;
   appointment: Appointment | null;
   selectedSlot: AppointmentSlot | null;
@@ -187,6 +192,7 @@ type WorkerDashboardOverviewProps = {
 };
 
 export function WorkerDashboardOverview({
+  shifts = [],
   userName,
   appointment,
   selectedSlot,
@@ -196,7 +202,15 @@ export function WorkerDashboardOverview({
   const monthOptions = useMemo(() => getAttendanceMonthOptions(), []);
   const [attendanceMonth, setAttendanceMonth] = useState(monthOptions[0]?.value ?? "");
 
-  const scheduleRows = buildWeeklyScheduleRows(appointment, selectedSlot).slice(0, 5);
+  const week = shiftWeek();
+  const scheduleRows = buildWeeklyScheduleRows(appointment, selectedSlot).flatMap((row, index) => {
+    const date = shiftDate(shiftDay(week.start, index));
+    const matches = shifts.filter(shift => shift.workDate === date);
+    return matches.length ? matches.map(shift => ({
+      ...row, id: shift.id, status: "confirmed" as const, timeRange: shift.timeRange,
+      location: [shift.title, shift.facility].filter(Boolean).join(" · "),
+    })) : [row];
+  });
   const announcements = mapNotesToAnnouncements(notes);
   const scheduledDates = useMemo(
     () => scheduledAttendanceDates(appointment, selectedSlot),

@@ -1,4 +1,5 @@
 "use client";
+import { usePublishedShifts } from "@/app/application/components/applicant-portal/usePublishedShifts";
 
 import { FormEvent, Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -64,6 +65,7 @@ function ApplicantSchedulePageContent() {
     parseTab(searchParams.get("tab"))
   );
   const scheduleView = parseScheduleView(searchParams.get("view"));
+  const shifts = usePublishedShifts(scheduleView === "attendance");
   const [availableSlots, setAvailableSlots] = useState<AppointmentSlot[]>([]);
   const [interviews, setInterviews] = useState<WorkerInterview[]>([]);
   const [appointment, setAppointment] = useState<Appointment | null>(null);
@@ -337,7 +339,7 @@ function ApplicantSchedulePageContent() {
           {dataLoading && activeTab !== "notes" ? (
             <div role="status" aria-label="Loading selected tab" className="m-4 h-40 animate-pulse rounded-xl bg-slate-100" />
           ) : activeTab === "schedule" ? (
-            <ApplicantScheduleTab
+            <ApplicantScheduleTab shifts={shifts.events} shiftsFailed={shifts.failed}
               todayAttendance={todayAttendance}
               activeAttendance={activeAttendance}
               recentAttendance={recentAttendance}

@@ -34,7 +34,12 @@ import {
   WORKER_SCHEDULE_ACTION_CONTROL_CLASS,
 } from "./worker-schedule-typography";
 
+import type { WorkerScheduleEvent } from "@/lib/applicant-portal/load-worker-month-schedule";
+import { easternDateString as shiftDate } from "@/lib/datetime/eastern";
+
 type Props = {
+  shifts?: WorkerScheduleEvent[];
+  shiftsFailed?: boolean;
   todayAttendance: AttendanceLog | null;
   activeAttendance: AttendanceLog | null;
   recentAttendance: AttendanceLog[];
@@ -106,6 +111,7 @@ function DurationValue({ seconds }: { seconds: number | null | undefined }) {
 }
 
 export function ApplicantScheduleTab({
+  shifts = [], shiftsFailed = false,
   todayAttendance,
   activeAttendance,
   recentAttendance,
@@ -173,6 +179,13 @@ export function ApplicantScheduleTab({
     return [appointment];
   }, [appointment]);
 
+  const today = shiftDate(new Date());
+  const todayShifts = shifts.filter(shift => shift.workDate === today);
+  const upcomingShifts = shifts.filter(shift => shift.workDate > today);
+  const renderShift = (shift: WorkerScheduleEvent) => (
+    <ScheduleRow key={shift.id} date={shift.workDate} time={shift.timeRange}
+      address={shift.facility ?? "—"} position={shift.title} manager="—" />
+  );
   const hasTodaySchedule = Boolean(appointment && scheduleDate);
   const hasUpcomingSchedules = upcomingAppointments.length > 0;
 
@@ -328,7 +341,7 @@ export function ApplicantScheduleTab({
               </div>
             </>
           ) : (
-            <p className="px-4 py-5 text-center text-[13px] text-[#64748B]">{EMPTY_SCHEDULE_MESSAGE}</p>
+            <p className="px-4 py-5 text-center text-[13px] text-[#64748B]">No recent attendance.</p>
           )}
         </div>
 
@@ -337,9 +350,10 @@ export function ApplicantScheduleTab({
 
           <ScheduleTableSection
             title="Today"
-            hasData={hasTodaySchedule}
-            emptyMessage={EMPTY_SCHEDULE_MESSAGE}
+            hasData={hasTodaySchedule || todayShifts.length > 0}
+            emptyMessage={shiftsFailed ? "Could not load shifts." : EMPTY_SCHEDULE_MESSAGE}
           >
+            {todayShifts.map(renderShift)}
             {hasTodaySchedule && appointment ? (
               <ScheduleRow
                 date={formatDateOnly(scheduleDate)}
@@ -355,9 +369,10 @@ export function ApplicantScheduleTab({
 
           <ScheduleTableSection
             title="Upcoming"
-            hasData={hasUpcomingSchedules}
-            emptyMessage={EMPTY_SCHEDULE_MESSAGE}
+            hasData={hasUpcomingSchedules || upcomingShifts.length > 0}
+            emptyMessage={shiftsFailed ? "Could not load shifts." : "No upcoming schedules."}
           >
+            {upcomingShifts.map(renderShift)}
             {hasUpcomingSchedules
               ? upcomingAppointments.map((item) => {
                   const starts = item.confirmed_starts_at ?? selectedSlot?.starts_at;
