@@ -103,7 +103,7 @@ export default function IndustryPromptsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">God Admin</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#bd8d42]">BrassHR · God Admin</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Industry Prompts</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600">
             Manage Candidate–Job Analyzer prompts by industry pack. Edits publish immutable versions
@@ -141,7 +141,7 @@ export default function IndustryPromptsPage() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search industries or packs…"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none ring-teal-600/20 placeholder:text-slate-400 focus:bg-white focus:ring-2"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none ring-[#bd8d42]/30 placeholder:text-slate-400 focus:bg-white focus:ring-2"
             />
           </div>
           <select
@@ -212,7 +212,7 @@ export default function IndustryPromptsPage() {
                     <td className="px-5 py-3.5 text-right">
                       <Link
                         href={`/godadmin/industry-prompts/${row.industryKey}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#bd8d42] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#a97831]"
                       >
                         Open
                         <ArrowRight className="h-3.5 w-3.5" />

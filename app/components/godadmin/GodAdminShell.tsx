@@ -66,14 +66,14 @@ export default function GodAdminShell({ children }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#f7f5f4]">
       <GodAdminSidebar />
       <div className="pl-[260px]">
-        <header className="border-b border-slate-200 bg-white px-6 py-4">
+        <header className="border-b border-[#e7dfd3] bg-white px-6 py-4">
           <h1 className="text-lg font-semibold text-slate-900">God Admin Dashboard</h1>
           <p className="text-sm text-slate-500">Platform-wide tenant and account management</p>
         </header>
-        <main className="p-6">{children}</main>
+        <main className="p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );
