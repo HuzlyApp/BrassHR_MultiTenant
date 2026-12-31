@@ -112,13 +112,14 @@ export default function ConditionalOfferDetails({
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
       <p className="font-medium text-slate-900">Conditional offer</p>
-      <p className="mt-1 text-slate-600">Review the pay rate and offer details, then sign below.</p>
-      {offer?.compensation ? (
-        <p className="mt-3 text-lg font-semibold text-slate-900">Pay rate: {offer.compensation}</p>
-      ) : null}
+      <p className="mt-1 text-slate-600">
+        {offer?.compensation
+          ? "Review the pay rate and offer details, then sign below."
+          : "Review the offer details, then sign below."}
+      </p>
       {offer ? (
         <dl className="mt-3 space-y-3">
-          {OFFER_ROWS.filter((row) => row.key !== "compensation").map((row) => {
+          {OFFER_ROWS.map((row) => {
             const value = offer[row.key];
             if (!value) return null;
             return (
