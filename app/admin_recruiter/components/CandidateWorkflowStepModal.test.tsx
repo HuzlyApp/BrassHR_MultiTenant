@@ -31,6 +31,40 @@ describe("workflow completion busy feedback", () => {
     expect(screen.getAllByText("Signed · awaiting review").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", {name: "Preview"})).toHaveAttribute("href", "/api/onboarding/firma-sign/download?workerId=worker-a&stepId=step-a&redirect=true");
   });
+  it("shows conditional offer fields without a start date and sends the offer", () => {
+    const fetch = vi.fn(() => new Promise(() => {})); vi.stubGlobal("fetch", fetch);
+    const conditionalInspection = {
+      ...inspection,
+      kind: "agreement",
+      candidateEmail: "candidate@example.test",
+      candidateReview: { canComplete: true, canVerify: false, verified: false },
+      step: { ...inspection.step, title: "Conditional Offer", stepType: "conditional-offer", stepKey: "conditional-offer", displayStatus: "not_started" },
+      conditionalOffer: {
+        sentAt: null,
+        needsPayRate: false,
+        previousStep: { ready: true, title: "Authorization", optional: true },
+        details: {
+          position: "RN",
+          jobNumber: "100",
+          client: "Clinic",
+          location: "Austin",
+          employmentType: "W-2",
+          schedule: "Days",
+          compensation: "$40.00 / hour",
+          startDate: null,
+        },
+      },
+      agreement: { isSigned: false, signatureStatus: "Not started", documentName: "Conditional Offer", signerIdentity: "Joshua Hayes", sentAt: null, viewedAt: null, signedAt: null },
+    } as unknown as WorkflowStepInspection;
+    render(<CandidateWorkflowStepModal open onOpenChange={vi.fn()} inspection={conditionalInspection} workerId="worker-a" />);
+    expect(screen.getByText("Compensation")).toBeInTheDocument();
+    expect(screen.getByText("$40.00 / hour")).toBeInTheDocument();
+    expect(screen.queryByText("Start date")).not.toBeInTheDocument();
+    expect(screen.getByText("Not started")).toBeInTheDocument();
+    window.confirm = vi.fn(() => true);
+    fireEvent.click(screen.getByRole("button", { name: "Send Offer", exact: true }));
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/workflow-steps/step-a"), expect.objectContaining({ method: "POST", body: expect.stringContaining('"action":"send_conditional_offer"') }));
+  });
   it("sends an offer only after the explicit Send Offer confirmation", () => {
     const fetch = vi.fn(() => new Promise(() => {})); vi.stubGlobal("fetch", fetch);
     const offerInspection = { ...inspection, kind: "offer", candidateEmail: "candidate@example.test", candidateReview: null, offer: { details: null, decision: null } } as unknown as WorkflowStepInspection;
