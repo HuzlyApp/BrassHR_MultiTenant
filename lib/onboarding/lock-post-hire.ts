@@ -128,7 +128,7 @@ function esignStepIds(step: {
 }
 
 /**
- * Compliance Authorization e-sign. The candidate signing this does not hire them.
+ * Conditional Offer Authorization / Conditional Offer e-sign. Signing these does not hire the candidate.
  * A step titled Authorization e-sign stays in this family even if an older key was employee-agreement.
  */
 export function isAuthorizationEsignStep(step: {
@@ -143,13 +143,20 @@ export function isAuthorizationEsignStep(step: {
       (id) =>
         id === "authorization-esign" ||
         id === "authorization_esign" ||
-        id.includes("authorization-esign")
+        id.includes("authorization-esign") ||
+        id === "conditional-offer" ||
+        id.includes("conditional-offer")
     )
   ) {
     return true;
   }
   const title = String(step.title ?? "").trim().toLowerCase();
-  return title.includes("authorization e-sign") || title.includes("authorization esign");
+  return (
+    title.includes("authorization e-sign") ||
+    title.includes("authorization esign") ||
+    title === "authorization" ||
+    title.includes("conditional offer")
+  );
 }
 
 /** Offer-stage Agreement e-sign. Recruiter Mark as complete on this step hires the candidate. */

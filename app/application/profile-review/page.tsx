@@ -54,7 +54,7 @@ import { persistStepProgress } from "@/lib/onboarding/use-mark-step-in-progress-
 import {
   findResumeUploadStep,
   hasLocalResumeUpload,
-  markResumeUploadStepComplete,
+  markResumeUploadStepInProgress,
 } from "@/lib/onboarding/mark-resume-upload-step-complete"
 import {
   adjacentStepRoute,
@@ -433,8 +433,8 @@ function Step1ReviewContent() {
       ? onboarding.progress?.steps?.find((row) => row.onboarding_step_id === resumeStep.id)
           ?.status
       : undefined
-    if (resumeStepStatus === "completed" || resumeStepStatus === "skipped") return
-    void markResumeUploadStepComplete({
+    if (resumeStepStatus === "completed" || resumeStepStatus === "skipped" || resumeStepStatus === "in_progress") return
+    void markResumeUploadStepInProgress({
       updateStepStatus: onboarding.updateStepStatus,
       config: onboarding.config,
       currentStatus: resumeStepStatus,

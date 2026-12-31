@@ -104,6 +104,7 @@ export function defaultStageLabel(row: ApplicantJobRow): string {
   if (normPhase.includes("interview")) return "Interview";
   if (normPhase.includes("submit") || normPhase.includes("msp")) return "Submission";
   if (normPhase.includes("compliance") || normPhase.includes("verif")) return "Compliance";
+  if (normPhase.includes("conditional")) return "Conditional Offer";
   if (normPhase.includes("offer") || normPhase.includes("agree")) return "Offer & Agreement";
   if (normPhase.includes("approv")) return "Approvals";
 
@@ -143,6 +144,9 @@ export function defaultStageLabel(row: ApplicantJobRow): string {
     statusLabel.includes("license")
   ) {
     return "Compliance";
+  }
+  if (statusLabel.includes("conditional") || statusLabel.includes("authorization")) {
+    return "Conditional Offer";
   }
   if (
     statusLabel.includes("offer") ||
@@ -193,6 +197,9 @@ function stageBadgeClass(label: string): string {
   }
   if (norm.includes("compliance")) {
     return "bg-[#F5F3FF] text-[#7C3AED] border-[#DDD6FE]";
+  }
+  if (norm.includes("conditional")) {
+    return "bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]";
   }
   if (norm.includes("offer")) {
     return "bg-[#ECFDF5] text-[#059669] border-[#A7F3D0]";

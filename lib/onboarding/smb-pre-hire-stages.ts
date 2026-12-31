@@ -5,10 +5,10 @@
  * same for both editions; SMB tenants just see SMB wording and no Submission stage.
  * Staffing tenants always get the stage key unchanged.
  *
- * Steps keep their current order (Compliance runs before the offer), so SMB shows six
- * stages in that order. Product-owner decision (Q4, BUG-537, Dec 2026): these six stages are
- * the SMB default and Checks (compliance) stays before Offer, instead of the FSD's five-stage
- * "Offer before Checks & Hire" order.
+ * Steps keep their current order (Compliance runs before the final offer), so SMB shows
+ * these stages in that order. Conditional Offer sits after Interview and before Checks.
+ * Product-owner decision (Q4, BUG-537, Dec 2026): Checks stays before Offer, instead of
+ * the FSD's five-stage "Offer before Checks & Hire" order.
  */
 import type { Edition } from "@/lib/tenant/edition-features";
 
@@ -24,6 +24,11 @@ export const SMB_PRE_HIRE_STAGES: readonly SmbPreHireStage[] = [
   { key: "Intake", label: "Applied", summary: "New applicants, profile and documents" },
   { key: "Screening", label: "Screening", summary: "Screen, skills and references" },
   { key: "Interview", label: "Interview", summary: "Interviews and candidate selection" },
+  {
+    key: "Conditional Offer",
+    label: "Conditional Offer",
+    summary: "Authorization and conditional offer",
+  },
   { key: "Compliance", label: "Checks", summary: "Background, credentials and identity checks" },
   { key: "Offer & Agreement", label: "Offer", summary: "Pay, offer and signed agreements" },
   { key: "Approvals", label: "Hire", summary: "Final approval before hire" },

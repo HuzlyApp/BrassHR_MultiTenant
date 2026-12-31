@@ -12,6 +12,7 @@ export const PRE_HIRE_STAGE_SUMMARIES: Record<(typeof PRE_HIRE_FIGMA_STAGES)[num
   Screening: "Recruiter screen, skills, and references",
   Interview: "Interviews and candidate selection",
   Submission: "MSP and client submission",
+  "Conditional Offer": "Authorization and conditional offer",
   Compliance: "Background, credentials, and identity checks",
   "Offer & Agreement": "Pay, offer, and signed agreements",
   Approvals: "Final approval before hire",

@@ -31,7 +31,9 @@ export const HIRE_STAGE_BY_STEP_KEY: Record<string, string> = {
   "manager-facility-approval": "Submission",
   "release-to-client": "Submission",
 
-  "authorization-esign": "Compliance",
+  "authorization-esign": "Conditional Offer",
+  "conditional-offer": "Conditional Offer",
+
   "background-check": "Compliance",
   "drug-test-screening": "Compliance",
   "oig-exclusion-check": "Compliance",
@@ -98,6 +100,7 @@ export const PRE_HIRE_FIGMA_STAGES = [
   "Screening",
   "Interview",
   "Submission",
+  "Conditional Offer",
   "Compliance",
   "Offer & Agreement",
   "Approvals",
@@ -139,6 +142,7 @@ export const PRE_HIRE_STAGE_STEP_ORDER: Record<
     "manager-facility-approval",
     "release-to-client",
   ],
+  "Conditional Offer": ["authorization-esign", "conditional-offer"],
   Compliance: [
     "authorization-esign",
     "background-check",
