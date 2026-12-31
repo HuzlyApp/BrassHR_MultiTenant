@@ -18,11 +18,6 @@ const NAV_ITEMS = [
     matchPrefixes: ["/godadmin/industry-prompts"],
   },
   {
-    label: "Prompt Catalog",
-    href: "/godadmin/prompt-catalog",
-    matchPrefixes: ["/godadmin/prompt-catalog"],
-  },
-  {
     label: "Service Area",
     href: "/godadmin/service-area",
     matchPrefixes: ["/godadmin/service-area"],
@@ -46,9 +41,9 @@ export default function GodAdminSidebar() {
   }
 
   return (
-    <aside className="godadmin-sidebar fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-slate-200 bg-[#0f172a] text-white">
+    <aside className="godadmin-sidebar fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-[#d8c7aa] bg-[#092750] text-white">
       <div className="border-b border-white/10 px-5 py-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">God Admin</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#e3ad5c]">BrassHR · God Admin</p>
         <p className="mt-1 text-lg font-semibold text-white">Platform Console</p>
       </div>
 
@@ -63,7 +58,7 @@ export default function GodAdminSidebar() {
               href={item.href}
               className={`block rounded-lg px-3 py-2.5 text-sm font-medium transition ${
                 active
-                  ? "bg-[#0d9488] text-white"
+                  ? "bg-[#bd8d42] text-white shadow-sm"
                   : "text-slate-300 hover:bg-white/10 hover:text-white"
               }`}
             >
