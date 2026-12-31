@@ -60,6 +60,8 @@ import {
 import { notifyRecruiterOnAgreementStepCompletion } from "@/lib/onboarding/notify-recruiter-on-agreement-step";
 import { notifyRecruiterOnOfferAccepted } from "@/lib/onboarding/notify-recruiter-on-offer-accepted";
 import { ensureOfferReleasedForAcceptance } from "@/lib/onboarding/offer-delivery";
+import { isConditionalOfferStep } from "@/lib/onboarding/conditional-offer";
+import { candidateHasConditionalOfferSent } from "@/lib/onboarding/conditional-offer-send";
 
 export const runtime = "nodejs";
 
@@ -353,6 +355,28 @@ export async function POST(req: NextRequest) {
       tenantId: ctx.tenantId, workerId: ctx.workerId, applicationId,
     })))) {
       return NextResponse.json({ error: "Your offer has not been sent yet. Please contact your recruiter.", code: "OFFER_NOT_SENT" }, { status: 409 });
+    }
+    const conditionalOfferStep = stepRow ?? candidateFacingStep;
+    if (
+      status === "completed" &&
+      conditionalOfferStep &&
+      isConditionalOfferStep({
+        stepKey: conditionalOfferStep.step_key,
+        stepType: conditionalOfferStep.step_type,
+        title: conditionalOfferStep.title,
+        metadata: conditionalOfferStep.metadata,
+      }) &&
+      !(await candidateHasConditionalOfferSent(supabase, {
+        tenantId: ctx.tenantId,
+        workerId: ctx.workerId,
+        applicationId: applicationId || null,
+        stepId,
+      }))
+    ) {
+      return NextResponse.json(
+        { error: "Your conditional offer has not been sent yet. Please contact your recruiter.", code: "CONDITIONAL_OFFER_NOT_SENT" },
+        { status: 409 }
+      );
     }
     const terminalStatuses: OnboardingStepStatus[] = ["completed", "skipped"];
     const downgradeStatuses: OnboardingStepStatus[] = ["pending", "in_progress"];

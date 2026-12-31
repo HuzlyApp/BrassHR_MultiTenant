@@ -5,6 +5,7 @@ import {
   type CandidateStepRouteContext,
 } from "@/lib/admin/candidate-step-request";
 import { sendCandidateStepEmail } from "@/lib/onboarding/candidate-step-email";
+import { sendConditionalOffer } from "@/lib/onboarding/conditional-offer-send";
 import { verifyCandidateStepSubmission } from "@/lib/onboarding/candidate-step-verification";
 import { loadCandidateWorkflowStepInspection } from "@/lib/onboarding/candidate-workflow-step-inspection";
 import {
@@ -43,6 +44,12 @@ const actionBodySchema = z.object({
 const sendEmailBodySchema = z.object({
   action: z.literal("send_email"),
   clientOrigin: z.string().trim().optional(),
+});
+
+const sendConditionalOfferBodySchema = z.object({
+  action: z.literal("send_conditional_offer"),
+  clientOrigin: z.string().trim().optional(),
+  agreedPayRate: z.string().trim().max(32).optional(),
 });
 
 export async function GET(_req: Request, context: CandidateStepRouteContext) {
@@ -85,6 +92,26 @@ export async function POST(req: Request, context: CandidateStepRouteContext) {
     if (!resolved.ok) return resolved.response;
 
     const raw = await req.json().catch(() => null);
+    const conditionalOfferRequest = sendConditionalOfferBodySchema.safeParse(raw);
+    if (conditionalOfferRequest.success) {
+      const result = await sendConditionalOffer(resolved.supabase, {
+        workerId: resolved.workerId,
+        tenantId: resolved.tenantId,
+        stepRecordId: resolved.stepId,
+        agreedPayRate: conditionalOfferRequest.data.agreedPayRate ?? null,
+        origin: resolveApplicantEmailAppOrigin(req, conditionalOfferRequest.data.clientOrigin),
+        actor: { userId: resolved.auth.userId, email: resolved.auth.email },
+        request: req,
+      });
+      if (!result.ok) {
+        return NextResponse.json(
+          { error: result.error, code: result.code ?? null },
+          { status: result.status }
+        );
+      }
+      return NextResponse.json(result);
+    }
+
     const emailRequest = sendEmailBodySchema.safeParse(raw);
     if (emailRequest.success) {
       const result = await sendCandidateStepEmail(resolved.supabase, {
