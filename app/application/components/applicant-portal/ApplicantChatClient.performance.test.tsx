@@ -13,6 +13,7 @@ it("does not load groups while Recruiter is active and fetches after selection",
  const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({groups:[]})});vi.stubGlobal("fetch",fetcher);
  render(<ApplicantChatClient/>);
  expect(fetcher).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole("button",{name:"Open conversations"}));
  fireEvent.click(screen.getByRole("button",{name:"Group",exact:true}));
  await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(1));
  expect(fetcher.mock.calls[0][0]).toBe("/api/applicant-portal/groups");

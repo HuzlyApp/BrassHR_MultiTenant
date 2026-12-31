@@ -1,6 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { addEasternDays, easternDateString } from "@/lib/datetime/eastern";
+import toast from "react-hot-toast";
+import { WorkerDocumentUploadDialog } from "./WorkerDocumentUploadDialog";
 import { AlertTriangle, ChevronDown, Upload } from "lucide-react";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { openApplicantPortalFile } from "./open-portal-file";
@@ -25,6 +28,7 @@ type CredentialItem = {
   document_url: string | null;
   original_file_name: string | null;
   status: string;
+  review_notes?: string | null;
 };
 
 type UploadTarget = {
@@ -43,7 +47,11 @@ function StatusBadge({ label, tone }: { label: string; tone: "red" | "amber" | "
     green: "bg-emerald-50 text-emerald-700 border-emerald-200",
     gray: "bg-slate-50 text-slate-700 border-slate-200",
   }[tone];
-  return <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${styles}`}>{label}</span>;
+  return (
+    <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${styles}`}>
+      {label}
+    </span>
+  );
 }
 
 function statusTone(status: string) {
@@ -53,8 +61,18 @@ function statusTone(status: string) {
   return "gray" as const;
 }
 
-export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean }) {
+export function ApplicantLicensesTab({
+  embedded = false,
+  documentsView = false,
+}: {
+  embedded?: boolean;
+  documentsView?: boolean;
+}) {
+  const [replacement, setReplacement] = useState<CredentialItem | null>(null);
   const { sessionReady, authHeaders } = useApplicantPortal();
+  const uploadRef = useRef<HTMLFormElement>(null);
+  const today = easternDateString(new Date());
+  const deadline = easternDateString(addEasternDays(new Date(), 30));
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [credentials, setCredentials] = useState<CredentialItem[]>([]);
   const [documents, setDocuments] = useState<UploadTarget[]>([]);
@@ -71,10 +89,10 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
 
   const selectedDocument = useMemo(
     () => documents.find((doc) => doc.id === requiredDocumentId) ?? null,
-    [documents, requiredDocumentId]
+    [documents, requiredDocumentId],
   );
 
-  async function loadCredentials() {
+  const loadCredentials = useCallback(async () => {
     const headers = await authHeaders();
     if (!headers) return;
     const res = await fetch("/api/applicant-portal/credentials", { headers, cache: "no-store" });
@@ -87,7 +105,7 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
     setCredentials(payload.credentials ?? []);
     setDocuments(payload.documents ?? []);
     setRequiredDocumentId((current) => current || payload.documents?.[0]?.id || "");
-  }
+  }, [authHeaders]);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -105,13 +123,29 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
     return () => {
       alive = false;
     };
-  }, [authHeaders, sessionReady]);
+  }, [loadCredentials, sessionReady]);
 
   async function openFile(id: string) {
     const headers = await authHeaders();
     if (!headers) return;
     const error = await openApplicantPortalFile(headers, "credential", id);
     if (error) setError(error);
+  }
+
+  async function submitCredential(file: File) {
+    const headers = await authHeaders();
+    if (!headers) throw new Error("You need to sign in again.");
+    const form = new FormData();
+    form.append("requiredDocumentId", requiredDocumentId);
+    form.append("issuingOrganization", issuingOrganization);
+    form.append("scope", scope);
+    form.append("validity", validity);
+    form.append("issuedDate", issuedDate);
+    form.append("expiryDate", expiryDate);
+    form.append("file", file);
+    const res = await fetch("/api/applicant-portal/credentials", { method: "POST", headers, body: form });
+    const payload = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new Error(payload.error || "Could not upload certification.");
   }
 
   async function handleUpload(event: FormEvent) {
@@ -124,6 +158,14 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
       setError("Issued date and expiry date are required.");
       return;
     }
+    if (selectedDocument?.has_expiration && (expiryDate <= today || expiryDate <= issuedDate)) {
+      setError("Choose an expiry date after today and the issue date.");
+      return;
+    }
+    if (selectedFile && selectedFile.size > 512 * 1024) {
+      setError("Choose a file up to 0.5 MB.");
+      return;
+    }
     if (!selectedFile) {
       setError("Choose a file to upload.");
       return;
@@ -131,19 +173,7 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
     setUploading(true);
     setError(null);
     try {
-      const headers = await authHeaders();
-      if (!headers) throw new Error("You need to sign in again.");
-      const form = new FormData();
-      form.append("requiredDocumentId", requiredDocumentId);
-      form.append("issuingOrganization", issuingOrganization);
-      form.append("scope", scope);
-      form.append("validity", validity);
-      form.append("issuedDate", issuedDate);
-      form.append("expiryDate", expiryDate);
-      form.append("file", selectedFile);
-      const res = await fetch("/api/applicant-portal/credentials", { method: "POST", headers, body: form });
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(payload.error || "Could not upload certification.");
+      await submitCredential(selectedFile);
       setSelectedFile(null);
       setIssuingOrganization("");
       setScope("");
@@ -151,6 +181,7 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
       setIssuedDate("");
       setExpiryDate("");
       if (fileInputRef.current) fileInputRef.current.value = "";
+
       await loadCredentials();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload certification.");
@@ -159,6 +190,273 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
     }
   }
 
+  function prepareReplacement(
+    credential: Pick<CredentialItem, "required_document_id" | "issuing_organization" | "scope" | "validity">,
+  ) {
+    setRequiredDocumentId(credential.required_document_id);
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    setIssuedDate("");
+    setExpiryDate("");
+    setError(null);
+    setIssuingOrganization(credential.issuing_organization ?? "");
+    setScope(credential.scope ?? "");
+    setValidity(credential.validity ?? "");
+  }
+  const uploadForm = (
+    <form ref={uploadRef} onSubmit={handleUpload} className="space-y-4 p-4">
+      {error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      ) : null}
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Document</label>
+          <div className="relative">
+            <select
+              value={requiredDocumentId}
+              onChange={(event) => setRequiredDocumentId(event.target.value)}
+              className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#D1D5DB] bg-white py-2 pl-3 pr-10 text-sm text-[#334155] outline-none focus:border-[color:var(--brand-primary)]"
+            >
+              {documents.length === 0 ? <option value="">No documents for your jobs</option> : null}
+              {documents.map((doc) => (
+                <option key={doc.id} value={doc.id}>
+                  {doc.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+              aria-hidden
+            />
+          </div>
+        </div>
+        {selectedDocument?.collect_issuing_organization ? (
+          <div>
+            <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">
+              Issuing organization
+            </label>
+            <input
+              value={issuingOrganization}
+              onChange={(event) => setIssuingOrganization(event.target.value)}
+              className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]"
+            />
+          </div>
+        ) : null}
+        {selectedDocument?.collect_scope ? (
+          <div>
+            <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Scope</label>
+            <input
+              value={scope}
+              onChange={(event) => setScope(event.target.value)}
+              className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]"
+            />
+          </div>
+        ) : null}
+        {selectedDocument?.collect_validity ? (
+          <div>
+            <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Validity</label>
+            <input
+              value={validity}
+              onChange={(event) => setValidity(event.target.value)}
+              placeholder="3 Years"
+              className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]"
+            />
+          </div>
+        ) : null}
+        {selectedDocument?.has_expiration ? (
+          <>
+            <div>
+              <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Issued date</label>
+              <input
+                type="date"
+                value={issuedDate}
+                onChange={(event) => setIssuedDate(event.target.value)}
+                className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Expiry date</label>
+              <input
+                type="date"
+                value={expiryDate}
+                onChange={(event) => setExpiryDate(event.target.value)}
+                className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]"
+              />
+            </div>
+          </>
+        ) : null}
+        <div>
+          <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">File</label>
+          <WorkerFilePicker
+            inputRef={fileInputRef}
+            file={selectedFile}
+            onChange={setSelectedFile}
+            disabled={uploading}
+          />
+        </div>
+      </div>
+      <button type="submit" disabled={uploading || documents.length === 0} className={WORKER_BTN_PRIMARY}>
+        <Upload className="h-4 w-4" />
+        {uploading ? "Uploading..." : "Submit for review"}
+      </button>
+    </form>
+  );
+  if (documentsView) {
+    const rows = credentials.map((item) => {
+      const date = item.expiry_date?.slice(0, 10);
+      const expired = item.status === "expired" || Boolean(date && date < today);
+      const expiring = !expired && item.status === "approved" && date && date <= deadline;
+      const days = date ? Math.round((Date.parse(date) - Date.parse(today)) / 86400000) : 0;
+      const label = expired
+        ? "Expired"
+        : expiring
+          ? days === 0
+            ? "Expires today"
+            : "Expiring in " + days + (days === 1 ? " day" : " days")
+          : ["uploaded", "under_review"].includes(item.status)
+            ? "Pending review"
+            : item.status.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+      return {
+        item,
+        date,
+        expired,
+        expiring,
+        label,
+        tone: expired ? ("red" as const) : expiring ? ("amber" as const) : statusTone(item.status),
+      };
+    });
+    return (
+      <>
+        {!loading && (
+          <div className="worker-credential-counts flex flex-wrap gap-2">
+            <StatusBadge tone="green" label={rows.filter((r) => r.tone === "green").length + " valid"} />
+            <StatusBadge
+              tone="amber"
+              label={rows.filter((r) => r.expiring).length + " expiring in 30 days"}
+            />
+            <StatusBadge tone="red" label={rows.filter((r) => r.expired).length + " expired"} />
+          </div>
+        )}
+        <section className={WORKER_SCHEDULE_CARD_CLASS}>
+          <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+            <h2 className="font-semibold">Credentials</h2>
+            <p className="text-xs text-slate-500">Clients check these before they approve you for a shift.</p>
+          </header>
+          {error && (
+            <p role="alert" className="px-4 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+          <table className="block w-full text-left text-sm md:table md:table-fixed">
+            <thead className="hidden bg-slate-50 text-xs uppercase text-slate-500 md:table-header-group">
+              <tr>
+                {["Credential", "Expires", "Status", ""].map((title) => (
+                  <th key={title} className="px-4 py-3 font-medium">
+                    {title}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="block md:table-row-group">
+              {rows.map(({ item, date, expired, label, tone }) => (
+                <tr
+                  key={item.id}
+                  className={
+                    "grid gap-2 border-t border-slate-100 p-4 md:table-row " +
+                    (expired ? "bg-amber-50/40" : "")
+                  }
+                >
+                  <th scope="row" className="break-words font-semibold md:px-4 md:py-3">
+                    {item.license_name}
+                    {(item.status === "uploaded" || item.status === "under_review") &&
+                      item.original_file_name && (
+                        <p className="text-xs font-normal text-slate-500">
+                          New file: {item.original_file_name}
+                        </p>
+                      )}
+                    {item.review_notes && (
+                      <p className="text-xs font-normal text-slate-500">{item.review_notes}</p>
+                    )}
+                  </th>
+                  <td className="md:px-4">
+                    <span className="md:hidden">Expires · </span>
+                    {date
+                      ? new Date(date + "T12:00:00Z").toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                          timeZone: "UTC",
+                        })
+                      : "—"}
+                  </td>
+                  <td className="md:px-4">
+                    <StatusBadge label={label} tone={tone} />
+                  </td>
+                  <td className="md:px-4 md:py-3 md:text-right">
+                    {!["uploaded", "under_review"].includes(item.status) &&
+                      documents.some((doc) => doc.id === item.required_document_id) && (
+                        <button
+                          disabled={uploading}
+                          className="rounded-md border border-slate-200 px-3 py-2 text-xs font-medium hover:text-[color:var(--brand-primary)]"
+                          onClick={() => {
+                            prepareReplacement(item);
+                            setReplacement(item);
+                            setExpiryDate(easternDateString(addEasternDays(new Date(), 365)));
+                          }}
+                        >
+                          Upload replacement
+                        </button>
+                      )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!rows.length && (
+            <p className="p-4 text-sm text-slate-500">
+              {loading ? "Loading credentials…" : "No credentials yet."}
+            </p>
+          )}
+        </section>
+        {replacement && (
+          <WorkerDocumentUploadDialog
+            credential={replacement.license_name}
+            onClose={() => setReplacement(null)}
+            onUpload={async (file) => {
+              if (!expiryDate || expiryDate <= today)
+                throw new Error("Choose a new expiry date in the future.");
+              if (!issuedDate || issuedDate >= expiryDate)
+                throw new Error("Choose an issue date before the expiry date.");
+              await submitCredential(file);
+              toast.success("Uploaded · sent for review");
+              await loadCredentials().catch(() => setError("Uploaded, but credentials could not refresh."));
+            }}
+          >
+            <label className="block font-medium">
+              New issue date
+              <input
+                className="mt-1 block w-full min-w-0 rounded-lg border border-slate-200 p-2 text-sm"
+                type="date"
+                value={issuedDate}
+                onChange={(event) => setIssuedDate(event.target.value)}
+              />
+            </label>
+            <label className="block font-medium">
+              New expiry date
+              <input
+                className="mt-1 block w-full min-w-0 rounded-lg border border-slate-200 p-2 text-sm"
+                type="date"
+                value={expiryDate}
+                onChange={(event) => setExpiryDate(event.target.value)}
+              />
+            </label>
+          </WorkerDocumentUploadDialog>
+        )}
+      </>
+    );
+  }
   const expiredCount = credentials.filter((item) => item.status === "expired").length;
 
   return (
@@ -174,81 +472,25 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
 
       <div className={`${WORKER_SCHEDULE_CARD_CLASS} overflow-hidden`}>
         <div className="border-b border-[#E5E7EB] px-4 py-3">
-          <h2 className={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_CLASS} style={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_STYLE}>
+          <h2
+            className={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_CLASS}
+            style={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_STYLE}
+          >
             Upload certification
           </h2>
           <p className="mt-1 text-sm text-[#64748B]">
-            A new file replaces the current one for that document.
+            A new file replaces the current one for that document. Maximum file size is 0.5 MB.
           </p>
         </div>
-        <form onSubmit={handleUpload} className="space-y-4 p-4">
-          {error ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
-          ) : null}
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Document</label>
-              <div className="relative">
-                <select
-                  value={requiredDocumentId}
-                  onChange={(event) => setRequiredDocumentId(event.target.value)}
-                  className="h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#D1D5DB] bg-white py-2 pl-3 pr-10 text-sm text-[#334155] outline-none focus:border-[color:var(--brand-primary)]"
-                >
-                  {documents.length === 0 ? <option value="">No documents for your jobs</option> : null}
-                  {documents.map((doc) => (
-                    <option key={doc.id} value={doc.id}>
-                      {doc.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" aria-hidden />
-              </div>
-            </div>
-            {selectedDocument?.collect_issuing_organization ? (
-              <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Issuing organization</label>
-                <input value={issuingOrganization} onChange={(event) => setIssuingOrganization(event.target.value)} className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]" />
-              </div>
-            ) : null}
-            {selectedDocument?.collect_scope ? (
-              <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Scope</label>
-                <input value={scope} onChange={(event) => setScope(event.target.value)} className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]" />
-              </div>
-            ) : null}
-            {selectedDocument?.collect_validity ? (
-              <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Validity</label>
-                <input value={validity} onChange={(event) => setValidity(event.target.value)} placeholder="3 Years" className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]" />
-              </div>
-            ) : null}
-            {selectedDocument?.has_expiration ? (
-              <>
-                <div>
-                  <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Issued date</label>
-                  <input type="date" value={issuedDate} onChange={(event) => setIssuedDate(event.target.value)} className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]" />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">Expiry date</label>
-                  <input type="date" value={expiryDate} onChange={(event) => setExpiryDate(event.target.value)} className="h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-sm outline-none focus:border-[color:var(--brand-primary)]" />
-                </div>
-              </>
-            ) : null}
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[#374151]">File</label>
-              <WorkerFilePicker inputRef={fileInputRef} file={selectedFile} onChange={setSelectedFile} disabled={uploading} />
-            </div>
-          </div>
-          <button type="submit" disabled={uploading || documents.length === 0} className={WORKER_BTN_PRIMARY}>
-            <Upload className="h-4 w-4" />
-            {uploading ? "Uploading..." : "Submit for review"}
-          </button>
-        </form>
+        {uploadForm}
       </div>
 
       <div className={`${WORKER_SCHEDULE_CARD_CLASS} overflow-hidden`}>
         <div className="border-b border-[#E5E7EB] px-4 py-3">
-          <h2 className={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_CLASS} style={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_STYLE}>
+          <h2
+            className={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_CLASS}
+            style={WORKER_DOCUMENTS_PAGE_SECTION_TITLE_STYLE}
+          >
             Your certifications
           </h2>
         </div>
@@ -259,7 +501,10 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
             <p className="px-4 py-6 text-sm text-[#64748B]">No certification records yet.</p>
           ) : (
             credentials.map((credential) => (
-              <div key={credential.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              <div
+                key={credential.id}
+                className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+              >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-[#0F172A]">{credential.license_name}</p>
                   <p className="mt-1 break-words text-xs leading-5 text-[#64748B]">
@@ -274,11 +519,49 @@ export function ApplicantLicensesTab({ embedded = false }: { embedded?: boolean 
                       .join(" · ") || "No details yet"}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
-                  <StatusBadge label={credential.status.replaceAll("_", " ")} tone={statusTone(credential.status)} />
+                <div className="flex flex-wrap items-center gap-2 sm:max-w-[52%] sm:justify-end">
+                  {credential.review_notes && (
+                    <p className="w-full break-words text-xs text-slate-600">{credential.review_notes}</p>
+                  )}
+                  <StatusBadge
+                    label={
+                      credential.status === "under_review"
+                        ? "Pending review"
+                        : credential.status === "needs_revision"
+                          ? "Sent back"
+                          : credential.status.replaceAll("_", " ")
+                    }
+                    tone={statusTone(credential.status)}
+                  />
+                  {credential.expiry_date &&
+                    credential.expiry_date <= deadline &&
+                    credential.status !== "expired" && (
+                      <StatusBadge
+                        label={credential.expiry_date < today ? "Expired" : "Expires within 30 days"}
+                        tone={credential.expiry_date < today ? "red" : "amber"}
+                      />
+                    )}
+                  {documents.some((doc) => doc.id === credential.required_document_id) && (
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      className="text-xs font-semibold text-[color:var(--brand-primary)] hover:underline"
+                      onClick={() => {
+                        prepareReplacement(credential);
+                        uploadRef.current?.scrollIntoView({ block: "center" });
+                        uploadRef.current?.querySelector("select")?.focus();
+                      }}
+                    >
+                      Upload replacement
+                    </button>
+                  )}
                   {credential.document_url || credential.original_file_name ? (
-                    <button type="button" onClick={() => void openFile(credential.id)} className={`${WORKER_BTN_OUTLINE} w-auto`}>
-                      Go to url
+                    <button
+                      type="button"
+                      onClick={() => void openFile(credential.id)}
+                      className={`${WORKER_BTN_OUTLINE} w-auto`}
+                    >
+                      View file
                     </button>
                   ) : null}
                 </div>

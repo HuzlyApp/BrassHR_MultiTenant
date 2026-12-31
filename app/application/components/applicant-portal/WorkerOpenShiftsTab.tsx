@@ -11,7 +11,9 @@ function formatDateBadge(workDate: string): { dow: string; monthDay: string } {
   const date = new Date(Date.UTC(y, m - 1, d, 12));
   return {
     dow: new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(date),
-    monthDay: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(date),
+    monthDay: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(
+      date,
+    ),
   };
 }
 
@@ -55,97 +57,88 @@ export function WorkerOpenShiftsTab({
     );
   }
 
-  const eligibleOpen = openShifts.filter((s) => s.eligible || s.myClaimStatus != null);
-  const ineligibleOpen = openShifts.filter((s) => !s.eligible && s.myClaimStatus == null);
+  const visible = (shift: WorkerOpenShiftCard) =>
+    shift.eligible || shift.myClaimStatus === "pending" || shift.myClaimStatus === "approved";
+  const eligibleOpen = openShifts.filter(visible);
+  const ineligibleOpen = openShifts.filter((shift) => !visible(shift));
 
   return (
     <div className="mt-4 space-y-5">
-      {(edition === "staffing" || offers.length > 0) ? (
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-[15px] font-bold text-[#012352]">Shift offers</h2>
-            <p className="text-xs text-[#64748B]">
-              Direct shift offers sent to you. Accept to claim the shift or decline to pass.
-            </p>
-          </div>
-          {offers.length === 0 ? (
-            <div className="rounded-[12px] border border-[#E5E7EB] bg-white px-4 py-8 text-center text-sm text-[#64748B]">
-              No shift offers right now. New offers appear here when your coordinator sends them.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {offers.map((offer) => {
-                const s = offer.employee_schedule_shifts;
-                const d = formatDateBadge(s.work_date);
-                const hrs = shiftHours(s.start_time, s.end_time);
-                const pathParts = [offer.clientName, offer.facilityName, offer.departmentName].filter(Boolean);
-                return (
-                  <div
-                    key={offer.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#E5E7EB] bg-white p-4"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-12 w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-[#EFF6FF] text-[#012352]">
-                        <span className="text-[10px] font-bold uppercase text-[#1D4ED8]">{d.dow}</span>
-                        <span className="text-xs font-bold">{d.monthDay}</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-bold text-[#0F172A]">
-                            {formatShiftRange(s.start_time, s.end_time)} · {hrs} h
-                          </span>
-                          <span className="rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
-                            {s.title}
-                          </span>
-                          {s.rate_per_hour != null ? (
-                            <span className="text-xs font-semibold text-[#047857]">
-                              ${Number(s.rate_per_hour).toFixed(2)}/hr
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="mt-0.5 text-xs text-[#64748B]">
-                          {pathParts.length > 0 ? pathParts.join(" › ") : "Assigned facility"}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[#64748B]">
-                          {offer.clientApprovalRequired
-                            ? `${offer.clientName ?? "Client"} approves after you accept`
-                            : "Confirmed as soon as you accept"}
-                          {offer.message ? ` · "${offer.message}"` : ""}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={busyId === offer.id}
-                        onClick={() => void onDeclineOffer(offer.id)}
-                        className="h-9 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
-                      >
-                        Decline
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === offer.id}
-                        onClick={() => void onAcceptOffer(offer.id)}
-                        className="h-9 cursor-pointer rounded-lg bg-[#012352] px-4 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
-                      >
-                        {busyId === offer.id ? "Accepting…" : "Accept shift"}
-                      </button>
-                    </div>
+      {offers.length > 0 ? (
+        <section className="space-y-2.5">
+          {offers.map((offer) => {
+            const s = offer.employee_schedule_shifts;
+            const d = formatDateBadge(s.work_date);
+            const hrs = shiftHours(s.start_time, s.end_time);
+            const pathParts = [offer.clientName, offer.facilityName, offer.departmentName].filter(Boolean);
+            return (
+              <div
+                key={offer.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#E5E7EB] bg-white p-4"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-12 w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-[color:color-mix(in_srgb,var(--brand-primary)_9%,white)] text-[#012352]">
+                    <span className="text-[10px] font-bold uppercase text-[color:var(--brand-primary)]">
+                      {d.dow}
+                    </span>
+                    <span className="text-xs font-bold">{d.monthDay}</span>
                   </div>
-                );
-              })}
-            </div>
-          )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-[#0F172A]">
+                        {formatShiftRange(s.start_time, s.end_time)} · {hrs} h
+                      </span>
+                      <span className="rounded-full bg-[color:color-mix(in_srgb,var(--brand-primary)_9%,white)] px-2 py-0.5 text-[11px] font-semibold text-[color:var(--brand-primary)]">
+                        {s.title}
+                      </span>
+                      {s.rate_per_hour != null ? (
+                        <span className="text-xs font-semibold text-[#047857]">
+                          ${Number(s.rate_per_hour).toFixed(2)}/hr
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#64748B]">
+                      {pathParts.length > 0 ? pathParts.join(" › ") : "Assigned facility"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#64748B]">
+                      {offer.clientApprovalRequired
+                        ? `${offer.clientName ?? "Client"} approves after you accept`
+                        : "Confirmed as soon as you accept"}
+                      {offer.message ? ` · "${offer.message}"` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={() => void onDeclineOffer(offer.id)}
+                    className="h-9 cursor-pointer rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+                  >
+                    Decline
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={() => void onAcceptOffer(offer.id)}
+                    className="h-9 cursor-pointer rounded-lg bg-[color:var(--brand-button,var(--brand-primary))] px-4 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
+                  >
+                    {busyId === offer.id ? "Updating…" : "Accept shift"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </section>
       ) : null}
 
-      {(edition === "smb" || openShifts.length > 0) ? (
+      {edition === "smb" || openShifts.length > 0 ? (
         <section className="space-y-3">
           <div>
             <h2 className="text-[15px] font-bold text-[#012352]">Open shifts</h2>
             <p className="text-xs text-[#64748B]">
-              Open shifts posted at your locations. Eligible shifts can be picked up directly or requested for approval.
+              Open shifts posted at your locations. Eligible shifts can be picked up directly or requested for
+              approval.
             </p>
           </div>
           {eligibleOpen.length === 0 ? (
@@ -197,10 +190,12 @@ export function WorkerOpenShiftsTab({
                           {s.rate_per_hour != null ? ` · $${Number(s.rate_per_hour).toFixed(2)}/hr` : ""}
                         </p>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#64748B]">
-                          <span className="inline-flex items-center gap-1 text-[#047857]">
-                            <CheckCircle2 className="h-3 w-3" aria-hidden />
-                            You’re eligible · {requiresApproval ? "Coordinator confirms" : "Instant pickup"}
-                          </span>
+                          {item.eligible && (
+                            <span className="inline-flex items-center gap-1 text-[#047857]">
+                              <CheckCircle2 className="h-3 w-3" aria-hidden />
+                              You’re eligible · {requiresApproval ? "Coordinator confirms" : "Instant pickup"}
+                            </span>
+                          )}
                           {item.claim_deadline ? (
                             <span className="inline-flex items-center gap-1">
                               <Clock className="h-3 w-3" aria-hidden />
@@ -226,9 +221,9 @@ export function WorkerOpenShiftsTab({
                       ) : (
                         <button
                           type="button"
-                          disabled={busyId === item.shift_id}
+                          disabled={busyId !== null}
                           onClick={() => void onClaimOpenShift(item.shift_id)}
-                          className="h-9 cursor-pointer rounded-lg bg-[#012352] px-4 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
+                          className="h-9 cursor-pointer rounded-lg bg-[color:var(--brand-button,var(--brand-primary))] px-4 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
                         >
                           {busyId === item.shift_id
                             ? "Submitting…"
@@ -248,10 +243,15 @@ export function WorkerOpenShiftsTab({
             <div>
               <button
                 type="button"
+                aria-expanded={showIneligible}
                 onClick={() => setShowIneligible((v) => !v)}
-                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#1D4ED8] hover:underline"
+                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[color:var(--brand-primary)] hover:underline"
               >
-                {showIneligible ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                {showIneligible ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5" />
+                )}
                 {ineligibleOpen.length} open shift{ineligibleOpen.length === 1 ? "" : "s"} you can’t pick up ·{" "}
                 {showIneligible ? "hide" : "see why"}
               </button>
@@ -275,7 +275,9 @@ export function WorkerOpenShiftsTab({
                               {formatShiftRange(s.start_time, s.end_time)} · {s.title}
                             </div>
                             <div className="text-xs text-[#64748B]">
-                              {[item.clientName, item.facilityName, item.departmentName].filter(Boolean).join(" › ") || "Facility"}
+                              {[item.clientName, item.facilityName, item.departmentName]
+                                .filter(Boolean)
+                                .join(" › ") || "Facility"}
                             </div>
                             <div className="mt-1 flex flex-wrap gap-1.5">
                               {item.ineligibleReasons.map((reason) => (

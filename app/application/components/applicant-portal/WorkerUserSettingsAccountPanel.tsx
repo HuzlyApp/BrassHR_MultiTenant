@@ -600,21 +600,19 @@ export function WorkerUserSettingsAccountPanel() {
 
         <section className="rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-4 sm:px-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#B91C1C] shadow-sm">
+            <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:items-start sm:gap-y-1">
+              <span className="inline-flex size-9 items-center justify-center rounded-full bg-white text-[#B91C1C] shadow-sm sm:row-span-2 sm:mt-0.5">
                 <AlertTriangle className="h-4 w-4" aria-hidden />
               </span>
-              <div>
-                <p className="text-sm font-semibold text-[#7F1D1D]">Deactivate Account</p>
-                <p className="mt-1 max-w-xl text-sm text-[#9F1239]">
-                  This will disable your worker portal access. You can contact your administrator if you
-                  need the account restored later.
-                </p>
-              </div>
+              <p className="text-sm font-semibold text-[#7F1D1D]">Deactivate Account</p>
+              <p className="col-span-full max-w-xl text-sm text-[#9F1239] sm:col-span-1">
+                This will disable your worker portal access. You can contact your administrator if you
+                need the account restored later.
+              </p>
             </div>
             <button
               type="button"
-              className="inline-flex h-9 items-center justify-center rounded-md bg-[#DC2626] px-4 text-xs font-semibold text-white transition hover:bg-[#B91C1C] disabled:opacity-50"
+              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center rounded-md bg-[#DC2626] px-4 text-xs font-semibold text-white transition hover:bg-[#B91C1C] disabled:opacity-50 sm:min-h-9 sm:w-auto"
               onClick={() => setDeactivateOpen(true)}
             >
               Deactivate Account

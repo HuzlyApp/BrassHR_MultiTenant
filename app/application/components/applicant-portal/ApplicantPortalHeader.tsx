@@ -2,31 +2,18 @@
 
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import SidebarNavIcon from "@/app/admin_recruiter/components/SidebarNavIcon";
+import { Bell, ChevronDown, CircleHelp, MessageSquare, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useWorkerNotifications, WorkerNotificationList } from "./WorkerNotifications";
 import { HeaderIconCountBadge } from "@/app/components/HeaderIconCountBadge";
 import { applicationPath, withTenant } from "@/lib/tenant/with-tenant";
 import { signOutPortalAuth } from "@/lib/supabase-applicant-browser";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { WorkerPortalUserAvatar } from "./WorkerPortalUserAvatar";
-import {
-  searchWorkerPortal,
-  type WorkerPortalSearchItem,
-} from "./worker-portal-search";
+import { searchWorkerPortal, type WorkerPortalSearchItem } from "./worker-portal-search";
 import { isCandidatePortalPath } from "./worker-sidebar-config";
 
 const SIDEBAR_TOGGLE_ICON = "/icons/sidebar-on-off-icon.svg";
-
-type WorkerNotification = {
-  id: string;
-  title: string | null;
-  body: string | null;
-  type: string | null;
-  link: string | null;
-  is_read: boolean | null;
-  sent_at: string | null;
-};
 
 type Props = {
   applicantName: string;
@@ -36,18 +23,6 @@ type Props = {
   sidebarCollapsed?: boolean;
   onOpenMessages?: () => void;
 };
-
-function formatNotificationTime(value: string | null | undefined): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("en-US", { timeZone: "America/New_York", 
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 export function ApplicantPortalHeader({
   applicantName,
@@ -63,25 +38,24 @@ export function ApplicantPortalHeader({
   const candidatePortal = isCandidatePortalPath(pathname);
   const roleLabel = candidatePortal ? "Candidate" : "Worker";
   const tenantQuery = searchParams?.get("tenant");
-  const { profilePhotoUrl, authHeaders } = useApplicantPortal();
+  const { profilePhotoUrl } = useApplicantPortal();
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<WorkerNotification[]>([]);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
-  const [unreadMessages, setUnreadMessages] = useState(0);
+  const { unreadMessages, unreadNotifications } = useWorkerNotifications();
   const [loggingOut, setLoggingOut] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [markingAllRead, setMarkingAllRead] = useState(false);
-  const [clearingAll, setClearingAll] = useState(false);
   const profileAreaRef = useRef<HTMLDivElement>(null);
   const actionsAreaRef = useRef<HTMLDivElement>(null);
   const searchAreaRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const notificationsButtonRef = useRef<HTMLButtonElement>(null);
 
-  const searchResults = useMemo(() => searchWorkerPortal(searchQuery, 10), [searchQuery]);
+  const searchResults = useMemo(
+    () => searchWorkerPortal(searchQuery, 10, candidatePortal),
+    [searchQuery, candidatePortal],
+  );
   const flatResults = useMemo(() => {
     const items = [...searchResults.pages];
     if (searchQuery.trim() && searchResults.jobsShortcut) {
@@ -89,132 +63,6 @@ export function ApplicantPortalHeader({
     }
     return items;
   }, [searchQuery, searchResults]);
-
-  const loadNotifications = useCallback(async () => {
-    const headers = await authHeaders();
-    if (!headers) return;
-
-    const res = await fetch("/api/applicant-portal/notifications", {
-      headers,
-      cache: "no-store",
-    });
-    const payload = (await res.json().catch(() => ({}))) as {
-      notifications?: WorkerNotification[];
-      unreadNotifications?: number;
-    };
-    if (!res.ok) return;
-
-    const nextNotifications = payload.notifications ?? [];
-    setNotifications(nextNotifications);
-    setUnreadNotifications(Math.max(0, payload.unreadNotifications ?? 0));
-    setUnreadMessages(
-      nextNotifications.filter((item) => !item.is_read && item.type === "message").length
-    );
-  }, [authHeaders]);
-
-  const markNotificationRead = useCallback(
-    async (notificationId: string) => {
-      const previousNotifications = notifications;
-      const previousUnread = unreadNotifications;
-      const target = notifications.find((item) => item.id === notificationId);
-      const wasUnread = target ? !target.is_read : false;
-      if (!wasUnread) return;
-
-      setNotifications((current) =>
-        current.map((item) => (item.id === notificationId ? { ...item, is_read: true } : item))
-      );
-      setUnreadNotifications((current) => Math.max(0, current - 1));
-      if (target?.type === "message") {
-        setUnreadMessages((current) => Math.max(0, current - 1));
-      }
-
-      try {
-        const headers = await authHeaders();
-        if (!headers) throw new Error("auth");
-        const res = await fetch("/api/applicant-portal/notifications", {
-          method: "PATCH",
-          headers: { ...headers, "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "mark_notification_read", notificationId }),
-        });
-        if (!res.ok) throw new Error("mark failed");
-      } catch {
-        setNotifications(previousNotifications);
-        setUnreadNotifications(previousUnread);
-        setUnreadMessages(
-          previousNotifications.filter((item) => !item.is_read && item.type === "message").length
-        );
-      }
-    },
-    [authHeaders, notifications, unreadNotifications]
-  );
-
-  const clearAllNotifications = useCallback(async () => {
-    if (clearingAll || notifications.length === 0) return;
-    setClearingAll(true);
-    const previousNotifications = notifications;
-    const previousUnread = unreadNotifications;
-
-    setUnreadNotifications(0);
-    setUnreadMessages(0);
-    setNotifications([]);
-
-    try {
-      const headers = await authHeaders();
-      if (!headers) throw new Error("auth");
-      const res = await fetch("/api/applicant-portal/notifications", {
-        method: "PATCH",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "clear_notifications" }),
-      });
-      if (!res.ok) throw new Error("clear failed");
-    } catch {
-      setNotifications(previousNotifications);
-      setUnreadNotifications(previousUnread);
-      setUnreadMessages(
-        previousNotifications.filter((item) => !item.is_read && item.type === "message").length
-      );
-    } finally {
-      setClearingAll(false);
-    }
-  }, [authHeaders, clearingAll, notifications, unreadNotifications]);
-
-  const markAllNotificationsRead = useCallback(async () => {
-    if (markingAllRead || unreadNotifications <= 0) return;
-    setMarkingAllRead(true);
-    const previousNotifications = notifications;
-    const previousUnread = unreadNotifications;
-
-    setUnreadNotifications(0);
-    setUnreadMessages(0);
-    setNotifications((current) => current.map((item) => ({ ...item, is_read: true })));
-
-    try {
-      const headers = await authHeaders();
-      if (!headers) throw new Error("auth");
-      const res = await fetch("/api/applicant-portal/notifications", {
-        method: "PATCH",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "mark_notifications_read" }),
-      });
-      if (!res.ok) throw new Error("mark failed");
-    } catch {
-      setNotifications(previousNotifications);
-      setUnreadNotifications(previousUnread);
-      setUnreadMessages(
-        previousNotifications.filter((item) => !item.is_read && item.type === "message").length
-      );
-    } finally {
-      setMarkingAllRead(false);
-    }
-  }, [authHeaders, markingAllRead, notifications, unreadNotifications]);
-
-  useEffect(() => {
-    void loadNotifications();
-    const timer = window.setInterval(() => {
-      void loadNotifications();
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, [loadNotifications]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -285,7 +133,7 @@ export function ApplicantPortalHeader({
       event.preventDefault();
       const target =
         flatResults[activeIndex] ??
-        (searchQuery.trim() ? searchResults.jobsShortcut : flatResults[0] ?? null);
+        (searchQuery.trim() ? searchResults.jobsShortcut : (flatResults[0] ?? null));
       if (target) navigateToSearchItem(target);
     }
   }
@@ -298,9 +146,7 @@ export function ApplicantPortalHeader({
         method: "DELETE",
         cache: "no-store",
       }).catch(() => undefined);
-      const { clearApplicantDeviceIdentity } = await import(
-        "@/lib/onboarding/restart-public-apply-session"
-      );
+      const { clearApplicantDeviceIdentity } = await import("@/lib/onboarding/restart-public-apply-session");
       await clearApplicantDeviceIdentity().catch(() => undefined);
       await signOutPortalAuth();
       const tenant = tenantQuery ?? null;
@@ -377,6 +223,11 @@ export function ApplicantPortalHeader({
                   onKeyDown={handleSearchKeyDown}
                   placeholder="Search anything"
                   autoComplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-activedescendant={
+                    searchOpen && flatResults[activeIndex] ? "worker-search-" + activeIndex : undefined
+                  }
                   aria-expanded={searchOpen}
                   aria-controls="worker-portal-search-results"
                   className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-2.5 text-[13px] text-[#012352] outline-none placeholder:text-[#94A3B8] focus:border-[color:var(--brand-primary)] min-[1000px]:h-10 min-[1000px]:pl-10 min-[1000px]:pr-4 min-[1000px]:text-[14px]"
@@ -387,7 +238,7 @@ export function ApplicantPortalHeader({
                 <div
                   id="worker-portal-search-results"
                   role="listbox"
-                  className="worker-portal-search-results absolute left-0 right-0 top-[calc(100%+6px)] z-[130] max-h-[min(360px,70vh)] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-xl"
+                  className="worker-portal-search-results fixed inset-x-2 top-[68px] sm:absolute sm:inset-x-0 sm:top-[calc(100%+6px)] z-[130] max-h-[min(360px,70vh)] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-xl"
                 >
                   <div className="max-h-[min(360px,70vh)] overflow-y-auto py-1">
                     {flatResults.length === 0 ? (
@@ -400,6 +251,7 @@ export function ApplicantPortalHeader({
                             key={item.id}
                             type="button"
                             role="option"
+                            id={"worker-search-" + index}
                             aria-selected={active}
                             onMouseEnter={() => setActiveIndex(index)}
                             onClick={() => navigateToSearchItem(item)}
@@ -407,7 +259,9 @@ export function ApplicantPortalHeader({
                               active ? "bg-[#F8FAFC]" : "bg-white hover:bg-[#F8FAFC]"
                             }`}
                           >
-                            <span className="truncate text-sm font-semibold text-[#0F172A]">{item.label}</span>
+                            <span className="truncate text-sm font-semibold text-[#0F172A]">
+                              {item.label}
+                            </span>
                             <span className="truncate text-xs text-[#64748B]">{item.description}</span>
                           </button>
                         );
@@ -424,7 +278,10 @@ export function ApplicantPortalHeader({
         </div>
 
         <div className="ml-0 flex shrink-0 items-center gap-1 sm:gap-3">
-          <div ref={actionsAreaRef} className={`relative items-center gap-0 ${candidatePortal ? "hidden" : "flex"}`}>
+          <div
+            ref={actionsAreaRef}
+            className={`relative items-center gap-0 ${candidatePortal ? "hidden" : "flex"}`}
+          >
             <button
               type="button"
               onClick={() => {
@@ -432,14 +289,15 @@ export function ApplicantPortalHeader({
                 onOpenMessages?.();
               }}
               className="relative inline-flex h-11 w-11 items-center justify-center rounded-md transition hover:bg-[#F8FAFC]"
-              aria-label={
-                unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : "Open messages"
-              }
+              title="Messages"
+              aria-current={pathname?.endsWith("/group-chat") ? "page" : undefined}
+              aria-label={unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : "Open messages"}
             >
-              <SidebarNavIcon
-                iconType="Chat"
-                active={false}
-                colorHex={unreadMessages > 0 ? "#EF4444" : undefined}
+              <MessageSquare
+                size={21}
+                strokeWidth={1.8}
+                className="text-[#4B5877]"
+                aria-hidden
               />
               <HeaderIconCountBadge count={unreadMessages} />
             </button>
@@ -452,88 +310,36 @@ export function ApplicantPortalHeader({
               }}
               className="relative inline-flex h-11 w-11 items-center justify-center rounded-md transition hover:bg-[#F8FAFC]"
               aria-label={
-                unreadNotifications > 0
-                  ? `Notifications, ${unreadNotifications} unread`
-                  : "Notifications"
+                unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : "Notifications"
               }
               aria-expanded={notificationsOpen}
               title={
-                unreadNotifications > 0
-                  ? `Notifications, ${unreadNotifications} unread`
-                  : "Notifications"
+                unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : "Notifications"
               }
             >
-              <SidebarNavIcon
-                iconType="Notifications"
-                active={false}
-                colorHex={unreadNotifications > 0 ? "#EF4444" : undefined}
-              />
+              <Bell size={21} strokeWidth={1.8} className="text-[#4B5877]" aria-hidden />
               <HeaderIconCountBadge count={unreadNotifications} />
             </button>
 
+            <button
+              type="button"
+              title="Help"
+              aria-label="Help"
+              className="hidden size-11 items-center justify-center rounded-lg text-[#4B5877] hover:bg-slate-50 sm:inline-flex"
+              onClick={() => {
+                setNotificationsOpen(false);
+                router.push(applicationPath("/application/applicant-dashboard/help", tenantQuery));
+              }}
+            >
+              <CircleHelp size={20} strokeWidth={1.8} aria-hidden />
+            </button>
             {notificationsOpen ? (
               <div
                 role="dialog"
                 aria-label="Notifications"
-                className="absolute right-0 top-10 z-[120] w-[320px] overflow-hidden rounded-lg border border-[#d7e4e1] bg-white shadow-xl max-[499px]:fixed max-[499px]:left-[calc(50%+28px)] max-[499px]:right-auto max-[499px]:top-[68px] max-[499px]:w-[calc(100vw-88px)] max-[499px]:max-w-[360px] max-[499px]:-translate-x-1/2 max-[429px]:left-[calc(50%+24px)] max-[429px]:w-[calc(100vw-64px)] max-[319px]:left-[calc(50%+20px)] max-[319px]:w-[calc(100vw-48px)]"
+                className="fixed inset-x-2 top-[68px] z-[120] max-h-[calc(100dvh-80px)] overflow-y-auto rounded-xl shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px]"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] px-4 py-3">
-                  <p className="text-sm font-semibold text-[#0F172A]">Notifications</p>
-                  <div className="flex items-center gap-3">
-                    {notifications.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => void clearAllNotifications()}
-                        disabled={clearingAll}
-                        className="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline disabled:opacity-60"
-                      >
-                        Clear all
-                      </button>
-                    ) : null}
-                    {unreadNotifications > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => void markAllNotificationsRead()}
-                        disabled={markingAllRead}
-                        className="text-xs font-semibold text-[#0EA5A4] hover:underline disabled:opacity-60"
-                      >
-                        Mark all as read
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="max-h-[320px] overflow-y-auto">
-                  {notifications.length === 0 ? (
-                    <p className="px-4 py-4 text-sm text-[#64748B]">No notifications yet.</p>
-                  ) : (
-                    notifications.map((notification) => (
-                      <button
-                        key={notification.id}
-                        type="button"
-                        onClick={() => {
-                          void markNotificationRead(notification.id);
-                          setNotificationsOpen(false);
-                          if (notification.link) router.push(applicationPath(notification.link, tenantQuery));
-                        }}
-                        className={`block w-full border-b border-[#F1F5F9] px-4 py-3 text-left transition hover:bg-[#F8FAFC] ${
-                          notification.is_read ? "opacity-70" : "bg-[#F8FAFC]"
-                        }`}
-                      >
-                        <p className="text-sm font-semibold text-[#0F172A]">
-                          {notification.title?.trim() || "Notification"}
-                        </p>
-                        {notification.body ? (
-                          <p className="mt-1 text-sm text-[#64748B]">{notification.body}</p>
-                        ) : null}
-                        {notification.sent_at ? (
-                          <p className="mt-1 text-[11px] text-[#94A3B8]">
-                            {formatNotificationTime(notification.sent_at)}
-                          </p>
-                        ) : null}
-                      </button>
-                    ))
-                  )}
-                </div>
+                <WorkerNotificationList close={() => setNotificationsOpen(false)} />
               </div>
             ) : null}
           </div>
@@ -551,20 +357,30 @@ export function ApplicantPortalHeader({
             >
               <span className="relative inline-flex shrink-0">
                 <WorkerPortalUserAvatar name={applicantName} photoUrl={profilePhotoUrl} size={30} />
-                {candidatePortal ? <span className="absolute right-[3px] bottom-0"><Image src="/icons/candidate-portal/online.svg" alt="" width={6} height={6} /></span> : null}
+                {candidatePortal ? (
+                  <span className="absolute right-[3px] bottom-0">
+                    <Image src="/icons/candidate-portal/online.svg" alt="" width={6} height={6} />
+                  </span>
+                ) : null}
               </span>
               <div className="hidden min-w-0 leading-tight text-left sm:block">
                 <p className="max-w-[88px] truncate text-sm font-semibold text-[#0F172A] md:max-w-[140px]">
                   {applicantName}
                 </p>
-                <p className="max-w-[88px] truncate text-[11px] text-[#64748B] md:max-w-[140px]">{roleLabel}</p>
+                <p className="max-w-[88px] truncate text-[11px] text-[#64748B] md:max-w-[140px]">
+                  {roleLabel}
+                </p>
               </div>
-              {candidatePortal ? <Image src="/icons/candidate-portal/profile-chevron.svg" alt="" width={12} height={12} /> : <ChevronDown className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden />}
+              {candidatePortal ? (
+                <Image src="/icons/candidate-portal/profile-chevron.svg" alt="" width={12} height={12} />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden />
+              )}
             </button>
 
             {profileOpen ? (
-              <div className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border border-[#E2E8F0] bg-white p-2 shadow-lg">
-                <p className="px-2 py-1 text-[12px] font-semibold text-[#012352]">{applicantName}</p>
+              <div className="absolute right-0 top-full z-50 mt-1 max-h-[calc(100dvh-80px)] w-52 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-[#E2E8F0] bg-white p-2 shadow-lg">
+                <p className="break-words px-2 py-1 text-[12px] font-semibold text-[#012352]">{applicantName}</p>
                 <p className="px-2 pb-2 text-[11px] text-[#64748B]">{roleLabel}</p>
                 <button
                   type="button"
@@ -575,8 +391,8 @@ export function ApplicantPortalHeader({
                         candidatePortal
                           ? "/application/candidate/profile"
                           : "/application/applicant-dashboard/settings/profile",
-                        tenantQuery
-                      )
+                        tenantQuery,
+                      ),
                     );
                   }}
                   className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
@@ -588,7 +404,9 @@ export function ApplicantPortalHeader({
                     type="button"
                     onClick={() => {
                       setProfileOpen(false);
-                      router.push(applicationPath("/application/applicant-dashboard/settings/account", tenantQuery));
+                      router.push(
+                        applicationPath("/application/applicant-dashboard/settings/account", tenantQuery),
+                      );
                     }}
                     className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-[#0F172A] hover:bg-[#f2f8f7]"
                   >

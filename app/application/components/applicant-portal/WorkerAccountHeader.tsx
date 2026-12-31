@@ -7,7 +7,7 @@ import { WorkerProfilePhotoUpload } from "./WorkerProfilePhotoUpload";
 import type { WorkerAccountProfile, WorkerAccountTab } from "./worker-account-types";
 import { workerAccountTabHref } from "./worker-account-types";
 import { WORKER_BTN_LINK } from "./worker-portal-buttons";
-import { WORKER_SCHEDULE_CARD_CLASS } from "./worker-schedule-typography";
+import { WORKER_SCHEDULE_CARD_CLASS, WORKER_SCHEDULE_TITLE_STYLE } from "./worker-schedule-typography";
 import { workerAvatarInitial, workerBrandedAvatarStyle } from "./WorkerPortalUserAvatar";
 
 function WorkerProfileAvatar({
@@ -96,10 +96,10 @@ export function WorkerAccountHeader({
             />
           )}
           <div className="min-w-0 w-full flex-1 text-center sm:text-left">
-            <h1 className="font-[Inter,sans-serif] text-[20px] font-semibold leading-7 text-[#111827] sm:text-[24px] sm:leading-8">
+            <h1 className="font-semibold text-[#111827]" style={WORKER_SCHEDULE_TITLE_STYLE}>
               {displayName}
             </h1>
-            <p className="mt-1 font-[Inter,sans-serif] text-[14px] leading-5 text-[#6B7280]">{role}</p>
+            <p className="mt-1 text-[14px] leading-5 text-[#6B7280]">{role}</p>
             <span
               className={`mt-3 inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${statusTone(profile.statusLabel)}`}
             >
@@ -110,7 +110,7 @@ export function WorkerAccountHeader({
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center">
                   <Mail className="h-4 w-4 text-[#9CA3AF]" aria-hidden />
                 </span>
-                <span className="min-w-0 break-all sm:truncate">{profile.email || "—"}</span>
+                <span className="min-w-0 text-left [overflow-wrap:anywhere]">{profile.email || "—"}</span>
               </li>
               <li className="flex w-full items-center justify-start gap-3 text-sm leading-5 text-[#374151]">
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center">

@@ -1,5 +1,6 @@
 "use client";
 
+import { withTenant } from "@/lib/tenant/with-tenant";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -237,7 +238,7 @@ function statusPillForShift(event: WorkerScheduleEvent): { label: string; classN
   if (event.swapDropRequest?.status === "approved") {
     return {
       label: event.swapDropRequest.kind === "swap" ? "Swap approved" : "Drop approved",
-      className: "bg-[#EFF6FF] text-[#1D4ED8]",
+      className: "bg-[color:color-mix(in_srgb,var(--brand-primary)_9%,white)] text-[color:var(--brand-primary)]",
     };
   }
   if (event.clientApprovalStatus === "pending") {
@@ -267,16 +268,20 @@ function EventGlyph({ kind, color }: { kind: WorkerScheduleEventKind; color: str
 
 type Props = {
   userName: string;
+  tenant?: string | null;
+  initialTimeOff?: boolean;
+  initialRequest?: boolean;
 };
 
-export function WorkerScheduleCalendarView({ userName }: Props) {
+export function WorkerScheduleCalendarView({ userName, tenant, initialTimeOff, initialRequest }: Props) {
   const { authHeaders } = useApplicantPortal();
   const portalUi = useOptionalApplicantPortalUi();
   const todayParts = getEasternParts(new Date());
   const todayDate = easternDateString(new Date());
   const nowTime = easternTimeString(new Date());
 
-  const [mainTab, setMainTab] = useState<ScheduleMainTab>("shifts");
+  const [mainTab, setMainTab] = useState<ScheduleMainTab>(initialTimeOff ? "timeoff" : "shifts");
+  const [visitedAvailability, setVisitedAvailability] = useState(false);
   const [monthKey, setMonthKey] = useState(
     () => `${todayParts.year}-${String(todayParts.month).padStart(2, "0")}`
   );
@@ -289,7 +294,12 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
   const [edition, setEdition] = useState<"smb" | "staffing">("smb");
   const [monthTimeOff, setMonthTimeOff] = useState<WorkerScheduleTimeOffItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [calendarFailed, setCalendarFailed] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
+  const [requestsFailed, setRequestsFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const refreshCalendar = () => setRevision(value => value + 1);
+  const [error, setError] = useState<{ tab: ScheduleMainTab; message: string } | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
@@ -307,7 +317,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
   // Modals
   const [calloutShift, setCalloutShift] = useState<WorkerScheduleEvent | null>(null);
   const [swapDropShift, setSwapDropShift] = useState<WorkerScheduleEvent | null>(null);
-  const [timeOffModalOpen, setTimeOffModalOpen] = useState(false);
+  const [timeOffModalOpen, setTimeOffModalOpen] = useState(Boolean(initialTimeOff && initialRequest));
 
   const monthOptions = useMemo(() => buildMonthOptions(new Date()), []);
   const [year, month] = useMemo(() => {
@@ -315,7 +325,8 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
     return [y, m] as const;
   }, [monthKey]);
 
-  const bounds = useMemo(() => monthBounds(year, month), [year, month]);
+  const weekInfo = useMemo(() => weekBoundsForDate(weekAnchorDate), [weekAnchorDate]);
+  const bounds = layout === "week" ? weekInfo : monthBounds(year, month);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -324,9 +335,9 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
     }, 4500);
   }, []);
 
-  const loadSchedule = useCallback(async () => {
+  const loadSchedule = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
-    setError(null);
+    setCalendarFailed(false);
     try {
       const headers = await authHeaders();
       if (!headers) throw new Error("You need to sign in again.");
@@ -334,6 +345,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
       const qs = new URLSearchParams({ start: bounds.start, end: bounds.end });
       const res = await fetch(`/api/applicant-portal/schedule?${qs.toString()}`, {
         headers,
+        signal,
         cache: "no-store",
       });
       const payload = (await res.json().catch(() => ({}))) as WorkerMonthSchedulePayload & {
@@ -341,24 +353,28 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
       };
       if (!res.ok) throw new Error(payload.error || "Could not load schedule.");
 
+      if (signal.aborted) return;
       setEvents(payload.events ?? []);
       setNextShift(payload.nextShift ?? null);
       if (payload.edition) setEdition(payload.edition);
       setMonthTimeOff(payload.timeOff ?? []);
-    } catch (err) {
+    } catch {
+      if (signal.aborted) return;
       setEvents([]);
+      setMonthTimeOff([]);
       setNextShift(null);
-      setError(err instanceof Error ? err.message : "Could not load schedule.");
+      setCalendarFailed(true);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [authHeaders, bounds.end, bounds.start]);
 
   const loadOpenShifts = useCallback(async () => {
     setOpenLoading(true);
+    setOpenFailed(false);
     try {
       const headers = await authHeaders();
-      if (!headers) return;
+      if (!headers) throw new Error("Sign in required");
       const res = await fetch("/api/applicant-portal/schedule/open-shifts", {
         headers,
         cache: "no-store",
@@ -368,12 +384,12 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
         openShifts?: WorkerOpenShiftCard[];
         offers?: WorkerOfferCard[];
       };
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Request failed");
       if (json.edition) setEdition(json.edition);
       setOpenShifts(json.openShifts ?? []);
       setOffers(json.offers ?? []);
     } catch {
-      // Soft fail so main calendar remains usable
+      setOpenFailed(true);
     } finally {
       setOpenLoading(false);
     }
@@ -381,9 +397,10 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
 
   const loadRequests = useCallback(async () => {
     setTimeOffLoading(true);
+    setRequestsFailed(false);
     try {
       const headers = await authHeaders();
-      if (!headers) return;
+      if (!headers) throw new Error("Sign in required");
       const res = await fetch("/api/applicant-portal/schedule/requests", {
         headers,
         cache: "no-store",
@@ -392,28 +409,31 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
         timeOffRequests?: WorkerTimeOffRequestRow[];
         approvedTimeOff?: WorkerApprovedTimeOffRow[];
       };
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Request failed");
       setTimeOffRequests(json.timeOffRequests ?? []);
       setApprovedTimeOff(json.approvedTimeOff ?? []);
     } catch {
-      // Soft fail
+      setRequestsFailed(true);
     } finally {
       setTimeOffLoading(false);
     }
   }, [authHeaders]);
 
   useEffect(() => {
-    void loadSchedule();
-  }, [loadSchedule]);
+    const controller = new AbortController();
+    void loadSchedule(controller.signal);
+    return () => controller.abort();
+  }, [loadSchedule, revision]);
 
   useEffect(() => {
     void loadOpenShifts();
     void loadRequests();
   }, [loadOpenShifts, loadRequests]);
 
-  useEffect(() => {
+  function changeMonth(key: string) {
+    setMonthKey(key);
     setSelectedDate(null);
-  }, [monthKey]);
+  }
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, WorkerScheduleEvent[]>();
@@ -459,7 +479,6 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
     }));
   }, [eventsByDate]);
 
-  const weekInfo = useMemo(() => weekBoundsForDate(weekAnchorDate), [weekAnchorDate]);
 
   const weekHoursTotal = useMemo(() => {
     const set = new Set(weekInfo.dates);
@@ -489,7 +508,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `schedule-${monthKey}.csv`;
+    anchor.download = layout === "week" ? "schedule-" + bounds.start + ".csv" : `schedule-${monthKey}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   }
@@ -516,9 +535,9 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
       const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(payload.error || "Could not confirm this shift.");
       showToast("Shift confirmed.");
-      await loadSchedule();
+      refreshCalendar();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not confirm this shift.");
+      setError({ tab: "shifts", message: err instanceof Error ? err.message : "Could not confirm this shift." });
     } finally {
       setConfirmingId(null);
     }
@@ -545,9 +564,10 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           ? "Shift accepted · awaiting client approval."
           : "Shift accepted and added to your schedule.",
       );
-      await Promise.all([loadOpenShifts(), loadSchedule()]);
+      refreshCalendar();
+      await loadOpenShifts();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not accept shift offer.");
+      setError({ tab: "open", message: err instanceof Error ? err.message : "Could not accept shift offer." });
     } finally {
       setOpenBusyId(null);
     }
@@ -569,7 +589,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
       showToast("Shift offer declined.");
       await loadOpenShifts();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not decline shift offer.");
+      setError({ tab: "open", message: err instanceof Error ? err.message : "Could not decline shift offer." });
     } finally {
       setOpenBusyId(null);
     }
@@ -596,18 +616,21 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           ? "Shift confirmed and added to your schedule."
           : "Request sent · waiting for coordinator approval.",
       );
-      await Promise.all([loadOpenShifts(), loadSchedule()]);
+      refreshCalendar();
+      await loadOpenShifts();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not request shift.");
+      setError({ tab: "open", message: err instanceof Error ? err.message : "Could not request shift." });
     } finally {
       setOpenBusyId(null);
     }
   }
 
+  const failed = mainTab === "shifts" ? calendarFailed : mainTab === "open" ? openFailed : mainTab === "timeoff" && requestsFailed;
+  const retry = mainTab === "open" ? loadOpenShifts : mainTab === "timeoff" ? loadRequests : refreshCalendar;
   const openBadgeCount =
     edition === "staffing"
       ? offers.length
-      : openShifts.filter((s) => s.eligible && s.myClaimStatus == null).length + offers.length;
+      : openShifts.filter((s) => s.eligible && s.myClaimStatus !== "pending" && s.myClaimStatus !== "approved").length + offers.length;
   const pendingTimeOffCount = timeOffRequests.filter((r) => r.status === "pending").length;
 
   function renderShiftActionControls(event: WorkerScheduleEvent) {
@@ -625,9 +648,9 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
         {event.status === "unconfirmed" ? (
           <button
             type="button"
-            disabled={confirmingId === event.id}
+            disabled={confirmingId !== null}
             onClick={() => void confirmShift(event.id)}
-            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[8px] bg-[#012352] px-3 text-xs font-semibold text-white disabled:opacity-50"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[8px] bg-[color:var(--brand-button,var(--brand-primary))] px-3 text-xs font-semibold text-white disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
             {confirmingId === event.id ? "Confirming…" : "Confirm"}
@@ -635,8 +658,8 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
         ) : null}
         {isToday && event.kind === "work" && event.status !== "callout" ? (
           <Link
-            href="/application/applicant-dashboard/schedule"
-            className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE]"
+            href={withTenant("/application/applicant-dashboard/schedule", tenant)}
+            className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-[color:color-mix(in_srgb,var(--brand-primary)_30%,white)] bg-[color:color-mix(in_srgb,var(--brand-primary)_9%,white)] px-2.5 text-xs font-semibold text-[color:var(--brand-primary)] hover:bg-[color:color-mix(in_srgb,var(--brand-primary)_16%,white)]"
           >
             <Clock className="h-3.5 w-3.5" aria-hidden />
             Time clock →
@@ -645,7 +668,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
         {portalUi?.openRecruiterMessages ? (
           <button
             type="button"
-            onClick={() => portalUi.openRecruiterMessages()}
+            onClick={() => portalUi.openRecruiterMessages({shift:event.workDate,start:event.startTime.slice(0,5)})}
             className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[8px] border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
           >
             <MessageSquare className="h-3.5 w-3.5" aria-hidden />
@@ -684,7 +707,10 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
             Hello {getFirstName(userName)}!
           </h1>
           <p className={WORKER_SCHEDULE_SUBTITLE_CLASS} style={WORKER_SCHEDULE_SUBTITLE_STYLE}>
-            Here is your work schedule for this month.
+            {mainTab === "avail" ? "Manage your weekly availability and one-off dates." :
+              mainTab === "timeoff" ? "Request time off and track your requests." :
+              mainTab === "open" ? "Review available shifts and offers." :
+              layout === "week" ? "Here is your work schedule for this week." : "Here is your work schedule for this month."}
           </p>
         </div>
         <div className="inline-flex min-w-0 max-w-full flex-col gap-1 rounded-[12px] border border-[#E5E7EB] bg-white px-4 py-3 sm:flex-row sm:items-center sm:gap-3">
@@ -694,7 +720,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           <span className="min-w-0 text-[14px] font-medium text-[#012352]" style={WORKER_SECTION_TITLE_STYLE}>
             {nextShift
               ? `${formatNextShiftDate(nextShift.workDate)} • ${nextShift.timeRange}`
-              : "No upcoming shifts"}
+              : loading ? "Loading?" : calendarFailed ? "Unavailable" : "No upcoming shifts"}
           </span>
         </div>
       </div>
@@ -703,7 +729,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
       <div
         role="tablist"
         aria-label="Schedule sections"
-        className="mt-5 flex flex-wrap items-center gap-1 border-b border-[#E5E7EB]"
+        className="worker-section-tabs mt-5 flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-[#E5E7EB]"
       >
         <button
           type="button"
@@ -712,7 +738,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           onClick={() => setMainTab("shifts")}
           className={`inline-flex cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
             mainTab === "shifts"
-              ? "border-[#012352] text-[#012352]"
+              ? "border-[color:var(--brand-primary)] text-[color:var(--brand-primary)]"
               : "border-transparent text-[#64748B] hover:text-[#334155]"
           }`}
         >
@@ -725,13 +751,13 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           onClick={() => setMainTab("open")}
           className={`inline-flex cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
             mainTab === "open"
-              ? "border-[#012352] text-[#012352]"
+              ? "border-[color:var(--brand-primary)] text-[color:var(--brand-primary)]"
               : "border-transparent text-[#64748B] hover:text-[#334155]"
           }`}
         >
           {edition === "staffing" ? "Shift offers" : "Open shifts"}
-          {openBadgeCount > 0 ? (
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#BC8B41] px-1.5 text-[11px] font-bold text-white">
+          {!openFailed && openBadgeCount > 0 ? (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[color:var(--brand-primary)] px-1.5 text-[11px] font-bold text-white">
               {openBadgeCount}
             </span>
           ) : null}
@@ -740,10 +766,10 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           type="button"
           role="tab"
           aria-selected={mainTab === "avail"}
-          onClick={() => setMainTab("avail")}
+          onClick={() => { setVisitedAvailability(true); setMainTab("avail"); }}
           className={`inline-flex cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
             mainTab === "avail"
-              ? "border-[#012352] text-[#012352]"
+              ? "border-[color:var(--brand-primary)] text-[color:var(--brand-primary)]"
               : "border-transparent text-[#64748B] hover:text-[#334155]"
           }`}
         >
@@ -756,13 +782,13 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           onClick={() => setMainTab("timeoff")}
           className={`inline-flex cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
             mainTab === "timeoff"
-              ? "border-[#012352] text-[#012352]"
+              ? "border-[color:var(--brand-primary)] text-[color:var(--brand-primary)]"
               : "border-transparent text-[#64748B] hover:text-[#334155]"
           }`}
         >
           Time off
-          {pendingTimeOffCount > 0 ? (
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#EFF6FF] px-1.5 text-[11px] font-bold text-[#1D4ED8]">
+          {!requestsFailed && pendingTimeOffCount > 0 ? (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[color:color-mix(in_srgb,var(--brand-primary)_9%,white)] px-1.5 text-[11px] font-bold text-[color:var(--brand-primary)]">
               {pendingTimeOffCount}
             </span>
           ) : null}
@@ -778,13 +804,20 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
         </div>
       ) : null}
 
-      {error ? (
-        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-          {error}
+      {error?.tab === mainTab ? (
+        <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          {error.message}
         </div>
       ) : null}
 
-      {mainTab === "open" ? (
+      {failed && (
+        <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Could not load {mainTab === "shifts" ? "your schedule" : mainTab === "open" ? "available shifts" : "time off requests"}.
+          <button type="button" className="font-semibold underline" onClick={() => void retry()}>Try again</button>
+        </div>
+      )}
+
+      {mainTab === "open" && !openFailed ? (
         <WorkerOpenShiftsTab
           edition={edition}
           openShifts={openShifts}
@@ -797,9 +830,13 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
         />
       ) : null}
 
-      {mainTab === "avail" ? <WorkerAvailabilityPanel /> : null}
+      {visitedAvailability && (
+        <div hidden={mainTab !== "avail"}>
+          <WorkerAvailabilityPanel onTimeOff={() => setMainTab("timeoff")} />
+        </div>
+      )}
 
-      {mainTab === "timeoff" ? (
+      {mainTab === "timeoff" && !requestsFailed ? (
         <WorkerTimeOffTab
           requests={timeOffRequests}
           approvedTimeOff={approvedTimeOff}
@@ -808,9 +845,9 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
         />
       ) : null}
 
-      {mainTab === "shifts" ? (
+      {mainTab === "shifts" && !calendarFailed ? (
         <div className={`${WORKER_SCHEDULE_CARD_CLASS} mt-5`}>
-          <div className="flex flex-col gap-3 border-b border-[#E5E7EB] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="worker-calendar-tools flex flex-col gap-3 border-b border-[#E5E7EB] px-4 py-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
             <div className="flex flex-wrap items-center gap-3">
               <div className="inline-flex items-center rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-1">
                 <button
@@ -818,26 +855,30 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
                   aria-label="Calendar view"
                   aria-pressed={layout === "month"}
                   onClick={() => setLayout("month")}
-                  className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md transition ${
+                  className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-xs font-semibold transition ${
                     layout === "month"
-                      ? "bg-[#012352] text-white shadow-sm"
+                      ? "bg-[color:var(--brand-secondary)] text-white shadow-sm"
                       : "text-[#64748B] hover:text-[#334155]"
                   }`}
                 >
-                  <LayoutGrid className="h-4 w-4" />
+                  <LayoutGrid className="h-4 w-4" /> Month
                 </button>
                 <button
                   type="button"
                   aria-label="Week view"
                   aria-pressed={layout === "week"}
-                  onClick={() => setLayout("week")}
-                  className={`inline-flex h-9 cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-semibold transition ${
+                  onClick={() => {
+                    const anchor = selectedDate ?? todayDate;
+                    setWeekAnchorDate(anchor.startsWith(monthKey) ? anchor : monthKey + "-01");
+                    setLayout("week");
+                  }}
+                  className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-xs font-semibold transition ${
                     layout === "week"
-                      ? "bg-[#012352] text-white shadow-sm"
+                      ? "bg-[color:var(--brand-secondary)] text-white shadow-sm"
                       : "text-[#64748B] hover:text-[#334155]"
                   }`}
                 >
-                  <CalendarDays className="h-3.5 w-3.5" />
+                  <CalendarDays className="h-4 w-4" />
                   Week
                 </button>
                 <button
@@ -845,19 +886,19 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
                   aria-label="List view"
                   aria-pressed={layout === "list"}
                   onClick={() => setLayout("list")}
-                  className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md transition ${
+                  className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-xs font-semibold transition ${
                     layout === "list"
-                      ? "bg-[#012352] text-white shadow-sm"
+                      ? "bg-[color:var(--brand-secondary)] text-white shadow-sm"
                       : "text-[#64748B] hover:text-[#334155]"
                   }`}
                 >
-                  <List className="h-4 w-4" />
+                  <List className="h-4 w-4" /> List
                 </button>
               </div>
               <button
                 type="button"
                 onClick={() => setMainTab("timeoff")}
-                className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[#64748B] hover:text-[#012352]"
+                className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[color:var(--brand-secondary)] hover:underline"
               >
                 <CalendarOff className="h-3.5 w-3.5" aria-hidden />
                 Need time off?
@@ -866,7 +907,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
 
             <div className="flex flex-wrap items-center gap-2">
               {layout === "week" ? (
-                <div className="inline-flex items-center gap-1.5">
+                <div className="inline-flex max-w-full items-center gap-1.5">
                   <button
                     type="button"
                     aria-label="Previous week"
@@ -874,14 +915,14 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
                       const [wy, wm, wd] = weekAnchorDate.split("-").map(Number);
                       const prev = easternDateString(addEasternDays(startOfEasternDay(new Date(Date.UTC(wy, wm - 1, wd, 12))), -7));
                       setWeekAnchorDate(prev);
-                      setMonthKey(prev.slice(0, 7));
+                      changeMonth(prev.slice(0, 7));
                     }}
                     className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#374151] transition hover:bg-[#F8FAFC]"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
-                  <span className="px-2 text-sm font-semibold text-[#012352]">
-                    {formatNextShiftDate(weekInfo.start)} – {formatNextShiftDate(weekInfo.end)} ({weekHoursTotal} h)
+                  <span className="min-w-0 text-center text-xs font-semibold text-[#012352] sm:px-2 sm:text-sm">
+                    {formatNextShiftDate(weekInfo.start)} – {formatNextShiftDate(weekInfo.end)} {!loading && " (" + weekHoursTotal + " h)"}
                   </span>
                   <button
                     type="button"
@@ -890,7 +931,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
                       const [wy, wm, wd] = weekAnchorDate.split("-").map(Number);
                       const next = easternDateString(addEasternDays(startOfEasternDay(new Date(Date.UTC(wy, wm - 1, wd, 12))), 7));
                       setWeekAnchorDate(next);
-                      setMonthKey(next.slice(0, 7));
+                      changeMonth(next.slice(0, 7));
                     }}
                     className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#374151] transition hover:bg-[#F8FAFC]"
                   >
@@ -903,7 +944,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
                     <button
                       type="button"
                       aria-label="Previous month"
-                      onClick={() => setMonthKey((current) => shiftMonthKey(current, -1))}
+                      onClick={() => changeMonth(shiftMonthKey(monthKey, -1))}
                       className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#374151] transition hover:bg-[#F8FAFC]"
                     >
                       <ChevronLeft className="h-4 w-4" />
@@ -911,22 +952,23 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
                     <button
                       type="button"
                       aria-label="Next month"
-                      onClick={() => setMonthKey((current) => shiftMonthKey(current, 1))}
+                      onClick={() => changeMonth(shiftMonthKey(monthKey, 1))}
                       className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#374151] transition hover:bg-[#F8FAFC]"
                     >
                       <ChevronRight className="h-4 w-4" />
                     </button>
                   </div>
 
-                  <label className="relative inline-flex items-center">
+                  <label className="relative inline-flex min-w-0 max-w-full items-center">
                     <span className="sr-only">Select month</span>
                     <select
                       aria-label="Select month"
                       value={monthKey}
-                      onChange={(e) => setMonthKey(e.target.value)}
-                      className="h-10 appearance-none rounded-lg border border-[#E5E7EB] bg-white pl-3 pr-9 text-[14px] font-medium text-[#374151] outline-none focus:border-[#94A3B8]"
+                      onChange={(e) => changeMonth(e.target.value)}
+                      className="h-10 min-w-0 max-w-full appearance-none rounded-lg border border-[#E5E7EB] bg-white pl-3 pr-9 text-[14px] font-medium text-[#374151] outline-none focus:border-[#94A3B8]"
                       style={WORKER_SECTION_TITLE_STYLE}
                     >
+                      {!monthOptions.some(option => option.value === monthKey) && <option value={monthKey}>{monthLabel}</option>}
                       {monthOptions.map((option) => (
                         <option key={option.value} value={option.value}>
                           {option.label}
@@ -940,8 +982,19 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
 
               <button
                 type="button"
+                className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                onClick={() => {
+                  setMonthKey(todayDate.slice(0, 7));
+                  setWeekAnchorDate(todayDate);
+                  setSelectedDate(todayDate);
+                }}
+              >
+                Today
+              </button>
+              <button
+                type="button"
                 onClick={handleExport}
-                disabled={events.length === 0}
+                disabled={loading || events.length === 0}
                 className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-4 text-[14px] font-semibold text-[#374151] transition hover:bg-[#F8FAFC] disabled:opacity-50"
                 style={WORKER_SECTION_TITLE_STYLE}
               >
@@ -958,7 +1011,10 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
               days={calendarDays}
               monthLabel={monthLabel}
               selectedDate={activeSelected}
-              onSelectDate={setSelectedDate}
+              onSelectDate={(date) => {
+                setMonthKey(date.slice(0, 7));
+                setSelectedDate(date);
+              }}
               todayDate={todayDate}
               nowTime={nowTime}
             />
@@ -982,8 +1038,12 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
             />
           )}
 
-          {layout !== "list" && selectedEvents.some((event) => event.kind === "work") ? (
+          {!loading && layout==="month" && selectedEvents.some(event=>event.kind!=="work") && (
+            <div className="space-y-1 px-4 pb-3">{selectedEvents.filter(event=>event.kind!=="work").map(event=><EventChip key={event.id} event={event} todayDate={todayDate} nowTime={nowTime}/>)}</div>
+          )}
+          {!loading && layout !== "list" && selectedEvents.some((event) => event.kind === "work") ? (
             <div className="space-y-2 border-t border-[#E5E7EB] px-4 py-3">
+              <h2 className="text-sm font-semibold">{formatNextShiftDate(activeSelected)}</h2>
               {selectedEvents
                 .filter((event) => event.kind === "work")
                 .map((event) => {
@@ -1022,10 +1082,10 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
             </div>
           ) : null}
 
-          {monthTimeOff.length > 0 ? (
+          {!loading && monthTimeOff.length > 0 ? (
             <div className="border-t border-[#E5E7EB] bg-[#F8FAFC] px-4 py-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569]">
-                <span className="font-semibold text-[#012352]">Time off this month:</span>
+                <span className="font-semibold text-[#012352]">Time off this {layout === "week" ? "week" : "month"}:</span>
                 {monthTimeOff.slice(0, 4).map((item) => (
                   <span
                     key={`${item.status}-${item.id}`}
@@ -1065,7 +1125,7 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           onCompleted={(msg) => {
             setCalloutShift(null);
             showToast(msg);
-            void loadSchedule();
+            refreshCalendar();
           }}
         />
       ) : null}
@@ -1078,7 +1138,8 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           onCompleted={(msg) => {
             setSwapDropShift(null);
             showToast(msg);
-            void Promise.all([loadSchedule(), loadRequests()]);
+            refreshCalendar();
+            void loadRequests();
           }}
         />
       ) : null}
@@ -1091,7 +1152,8 @@ export function WorkerScheduleCalendarView({ userName }: Props) {
           onCompleted={(msg) => {
             setTimeOffModalOpen(false);
             showToast(msg);
-            void Promise.all([loadRequests(), loadSchedule()]);
+            refreshCalendar();
+            void loadRequests();
           }}
         />
       ) : null}
@@ -1169,30 +1231,33 @@ function MonthGrid({
   nowTime: string;
 }) {
   return (
-    <div className="overflow-x-auto p-3 sm:p-4">
+    <div className="@container min-w-0 p-1.5 sm:p-4">
       <p className="sr-only">{monthLabel} calendar</p>
-      <div className="min-w-[860px]">
-        <div className="grid grid-cols-7 gap-2">
+      <div className="min-w-0">
+        <div className="grid grid-cols-7 gap-0.5 @min-[540px]:gap-2">
           {WEEKDAY_LABELS.map((label) => (
             <div
               key={label}
-              className="px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-[#94A3B8]"
+              className="py-2 text-center text-[10px] font-semibold uppercase text-slate-500 @min-[850px]:px-2 @min-[850px]:text-left"
             >
               {label}
             </div>
           ))}
         </div>
-        <div className="grid grid-cols-7 gap-2">
+        <div className="grid grid-cols-7 gap-0.5 @min-[540px]:gap-2">
           {days.map((day) => {
             const selected = day.date === selectedDate;
             return (
               <button
                 key={day.date}
                 type="button"
+                aria-pressed={selected}
+                aria-current={day.isToday ? "date" : undefined}
+                aria-label={[formatNextShiftDate(day.date),...day.events.map(event=>event.kind==="work"?event.timeRange+" "+event.title:event.label)].join(", ")}
                 onClick={() => onSelectDate(day.date)}
-                className={`min-h-[118px] rounded-xl border bg-white p-2 text-left transition ${
+                className={`flex min-h-[52px] min-w-0 flex-col items-center rounded-lg border bg-white py-1 text-left transition @min-[850px]:min-h-[118px] @min-[850px]:items-stretch @min-[850px]:rounded-xl @min-[850px]:p-2 ${
                   selected
-                    ? "border-[#2563EB] shadow-[0_0_0_1px_#2563EB]"
+                    ? "border-[color:var(--brand-secondary)] ring-1 ring-[color:var(--brand-secondary)]"
                     : "border-[#E5E7EB] hover:border-[#CBD5E1]"
                 } ${day.inMonth ? "" : "bg-[#FCFCFD]"}`}
               >
@@ -1200,7 +1265,7 @@ function MonthGrid({
                   <span
                     className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[12px] font-semibold ${
                       day.isToday
-                        ? "bg-[color:var(--brand-primary)] text-white"
+                        ? "bg-[color:var(--brand-secondary)] text-white"
                         : day.inMonth
                           ? "text-[#111827]"
                           : "text-[#CBD5E1]"
@@ -1209,7 +1274,10 @@ function MonthGrid({
                     {day.dayNumber}
                   </span>
                 </div>
-                <div className="space-y-1">
+                <div className="flex gap-0.5 @min-[850px]:hidden" aria-hidden>
+                  {day.events.slice(0,3).map(event => <span key={event.id} className="size-1.5 rounded-full" style={{backgroundColor:themeForEvent(event,todayDate,nowTime).dot}} />)}
+                </div>
+                <div className="hidden space-y-1 @min-[850px]:block">
                   {day.events.slice(0, 3).map((event) => (
                     <EventChip
                       key={event.id}
@@ -1251,7 +1319,7 @@ function WeekGrid({
   nowTime: string;
 }) {
   return (
-    <div className="grid gap-2 p-3 sm:grid-cols-7 sm:p-4">
+    <div className="grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 sm:p-4">
       {dates.map((dateKey, idx) => {
         const dayEvents = eventsByDate.get(dateKey) ?? [];
         const dayOff = timeOff.find(
@@ -1264,12 +1332,14 @@ function WeekGrid({
           <button
             key={dateKey}
             type="button"
+            aria-pressed={selected}
+            aria-current={isToday ? "date" : undefined}
             onClick={() => onSelectDate(dateKey)}
             className={`min-h-[140px] cursor-pointer rounded-xl border bg-white p-2.5 text-left transition ${
               selected
-                ? "border-[#2563EB] shadow-[0_0_0_1px_#2563EB]"
+                ? "border-[color:var(--brand-secondary)] ring-1 ring-[color:var(--brand-secondary)]"
                 : isToday
-                  ? "border-[#BC8B41] bg-[#FFFDF7]"
+                  ? "border-[color:var(--brand-secondary)] bg-[color:color-mix(in_srgb,var(--brand-secondary)_5%,white)]"
                   : "border-[#E5E7EB] hover:border-[#CBD5E1]"
             }`}
           >
@@ -1279,7 +1349,7 @@ function WeekGrid({
               </span>
               <span
                 className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-bold ${
-                  isToday ? "bg-[#012352] text-white" : "text-[#0F172A]"
+                  isToday ? "bg-[color:var(--brand-secondary)] text-white" : "text-[#0F172A]"
                 }`}
               >
                 {dayNum}

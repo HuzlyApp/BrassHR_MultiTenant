@@ -1,15 +1,17 @@
 import type { CSSProperties } from "react";
 import {
+  BRAND_FONT_HEADING_STYLE,
   brandBodyTextStyle,
   brandHeadingTextStyle,
 } from "@/lib/tenant/branding-typography-styles";
 
-/** Figma: worker schedule page title — "Schedules" */
+/** Worker page titles use the tenant heading family at a fixed 24px. */
 export const WORKER_SCHEDULE_TITLE_CLASS =
-  "text-[24px] font-semibold leading-8 tracking-normal text-black align-middle sm:text-[30px] sm:leading-9";
+  "font-semibold leading-8 tracking-normal text-black align-middle";
 
 export const WORKER_SCHEDULE_TITLE_STYLE: CSSProperties = {
-  ...brandHeadingTextStyle(1.5),
+  ...BRAND_FONT_HEADING_STYLE,
+  fontSize: "24px",
 };
 
 /** Figma: worker schedule page subtitle */

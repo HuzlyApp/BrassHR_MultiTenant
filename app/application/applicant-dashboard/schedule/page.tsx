@@ -8,6 +8,10 @@ import { ApplicantPortalTabs } from "@/app/application/components/applicant-port
 import { ApplicantScheduleTab } from "@/app/application/components/applicant-portal/ApplicantScheduleTab";
 import { ApplicantNotesTab } from "@/app/application/components/applicant-portal/ApplicantNotesTab";
 import { ApplicantTimesheetsTab } from "@/app/application/components/applicant-portal/ApplicantTimesheetsTab";
+import {
+  WorkerAttendanceHistory,
+  WorkerCorrections,
+} from "@/app/application/components/applicant-portal/WorkerTimeViews";
 import { WorkerScheduleCalendarView } from "@/app/application/components/applicant-portal/WorkerScheduleCalendarView";
 import type {
   ApplicantNote,
@@ -45,7 +49,8 @@ function parseScheduleView(value: string | null): "calendar" | "attendance" {
 }
 
 function parseTab(value: string | null): ApplicantPortalTab {
-  if (value === "notes" || value === "timesheets") return value;
+  if (value === "notes" || value === "timesheets" || value === "attendance" || value === "corrections")
+    return value;
   return "schedule";
 }
 
@@ -61,9 +66,7 @@ function ApplicantSchedulePageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { session, sessionReady, authHeaders } = useApplicantPortal();
-  const [activeTab, setActiveTab] = useState<ApplicantPortalTab>(() =>
-    parseTab(searchParams.get("tab"))
-  );
+  const [activeTab, setActiveTab] = useState<ApplicantPortalTab>(() => parseTab(searchParams.get("tab")));
   const scheduleView = parseScheduleView(searchParams.get("view"));
   const shifts = usePublishedShifts(activeTab === "schedule" && scheduleView === "attendance");
   const [availableSlots, setAvailableSlots] = useState<AppointmentSlot[]>([]);
@@ -97,6 +100,7 @@ function ApplicantSchedulePageContent() {
   function handleTabChange(tab: ApplicantPortalTab) {
     setActiveTab(tab);
     const params = new URLSearchParams(searchParams.toString());
+    if (tab !== "timesheets") params.delete("workDate");
     if (tab === "schedule") {
       params.delete("tab");
     } else {
@@ -159,7 +163,10 @@ function ApplicantSchedulePageContent() {
     if (!sessionReady || !session) return;
     const controller = new AbortController();
     setError(null);
-    const calendarOnly = activeTab === "schedule" && scheduleView === "calendar";
+    const calendarOnly =
+      (activeTab === "schedule" && scheduleView === "calendar") ||
+      activeTab === "attendance" ||
+      activeTab === "corrections";
     setDataLoading(!calendarOnly);
     if (calendarOnly) return () => controller.abort();
 
@@ -186,7 +193,16 @@ function ApplicantSchedulePageContent() {
       }
     })();
     return () => controller.abort();
-  }, [authHeaders, session, sessionReady, activeTab, scheduleView, loadAppointments, loadNotes, loadAttendance]);
+  }, [
+    authHeaders,
+    session,
+    sessionReady,
+    activeTab,
+    scheduleView,
+    loadAppointments,
+    loadNotes,
+    loadAttendance,
+  ]);
 
   async function handleRequestSchedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -250,7 +266,7 @@ function ApplicantSchedulePageContent() {
   async function getVerifiedLocation(): Promise<BrowserLocation> {
     if (!("geolocation" in navigator)) {
       throw new Error(
-        "We could not verify your location or network information. Please try again or contact the tenant/recruiter."
+        "We could not verify your location or network information. Please try again or contact the tenant/recruiter.",
       );
     }
 
@@ -268,25 +284,23 @@ function ApplicantSchedulePageContent() {
           if (geoError.code === geoError.PERMISSION_DENIED) {
             reject(
               new Error(
-                "Location access is required to verify your attendance. Please enable location permissions and try again."
-              )
+                "Location access is required to verify your attendance. Please enable location permissions and try again.",
+              ),
             );
             return;
           }
           reject(
             new Error(
-              "We could not verify your location or network information. Please try again or contact the tenant/recruiter."
-            )
+              "We could not verify your location or network information. Please try again or contact the tenant/recruiter.",
+            ),
           );
         },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
       );
     });
   }
 
-  async function handleAttendanceAction(
-    action: "clock_in" | "clock_out" | "break_start" | "break_end"
-  ) {
+  async function handleAttendanceAction(action: "clock_in" | "clock_out" | "break_start" | "break_end") {
     setAttendanceSubmitting(true);
     setError(null);
     try {
@@ -332,12 +346,25 @@ function ApplicantSchedulePageContent() {
       ) : null}
 
       {showCalendarSchedule ? (
-        <WorkerScheduleCalendarView userName={session.applicant.name} />
+        <WorkerScheduleCalendarView
+          initialTimeOff={searchParams.get("section") === "timeoff"}
+          initialRequest={searchParams.get("request") === "1"}
+          userName={session.applicant.name}
+          tenant={searchParams.get("tenant")}
+        />
       ) : (
         <>
           <ApplicantPortalTabs activeTab={activeTab} onChange={handleTabChange} />
-          {dataLoading && activeTab !== "notes" ? (
-            <div role="status" aria-label="Loading selected tab" className="m-4 h-40 animate-pulse rounded-xl bg-slate-100" />
+          {activeTab === "attendance" ? (
+            <WorkerAttendanceHistory />
+          ) : activeTab === "corrections" ? (
+            <WorkerCorrections />
+          ) : dataLoading && activeTab !== "notes" ? (
+            <div
+              role="status"
+              aria-label="Loading selected tab"
+              className="m-4 h-40 animate-pulse rounded-xl bg-slate-100"
+            />
           ) : activeTab === "schedule" ? (
             <ApplicantScheduleTab shifts={shifts.events} shiftsFailed={shifts.failed}
               todayAttendance={todayAttendance}
@@ -363,6 +390,8 @@ function ApplicantSchedulePageContent() {
             />
           ) : activeTab === "timesheets" ? (
             <ApplicantTimesheetsTab
+              workDate={searchParams.get("workDate")}
+              reviewEnabled
               todayAttendance={todayAttendance}
               recentAttendance={recentAttendance}
             />

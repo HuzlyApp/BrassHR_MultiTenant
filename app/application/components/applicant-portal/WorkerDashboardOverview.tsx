@@ -1,26 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
+import { applicationPath } from "@/lib/tenant/with-tenant";
+import type { WorkerMonthSchedulePayload } from "@/lib/applicant-portal/load-worker-month-schedule";
+import { useWorkerPeriods } from "./WorkerTimeViews";
+import { useWorkerNotifications } from "./WorkerNotifications";
 import {
-  CalendarDays,
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  FileText,
-  Megaphone,
-  Palmtree,
-} from "lucide-react";
+  getCurrentWeekBounds,
+  formatDecimalHours,
+  scheduledWork,
+  weeklyEarnings,
+} from "./worker-dashboard-utils";
+import { easternDateString } from "@/lib/datetime/eastern";
+import { CalendarDays, ChevronDown, ChevronRight, Clock, FileText, Megaphone, Palmtree } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import AnalyticsChartFrame from "@/app/components/charts/AnalyticsChartFrame";
-import type {
-  ApplicantNote,
-  Appointment,
-  AppointmentSlot,
-  AttendanceLog,
-} from "./types";
+import type { ApplicantNote, Appointment, AppointmentSlot, AttendanceLog } from "./types";
 import {
-  WORKER_CHART_BLUE,
   buildWeeklyScheduleRows,
   getAttendanceDaySummary,
   scheduledAttendanceDates,
@@ -29,17 +26,17 @@ import {
   getPtoBalancePlaceholders,
   mapNotesToAnnouncements,
 } from "./worker-dashboard-utils";
-import { WORKER_PORTAL_PAGE_PAD_CLASS } from "./worker-schedule-typography";
+import { WORKER_PORTAL_PAGE_PAD_CLASS, WORKER_SCHEDULE_TITLE_STYLE } from "./worker-schedule-typography";
 
 const SCHEDULE_HREF = "/application/applicant-dashboard/schedule?view=calendar";
-const NOTES_HREF = "/application/applicant-dashboard/schedule?tab=notes";
+const NOTES_HREF = "/application/applicant-dashboard/notifications?filter=announcements";
 const TIME_TRACKING_HREF = "/application/applicant-dashboard/schedule";
-const HELP_HREF = "/application/applicant-dashboard/help";
+const TIME_OFF_HREF = SCHEDULE_HREF + "&section=timeoff";
 const DOCUMENTS_HREF = "/application/applicant-dashboard/documents";
 
 const CARD_CLASS = "w-full min-w-0 rounded-xl border border-[#E5E7EB] bg-white";
 const VIEW_ALL_CLASS =
-  "font-[Inter,sans-serif] text-[14px] font-medium leading-5 text-[#3B82F6] hover:underline";
+  "text-[14px] font-medium leading-5 text-[color:var(--brand-primary)] hover:underline";
 
 const SCHEDULE_DATE_TONES = [
   { bg: "#DBEAFE", text: "#1D4ED8" },
@@ -55,36 +52,36 @@ const QUICK_ACTIONS = [
     label: "View Schedule",
     subtitle: "See your upcoming shifts",
     href: SCHEDULE_HREF,
+    Icon: CalendarDays,
     iconBg: "#DBEAFE",
     iconColor: "#2563EB",
-    Icon: CalendarDays,
   },
   {
     id: "clock",
     label: "Clock In / Out",
     subtitle: "Manage your attendance",
     href: TIME_TRACKING_HREF,
+    Icon: Clock,
     iconBg: "#DCFCE7",
     iconColor: "#16A34A",
-    Icon: Clock,
   },
   {
     id: "pto",
     label: "Request PTO",
     subtitle: "Apply for time off",
-    href: HELP_HREF,
+    href: TIME_OFF_HREF + "&request=1",
+    Icon: Palmtree,
     iconBg: "#EDE9FE",
     iconColor: "#7C3AED",
-    Icon: Palmtree,
   },
   {
     id: "documents",
     label: "My Documents",
     subtitle: "View your files",
     href: DOCUMENTS_HREF,
+    Icon: FileText,
     iconBg: "#FFEDD5",
     iconColor: "#EA580C",
-    Icon: FileText,
   },
 ] as const;
 
@@ -99,8 +96,8 @@ function WorkerCardShell({
 }) {
   return (
     <section className={`${CARD_CLASS} flex h-full flex-col`}>
-      <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5">
-        <h2 className="min-w-0 truncate font-[Inter,sans-serif] text-[16px] font-semibold leading-6 text-[#111827]">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] px-4 py-3.5 sm:px-5">
+        <h2 className="min-w-0 text-[16px] font-semibold leading-6 text-[#111827]">
           {title}
         </h2>
         {action}
@@ -157,7 +154,7 @@ function AttendanceDonut({ pct }: { pct: number }) {
                 <Cell fill="#E5E7EB" />
               ) : (
                 <>
-                  <Cell fill={WORKER_CHART_BLUE} />
+                  <Cell fill="var(--brand-primary)" />
                   <Cell fill="#E5E7EB" />
                 </>
               )}
@@ -165,82 +162,128 @@ function AttendanceDonut({ pct }: { pct: number }) {
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="font-[Inter,sans-serif] text-[28px] font-semibold leading-8 text-[#111827]">
+          <span className="text-[28px] font-semibold leading-8 text-[#111827]">
             {safePct}%
           </span>
         </div>
       </AnalyticsChartFrame>
-      <p className="mt-2 font-[Inter,sans-serif] text-[13px] font-medium leading-4 text-[#6B7280]">
+      <p className="mt-2 text-[13px] font-medium leading-4 text-[#6B7280]">
         Attendance Rate
       </p>
     </div>
   );
 }
 
-import type { WorkerScheduleEvent } from "@/lib/applicant-portal/load-worker-month-schedule";
-import { easternDateString as shiftDate, addEasternDays as shiftDay } from "@/lib/datetime/eastern";
-import { getCurrentWeekBounds as shiftWeek } from "./worker-dashboard-utils";
-
 type WorkerDashboardOverviewProps = {
-  shifts?: WorkerScheduleEvent[];
   userName: string;
   appointment: Appointment | null;
   selectedSlot: AppointmentSlot | null;
   recentAttendance: AttendanceLog[];
   notes: ApplicantNote[];
   notesLoading: boolean;
+  attendanceMonth: string;
+  setAttendanceMonth: (value: string) => void;
+  calendar?: WorkerMonthSchedulePayload;
+  weekSchedule?: WorkerMonthSchedulePayload;
+  weekLogs?: AttendanceLog[];
+  active?: AttendanceLog | null;
+  loadingWeek: boolean;
+  loadingAttendance: boolean;
+  attendanceReady: boolean;
+  credentialNotice: string | null;
 };
 
 export function WorkerDashboardOverview({
-  shifts = [],
   userName,
   appointment,
   selectedSlot,
   recentAttendance,
   notes,
+  notesLoading,
+  attendanceMonth,
+  setAttendanceMonth,
+  calendar,
+  weekSchedule,
+  weekLogs,
+  active,
+  loadingWeek,
+  loadingAttendance,
+  attendanceReady,
+  credentialNotice,
 }: WorkerDashboardOverviewProps) {
-  const monthOptions = useMemo(() => getAttendanceMonthOptions(), []);
-  const [attendanceMonth, setAttendanceMonth] = useState(monthOptions[0]?.value ?? "");
-
-  const week = shiftWeek();
-  const scheduleRows = buildWeeklyScheduleRows(appointment, selectedSlot).flatMap((row, index) => {
-    const date = shiftDate(shiftDay(week.start, index));
-    const matches = shifts.filter(shift => shift.workDate === date);
-    return matches.length ? matches.map(shift => ({
-      ...row, id: shift.id, status: "confirmed" as const, timeRange: shift.timeRange,
-      location: [shift.title, shift.facility].filter(Boolean).join(" · "),
-    })) : [row];
-  });
-  const announcements = mapNotesToAnnouncements(notes);
-  const scheduledDates = useMemo(
-    () => scheduledAttendanceDates(appointment, selectedSlot),
-    [appointment, selectedSlot],
+  const monthOptions = getAttendanceMonthOptions();
+  const { notifications } = useWorkerNotifications();
+  const periods = useWorkerPeriods();
+  const sheets = periods.data?.timesheets ?? [];
+  const returned = sheets.find((sheet) => sheet.status === "rejected");
+  const due = sheets.find(
+    (sheet) =>
+      sheet.status === "draft" && sheet.period_end < easternDateString(new Date()) && sheet.entries?.length,
   );
+  const reminder = returned
+    ? { title: "Timesheet sent back · " + returned.period_start + " – " + returned.period_end }
+    : due
+      ? { title: "Timesheet due · " + due.period_start + " – " + due.period_end }
+      : notifications.find(
+          (item) => !item.is_read && /timesheet/i.test((item.type ?? "") + " " + (item.title ?? "")),
+        );
+  const work = scheduledWork(weekSchedule);
+  const { start, end } = getCurrentWeekBounds();
+  const week = work.filter(
+    (s) => s.workDate >= easternDateString(start) && s.workDate <= easternDateString(end),
+  );
+  const summary = weeklyEarnings(weekLogs ?? [], week);
+  const scheduleRows = buildWeeklyScheduleRows(appointment, selectedSlot, work);
+  const announcements = mapNotesToAnnouncements(notes);
+  const scheduledDates = new Set(scheduledWork(calendar).map((shift) => shift.workDate));
+  if (!calendar)
+    for (const date of scheduledAttendanceDates(appointment, selectedSlot)) scheduledDates.add(date);
   const attendanceSummary = getAttendanceDaySummary(
     recentAttendance,
     new Date(),
     attendanceMonth || undefined,
-    scheduledDates
+    scheduledDates,
+    scheduledWork(calendar),
   );
   const ptoItems = getPtoBalancePlaceholders();
+  const timeOff = weekSchedule?.timeOff ?? [];
+  const upcomingLeave = timeOff
+    .filter((item) => item.status === "approved" && item.endDate >= easternDateString(new Date()))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
   const displayName = userName.trim() || "there";
 
   return (
     <div className={`${WORKER_PORTAL_PAGE_PAD_CLASS} space-y-4`}>
       <header>
-        <h1 className="font-[Inter,sans-serif] text-[20px] font-semibold leading-7 text-[#111827] max-[319px]:text-[18px] sm:text-[28px] sm:leading-9">
+        <h1 className="font-semibold text-[#111827]" style={WORKER_SCHEDULE_TITLE_STYLE}>
           {getGreeting()}, {displayName}!
         </h1>
-        <p className="mt-1 font-[Inter,sans-serif] text-[14px] font-normal leading-5 text-[#6B7280] sm:text-[16px] sm:leading-6">
+        <p className="mt-1 text-[14px] font-normal leading-5 text-[#6B7280] sm:text-[16px] sm:leading-6">
           Here&apos;s what&apos;s happening with your work today.
         </p>
       </header>
 
-      <div className="grid w-full min-w-0 gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))]">
+      {reminder && (
+        <Link
+          href={applicationPath(TIME_TRACKING_HREF + "?tab=timesheets")}
+          className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900"
+        >
+          {reminder.title || "Review your timesheet"} · View timesheets →
+        </Link>
+      )}
+      {credentialNotice && (
+        <Link
+          href={applicationPath("/application/applicant-dashboard/licenses")}
+          className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-900"
+        >
+          {credentialNotice} · Review credentials →
+        </Link>
+      )}
+      <div className="grid w-full min-w-0 grid-cols-1 gap-3 @min-[520px]/worker:grid-cols-2 @min-[1150px]/worker:grid-cols-4">
         {QUICK_ACTIONS.map((action) => (
           <Link
             key={action.id}
-            href={action.href}
+            href={applicationPath(action.href)}
             className={`${CARD_CLASS} flex min-h-[84px] items-center gap-3 px-4 py-3.5 transition hover:bg-[#F9FAFB]`}
           >
             <span
@@ -251,10 +294,14 @@ export function WorkerDashboardOverview({
               <action.Icon className="h-5 w-5" strokeWidth={1.75} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block font-[Inter,sans-serif] text-[14px] font-semibold leading-5 text-[#111827]">
-                {action.label}
+              <span className="block text-[14px] font-semibold leading-5 text-[#111827]">
+                {action.id === "clock" && active
+                  ? active.break_started_at
+                    ? "On break"
+                    : "On the clock"
+                  : action.label}
               </span>
-              <span className="mt-0.5 block font-[Inter,sans-serif] text-[12px] leading-4 text-[#6B7280]">
+              <span className="mt-0.5 block text-[12px] leading-4 text-[#6B7280]">
                 {action.subtitle}
               </span>
             </span>
@@ -263,47 +310,53 @@ export function WorkerDashboardOverview({
         ))}
       </div>
 
-      <div className="grid w-full min-w-0 items-stretch gap-3.5 lg:grid-cols-2">
+      <div className="grid w-full min-w-0 items-stretch gap-3.5 @min-[940px]/worker:grid-cols-2">
         <WorkerCardShell
           title="Upcoming Schedule"
           action={
-            <Link href={SCHEDULE_HREF} className={VIEW_ALL_CLASS}>
+            <Link href={applicationPath(SCHEDULE_HREF)} className={VIEW_ALL_CLASS}>
               View All
             </Link>
           }
         >
-          <ul className="flex flex-1 flex-col gap-2.5">
-            {scheduleRows.map((row, index) => {
-              const tone = SCHEDULE_DATE_TONES[index % SCHEDULE_DATE_TONES.length];
-              const hasShift = row.status !== "none";
-              return (
-                <li key={row.id} className="flex min-w-0 items-center gap-3">
-                  <div
-                    className="flex h-[54px] w-[54px] shrink-0 flex-col items-center justify-center rounded-xl"
-                    style={{ backgroundColor: tone.bg, color: tone.text }}
-                  >
-                    <span className="font-[Inter,sans-serif] text-[11px] font-semibold leading-3">
-                      {row.weekdayLabel}
-                    </span>
-                    <span className="mt-0.5 font-[Inter,sans-serif] text-[12px] font-semibold leading-4">
-                      {row.dateLabel.replace(/^([A-Za-z]+)\s/, "$1 ")}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-[Inter,sans-serif] text-[14px] font-semibold leading-5 text-[#111827]">
-                      {hasShift ? row.timeRange : "No shift scheduled"}
-                    </p>
-                    <p className="mt-0.5 truncate font-[Inter,sans-serif] text-[12px] leading-4 text-[#6B7280]">
-                      {hasShift ? row.location : "—"}
-                    </p>
-                  </div>
-                  <div className="shrink-0">
-                    <ScheduleStatusBadge hasShift={hasShift} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          {loadingWeek ? (
+            <p role="status">Loading schedule…</p>
+          ) : !weekSchedule && !appointment ? (
+            <p className="text-sm text-slate-500">Schedule unavailable.</p>
+          ) : (
+            <ul className="flex flex-1 flex-col gap-2.5">
+              {scheduleRows.map((row, index) => {
+                const tone = SCHEDULE_DATE_TONES[index % SCHEDULE_DATE_TONES.length];
+                const hasShift = row.status !== "none";
+                return (
+                  <li key={row.id} className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div
+                      className="flex h-[54px] w-[54px] shrink-0 flex-col items-center justify-center rounded-xl"
+                      style={{ backgroundColor: tone.bg, color: tone.text }}
+                    >
+                      <span className="text-[11px] leading-3">
+                        {row.weekdayLabel}
+                      </span>
+                      <span className="mt-0.5 text-[12px] font-semibold leading-4">
+                        {row.dateLabel.replace(/^([A-Za-z]+)\s/, "$1 ")}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1 basis-24">
+                      <p className="break-words text-[14px] font-semibold leading-5 text-[#111827]">
+                        {hasShift ? row.timeRange : "No shift scheduled"}
+                      </p>
+                      <p className="mt-0.5 break-words text-[12px] leading-4 text-[#6B7280]">
+                        {hasShift ? row.location : "—"}
+                      </p>
+                    </div>
+                    <div className="shrink-0">
+                      <ScheduleStatusBadge hasShift={hasShift} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </WorkerCardShell>
 
         <WorkerCardShell
@@ -314,7 +367,7 @@ export function WorkerDashboardOverview({
               <select
                 value={attendanceMonth}
                 onChange={(event) => setAttendanceMonth(event.target.value)}
-                className="appearance-none rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-3 pr-8 font-[Inter,sans-serif] text-[13px] font-medium text-[#374151] outline-none focus:border-[#93C5FD]"
+                className="appearance-none rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-3 pr-8 text-[13px] font-medium text-[#374151] outline-none focus:border-[#93C5FD]"
               >
                 {monthOptions.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -329,49 +382,96 @@ export function WorkerDashboardOverview({
             </label>
           }
         >
-          <div className="flex flex-1 flex-col items-center justify-center gap-6 sm:flex-row sm:justify-between">
-            <AttendanceDonut pct={attendanceSummary.pct} />
-            <dl className="grid w-full min-w-0 grid-cols-1 gap-4 sm:max-w-[200px]">
-              <div>
-                <dd className="font-[Inter,sans-serif] text-[22px] font-semibold leading-7 text-[#111827]">
-                  {attendanceSummary.daysPresent} / {attendanceSummary.expectedDays || "—"}
-                </dd>
-                <dt className="mt-1 font-[Inter,sans-serif] text-[13px] leading-4 text-[#6B7280]">
-                  Days Present
-                </dt>
-              </div>
-              <div>
-                <dd className="font-[Inter,sans-serif] text-[22px] font-semibold leading-7 text-[#111827]">
-                  {attendanceSummary.daysLate}
-                </dd>
-                <dt className="mt-1 font-[Inter,sans-serif] text-[13px] leading-4 text-[#6B7280]">
-                  Late
-                </dt>
-              </div>
-              <div>
-                <dd className="font-[Inter,sans-serif] text-[22px] font-semibold leading-7 text-[#111827]">
-                  {attendanceSummary.daysAbsent}
-                </dd>
-                <dt className="mt-1 font-[Inter,sans-serif] text-[13px] leading-4 text-[#6B7280]">
-                  Absent
-                </dt>
-              </div>
-            </dl>
-          </div>
+          {loadingAttendance || !attendanceReady || !attendanceSummary.expectedDays ? (
+            <p className="my-auto py-8 text-center text-sm text-slate-500">
+              {loadingAttendance
+                ? "Loading attendance…"
+                : !attendanceReady
+                  ? "Attendance unavailable."
+                  : "No scheduled days in this period."}
+            </p>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-6 @min-[520px]/worker:flex-row @min-[520px]/worker:justify-between">
+              <Link
+                className="hover:underline"
+                href={applicationPath(TIME_TRACKING_HREF + "?tab=attendance")}
+                aria-label="View attendance history"
+              >
+                <AttendanceDonut pct={attendanceSummary.pct} />
+              </Link>
+              <dl className="grid w-full min-w-0 grid-cols-1 gap-4 sm:max-w-[200px]">
+                <div>
+                  <dd className="text-[22px] font-semibold leading-7 text-[#111827]">
+                    {attendanceSummary.daysPresent} / {attendanceSummary.expectedDays || "—"}
+                  </dd>
+                  <dt className="mt-1 text-[13px] leading-4 text-[#6B7280]">
+                    Days Present
+                  </dt>
+                </div>
+                <div>
+                  <dd className="text-[22px] font-semibold leading-7 text-[#111827]">
+                    {attendanceSummary.daysLate}
+                  </dd>
+                  <dt className="mt-1 text-[13px] leading-4 text-[#6B7280]">Late</dt>
+                </div>
+                <div>
+                  <dd className="text-[22px] font-semibold leading-7 text-[#111827]">
+                    {attendanceSummary.daysAbsent}
+                  </dd>
+                  <dt className="mt-1 text-[13px] leading-4 text-[#6B7280]">
+                    Absent
+                  </dt>
+                </div>
+              </dl>
+            </div>
+          )}
         </WorkerCardShell>
       </div>
 
-      <div className="grid w-full min-w-0 items-stretch gap-3.5 lg:grid-cols-2">
+      <div className="grid w-full min-w-0 items-stretch gap-3.5 @min-[940px]/worker:grid-cols-2">
+        <WorkerCardShell
+          title="Hours This Week"
+          action={
+            <Link className={VIEW_ALL_CLASS} href={applicationPath(TIME_TRACKING_HREF + "?tab=timesheets")}>
+              Timesheets
+            </Link>
+          }
+        >
+          <p className="text-2xl font-semibold text-slate-900">
+            {loadingWeek ? "Loading…" : weekLogs ? formatDecimalHours(summary.hours) + " h" : "Unavailable"}
+          </p>
+          <p className="mt-2 text-sm text-slate-500">
+            {weekSchedule
+              ? week.length + " scheduled shift" + (week.length === 1 ? "" : "s")
+              : "Schedule unavailable"}{" "}
+            · Monday to Sunday
+          </p>
+        </WorkerCardShell>
+        <WorkerCardShell title="Earnings estimate">
+          <p className="text-2xl font-semibold text-[color:var(--brand-primary)]">
+            {loadingWeek
+              ? "Loading…"
+              : !weekLogs || !weekSchedule || summary.amount === null
+                ? "Unavailable"
+                : summary.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+          </p>
+          <p className="mt-2 text-xs text-slate-500">
+            {summary.amount === null ? "An hourly rate could not be matched to every shift. " : ""}Based on
+            hours worked this week. Excludes overtime premiums, taxes and deductions.
+          </p>
+        </WorkerCardShell>
+      </div>
+      <div className="grid min-w-0 items-stretch gap-3.5 @min-[940px]/worker:grid-cols-2">
         <WorkerCardShell
           title="PTO Balance"
           action={
-            <Link href={HELP_HREF} className={VIEW_ALL_CLASS}>
+            <Link href={applicationPath(TIME_OFF_HREF)} className={VIEW_ALL_CLASS}>
               View All
             </Link>
           }
         >
           <div className="flex flex-1 flex-col justify-center gap-5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#DBEAFE] text-[#2563EB]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[color:color-mix(in_srgb,var(--brand-primary)_10%,white)] text-[color:var(--brand-primary)]">
               <span className="relative" aria-hidden>
                 <CalendarDays className="h-6 w-6" strokeWidth={1.75} />
                 <Palmtree className="absolute -bottom-1 -right-1 h-3.5 w-3.5" strokeWidth={2} />
@@ -380,17 +480,19 @@ export function WorkerDashboardOverview({
             <div className="grid grid-cols-3 gap-3">
               {ptoItems.map((item) => (
                 <div key={item.id} className="min-w-0">
-                  <p className="font-[Inter,sans-serif] text-[28px] font-semibold leading-8 text-[#111827]">
+                  <p className="text-[28px] font-semibold leading-8 text-[#111827]">
                     {item.valueLabel}
                   </p>
-                  <p className="mt-1 font-[Inter,sans-serif] text-[13px] leading-4 text-[#6B7280]">
+                  <p className="mt-1 text-[13px] leading-4 text-[#6B7280]">
                     {item.label}
                   </p>
                 </div>
               ))}
             </div>
-            <p className="font-[Inter,sans-serif] text-[12px] leading-4 text-[#9CA3AF]">
-              PTO tracking coming soon
+            <p className="text-[12px] leading-4 text-[#9CA3AF]">
+              {upcomingLeave
+                ? "Approved time off · " + upcomingLeave.startDate + " – " + upcomingLeave.endDate
+                : "No balance information is available."}
             </p>
           </div>
         </WorkerCardShell>
@@ -398,12 +500,14 @@ export function WorkerDashboardOverview({
         <WorkerCardShell
           title="Company Announcement"
           action={
-            <Link href={NOTES_HREF} className={VIEW_ALL_CLASS}>
+            <Link href={applicationPath(NOTES_HREF)} className={VIEW_ALL_CLASS}>
               View All
             </Link>
           }
         >
-          {announcements.length === 0 ? (
+          {notesLoading ? (
+            <p role="status">Loading announcements…</p>
+          ) : announcements.length === 0 ? (
             <p className="flex flex-1 items-center justify-center py-8 text-center text-sm text-[#6B7280]">
               No announcements yet.
             </p>
@@ -411,19 +515,19 @@ export function WorkerDashboardOverview({
             <ul className="flex flex-1 flex-col gap-4">
               {announcements.map((item) => (
                 <li key={item.id} className="flex gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#DBEAFE] text-[#2563EB]">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:color-mix(in_srgb,var(--brand-primary)_10%,white)] text-[color:var(--brand-primary)]">
                     <Megaphone className="h-5 w-5" strokeWidth={1.75} aria-hidden />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-[Inter,sans-serif] text-[14px] font-semibold leading-5 text-[#111827]">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="text-[14px] font-semibold leading-5 text-[#111827]">
                         {item.title}
                       </p>
-                      <span className="shrink-0 font-[Inter,sans-serif] text-[12px] leading-4 text-[#6B7280]">
+                      <span className="shrink-0 text-[12px] leading-4 text-[#6B7280]">
                         {item.dateLabel}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 font-[Inter,sans-serif] text-[12px] leading-4 text-[#6B7280]">
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-[#6B7280]">
                       {item.body}
                     </p>
                   </div>
@@ -436,7 +540,3 @@ export function WorkerDashboardOverview({
     </div>
   );
 }
-
-
-
-

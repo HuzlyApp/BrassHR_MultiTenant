@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Calendar, ChevronDown, Download } from "lucide-react";
+import { WorkerPeriods } from "./WorkerTimeViews";
 import { WorkerBrandedIcon } from "./WorkerBrandedIcon";
 import { WORKER_ICONS } from "./worker-icons";
+import { useOptionalApplicantPortalUi } from "./ApplicantPortalUiContext";
 import { useApplicantPortal } from "./ApplicantPortalProvider";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import {
@@ -34,6 +36,8 @@ import {
 } from "./worker-schedule-typography";
 
 type Props = {
+  reviewEnabled?: boolean;
+  workDate?: string | null;
   todayAttendance: AttendanceLog | null;
   recentAttendance: AttendanceLog[];
 };
@@ -86,7 +90,7 @@ function resolvePresetRange(
   preset: RangePreset,
   customStart: string,
   customEnd: string,
-  now = new Date()
+  now = new Date(),
 ): { start: Date; end: Date; label: string } {
   const today = startOfEasternDay(now);
 
@@ -125,7 +129,8 @@ function formatExportTime(iso: string | null | undefined) {
 }
 
 function formatHourMark(date: Date) {
-  return date.toLocaleTimeString("en-US", { timeZone: "America/New_York", 
+  return date.toLocaleTimeString("en-US", {
+    timeZone: "America/New_York",
     hour: "numeric",
     minute: "2-digit",
     hour12: false,
@@ -136,9 +141,7 @@ function parseBreakIntervals(log: AttendanceLog | undefined): BreakInterval[] {
   if (!log?.break_intervals || !Array.isArray(log.break_intervals)) return [];
   return log.break_intervals.filter(
     (item): item is BreakInterval =>
-      Boolean(item) &&
-      typeof item.started_at === "string" &&
-      typeof item.ended_at === "string"
+      Boolean(item) && typeof item.started_at === "string" && typeof item.ended_at === "string",
   );
 }
 
@@ -159,7 +162,7 @@ function buildTimelineWindow(log: AttendanceLog, nowMs: number) {
   const sessionEnd = sessionEndMs(log, nowMs);
   const padMs = 30 * 60 * 1000;
 
-  let startMs = Math.min(defaultStart.getTime(), sessionStart - padMs);
+  const startMs = Math.min(defaultStart.getTime(), sessionStart - padMs);
   let endMs = Math.max(defaultEnd.getTime(), sessionEnd + padMs);
 
   // Keep a usable span for very short sessions.
@@ -189,7 +192,7 @@ function buildTimelineSegments(
   log: AttendanceLog,
   startMs: number,
   endMs: number,
-  nowMs: number
+  nowMs: number,
 ): TimelineSegment[] {
   const sessionStart = new Date(log.clock_in_at).getTime();
   const sessionEnd = sessionEndMs(log, nowMs);
@@ -215,10 +218,7 @@ function buildTimelineSegments(
     Number(log.break_seconds ?? 0) > 0 &&
     sessionEnd > sessionStart
   ) {
-    const breakMs = Math.min(
-      Number(log.break_seconds) * 1000,
-      Math.max(0, sessionEnd - sessionStart)
-    );
+    const breakMs = Math.min(Number(log.break_seconds) * 1000, Math.max(0, sessionEnd - sessionStart));
     if (breakMs > 0) {
       intervals.push({ start: sessionEnd - breakMs, end: sessionEnd });
     }
@@ -360,18 +360,20 @@ function TimesheetSectionHeader() {
   );
 }
 
-export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Props) {
+export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance, reviewEnabled, workDate }: Props) {
   const branding = useTenantBranding();
+  const ui = useOptionalApplicantPortalUi();
   const { authHeaders } = useApplicantPortal();
   const todayIso = useMemo(() => toIsoDateInput(new Date()), []);
   const defaultWeeklyStart = useMemo(
     () => toIsoDateInput(addEasternDays(startOfEasternDay(new Date()), -6)),
-    []
+    [],
   );
 
-  const [preset, setPreset] = useState<RangePreset>("weekly");
-  const [customStart, setCustomStart] = useState(defaultWeeklyStart);
-  const [customEnd, setCustomEnd] = useState(todayIso);
+  const requestedDay = workDate && parseIsoDateInput(workDate) && workDate <= todayIso ? workDate : null;
+  const [preset, setPreset] = useState<RangePreset>(requestedDay ? "custom" : "weekly");
+  const [customStart, setCustomStart] = useState(requestedDay ?? defaultWeeklyStart);
+  const [customEnd, setCustomEnd] = useState(requestedDay ?? todayIso);
   const [logs, setLogs] = useState<AttendanceLog[]>(() => {
     const merged = todayAttendance ? [todayAttendance, ...recentAttendance] : recentAttendance;
     const unique = new Map<string, AttendanceLog>();
@@ -383,7 +385,7 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
 
   const range = useMemo(
     () => resolvePresetRange(preset, customStart, customEnd),
-    [preset, customStart, customEnd]
+    [preset, customStart, customEnd],
   );
   const isReversed = preset === "custom" && customStart > customEnd;
   const isFutureRange = preset === "custom" && customStart > todayIso;
@@ -391,12 +393,11 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
   const startIso = toIsoDateInput(range.start);
   const endIso = toIsoDateInput(range.end);
   const dateRangeLabel = formatDateRangeLabel(range.start, range.end);
-  const presetLabel =
-    RANGE_PRESETS.find((option) => option.value === preset)?.label ?? range.label;
+  const presetLabel = RANGE_PRESETS.find((option) => option.value === preset)?.label ?? range.label;
 
   const legend = useMemo(
     () => [{ label: "Work time", color: branding.primaryHex }, ...LEGEND_STATIC],
-    [branding.primaryHex]
+    [branding.primaryHex],
   );
 
   const loadTimesheets = useCallback(async () => {
@@ -423,17 +424,13 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
       };
       if (!res.ok) throw new Error(payload.error || "Could not load timesheets.");
 
-      const merged = payload.today ? [payload.today, ...(payload.recent ?? [])] : payload.recent ?? [];
+      const merged = payload.today ? [payload.today, ...(payload.recent ?? [])] : (payload.recent ?? []);
       const unique = new Map<string, AttendanceLog>();
       for (const log of merged) {
         if (log.attendance_date < startIso || log.attendance_date > endIso) continue;
         unique.set(log.id, log);
       }
-      setLogs(
-        Array.from(unique.values()).sort((a, b) =>
-          b.attendance_date.localeCompare(a.attendance_date)
-        )
-      );
+      setLogs(Array.from(unique.values()).sort((a, b) => b.attendance_date.localeCompare(a.attendance_date)));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load timesheets.");
     } finally {
@@ -480,7 +477,8 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
 
   return (
     <div className={`${WORKER_PORTAL_PAGE_PAD_CLASS} pb-8`}>
-      <div className={`${WORKER_SCHEDULE_CARD_CLASS} p-5`}>
+      {reviewEnabled && <WorkerPeriods />}
+      <div className={`${WORKER_SCHEDULE_CARD_CLASS} mt-4 p-3 sm:p-5`}>
         <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className={WORKER_SCHEDULE_TITLE_CLASS} style={WORKER_SCHEDULE_TITLE_STYLE}>
@@ -492,7 +490,7 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
           </div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-              <div className="flex min-w-0 flex-1 items-center sm:flex-none">
+              <div className="worker-timesheet-range flex min-w-0 flex-1 items-center sm:flex-none">
                 <label className="relative min-w-0 flex-1 sm:flex-none">
                   <span className="sr-only">Timesheet range</span>
                   <select
@@ -564,13 +562,27 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
         </div>
 
         {rangeError || error ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert">
+          <div
+            className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+            role="alert"
+          >
             {rangeError || error}
           </div>
         ) : null}
 
         <div className={WORKER_SCHEDULE_CARD_CLASS}>
-          <TimesheetSectionHeader />
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-4">
+            <TimesheetSectionHeader />
+            {ui && !rangeError && (
+              <button
+                type="button"
+                className="px-4 py-2 text-sm font-semibold text-[color:var(--brand-primary)] hover:underline"
+                onClick={() => ui.openRecruiterMessages({ from: startIso, to: endIso })}
+              >
+                Message scheduler
+              </button>
+            )}
+          </div>
           {!isReversed && !isFutureRange && (
             <WorkerSubmissions key={startIso + endIso} start={startIso} end={endIso} />
           )}
@@ -591,15 +603,24 @@ export function ApplicantTimesheetsTab({ todayAttendance, recentAttendance }: Pr
 
             <div className="mt-2">
               {loading ? (
-                <div className="py-10 text-center text-[14px] text-[#64748B]" style={WORKER_TIMESHEET_FONT_STYLE}>
+                <div
+                  className="py-10 text-center text-[14px] text-[#64748B]"
+                  style={WORKER_TIMESHEET_FONT_STYLE}
+                >
                   Loading timesheets…
                 </div>
               ) : isReversed ? (
-                <div className="py-10 text-center text-[14px] text-[#DC2626]" style={WORKER_TIMESHEET_FONT_STYLE}>
+                <div
+                  className="py-10 text-center text-[14px] text-[#DC2626]"
+                  style={WORKER_TIMESHEET_FONT_STYLE}
+                >
                   Please choose an end date on or after the start date.
                 </div>
               ) : logs.length === 0 ? (
-                <div className="py-10 text-center text-[14px] text-[#64748B]" style={WORKER_TIMESHEET_FONT_STYLE}>
+                <div
+                  className="py-10 text-center text-[14px] text-[#64748B]"
+                  style={WORKER_TIMESHEET_FONT_STYLE}
+                >
                   {isFutureRange
                     ? "No timesheets recorded for future dates."
                     : "No timesheet records found for this period."}
@@ -633,13 +654,16 @@ function TimesheetRow({
   isPlaceholder?: boolean;
   showDivider?: boolean;
 }) {
-  const nowMs = Date.now();
+  const [nowMs, setNowMs] = useState(Date.now);
+  useEffect(() => {
+    if (log?.status !== "clocked_in") return;
+    const timer = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [log?.status]);
   const clockIn = isPlaceholder ? { time: "---", meridiem: "" } : formatTimeParts(log?.clock_in_at);
   const clockOut = isPlaceholder ? { time: "---", meridiem: "" } : formatTimeParts(log?.clock_out_at);
 
-  const durationLabel = isPlaceholder
-    ? "0h"
-    : formatDurationCompact(workedSeconds(log!, nowMs));
+  const durationLabel = isPlaceholder ? "0h" : formatDurationCompact(workedSeconds(log!, nowMs));
 
   const day = isPlaceholder || !log ? "Today" : dayLabel(log.attendance_date);
   const window = !isPlaceholder && log ? buildTimelineWindow(log, nowMs) : null;
@@ -647,9 +671,7 @@ function TimesheetRow({
     ? buildTimelineMarks(window.startMs, window.endMs)
     : ["9:00", "11:00", "13:00", "15:00", "16:00", "17:00"];
   const segments =
-    !isPlaceholder && log && window
-      ? buildTimelineSegments(log, window.startMs, window.endMs, nowMs)
-      : [];
+    !isPlaceholder && log && window ? buildTimelineSegments(log, window.startMs, window.endMs, nowMs) : [];
 
   const clockInDisplay =
     clockIn.time === "—" || clockIn.time === "---"
@@ -661,10 +683,8 @@ function TimesheetRow({
       : `${clockOut.time}${clockOut.meridiem ? ` ${clockOut.meridiem}` : ""}`.trim();
 
   return (
-    <div
-      className={`py-4 ${showDivider ? "border-t border-dashed border-[#E5E7EB]" : ""}`}
-    >
-      <div className="mb-4 flex items-center justify-between gap-4">
+    <div className={`py-4 ${showDivider ? "border-t border-dashed border-[#E5E7EB]" : ""}`}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
         <span className={WORKER_TIMESHEET_DAY_CLASS} style={WORKER_TIMESHEET_FONT_STYLE}>
           {day}
         </span>

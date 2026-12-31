@@ -26,10 +26,12 @@ function WorkerAccountLayoutInner({ children }: { children: ReactNode }) {
     [pathname, searchParams]
   );
 
+  if (/\/documents\/?$/.test(pathname)) return children;
+
   return <WorkerAccountShell activeTab={activeTab}>{children}</WorkerAccountShell>;
 }
 
-/** Keeps profile header + overview API loaded once across profile / documents / licenses tabs. */
+/** Keeps profile header + overview API loaded once across profile / licenses tabs. */
 export default function WorkerAccountLayout({ children }: { children: ReactNode }) {
   return (
     <Suspense fallback={null}>

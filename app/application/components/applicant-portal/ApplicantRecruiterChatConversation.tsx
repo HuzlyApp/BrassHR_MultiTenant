@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { applicationPath } from "@/lib/tenant/with-tenant";
 import { Bot } from "lucide-react";
 import { formatChatTime, nameInitials } from "@/app/admin_recruiter/messages/chat-ui";
 import { useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
@@ -63,17 +65,26 @@ function senderLabel(message: ApplicantMessage): string {
 }
 
 type Props = {
+  about?: string;
+  workerChat?: boolean;
   messaging: ApplicantPortalMessaging;
   recruiterName: string;
   workerName: string;
 };
 
-export function ApplicantRecruiterChatConversation({ messaging, recruiterName, workerName }: Props) {
+export function ApplicantRecruiterChatConversation({
+  messaging,
+  recruiterName,
+  workerName,
+  about,
+  workerChat,
+}: Props) {
   const branding = useTenantBranding();
   const { profilePhotoUrl, authHeaders } = useApplicantPortal();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [fileError, setFileError] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [ticketModalOpen, setTicketModalOpen] = useState(false);
@@ -183,7 +194,7 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await onSendMessage(selectedFile);
+    await onSendMessage(selectedFile, about);
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
@@ -191,7 +202,7 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
   function openTicketModal(inquiry: string) {
     const description = inquiry.trim();
     setTicketModalDefaults({
-      subject: description ? description.split(/\n+/)[0]?.slice(0, 120) ?? "" : "",
+      subject: description ? (description.split(/\n+/)[0]?.slice(0, 120) ?? "") : "",
       description,
     });
     setTicketModalOpen(true);
@@ -202,7 +213,7 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
       <div className="flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
-          className="flex min-h-[320px] flex-1 flex-col gap-5 overflow-y-auto px-5 py-5"
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-5"
           style={{ backgroundColor: "#FFFFFF" }}
         >
           {messages.length === 0 ? (
@@ -224,7 +235,7 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
                 className={`flex w-fit max-w-[78%] flex-col ${isApplicant ? "ml-auto items-end" : "mr-auto items-start"}`}
               >
                 <div
-                  className={`group relative w-fit max-w-full rounded-2xl px-4 py-3 text-sm leading-6 ${
+                  className={`group relative w-fit max-w-full [overflow-wrap:anywhere] rounded-2xl px-4 py-3 text-sm leading-6 ${
                     message.attachment_path ? "pr-10" : ""
                   }`}
                   style={
@@ -246,7 +257,9 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
                           }
                   }
                 >
-                  {message.body ? <p className="whitespace-pre-wrap wrap-break-word">{message.body}</p> : null}
+                  {message.body ? (
+                    <p className="whitespace-pre-wrap wrap-break-word">{message.body}</p>
+                  ) : null}
                   {buttons.length > 0 ? (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {buttons.map((button) => (
@@ -330,7 +343,23 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
           ) : null}
         </div>
 
-        <form onSubmit={handleSubmit} className="border-t border-[#E8EDF2] bg-white px-5 py-4">
+        <form onSubmit={handleSubmit} className="border-t border-[#E8EDF2] bg-white p-2 sm:px-5 sm:py-4">
+          {about && (
+            <Link
+              href={applicationPath(
+                "/application/applicant-dashboard/schedule?" +
+                  (about.startsWith("Shift") ? "view=calendar" : "tab=timesheets"),
+              )}
+              className="mb-2 block rounded-lg bg-[color:color-mix(in_srgb,var(--brand-primary)_10%,white)] p-2 text-xs font-semibold text-[color:var(--brand-primary)]"
+            >
+              About · {about} →
+            </Link>
+          )}
+          {fileError && (
+            <p role="alert" className="mb-2 text-xs text-red-700">
+              {fileError}
+            </p>
+          )}
           {recruiterDirectHint ? (
             <p className="mb-2 rounded-lg bg-[#EFF6FF] px-3 py-2 text-xs text-[#1D4ED8]">
               You can send this question directly to your recruiter here.
@@ -359,7 +388,7 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
               onChange={(event) => setMessageBody(event.target.value)}
               placeholder="Write a message"
               rows={1}
-              className="h-[54px] min-h-[54px] flex-1 resize-none border-0 bg-transparent py-[4px] text-sm leading-5 text-[#0F172A] outline-none placeholder:text-[#94A3B8]"
+              className="h-[54px] min-h-[54px] min-w-0 flex-1 resize-none border-0 bg-transparent py-[4px] text-sm leading-5 text-[#0F172A] outline-none placeholder:text-[#94A3B8]"
             />
             <div className="flex shrink-0 items-center gap-2">
               <button
@@ -368,7 +397,14 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
                 className="inline-flex h-6 w-6 items-center justify-center transition hover:opacity-80"
                 onClick={() => fileInputRef.current?.click()}
               >
-                <Image src={CHAT_ATTACH_ICON} alt="" width={24} height={24} className="h-6 w-6 shrink-0" aria-hidden />
+                <Image
+                  src={CHAT_ATTACH_ICON}
+                  alt=""
+                  width={24}
+                  height={24}
+                  className="h-6 w-6 shrink-0"
+                  aria-hidden
+                />
               </button>
               <ChatEmojiPicker onSelect={(emoji) => setMessageBody(messageBody + emoji)} />
               <button
@@ -381,7 +417,14 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
                     "linear-gradient(135deg, var(--brand-gradient-from) 0%, var(--brand-gradient-to) 100%)",
                 }}
               >
-                <Image src={CHAT_SEND_ICON} alt="" width={16} height={16} className="h-4 w-4 shrink-0" aria-hidden />
+                <Image
+                  src={CHAT_SEND_ICON}
+                  alt=""
+                  width={16}
+                  height={16}
+                  className="h-4 w-4 shrink-0"
+                  aria-hidden
+                />
               </button>
             </div>
           </div>
@@ -390,7 +433,17 @@ export function ApplicantRecruiterChatConversation({ messaging, recruiterName, w
             type="file"
             className="hidden"
             accept="image/*,.pdf,.doc,.docx,.txt"
-            onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (workerChat && file && file.size > 512 * 1024) {
+                setFileError("Choose a file up to 0.5 MB.");
+                event.target.value = "";
+                setSelectedFile(null);
+              } else {
+                setFileError("");
+                setSelectedFile(file ?? null);
+              }
+            }}
           />
         </form>
       </div>
@@ -466,7 +519,7 @@ function AuthenticatedChatImage({ message }: { message: ApplicantMessage }) {
     <img
       src={imageUrl}
       alt={message.attachment_name ?? "Image attachment"}
-      className="max-h-[180px] max-w-[240px] object-cover"
+      className="max-h-[180px] max-w-[min(240px,100%)] object-cover"
     />
   );
 }

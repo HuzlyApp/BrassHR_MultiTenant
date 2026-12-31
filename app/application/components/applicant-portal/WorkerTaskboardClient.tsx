@@ -121,7 +121,7 @@ export function WorkerTaskboardClient() {
 
   return (
     <div className={`${WORKER_PORTAL_PAGE_PAD_CLASS} pb-8`}>
-      <div className={`${WORKER_SCHEDULE_CARD_CLASS} p-5 sm:p-6`}>
+      <div className={`${WORKER_SCHEDULE_CARD_CLASS} p-3 sm:p-6`}>
         <div className="mb-5">
           <h1 className={WORKER_SCHEDULE_TITLE_CLASS} style={WORKER_SCHEDULE_TITLE_STYLE}>
             Taskboard
@@ -135,147 +135,154 @@ export function WorkerTaskboardClient() {
         {error ? <p role="alert" className="mb-4 text-sm text-red-700">{error}</p> : null}
         {journey?.workflowProgress ? <p className="mb-4 text-sm">Onboarding Workflow Progress: {journey.workflowProgress.percent}% complete ({journey.workflowProgress.complete} of {journey.workflowProgress.total} steps). The tasks below are assigned to you.</p> : null}
 
-        <div className="mb-5 flex flex-wrap gap-2">
-          {STATUS_FILTERS.map((item) => {
-            const active = filter === item.id;
-            const count = counts[item.id];
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setFilter(item.id);
-                  setPage(1);
-                }}
-                className={`inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold transition ${
-                  active
-                    ? "bg-[#012352] text-white"
-                    : "border border-[#E5E7EB] bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
-                }`}
-              >
-                {item.label} ({count})
-              </button>
-            );
-          })}
-        </div>
+        {!loading && !error && (
+          <>
+            <div className="mb-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              {STATUS_FILTERS.map((item) => {
+                const active = filter === item.id;
+                const count = counts[item.id];
+                return (
+                  <button
+                    key={item.id}
+                    aria-pressed={active}
+                    type="button"
+                    onClick={() => {
+                      setFilter(item.id);
+                      setPage(1);
+                    }}
+                    className={`inline-flex min-h-11 flex-wrap items-center justify-center gap-x-1 rounded-xl px-1 py-1 text-xs sm:min-h-9 sm:rounded-full sm:px-4 sm:text-sm font-semibold transition ${
+                      active
+                        ? "bg-[#012352] text-white"
+                        : "border border-[#E5E7EB] bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+                    }`}
+                  >
+                    <span>{item.label}</span> <span>({count})</span>
+                  </button>
+                );
+              })}
+            </div>
 
-        <div className="overflow-hidden rounded-[12px] border border-[#E5E7EB]">
-          <div className="overflow-x-auto">
-            <table className="min-w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-[#E5E7EB] bg-[#F9FAFB] text-[12px] font-semibold uppercase tracking-wide text-[#6B7280]">
-                  <th className="whitespace-nowrap px-4 py-3">#</th>
-                  <th className="min-w-[220px] px-4 py-3">Tasks</th>
-                  <th className="whitespace-nowrap px-4 py-3">Due</th>
-                  <th className="min-w-[200px] px-4 py-3">Assigned by</th>
-                  <th className="whitespace-nowrap px-4 py-3">Status</th>
-                  <th className="whitespace-nowrap px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-sm text-[#6B7280]">
-                      No tasks in this filter.
-                    </td>
-                  </tr>
-                ) : (
-                  pageRows.map((task) => {
-                    const badge = STATUS_BADGE[task.status];
-                    const isCompleted = task.status === "completed";
-                    const isInProgress = task.status === "in_progress";
-                    return (
-                      <tr key={task.id} className="border-b border-[#E5E7EB] last:border-b-0">
-                        <td className="whitespace-nowrap px-4 py-4 text-sm font-medium text-[#0F172A]">
-                          {task.code}
-                        </td>
-                        <td className="px-4 py-4 text-sm font-medium text-[#0F172A]">{task.title}</td>
-                        <td className="whitespace-nowrap px-4 py-4 text-sm text-[#374151]">
-                          {task.dueLabel}
-                        </td>
-                        <td className="px-4 py-4">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${task.assignedBy.avatarTone}`}
-                              aria-hidden
-                            >
-                              {task.assignedBy.initials}
-                            </span>
-                            <p className="min-w-0 truncate text-sm text-[#0F172A]">
-                              <span className="font-medium">{task.assignedBy.name}</span>
-                              <span className="text-[#6B7280]"> • {task.assignedBy.department}</span>
-                            </p>
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-4">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-right">
-                          <button
-                            type="button"
-                            disabled={isCompleted || !task.href}
-                            onClick={() => {
-                              if (!task.href) return;
-                              if (journey?.applicantId) setScopedApplicantId(journey.applicantId);
-                              window.location.assign(task.href);
-                            }}
-                            className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
-                              isCompleted
-                                ? "cursor-not-allowed bg-[#E5E7EB] text-[#9CA3AF]"
-                                : "bg-[#012352] text-white hover:brightness-110"
-                            }`}
-                          >
-                            {isCompleted ? (
-                              <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden />
-                            ) : isInProgress ? (
-                              <Square className="h-3.5 w-3.5 fill-current" aria-hidden />
-                            ) : (
-                              <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
-                            )}
-                            {isCompleted ? "Completed" : !task.href ? "Awaiting review" : isInProgress ? "Continue task" : "Start Task"}
-                          </button>
+            <div className="overflow-hidden rounded-[12px] border border-[#E5E7EB]">
+              <div className="overflow-x-auto">
+                <table className="worker-tasks min-w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-[#E5E7EB] bg-[#F9FAFB] text-[12px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                      <th className="whitespace-nowrap px-4 py-3">#</th>
+                      <th className="min-w-[220px] px-4 py-3">Tasks</th>
+                      <th className="whitespace-nowrap px-4 py-3">Due</th>
+                      <th className="min-w-[200px] px-4 py-3">Assigned by</th>
+                      <th className="whitespace-nowrap px-4 py-3">Status</th>
+                      <th className="whitespace-nowrap px-4 py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-10 text-center text-sm text-[#6B7280]">
+                          No tasks in this filter.
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="flex flex-col gap-3 border-t border-[#E5E7EB] bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-[#64748B]">
-              Showing{" "}
-              <span className="font-semibold text-[#0F172A]">
-                {filtered.length === 0 ? "0" : `${pageStart}-${pageEnd}`}
-              </span>{" "}
-              of <span className="font-semibold text-[#0F172A]">{filtered.length}</span> results
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                <span>Show</span>
-                <ListPaginationShowLabel
-                  pageSize={pageSize}
-                  options={PAGE_SIZE_OPTIONS}
-                  onPageSizeChange={(size) => {
-                    setPageSize(size);
-                    setPage(1);
-                  }}
-                />
+                    ) : (
+                      pageRows.map((task) => {
+                        const badge = STATUS_BADGE[task.status];
+                        const isCompleted = task.status === "completed";
+                        const isInProgress = task.status === "in_progress";
+                        return (
+                          <tr key={task.id} className="border-b border-[#E5E7EB] last:border-b-0">
+                            <td className="whitespace-nowrap px-4 py-4 text-sm font-medium text-[#0F172A]">
+                              {task.code}
+                            </td>
+                            <td className="px-4 py-4 text-sm font-medium text-[#0F172A]">{task.title}</td>
+                            <td className="whitespace-nowrap px-4 py-4 text-sm text-[#374151]">
+                              <span className="worker-task-caption hidden">Due </span>{task.dueLabel}
+                            </td>
+                            <td className="px-4 py-4">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span
+                                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${task.assignedBy.avatarTone}`}
+                                  aria-hidden
+                                >
+                                  {task.assignedBy.initials}
+                                </span>
+                                <p className="min-w-0 truncate text-sm text-[#0F172A]">
+                                  <span className="worker-task-caption hidden">Assigned by </span><span className="font-medium">{task.assignedBy.name}</span>
+                                  <span className="text-[#6B7280]"> • {task.assignedBy.department}</span>
+                                </p>
+                              </div>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${badge.className}`}
+                              >
+                                {badge.label}
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4 text-right">
+                              <button
+                                type="button"
+                                disabled={isCompleted || !task.href}
+                                onClick={() => {
+                                  if (!task.href) return;
+                                  if (journey?.applicantId) setScopedApplicantId(journey.applicantId);
+                                  window.location.assign(task.href);
+                                }}
+                                className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+                                  isCompleted
+                                    ? "cursor-not-allowed bg-[#E5E7EB] text-[#9CA3AF]"
+                                    : "bg-[#012352] text-white hover:brightness-110"
+                                }`}
+                              >
+                                {isCompleted ? (
+                                  <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden />
+                                ) : isInProgress ? (
+                                  <Square className="h-3.5 w-3.5 fill-current" aria-hidden />
+                                ) : (
+                                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
+                                )}
+                                {isCompleted ? "Completed" : !task.href ? "Awaiting review" : isInProgress ? "Continue task" : "Start Task"}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
-              <ListPaginationControls
-                currentPage={safePage}
-                totalPages={totalPages}
-                onPageChange={setPage}
-                activeStyle={{ backgroundColor: "#012352", borderColor: "#012352" }}
-              />
+
+              {filtered.length > 0 && (
+                <div className="flex flex-wrap gap-3 border-t border-[#E5E7EB] bg-white px-2 py-3 items-center justify-center sm:justify-between sm:px-4">
+                  <p className="text-sm text-[#64748B]">
+                    Showing{" "}
+                    <span className="font-semibold text-[#0F172A]">
+                      {`${pageStart}-${pageEnd}`}
+                    </span>{" "}
+                    of <span className="font-semibold text-[#0F172A]">{filtered.length}</span> results
+                  </p>
+                  <div className="flex min-w-0 flex-wrap items-center justify-center gap-3">
+                    <div className="flex items-center gap-2 text-sm text-[#64748B]">
+                      <ListPaginationShowLabel
+                        pageSize={pageSize}
+                        options={PAGE_SIZE_OPTIONS}
+                        onPageSizeChange={(size) => {
+                          setPageSize(size);
+                          setPage(1);
+                        }}
+                      />
+                    </div>
+                    <ListPaginationControls
+                      className="max-w-full overflow-x-auto"
+                      currentPage={safePage}
+                      totalPages={totalPages}
+                      onPageChange={setPage}
+                      activeStyle={{ backgroundColor: "#012352", borderColor: "#012352" }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        </div>
+          </>
+        )}
       </div>
     </div>
   );

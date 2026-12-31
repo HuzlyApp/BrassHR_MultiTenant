@@ -18,26 +18,37 @@ export async function GET(req: NextRequest) {
     const auth = await requireApprovedApplicant(req);
     if (auth instanceof NextResponse) return auth;
 
-    const { data, error } = await auth.supabase
-      .from("notifications")
-      .select("id, title, body, type, link, is_read, sent_at")
-      .eq("tenant_id", auth.applicant.tenant_id)
-      .eq("user_id", auth.user.id)
-      .order("sent_at", { ascending: false })
-      .limit(20);
-    if (error) throw error;
-
-    const { count, error: countError } = await auth.supabase
-      .from("notifications")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", auth.applicant.tenant_id)
-      .eq("user_id", auth.user.id)
-      .eq("is_read", false);
-    if (countError) throw countError;
-
+    const offset = Number(req.nextUrl.searchParams.get("offset") ?? 0);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) {
+      return NextResponse.json({ error: "Invalid notification offset." }, { status: 400 });
+    }
+    const pageSize = 20;
+    const unread = () =>
+      auth.supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", auth.applicant.tenant_id)
+        .eq("user_id", auth.user.id)
+        .eq("is_read", false);
+    const [page, all, messages] = await Promise.all([
+      auth.supabase
+        .from("notifications")
+        .select("id, title, body, type, link, is_read, sent_at")
+        .eq("tenant_id", auth.applicant.tenant_id)
+        .eq("user_id", auth.user.id)
+        .order("sent_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + pageSize),
+      unread(),
+      unread().in("type", ["message", "direct_message", "group_message"]),
+    ]);
+    if (page.error || all.error || messages.error) throw page.error ?? all.error ?? messages.error;
+    const rows = (page.data ?? []) as WorkerNotification[];
     return NextResponse.json({
-      notifications: (data as WorkerNotification[] | null) ?? [],
-      unreadNotifications: Math.max(0, count ?? 0),
+      notifications: rows.slice(0, pageSize),
+      hasMore: rows.length > pageSize,
+      unreadMessages: messages.count ?? 0,
+      unreadNotifications: all.count ?? 0,
     });
   } catch (err) {
     console.error("[applicant-portal/notifications:get]", err);
@@ -67,7 +78,7 @@ export async function PATCH(req: NextRequest) {
         .update({ is_read: true })
         .eq("id", notificationId)
         .eq("tenant_id", auth.applicant.tenant_id)
-      .eq("user_id", auth.user.id)
+        .eq("user_id", auth.user.id)
         .eq("is_read", false)
         .select("id")
         .maybeSingle();
@@ -87,7 +98,7 @@ export async function PATCH(req: NextRequest) {
         .delete()
         .eq("id", notificationId)
         .eq("tenant_id", auth.applicant.tenant_id)
-      .eq("user_id", auth.user.id);
+        .eq("user_id", auth.user.id);
       if (error) throw error;
 
       return NextResponse.json({ ok: true });
@@ -98,7 +109,7 @@ export async function PATCH(req: NextRequest) {
         .from("notifications")
         .update({ is_read: true })
         .eq("tenant_id", auth.applicant.tenant_id)
-      .eq("user_id", auth.user.id)
+        .eq("user_id", auth.user.id)
         .eq("is_read", false);
       if (error) throw error;
 
@@ -110,7 +121,7 @@ export async function PATCH(req: NextRequest) {
         .from("notifications")
         .delete()
         .eq("tenant_id", auth.applicant.tenant_id)
-      .eq("user_id", auth.user.id);
+        .eq("user_id", auth.user.id);
       if (error) throw error;
 
       return NextResponse.json({ ok: true });

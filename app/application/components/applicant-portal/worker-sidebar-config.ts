@@ -10,7 +10,7 @@ export type WorkerSidebarLink = {
   /** When set on schedule routes, only active for that view (?view=calendar vs attendance default). */
   scheduleView?: "calendar" | "attendance";
   /** When set, only active for that schedule page tab (?tab=timesheets). */
-  scheduleTab?: "schedule" | "timesheets" | "notes";
+  scheduleTab?: "schedule" | "timesheets" | "notes" | "attendance" | "corrections";
   /** When set on profile routes, only active for that account tab (?tab=personal|applications). */
   accountTab?: "personal" | "applications";
 };
@@ -22,8 +22,6 @@ export type WorkerSidebarSection = {
   matchPrefixes: string[];
   matchExact?: boolean;
   disabled?: boolean;
-  /** Keep menu visible but do not navigate (e.g. Dashboard — home only via logo / login). */
-  preventNavigation?: boolean;
   action?: "messages";
   children?: WorkerSidebarLink[];
 };
@@ -77,6 +75,8 @@ const TIME_CHILDREN: WorkerSidebarLink[] = [
     matchPrefixes: SCHEDULE_ACTIVE_PREFIXES,
     scheduleTab: "timesheets",
   },
+  {label:"Corrections",href:SCHEDULE_HOME+"?tab=corrections",matchPrefixes:[SCHEDULE_HOME],scheduleTab:"corrections"},
+  {label:"Attendance",href:SCHEDULE_HOME+"?tab=attendance",matchPrefixes:[SCHEDULE_HOME],scheduleTab:"attendance"},
 ];
 
 /** Figma worker Pay menu — Payslips + Earnings. Hidden for now. */
@@ -103,12 +103,10 @@ const TIME_CHILDREN: WorkerSidebarLink[] = [
 export const WORKER_SIDEBAR_SECTIONS: WorkerSidebarSection[] = [
   {
     label: "Dashboard",
-    // Home content is only via company logo / login (`/application/home`).
-    // Do not mark active on home — this item is display-only (no navigation).
     href: WORKER_HOME,
     iconType: ICON.dashboard,
-    matchPrefixes: [],
-    preventNavigation: true,
+    matchPrefixes: [WORKER_HOME, PORTAL_HOME],
+    matchExact: true,
   },
   {
     label: "Schedule",
@@ -133,6 +131,24 @@ export const WORKER_SIDEBAR_SECTIONS: WorkerSidebarSection[] = [
   //   matchPrefixes: PAY_ACTIVE_PREFIXES,
   //   children: PAY_CHILDREN,
   // }, // Hidden for now — keep for future use.
+  {
+    label: "Documents",
+    href: PORTAL_HOME + "/documents",
+    iconType:"Legal Documents",
+    matchPrefixes:[PORTAL_HOME+"/documents", PORTAL_HOME+"/licenses"],
+  },
+  {
+    label:"Messages",
+    href:PORTAL_HOME+"/group-chat?tab=recruiter",
+    iconType:"Chat",
+    matchPrefixes:[PORTAL_HOME+"/group-chat"],
+  },
+  {
+    label:"Notifications & Announcements",
+    href:PORTAL_HOME+"/notifications",
+    iconType:"Notifications",
+    matchPrefixes:[PORTAL_HOME+"/notifications"],
+  },
   {
     label: "Taskboard",
     href: TASKBOARD_HOME,

@@ -1,16 +1,8 @@
 "use client";
+import { WorkerNotificationsProvider } from "./WorkerNotifications";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  TenantBrandingProvider,
-  useTenantBranding,
-} from "@/app/components/tenant/TenantBrandingContext";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { TenantBrandingProvider, useTenantBranding } from "@/app/components/tenant/TenantBrandingContext";
 import { ApplicantPortalShell } from "@/app/application/components/applicant-portal/ApplicantPortalShell";
 import {
   useApplicantPortalAuthHeaders,
@@ -36,7 +28,7 @@ export type ApplicantPortalMessaging = {
   aiTyping: boolean;
   recruiterDirectHint: boolean;
   lastInquiry: string;
-  onSendMessage: (file?: File | null) => Promise<void>;
+  onSendMessage: (file?: File | null, about?: string) => Promise<void>;
   onContactRecruiter: () => void;
   onSupportTicketCreated: (payload: { ticketId?: string; chatMessage?: ApplicantMessage }) => void;
 };
@@ -109,10 +101,10 @@ function ApplicantPortalLayoutInner({ children }: { children: ReactNode }) {
     void loadMessages();
   }, [loadMessages, loading, session]);
 
-  async function onSendMessage(file?: File | null) {
+  async function onSendMessage(file?: File | null, about?: string) {
     setPageError(null);
     try {
-      await handleSendMessage(file);
+      await handleSendMessage(file, about);
     } catch (err) {
       setPageError(err instanceof Error ? err.message : "Could not send message.");
     }
@@ -180,15 +172,21 @@ function ApplicantPortalLayoutInner({ children }: { children: ReactNode }) {
       }}
     >
       <TenantBrandingProvider branding={branding}>
-        <ApplicantPortalShell session={session}>
-          {pageError || error ? (
-            <div className="mx-4 mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 min-[1000px]:mx-8">
-              {pageError || error}
-            </div>
-          ) : null}
+        <WorkerNotificationsProvider
+          key={[session?.applicant.tenantId, session?.applicant.id].join(":")}
+          authHeaders={authHeaders}
+          enabled={!!session && sessionReady}
+        >
+          <ApplicantPortalShell session={session}>
+            {pageError || error ? (
+              <div className="mx-4 mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 min-[1000px]:mx-8">
+                {pageError || error}
+              </div>
+            ) : null}
 
-          {showSessionLoader ? null : children}
-        </ApplicantPortalShell>
+            {showSessionLoader ? null : children}
+          </ApplicantPortalShell>
+        </WorkerNotificationsProvider>
       </TenantBrandingProvider>
     </ApplicantPortalContext.Provider>
   );

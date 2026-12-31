@@ -20,6 +20,11 @@ function database(profile: unknown = { tenant_id: "tenant-a", is_active: true },
   return filters;
 }
 describe("worker request identity and tenant scope", () => {
+  it("never returns a staff-wide collection to a personal portal request", async () => {
+    mocks.auth.mockResolvedValue({role:"admin",godAdmin:true});
+    await expect(requireWorkerRequestContext(new Request("https://example.test/api/v1/timesheets?scope=me"))).rejects.toMatchObject({code:"FORBIDDEN"});
+    expect(mocks.staff).not.toHaveBeenCalled();
+  });
   it("can reuse identity resolution for timesheets without requiring scheduling features", async () => {
     database();mocks.features.mockResolvedValue({edition:"smb",features:{timesheets:true}});
     expect(await requireWorkerRequestContext(new Request("https://example.test/api/v1/timesheets"),false,false))

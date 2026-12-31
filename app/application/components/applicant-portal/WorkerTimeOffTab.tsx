@@ -100,7 +100,7 @@ export function WorkerTimeOffTab({
         <button
           type="button"
           onClick={onOpenRequestModal}
-          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#012352] px-4 text-xs font-semibold text-white hover:brightness-110"
+          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[color:var(--brand-secondary)] px-4 text-xs font-semibold text-white hover:brightness-110"
         >
           <Plus className="h-4 w-4" aria-hidden />
           Request time off
@@ -126,9 +126,9 @@ export function WorkerTimeOffTab({
                 pendingOrRejected.map((req) => (
                   <div
                     key={req.id}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[#E2E8F0] p-3"
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[#E2E8F0] p-3"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1 basis-40 break-words">
                       <div className="flex flex-wrap items-center gap-2">
                         <b className="text-xs text-[#0F172A]">{req.off_type || "Time off"}</b>
                         <span className="text-xs text-[#475569]">
@@ -178,9 +178,9 @@ export function WorkerTimeOffTab({
                 mergedApproved.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[#D1FAE5] bg-[#ECFDF5]/40 p-3"
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[#D1FAE5] bg-[#ECFDF5]/40 p-3"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1 basis-40 break-words">
                       <div className="flex flex-wrap items-center gap-2">
                         <b className="text-xs text-[#0F172A]">{item.offType}</b>
                         <span className="text-xs text-[#334155]">

@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 type ApplicantPortalUiContextValue = {
-  openRecruiterMessages: () => void;
+  openRecruiterMessages: (about?: {shift:string;start:string}|{from:string;to:string}) => void;
 };
 
 const ApplicantPortalUiContext = createContext<ApplicantPortalUiContextValue | null>(null);
@@ -12,7 +12,7 @@ export function ApplicantPortalUiProvider({
   openRecruiterMessages,
   children,
 }: {
-  openRecruiterMessages: () => void;
+  openRecruiterMessages: (about?: {shift:string;start:string}|{from:string;to:string}) => void;
   children: ReactNode;
 }) {
   return (

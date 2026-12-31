@@ -47,11 +47,10 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
   Account: ["settings", "password", "2fa", "preferences", "deactivate", "login"],
 };
 
-function flattenSidebarSearchItems(): WorkerPortalSearchItem[] {
+function flattenSidebarSearchItems(candidate = false): WorkerPortalSearchItem[] {
   const items: WorkerPortalSearchItem[] = [];
 
-  for (const section of [...WORKER_SIDEBAR_SECTIONS, ...CANDIDATE_SIDEBAR_SECTIONS]) {
-    if (section.preventNavigation) continue;
+  for (const section of candidate ? CANDIDATE_SIDEBAR_SECTIONS : WORKER_SIDEBAR_SECTIONS) {
 
     if (section.children?.length) {
       for (const child of section.children) {
@@ -81,14 +80,15 @@ function flattenSidebarSearchItems(): WorkerPortalSearchItem[] {
     });
   }
 
-  return [...items, ...EXTRA_SEARCH_ITEMS];
+  return candidate ? items : [...items, ...EXTRA_SEARCH_ITEMS];
 }
 
+const CANDIDATE_CATALOG = flattenSidebarSearchItems(true);
 const SEARCH_CATALOG = flattenSidebarSearchItems();
 
 /** Default dropdown order when the search box is focused with an empty query. */
 const FEATURED_SEARCH_IDS = [
-  "Schedule:Schedule",
+  "Schedule:Calendar",
   "Time:Time Tracking",
   "Time:Timesheets",
   "Pay:Payslips",
@@ -120,14 +120,15 @@ export function getWorkerPortalSearchCatalog(): WorkerPortalSearchItem[] {
 
 export function searchWorkerPortal(
   query: string,
-  limit = 10
+  limit = 10,
+  candidate = false
 ): { pages: WorkerPortalSearchItem[]; jobsShortcut: WorkerPortalSearchItem | null } {
   const q = query.trim().toLowerCase();
   if (!q) {
-    return { pages: featuredSearchPages(limit), jobsShortcut: null };
+    return { pages: candidate ? CANDIDATE_CATALOG.slice(0,limit) : featuredSearchPages(limit), jobsShortcut: null };
   }
 
-  const scored = SEARCH_CATALOG.map((item) => {
+  const scored = (candidate ? CANDIDATE_CATALOG : SEARCH_CATALOG).map((item) => {
     const haystack = `${item.label} ${item.description} ${item.keywords.join(" ")}`.toLowerCase();
     let score = 0;
     if (item.label.toLowerCase().startsWith(q)) score += 40;

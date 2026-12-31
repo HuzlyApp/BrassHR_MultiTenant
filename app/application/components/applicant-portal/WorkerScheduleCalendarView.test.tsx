@@ -35,6 +35,49 @@ describe("WorkerScheduleCalendarView", () => {
     vi.unstubAllGlobals();
   });
 
+  it("requests the full week across a year boundary and returns to today", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-30T16:00:00Z"));
+    try {
+      const fetchMock = vi.fn(async () => Response.json({ events: [{
+        id: "today", workDate: "2026-12-30", kind: "work", status: "confirmed",
+        startTime: "09:00", endTime: "16:00", timeRange: "9a–4p", title: "RN",
+      }] }));
+      vi.stubGlobal("fetch", fetchMock);
+      render(<WorkerScheduleCalendarView userName="Avery" tenant="testcompany" />);
+      fireEvent.click(screen.getByRole("button", { name: "Week view" }));
+      const week = "/api/applicant-portal/schedule?start=2026-12-27&end=2027-01-02";
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(week, expect.anything()));
+      expect(await screen.findByRole("link", { name: /Time clock/ })).toHaveAttribute(
+        "href", "/application/applicant-dashboard/schedule?tenant=testcompany",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Next week" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+        "/api/applicant-portal/schedule?start=2027-01-03&end=2027-01-09", expect.anything(),
+      ));
+      fireEvent.click(screen.getByRole("button", { name: "Today" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith(week, expect.anything()));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps failed requests separate from empty results and retries each tab", async () => {
+    let failed = true;
+    vi.stubGlobal("fetch", async (url: string) => Response.json({}, {
+      status: failed && !url.includes("schedule?") ? 503 : 200,
+    }));
+    render(<WorkerScheduleCalendarView userName="Avery" />);
+    for (const [name, empty] of [[/Open shifts/i, /No open shifts/i], [/Time off/i, /No pending or declined/i]]) {
+      fireEvent.click(screen.getByRole("tab", { name }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not load");
+      expect(screen.queryByText(empty)).toBeNull();
+      failed = false;
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText(empty)).toBeInTheDocument();
+    }
+  });
+
   it("renders My shifts, switches to Week view, claims an Open shift, and opens Time off", async () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.startsWith("/api/applicant-portal/schedule?")) {
@@ -153,5 +196,6 @@ describe("WorkerScheduleCalendarView", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Time off/i }));
     fireEvent.click(screen.getByRole("button", { name: /Request time off/i }));
     expect(screen.getByRole("dialog", { name: "Request time off" })).toBeInTheDocument();
+    expect(await screen.findByText(/Could not check for overlapping shifts/)).toBeInTheDocument();
   });
 });

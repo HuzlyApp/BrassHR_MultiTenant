@@ -1,105 +1,91 @@
 "use client";
-import { usePublishedShifts } from "@/app/application/components/applicant-portal/usePublishedShifts";
+import { useState } from "react";
+import { addEasternDays, easternDateString } from "@/lib/datetime/eastern";
+import type { WorkerMonthSchedulePayload } from "@/lib/applicant-portal/load-worker-month-schedule";
+import { useApplicantPortal } from "./ApplicantPortalProvider";
+import { WorkerDashboardOverview } from "./WorkerDashboardOverview";
+import { getCurrentWeekBounds } from "./worker-dashboard-utils";
+import { useWorkerPortalData } from "./useWorkerPortalData";
+import type { ApplicantNote, Appointment, AppointmentSlot, AttendanceLog } from "./types";
 
-import { useEffect, useState } from "react";
-import { useApplicantPortal } from "@/app/application/components/applicant-portal/ApplicantPortalProvider";
-import { WorkerDashboardOverview } from "@/app/application/components/applicant-portal/WorkerDashboardOverview";
-import type {
-  ApplicantNote,
-  Appointment,
-  AppointmentSlot,
-  AttendanceLog,
-} from "@/app/application/components/applicant-portal/types";
+type Attendance = { recent: AttendanceLog[]; active?: AttendanceLog | null };
+type Credential = { license_name: string; expiry_date: string | null; status: string };
 
 export function WorkerDashboardClient() {
-  const shifts = usePublishedShifts();
-  const { session, sessionReady, authHeaders } = useApplicantPortal();
-  const [appointment, setAppointment] = useState<Appointment | null>(null);
-  const [selectedSlot, setSelectedSlot] = useState<AppointmentSlot | null>(null);
-  const [recentAttendance, setRecentAttendance] = useState<AttendanceLog[]>([]);
-  const [notes, setNotes] = useState<ApplicantNote[]>([]);
-  const [dataLoading, setDataLoading] = useState(true);
-  const [pageError, setPageError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!sessionReady || !session) return;
-
-    let alive = true;
-    setDataLoading(true);
-
-    void (async () => {
-      setPageError(null);
-      try {
-        const headers = await authHeaders();
-        if (!headers) return;
-
-        const [appointmentsRes, attendanceRes, notesRes] = await Promise.all([
-          fetch("/api/applicant-portal/appointments", { headers, cache: "no-store" }),
-          fetch("/api/applicant-portal/attendance", { headers, cache: "no-store" }),
-          fetch("/api/applicant-portal/notes", { headers, cache: "no-store" }),
-        ]);
-
-        const appointmentsPayload = (await appointmentsRes.json().catch(() => ({}))) as {
-          appointment?: Appointment | null;
-          selectedSlot?: AppointmentSlot | null;
-          error?: string;
-        };
-        const attendancePayload = (await attendanceRes.json().catch(() => ({}))) as {
-          recent?: AttendanceLog[];
-          error?: string;
-        };
-        const notesPayload = (await notesRes.json().catch(() => ({}))) as {
-          notes?: ApplicantNote[];
-          error?: string;
-        };
-
-        if (!appointmentsRes.ok) {
-          throw new Error(appointmentsPayload.error || "Could not load schedule.");
-        }
-        if (!attendanceRes.ok) {
-          throw new Error(attendancePayload.error || "Could not load attendance.");
-        }
-        if (!notesRes.ok) {
-          throw new Error(notesPayload.error || "Could not load announcements.");
-        }
-
-        if (!alive) return;
-        setAppointment(appointmentsPayload.appointment ?? null);
-        setSelectedSlot(appointmentsPayload.selectedSlot ?? null);
-        setRecentAttendance(attendancePayload.recent ?? []);
-        setNotes(notesPayload.notes ?? []);
-      } catch (err) {
-        if (alive) {
-          setPageError(err instanceof Error ? err.message : "Could not load dashboard.");
-        }
-      } finally {
-        if (alive) setDataLoading(false);
-      }
-    })();
-
-    return () => {
-      alive = false;
-    };
-  }, [authHeaders, session, sessionReady]);
-
+  const { session } = useApplicantPortal();
+  const today = easternDateString(new Date());
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [year, number] = month.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
+  const { start } = getCurrentWeekBounds();
+  const weekStart = easternDateString(start);
+  const weekEnd = easternDateString(addEasternDays(new Date(), 6));
+  const current = month === today.slice(0, 7);
+  const from = current && weekStart < month + "-01" ? weekStart : month + "-01";
+  const through = current && weekEnd > lastDay ? weekEnd : lastDay;
+  const range = "?start=" + from + "&end=" + through;
+  const weekly = "?start=" + weekStart + "&end=" + weekEnd;
+  const appointments = useWorkerPortalData<{
+    appointment: Appointment | null;
+    selectedSlot: AppointmentSlot | null;
+  }>("appointments");
+  const notes = useWorkerPortalData<{ notes: ApplicantNote[] }>("notes");
+  const credentials = useWorkerPortalData<{ credentials: Credential[] }>("credentials");
+  const calendar = useWorkerPortalData<WorkerMonthSchedulePayload>("schedule" + range);
+  const attendance = useWorkerPortalData<Attendance>("attendance" + range);
+  const weekSchedule = useWorkerPortalData<WorkerMonthSchedulePayload>("schedule" + weekly, !current);
+  const weekAttendance = useWorkerPortalData<Attendance>("attendance" + weekly, !current);
+  const schedule = current ? calendar : weekSchedule;
+  const logs = current ? attendance : weekAttendance;
+  const deadline = easternDateString(addEasternDays(new Date(), 30));
+  const attention = credentials.data?.credentials?.find(
+    (c) =>
+      c.status === "rejected" ||
+      c.status === "needs_revision" ||
+      (c.expiry_date && c.expiry_date <= deadline),
+  );
+  const failed = [appointments, notes, credentials, calendar, attendance, schedule, logs].filter(
+    (q) => q.isError,
+  );
   if (!session) return null;
-
   return (
     <>
-      {pageError ? (
-        <div className="mx-4 mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 min-[1000px]:mx-8">
-          {pageError}
+      {failed.length > 0 && (
+        <div role="alert" className="mx-4 mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Some dashboard information is unavailable.{" "}
+          <button
+            type="button"
+            className="font-semibold underline"
+            onClick={() => new Set(failed.map((q) => q.refetch)).forEach((refresh) => void refresh())}
+          >
+            Retry
+          </button>
         </div>
-      ) : null}
-
-      {shifts.failed && <p role="alert">Could not load published shifts.</p>}
-      <WorkerDashboardOverview shifts={shifts.events}
+      )}
+      <WorkerDashboardOverview
         userName={session.applicant.name}
-        appointment={appointment}
-        selectedSlot={selectedSlot}
-        recentAttendance={recentAttendance}
-        notes={notes}
-        notesLoading={dataLoading}
+        appointment={appointments.data?.appointment ?? null}
+        selectedSlot={appointments.data?.selectedSlot ?? null}
+        notes={notes.data?.notes ?? []}
+        notesLoading={notes.isPending}
+        recentAttendance={attendance.data?.recent ?? []}
+        attendanceMonth={month}
+        setAttendanceMonth={setMonth}
+        calendar={calendar.data}
+        weekSchedule={schedule.data}
+        weekLogs={logs.data?.recent}
+        active={logs.data?.active}
+        loadingWeek={schedule.isPending || logs.isPending}
+        loadingAttendance={attendance.isPending || calendar.isPending}
+        attendanceReady={!!attendance.data && !!calendar.data}
+        credentialNotice={
+          attention
+            ? attention.license_name +
+              (attention.status === "rejected" || attention.status === "needs_revision"
+                ? " needs a replacement"
+                : (attention.expiry_date! < today ? " expired on " : " expires on ") + attention.expiry_date)
+            : null
+        }
       />
     </>
   );
